@@ -114,7 +114,7 @@ then review the diff. Rules:
 | P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
 | P1.10 | All F841 unused variables (109), by hand | ☐ |  | Tried ruff's unsafe fix as a draft and dropped it: it turns pure assignments into bare expressions (`profile.get("row_count", 0)`). Each of the 109 sites needs a read to decide between deleting the line and keeping the call. Now 131 findings with the hot files |
 | P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0 (2 fixture imports kept); e2e and shared helpers 65 removed, 25 kept (fixtures, models, `from main import app` for its side effect). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
-| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2186 (draft) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on all cleanup branches merged, 659 findings on `main`. **The workflow file is in the PR description, not the branch:** the token may not push workflows. Merge last, after #2142, #2150–#2157, #2165, #2167–#2170, #2173, #2184, #2185. F841 and `backend/tests` are not gated yet |
+| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2194 (config), #2186 (workflow text) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on #2194. **No workflow runs it yet, by decision (2026-12-16):** the YAML is in #2186's description. F841 and `backend/tests` are not covered |
 
 ## Phase 2 — Backend: dead code
 
@@ -288,8 +288,8 @@ as decisions land → Phase 8 by separate design.
 
 **Everything done so far is in one PR: #2194.** It is the 42 step PRs below merged together on current `main`; they were closed on 2026-12-16 in its favour and remain as the review record (each has its review and the reply to it).
 
-- **No merge order.** One PR, one merge. Use a merge commit rather than squash to keep each step revertable on its own (`git revert -m 1 <Merge Px.y-…>`).
-- **One thing #2194 cannot carry:** the CI workflow for the lint gate (the token may not push workflow files). Its YAML is in #2186's description; add it as `.github/workflows/lint.yml` after merging.
+- **No merge order.** One PR, one merge. Squash is fine (decided 2026-12-16): it lands and reverts as one commit, and the steps stay readable in the closed PRs.
+- **The lint gate stays off for now** (decided 2026-12-16). `backend/ruff-gate.toml` is in #2194 and passes, but no workflow runs it. The YAML is in #2186's description for when it is wanted.
 - **After merging:** remove the three `publishStatus*` helpers that the `/old_agents` removal leaves unused; add the CHANGELOG lines suggested in #2194.
 - **From here on:** each new step is a PR of its own again, branched from `main`, unless decided otherwise.
 
