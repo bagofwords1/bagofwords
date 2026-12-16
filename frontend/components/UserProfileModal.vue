@@ -345,7 +345,8 @@
 
           <!-- API Keys -->
           <div v-else-if="activeTab === 'apiKeys'" class="space-y-4">
-            <div class="flex items-start justify-between gap-4">
+            <!-- pe-8: clear of the modal's close button, pinned to this corner -->
+            <div class="flex items-start justify-between gap-4 pe-8">
               <div>
                 <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ $t('profile.apiKeys.title') }}</h3>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $t('profile.apiKeys.subtitle') }}</p>
@@ -359,7 +360,7 @@
                 data-testid="api-keys-generate"
                 @click="createApiKey"
               >
-                <UIcon name="i-heroicons-plus" class="w-4 h-4 mr-1" />
+                <UIcon name="i-heroicons-plus" class="w-4 h-4 me-1" />
                 {{ $t('profile.apiKeys.generate') }}
               </UButton>
             </div>
@@ -582,7 +583,10 @@ import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 import UserMemoryPanel from '~/components/profile/UserMemoryPanel.vue'
 
-const props = defineProps<{ modelValue: boolean }>()
+// `only`: show just that section. The app launcher opens the modal on
+// 'apiKeys' for an app user holding `access_api`: every other section reads
+// workspace APIs they cannot reach.
+const props = defineProps<{ modelValue: boolean; only?: 'apiKeys' }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
 
 const isOpen = computed({
@@ -600,6 +604,7 @@ const colorMode = useColorMode()
 const activeTab = ref<'general' | 'instructions' | 'memory' | 'usage' | 'apiKeys' | 'mcp' | 'appearance'>('general')
 
 const navItems = computed(() => {
+  if (props.only === 'apiKeys') return [{ key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' }]
   const items: any[] = [
     { key: 'general', label: t('profile.nav.general'), icon: 'i-heroicons-user-circle' },
     { key: 'instructions', label: t('profile.nav.instructions'), icon: 'i-heroicons-sparkles' },
@@ -1234,7 +1239,12 @@ async function applyLocale(value: string) {
 // so the watcher must be immediate (a non-immediate watch never sees the
 // initial true and the General/Appearance data would never load on first open).
 watch(isOpen, (open) => {
-  if (open) {
+  if (open && props.only) {
+    // The activeTab watcher loads the section; load here only when the tab
+    // was already on it (no change, so the watcher does not fire).
+    if (activeTab.value === props.only) loadApiKeys()
+    else activeTab.value = props.only
+  } else if (open) {
     syncNameInput()
     loadOrgLocale()
     loadModels()

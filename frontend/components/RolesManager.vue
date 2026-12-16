@@ -468,7 +468,7 @@ const ensureEditorData = () => Promise.all([ensureRegistry(), ensureResources(),
 // Display groups. Anything the server registers that isn't listed here shows
 // under "Other", so a new permission is never hidden from the editor.
 const GROUPS: { key: string; perms: string[] }[] = [
-    { key: 'workspace', perms: ['access_workspace'] },
+    { key: 'workspace', perms: ['access_workspace', 'access_api'] },
     { key: 'agents', perms: ['create_data_source', 'create_connections', 'manage_connections'] },
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
@@ -514,7 +514,7 @@ function togglePermission(perm: string, on: boolean) {
 }
 
 const KNOWN_PERMISSIONS = new Set([
-    'access_workspace', 'manage_files', 'view_code', 'run_custom_code', 'create_data_source', 'create_connections',
+    'access_workspace', 'access_api', 'manage_files', 'view_code', 'run_custom_code', 'create_data_source', 'create_connections',
     'manage_connections', 'manage_instructions', 'manage_entities', 'manage_evals', 'view_members',
     'manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs',
     'manage_identity_providers', 'view', 'view_schema', 'create_entities', 'manage',

@@ -3452,6 +3452,7 @@
       "create_data_sources": "צור סוכנים",
       "manage_data_sources": "נהל סוכנים",
       "access_workspace": "שימוש בסביבת העבודה",
+      "access_api": "שימוש ב-BOW דרך ה-API",
       "create_broadcasts": "יצירת שידורים",
       "send_broadcasts": "שליחת שידורים",
       "manage_broadcasts": "ניהול שידורים"
@@ -3494,6 +3495,7 @@
       "view_audit_logs": "לראות מי עשה מה ומתי",
       "manage_identity_providers": "להגדיר כניסה יחידה (SSO)",
       "access_workspace": "פתיחת סביבת העבודה עצמה: דף הבית, דוחות, סוכנים. בלעדיה, לחבר יש רק את האפליקציות ששותפו איתו.",
+      "access_api": "שימוש ב-BOW מאפליקציה, עם מפתח API או טוקן OAuth, כמו member. בדפדפן הם עדיין רואים רק את האפליקציות ששותפו איתם.",
       "create_broadcasts": "הכנת שידורים ודוגמאות שלהם מדוחות שבבעלותם",
       "send_broadcasts": "אישור ושליחה של שידורים שהם יכולים לערוך",
       "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור"

@@ -2952,6 +2952,7 @@
       "view_code": "Ver código gerado",
       "run_custom_code": "Editar e executar código personalizado",
       "access_workspace": "Usar o espaço de trabalho",
+      "access_api": "Usar o BOW pela API",
       "create_broadcasts": "Criar comunicados",
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gerenciar comunicados"
@@ -2994,6 +2995,7 @@
       "view_audit_logs": "Ver quem fez o quê e quando",
       "manage_identity_providers": "Configurar login único (SSO)",
       "access_workspace": "Abrir o próprio espaço de trabalho: início, relatórios, agentes. Sem isso, um membro só tem os aplicativos compartilhados com ele.",
+      "access_api": "Usar o BOW a partir de uma aplicação com uma chave de API ou um token OAuth, como um membro. No navegador continuam a ver apenas as apps partilhadas com eles.",
       "create_broadcasts": "Preparar comunicados e suas amostras a partir de relatórios próprios",
       "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
       "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados"

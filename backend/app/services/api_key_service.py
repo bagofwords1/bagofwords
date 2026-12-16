@@ -83,14 +83,13 @@ class ApiKeyService:
         self,
         db: AsyncSession,
         user: User,
+        exclude_organization_ids: Optional[List[str]] = None,
     ) -> List[ApiKeyResponse]:
-        """List all API keys for a user."""
-        result = await db.execute(
-            select(ApiKey)
-            .where(ApiKey.user_id == user.id)
-            .where(ApiKey.deleted_at.is_(None))
-            .order_by(ApiKey.created_at.desc())
-        )
+        """List all API keys for a user, except those of ``exclude_organization_ids``."""
+        query = select(ApiKey).where(ApiKey.user_id == user.id).where(ApiKey.deleted_at.is_(None))
+        if exclude_organization_ids:
+            query = query.where(ApiKey.organization_id.not_in(exclude_organization_ids))
+        result = await db.execute(query.order_by(ApiKey.created_at.desc()))
         api_keys = result.scalars().all()
         return [ApiKeyResponse.model_validate(key) for key in api_keys]
 
@@ -99,17 +98,21 @@ class ApiKeyService:
         db: AsyncSession,
         key_id: str,
         user: User,
+        exclude_organization_ids: Optional[List[str]] = None,
     ) -> bool:
-        """Revoke an API key (soft delete).
+        """Revoke an API key (soft delete); not one of ``exclude_organization_ids``.
         
         Returns True if deleted, raises HTTPException if not found.
         """
-        result = await db.execute(
+        query = (
             select(ApiKey)
             .where(ApiKey.id == key_id)
             .where(ApiKey.user_id == user.id)
             .where(ApiKey.deleted_at.is_(None))
         )
+        if exclude_organization_ids:
+            query = query.where(ApiKey.organization_id.not_in(exclude_organization_ids))
+        result = await db.execute(query)
         api_key = result.scalar_one_or_none()
         
         if not api_key:

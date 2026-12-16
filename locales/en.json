@@ -3493,6 +3493,7 @@
       "create_data_sources": "Create agents",
       "manage_data_sources": "Manage agents",
       "access_workspace": "Use the workspace",
+      "access_api": "Use BOW through the API",
       "create_broadcasts": "Create broadcasts",
       "send_broadcasts": "Send broadcasts",
       "manage_broadcasts": "Manage broadcasts"
@@ -3535,6 +3536,7 @@
       "view_audit_logs": "See who did what, and when",
       "manage_identity_providers": "Configure single sign-on",
       "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them.",
+      "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
       "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
       "manage_broadcasts": "See, edit, approve and pause every broadcast"
