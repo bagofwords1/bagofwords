@@ -30,6 +30,7 @@ import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import EditArtifactTool from '~/components/tools/EditArtifactTool.vue'
 import EditDocTool from '~/components/tools/EditDocTool.vue'
 import EditEvalTool from '~/components/tools/EditEvalTool.vue'
+import MoveEvalsTool from '~/components/tools/MoveEvalsTool.vue'
 import EditInstructionTool from '~/components/tools/EditInstructionTool.vue'
 import EditNoteTool from '~/components/tools/EditNoteTool.vue'
 import EditPromptTool from '~/components/tools/EditPromptTool.vue'
@@ -259,6 +260,8 @@ export function getToolComponent(toolName: string): any {
 			return RunEvalTool
 		case 'edit_eval':
 			return EditEvalTool
+		case 'move_evals':
+			return MoveEvalsTool
 		case 'get_eval_run':
 			return GetEvalRunTool
 		case 'get_eval_runs':
