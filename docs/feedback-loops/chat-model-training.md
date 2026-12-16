@@ -1,5 +1,7 @@
 # Feedback loop for training an agent model from a report
 
+For the current decision-model workflow, see [training through chat with Qwen and llm.decide](decision-model-training.md). This earlier report records the original implementation.
+
 An agent admin can focus a training report on agents they manage, review a dataset, start a SageMaker training job, and inspect its scorecard after reloading the report. Deploying attaches the adapter to a compatible shared base. Enabling selects the model for that agent in Auto. Retiring the adapter clears its routing assignments.
 
 ## Trace selection and scorecard regressions

@@ -27,8 +27,44 @@
       <p class="flex flex-wrap items-center gap-1.5 break-all font-mono text-xs text-ink-muted">
         {{ run.recipe?.base_model }} <span v-if="run.recipe?.model_type === 'decision'">→ {{ run.recipe.target_column }}</span>
         <span v-else>· LoRA r{{ run.recipe?.rank }}</span>
+        <span v-if="run.recipe?.dataset_version" class="ms-auto">{{ t('modelTraining.version') }} · <bdi>{{ run.recipe.dataset_version }}</bdi></span>
         <span v-if="m.phase" class="ms-auto">{{ m.phase }}</span>
       </p>
+      <div v-if="run.recipe?.question" class="space-y-1">
+        <h4 class="font-medium text-ink" v-text-dir>{{ run.recipe.question }}</h4>
+        <div class="flex flex-wrap gap-1.5">
+          <code v-for="col in run.recipe.input_columns" :key="col" class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-ink-2">{{ col }}</code>
+        </div>
+      </div>
+      <div v-if="labels.length" class="space-y-2">
+        <div class="flex h-2 overflow-hidden rounded-full bg-surface-muted" aria-hidden="true">
+          <div v-for="(entry,i) in labels" :key="entry.name" :style="{width: entry.share, backgroundColor: colors[i % colors.length]}" />
+        </div>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
+          <span v-for="(entry,i) in labels" :key="entry.name" class="flex items-center gap-1.5">
+            <span class="size-2 rounded-full" :style="{backgroundColor: colors[i % colors.length]}" />
+            <bdi>{{ entry.name }}</bdi><strong class="tabular-nums">{{ num(entry.n) }}</strong>
+          </span>
+        </div>
+      </div>
+      <div v-if="m.coverage && Object.keys(m.coverage).length" class="flex flex-wrap gap-4 text-xs text-ink-muted">
+        <span v-for="(count, name) in m.coverage" :key="name">
+          {{ t('modelTraining.' + name) }} · {{ t('modelTraining.coverage') }} <bdi>{{ count }} / {{ num(total) }}</bdi>
+        </span>
+      </div>
+      <div v-if="m.duplicates || m.low_confidence || m.flagged || m.reserved_evals" class="flex flex-wrap gap-3 text-xs text-ink-muted">
+        <span v-if="m.reserved_evals">{{ t('modelTraining.reserved') }} · {{ num(m.reserved_evals) }}</span>
+        <span v-if="m.duplicates">{{ t('modelTraining.duplicates') }} · {{ num(m.duplicates) }}</span>
+        <span v-if="m.low_confidence" class="text-amber-700">{{ t('modelTraining.uncertain') }} · {{ num(m.low_confidence) }}</span>
+        <span v-if="m.flagged" class="text-red-600">{{ t('modelTraining.flagged') }} · {{ num(m.flagged) }}</span>
+      </div>
+      <div v-if="run.status === 'training' && m.labels" aria-live="polite" class="space-y-1 text-xs text-ink-2">
+        <div class="flex items-center justify-between">
+          <span>{{ t('modelTraining.encoding') }} · {{ num(m.encoded || 0) }} / {{ num(total) }}</span>
+          <span v-if="m.eta_seconds > 0">≈ {{ num(Math.ceil(m.eta_seconds)) }} s</span>
+        </div>
+        <progress class="h-1.5 w-full accent-teal-600" :value="m.encoded || 0" :max="total" />
+      </div>
       <details v-if="m.samples" @toggle="loadExamples">
         <summary class="cursor-pointer text-xs text-ink-2">
           {{ t('modelTraining.examples') }} · {{ m.samples.train }} / {{ m.samples.validation }} /
@@ -45,8 +81,11 @@
       </details>
       <dl class="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-line py-3 sm:grid-cols-4">
         <div v-for="item in metrics" :key="item.key">
-          <dt class="text-xs text-ink-muted">{{ t('modelTraining.' + item.key) }}</dt>
+          <dt class="text-xs text-ink-muted">{{ item.key === 'F1' ? 'Macro F1' : t('modelTraining.' + item.key) }}</dt>
           <dd class="mt-1 text-lg font-semibold leading-tight tabular-nums text-ink">{{ item.value }}</dd>
+          <dd v-if="item.coverage" class="mt-1 text-xs text-ink-muted">
+            {{ t('modelTraining.coverage') }} <bdi>{{ item.coverage }}</bdi>
+          </dd>
         </div>
       </dl>
       <div v-if="curve.length" class="rounded-md border border-line bg-surface-subtle p-3">
@@ -101,10 +140,14 @@
           >
         </div>
       </div>
+      <p v-if="run.recipe?.compute_hourly_usd" class="text-xs text-ink-muted">
+        {{ t('modelTraining.computeOnly') }} · {{ money(run.recipe.compute_hourly_usd) }}/h
+      </p>
       <div v-if="m.projected_roi_pct != null" class="border-t border-line pt-3 text-xs text-ink-muted">
         {{ t('modelTraining.roi') }} <strong class="text-ink">{{ num(m.projected_roi_pct) }}%</strong> ·
-        {{ num(m.monthly_cases) }} {{ t('modelTraining.monthly') }} · 730 h ×
-        {{ money(m.endpoint_hourly_usd) }}
+        {{ num(m.monthly_cases) }} {{ t('modelTraining.monthly') }}<template v-if="m.endpoint_hourly_usd"> · 730 h × {{ money(m.endpoint_hourly_usd) }}</template>
+        <template v-if="m.projected_monthly_savings_usd != null"> · {{ t('modelTraining.savings') }} {{ money(m.projected_monthly_savings_usd) }}</template>
+        <template v-if="m.break_even_cases"> · {{ t('modelTraining.breakeven') }} {{ num(m.break_even_cases) }}</template>
       </div>
       <p v-if="run.failure || error" class="text-xs text-red-600" role="status">{{ run.failure || error }}</p>
     </div>
@@ -118,6 +161,10 @@ const snapshot = computed(() => props.initial || props.toolExecution?.result_jso
 const live = ref<any>(null)
 const run = computed(() => (live.value?.id === snapshot.value?.id ? live.value : null))
 const m = computed(() => run.value?.metrics || {})
+const colors = ['#0d9488', '#6366f1', '#e09f32', '#0284c7', '#d55c86', '#8493a8']
+const total = computed(() => Object.values<number>(m.value.samples || {}).reduce((a, b) => a + b, 0))
+const labels = computed(() => Object.entries<number>(m.value.labels || {}).sort((a,b) => b[1]-a[1])
+  .map(([name,n]) => ({name, n, share: (100*n/total.value) + '%'})))
 const curve = computed<any[]>(() => m.value.curve || [])
 const maxLoss = computed(() =>
   Math.max(0.001, ...curve.value.flatMap((point) => [point.loss || 0, point.validation_loss || 0])),
@@ -131,16 +178,17 @@ const money = (v: number) =>
   new Intl.NumberFormat(locale.value, {
     style: 'currency',
     currency: 'USD',
-    maximumFractionDigits: 3,
+    maximumFractionDigits: Math.abs(v) < 0.01 ? 5 : 3,
   }).format(v)
 const metrics = computed(() => {
   const samples = m.value.samples || {}
-  const data = [
+  const data: {key: string; value: string; coverage?: string}[] = [
     {
       key: 'examples',
       value: num(Number(samples.train || 0) + Number(samples.validation || 0) + Number(samples.test || 0)),
     },
   ]
+  if (m.value.encoding_tokens_per_second) data.push({key:'speed', value:num(m.value.encoding_tokens_per_second)})
   if (last.value.loss != null) data.push({ key: 'loss', value: num(last.value.loss) })
   if (last.value.tokens_per_second != null)
     data.push({ key: 'speed', value: num(last.value.tokens_per_second) })
@@ -155,7 +203,20 @@ const metrics = computed(() => {
     }).format(value)
     data.push({ key: 'majority', value: percent(evaluation.base.correct / evaluation.base.total) })
     if (evaluation.auc != null) data.push({ key: 'auc', value: num(evaluation.auc) })
-    data.push({ key: 'accuracyPct', value: percent(evaluation.correct / evaluation.total) })
+    const origin = run.value.recipe.label_source
+    const key = origin === 'teacher' ? 'agreement' : ['outcome','reviewed'].includes(origin) ? 'accuracyPct' : 'labelMatch'
+    data.push({ key, value: percent(evaluation.correct / evaluation.total) + ' · ' + evaluation.correct + '/' + evaluation.total })
+    if (evaluation.macro_f1 != null) data.push({key:'F1',value:percent(evaluation.macro_f1)})
+    if (evaluation.latency_ms != null) data.push({key:'latency',value:num(evaluation.latency_ms)+' ms'})
+    if (m.value.cost_per_1000_usd != null) data.push({key:'perThousand',value:money(m.value.cost_per_1000_usd)})
+    for (const key of ['teacher','baseline']) {
+      const score = evaluation[key]
+      if (score?.total) data.push({
+        key,
+        value: percent(score.correct / score.total) + ' · ' + num(score.correct) + '/' + num(score.total),
+        coverage: num(score.total) + '/' + num(evaluation.total),
+      })
+    }
     return data
   }
   if (m.value.evaluation?.base)
@@ -209,7 +270,7 @@ async function poll(id: string, token: number) {
     token === version &&
     (error.value || ['submitting', 'training', 'deploying', 'retiring'].includes(run.value?.status))
   )
-    timer = setTimeout(() => poll(id, token), 5000)
+    timer = setTimeout(() => poll(id, token), run.value?.recipe?.model_type === 'decision' ? 1250 : 5000)
 }
 watch(
   () => [snapshot.value?.id, snapshot.value?.status],

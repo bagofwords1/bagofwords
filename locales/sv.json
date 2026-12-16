@@ -9891,6 +9891,16 @@
     "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
   },
   "modelTraining": {
+    "encoding": "Kodar indata",
+    "duplicates": "Borttagna dubbletter",
+    "uncertain": "Låg säkerhet",
+    "flagged": "Möjliga känsliga data",
+    "latency": "Tid per fall",
+    "perThousand": "Beräkning per 1 000",
+    "teacher": "Lärarmodell",
+    "baseline": "Aktuell modell",
+    "savings": "Besparing första månaden",
+    "breakeven": "Fall till nollresultat",
     "majority": "Majoritetsklass",
     "accuracyPct": "Testnoggrannhet",
     "decision": "Beslutsmodell",
@@ -9938,6 +9948,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "Överensstämmelse med lärarmodell",
+    "reserved": "Reserverade testrader",
+    "version": "Datamängd",
+    "coverage": "Täckning",
+    "computeOnly": "Beräkningskostnad exklusive tomgång",
+    "labelMatch": "Överensstämmelse med etiketter"
   }
 }

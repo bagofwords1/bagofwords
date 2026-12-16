@@ -1,5 +1,7 @@
 # Train and score from saved Steps
 
+For the current decision-model workflow, see [training through chat with Qwen and llm.decide](decision-model-training.md). This earlier report records the original implementation.
+
 ## Reproduce
 
 On the training branch at `8fe02dba6`, the schema ignored Step references. From the backend directory run

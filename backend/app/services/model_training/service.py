@@ -1,7 +1,8 @@
 import asyncio
 import hashlib
+import json
 import random
-import uuid
+import re
 from collections import Counter
 from datetime import UTC
 
@@ -22,7 +23,7 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.plan_decision import PlanDecision
 from app.services.connected_application_service import agent_ceiling
-from app.services.model_training import aws, decision, steps
+from app.services.model_training import aws, decision, jobs, registry, steps
 
 
 async def authorize(db, org, user, ids, permission="manage"):
@@ -172,7 +173,15 @@ async def prepare(db, org, user, report, spec):
     provider = None if local else await provider_for(db, org)
     cfg = {} if local else provider.additional_config
     recipe = (
-        {"base_model": "Logistic regression"}
+        {
+            **spec.recipe.model_dump(exclude={"rank"}),
+            "base_model": decision.BASE_MODEL,
+            "revision": decision.REVISION,
+            "learning_rate": spec.recipe.learning_rate if "learning_rate" in spec.recipe.model_fields_set else 0.001,
+            "epochs": spec.recipe.epochs if "epochs" in spec.recipe.model_fields_set else 5,
+            "compute_hourly_usd": spec.compute_hourly_usd,
+            "question": spec.question or spec.target_column,
+        }
         if local
         else {
             **spec.recipe.model_dump(),
@@ -182,6 +191,7 @@ async def prepare(db, org, user, report, spec):
         }
     )
     recipe["model_type"] = spec.model_type
+    quality = {}
     if spec.step_id:
         rows, access = await steps.read_rows(db, org, user, report, spec.step_id, agents)
         if (
@@ -190,6 +200,10 @@ async def prepare(db, org, user, report, spec):
             and (access.get("scope_ids") is None or not set(access["scope_ids"]).issubset(agents))
         ):
             raise HTTPException(403, "Choose a Step scoped to the selected agents")
+        if access and not spec.run_id_column:
+            eligible_rows = await steps.reserve_evals(db, org, rows)
+            quality["reserved_evals"] = len(rows) - len(eligible_rows)
+            rows = eligible_rows
         if spec.run_id_column:
             ids = [row.get(spec.run_id_column) for row in rows]
             if not all(isinstance(value, str) and value for value in ids):
@@ -197,7 +211,31 @@ async def prepare(db, org, user, report, spec):
             eligible = await reviewed_examples(db, org, user, agents, execution_ids=ids)
             dataset = await steps.trajectories(db, rows, spec.run_id_column, eligible)
         else:
+            if local:
+                missing = sum(r.get(spec.target_column) is None for r in rows)
+                if missing:
+                    raise ValueError(
+                        f"{missing} of {len(rows)} rows lack a target. Retry labeling, correct or exclude them in create_data."
+                    )
             dataset = steps.from_rows(rows, spec)
+            if local:
+                labels = Counter(r["label"] for r in dataset)
+                if not 2 <= len(labels) <= 64:
+                    raise ValueError("Choose a target containing 2–64 labels")
+                quality.update(
+                    labels=dict(labels),
+                    coverage={
+                        key: sum(key in row for row in dataset)
+                        for key, column in (("teacher", spec.teacher_column), ("baseline", spec.baseline_column))
+                        if column
+                    },
+                    duplicates=len(rows) - len(dataset),
+                    low_confidence=sum(r.get("confidence", 1) < 0.8 for r in dataset),
+                    missing_train_labels=sorted(set(labels) - {r["label"] for r in dataset if r["split"] == "train"}),
+                )
+                recipe.update(
+                    spec.model_dump(include={"confidence_column", "teacher_column", "baseline_column", "label_source"})
+                )
         recipe.update(
             spec.model_dump(
                 include={
@@ -215,6 +253,13 @@ async def prepare(db, org, user, report, spec):
         for sample in spec.examples:
             pairs.append((hashlib.sha256(sample.question.encode()).hexdigest(), sample.question, sample.answer, None))
         dataset = split_examples(pairs)
+    recipe["dataset_version"] = hashlib.sha256(
+        json.dumps(dataset, ensure_ascii=False, sort_keys=True).encode()
+    ).hexdigest()[:12]
+    sensitive = re.compile(
+        r"(?i)\b(?:AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{20,}|[\w.+-]+@[\w.-]+\.\w+|bearer\s+[a-z0-9._-]{12,})"
+    )
+    quality["flagged"] = sum(bool(sensitive.search(json.dumps(r, ensure_ascii=False))) for r in dataset)
     run = ModelTrainingRun(
         organization_id=org.id,
         report_id=report.id,
@@ -226,8 +271,13 @@ async def prepare(db, org, user, report, spec):
         dataset=dataset,
         status="draft",
         metrics={
+            **quality,
             "samples": dict(Counter(r["split"] for r in dataset)),
-            "max_training_usd": None if local else cfg["training_hourly_usd"] * recipe["max_seconds"] / 3600,
+            "max_training_usd": (
+                spec.compute_hourly_usd * recipe["max_seconds"] / 3600 if spec.compute_hourly_usd else None
+            )
+            if local
+            else cfg["training_hourly_usd"] * recipe["max_seconds"] / 3600,
             "monthly_cases": spec.monthly_cases,
             "baseline_cost_per_case_usd": spec.baseline_cost_per_case_usd,
             "endpoint_hourly_usd": cfg.get("endpoint_hourly_usd"),
@@ -279,16 +329,9 @@ async def submit(db, run):
     if run.recipe.get("model_type") == "decision":
         if run.status != "draft":
             return run
-        await db.refresh(run, ["dataset"])
-        head, evaluation = await asyncio.to_thread(decision.fit, run.dataset)
-        await db.execute(
-            update(ModelTrainingRun)
-            .where(ModelTrainingRun.id == run.id, ModelTrainingRun.status == "draft")
-            .values(status="trained", decision_head=head, metrics={**run.metrics, "evaluation": evaluation})
-        )
-        await db.commit()
-        await db.refresh(run)
-        return run
+        if run.metrics.get("missing_train_labels"):
+            raise ValueError("Collect more examples for labels missing from the training split")
+        return await jobs.start(db, run)
     provider = await db.get(LLMProvider, run.provider_id)
     if run.status in ("draft", "submitting"):
         await db.execute(
@@ -333,6 +376,8 @@ async def cancel(db, run):
         await db.commit()
         await db.refresh(run)
     if run.status == "training":
+        if run.recipe.get("model_type") == "decision":
+            return await jobs.status(db, run, stop=True)
         provider = await db.get(LLMProvider, run.provider_id)
         await asyncio.to_thread(aws.stop, provider, run)
         return await refresh(db, run)
@@ -344,6 +389,8 @@ async def cancel(db, run):
 async def refresh(db, run):
     if run.status != "training":
         return run
+    if run.recipe.get("model_type") == "decision":
+        return await jobs.status(db, run)
     provider = await db.get(LLMProvider, run.provider_id)
     result, points, evaluation = await asyncio.to_thread(aws.progress, provider, run)
     state = result["TrainingJobStatus"]
@@ -390,9 +437,7 @@ async def deploy(db, org, user, run):
     if run.recipe.get("model_type") == "decision":
         if run.status not in {"trained", "ready", "retired"}:
             raise HTTPException(409, "Train the decision model before deploying it")
-        run.status = "ready"
-        await db.commit()
-        return run
+        return await registry.register(db, org, run)
     await refresh(db, run)
     if run.status not in {"trained", "retired", "deploying", "ready"}:
         raise HTTPException(409, "Training must finish before deployment")
@@ -488,6 +533,8 @@ async def undeploy(db, run):
             .where(DataSource.organization_id == run.organization_id, DataSource.active_router_run_id == run.id)
             .values(active_router_run_id=None)
         )
+        if run.output_model_id:
+            await db.execute(update(LLMModel).where(LLMModel.id == run.output_model_id).values(is_enabled=False))
         run.status = "retired"
         await db.commit()
         return run
@@ -510,43 +557,3 @@ async def undeploy(db, run):
         run.failure = None
         await db.commit()
     return run
-
-
-async def predict(db, org, user, report, run_id, step_id):
-    from app.models.step import Step
-    from app.schemas.query_schema import QueryCreate
-    from app.services.query_service import QueryService
-
-    run = await get_run(db, org, user, run_id)
-    if run.status != "ready" or run.recipe.get("model_type") != "decision":
-        raise HTTPException(409, "Choose a deployed decision model")
-    if not set(run.agent_ids).issubset(report.focused_data_source_ids or []):
-        raise HTTPException(403, "Focus the report on all model agents")
-    rows, _ = await steps.read_rows(db, org, user, report, step_id, run.agent_ids)
-    columns = run.recipe["input_columns"]
-    if any(not set(columns).issubset(row) for row in rows):
-        raise ValueError("The prediction Step is missing required inputs")
-    inputs = [{c: row[c] for c in columns} for row in rows]
-    results = await asyncio.to_thread(decision.predict, run.decision_head, inputs)
-    if any(row.keys() & results[0].keys() for row in rows):
-        raise ValueError("Rename existing prediction columns before scoring")
-    values = [row | prediction for row, prediction in zip(rows, results, strict=True)]
-    query = await QueryService().create_query(
-        db, QueryCreate(title=run.name, report_id=report.id), org.id, user.id, commit=False
-    )
-    grid = {"columns": [{"field": c, "headerName": c} for c in values[0]], "rows": values}
-    step = Step(
-        slug="step-" + uuid.uuid4().hex,
-        query_id=query.id,
-        widget_id=query.widget_id,
-        status="success",
-        title=run.name,
-        data=grid,
-        code=f"# Prediction from model {run.id}\nsource = load_step({step_id!r})",
-        prompt=f"Predict using {run.name}",
-    )
-    db.add(step)
-    await db.flush()
-    query.default_step_id = step.id
-    await db.commit()
-    return {"step_id": step.id, "query_id": query.id, "rows": len(rows), "columns": list(results[0]), "run_id": run.id}

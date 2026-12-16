@@ -166,6 +166,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Optional local transformer shared by trained decision heads.
+decision-training = ["torch>=2.6,<2.10", "transformers==4.57.6"]
 # Kerberos constrained delegation (SQL Server SSO) and SharePoint HTTP auth.
 # Needs MIT krb5 headers to build (libkrb5-dev + krb5-config on Debian/Ubuntu).
 kerberos = [

@@ -28,7 +28,11 @@ class DatasetTool(Tool):
             name="train_model",
             description=(
                 "Create a versioned training draft from step_id (the saved result of create_data or read_query). "
-                "For decision classification set model_type=decision, input_columns and target_column. "
+                "For decision classification set model_type=decision, input_columns, target_column and question (exact llm.decide q). "
+                "Set label_source=teacher for model-generated targets, reviewed for human-reviewed targets, outcome for objective ground truth. "
+                "Optional teacher_column and baseline_column are comparison predictions against reviewed labels. "
+                "Pass confidence_column, group_column=report_id and compute_hourly_usd if available. "
+                "Correct or exclude rows by refining create_data and drafting another version. "
                 "For generative LoRA choose input_columns and target_column, messages_column for JSON chat, "
                 "or run_id_column for verified BOW tool histories. Use group_column to keep related rows together. "
                 "Then call model_training_run action=train with this run_id when training was requested. "
@@ -36,6 +40,7 @@ class DatasetTool(Tool):
                 "Select epochs, LoRA rank, learning rate and max runtime. Compare earlier run metrics to tune "
                 "one parameter per experiment. Reserve held-out examples. Return split counts before training."
             ),
+            digest_keys=["run_id", "output_model_id", "status", "dataset_version"],
             category="action",
             allowed_modes=["training"],
             input_schema=PrepareDataset.model_json_schema(),
@@ -60,10 +65,11 @@ class TrainingRunTool(Tool):
             name="model_training_run",
             description=(
                 "Manage a focused decision model or LoRA run. Use cancel to stop a draft or GPU job. For decision models enable assigns a prompt classifier with model-ID labels as the agent router. train submits a reviewed draft and incurs compute charges; "
-                "status reads live progress, loss and measurements; deploy attaches a trained adapter to shared inference; "
+                "status reads live progress, loss and measurements; deploy publishes a trained model. Score decisions with create_data llm.decide on the input DataFrame and exact trained question using model=output_model_id; "
                 "enable selects a ready adapter for Auto; undeploy removes its assignments and releases its adapter component. Start or enable only when requested. Reuse the run_id on retries. "
                 "Report measured metrics separately from projections; never infer accuracy from loss."
             ),
+            digest_keys=["run_id", "output_model_id", "status", "dataset_version"],
             category="action",
             allowed_modes=["training"],
             input_schema=RunAction.model_json_schema(),
@@ -75,54 +81,6 @@ class TrainingRunTool(Tool):
     async def run_stream(self, tool_input, runtime_ctx):
         async for event in training_events(tool_input, runtime_ctx, False):
             yield event
-
-
-class PredictInput(BaseModel):
-    step_id: str
-    run_id: str
-
-
-class PredictTool(Tool):
-    @property
-    def input_model(self):
-        return PredictInput
-
-    @property
-    def metadata(self):
-        return ToolMetadata(
-            name="predict",
-            description="Score a saved Step with a ready decision run_id. Saves the rows with predictions and class probabilities as a new Step for read_query or create_artifact.",
-            category="action",
-            allowed_modes=["training", "chat"],
-            input_schema=PredictInput.model_json_schema(),
-            required_permissions=[],
-            max_retries=0,
-        )
-
-    async def run_stream(self, tool_input, runtime_ctx):
-        if runtime_ctx.get("is_eval_run") or runtime_ctx.get("mode") not in {"training", "chat"}:
-            yield ToolErrorEvent(type="tool.error", payload={"error": "Requires an interactive report"})
-            return
-        try:
-            args = PredictInput.model_validate(tool_input)
-            yield ToolStartEvent(type="tool.start", payload={})
-            result = await service.predict(
-                runtime_ctx["db"],
-                runtime_ctx["organization"],
-                runtime_ctx["user"],
-                runtime_ctx["report"],
-                args.run_id,
-                args.step_id,
-            )
-            yield ToolEndEvent(
-                type="tool.end",
-                payload={
-                    "output": result,
-                    "observation": {**result, "summary": f"Saved predictions for {result['rows']} rows"},
-                },
-            )
-        except (HTTPException, ValueError) as exc:
-            yield ToolErrorEvent(type="tool.error", payload={"error": getattr(exc, "detail", str(exc))})
 
 
 async def training_events(args, ctx, prepare):
@@ -159,6 +117,12 @@ async def training_events(args, ctx, prepare):
                 run = await service.refresh(db, run)
         output = {
             "id": run.id,
+            "output_model_id": run.output_model_id,
+            "failure": run.failure,
+            "dataset_version": run.recipe.get("dataset_version"),
+            "label_source": run.recipe.get("label_source"),
+            "question": run.recipe.get("question"),
+            "input_columns": run.recipe.get("input_columns"),
             "status": run.status,
             "model_type": run.recipe.get("model_type", "generative"),
             "metrics": {k: v for k, v in run.metrics.items() if k != "artifact"},
@@ -169,9 +133,8 @@ async def training_events(args, ctx, prepare):
                 "output": output,
                 "observation": {
                     "summary": f"{run.name}: {run.status}",
+                    **output,
                     "run_id": run.id,
-                    "status": run.status,
-                    "metrics": output["metrics"],
                 },
             },
         )

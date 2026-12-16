@@ -12045,6 +12045,16 @@
     "timeoutHint": "השאירו ריק כדי להשתמש בברירת המחדל מהגדרות AI. 1 עד 1,440 דקות. רענון שנעצר שומר את הנתונים הקודמים."
   },
   "modelTraining": {
+    "encoding": "קידוד קלט",
+    "duplicates": "כפילויות שהוסרו",
+    "uncertain": "ביטחון נמוך",
+    "flagged": "חשד למידע רגיש",
+    "latency": "זמן למקרה",
+    "perThousand": "עלות עיבוד לאלף",
+    "teacher": "מודל מלמד",
+    "baseline": "מודל נוכחי",
+    "savings": "חיסכון בחודש הראשון",
+    "breakeven": "מקרים לאיזון",
     "majority": "דיוק לפי מחלקת הרוב",
     "accuracyPct": "דיוק בבדיקה",
     "decision": "מודל החלטה",
@@ -12092,6 +12102,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "התאמה למודל המלמד",
+    "reserved": "שורות שנשמרו לבדיקות איכות",
+    "version": "מערך נתונים",
+    "coverage": "כיסוי",
+    "computeOnly": "אומדן עיבוד פעיל ללא זמן סרק",
+    "labelMatch": "התאמה לתוויות"
   }
 }

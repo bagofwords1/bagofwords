@@ -352,6 +352,9 @@ async def _load_decision_model(db: AsyncSession, organization: Any, model_id: Op
         .filter(LLMModel.deleted_at == None)  # noqa: E711
         .filter(LLMModel.is_enabled == True)  # noqa: E712
         .filter(LLMModel.model_kind == "decision")
+        # Agent-specific heads answer one fixed question. They cannot serve
+        # arbitrary org-wide judge or routing requests.
+        .filter(LLMProvider.provider_type != "bow_decision")
         .filter(LLMProvider.deleted_at == None)  # noqa: E711
         .filter(LLMProvider.is_enabled == True)  # noqa: E712
     )).unique().scalar_one_or_none()
@@ -520,10 +523,11 @@ async def _single_routing_agent(db, organization, user, report):
 
 
 async def trained_router_pick(db, organization, user, report, candidates, prompt, threshold):
-    """A local classifier can select only from the caller's eligible models."""
+    """A deployed Qwen head can select only from the caller's eligible models."""
     from sqlalchemy.orm import defer
     from app.models.model_training import ModelTrainingRun
-    from app.services.model_training.decision import predict
+    from app.services.model_training.decision import REVISION, probabilities as infer
+    import asyncio
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
 
     agent = await _single_routing_agent(db, organization, user, report)
@@ -538,14 +542,27 @@ async def trained_router_pick(db, organization, user, report, candidates, prompt
     if not run or run.agent_ids != [agent.id] or run.recipe.get("input_columns") != ["prompt"]:
         return None
     head = run.decision_head
-    scores = predict(head, [{"prompt": prompt}])[0]
-    picked = scores["prediction"]
-    confidence = scores["probability_" + picked]
+    if not head or head.get("revision") != REVISION or not run.output_model_id:
+        return None
+    model = await db.scalar(select(LLMModel).join(LLMModel.provider).where(
+        LLMModel.id == run.output_model_id, LLMModel.organization_id == organization.id,
+        LLMProvider.organization_id == organization.id, LLMModel.is_enabled.is_(True), LLMModel.deleted_at.is_(None),
+        LLMProvider.is_enabled.is_(True), LLMProvider.deleted_at.is_(None)))
+    if not model:
+        return None
+    try:
+        probs = await asyncio.to_thread(infer, head, [{"prompt": prompt}])
+    except Exception:
+        logger.warning("Decision router unavailable, using the normal route")
+        return None
+    scores = dict(zip(head["classes"], probs[0].tolist(), strict=True))
+    picked = max(scores, key=scores.get)
+    confidence = scores[picked]
     eligible = {model.model_id: model for model in candidates}
     if picked not in eligible or confidence < threshold:
         return DecisionOutcome(reason="no_confident_eligible_pick")
     probabilities = sorted(
-        ({"value": label, "probability": scores["probability_" + label]}
+        ({"value": label, "probability": scores[label]}
          for label in head["classes"] if label in eligible), key=lambda item: -item["probability"])
     return DecisionOutcome(model=eligible[picked], confidence=confidence, probabilities=probabilities,
                            decision_model=run)

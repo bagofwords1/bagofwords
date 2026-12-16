@@ -9891,6 +9891,16 @@
     "instructionGone": "Эта инструкция больше не существует или у вас нет доступа к ней."
   },
   "modelTraining": {
+    "encoding": "Кодирование входов",
+    "duplicates": "Удалено дубликатов",
+    "uncertain": "Низкая уверенность",
+    "flagged": "Возможные конфиденциальные данные",
+    "latency": "Время на случай",
+    "perThousand": "Расчёт на 1000",
+    "teacher": "Учитель",
+    "baseline": "Текущая модель",
+    "savings": "Экономия за первый месяц",
+    "breakeven": "Случаев до окупаемости",
     "majority": "Основной класс",
     "accuracyPct": "Точность на тесте",
     "decision": "Модель решений",
@@ -9938,6 +9948,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "Совпадение с учителем",
+    "reserved": "Строки для проверок",
+    "version": "Набор данных",
+    "coverage": "Охват",
+    "computeOnly": "Расчёт активных вычислений без простоя",
+    "labelMatch": "Совпадение с метками"
   }
 }

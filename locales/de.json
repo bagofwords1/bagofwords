@@ -9891,6 +9891,16 @@
     "instructionGone": "Diese Anweisung existiert nicht mehr oder Sie können sie nicht anzeigen."
   },
   "modelTraining": {
+    "encoding": "Eingaben kodieren",
+    "duplicates": "Duplikate entfernt",
+    "uncertain": "Geringe Sicherheit",
+    "flagged": "Mögliche sensible Daten",
+    "latency": "Zeit pro Fall",
+    "perThousand": "Rechenkosten pro 1.000",
+    "teacher": "Lehrmodell",
+    "baseline": "Aktuelles Modell",
+    "savings": "Ersparnis im ersten Monat",
+    "breakeven": "Fälle bis zur Kostendeckung",
     "majority": "Mehrheitsklasse",
     "accuracyPct": "Testgenauigkeit",
     "decision": "Entscheidungsmodell",
@@ -9938,6 +9948,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "Übereinstimmung mit Lehrmodell",
+    "reserved": "Für Tests reservierte Zeilen",
+    "version": "Datensatz",
+    "coverage": "Abdeckung",
+    "computeOnly": "Geschätzte Rechenkosten ohne Leerlauf",
+    "labelMatch": "Übereinstimmung mit Labels"
   }
 }

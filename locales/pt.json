@@ -9891,6 +9891,16 @@
     "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
   },
   "modelTraining": {
+    "encoding": "Codificando entradas",
+    "duplicates": "Duplicatas removidas",
+    "uncertain": "Baixa confiança",
+    "flagged": "Possíveis dados sensíveis",
+    "latency": "Tempo por caso",
+    "perThousand": "Custo por 1.000",
+    "teacher": "Modelo professor",
+    "baseline": "Modelo atual",
+    "savings": "Economia no primeiro mês",
+    "breakeven": "Casos para equilíbrio",
     "majority": "Classe majoritária",
     "accuracyPct": "Acurácia no teste",
     "decision": "Modelo de decisão",
@@ -9938,6 +9948,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "Concordância com o modelo professor",
+    "reserved": "Linhas reservadas para avaliação",
+    "version": "Conjunto de dados",
+    "coverage": "Cobertura",
+    "computeOnly": "Estimativa de computação ativa sem tempo ocioso",
+    "labelMatch": "Concordância com rótulos"
   }
 }

@@ -1514,7 +1514,8 @@ class LLMService:
         if kind == "chat":
             query = query.filter(LLMModel.model_kind.notin_(["decision", "agent"]))
         elif kind == "decision":
-            query = query.filter(LLMModel.model_kind == "decision")
+            # The general-purpose decision selector cannot bind a per-agent question.
+            query = query.filter(LLMModel.model_kind == "decision", LLMProvider.provider_type != "bow_decision")
 
         if manage_scope is not None and manage_scope != "all":
             ids = [str(i) for i in manage_scope]

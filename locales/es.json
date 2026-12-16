@@ -12025,6 +12025,16 @@
     "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
   },
   "modelTraining": {
+    "encoding": "Procesando entradas",
+    "duplicates": "Duplicados eliminados",
+    "uncertain": "Confianza baja",
+    "flagged": "Posibles datos sensibles",
+    "latency": "Tiempo por caso",
+    "perThousand": "Cómputo por 1000",
+    "teacher": "Modelo docente",
+    "baseline": "Modelo actual",
+    "savings": "Ahorro del primer mes",
+    "breakeven": "Casos para amortizar",
     "majority": "Clase mayoritaria",
     "accuracyPct": "Precisión en prueba",
     "decision": "Modelo de decisión",
@@ -12072,6 +12082,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "Coincidencia con el modelo docente",
+    "reserved": "Filas de evaluación reservadas",
+    "version": "Conjunto de datos",
+    "coverage": "Cobertura",
+    "computeOnly": "Estimación de cómputo activo sin capacidad ociosa",
+    "labelMatch": "Coincidencia con etiquetas"
   }
 }

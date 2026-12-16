@@ -1,17 +1,20 @@
 import asyncio
 import uuid
 
-from app.ai.tools.implementations.model_training import DatasetTool, PredictTool, TrainingRunTool
+from app.ai.tools.implementations.model_training import DatasetTool, TrainingRunTool
 from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.user import User
+from tests.e2e.rbac import conftest as rbac
+
+invite_member = rbac.invite_user_to_org
 
 
 def test_step_decision_lifecycle(
-    test_client, create_user, login_user, whoami, create_report, create_data_source, monkeypatch
+    test_client, create_user, login_user, whoami, create_report, create_data_source, monkeypatch, invite_member
 ):
     identity = create_user()
     token = login_user(identity["email"], identity["password"])
@@ -19,6 +22,8 @@ def test_step_decision_lifecycle(
     org_id = me["organizations"][0]["id"]
     agent = create_data_source(name="Orders", type="sqlite", user_token=token, org_id=org_id)["id"]
     report_id = create_report(user_token=token, org_id=org_id, data_sources=[agent])["id"]
+
+    member = invite_member(org_id=org_id, admin_token=token)
 
     async def exercise():
         async with async_session_maker() as db:
@@ -70,18 +75,56 @@ def test_step_decision_lifecycle(
             history.data = {"rows": []}
             await db.commit()
             run_id = draft["id"]
-            trained = await invoke(TrainingRunTool(), action="train", run_id=run_id)
-            assert trained["metrics"]["evaluation"]["auc"] > 0.95
-            await invoke(TrainingRunTool(), action="deploy", run_id=run_id)
-            future = await save([{"days": 1}, {"days": 490}])
-            prediction = await invoke(PredictTool(), step_id=future.id, run_id=run_id)
-            result = await db.get(Step, prediction["step_id"])
-            assert [r["prediction"] for r in result.data["rows"]] == ["False", "True"]
-            assert result.widget_id and result.widget_id == result.query.widget_id
-            assert result.query.default_step_id == result.id
+            import numpy as np
+            import pytest
+
+            from app.ai.code_execution.sandbox_llm import SandboxLLM, SandboxLLMError
+            from app.services.model_training import decision, jobs
+
+            def encode(records):
+                xs = [float(r["days"] > 250 if "days" in r else "investigation" in r["prompt"]) for r in records]
+                return np.array([[x, 1 - x] for x in xs]), len(records)
+
+            monkeypatch.setattr(decision, "encode_batch", encode)
+
+            async def train(rid):
+                await invoke(TrainingRunTool(), action="train", run_id=rid)
+                await asyncio.gather(*tuple(jobs._tasks))
+                return await invoke(TrainingRunTool(), action="status", run_id=rid)
+
+            trained = await train(run_id)
+            assert trained["status"] == "trained", trained
+            assert trained["metrics"]["evaluation"]["correct"] > trained["metrics"]["evaluation"]["base"]["correct"]
+            ready = await invoke(TrainingRunTool(), action="deploy", run_id=run_id)
+            helper = SandboxLLM(organization_id=org.id, user_id=user.id, report_id=report.id)
+            payload = {
+                "values": [{"days": 1}, {"days": 490}],
+                "model": ready["output_model_id"],
+                "spec": {"questions": {"late": {"q": "late", "type": "predicate"}}},
+            }
+            result = await helper.acall("decide", payload)
+            assert [a["late"]["a"] for a in result["answers"]] == [False, True]
+            assert (await helper.acall("decide", payload))["cached"] == 2
+            from fastapi import HTTPException
+
+            from app.services.model_training import service
+
+            viewer = await db.get(User, member["user_id"])
+            with pytest.raises(HTTPException) as denied:
+                await service.get_run(db, org, viewer, run_id, with_dataset=True)
+            assert denied.value.status_code == 403
+            other = SandboxLLM(organization_id=org.id, user_id=viewer.id, report_id=report.id)
+            with pytest.raises(SandboxLLMError):
+                await other.acall("decide", payload)
+            report.focused_data_source_ids = []
+            await db.commit()
+            with pytest.raises(SandboxLLMError):
+                await helper.acall("decide", payload)
+            report.focused_data_source_ids = [agent]
+            await db.commit()
             await invoke(TrainingRunTool(), action="undeploy", run_id=run_id)
-            events = [e async for e in PredictTool().run_stream({"step_id": future.id, "run_id": run_id}, ctx)]
-            assert events[-1].type == "tool.error"
+            with pytest.raises(SandboxLLMError):
+                await helper.acall("decide", payload)
 
             from types import SimpleNamespace
 
@@ -107,7 +150,8 @@ def test_step_decision_lifecycle(
                 input_columns=["prompt"],
                 target_column="model",
             )
-            for action in ("train", "deploy", "enable"):
+            await train(router["id"])
+            for action in ("deploy", "enable"):
                 await invoke(TrainingRunTool(), run_id=router["id"], action=action, agent_ids=[agent])
             pick = await model_router.trained_router_pick(db, org, user, report, options, "investigation", 0.6)
             assert pick.model == options[1]

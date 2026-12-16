@@ -12054,6 +12054,16 @@
     "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
   },
   "modelTraining": {
+    "encoding": "Encoding inputs",
+    "duplicates": "Duplicates removed",
+    "uncertain": "Low confidence",
+    "flagged": "Possible sensitive data",
+    "latency": "Time per case",
+    "perThousand": "Compute per 1,000",
+    "teacher": "Teacher",
+    "baseline": "Current model",
+    "savings": "First month savings",
+    "breakeven": "Break-even cases",
     "majority": "Majority baseline",
     "accuracyPct": "Test accuracy",
     "decision": "Decision model",
@@ -12101,6 +12111,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "Teacher agreement",
+    "reserved": "Eval rows reserved",
+    "version": "Dataset",
+    "coverage": "Coverage",
+    "computeOnly": "Active compute estimate · excludes idle capacity",
+    "labelMatch": "Label agreement"
   }
 }

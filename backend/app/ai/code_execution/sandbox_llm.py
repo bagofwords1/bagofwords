@@ -921,6 +921,11 @@ class SandboxLLM:
             usable_rows = []
             for m in rows:
                 kind = getattr(m, "model_kind", "chat") or "chat"
+                if kind == "decision" and m.provider.provider_type == "bow_decision":
+                    from app.services.model_training.registry import authorized
+                    if await authorized(db, org, user, self.report_id, m.id):
+                        usable_rows.append(m)
+                    continue
                 if kind == "decision" and getattr(m.provider, "provider_type", None) not in DECISION_PROVIDER_TYPES:
                     continue
                 if kind not in ("chat", "decision"):
@@ -959,7 +964,7 @@ class SandboxLLM:
                 max_questions=int(ds["max_questions"]) if ds else MAX_QUESTIONS_PER_CALL, row=m,
             ))
         chats = [i for i in infos if i.kind == "chat"]
-        decisions = [i for i in infos if i.kind == "decision"]
+        decisions = [i for i in infos if i.kind == "decision" and i.provider != "bow_decision"]
         chat_default = next((i for i in chats if i.record_id == chat_default_id), None) or (chats[0] if chats else None)
         decision_default = next((i for i in decisions if i.record_id == str(decision_default_id)), None) \
             or (decisions[0] if decisions else None)
@@ -1074,6 +1079,10 @@ class SandboxLLM:
                 questions = {"_": op_question(op, validate_spec(op, payload.get("spec") or {}))}
             info = self._choose_questions(cat, op, payload.get("model"), questions)
             hashes = {n: question_hash(nq) for n, nq in questions.items()}
+        local_head = None
+        if info.provider == "bow_decision":
+            from app.services.model_training import registry
+            local_head = await registry.resolve(self, info.record_id, questions, values)
         fp = model_fingerprint(info.row)
 
         # 1. cache, one question at a time
@@ -1161,7 +1170,9 @@ class SandboxLLM:
                     self.store.put(info.record_id, fp, (hashes[name], keys[i]), a)
 
                 deadline = self.deadline()
-                work = (self._run_decisions(make_llm(), questions, values, missing, on_answer, progress,
+                work = (registry.score(local_head, questions, values, missing, on_answer, progress)
+                        if local_head is not None else
+                        self._run_decisions(make_llm(), questions, values, missing, on_answer, progress,
                                             usage_rows, info, limiter, deadline, stats)
                         if info.kind == "decision" else
                         self._run_chat(make_llm, op, questions, values, missing, on_answer, progress,
@@ -1385,6 +1396,10 @@ class SandboxLLM:
                     spec = {k: v for k, v in nq.items() if k != "type"}
                     return {"_": validate_answer(nq["type"], spec, raw)}
                 return {"_": validate_question_answer(nq, raw)}
+            # Small chat teachers may return a scalar for a single typed
+            # question. Keep the same strict label/type validation.
+            if len(names) == 1 and isinstance(raw, (str, bool, float, int)):
+                return {names[0]: validate_question_answer(questions[names[0]], raw)}
             out: Dict[str, Any] = {}
             obj = raw if isinstance(raw, dict) else {}
             for k, n in enumerate(names):
@@ -1489,6 +1504,10 @@ def llm_directive_text(cat: Catalog, max_values: int, max_values_background: Opt
         tag = f" [default for {', '.join(i.default_for)}]" if i.default_for else ""
         lines.append(f"  - model_id={i.model_id} record_id={i.record_id} name={i.name!r} "
                      f"provider={i.provider} kind={i.kind}{tag}")
+        if i.provider == "bow_decision":
+            cfg = i.row.config
+            lines.append("    Scoped specialist. Use model=record_id with this exact DataFrame column set, q and choices: "
+                         + json.dumps({k: cfg[k] for k in ("input_columns","question","labels")}, ensure_ascii=False))
     chat = next((i for i in cat.usable if i.kind == "chat"), None)
     has_decision = any(i.kind == "decision" for i in cat.usable)
     text = (

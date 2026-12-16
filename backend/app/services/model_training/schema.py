@@ -49,8 +49,14 @@ class PrepareDataset(BaseModel):
     messages_column: str | None = None
     run_id_column: str | None = None
     group_column: str | None = None
+    question: str | None = Field(default=None, min_length=1, max_length=1000)
+    label_source: Literal["teacher", "reviewed", "outcome", "unknown"] = "unknown"
+    confidence_column: str | None = None
+    baseline_column: str | None = None
+    teacher_column: str | None = None
+    compute_hourly_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     monthly_cases: int | None = Field(default=None, gt=0, le=1000000000)
-    baseline_cost_per_case_usd: float | None = Field(default=None, gt=0)
+    baseline_cost_per_case_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     name: str = Field(min_length=1, max_length=100)
     agent_ids: list[str] = Field(default_factory=list, max_length=10)
     examples: list[Example] = Field(default_factory=list, max_length=500)
@@ -59,6 +65,15 @@ class PrepareDataset(BaseModel):
 
     @model_validator(mode="after")
     def validate_source(self):
+        if self.model_type == "decision":
+            if self.target_column in {self.teacher_column, self.baseline_column} and self.target_column:
+                raise ValueError("Separate comparison predictions from the training label")
+            if set(self.input_columns).intersection(
+                [self.confidence_column, self.baseline_column, self.teacher_column]
+            ):
+                raise ValueError("Keep label, confidence and comparison columns out of model inputs")
+            if self.question is not None and not self.question.strip():
+                raise ValueError("Provide a question")
         if not self.step_id:
             if (
                 self.model_type == "decision"

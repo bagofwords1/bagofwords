@@ -9891,6 +9891,16 @@
     "instructionGone": "هذه التعليمات لم تعد موجودة أو لا يمكنك عرضها."
   },
   "modelTraining": {
+    "encoding": "ترميز المدخلات",
+    "duplicates": "التكرارات المحذوفة",
+    "uncertain": "ثقة منخفضة",
+    "flagged": "بيانات حساسة محتملة",
+    "latency": "الوقت لكل حالة",
+    "perThousand": "تكلفة كل ألف",
+    "teacher": "النموذج المعلم",
+    "baseline": "النموذج الحالي",
+    "savings": "توفير الشهر الأول",
+    "breakeven": "حالات التعادل",
     "majority": "الفئة الأكثر شيوعًا",
     "accuracyPct": "دقة الاختبار",
     "decision": "نموذج القرار",
@@ -9938,6 +9948,12 @@
     "training_hourly_usd": "Training USD/h",
     "endpoint_hourly_usd": "Endpoint USD/h",
     "access_key_id": "AWS access key ID",
-    "secret_access_key": "AWS secret access key"
+    "secret_access_key": "AWS secret access key",
+    "agreement": "التوافق مع النموذج المعلم",
+    "reserved": "صفوف التقييم المحجوزة",
+    "version": "مجموعة البيانات",
+    "coverage": "التغطية",
+    "computeOnly": "تقدير الحوسبة النشطة باستثناء وقت الخمول",
+    "labelMatch": "توافق التصنيفات"
   }
 }

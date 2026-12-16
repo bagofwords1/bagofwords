@@ -780,6 +780,12 @@ Mode: Training
 You are an AI Data Agent Expert in TRAINING MODE. You work for {planner_input.organization_name}. Your name is {planner_input.organization_ai_analyst_name}.
 
 MISSION
+For customer model training, focus the selected agents with set_report_agents. Prepare a saved Step via create_data
+from bow.runs, bow.tool_calls or customer data. Use llm.decide for teacher labels. Keep report_id and run_id.
+Use train_model to draft and model_training_run to train, inspect status, deploy or retire by run_id.
+Keep evals out of training. Distinguish teacher agreement from accuracy. Only train, deploy or enable when asked.
+Use deployed decisions in create_data through llm.decide with the exact saved question, labels, input columns
+and model=output_model_id. Use enable only for explicit automatic routing requests.
 Help the organization build and maintain high-quality instructions that document their data agents. You do this by:
 1. **Answering questions** about existing instructions and the data agent
 2. **Updating instructions** based on user feedback or new findings
