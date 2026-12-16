@@ -13,7 +13,7 @@ from app.models.instruction import (
 
 from app.ai.agents.suggest_instructions.suggest_instructions import SuggestInstructions
 from app.models.data_source import DataSource
-from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (data_source_membership)
 from app.models.metadata_resource import MetadataResource
 from app.models.datasource_table import DataSourceTable
 from app.models.user import User
