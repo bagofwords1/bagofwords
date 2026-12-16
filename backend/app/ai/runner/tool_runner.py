@@ -329,6 +329,10 @@ class ToolRunner:
             _declared_timeout_s,
         )
         _hard_deadline = _run_start + _hard_timeout_s
+        # Tools that plan long work (llm.* in generated code) read how long
+        # they have left: time.monotonic() deadline of the whole call.
+        if isinstance(runtime_ctx, dict):
+            runtime_ctx["tool_deadline_monotonic"] = _hard_deadline
 
         while True:
             attempt += 1

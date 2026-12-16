@@ -2199,7 +2199,10 @@
       "executionFailed": "Execution failed",
       "executionSucceeded": "Execution succeeded",
       "retrying": "Retrying · attempt {n}",
-      "visualizing": "Visualizing"
+      "visualizing": "Visualizing",
+      "askingModel": "Asking {model}: {done} / {total} values",
+      "aModel": "a model",
+      "llmCached": "{n} saved"
     },
     "runQuery": {
       "running": "Running \"{title}\"…",
@@ -5195,6 +5198,26 @@
           "name": "Max list rows per code run",
           "description": "How many rows one run of generated code may submit to Agent Lists. 1 to 50,000."
         },
+        "enable_sandbox_llm": {
+          "name": "LLM functions in code",
+          "description": "Give generated code an `llm` helper that asks questions about a whole column or table at once: several typed questions per row in one request (decide), or classify, filter, score, extract and rewrite. It runs on the models the user may use; choice, yes/no and score questions use the organization's decision model when there is one. Repeated values are sent once and answers are saved, so a re-run or refresh only pays for new values. Every request is recorded as LLM usage."
+        },
+        "sandbox_llm_max_values": {
+          "name": "Max LLM values per code run",
+          "description": "How many distinct values one run of generated code may send to an LLM. Answers reused from earlier runs do not count. 1 to 50,000."
+        },
+        "sandbox_llm_max_values_background": {
+          "name": "Max LLM values per background run",
+          "description": "The same limit for a run that can continue in the background, such as labelling a whole table. 1 to 2,000,000."
+        },
+        "sandbox_llm_cache_days": {
+          "name": "Keep LLM answers (days)",
+          "description": "How long answers are kept so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than report retention. 0 keeps them in memory only. 0 to 3,650."
+        },
+        "default_decision_model_id": {
+          "name": "Default decision model",
+          "description": "The decision model used by LLM functions in code, the tool judge and the Auto router unless they name their own."
+        },
         "allow_access_requests": {
           "name": "Allow access requests",
           "description": "Let members ask a dashboard's editors for view access from the no-access page. When off, the page just names the owner to ask, and no new requests can be sent; requests already sent stay answerable."
@@ -5333,7 +5356,7 @@
         "allowAll": "Allow \"Allow all\"",
         "allowAllDescription": "Let users turn off approval prompts for a report, or make it the default for new reports. It applies only to the report owner's own runs while they watch.",
         "judgeModel": "Model for Auto decisions",
-        "judgeModelHint": "Automatic uses the router's decision model when routing uses one, else the small default model.",
+        "judgeModelHint": "Automatic uses the default decision model, else the router's decision model when routing uses one, else the small default model.",
         "judgeModelOptions": {
           "automatic": "Automatic",
           "small": "Small default model",
@@ -5379,6 +5402,13 @@
       },
       "rateLimits": {
         "noLimit": "No limit"
+      },
+      "defaultDecisionModel": {
+        "none": "None (use chat models)",
+        "unavailable": "A model that is no longer available",
+        "notLoaded": "Saved model (list not loaded)",
+        "loadFailed": "Couldn't load the decision models.",
+        "retry": "Retry"
       }
     },
     "llms": {

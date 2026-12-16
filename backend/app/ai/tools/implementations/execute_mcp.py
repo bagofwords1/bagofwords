@@ -1847,11 +1847,14 @@ Do not use when:
             model_id = None  # the small default model only: no decision model
         elif not model_id:
             try:
-                from app.ai.model_router import routing_decision_settings
-                routing = routing_decision_settings(org_settings)
-                # Only a decision model the router actually uses; one an admin
-                # tried and switched off must not keep judging tool calls.
-                model_id = routing.get("decision_model_id") if routing.get("method") == "decision" else None
+                from app.ai.model_router import default_decision_model_id, routing_decision_settings
+                # The org's default decision model; else the router's, but
+                # only one the router actually uses: one an admin tried and
+                # switched off must not keep judging tool calls.
+                model_id = default_decision_model_id(org_settings)
+                if not model_id:
+                    routing = routing_decision_settings(org_settings)
+                    model_id = routing.get("decision_model_id") if routing.get("method") == "decision" else None
             except Exception:
                 model_id = None
         if model_id and organization is not None:

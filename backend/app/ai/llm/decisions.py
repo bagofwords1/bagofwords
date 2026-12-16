@@ -21,8 +21,11 @@ temperature/top_p: nothing sampling-related is ever sent.
 """
 from __future__ import annotations
 
+import asyncio
+import email.utils
 import re
 import time
+import weakref
 from dataclasses import dataclass, field
 from typing import Any, Optional
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
@@ -39,11 +42,18 @@ DEFAULT_TIMEOUT_MS = 1000
 MIN_TIMEOUT_MS, MAX_TIMEOUT_MS = 100, 120_000
 DEFAULT_MAX_QUESTIONS = 64
 MAX_QUESTIONS_CAP = 1000
+# Throughput: requests in flight and requests per second per (org, model
+# record), shared by every caller in the process (app.ai.llm.rate_limit).
+# None for max_rps = no rate cap (the provider's 429s still slow us down).
+DEFAULT_MAX_CONCURRENCY = 16
+MAX_CONCURRENCY_CAP = 512
+MAX_RPS_CAP = 10_000
 
 # Admin-editable decision settings and their validators (see validate_settings).
 SETTING_KEYS = (
     "decision_format", "decision_path", "api_model_id", "max_questions",
     "question_types", "timeout_ms", "keep_alive", "prompt_caching",
+    "max_concurrency", "max_rps",
 )
 
 # Tests swap this for tests/mocks/fake_decision_server.py's transport.
@@ -51,7 +61,44 @@ TRANSPORT_OVERRIDE: Optional[httpx.AsyncBaseTransport] = None
 
 
 class DecisionError(Exception):
-    """A decision request that could not be made or answered."""
+    """A decision request that could not be made or answered.
+
+    ``status_code`` is the provider's HTTP status when it answered with an
+    error; ``retry_after`` the seconds its Retry-After header asked for;
+    ``transient`` marks failures worth retrying (429, 5xx, timeouts, a
+    dropped connection)."""
+
+    def __init__(self, message: str, *, status_code: Optional[int] = None,
+                 retry_after: Optional[float] = None, transient: bool = False):
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
+        self.transient = transient
+
+    @property
+    def rate_limited(self) -> bool:
+        return self.status_code == 429
+
+
+def parse_retry_after(value: Optional[str]) -> Optional[float]:
+    """Seconds from a Retry-After header (delta-seconds or an HTTP date),
+    bounded to [0, 60]; None when absent or unreadable."""
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        secs = float(value)
+    except ValueError:
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when is None:
+            return None
+        secs = when.timestamp() - time.time()
+    if secs != secs:  # NaN
+        return None
+    return max(0.0, min(60.0, secs))
 
 
 @dataclass
@@ -130,6 +177,8 @@ def decision_settings(model: Any) -> dict:
         "keep_alive": pick("keep_alive"),
         "prompt_caching": bool(pick("prompt_caching", True)),
         "supports_images": bool(getattr(model, "supports_vision", False)),
+        "max_concurrency": int(pick("max_concurrency", DEFAULT_MAX_CONCURRENCY)),
+        "max_rps": (float(pick("max_rps")) if pick("max_rps") not in (None, "") else None),
     }
 
 
@@ -167,6 +216,12 @@ def validate_settings(update: dict) -> dict:
         elif key == "prompt_caching":
             if not isinstance(val, bool):
                 raise ValueError("prompt_caching must be true or false.")
+        elif key == "max_concurrency":
+            if isinstance(val, bool) or not isinstance(val, int) or not (1 <= val <= MAX_CONCURRENCY_CAP):
+                raise ValueError(f"max_concurrency must be between 1 and {MAX_CONCURRENCY_CAP}.")
+        elif key == "max_rps":
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not (0 < val <= MAX_RPS_CAP):
+                raise ValueError(f"max_rps must be a number above 0 and at most {MAX_RPS_CAP}.")
         out[key] = val
     return out
 
@@ -274,6 +329,54 @@ def top_choice(answer: dict) -> tuple[Optional[str], float]:
 
 # ── HTTP ────────────────────────────────────────────────────────────────────
 
+# One pooled HTTP client per (event loop, TLS and egress mode): a decision
+# request is small and fast (~100 ms on Jev), so a TLS handshake per request
+# costs more than the request. Measured on Jev with 48 in flight: a fresh
+# client per request 51 req/s (p50 850 ms), a pooled client 429 req/s (p50
+# 90 ms). httpx clients are bound to the loop they were first used on, hence
+# the loop in the key; a closed loop's clients are dropped.
+_POOL: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict]" = weakref.WeakKeyDictionary()
+POOL_MAX_CONNECTIONS = 512
+POOL_MAX_KEEPALIVE = 128
+
+
+def _pooled_client(verify_ssl: bool, pin_egress: bool) -> httpx.AsyncClient:
+    loop = asyncio.get_running_loop()
+    clients = _POOL.get(loop)
+    if clients is None:
+        clients = _POOL[loop] = {}
+    key = (bool(verify_ssl), bool(pin_egress))
+    client = clients.get(key)
+    if client is None or client.is_closed:
+        from app.core.tls import shared_ssl_context
+        verify = shared_ssl_context() if verify_ssl else False
+        limits = httpx.Limits(max_connections=POOL_MAX_CONNECTIONS, max_keepalive_connections=POOL_MAX_KEEPALIVE,
+                              keepalive_expiry=30.0)
+        if pin_egress:
+            # Admin-configured base_url: validated and pinned per request
+            # (app.core.egress), pooled or not.
+            from app.core.egress import pinned_async_client, Policy
+            client = pinned_async_client(Policy.ADMIN, verify=verify, limits=limits)
+        else:
+            client = httpx.AsyncClient(verify=verify, limits=limits)
+        clients[key] = client
+    return client
+
+
+async def close_pooled_clients() -> None:
+    """Close this loop's pooled clients (app shutdown, tests)."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    clients = _POOL.pop(loop, None) or {}
+    for c in clients.values():
+        try:
+            await c.aclose()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class DecisionClient:
     """One provider endpoint. ``base_url`` is the API root including its
     version segment (``https://api.openai.com/v1``); the format's path is
@@ -292,18 +395,15 @@ class DecisionClient:
         self.verify_ssl = verify_ssl
         self.pin_egress = pin_egress
 
-    def _client(self, timeout: float) -> httpx.AsyncClient:
+    async def _post(self, url: str, body: dict, headers: dict, timeout: float) -> httpx.Response:
         if TRANSPORT_OVERRIDE is not None:
-            return httpx.AsyncClient(transport=TRANSPORT_OVERRIDE, timeout=timeout)
-        from app.core.tls import shared_ssl_context
-        verify = shared_ssl_context() if self.verify_ssl else False
-        if self.pin_egress:
-            # Admin-configured base_url: validated and pinned (app.core.egress).
-            from app.core.egress import pinned_async_client, Policy
-            return pinned_async_client(Policy.ADMIN, timeout=timeout, verify=verify)
-        return httpx.AsyncClient(timeout=timeout, verify=verify)
+            async with httpx.AsyncClient(transport=TRANSPORT_OVERRIDE, timeout=timeout) as http:
+                return await http.post(url, json=body, headers=headers, params=self.query or None)
+        http = _pooled_client(self.verify_ssl, self.pin_egress)
+        return await http.post(url, json=body, headers=headers, params=self.query or None, timeout=timeout)
 
-    async def decide(self, input_value: Any, questions: list[dict]) -> DecisionResult:
+    async def decide(self, input_value: Any, questions: list[dict], *,
+                     timeout_ms: Optional[int] = None) -> DecisionResult:
         s = self.settings
         validate_questions(questions, max_questions=s["max_questions"], question_types=s["question_types"])
         fmt = s["decision_format"]
@@ -312,15 +412,15 @@ class DecisionClient:
         if self.api_key:
             headers.setdefault("Authorization", f"Bearer {self.api_key}")
         url = self.base_url + s["decision_path"]
-        timeout = s["timeout_ms"] / 1000.0
+        timeout_ms = int(timeout_ms or s["timeout_ms"])
         started = time.monotonic()
         try:
-            async with self._client(timeout) as http:
-                resp = await http.post(url, json=body, headers=headers, params=self.query or None)
+            resp = await self._post(url, body, headers, timeout_ms / 1000.0)
         except httpx.TimeoutException as exc:
-            raise DecisionError(f"Decision request timed out after {s['timeout_ms']} ms") from exc
+            raise DecisionError(f"Decision request timed out after {timeout_ms} ms", transient=True) from exc
         except httpx.HTTPError as exc:
-            raise DecisionError(f"Decision request failed: {exc.__class__.__name__}") from exc
+            transient = isinstance(exc, (httpx.TransportError,))
+            raise DecisionError(f"Decision request failed: {exc.__class__.__name__}", transient=transient) from exc
         latency_ms = int((time.monotonic() - started) * 1000)
         if resp.status_code >= 400:
             msg = ""
@@ -329,7 +429,12 @@ class DecisionClient:
                 msg = err.get("message") if isinstance(err, dict) else str(err or "")
             except Exception:
                 msg = resp.text[:200]
-            raise DecisionError(f"Decision provider returned {resp.status_code}: {msg}".strip())
+            status = resp.status_code
+            raise DecisionError(
+                f"Decision provider returned {status}: {msg}".strip(), status_code=status,
+                retry_after=parse_retry_after(resp.headers.get("retry-after")),
+                transient=status in (408, 409, 425, 429) or status >= 500,
+            )
         try:
             raw = resp.json()
         except ValueError as exc:

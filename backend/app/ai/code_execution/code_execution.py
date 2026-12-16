@@ -35,6 +35,7 @@ from app.ai.code_execution.sandbox.namespace import (  # noqa: F401 - re-exporte
     build_read_text as _build_read_text,
     invoke_generate_df as _invoke_generate_df_impl,
     BrowserHelper,
+    LLMHelper,
     ListsHelper,
 )
 from app.ai.code_execution.sandbox.runner import SandboxJob, refuse_inprocess_if_not_allowed, run_job as _run_sandbox_job
@@ -313,7 +314,7 @@ def _slot_wait_event(status: Dict[str, Any], attempt: int) -> Dict[str, Any]:
 
 
 async def _await_with_progress_heartbeat(awaitable, *, stage: str, attempt: int, sigkill_event=None,
-                                         status_probe=None):
+                                         status_probe=None, progress_probe=None):
     """Stream stage-preserving heartbeats until ``awaitable`` completes.
 
     The private ``_result`` event is consumed inside StreamingCodeExecutor and
@@ -332,6 +333,11 @@ async def _await_with_progress_heartbeat(awaitable, *, stage: str, attempt: int,
     ``waiting_for_slot`` progress event — and the original stage again when
     the wait ends — so the user sees "waiting: 4/4 running" instead of a
     query that looks stuck.
+
+    ``progress_probe`` (optional) returns the latest structured progress of
+    the running code (e.g. ``llm.*``: ``{"stage": "llm", "done", "total"}``)
+    or None; each new value is streamed as a progress event, which also keeps
+    the tool alive under the runner's idle timeout.
     """
     task = asyncio.ensure_future(awaitable)
     stop_task = (
@@ -340,9 +346,10 @@ async def _await_with_progress_heartbeat(awaitable, *, stage: str, attempt: int,
         else None
     )
     interval = max(0.001, float(_EXECUTION_HEARTBEAT_INTERVAL_S))
-    poll = min(interval, 0.5) if status_probe is not None else interval
+    poll = min(interval, 0.5) if (status_probe is not None or progress_probe is not None) else interval
     last_beat = _time.monotonic()
     last_status = None
+    last_progress = None
     try:
         while True:
             waiters = {task} if stop_task is None else {task, stop_task}
@@ -354,6 +361,21 @@ async def _await_with_progress_heartbeat(awaitable, *, stage: str, attempt: int,
                 return
             if stop_task is not None and stop_task in done:
                 return
+            if progress_probe is not None:
+                try:
+                    prog = progress_probe()
+                except Exception:
+                    prog = None
+                if prog and prog is not last_progress:
+                    last_progress = prog
+                    finished = prog.get("done", 0) >= prog.get("total", 0)
+                    yield {"type": "progress", "payload": {**prog, "attempt": attempt, "timing": False}}
+                    if finished:
+                        # The llm call is over; the rest of the code runs on:
+                        # show the stage again rather than a finished count.
+                        yield {"type": "progress", "payload": {"stage": stage, "attempt": attempt, "timing": False}}
+                    last_beat = _time.monotonic()
+                    continue
             if status_probe is not None:
                 try:
                     status = status_probe()
@@ -2592,7 +2614,17 @@ class StreamingCodeExecutor:
             if self.logger:
                 self.logger.debug(f"Executing code:\n{code}")
             if helpers is not None:
-                helpers.begin_attempt()
+                _attempt_timeout = None
+                if sandbox_mode() != MODE_INPROCESS:
+                    try:
+                        from app.ai.code_execution.sandbox.config import SandboxLimits
+                        _attempt_timeout = SandboxLimits.from_env().timeout_seconds
+                    except Exception:
+                        _attempt_timeout = None
+                helpers.begin_attempt(_attempt_timeout)
+                if getattr(helpers, "llm", None) is not None and helpers.llm.usage_context is None:
+                    # Spend caps apply to the code's LLM calls like to the agent's.
+                    helpers.llm.usage_context = self.usage_context
             try:
                 if sandbox_mode() == MODE_INPROCESS:
                     if company_filtered:
@@ -2660,6 +2692,7 @@ class StreamingCodeExecutor:
         helpers = None if company_filtered else self.sandbox_helpers
         lists_sink = getattr(helpers, "lists", None)
         browser = getattr(helpers, "browser", None)
+        llm_helper = getattr(helpers, "llm", None)
 
         def _execute_query(client_key: str, args: list, kwargs: dict):
             client = wrapped_clients.get(client_key)
@@ -2688,6 +2721,7 @@ class StreamingCodeExecutor:
             load_step_enabled=load_step_enabled,
             lists_enabled=lists_sink is not None,
             browser_enabled=browser is not None,
+            llm_enabled=llm_helper is not None,
         )
 
         def _cancel_queries():
@@ -2703,6 +2737,7 @@ class StreamingCodeExecutor:
             lists_submit=lists_sink.submit if lists_sink is not None else None,
             lists_available=lists_sink.names if lists_sink is not None else None,
             browser_call=browser.call if browser is not None else None,
+            llm_call=llm_helper.call if llm_helper is not None else None,
             cancel_event=cancel_event,
             on_abort=_cancel_queries,
             log=self.logger or logger,
@@ -2742,6 +2777,8 @@ class StreamingCodeExecutor:
         _drv = getattr(helpers, "browser", None)
         local_lists = ListsHelper(_sink.submit, _sink.names) if _sink is not None else None
         local_browser = BrowserHelper(_drv.call) if _drv is not None else None
+        _llm = getattr(helpers, "llm", None)
+        local_llm = LLMHelper(_llm.call) if _llm is not None else None
 
         wait_started = _time.monotonic()
         router = _stdout_router()
@@ -2761,7 +2798,7 @@ class StreamingCodeExecutor:
                 df = self._invoke_generate_df(
                     generate_df, wrapped_clients, excel_files, http_client,
                     load_step=load_step, load_entity=load_entity,
-                    params=params, lists=local_lists, browser=local_browser,
+                    params=params, lists=local_lists, browser=local_browser, llm=local_llm,
                 )
                 output_log = stdout_capture.getvalue()
                 lock_span.set_attribute("code_execution.lock_held_ms", round((_time.monotonic() - capture_started_at) * 1000.0, 3))
@@ -2864,14 +2901,22 @@ class StreamingCodeExecutor:
         http_client: Optional[SafeHttpClient],
         load_step: Optional[Callable] = None, load_entity: Optional[Callable] = None,
         params: Optional[Dict] = None,
-        lists: Any = None, browser: Any = None,
+        lists: Any = None, browser: Any = None, llm: Any = None,
     ):
         """See sandbox.namespace.invoke_generate_df."""
         return _invoke_generate_df_impl(
             fn, wrapped_clients, excel_files, http_client,
             load_step=load_step, load_entity=load_entity, params=params,
-            lists=lists, browser=browser,
+            lists=lists, browser=browser, llm=llm,
         )
+
+    def _llm_progress_probe(self):
+        """The latest progress of this run's `llm` calls (None: no llm)."""
+        llm = getattr(self.sandbox_helpers, "llm", None) if self.sandbox_helpers is not None else None
+        if llm is None:
+            return None
+        llm.last_progress = None
+        return lambda: llm.last_progress
 
     async def execute_code_async(self, *, code: str, ds_clients: Dict, excel_files: List,
                                  captured_timings: Optional[List[dict]] = None,
@@ -3456,6 +3501,7 @@ class StreamingCodeExecutor:
                         attempt=retries,
                         sigkill_event=sigkill_event,
                         status_probe=lambda _holder=_slot_wait: _holder["value"],
+                        progress_probe=self._llm_progress_probe(),
                     ):
                         if _execution_event["type"] == "_result":
                             exec_df, execution_log, _ = _execution_event["value"]
