@@ -963,6 +963,15 @@
         "title": "La conexión «{name}» vuelve a estar en línea",
         "body": "«{name}» se reconectó y vuelve a estar activa."
       },
+      "connection_indexing_failed": {
+        "title": "Falló la indexación de «{name}»",
+        "body": "{error}. Los agentes siguen usando las últimas tablas indexadas hasta que una ejecución tenga éxito.",
+        "body_no_error": "Falló la indexación de «{name}». Los agentes siguen usando las últimas tablas indexadas hasta que una ejecución tenga éxito."
+      },
+      "connection_indexing_recovered": {
+        "title": "La indexación de «{name}» se recuperó",
+        "body": "La indexación de «{name}» volvió a completarse correctamente."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" se activó — {summary}",
         "body": "La investigación terminó — abre la sesión para ver los hallazgos."
@@ -3443,6 +3452,7 @@
       "create_data_sources": "Crear agentes",
       "manage_data_sources": "Gestionar agentes",
       "access_workspace": "Usar el espacio de trabajo",
+      "access_api": "Usar BOW a través de la API",
       "create_broadcasts": "Crear comunicados",
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gestionar comunicados"
@@ -3485,6 +3495,7 @@
       "view_audit_logs": "Ver quién hizo qué y cuándo",
       "manage_identity_providers": "Configurar el inicio de sesión único",
       "access_workspace": "Abrir el propio espacio de trabajo: inicio, informes, agentes. Sin él, un miembro solo tiene las aplicaciones compartidas con él.",
+      "access_api": "Usar BOW desde una aplicación con una clave de API o un token OAuth, como lo haría un miembro. En el navegador siguen viendo solo las apps compartidas con ellos.",
       "create_broadcasts": "Preparar comunicados y sus muestras a partir de informes propios",
       "send_broadcasts": "Aprobar y enviar los comunicados que pueden editar",
       "manage_broadcasts": "Ver, editar, aprobar y pausar cualquier comunicado"
@@ -5634,8 +5645,8 @@
     },
     "connectionAlerts": {
       "heading": "Correos de alerta",
-      "label": "Correos de alerta de conexión caída",
-      "description": "Enviar un correo a los administradores de la conexión cuando una conexión compartida se cae o se recupera. Las notificaciones en la app siempre están activas.",
+      "label": "Correos de alerta de conexiones",
+      "description": "Enviar un correo a los administradores cuando una conexión compartida se cae o se recupera, o cuando su indexación falla o se recupera. Las notificaciones en la aplicación siempre están activas.",
       "saveError": "No se pudo guardar la configuración de alertas de conexión."
     },
     "welcomeEmail": {
@@ -6808,6 +6819,7 @@
     "change": "Cambiar",
     "requireUserAuth": "Requerir autenticación del usuario",
     "signInOnlyHint": "Cada usuario inicia sesión con su propia cuenta. El agente actúa con sus permisos.",
+    "userAuthNoSystemCredentialsHint": "No se necesita una cuenta compartida: cada miembro inicia sesión con su propia cuenta y la conexión lee con sus permisos.",
     "oauthCredentialsOptional": "Credenciales OAuth (opcional)",
     "oauthCredentialsHint": "Solo es necesario si el inicio de sesión del usuario usa un registro de aplicación distinto del principal de servicio anterior.",
     "useLlmToLearn": "Usar LLM para conocer la fuente de datos",
@@ -7280,9 +7292,9 @@
       "required": "Complete los campos obligatorios: {fields}."
     },
     "connAlerts": {
-      "title": "Correos de alerta de caída",
-      "label": "Enviar correo a los administradores cuando esta conexión se cae",
-      "hint": "Envía un correo a los administradores cuando esta conexión se cae. Las notificaciones en la app siempre están activas.",
+      "title": "Correos de alerta",
+      "label": "Enviar un correo a los administradores cuando esta conexión se cae o su indexación falla",
+      "hint": "Enviar un correo a los administradores cuando esta conexión se cae o su indexación falla. Las notificaciones en la aplicación siempre están activas.",
       "orgOffNote": "Los correos de alerta de la organización están desactivados (Configuración → SMTP). Actívalos para controlarlo por conexión.",
       "saveFailed": "No se pudo guardar la configuración."
     },
@@ -7704,7 +7716,8 @@
     "query.run_invalid_id": "No se pudo identificar esta ejecución.",
     "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Límite de mensajes alcanzado",
-    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde."
+    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde.",
+    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta."
   },
   "email": {
     "dashboardShare": {
@@ -8318,7 +8331,8 @@
     "removeFilter": "Quitar {name}",
     "chipAgent": "Agente",
     "chipPerson": "Por",
-    "chipMadeBy": "Hecho por"
+    "chipMadeBy": "Hecho por",
+    "unassigned": "Sin agente ni carpeta"
   },
   "consoleInstructions": {
     "title": "Instrucciones",
@@ -11900,5 +11914,10 @@
       "shared_empty": "Los datos compartidos “{title}” están vacíos",
       "detail_unmatched": "Los detalles “{title}” no coincidieron con nadie"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instrucción no se envió | {count} instrucciones no se enviaron",
+    "pushSkippedDescription": "No se aplica a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitó de su carpeta), así que no tiene efecto: {names} | No se aplican a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitaron de su carpeta), así que no tienen efecto: {names}",
+    "instructionGone": "Esta instrucción ya no existe o no puedes verla."
   }
 }

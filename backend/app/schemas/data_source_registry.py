@@ -500,6 +500,13 @@ class DataSourceRegistryEntry(BaseModel):
     # source. See app/services/data_source_kind.py.
     personal_connector: bool = False
 
+    # With per-user authentication, the connection holds no shared account:
+    # every member signs in with their own identity, so the connect form hides
+    # the system credentials and Test connection checks only that the server
+    # answers and asks for a sign-in. The server-side index (when the connector
+    # has one) then has no identity to read with and stays empty.
+    user_auth_without_system_credentials: bool = False
+
     # Optional (singular, plural) noun override for catalog items when the
     # data_shape default reads wrong — e.g. Power BI catalogs semantic-model
     # tables (not database tables) and mail connectors catalog messages (not
@@ -2791,6 +2798,9 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         # Each user signing in reads their own mailbox: a connector. A service
         # account reading a team inbox is the org's curated source: an agent.
         personal_connector=True,
+        # Per-user: each member reads with their own Windows account, so no
+        # shared account is asked for.
+        user_auth_without_system_credentials=True,
         requires_license="enterprise",
         version="beta",
     ),
@@ -3814,6 +3824,15 @@ def requires_no_credentials(ds_type: str) -> bool:
     as credentialed)."""
     try:
         return get_entry(ds_type).credentials_auth.default == "none"
+    except ValueError:
+        return False
+
+
+def user_auth_without_system_credentials(ds_type: str) -> bool:
+    """True when a per-user connection of this type has no shared account (see
+    the registry field). Unknown types default to False."""
+    try:
+        return bool(get_entry(ds_type).user_auth_without_system_credentials)
     except ValueError:
         return False
 

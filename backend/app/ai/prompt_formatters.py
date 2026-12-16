@@ -475,6 +475,10 @@ class TableFormatter:
                 # so it isn't offered as a report field.
                 if col.metadata.get("hidden"):
                     col_line += " [hidden]"
+                # Snowflake semantic view: the other words users say for it.
+                synonyms = col.metadata.get("synonyms")
+                if isinstance(synonyms, (list, tuple)) and synonyms:
+                    col_line += f" [synonyms: {', '.join(str(v) for v in synonyms)}]"
             if col.description:
                 col_line += f" -- {col.description}"
             table_fmt.append(col_line)

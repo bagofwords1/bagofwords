@@ -871,6 +871,15 @@
         "title": "A conexão «{name}» está online novamente",
         "body": "«{name}» reconectou-se e está ativa novamente."
       },
+      "connection_indexing_failed": {
+        "title": "A indexação de «{name}» falhou",
+        "body": "{error}. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida.",
+        "body_no_error": "A indexação de «{name}» falhou. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida."
+      },
+      "connection_indexing_recovered": {
+        "title": "A indexação de «{name}» foi restabelecida",
+        "body": "A indexação de «{name}» voltou a ser concluída com sucesso."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" foi acionado — {summary}",
         "body": "A investigação foi concluída — abra a sessão para ver os resultados."
@@ -2943,6 +2952,7 @@
       "view_code": "Ver código gerado",
       "run_custom_code": "Editar e executar código personalizado",
       "access_workspace": "Usar o espaço de trabalho",
+      "access_api": "Usar o BOW pela API",
       "create_broadcasts": "Criar comunicados",
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gerenciar comunicados"
@@ -2985,6 +2995,7 @@
       "view_audit_logs": "Ver quem fez o quê e quando",
       "manage_identity_providers": "Configurar login único (SSO)",
       "access_workspace": "Abrir o próprio espaço de trabalho: início, relatórios, agentes. Sem isso, um membro só tem os aplicativos compartilhados com ele.",
+      "access_api": "Usar o BOW a partir de uma aplicação com uma chave de API ou um token OAuth, como um membro. No navegador continuam a ver apenas as apps partilhadas com eles.",
       "create_broadcasts": "Preparar comunicados e suas amostras a partir de relatórios próprios",
       "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
       "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados"
@@ -4761,8 +4772,8 @@
     },
     "connectionAlerts": {
       "heading": "E-mails de alerta",
-      "label": "E-mails de alerta de conexão fora do ar",
-      "description": "Enviar e-mail aos administradores da conexão quando uma conexão compartilhada cai ou volta. As notificações no app estão sempre ativas.",
+      "label": "E-mails de alerta de conexões",
+      "description": "Enviar e-mail aos administradores quando uma conexão compartilhada cai ou volta, ou quando sua indexação falha ou é restabelecida. As notificações no aplicativo estão sempre ativas.",
       "saveError": "Não foi possível salvar a configuração de alertas de conexão."
     },
     "welcomeEmail": {
@@ -5168,6 +5179,7 @@
     "change": "Alterar",
     "requireUserAuth": "Exigir autenticação do usuário",
     "signInOnlyHint": "Cada usuário entra com a própria conta. O agente age com as permissões dele.",
+    "userAuthNoSystemCredentialsHint": "Não é preciso uma conta compartilhada: cada membro entra com a própria conta, e a conexão lê com as permissões dele.",
     "oauthCredentialsOptional": "Credenciais OAuth (opcional)",
     "oauthCredentialsHint": "Necessário apenas se o login do usuário usar um registro de aplicativo diferente do principal de serviço acima.",
     "useLlmToLearn": "Usar LLM para aprender a fonte de dados",
@@ -5665,9 +5677,9 @@
       "required": "Preencha os campos obrigatórios: {fields}."
     },
     "connAlerts": {
-      "title": "E-mails de alerta de queda",
-      "label": "Enviar e-mail aos administradores quando esta conexão cai",
-      "hint": "Envia e-mail aos administradores quando esta conexão cai. As notificações no app estão sempre ativas.",
+      "title": "E-mails de alerta",
+      "label": "Enviar e-mail aos administradores quando esta conexão cai ou sua indexação falha",
+      "hint": "Enviar e-mail aos administradores quando esta conexão cai ou sua indexação falha. As notificações no aplicativo estão sempre ativas.",
       "orgOffNote": "Os e-mails de alerta da organização estão desativados (Configurações → SMTP). Ative-os para controlar isso por conexão.",
       "saveFailed": "Não foi possível salvar a configuração."
     },
@@ -6038,7 +6050,8 @@
     "license.regular_seat_limit": "Limite de usuários padrão atingido: sua licença permite {limit}. Remova alguém ou fale com vendas para adicionar licenças.",
     "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo.",
     "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
-    "broadcast.not_found": "Comunicado não encontrado."
+    "broadcast.not_found": "Comunicado não encontrado.",
+    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6591,8 @@
     "removeFilter": "Remover {name}",
     "chipAgent": "Agente",
     "chipPerson": "Por",
-    "chipMadeBy": "Feito por"
+    "chipMadeBy": "Feito por",
+    "unassigned": "Sem agente ou pasta"
   },
   "consoleInstructions": {
     "title": "Instruções",
@@ -9853,5 +9867,10 @@
       "shared_empty": "Os dados compartilhados “{title}” estão vazios",
       "detail_unmatched": "Os detalhes “{title}” não corresponderam a ninguém"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
+    "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}",
+    "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
   }
 }

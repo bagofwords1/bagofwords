@@ -871,6 +871,15 @@
         "title": "Anslutningen ”{name}” är online igen",
         "body": "”{name}” återanslöts och är aktiv igen."
       },
+      "connection_indexing_failed": {
+        "title": "Indexeringen av ”{name}” misslyckades",
+        "body": "{error}. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas.",
+        "body_no_error": "Indexeringen av ”{name}” misslyckades. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexeringen av ”{name}” fungerar igen",
+        "body": "Indexeringen av ”{name}” lyckades igen."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" utlöstes — {summary}",
         "body": "Utredningen är klar — öppna sessionen för att se resultaten."
@@ -2943,6 +2952,7 @@
       "view_code": "Visa genererad kod",
       "run_custom_code": "Redigera och köra egen kod",
       "access_workspace": "Använda arbetsytan",
+      "access_api": "Använd BOW via API:t",
       "create_broadcasts": "Skapa utskick",
       "send_broadcasts": "Skicka utskick",
       "manage_broadcasts": "Hantera utskick"
@@ -2985,6 +2995,7 @@
       "view_audit_logs": "Se vem som gjorde vad och när",
       "manage_identity_providers": "Konfigurera enkel inloggning",
       "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen.",
+      "access_api": "Använd BOW från ett program med en API-nyckel eller OAuth-token, som en medlem. I webbläsaren ser de fortfarande bara apparna som delats med dem.",
       "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
       "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
@@ -4761,8 +4772,8 @@
     },
     "connectionAlerts": {
       "heading": "Varnings-e-post",
-      "label": "E-postvarningar för nedkopplad anslutning",
-      "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller återställs. Aviseringar i appen är alltid på.",
+      "label": "Aviseringsmejl för anslutningar",
+      "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller kommer tillbaka, eller när dess indexering misslyckas eller fungerar igen. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för anslutningsvarningar."
     },
     "welcomeEmail": {
@@ -5168,6 +5179,7 @@
     "change": "Ändra",
     "requireUserAuth": "Kräv användarautentisering",
     "signInOnlyHint": "Varje användare loggar in med sitt eget konto. Agenten agerar med användarens behörigheter.",
+    "userAuthNoSystemCredentialsHint": "Inget delat konto behövs: varje medlem loggar in med sitt eget konto, och anslutningen läser med medlemmens behörigheter.",
     "oauthCredentialsOptional": "OAuth-uppgifter (valfritt)",
     "oauthCredentialsHint": "Behövs bara om användarinloggningen använder en annan appregistrering än tjänstens huvudkonto ovan.",
     "useLlmToLearn": "Använd LLM för att lära känna datakällan",
@@ -5665,9 +5677,9 @@
       "required": "Fyll i de obligatoriska fälten: {fields}."
     },
     "connAlerts": {
-      "title": "E-postvarningar vid avbrott",
-      "label": "Mejla administratörerna när den här anslutningen går ner",
-      "hint": "Mejlar administratörerna när den här anslutningen går ner. Aviseringar i appen är alltid på.",
+      "title": "Aviseringsmejl",
+      "label": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas",
+      "hint": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas. Aviseringar i appen är alltid på.",
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
     },
@@ -6038,7 +6050,8 @@
     "license.regular_seat_limit": "Gränsen för vanliga användare är nådd: din licens tillåter {limit}. Ta bort någon eller kontakta försäljning för fler licenser.",
     "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
     "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
-    "broadcast.not_found": "Utskicket hittades inte."
+    "broadcast.not_found": "Utskicket hittades inte.",
+    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6591,8 @@
     "removeFilter": "Ta bort {name}",
     "chipAgent": "Agent",
     "chipPerson": "Av",
-    "chipMadeBy": "Utförd av"
+    "chipMadeBy": "Utförd av",
+    "unassigned": "Ingen agent eller mapp"
   },
   "consoleInstructions": {
     "title": "Instruktioner",
@@ -9853,5 +9867,10 @@
       "shared_empty": "Den delade datan ”{title}” är tom",
       "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruktion pushades inte | {count} instruktioner pushades inte",
+    "pushSkippedDescription": "Den gäller ingen agent eller mapp (till exempel har dess agent tagits bort eller den har tagits bort från sin mapp), så den har ingen effekt: {names} | De gäller ingen agent eller mapp (till exempel har deras agent tagits bort eller de har tagits bort från sin mapp), så de har ingen effekt: {names}",
+    "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
   }
 }

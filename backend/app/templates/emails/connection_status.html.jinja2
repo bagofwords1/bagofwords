@@ -8,6 +8,9 @@
   <div style="max-width:600px; padding:20px;" dir="{{ dir }}">
     <p>{{ t.greeting }}</p>
     <p>{{ intro_sentence }}</p>
+    {% if error %}
+    <p style="color:#555;">{{ t.error_label }} <span style="font-family:Menlo,Consolas,monospace; font-size:13px;" dir="ltr">{{ error }}</span></p>
+    {% endif %}
     {% if link %}
     <p><a href="{{ link }}">{{ t.cta_text }}</a></p>
     {% endif %}

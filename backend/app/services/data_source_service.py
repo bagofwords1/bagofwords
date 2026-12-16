@@ -2362,6 +2362,9 @@ class DataSourceService:
                 # (an OAuth application only users sign in through): the form
                 # shows them as "each user signs in", without the toggle.
                 "sign_in_only_auth": sorted(sign_in_only_auth(data_source_type)),
+                # True when per-user authentication needs no shared account:
+                # the form hides the system credentials once the toggle is on.
+                "user_auth_without_system_credentials": bool(entry.user_auth_without_system_credentials),
             }
         except Exception as e:
             raise ValueError(f"Schema not found for {data_source_type}: {str(e)}")
@@ -2588,7 +2591,9 @@ class DataSourceService:
                 Instruction.organization_id == str(organization.id),
                 Instruction.deleted_at.is_(None),
                 ~Instruction.id.in_(attached_elsewhere),
-                Instruction.owner_folder_id.is_(None),
+                # A folder-created rule that has left every folder is in the same
+                # spot: with this agent gone it would apply to nobody (and fail to
+                # export), so it goes too, as folder deletion does.
                 ~Instruction.id.in_(select(folder_instructions.c.instruction_id)),
             )
         )

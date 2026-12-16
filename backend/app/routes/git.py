@@ -58,6 +58,9 @@ class PushBuildResponse(BaseModel):
     pushed: bool
     pr_url: Optional[str] = None
     message: Optional[str] = None
+    # Targeted instructions left out of the push: they no longer target any
+    # live agent or folder, so they have nowhere to be written.
+    skipped_instructions: List[str] = []
 
 
 class RepositoryStatusResponse(BaseModel):
@@ -352,6 +355,7 @@ async def push_build(
         pushed=result["pushed"],
         pr_url=result.get("pr_url"),
         message=result.get("message"),
+        skipped_instructions=result.get("skipped_instructions") or [],
     )
 
 

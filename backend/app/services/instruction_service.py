@@ -112,6 +112,25 @@ async def _resolve_reference_data_source(db, data_source_id, organization_id):
     }
 
 
+def unassigned_targeted_clause():
+    """A targeted rule with no agent and no folder left (its agent was deleted,
+    or it lost its last folder): it applies to nobody, and no agent or folder
+    view lists it. Only org-level instruction managers see it, so they can
+    re-attach or delete it."""
+    from app.models.folder import folder_instructions
+    return and_(
+        Instruction.scope_mode == "targeted",
+        ~Instruction.data_sources.any(),
+        ~Instruction.id.in_(select(folder_instructions.c.instruction_id)),
+    )
+
+
+async def can_see_unassigned(db, current_user, organization) -> bool:
+    from app.core.permission_resolver import resolve_permissions
+    rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
+    return rights.has_org_permission("manage_instructions")
+
+
 class InstructionService:
     def __init__(self):
         self.reference_service = InstructionReferenceService()
@@ -591,8 +610,14 @@ class InstructionService:
         live: Optional[bool] = True,
         session_scope: bool = False,
         folder_id: Optional[str] = None,
+        include_unassigned: bool = False,
     ) -> dict:
         """Get instructions with clean permission-based filtering. Returns paginated response.
+
+        include_unassigned: also list targeted rules with no agent or folder (they
+        apply to nobody) for org instruction managers, so the All-instructions view
+        can clean them up. Off for every other caller: agent tools, MCP and the
+        world graph must never treat such a rule as live guidance.
         
         By default, loads instructions from the main build (is_main=True).
         Pass build_id to load from a specific build instead.
@@ -629,6 +654,7 @@ class InstructionService:
             build_id=build_id, include_global=include_global,
             current_user=current_user, kind=kind, global_only=global_only,
             pending_only=pending_only, light=light, live=live, session_scope=session_scope, folder_id=folder_id,
+            include_unassigned=include_unassigned,
         )
 
     async def _visible_main_build_conditions(self, db, organization, current_user):
@@ -662,6 +688,8 @@ class InstructionService:
                                await visible_instruction_folders(db, organization, current_user)]
             if member_ds_ids:
                 visible_clauses.append(Instruction.data_sources.any(DataSource.id.in_(member_ds_ids)))
+            if await can_see_unassigned(db, current_user, organization):
+                visible_clauses.append(unassigned_targeted_clause())
             conditions.append(or_((~Instruction.data_sources.any() & (Instruction.scope_mode == "global")), *visible_clauses))
         return conditions
 
@@ -697,6 +725,8 @@ class InstructionService:
                                await visible_instruction_folders(db, organization, current_user)]
             if member_ds_ids:
                 visible_clauses.append(Instruction.data_sources.any(DataSource.id.in_(member_ds_ids)))
+            if await can_see_unassigned(db, current_user, organization):
+                visible_clauses.append(unassigned_targeted_clause())
             conditions.append(or_((~Instruction.data_sources.any() & (Instruction.scope_mode == "global")), *visible_clauses))
             user_permissions = await self._get_user_permissions(db, current_user, organization)
             conditions.append(or_(
@@ -834,8 +864,20 @@ class InstructionService:
         # not-live by definition. Adding the two counted it twice, so the
         # "All instructions" badge reported more instructions than the org has —
         # 220 against 139 real ones in the deployment that reported this.
-        live_ids = (global_ids | skills_ids | set().union(*agent_sets.values())) \
-            if agent_sets else (global_ids | skills_ids)
+        # Unassigned rules (targeted, no agent/folder) sit in no group above;
+        # count them so the badge matches the build. Empty unless the caller may
+        # see them (the clause is in ``base`` only for org instruction managers).
+        unassigned_ids = set((await db.execute(
+            select(Instruction.id).where(and_(*base, unassigned_targeted_clause()))
+        )).scalars().all())
+        if current_user is not None and unassigned_ids:
+            # Same table-accessibility cut as the groups above, so the total never
+            # exceeds the rows the list returns.
+            unassigned_ids -= await self._table_inaccessible_instruction_ids(
+                db, list(unassigned_ids), str(current_user.id)
+            )
+        live_ids = (global_ids | skills_ids | unassigned_ids | set().union(*agent_sets.values())) \
+            if agent_sets else (global_ids | skills_ids | unassigned_ids)
         total = len({str(i) for i in live_ids} | not_live_id_set)
 
         return {
@@ -1130,6 +1172,9 @@ class InstructionService:
                         return True
         if not ds_ids:
             mode = await db.scalar(select(Instruction.scope_mode).where(Instruction.id == instruction.id))
+            if mode == "targeted" and not folders:
+                # Unassigned: applies to nobody; org instruction managers clean it up.
+                return await can_see_unassigned(db, current_user, organization)
             return mode == "global"
 
         from app.core.permission_resolver import (
@@ -3457,7 +3502,20 @@ class InstructionService:
             try:
                 content_modified = False  # Changes that need builds (status, load_mode, data_sources)
                 metadata_modified = False  # Changes that don't need builds (labels)
-                
+
+                # A folder-created rule is never widened to global, so removing its
+                # last agent while it sits in no folder would leave it applying to
+                # nobody. Refuse it before touching anything (same rule as the
+                # folder route's last-folder detach).
+                if instruction.owner_folder_id and (data_sources_to_set is not None or data_sources_to_remove_ids):
+                    from app.services.folder_knowledge import instruction_folder_ids as _folder_ids
+                    after = {str(ds.id) for ds in (data_sources_to_set if data_sources_to_set is not None else instruction.data_sources)}
+                    after |= {str(ds.id) for ds in data_sources_to_add}
+                    after -= {str(i) for i in (data_sources_to_remove_ids or [])}
+                    if instruction.data_sources and not after and not await _folder_ids(db, instruction.id):
+                        failed_ids.append(str(instruction.id))
+                        continue
+
                 # Update status (simplified - no dual-status handling) - CONTENT CHANGE
                 if bulk_update.status:
                     instruction.status = bulk_update.status
@@ -4316,6 +4374,7 @@ class InstructionService:
         live: Optional[bool] = True,
         session_scope: bool = False,
         folder_id: Optional[str] = None,
+        include_unassigned: bool = False,
     ) -> dict:
         """Execute the instructions query with given conditions. Returns paginated response.
 
@@ -4446,6 +4505,8 @@ class InstructionService:
                 visible_ds_clauses.append(
                     Instruction.data_sources.any(DataSource.id.in_(member_ds_ids))
                 )
+            if include_unassigned and await can_see_unassigned(db, current_user, organization):
+                visible_ds_clauses.append(unassigned_targeted_clause())
             base_conditions.append(
                 or_(
                     (~Instruction.data_sources.any() & (Instruction.scope_mode == "global")),  # global instruction
@@ -4678,7 +4739,13 @@ class InstructionService:
                     Folder.deleted_at.is_(None),
                 )
             )
-            for iid, fid, fname in fi_rows.all():
+            rows = fi_rows.all()
+            if current_user is not None and rows:
+                # Same folders the detail view shows: only those the caller may browse.
+                from app.core.permission_resolver import resolve_permissions
+                rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
+                rows = [r for r in rows if rights.has_resource_permission("folder", str(r[1]), "browse")]
+            for iid, fid, fname in rows:
                 folder_map.setdefault(str(iid), []).append({"id": str(fid), "name": fname})
 
         list_items: List = []

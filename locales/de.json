@@ -871,6 +871,15 @@
         "title": "Verbindung „{name}“ ist wieder online",
         "body": "„{name}“ hat sich wieder verbunden und ist wieder aktiv."
       },
+      "connection_indexing_failed": {
+        "title": "Indexierung von „{name}“ fehlgeschlagen",
+        "body": "{error}. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist.",
+        "body_no_error": "Die Indexierung von „{name}“ ist fehlgeschlagen. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexierung von „{name}“ wiederhergestellt",
+        "body": "Die Indexierung von „{name}“ war wieder erfolgreich."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" wurde ausgelöst — {summary}",
         "body": "Die Untersuchung ist abgeschlossen — öffnen Sie die Sitzung für die Ergebnisse."
@@ -2943,6 +2952,7 @@
       "view_code": "Generierten Code ansehen",
       "run_custom_code": "Eigenen Code bearbeiten und ausführen",
       "access_workspace": "Arbeitsbereich nutzen",
+      "access_api": "BOW über die API nutzen",
       "create_broadcasts": "Rundsendungen erstellen",
       "send_broadcasts": "Rundsendungen senden",
       "manage_broadcasts": "Rundsendungen verwalten"
@@ -2985,6 +2995,7 @@
       "view_audit_logs": "Sehen, wer was wann getan hat",
       "manage_identity_providers": "Single Sign-on konfigurieren",
       "access_workspace": "Den Arbeitsbereich selbst öffnen: Start, Berichte, Agenten. Ohne dies hat ein Mitglied nur die mit ihm geteilten Apps.",
+      "access_api": "BOW aus einer Anwendung mit einem API-Schlüssel oder OAuth-Token nutzen, wie ein Mitglied. Im Browser sehen sie weiterhin nur die mit ihnen geteilten Apps.",
       "create_broadcasts": "Rundsendungen und ihre Beispiele aus eigenen Berichten vorbereiten",
       "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
       "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren"
@@ -4761,8 +4772,8 @@
     },
     "connectionAlerts": {
       "heading": "Warnungs-E-Mails",
-      "label": "E-Mail-Warnungen bei Verbindungsausfall",
-      "description": "Die Administratoren der Verbindung per E-Mail benachrichtigen, wenn eine gemeinsame Verbindung ausfällt oder wiederhergestellt wird. In-App-Benachrichtigungen sind immer aktiv.",
+      "label": "Warn-E-Mails zu Verbindungen",
+      "description": "Verbindungsadmins per E-Mail benachrichtigen, wenn eine gemeinsame Verbindung ausfällt oder wieder verfügbar ist oder wenn ihre Indexierung fehlschlägt oder wiederhergestellt ist. In-App-Benachrichtigungen sind immer aktiv.",
       "saveError": "Die Einstellung für Verbindungswarnungen konnte nicht gespeichert werden."
     },
     "welcomeEmail": {
@@ -5168,6 +5179,7 @@
     "change": "Ändern",
     "requireUserAuth": "Benutzerauthentifizierung erforderlich",
     "signInOnlyHint": "Jeder Benutzer meldet sich mit seinem eigenen Konto an. Der Agent handelt mit dessen Berechtigungen.",
+    "userAuthNoSystemCredentialsHint": "Kein gemeinsames Konto nötig: Jedes Mitglied meldet sich mit seinem eigenen Konto an, und die Verbindung liest mit dessen Berechtigungen.",
     "oauthCredentialsOptional": "OAuth-Zugangsdaten (optional)",
     "oauthCredentialsHint": "Nur nötig, wenn die Benutzeranmeldung eine andere App-Registrierung als der obige Dienstprinzipal verwendet.",
     "useLlmToLearn": "LLM zum Kennenlernen der Datenquelle verwenden",
@@ -5665,9 +5677,9 @@
       "required": "Füllen Sie die Pflichtfelder aus: {fields}."
     },
     "connAlerts": {
-      "title": "Ausfall-Warnungs-E-Mails",
-      "label": "Administratoren benachrichtigen, wenn diese Verbindung ausfällt",
-      "hint": "Benachrichtigt die Administratoren per E-Mail, wenn diese Verbindung ausfällt. In-App-Benachrichtigungen sind immer aktiv.",
+      "title": "Warn-E-Mails",
+      "label": "Admins per E-Mail benachrichtigen, wenn diese Verbindung ausfällt oder ihre Indexierung fehlschlägt",
+      "hint": "Admins per E-Mail benachrichtigen, wenn diese Verbindung ausfällt oder ihre Indexierung fehlschlägt. In-App-Benachrichtigungen sind immer aktiv.",
       "orgOffNote": "Organisationsweite Warnungs-E-Mails sind aus (Einstellungen → SMTP). Aktivieren Sie sie, um dies pro Verbindung zu steuern.",
       "saveFailed": "Einstellung konnte nicht gespeichert werden."
     },
@@ -6038,7 +6050,8 @@
     "license.regular_seat_limit": "Limit für Standardnutzer erreicht: Ihre Lizenz erlaubt {limit}. Entfernen Sie jemanden oder wenden Sie sich an den Vertrieb, um Plätze hinzuzufügen.",
     "license.user_limit": "Benutzerlimit Ihrer Lizenz erreicht ({limit}). Wenden Sie sich an den Vertrieb, um es zu erhöhen.",
     "broadcast.disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
-    "broadcast.not_found": "Rundsendung nicht gefunden."
+    "broadcast.not_found": "Rundsendung nicht gefunden.",
+    "instruction.would_have_no_target": "Diese Anweisung würde für keinen Agenten und keinen Ordner gelten. Löschen Sie sie oder fügen Sie sie zuerst einem anderen Agenten oder Ordner hinzu."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6591,8 @@
     "removeFilter": "{name} entfernen",
     "chipAgent": "Agent",
     "chipPerson": "Von",
-    "chipMadeBy": "Ausgeführt von"
+    "chipMadeBy": "Ausgeführt von",
+    "unassigned": "Kein Agent oder Ordner"
   },
   "consoleInstructions": {
     "title": "Anweisungen",
@@ -9853,5 +9867,10 @@
       "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
       "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} Anweisung wurde nicht gepusht | {count} Anweisungen wurden nicht gepusht",
+    "pushSkippedDescription": "Sie gilt für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurde aus ihrem Ordner entfernt) und hat daher keine Wirkung: {names} | Sie gelten für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurden aus ihrem Ordner entfernt) und haben daher keine Wirkung: {names}",
+    "instructionGone": "Diese Anweisung existiert nicht mehr oder Sie können sie nicht anzeigen."
   }
 }

@@ -511,6 +511,12 @@ class DataSourceCreate(DataSourceBase):
             raise ValueError('Data source type must be specified when creating a new connection')
 
         ds_type = values['type']
+        # A per-user connection of these types holds no shared account: the
+        # form sends none. Under a shared policy the connection test refuses
+        # it, since nothing can sign in (see test_connection_params).
+        from app.schemas.data_source_registry import user_auth_without_system_credentials
+        if not v and user_auth_without_system_credentials(ds_type):
+            return {}
         # Prefer auth_type from config when present (selected by UI)
         cfg = values.get('config') or {}
         auth_type = (cfg or {}).get('auth_type')

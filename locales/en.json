@@ -995,6 +995,15 @@
         "title": "Connection \"{name}\" is back online",
         "body": "\"{name}\" reconnected and is active again."
       },
+      "connection_indexing_failed": {
+        "title": "Indexing of \"{name}\" failed",
+        "body": "{error}. Agents keep using the last indexed tables until a run succeeds.",
+        "body_no_error": "Indexing \"{name}\" failed. Agents keep using the last indexed tables until a run succeeds."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexing of \"{name}\" recovered",
+        "body": "Indexing \"{name}\" succeeded again."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" fired — {summary}",
         "body": "The investigation completed — open the session for the findings."
@@ -3484,6 +3493,7 @@
       "create_data_sources": "Create agents",
       "manage_data_sources": "Manage agents",
       "access_workspace": "Use the workspace",
+      "access_api": "Use BOW through the API",
       "create_broadcasts": "Create broadcasts",
       "send_broadcasts": "Send broadcasts",
       "manage_broadcasts": "Manage broadcasts"
@@ -3526,6 +3536,7 @@
       "view_audit_logs": "See who did what, and when",
       "manage_identity_providers": "Configure single sign-on",
       "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them.",
+      "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
       "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
       "manage_broadcasts": "See, edit, approve and pause every broadcast"
@@ -4513,8 +4524,8 @@
     },
     "connectionAlerts": {
       "heading": "Alert emails",
-      "label": "Connection down alert emails",
-      "description": "Email connection admins when a shared connection goes down or comes back. In-app notifications are always on.",
+      "label": "Connection alert emails",
+      "description": "Email connection admins when a shared connection goes down or comes back, or when its indexing fails or recovers. In-app notifications are always on.",
       "saveError": "Couldn't save the connection-alert setting."
     },
     "welcomeEmail": {
@@ -6895,6 +6906,7 @@
     "change": "Change",
     "requireUserAuth": "Require user authentication",
     "signInOnlyHint": "Each user signs in with their own account. The agent acts with their permissions.",
+    "userAuthNoSystemCredentialsHint": "No shared account is needed: each member signs in with their own account, and the connection reads with their permissions.",
     "oauthCredentialsOptional": "OAuth Credentials (optional)",
     "oauthCredentialsHint": "Only needed if user sign-in uses a different app registration than the service principal above.",
     "useLlmToLearn": "Use LLM to learn data source",
@@ -7357,9 +7369,9 @@
       "required": "Complete the required fields: {fields}."
     },
     "connAlerts": {
-      "title": "Down-alert emails",
-      "label": "Email admins when this connection goes down",
-      "hint": "Email the admins when this connection goes down. In-app notifications are always on.",
+      "title": "Alert emails",
+      "label": "Email admins when this connection goes down or its indexing fails",
+      "hint": "Email the admins when this connection goes down or its indexing fails. In-app notifications are always on.",
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
     },
@@ -7779,7 +7791,8 @@
     "query.run_invalid_id": "This run could not be identified.",
     "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Prompt limit reached",
-    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later."
+    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
   },
   "email": {
     "dashboardShare": {
@@ -8413,7 +8426,8 @@
     "removeFilter": "Remove {name}",
     "chipAgent": "Agent",
     "chipPerson": "By",
-    "chipMadeBy": "Made by"
+    "chipMadeBy": "Made by",
+    "unassigned": "No agent or folder"
   },
   "consoleInstructions": {
     "title": "Instructions",
@@ -11929,5 +11943,10 @@
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruction was not pushed | {count} instructions were not pushed",
+    "pushSkippedDescription": "It applies to no agent or folder (for example, its agent was deleted or it was removed from its folder), so it has no effect: {names} | They apply to no agent or folder (for example, their agent was deleted or they were removed from their folder), so they have no effect: {names}",
+    "instructionGone": "This instruction no longer exists or you can't view it."
   }
 }

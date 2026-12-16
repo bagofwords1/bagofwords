@@ -6403,13 +6403,13 @@ wheels = [
 
 [[package]]
 name = "teradatasql"
-version = "20.0.0.61"
+version = "20.0.0.76"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pycryptodome" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/1d/79f342eb8f68f28b2a5216a34f953beb3b43d75c2c6f20a30af5d697a7d9/teradatasql-20.0.0.61-py3-none-any.whl", hash = "sha256:aa1ec6e378aebdc8efb2ac448067a199dfa49e3c15df182039d618669ab9d5d0", size = 122051231, upload-time = "2026-06-05T05:08:11.143Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/e1/fcae142193f93af9a6fb099be23c6836012e9db2a0ac9cf49227482aa040/teradatasql-20.0.0.76-py3-none-any.whl", hash = "sha256:73a7beca05773466a9c4fe1be7c051d14b25816872d2f3738ca0ebc3b2371987", size = 127499599, upload-time = "2026-11-17T00:10:42.348Z" },
 ]
 
 [[package]]

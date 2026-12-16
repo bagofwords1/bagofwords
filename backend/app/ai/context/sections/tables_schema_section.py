@@ -295,6 +295,10 @@ _FLAT_META_KEYS: tuple[str, ...] = (
 # This allowlist is the LAST gate before the prompt: a key absent here never
 # reaches the model no matter what discovery captured or persistence stored.
 _COLUMN_META_KEYS: tuple[str, ...] = (
+    # `synonyms` are the other words users say for a semantic-view dimension
+    # or metric ("medicine" for DRUG_NAME). Matching a question's wording to
+    # the right column depends on them.
+    "synonyms",
     "unique_name", "returns", "hidden", "relationship_key",
     "format_string", "data_category", "display_folder", "sort_by_column",
     "summarize_by", "contents", "from_form",
@@ -336,8 +340,16 @@ def _column_xml(c) -> str:
             if mv is None or mv == "":
                 continue
             # Booleans render lowercase so the attribute reads as XML
-            # (hidden="true"), not as Python (hidden="True").
-            mv = str(mv).lower() if isinstance(mv, bool) else str(mv)
+            # (hidden="true"), not as Python (hidden="True"); lists render
+            # as a plain comma list, not as a Python repr.
+            if isinstance(mv, bool):
+                mv = str(mv).lower()
+            elif isinstance(mv, (list, tuple)):
+                mv = ", ".join(str(v) for v in mv if v not in (None, ""))
+                if not mv:
+                    continue
+            else:
+                mv = str(mv)
             attrs += f' {mk}="{xml_escape(mv)}"'
         attrs += _aggregation_attr(col_meta, c.dtype)
     usage = getattr(c, 'usage_count', None)
@@ -426,6 +438,12 @@ def _render_analysis_services_semantics_xml(t: PromptTable) -> str:
         return ""
 
 
+# Bounds on a semantic view's verified queries in the prompt. All are stored;
+# these only keep one view with a long list from crowding out the schema.
+_MAX_VERIFIED_QUERIES = 30
+_MAX_VERIFIED_QUERY_SQL = 2000
+
+
 def _render_semantic_model_xml(t: PromptTable) -> str:
     """Render a semantic view's logical tables and internal joins.
 
@@ -459,6 +477,24 @@ def _render_semantic_model_xml(t: PromptTable) -> str:
             if rel.get("to_columns"):
                 attrs["to_columns"] = ", ".join(rel["to_columns"])
             parts.append(xml_tag("join", "", attrs))
+        # The view owner's verified question -> SQL pairs: the closest thing
+        # to a worked example of how this view is meant to be queried.
+        vqs = [vq for vq in model.get("verified_queries") or [] if isinstance(vq, dict) and vq.get("sql")]
+        for vq in vqs[:_MAX_VERIFIED_QUERIES]:
+            attrs = {}
+            if vq.get("question"):
+                attrs["question"] = str(vq["question"])
+            elif vq.get("name"):
+                attrs["name"] = str(vq["name"])
+            sql = str(vq["sql"])
+            if len(sql) > _MAX_VERIFIED_QUERY_SQL:
+                sql = sql[:_MAX_VERIFIED_QUERY_SQL] + " ..."
+            parts.append(xml_tag("verified_query", xml_escape(sql), attrs))
+        if len(vqs) > _MAX_VERIFIED_QUERIES:
+            parts.append(xml_tag(
+                "note",
+                f"{len(vqs) - _MAX_VERIFIED_QUERIES} more verified queries not shown.",
+            ))
         if not parts:
             return ""
         return xml_tag("semantic_model", "\n".join(parts))
