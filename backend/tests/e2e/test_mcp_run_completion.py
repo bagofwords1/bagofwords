@@ -33,12 +33,36 @@ ANSWER = "Rock earns the most: $826.65 across 2,000 invoice lines."
 SLOW_SECONDS = 6.0
 
 
+TRAINING_RULE = (
+    "Net revenue means invoice amount minus refunds. Report net revenue unless the user asks for gross, "
+    "and say which one a number is."
+)
+TRAINING_ANSWER = "I drafted an instruction defining net revenue; it is waiting for approval."
+
+
 def _scripted_planner():
-    from app.ai.llm.types import MessageStopEvent, TextDeltaEvent, UsageEvent
+    from app.ai.llm.types import (
+        MessageStopEvent, TextDeltaEvent, ToolUseCompleteEvent, ToolUseStartEvent, UsageEvent,
+    )
 
     async def scripted(self, *, model_id=None, messages, system=None, tools=None, **kwargs):
         text = json.dumps([getattr(m, "content", None) if not isinstance(m, dict) else m.get("content")
                            for m in messages or []], default=str)
+        if "Mode: Training" in (system or ""):
+            # Training: draft one instruction through the real tool, then answer.
+            if '"tool_result"' not in text and "tool_result" not in text:
+                yield ToolUseStartEvent(id="tu_train", name="create_instruction")
+                yield ToolUseCompleteEvent(id="tu_train", name="create_instruction", input={
+                    "destination": "global", "title": "Net revenue", "text": TRAINING_RULE, "category": "general",
+                    "confidence": 0.9,
+                })
+                yield MessageStopEvent(stop_reason="tool_use", raw_stop_reason="tool_use")
+                yield UsageEvent(input_tokens=100, output_tokens=20)
+                return
+            yield TextDeltaEvent(text=TRAINING_ANSWER)
+            yield MessageStopEvent(stop_reason="end_turn", raw_stop_reason="end_turn")
+            yield UsageEvent(input_tokens=100, output_tokens=20)
+            return
         if "SLOW" in text:
             await asyncio.sleep(SLOW_SECONDS)
         yield TextDeltaEvent(text=ANSWER)
@@ -68,7 +92,7 @@ def live_client():
 
 @pytest.fixture
 def mcp_env(monkeypatch, live_client, create_user, login_user, whoami, enable_mcp, create_api_key,
-            create_llm_provider_and_models):
+            create_llm_provider_and_models, update_organization_settings):
     """make() → the org admin first, then same-org members, each with an API key."""
     from app.ai.llm.llm import LLM
     monkeypatch.setattr(LLM, "inference_stream_v2", _scripted_planner())
@@ -85,6 +109,8 @@ def mcp_env(monkeypatch, live_client, create_user, login_user, whoami, enable_mc
             enable_mcp(user_token=token, org_id=org_id)
             create_llm_provider_and_models(user_token=token, org_id=org_id)
             admin.update(token=token, org_id=org_id)
+            admin["enable_training"] = lambda on=True: update_organization_settings(
+                config={"enable_training_mode": {"value": on}}, user_token=token, org_id=org_id)
         else:
             org_id = admin["org_id"]
             email = f"mcp-run-{uuid.uuid4().hex[:8]}@example.com"
@@ -95,7 +121,9 @@ def mcp_env(monkeypatch, live_client, create_user, login_user, whoami, enable_mc
             user = create_user(email=email)
             token = login_user(user["email"], user["password"])
         key = create_api_key(user_token=token, org_id=org_id)["key"]
-        return Caller(live_client, key, token, org_id)
+        caller = Caller(live_client, key, token, org_id)
+        caller.enable_training = admin["enable_training"]
+        return caller
 
     return make
 
@@ -291,3 +319,69 @@ def test_list_models_names_models_without_credentials_and_unknown_model_is_refus
     result = me.call("run_completion", {"prompt": "Which genre?", "model_id": "no-such-model"})["result"]
     assert result["isError"] is True
     assert "list_models" in result["content"][0]["text"]
+
+
+# ── Training mode ────────────────────────────────────────────────────────────
+
+
+def test_a_training_run_drafts_changes_that_wait_for_approval(mcp_env):
+    me = mcp_env()
+    me.enable_training()
+    # A published instruction gives the org a live main build: the run reads
+    # from it, and the result must still report the run's own draft build.
+    published = me.call("create_instruction", {
+        "title": "Fiscal year", "text": "The fiscal year starts on February 1st; quarters follow it.",
+        "scope": "global"})["result"]
+    assert published["isError"] is False, published
+    result, out = me.data("run_completion", {"prompt": "Document how we compute net revenue", "mode": "training"})
+
+    assert result["isError"] is False, out
+    assert out["status"] == "success" and out["answer"] == TRAINING_ANSWER
+    training = out["training"]
+    assert training["build_id"] and training["build_status"] in ("draft", "pending_approval")
+    assert [i["title"] for i in training["instructions"]] == ["Net revenue"]
+    assert training["review_url"] == out["report_url"]
+    _, report = me.data("get_report", {"report_id": out["report_id"]})
+    assert report.get("mode", "training") == "training"
+
+    # Nothing is live until a person approves the build.
+    _, listed = me.data("list_instructions", {})
+    drafted = [i for i in listed["instructions"] if i["title"] == "Net revenue"]
+    assert [i["status"] for i in drafted] == ["draft"], drafted
+
+    # A follow-up on the report stays a training run; asking for chat there is refused.
+    _, again = me.data("run_completion", {"prompt": "Anything else to document?", "report_id": out["report_id"]})
+    assert "training" in again
+    refused = me.call("run_completion", {"prompt": "x", "report_id": out["report_id"], "mode": "chat"})["result"]
+    assert refused["isError"] is True and "training mode" in refused["content"][0]["text"]
+
+
+def test_training_needs_the_org_flag_and_instruction_rights(mcp_env):
+    admin = mcp_env()
+    member = mcp_env()
+
+    # Org flag off (it is on by default): refused, and no report is left behind.
+    admin.enable_training(False)
+    before = admin.data("list_reports", {})[1]["total"]
+    off = admin.call("run_completion", {"prompt": "train", "mode": "training"})["result"]
+    assert off["isError"] is True
+    assert admin.data("list_reports", {})[1]["total"] == before
+
+    admin.enable_training()
+    _, chat = member.data("run_completion", {"prompt": "Which genre earns the most?"})
+    assert chat["status"] == "success" and "training" not in chat
+    denied = member.call("run_completion", {"prompt": "train", "mode": "training"})["result"]
+    assert denied["isError"] is True
+
+    # A chat report cannot be turned into a training run by a message.
+    refused = admin.call("run_completion", {"prompt": "train", "report_id": chat["report_id"], "mode": "training"})
+    assert refused["result"]["isError"] is True
+
+
+def test_create_report_can_start_a_training_report(mcp_env):
+    me = mcp_env()
+    me.enable_training()
+    _, created = me.data("create_report", {"title": "Teach revenue", "mode": "training"})
+    assert created["mode"] == "training"
+    _, plain = me.data("create_report", {"title": "Ask"})
+    assert plain["mode"] == "chat"

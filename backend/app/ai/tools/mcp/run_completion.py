@@ -50,6 +50,16 @@ class RunCompletionInput(BaseModel):
             "Omit to start a new report."
         ),
     )
+    mode: Optional[Literal["chat", "training"]] = Field(
+        default=None,
+        description=(
+            "'chat' (default) answers questions. 'training' runs BOW's training agent: it explores the data, "
+            "checks existing instructions, drafts instruction changes (and evals) into a build that a person "
+            "approves in BOW before anything goes live. Training needs training mode enabled for the "
+            "organization and the right to manage instructions on every agent in the report; use it on a new "
+            "report or one already in training mode. Omit on an existing report to keep its mode."
+        ),
+    )
     title: Optional[str] = Field(default=None, description="New report only: its title. Generated from the prompt if omitted.")
     agent_folder_ids: Optional[List[str]] = Field(
         default=None, description="New report only: folder ids (from browse_agents) to scope it to.",
@@ -151,14 +161,25 @@ class RunCompletionTool(MCPTool):
         if data.report_id:
             report = await self._load_report(db, data.report_id, user, organization)
             report_id = str(report.id)
+            report_mode = getattr(report, "mode", None) or "chat"
+            # A report's mode is set (and permission-checked) when it is created
+            # or switched in BOW, not per message: refuse rather than quietly
+            # running the other kind of turn.
+            if data.mode and data.mode != report_mode:
+                raise ValueError(
+                    f"This report is in {report_mode} mode. Start a {data.mode} run on a new report "
+                    "(omit report_id), or switch the report's mode in Bag of Words."
+                )
+            mode = report_mode
         else:
             from app.ai.tools.mcp.create_report import CreateReportTool
             title = data.title or (data.prompt.strip().splitlines()[0][:80] if data.prompt.strip() else "MCP run")
-            created = await CreateReportTool().execute(
-                {"title": title, "agent_folder_ids": data.agent_folder_ids or [],
-                 "data_source_ids": data.data_source_ids or []},
-                db, user, organization,
-            )
+            mode = data.mode or "chat"
+            report_args = {"title": title, "agent_folder_ids": data.agent_folder_ids or [],
+                           "data_source_ids": data.data_source_ids or []}
+            if mode == "training":
+                report_args["mode"] = "training"
+            created = await CreateReportTool().execute(report_args, db, user, organization)
             report_id = created["report_id"]
             await db.commit()
 
@@ -180,6 +201,7 @@ class RunCompletionTool(MCPTool):
             follow_ups=data.follow_ups,
             suggest_instructions=data.suggest_instructions,
             platform="mcp",
+            mode=mode,
         )
         handle = await CompletionService().create_completion_stream(
             db, report_id, CompletionCreate(prompt=prompt, queue_if_busy=data.queue_if_busy),

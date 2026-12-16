@@ -31,6 +31,7 @@ from app.models.organization import Organization
 from app.ai.tools.mcp import get_mcp_tool, list_mcp_tools
 from app.ai.tools.mcp.base import bind_jsonrpc_id, bind_progress_sink
 from app.ai.tools.mcp import tasks as mcp_tasks
+from app.ai.tools.mcp import skill_server
 from app.errors import AppError
 from app.errors.redact import describe_for_log
 from app.settings.config import settings
@@ -181,6 +182,38 @@ async def mcp_auth(
             "WWW-Authenticate": www_auth,
         },
     )
+
+
+async def _visible_tools(db: AsyncSession, user: User, organization: Organization) -> list[dict]:
+    """The tools this caller may see: every tool (model + app-only, so MCP Apps
+    can call app-only tools) minus those whose permission they hold nowhere.
+
+    Shared by tools/list and the skills a caller is offered, so a skill is never
+    listed for someone who cannot use its tools.
+    """
+    tools = list_mcp_tools(include_app_only=True)
+
+    # Filter tools whose required_ds_permission the user doesn't hold
+    required_perms = {t["required_ds_permission"] for t in tools if t.get("required_ds_permission")}
+    if required_perms:
+        denied_perms: set[str] = set()
+        for perm in required_perms:
+            if not await _holds_permission_anywhere(db, user, organization, perm):
+                denied_perms.add(perm)
+        if denied_perms:
+            tools = [t for t in tools if t.get("required_ds_permission") not in denied_perms]
+
+    # Hide send_email unless outbound email resolves for this org (AI mailbox
+    # / org SMTP / global). Availability is per-org, not a startup global.
+    if any(t["name"] == "send_email" for t in tools):
+        from app.services.email_client_resolver import is_outbound_available
+        if not await is_outbound_available(db, str(organization.id), purpose="analyst"):
+            tools = [t for t in tools if t["name"] != "send_email"]
+    return tools
+
+
+async def _visible_tool_names(db: AsyncSession, user: User, organization: Organization) -> set[str]:
+    return {t["name"] for t in await _visible_tools(db, user, organization)}
 
 
 def _check_mcp_enabled(organization: Organization):
@@ -447,33 +480,39 @@ async def mcp_endpoint(
         return Response(status_code=202, headers={"MCP-Protocol-Version": MCP_PROTOCOL_VERSION})
 
     if request.method == "initialize":
-        version = negotiate_protocol_version((request.params or {}).get("protocolVersion"))
-        return _mcp_response(jsonrpc_response(request.id, {
+        params = request.params or {}
+        version = negotiate_protocol_version(params.get("protocolVersion"))
+        capabilities: dict[str, Any] = dict(MCP_CAPABILITIES)
+        # Extensions are opt-in: only a client that declares the Skills
+        # extension (SEP-2640) is told the server speaks it. Others see the
+        # exact capabilities they always did.
+        if skill_server.client_wants_skills(params):
+            capabilities["extensions"] = {skill_server.SKILLS_EXTENSION: {}}
+        result: dict[str, Any] = {
             "protocolVersion": version,
             "serverInfo": MCP_SERVER_INFO,
-            "capabilities": MCP_CAPABILITIES,
-        }), protocol_version=version)
+            "capabilities": capabilities,
+        }
+        # InitializeResult.instructions exists from 2025-03-26 on.
+        if version >= "2025-03-26":
+            result["instructions"] = skill_server.server_instructions(
+                await _visible_tool_names(db, user, organization)
+            )
+        return _mcp_response(jsonrpc_response(request.id, result), protocol_version=version)
+
+    elif request.method == "skills/list":
+        visible = await _visible_tool_names(db, user, organization)
+        return _mcp_response(jsonrpc_response(request.id, skill_server.list_result(visible)))
+
+    elif request.method == "skills/get":
+        uri = (request.params or {}).get("uri")
+        found = skill_server.get_result(uri, await _visible_tool_names(db, user, organization))
+        if found is None:
+            return _mcp_response(jsonrpc_error(request.id, -32602, f"Unknown skill: {uri}"))
+        return _mcp_response(jsonrpc_response(request.id, found))
 
     elif request.method == "tools/list":
-        # Include all tools (model + app-only) so MCP Apps can call app-only tools
-        tools = list_mcp_tools(include_app_only=True)
-
-        # Filter tools whose required_ds_permission the user doesn't hold
-        required_perms = {t["required_ds_permission"] for t in tools if t.get("required_ds_permission")}
-        if required_perms:
-            denied_perms: set[str] = set()
-            for perm in required_perms:
-                if not await _holds_permission_anywhere(db, user, organization, perm):
-                    denied_perms.add(perm)
-            if denied_perms:
-                tools = [t for t in tools if t.get("required_ds_permission") not in denied_perms]
-
-        # Hide send_email unless outbound email resolves for this org (AI mailbox
-        # / org SMTP / global). Availability is per-org, not a startup global.
-        if any(t["name"] == "send_email" for t in tools):
-            from app.services.email_client_resolver import is_outbound_available
-            if not await is_outbound_available(db, str(organization.id), purpose="analyst"):
-                tools = [t for t in tools if t["name"] != "send_email"]
+        tools = await _visible_tools(db, user, organization)
 
         mcp_tools = []
         for tool in tools:
@@ -749,6 +788,14 @@ async def mcp_endpoint(
             "ui://bagofwords/artifact": "mcp-artifact-app",
             "ui://bagofwords/completion": "mcp-completion-app",
         }
+
+        if isinstance(uri, str) and uri.startswith(skill_server.SKILL_URI_PREFIX):
+            skill_file = skill_server.read_file(uri, await _visible_tool_names(db, user, organization))
+            if skill_file is None:
+                return _mcp_response(jsonrpc_error(request.id, -32602, f"Unknown resource URI: {uri}"))
+            return _mcp_response(jsonrpc_response(request.id, {
+                "contents": [{"uri": uri, "mimeType": skill_file.mime_type, "text": skill_file.text}],
+            }))
 
         bundle_name = bundle_map.get(uri)
         if not bundle_name:
