@@ -2118,3 +2118,60 @@ class ConnectionIndexingService:
         except Exception:
             pass
         logger.info("indexing.cancelled", extra={"indexing_id": indexing_id})
+
+
+async def start_member_catalog_sync(
+    db: AsyncSession,
+    connection: Connection,
+    user,
+    *,
+    supersede: bool = True,
+) -> bool:
+    """Start the background run that builds one member's own catalog.
+
+    The single rule for every per-user sign-in: OAuth callback, a manual token
+    or login (`ConnectionService.save_windows_user_credentials`), per-data-source
+    credentials, and the schema context's first-use backstop. The crawl runs as
+    a tracked per-user `ConnectionIndexing` job in the background worker, never
+    inside the caller's request or on its session's transaction.
+
+    Every connection type that has a catalog is included, file sources too
+    (a OneDrive, SharePoint or Documentum walk); tool providers have none, and
+    a connection on no agent has nowhere to publish it.
+
+    `supersede`: the member just saved new credentials, so a run still in
+    flight was started for the old ones. It is stopped and a fresh run starts
+    without resuming its units (the resume fingerprint hashes the connection's
+    shared credentials, not the member's, so it cannot tell two logins apart).
+    Without it an active run is left alone and returned as is.
+
+    Best-effort: returns True only when a new run was started. On failure the
+    session is rolled back so the caller can keep using it.
+    """
+    try:
+        from app.schemas.data_source_registry import tool_provider_types
+        if connection.type in tool_provider_types() or not (connection.data_sources or []):
+            return False
+        indexing = ConnectionIndexingService()
+        if supersede:
+            await indexing.request_cancel(
+                db, str(connection.id), user_id=str(user.id),
+                reason="Superseded: the member signed in again",
+            )
+        elif await indexing.get_active(db, str(connection.id), user_id=str(user.id)) is not None:
+            return False
+        await indexing.start(
+            db=db, connection=connection, user_id=str(user.id),
+            trigger="sign_in", triggered_by=str(user.id), resume=not supersede,
+        )
+        return True
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        logger.warning(
+            "Per-user catalog sync could not start for connection %s user %s",
+            getattr(connection, "id", None), getattr(user, "id", None), exc_info=True,
+        )
+        return False

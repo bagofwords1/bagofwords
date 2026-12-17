@@ -2400,6 +2400,15 @@ class ConnectionService:
             # Raises when Confluence / Jira / Teamcenter refuses the token or login, before anything is stored.
             checked = await self._check_confluence_member_login(connection, payload.auth_mode, credentials)
         row = await get_user_conn_cred_row(db, connection, user)
+        # What the member was signed in as before this save, to tell a new
+        # login from a re-save of the same one (below).
+        prior_identity = (row.metadata_json or {}).get("verified_identity") if row is not None else None
+        prior_credentials = None
+        if row is not None:
+            try:
+                prior_credentials = row.decrypt_credentials()
+            except Exception:
+                prior_credentials = None
         if row is None:
             row = UserConnectionCredentials(connection_id=str(connection.id), user_id=str(user.id),
                 organization_id=str(connection.organization_id), auth_mode=payload.auth_mode, is_active=True, is_primary=True)
@@ -2417,46 +2426,57 @@ class ConnectionService:
             if checked is not None:
                 row.last_used_at = datetime.utcnow()
             result.update(verified=checked is not None, identity=identity)
+            # A different login: the catalog indexed as the previous one must
+            # stop reaching this member's agent now, not when the new run
+            # finishes (or never, if it fails). Same login with a rotated
+            # token or password keeps it.
+            if prior_credentials and prior_credentials != credentials and (
+                prior_identity is None or identity is None or prior_identity != identity
+            ):
+                await self._revoke_member_catalog(db, connection, user)
         db.add(row)
         await db.commit()
-        result["indexing_started"] = await self._start_member_catalog_sync(db, connection, user)
+        # The agent reads only the member's own catalog on a user_required
+        # connection: build it now rather than leave them with zero tables
+        # until they press Re-index (same rule as OAuth sign-in).
+        from app.services.connection_indexing_service import start_member_catalog_sync
+        result["indexing_started"] = await start_member_catalog_sync(db, connection, user)
         return result
 
-    async def _start_member_catalog_sync(self, db, connection, user) -> bool:
-        """Index the member's own catalog right after they save their identity.
+    async def _revoke_member_catalog(self, db, connection, user) -> None:
+        """Hide the tables this member's per-user catalog holds for `connection`.
 
-        On a user_required connection the agent reads only the member's
-        per-user overlay, never the service catalog. Saving a token used to
-        write the credential and stop there, so the member's first questions
-        found an agent with zero tables until they pressed Re-index in the
-        connection settings. OAuth sign-in already starts this same run
-        (`connection_oauth` callback); a manual token or login now does too.
-        Best-effort: the credential is saved either way, and the schema
-        context warms an empty overlay on first prompt as a backstop.
-
-        Table catalogs only (Jira DC, Teamcenter, …). A file source's per-user
-        index is a walk of everything the member can read, which they start
-        themselves from the connection; until then they are refused rather
-        than shown the shared index (`list_files`).
+        Same marking Disconnect uses (`delete_user_credentials`): rows turn
+        `is_accessible=False, status='revoked'`, which every read surface
+        already filters on, and the next per-user sync writes back what the new
+        login can see. Overlay rows with no connection predate connection-aware
+        overlays and may be this connection's, so they go too (the safe
+        direction). The caller commits.
         """
-        try:
-            from app.ai.tools.implementations.connection_catalog_common import FILE_SOURCE_TYPES
-            from app.schemas.data_source_registry import tool_provider_types
-            if (connection.type in FILE_SOURCE_TYPES or connection.type in tool_provider_types()
-                    or not (connection.data_sources or [])):
-                return False
-            from app.services.connection_indexing_service import ConnectionIndexingService
-            await ConnectionIndexingService().start(
-                db=db, connection=connection, user_id=str(user.id),
-                trigger="sign_in", triggered_by=str(user.id),
+        from sqlalchemy import or_
+        from app.models.user_data_source_overlay import UserDataSourceTable
+        ds_ids = [str(ds.id) for ds in (connection.data_sources or [])]
+        if ds_ids:
+            await db.execute(
+                update(UserDataSourceTable)
+                .where(
+                    UserDataSourceTable.user_id == str(user.id),
+                    UserDataSourceTable.data_source_id.in_(ds_ids),
+                    or_(
+                        UserDataSourceTable.connection_id == str(connection.id),
+                        UserDataSourceTable.connection_id.is_(None),
+                    ),
+                )
+                .values(is_accessible=False, status="revoked")
             )
-            return True
-        except Exception:
-            logger.warning(
-                "Per-user catalog sync after saving credentials failed for connection %s user %s",
-                connection.id, getattr(user, "id", None), exc_info=True,
+        await db.execute(
+            update(UserConnectionTable)
+            .where(
+                UserConnectionTable.user_id == str(user.id),
+                UserConnectionTable.connection_id == str(connection.id),
             )
-            return False
+            .values(is_accessible=False, status="revoked")
+        )
 
     async def _check_confluence_member_login(self, connection, auth_mode: str, credentials: dict) -> dict | None:
         """Check a member's Confluence or Jira Data Center token or login once before it is saved.

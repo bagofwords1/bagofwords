@@ -287,44 +287,114 @@ class SchemaContextBuilder:
         # the safe direction (a schema present twice, never absent).
         self.organization_settings = organization_settings
 
-    async def _warm_empty_overlay(self, ds, overlay_conn_ids, denied_conn_ids, overlay_cols) -> list:
-        """Populate this user's empty per-user overlay for `ds`, then re-read it.
+    # A per-user run that failed or was stopped is not restarted from here
+    # more often than this. Read from the run history, so it holds across
+    # workers and restarts.
+    _OVERLAY_INDEX_RETRY_S = 300.0
 
-        Same per-connection warm the tables selector runs on first read
-        (`DataSourceService._warm_user_overlay_if_empty`), which is a no-op for a
-        connection already warm or recently attempted. Best-effort: on failure
-        the agent sees what it saw before — no tables — never the service catalog.
-        Table catalogs only: a file source's per-user index is a full walk the
-        member starts themselves (see `_FILE_SOURCE_TYPES`).
+    async def _start_unbuilt_overlay_runs(self, ds, overlay_conn_ids) -> None:
+        """Start this user's background catalog run for each delegated
+        connection on `ds` whose part of the overlay was never built.
+
+        A member who saved credentials before sign-in started a sync, or whose
+        sync failed, would otherwise face an agent with no tables from that
+        connection until they press Re-index. This only STARTS the same
+        background run a sign-in starts (`start_member_catalog_sync`): no crawl
+        here, no waiting, and nothing committed or rolled back on the caller's
+        session, so it is safe on every path that builds schema context
+        (prompts, @-mentions, MCP `get_context`). The tables appear on a later
+        build once the run finishes.
+
+        Checked per connection, so one warm connection does not hide another
+        that never indexed. Skipped for a connection with a run in flight, one
+        whose last run completed with nothing for this user (they see nothing
+        there: not a reason to crawl again), and one whose last run ended within
+        `_OVERLAY_INDEX_RETRY_S`. Table catalogs only: a file source's catalog
+        is not rendered as tables here, so an empty table overlay says nothing
+        about it (its sign-in run covers it). Best-effort throughout.
         """
-        from app.services.connection_indexing_service import ConnectionIndexingService
-        from app.services.data_source_service import DataSourceService
-        indexing = ConnectionIndexingService()
-        targets = []
-        for conn in (ds.connections or []):
-            if str(conn.id) not in overlay_conn_ids or getattr(conn, "type", None) in self._FILE_SOURCE_TYPES:
-                continue
-            try:
-                if await indexing.get_active(self.db, str(conn.id), user_id=str(self.user.id)) is not None:
-                    continue
-            except Exception:
-                logger.debug("schema_context: per-user indexing lookup failed", exc_info=True)
-            targets.append(conn)
-        if not targets:
-            return []
+        from datetime import datetime, timedelta
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+        from app.models.connection import Connection
+        from app.models.connection_indexing import ConnectionIndexingStatus
+        from app.models.user import User
+        from app.models.user_connection_overlay import UserConnectionTable
+        from app.services.connection_indexing_service import (
+            ConnectionIndexingService, start_member_catalog_sync,
+        )
+
+        candidates = [
+            str(c.id) for c in (ds.connections or [])
+            if str(c.id) in overlay_conn_ids
+            and getattr(c, "type", None) not in self._FILE_SOURCE_TYPES
+        ]
+        if not candidates:
+            return
+        user_id = str(self.user.id)
         try:
-            await DataSourceService()._warm_user_overlay_if_empty(self.db, ds, self.user, targets)
+            # Which candidates already have rows: a plain read on the caller's
+            # session, in a savepoint so a failure cannot leave its
+            # transaction aborted (Postgres) for the rest of the build.
+            async with self.db.begin_nested():
+                have = set((await self.db.execute(
+                    select(UserDataSourceTable.connection_id).where(
+                        UserDataSourceTable.data_source_id == str(ds.id),
+                        UserDataSourceTable.user_id == user_id,
+                        UserDataSourceTable.is_accessible == True,
+                        or_(
+                            UserDataSourceTable.connection_id.in_(candidates),
+                            UserDataSourceTable.connection_id.is_(None),
+                        ),
+                    ).distinct()
+                )).scalars().all())
         except Exception:
-            logger.warning("schema_context: overlay warm failed for data source %s", ds.id, exc_info=True)
-            return []
-        return (await self.db.execute(
-            select(*overlay_cols).where(
-                UserDataSourceTable.data_source_id == str(ds.id),
-                UserDataSourceTable.user_id == str(self.user.id),
-                UserDataSourceTable.is_accessible == True,
-                DataSourceService._overlay_connection_predicate(overlay_conn_ids, denied_conn_ids),
-            )
-        )).all()
+            logger.warning("schema_context: overlay lookup failed for data source %s", ds.id, exc_info=True)
+            return
+        # Rows written before overlays were connection-aware carry no
+        # connection; on a single-connection agent they ARE that connection's
+        # catalog (same rule as `_warm_user_overlay_if_empty`).
+        if None in have and len(overlay_conn_ids) == 1:
+            return
+        unbuilt = [cid for cid in candidates if cid not in {str(r) for r in have if r}]
+        if not unbuilt:
+            return
+        indexing = ConnectionIndexingService()
+        try:
+            # Run bookkeeping on a separate session: `start` commits.
+            factory = async_sessionmaker(self.db.bind, class_=AsyncSession, expire_on_commit=False)
+            async with factory() as s:
+                user = None
+                for cid in unbuilt:
+                    if await indexing.get_active(s, cid, user_id=user_id) is not None:
+                        continue
+                    latest = await indexing.get_latest(s, cid, user_id=user_id)
+                    if latest is not None:
+                        if latest.status == ConnectionIndexingStatus.COMPLETED.value:
+                            # Completed with no connection-level rows either: the
+                            # member sees nothing there. With some, the run's
+                            # results never reached this agent (e.g. it was
+                            # linked afterwards), so index again.
+                            has_rows = (await s.execute(
+                                select(UserConnectionTable.id).where(
+                                    UserConnectionTable.connection_id == cid,
+                                    UserConnectionTable.user_id == user_id,
+                                    UserConnectionTable.is_accessible == True,
+                                ).limit(1)
+                            )).first() is not None
+                            if not has_rows:
+                                continue
+                        ended = latest.finished_at or latest.created_at
+                        if ended is not None and datetime.utcnow() - ended < timedelta(seconds=self._OVERLAY_INDEX_RETRY_S):
+                            continue
+                    conn = (await s.execute(
+                        select(Connection).options(selectinload(Connection.data_sources)).where(Connection.id == cid)
+                    )).scalar_one_or_none()
+                    user = user or await s.get(User, user_id)
+                    if conn is None or user is None:
+                        continue
+                    await start_member_catalog_sync(s, conn, user, supersede=False)
+        except Exception:
+            logger.warning("schema_context: could not start member catalog runs for data source %s", ds.id, exc_info=True)
 
     async def build(
         self,
@@ -494,34 +564,30 @@ class SchemaContextBuilder:
                     )
                 )
                 overlay_tables = overlays_q.all()
-                if not overlay_tables:
-                    from app.services.connection_identity import supports_user_kerberos_sso
-                    if any(supports_user_kerberos_sso(c) for c in (ds.connections or [])):
-                        # Kerberos has no OAuth callback to initialize a user's
-                        # catalog. Discover on first prompt under the verified
-                        # caller identity; never substitute the service catalog.
-                        from app.services.data_source_service import DataSourceService
-                        await DataSourceService().get_user_data_source_schema(
-                            db=self.db, data_source=ds, user=self.user,
+                from app.services.connection_identity import supports_user_kerberos_sso
+                _kerberos = any(supports_user_kerberos_sso(c) for c in (ds.connections or []))
+                if not overlay_tables and _kerberos:
+                    # Kerberos has no OAuth callback to initialize a user's
+                    # catalog. Discover on first prompt under the verified
+                    # caller identity; never substitute the service catalog.
+                    from app.services.data_source_service import DataSourceService
+                    await DataSourceService().get_user_data_source_schema(
+                        db=self.db, data_source=ds, user=self.user,
+                    )
+                    overlay_tables = (await self.db.execute(
+                        select(*_overlay_cols).where(
+                            UserDataSourceTable.data_source_id == str(ds.id),
+                            UserDataSourceTable.user_id == str(self.user.id),
+                            UserDataSourceTable.is_accessible == True,
                         )
-                        overlay_tables = (await self.db.execute(
-                            select(*_overlay_cols).where(
-                                UserDataSourceTable.data_source_id == str(ds.id),
-                                UserDataSourceTable.user_id == str(self.user.id),
-                                UserDataSourceTable.is_accessible == True,
-                            )
-                        )).all()
-                    else:
-                        # A member who saved a token or login but whose catalog
-                        # was never indexed (credentials saved before sign-in
-                        # started a sync, or that sync failed) would otherwise
-                        # face an agent with zero tables until they press
-                        # Re-index. Warm their overlay now, exactly as the
-                        # tables selector does on first read. Connections with
-                        # a per-user run already in flight are left to it.
-                        overlay_tables = await self._warm_empty_overlay(
-                            ds, overlay_conn_ids, denied_conn_ids, _overlay_cols,
-                        )
+                    )).all()
+                elif not _kerberos:
+                    # A member who saved a token or login but whose catalog
+                    # was never indexed (credentials saved before sign-in
+                    # started a sync, or that sync failed) would otherwise
+                    # face an agent with no tables from that connection until
+                    # they press Re-index. Start that run in the background.
+                    await self._start_unbuilt_overlay_runs(ds, overlay_conn_ids)
                 # Every table this user can actually see. Relationships are read
                 # from the canonical row, which was indexed by a broader
                 # identity, so one can point at a table absent from this user's

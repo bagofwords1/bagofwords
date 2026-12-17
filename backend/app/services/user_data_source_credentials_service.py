@@ -22,6 +22,9 @@ from fastapi import HTTPException
 from app.schemas.data_source_schema import DataSourceUserStatus
 from app.schemas.data_source_registry import resolve_client_class
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class UserDataSourceCredentialsService:
@@ -526,15 +529,11 @@ class UserDataSourceCredentialsService:
             )
             await db.commit()
 
-        # Refresh per-user schema overlay (best-effort)
-        try:
-            from app.services.data_source_service import DataSourceService
-            ds_service = DataSourceService()
-            await ds_service.get_user_data_source_schema(db=db, data_source=data_source, user=user)
-        except Exception:
-            pass
-
-        return UserDataSourceCredentialsSchema.from_orm(row)
+        # Serialize first: a failed sync start rolls the session back, which
+        # would expire `row`.
+        saved = UserDataSourceCredentialsSchema.from_orm(row)
+        await self._start_catalog_sync(db, data_source, user)
+        return saved
 
     async def patch_my_credentials(self, db: AsyncSession, data_source: DataSource, user: User, payload: UserDataSourceCredentialsUpdate) -> UserDataSourceCredentialsSchema:
         # Get connection info
@@ -611,15 +610,35 @@ class UserDataSourceCredentialsService:
             )
             await db.commit()
 
-        # Refresh per-user schema overlay (best-effort)
-        try:
-            from app.services.data_source_service import DataSourceService
-            ds_service = DataSourceService()
-            await ds_service.get_user_data_source_schema(db=db, data_source=data_source, user=user)
-        except Exception:
-            pass
+        # Serialize first: a failed sync start rolls the session back, which
+        # would expire `row`.
+        saved = UserDataSourceCredentialsSchema.from_orm(row)
+        await self._start_catalog_sync(db, data_source, user)
+        return saved
 
-        return UserDataSourceCredentialsSchema.from_orm(row)
+    async def _start_catalog_sync(self, db: AsyncSession, data_source: DataSource, user: User) -> None:
+        """Build this member's catalog after they save credentials (best-effort).
+
+        Same rule as every other sign-in: a background per-user indexing run
+        (`start_member_catalog_sync`), not a crawl inside this request. That
+        run discovers once and publishes to every agent on the connection, and
+        these credentials belong to THIS agent only, so it is used when the
+        connection serves this agent alone. A connection shared with other
+        agents keeps the agent-scoped sync (the others would be discovered as
+        this agent's identity, or fail for want of credentials).
+        """
+        try:
+            conn = data_source.connections[0] if data_source.connections else None
+            linked = [str(d.id) for d in (getattr(conn, "data_sources", None) or [])] if conn else []
+            if conn is not None and linked == [str(data_source.id)]:
+                from app.services.connection_indexing_service import start_member_catalog_sync
+                await start_member_catalog_sync(db, conn, user)
+                return
+            from app.services.data_source_service import DataSourceService
+            await DataSourceService().get_user_data_source_schema(db=db, data_source=data_source, user=user)
+        except Exception:
+            logger.warning("Per-user catalog sync after saving credentials failed for data source %s",
+                           getattr(data_source, "id", None), exc_info=True)
 
     async def delete_my_credentials(self, db: AsyncSession, data_source: DataSource, user: User) -> None:
         stmt = (

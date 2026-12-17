@@ -286,7 +286,8 @@ def test_the_agent_indexes_a_signed_in_member_whose_catalog_was_never_built(
     refresh_schema, update_tables_status_delta, wait_for_connection_indexing,
 ):
     """Backstop: a member with saved credentials but no per-user catalog (saved
-    before sign-in indexed, or that run failed) still gets tables on first prompt."""
+    before sign-in indexed, or that run failed) gets their catalog run started
+    by the agent, and the tables once it finishes."""
     token, org, headers = _admin(create_user, login_user, whoami)
     ds_id, conn_id, catalog = _published_agent(jira, test_client, create_data_source, refresh_schema,
                                                update_tables_status_delta, token, org, headers)
@@ -305,7 +306,6 @@ def test_the_agent_indexes_a_signed_in_member_whose_catalog_was_never_built(
         from app.models.connection_indexing import ConnectionIndexing
         from app.models.user import User
         from app.models.user_data_source_overlay import UserDataSourceColumn, UserDataSourceTable
-        from app.services import data_source_service
         async with async_session_maker() as db:
             uid = str((await db.execute(select(User).where(User.email == email))).scalar_one().id)
             tids = select(UserDataSourceTable.id).where(UserDataSourceTable.user_id == uid)
@@ -313,8 +313,41 @@ def test_the_agent_indexes_a_signed_in_member_whose_catalog_was_never_built(
             await db.execute(delete(UserDataSourceTable).where(UserDataSourceTable.user_id == uid))
             await db.execute(delete(ConnectionIndexing).where(ConnectionIndexing.user_id == uid))
             await db.commit()
-        data_source_service._WARM_ATTEMPTS.clear()
     asyncio.run(forget_catalog())
 
+    # The first build only starts the member's catalog run in the background
+    # (no crawl inside the prompt); once it finishes the agent has the tables.
+    _agent_tables(ds_id, email)
+    run = wait_for_connection_indexing(connection_id=conn_id, user_token=member_h["Authorization"].split()[1], org_id=org)
+    assert run is not None and run["status"] == "completed", run
+    seen = _agent_tables(ds_id, email)
+    assert seen and seen <= catalog and "issues" in seen, seen
+
+
+def test_a_member_who_switches_to_another_jira_login_is_indexed_again_as_that_login(
+    jira, test_client, create_user, login_user, whoami, create_data_source,
+    refresh_schema, update_tables_status_delta, wait_for_connection_indexing,
+):
+    """A new login is a new catalog: saving it starts a fresh run (no resume of
+    the previous login's work) and the agent serves what that run wrote."""
+    token, org, headers = _admin(create_user, login_user, whoami)
+    ds_id, conn_id, catalog = _published_agent(jira, test_client, create_data_source, refresh_schema,
+                                               update_tables_status_delta, token, org, headers)
+    member_h = _member(test_client, create_user, login_user, org, headers, "alice")
+    member_token = member_h["Authorization"].split()[1]
+    email = whoami(member_token)["email"]
+    assert _save(test_client, conn_id, member_h, "token",
+                 {"personal_access_token": _token(jira, "alice")}).status_code == 200
+    wait_for_connection_indexing(connection_id=conn_id, user_token=member_token, org_id=org)
+    assert _agent_tables(ds_id, email)
+
+    r = _save(test_client, conn_id, member_h, "token", {"personal_access_token": _token(jira, "bob")})
+    assert r.status_code == 200, r.json()
+    assert r.json()["indexing_started"] is True and r.json()["identity"] != "alice", r.json()
+    run = wait_for_connection_indexing(connection_id=conn_id, user_token=member_token, org_id=org)
+    assert run["status"] == "completed", run
+
+    # The previous login's rows were revoked on save; the new run wrote back
+    # what bob can see, so the agent has tables again.
     seen = _agent_tables(ds_id, email)
     assert seen and seen <= catalog and "issues" in seen, seen
