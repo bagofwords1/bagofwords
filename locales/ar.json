@@ -2323,6 +2323,8 @@
       "dataProfile": "ملف البيانات"
     },
     "widgetPreview": {
+      "openAsNewQuery": "تعديل نسخة",
+      "openAsNewQueryTitle": "افتح هذا الكود كاستعلام محفوظ جديد خاص بك. يعمل بصلاحياتك؛ ولا يتغير الأصل.",
       "editQueryCode": "تعديل كود الاستعلام",
       "saveAsCachedTable": "حفظ كجدول مخزّن مؤقتًا",
       "saveAsCachedTableTooltip": "تخزين هذا الاستعلام مؤقتًا على الاتصال ليجيب الوكلاء من نسخة محلية",
@@ -8863,6 +8865,9 @@
     "subtitle": "صفوف نموذجية من {connection}، تُقرأ مباشرة من المصدر.",
     "close": "إغلاق",
     "button": "معاينة"
+  },
+  "queryRun": {
+    "previewOnlyNotice": "التغييرات هنا لا تُحفظ. عدّل وشغّل لتصحيح الأخطاء."
   },
   "confluenceFileScope": {
     "allSpaces": "كل المساحات التي يمكن لهذه الهوية رؤيتها"

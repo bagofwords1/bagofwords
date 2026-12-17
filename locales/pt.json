@@ -2323,6 +2323,8 @@
       "dataProfile": "Perfil de dados"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Editar uma cópia",
+      "openAsNewQueryTitle": "Abra este código como uma nova consulta salva sua. É executado com o seu acesso; o original não muda.",
       "editQueryCode": "Editar código da consulta",
       "saveAsCachedTable": "Salvar como tabela em cache",
       "saveAsCachedTableTooltip": "Armazene esta consulta em cache na conexão para que os agentes respondam a partir de uma cópia local",
@@ -8863,6 +8865,9 @@
     "subtitle": "Linhas de exemplo de {connection}, lidas ao vivo da origem.",
     "close": "Fechar",
     "button": "Pré-visualizar"
+  },
+  "queryRun": {
+    "previewOnlyNotice": "As alterações aqui não são salvas. Edite e execute para depurar."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos os espaços que esta identidade pode ver"

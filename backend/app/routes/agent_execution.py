@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, get_current_organization
 from app.services.agent.context_snapshot_service import ContextSnapshotService
 from app.models.agent_execution import AgentExecution
+from app.models.report import Report
 from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
@@ -162,7 +163,30 @@ async def get_report_conversation(
         executions = (await db.scalars(stmt.order_by(AgentExecution.created_at))).all()
         turns = [ConversationTurnSchema(completion_id=e.completion_id, agent_execution_id=e.id,
                                          status=e.status, created_at=e.created_at) for e in executions]
-        return ConversationTraceResponse(report_id=report_id, total_turns=len(turns), turns=turns)
-    return await console_service.get_report_conversation(
-        db, organization, report_id, viewer_id=str(current_user.id), visible_run_ids=runs
-    )
+        conv = ConversationTraceResponse(report_id=report_id, total_turns=len(turns), turns=turns)
+    else:
+        conv = await console_service.get_report_conversation(
+            db, organization, report_id, viewer_id=str(current_user.id), visible_run_ids=runs
+        )
+    conv.viewer_can_read_queries = await _viewer_can_read_queries(
+        db, organization, current_user, report_id)
+    return conv
+
+
+async def _viewer_can_read_queries(db, organization, user, report_id: str) -> bool:
+    """Whether the trace's query editor may open this report's queries.
+
+    Seeing a run in the console does not make its report readable: an agent
+    manager sees runs of reports they cannot open, and the query routes answer
+    404 there. Reading uses the query routes' own rule (``_can_read_query``):
+    the report's owner, a full admin, or whoever its visibility admits.
+    """
+    from app.services.file_access_service import user_can_view_report, CONVERSATION_OR_ARTIFACT
+
+    report = (await db.execute(select(Report).where(
+        Report.id == str(report_id), Report.organization_id == str(organization.id)))).scalar_one_or_none()
+    if report is None:
+        return False
+    if report.user_id and str(report.user_id) == str(user.id):
+        return True
+    return bool(await user_can_view_report(db, user, organization, report, CONVERSATION_OR_ARTIFACT))
