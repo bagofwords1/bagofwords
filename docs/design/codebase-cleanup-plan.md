@@ -366,7 +366,7 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-16 | consolidation | #2194 | The 42 step PRs were merged into one branch on current `main` (19 new commits there caused two conflicts, both resolved) and closed in favour of #2194 |
 | 2026-12-16 | decisions | #2194 | Squash merge is fine; the lint gate config ships but no workflow runs it yet |
 | 2026-12-16 | verification of #2194 | #2194 | On its exact tree (current `main` + the cleanup): backend unit 43,538 passed / 47 failed (baseline, plus one test that now fails on `main` itself and three timing tests that pass alone); frontend unit 253 / 253; `yarn build` ok; gate config passes; 168 mappers and 189 tables, as on `main` |
-| 2026-12-17 | `main` merged into #2194 | #2194 | 73 commits, no textual conflicts, three semantic fixes: `routes/mcp.py` (`main` now uses `settings`, which the cleanup had removed), two new unused imports from `main` removed, `workday_client.py` added to the gate exceptions (line-cited). Backend unit 43,821 passed / 42 failed, all in the baseline; frontend unit 254 / 254; `yarn build` ok |
+| 2026-12-17 | `main` merged into #2194 | #2194 | 73 commits, no textual conflicts, three semantic fixes: `routes/mcp.py` (`main` now uses `settings`, which the cleanup had removed), two new unused imports from `main` removed, and the two unused names in the new `workday_client.py` removed (they sit inside import lines that keep other names, so no cited line number moves). Backend unit 43,821 passed / 42 failed, all in the baseline; frontend unit 254 / 254; `yarn build` ok |
 
 ## Appendix A — Baselines (P0.2)
 
