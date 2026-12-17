@@ -5234,7 +5234,7 @@
         },
         "landlock": {
           "name": "Landlock",
-          "description": "Exige Landlock, la función del kernel de Linux que mantiene el código generado lejos de los archivos y la red del servidor. Sí: no ejecuta código en un servidor sin ella. No: lo ejecuta igualmente, en un proceso aparte solo con límites de recursos. Predeterminado: sigue la regla del servidor."
+          "description": "Mantiene el código generado lejos de los archivos y la red del servidor. Predeterminado sigue al servidor."
         }
       },
       "retention": {

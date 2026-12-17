@@ -506,7 +506,7 @@ class OrganizationSettingsConfig(BaseModel):
     # kernel cannot confine it (Landlock ABI 4 + seccomp). "default" follows
     # BOW_SANDBOX_REQUIRE_LANDLOCK; an explicit =1 there wins over "no".
     # See app/ai/code_execution/sandbox/config.py.
-    landlock: FeatureConfig = FeatureConfig(value="default", name="Landlock", description="Require Landlock, the Linux kernel feature that keeps generated code away from the server's files and network. Yes: refuse to run code on a server without it. No: run code there anyway, in a separate process with resource limits only. Default: follow the server's rule.", is_lab=False, editable=True)
+    landlock: FeatureConfig = FeatureConfig(value="default", name="Landlock", description="Keep generated code away from the server's files and network. Default follows the server.", is_lab=False, editable=True)
     enable_custom_queries: FeatureConfig = FeatureConfig(value=True, name="Cache", description="Let connection admins define a query (SQL, or DAX on Power BI) that BOW runs on a schedule and keeps as an encrypted local copy, so agents answer from the cache instead of querying the source on every turn.", is_lab=True, editable=True)
     # Limits for custom tables, shown under the switch above. Defaults are the
     # values the feature shipped with; the ranges are enforced in

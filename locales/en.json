@@ -5373,7 +5373,7 @@
         },
         "landlock": {
           "name": "Landlock",
-          "description": "Require Landlock, the Linux kernel feature that keeps generated code away from the server's files and network. Yes: refuse to run code on a server without it. No: run code there anyway, in a separate process with resource limits only. Default: follow the server's rule."
+          "description": "Keep generated code away from the server's files and network. Default follows the server."
         }
       },
       "retention": {
