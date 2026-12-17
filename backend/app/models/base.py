@@ -27,3 +27,6 @@ class BaseSchema(Base, SoftDeleteMixin):
         return f'<{self.__class__.__name__}(id={self.id})>'
 
 metadata = Base.metadata
+# Every model imports this module, so the flush-time text guard is registered
+# before any session writes.
+from app.models import text_sanitize as _text_sanitize  # noqa: E402,F401

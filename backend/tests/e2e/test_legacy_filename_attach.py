@@ -151,16 +151,25 @@ def test_attaching_a_legacy_named_file_persists_and_round_trips(
     os.remove(row.path)
 
 
+def _let_unstorable_text_through(monkeypatch):
+    """Turn off both sanitizers (the filename one and the flush-time guard in
+    app/models/text_sanitize.py) so the write really fails."""
+    import app.ai.tools.implementations._file_tool_common as ftc
+    import app.models.text_sanitize as text_sanitize
+
+    monkeypatch.setattr(ftc, "storage_safe_name", lambda s: s)
+    monkeypatch.setattr(text_sanitize, "sanitize_utf8", lambda s: s)
+    monkeypatch.setattr(text_sanitize, "sanitize_json_strings", lambda o: o)
+
+
 @pytest.mark.e2e
 def test_a_failed_attach_leaves_the_session_usable(create_user, login_user, whoami, monkeypatch):
     """Defence in depth: the sanitizer covers the names we know about, but any
     write can fail (constraint, driver, disk). Whatever the cause, the attach is
     best-effort — it must not strand the session mid-transaction."""
-    import app.ai.tools.implementations._file_tool_common as ftc
-
-    # Simulate a string that still slips past the sanitizer: the driver then
+    # Simulate a string that still slips past the sanitizers: the driver then
     # fails the flush exactly as it did for the reported filename.
-    monkeypatch.setattr(ftc, "storage_safe_name", lambda s: s)
+    _let_unstorable_text_through(monkeypatch)
 
     org_id, user_id = _org_and_user(create_user, login_user, whoami)
     report_id = _run(_seed_report(org_id, user_id))
@@ -180,7 +189,7 @@ def test_a_failed_attach_logs_text_any_utf8_sink_can_write(create_user, login_us
 
     import app.ai.tools.implementations._file_tool_common as ftc
 
-    monkeypatch.setattr(ftc, "storage_safe_name", lambda s: s)
+    _let_unstorable_text_through(monkeypatch)
     # alembic's fileConfig disables loggers that exist when migrations run, so
     # whether this one logs depends on test order; make it log.
     monkeypatch.setattr(ftc.logger, "disabled", False)
