@@ -228,6 +228,9 @@ class ArtifactWriter:
         self._placeholders: set = set()
         self._scanned: set = set()
         self._last_schema = {}
+        # Set by `load` while it holds appended rows it may commit: called
+        # before the table's schema changes (see `_alter`).
+        self._before_schema_change: Callable[[], None] | None = None
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -358,6 +361,20 @@ class ArtifactWriter:
         except Exception:
             return "VARCHAR"
 
+    def _alter(self, sql: str) -> None:
+        """ALTER the table a load is appending to.
+
+        DuckDB 1.5 fails an append with "INTERNAL Error: Row group prev
+        allocated size is larger than currently allocated size" when the table
+        was altered in a transaction already holding a row group's worth of
+        uncommitted appended rows (written to disk ahead of the commit). So the
+        rows appended so far are committed first, leaving the ALTER to run on a
+        fresh transaction.
+        """
+        if self._before_schema_change is not None:
+            self._before_schema_change()
+        self.con.execute(sql)
+
     def _reconcile(self, table: str, batch, hidden: bool, strict_columns: bool) -> str:
         """Make `table` able to hold `batch`; returns the SELECT list to insert.
 
@@ -391,7 +408,7 @@ class ArtifactWriter:
                 if strict_columns:
                     raise SchemaChanged(f"column '{name}' is new")
                 new_type = "INTEGER" if low in null_fields else itype
-                self.con.execute(f"ALTER TABLE {_q(table)} ADD COLUMN {col} {new_type}")
+                self._alter(f"ALTER TABLE {_q(table)} ADD COLUMN {col} {new_type}")
                 if low in null_fields:
                     self._placeholders.add(f"{table}.{low}")
                 exprs.append(col)
@@ -404,7 +421,7 @@ class ArtifactWriter:
             if marker in self._placeholders:
                 self._placeholders.discard(marker)
                 if ctype != itype:
-                    self.con.execute(f"ALTER TABLE {_q(table)} ALTER {col} TYPE {itype}")
+                    self._alter(f"ALTER TABLE {_q(table)} ALTER {col} TYPE {itype}")
                 exprs.append(col)
                 continue
             if ctype == itype:
@@ -414,12 +431,12 @@ class ArtifactWriter:
                 # Objects whose shape changed between batches: keep them all,
                 # as JSON text, instead of forcing one shape on the other.
                 if _is_nested(ctype):
-                    self.con.execute(
+                    self._alter(
                         f"ALTER TABLE {_q(table)} ALTER {col} TYPE VARCHAR "
                         f"USING CAST(to_json({col}) AS VARCHAR)"
                     )
                 elif ctype != "VARCHAR":
-                    self.con.execute(f"ALTER TABLE {_q(table)} ALTER {col} TYPE VARCHAR")
+                    self._alter(f"ALTER TABLE {_q(table)} ALTER {col} TYPE VARCHAR")
                 exprs.append(f"CAST(to_json({col}) AS VARCHAR) AS {col}" if _is_nested(itype) else col)
                 continue
             if self._widen_numeric(table, col, ctype, batch_fields.get(low)):
@@ -430,7 +447,7 @@ class ArtifactWriter:
                 continue
             unified = self._unified(ctype, itype)
             if unified != ctype:
-                self.con.execute(f"ALTER TABLE {_q(table)} ALTER {col} TYPE {unified}")
+                self._alter(f"ALTER TABLE {_q(table)} ALTER {col} TYPE {unified}")
             exprs.append(col)
 
         select = ", ".join(exprs)
@@ -463,7 +480,7 @@ class ArtifactWriter:
         target = _wider(held, incoming, held_digits, incoming_digits)
         if target is None:
             return pa.types.is_decimal(held) and not pa.types.is_floating(incoming)
-        self.con.execute(f"ALTER TABLE {_q(table)} ALTER {col} TYPE {_duck_type(target)}")
+        self._alter(f"ALTER TABLE {_q(table)} ALTER {col} TYPE {_duck_type(target)}")
         if target == pa.float64():
             # The exact values already written are converted too. Rare (it
             # needs more than 38 significant digits, or a float among exact
@@ -502,21 +519,30 @@ class ArtifactWriter:
         stamp = self.loaded_at.strftime("%Y-%m-%d %H:%M:%S.%f")
         uncommitted = 0
         marked = False
+
+        def commit_so_far() -> None:
+            nonlocal uncommitted, marked
+            if not uncommitted:
+                return
+            if not marked:
+                self._mark_pending(table, stamp, created)
+                marked = True
+            self.con.execute("COMMIT")
+            self.con.execute("BEGIN")
+            uncommitted = 0
+
+        # Without early commits the load is one transaction and an ALTER has
+        # to run inside it.
+        self._before_schema_change = commit_so_far if early else None
         self.con.execute("BEGIN")
         try:
             try:
                 for raw in batches:
                     if early and uncommitted >= COMMIT_ROWS:
-                        if not marked:
-                            self._mark_pending(table, stamp, created)
-                            marked = True
-                        self.con.execute("COMMIT")
-                        self.con.execute("BEGIN")
-                        uncommitted = 0
+                        commit_so_far()
                     limits.check()
                     batch = normalize_table(raw)
                     read += batch.num_rows
-                    uncommitted += batch.num_rows
                     if limits.on_rows is not None:
                         limits.on_rows(rows_before + read)
                     if rows_before + read > limits.max_rows:
@@ -542,6 +568,7 @@ class ArtifactWriter:
                             self.con.execute(
                                 f"INSERT INTO {_q(table)} BY NAME SELECT {select} FROM bow_batch"
                             )
+                        uncommitted += batch.num_rows
                     finally:
                         self.con.unregister("bow_batch")
                     if self.size() > limits.max_bytes:
@@ -558,10 +585,12 @@ class ArtifactWriter:
             if window is not None:
                 self.con.execute(f"CREATE TABLE IF NOT EXISTS {PROGRESS} (w INTEGER, n BIGINT)")
                 self.con.execute(f"INSERT INTO {PROGRESS} VALUES (?, ?)", [window, read])
+            self._before_schema_change = None
             if marked:
                 self.con.execute(f"DELETE FROM {PENDING} WHERE stamp = ?", [stamp])
             self.con.execute("COMMIT")
         except BaseException:
+            self._before_schema_change = None
             try:
                 self.con.execute("ROLLBACK")
             except Exception:
