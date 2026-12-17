@@ -99,6 +99,41 @@ def test_a_column_widened_after_an_early_commit_keeps_the_rows_already_committed
     assert [r[0] for r in published(outcome, "SELECT id FROM t ORDER BY id")] == [1, 2, 3, 4, 5]
 
 
+
+# More rows than one DuckDB row group (122,880), so the rows a load has not
+# committed yet are already written to disk when the table's schema changes.
+ROW_GROUPS_OF_ROWS = 50_000
+
+
+def _rows(lo, n, v):
+    return {"id": pa.array(range(lo, lo + n), pa.int64()), "v": v}
+
+
+SCHEMA_CHANGES = {
+    # An integer column whose later rows need a wider type.
+    "widened": lambda lo, n: pa.table(_rows(lo, n, pa.array([2 ** 40] * n, pa.int64()))),
+    # A column the first rows did not have.
+    "added": lambda lo, n: pa.table({**_rows(lo, n, pa.array([1] * n, pa.int32())),
+                                     "extra": pa.array(["x"] * n)}),
+}
+
+
+@pytest.mark.parametrize("change", list(SCHEMA_CHANGES))
+def test_a_schema_change_after_a_row_group_of_uncommitted_rows_loads_every_row(volume, monkeypatch, change):
+    # DuckDB 1.5 failed the next append with "INTERNAL Error: Row group prev
+    # allocated size is larger than currently allocated size" when the table
+    # was altered in a transaction already holding that many appended rows.
+    monkeypatch.setattr(loader, "COMMIT_ROWS", 10 ** 7)
+    n = ROW_GROUPS_OF_ROWS
+    narrow = [pa.table(_rows(i * n, n, pa.array([i] * n, pa.int32()))) for i in range(4)]
+    later = [SCHEMA_CHANGES[change](i * n, n) for i in range(4, 6)]
+    part, key = loader.new_part("conn")
+    read = loader.load_window(Source(narrow + later), "q", part, key, "t", "r1",
+                              limits(max_rows=10 ** 7), batch_rows=n)
+    outcome = loader.finalize(part, key, "t", RefreshConfig(), run_id="r1")
+    assert read == outcome.row_count == 6 * n
+    assert published(outcome, "SELECT count(DISTINCT id), min(id), max(id) FROM t") == [(6 * n, 0, 6 * n - 1)]
+
 FAILURES = {
     "source error": lambda: {"fail_after": 4},
     "stopped by a person": lambda: {"limits": {"should_abort": lambda: True}, "abort_late": True},
