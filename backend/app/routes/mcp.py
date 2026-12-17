@@ -26,7 +26,6 @@ from pydantic import BaseModel
 
 from app.core.auth import _jwt_current_user, api_key_header
 from app.dependencies import get_async_db, resolve_organization
-from app.settings.config import settings
 from app.models.user import User
 from app.models.organization import Organization
 from app.ai.tools.mcp import get_mcp_tool, list_mcp_tools
@@ -35,6 +34,7 @@ from app.ai.tools.mcp import tasks as mcp_tasks
 from app.ai.tools.mcp import skill_server
 from app.errors import AppError
 from app.errors.redact import describe_for_log
+from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
 
