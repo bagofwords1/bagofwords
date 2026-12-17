@@ -12,6 +12,9 @@
 # Env overrides:
 #   BOW_AGENT_RUN_DIR   pid/log dir            (default /tmp/bow-agent)
 #   TEST_DATABASE_URL   backend database URL   (default sqlite:///db/agent.db)
+#   BOW_AGENT_BACKEND_WRAPPER  command the backend is started through, e.g.
+#                       "python3 tools/agent/without_landlock.py" to run it as
+#                       on a kernel without Landlock (default: none)
 set -euo pipefail
 
 # DevBox (BOW_SANDBOX_DEVBOX=1): the stack is booted, migrated and provisioned
@@ -103,7 +106,8 @@ uv run alembic upgrade head
 if [ -f "$RUN_DIR/backend.pid" ] && kill -0 "$(cat "$RUN_DIR/backend.pid")" 2>/dev/null; then
   echo "backend already running (pid $(cat "$RUN_DIR/backend.pid"))"
 else
-  setsid uv run python main.py > "$RUN_DIR/backend.log" 2>&1 &
+  # shellcheck disable=SC2086 # the wrapper is a command line, split on purpose
+  setsid ${BOW_AGENT_BACKEND_WRAPPER:-} uv run python main.py > "$RUN_DIR/backend.log" 2>&1 &
   echo $! > "$RUN_DIR/backend.pid"
 fi
 wait_for "http://localhost:8000/health" "backend" 90

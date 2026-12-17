@@ -5231,6 +5231,10 @@
         "custom_table_max_minutes": {
           "name": "Tiempo límite de actualización de caché (minutos)",
           "description": "Cuánto puede durar una actualización de una caché antes de detenerse; se siguen sirviendo los datos anteriores. Cada caché puede definir el suyo. Vacío usa el valor del servidor (30 minutos salvo que el servidor defina otro). De 1 a 1.440."
+        },
+        "code_sandbox_confinement": {
+          "name": "Aislamiento del sandbox de código",
+          "description": "El código generado siempre se ejecuta en un proceso aparte con límites de recursos. En un servidor que lo admite, además no puede acceder a los archivos ni a la red del servidor. Elige qué ocurre en un servidor que no puede hacerlo."
         }
       },
       "retention": {
@@ -5312,7 +5316,25 @@
         "loadFailed": "No se pudieron cargar los modelos de decisión.",
         "retry": "Reintentar"
       },
-      "serverDefault": "Valor del servidor"
+      "serverDefault": "Valor del servidor",
+      "codeSandbox": {
+        "description": "El código generado siempre se ejecuta en un proceso aparte con límites de recursos. Donde el servidor lo admite, además no puede acceder a los archivos ni a la red del servidor. Esto decide qué ocurre cuando el servidor no puede hacerlo.",
+        "hostAvailable": "Este servidor aísla el código generado: sus archivos y su red quedan fuera de alcance.",
+        "hostUnavailable": "Este servidor no puede aislar el código generado de sus archivos y su red (Landlock ABI {abi}; se necesita la versión 4).",
+        "hostLocked": "El administrador del servidor exige el aislamiento en este servidor, así que no se puede reducir aquí.",
+        "cannotRun": "El código generado no puede ejecutarse para esta organización en este servidor. Elige 'Cuando esté disponible' para ejecutarlo con el aislamiento restante, o pide al administrador del servidor que actualice el kernel.",
+        "runsUnconfined": "El código generado se ejecuta en este servidor sin aislamiento de archivos ni de red.",
+        "choices": {
+          "host": "Predeterminado del servidor",
+          "required": "Obligatorio",
+          "best_effort": "Cuando esté disponible"
+        },
+        "hints": {
+          "host": "Sigue la regla del propio servidor.",
+          "required": "No ejecuta código donde el servidor no puede aislarlo.",
+          "best_effort": "Aísla el código donde el servidor puede; si no, lo ejecuta en un proceso aparte solo con límites de recursos."
+        }
+      }
     },
     "llms": {
       "searchPlaceholder": "Buscar modelos...",

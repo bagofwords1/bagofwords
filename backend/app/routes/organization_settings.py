@@ -84,6 +84,30 @@ async def get_context_profile_overview(
     return overview(settings)
 
 
+@router.get("/organization/code_sandbox")
+async def get_code_sandbox_status(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """What this server can enforce on generated code, its own rule, the
+    organization's choice and the rule its runs get. Read-only; the choice is
+    changed through PUT /organization/settings (code_sandbox_confinement)."""
+    from app.ai.code_execution.sandbox.config import (
+        inprocess_refusal_reason, org_confinement_choice, require_landlock_for_org,
+    )
+    from app.ai.code_execution.sandbox.runner import confinement_status
+    settings = await organization.get_settings(db)
+    status = confinement_status()
+    required = require_landlock_for_org(settings)
+    return {
+        **status,
+        "choice": org_confinement_choice(settings),
+        "effective_required": required,
+        "can_run": (status["available"] or not required) and not inprocess_refusal_reason(),
+    }
+
+
 @router.post("/organization/settings/agents/{agent_name}")
 @requires_permission('manage_settings')
 async def update_agent_setting(

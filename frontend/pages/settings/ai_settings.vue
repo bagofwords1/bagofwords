@@ -110,6 +110,13 @@
                                 :disabled="!configFeatures.context_profile.editable || configFeatures.context_profile.state === 'locked'"
                                 @updated="(k: string, f: any) => { configFeatures[k] = f }"
                             />
+                            <!-- Code sandbox confinement: a choice plus what this server can enforce -->
+                            <CodeSandboxConfinementSetting
+                                v-else-if="key === 'code_sandbox_confinement'"
+                                :feature="configFeatures.code_sandbox_confinement"
+                                :disabled="!configFeatures.code_sandbox_confinement.editable || configFeatures.code_sandbox_confinement.state === 'locked'"
+                                @updated="(f: any) => { configFeatures.code_sandbox_confinement = f }"
+                            />
                             <!-- Default decision model: a picker of the org's decision models -->
                             <DefaultDecisionModelSetting
                                 v-else-if="key === 'default_decision_model_id'"
@@ -227,6 +234,7 @@ import { useToast } from '#imports'
 import AiSettingRow from '~/components/settings/AiSettingRow.vue'
 import ToolPermissionModeSetting from '~/components/settings/ToolPermissionModeSetting.vue'
 import ContextProfileSetting from '~/components/settings/ContextProfileSetting.vue'
+import CodeSandboxConfinementSetting from '~/components/settings/CodeSandboxConfinementSetting.vue'
 import DefaultDecisionModelSetting from '~/components/settings/DefaultDecisionModelSetting.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
@@ -354,7 +362,7 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'data', keys: ['allow_llm_see_data', 'enable_web_fetch'] },
     { id: 'capabilities', keys: ['enable_training_mode', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
     // What generated code (create_data) may do beyond querying. All off by default.
-    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training'] },
+    { id: 'sandbox', keys: ['code_sandbox_confinement', 'enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
     { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode', 'enable_background_tools'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },

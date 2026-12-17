@@ -598,7 +598,12 @@ async def startup_event():
         from app.ai.code_execution.sandbox.runner import startup_sandbox_problem
         problem, remedy = startup_sandbox_problem()
         if problem:
-            logger.error(f"Code execution is disabled on this host: {problem}. {remedy}")
+            from app.ai.code_execution.sandbox.runner import CONFINEMENT_REMEDY
+            scope = (
+                " for organizations that require sandbox confinement (the default)"
+                if remedy == CONFINEMENT_REMEDY else ""
+            )
+            logger.error(f"Code execution is disabled on this host{scope}: {problem}. {remedy}")
     except Exception:
         logger.exception("Code sandbox confinement check failed; continuing startup")
 

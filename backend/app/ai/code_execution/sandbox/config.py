@@ -18,6 +18,11 @@ what the host can enforce, which is a deployment property.
                                   Default = timeout.
     BOW_SANDBOX_REQUIRE_LANDLOCK  1 → require filesystem and TCP confinement.
                                   Defaults to 0 in development, 1 elsewhere.
+                                  An organization can change this for its own
+                                  runs (AI settings, `code_sandbox_confinement`,
+                                  see `require_landlock_for_org`), except that
+                                  an explicit 1 here is a floor no organization
+                                  can lower.
     BOW_SANDBOX_MAX_RESULT_MB     Maximum child result sent to the API worker.
                                   Default 128 MB.
     BOW_SANDBOX_MAX_RESULT_CELLS  Maximum values (rows x columns, nested values
@@ -82,6 +87,67 @@ def inprocess_refusal_reason() -> str:
     )
 
 
+# Per-organization choice (OrganizationSettingsConfig.code_sandbox_confinement).
+# Landlock is always applied when the kernel offers it; the choice only decides
+# what happens when it does not: refuse to run, or run with the remaining
+# isolation (separate process, scrubbed environment, rlimits, kill timeout).
+ORG_CONFINEMENT_KEY = "code_sandbox_confinement"
+CONFINEMENT_HOST = "host"            # follow BOW_SANDBOX_REQUIRE_LANDLOCK
+CONFINEMENT_REQUIRED = "required"    # refuse to run without Landlock ABI 4
+CONFINEMENT_BEST_EFFORT = "best_effort"  # run without it when unavailable
+CONFINEMENT_CHOICES = (CONFINEMENT_HOST, CONFINEMENT_REQUIRED, CONFINEMENT_BEST_EFFORT)
+
+
+def host_requires_landlock() -> bool:
+    """The host's own answer: BOW_SANDBOX_REQUIRE_LANDLOCK, else on outside
+    development."""
+    return os.environ.get(
+        "BOW_SANDBOX_REQUIRE_LANDLOCK",
+        "1" if _is_production() else "0",
+    ).strip() == "1"
+
+
+def host_locks_landlock() -> bool:
+    """An operator set BOW_SANDBOX_REQUIRE_LANDLOCK=1 explicitly: a floor no
+    organization setting can lower. The implicit production default is not a
+    lock, so an organization may still choose best effort there."""
+    return (os.environ.get("BOW_SANDBOX_REQUIRE_LANDLOCK") or "").strip() == "1"
+
+
+def normalize_confinement_choice(value) -> Optional[str]:
+    """The stored choice, or None when it is not one of CONFINEMENT_CHOICES."""
+    if not isinstance(value, str):
+        return None
+    v = value.strip().lower()
+    return v if v in CONFINEMENT_CHOICES else None
+
+
+def org_confinement_choice(organization_settings) -> str:
+    """The organization's choice; CONFINEMENT_HOST when unset, unreadable or
+    unknown (fail toward the host's rule)."""
+    if organization_settings is None:
+        return CONFINEMENT_HOST
+    try:
+        cfg = organization_settings.get_config(ORG_CONFINEMENT_KEY)
+    except Exception:
+        return CONFINEMENT_HOST
+    value = cfg.get("value") if isinstance(cfg, dict) else getattr(cfg, "value", cfg)
+    return normalize_confinement_choice(value) or CONFINEMENT_HOST
+
+
+def require_landlock_for_org(organization_settings) -> bool:
+    """Whether a run for this organization must refuse without Landlock.
+
+    host → the host's rule; required → always; best_effort → no, unless the
+    operator locked it on with an explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1."""
+    choice = org_confinement_choice(organization_settings)
+    if choice == CONFINEMENT_REQUIRED:
+        return True
+    if choice == CONFINEMENT_BEST_EFFORT:
+        return host_locks_landlock()
+    return host_requires_landlock()
+
+
 @dataclass(frozen=True)
 class SandboxLimits:
     timeout_seconds: int
@@ -102,13 +168,15 @@ class SandboxLimits:
             timeout_seconds=timeout,
             memory_mb=_int_env("BOW_SANDBOX_MEMORY_MB", DEFAULT_MEMORY_MB),
             cpu_seconds=_int_env("BOW_SANDBOX_CPU_SECONDS", timeout),
-            require_landlock=os.environ.get(
-                "BOW_SANDBOX_REQUIRE_LANDLOCK",
-                "1" if _is_production() else "0",
-            ).strip() == "1",
+            require_landlock=host_requires_landlock(),
             max_result_mb=_int_env("BOW_SANDBOX_MAX_RESULT_MB", DEFAULT_MAX_RESULT_MB, minimum=1),
             max_result_cells=_int_env("BOW_SANDBOX_MAX_RESULT_CELLS", 0),
         )
+
+    @classmethod
+    def for_org(cls, organization_settings) -> "SandboxLimits":
+        """from_env with the organization's confinement choice applied."""
+        return replace(cls.from_env(), require_landlock=require_landlock_for_org(organization_settings))
 
     def with_timeout(self, seconds: Optional[int]) -> "SandboxLimits":
         """Raise the wall-clock budget for one run (a backgroundable tool's
