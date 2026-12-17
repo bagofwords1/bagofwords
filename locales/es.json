@@ -1057,7 +1057,11 @@
         "title_entity_deleted": "\"{dashboard}\" lee una consulta guardada que se eliminó",
         "body_entity_deleted": "La consulta guardada \"{entity}\" se eliminó. La próxima actualización del dashboard fallará.",
         "title_entity_stale": "\"{dashboard}\" dejará de actualizarse",
-        "body_entity_stale": "La consulta guardada \"{entity}\" se editó y ya no se ejecuta. El dashboard sigue mostrando su último resultado hasta que se corrija."
+        "body_entity_stale": "La consulta guardada \"{entity}\" se editó y ya no se ejecuta. El dashboard sigue mostrando su último resultado hasta que se corrija.",
+        "title_entity_several": "\"{dashboard}\" lee consultas guardadas que cambiaron",
+        "body_entity_several": "Las consultas guardadas {entity} que lee este dashboard cambiaron. Los detalles muestran cada una.",
+        "title_entity_several_fail": "\"{dashboard}\" lee consultas guardadas que cambiaron: su próxima actualización fallará",
+        "body_entity_several_fail": "Las consultas guardadas {entity} que lee este dashboard cambiaron. Su próxima actualización fallará; los detalles muestran cada una."
       }
     },
     "checkin": {

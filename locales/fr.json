@@ -965,7 +965,11 @@
         "title_entity_deleted": "« {dashboard} » lit une requête enregistrée qui a été supprimée",
         "body_entity_deleted": "La requête enregistrée « {entity} » a été supprimée. La prochaine actualisation du dashboard échouera.",
         "title_entity_stale": "« {dashboard} » ne se mettra plus à jour",
-        "body_entity_stale": "La requête enregistrée « {entity} » a été modifiée et ne s'exécute plus. Le dashboard affiche son dernier résultat jusqu'à sa correction."
+        "body_entity_stale": "La requête enregistrée « {entity} » a été modifiée et ne s'exécute plus. Le dashboard affiche son dernier résultat jusqu'à sa correction.",
+        "title_entity_several": "« {dashboard} » lit des requêtes enregistrées qui ont changé",
+        "body_entity_several": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Le détail les liste une par une.",
+        "title_entity_several_fail": "« {dashboard} » lit des requêtes enregistrées qui ont changé : sa prochaine actualisation échouera",
+        "body_entity_several_fail": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Sa prochaine actualisation échouera ; le détail les liste une par une."
       }
     },
     "checkin": {

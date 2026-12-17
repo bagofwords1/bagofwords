@@ -965,7 +965,11 @@
         "title_entity_deleted": "\"{dashboard}\" lê uma consulta salva que foi excluída",
         "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar.",
         "title_entity_stale": "\"{dashboard}\" vai parar de atualizar",
-        "body_entity_stale": "A consulta salva \"{entity}\" foi editada e não é mais executada. O dashboard continua mostrando o último resultado dela até ser corrigida."
+        "body_entity_stale": "A consulta salva \"{entity}\" foi editada e não é mais executada. O dashboard continua mostrando o último resultado dela até ser corrigida.",
+        "title_entity_several": "\"{dashboard}\" lê consultas salvas que mudaram",
+        "body_entity_several": "As consultas salvas {entity} que este dashboard lê mudaram. Os detalhes listam cada uma.",
+        "title_entity_several_fail": "\"{dashboard}\" lê consultas salvas que mudaram: a próxima atualização vai falhar",
+        "body_entity_several_fail": "As consultas salvas {entity} que este dashboard lê mudaram. A próxima atualização vai falhar; os detalhes listam cada uma."
       }
     },
     "checkin": {

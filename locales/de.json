@@ -965,7 +965,11 @@
         "title_entity_deleted": "„{dashboard}\" liest eine gespeicherte Abfrage, die gelöscht wurde",
         "body_entity_deleted": "Die gespeicherte Abfrage „{entity}\" wurde gelöscht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
         "title_entity_stale": "„{dashboard}\" wird nicht mehr aktualisiert",
-        "body_entity_stale": "Die gespeicherte Abfrage „{entity}\" wurde bearbeitet und läuft nicht mehr. Das Dashboard zeigt bis zur Korrektur ihr letztes Ergebnis."
+        "body_entity_stale": "Die gespeicherte Abfrage „{entity}\" wurde bearbeitet und läuft nicht mehr. Das Dashboard zeigt bis zur Korrektur ihr letztes Ergebnis.",
+        "title_entity_several": "„{dashboard}\" liest gespeicherte Abfragen, die sich geändert haben",
+        "body_entity_several": "Die gespeicherten Abfragen {entity}, die dieses Dashboard liest, haben sich geändert. Die Details nennen jede einzeln.",
+        "title_entity_several_fail": "„{dashboard}\" liest gespeicherte Abfragen, die sich geändert haben: die nächste Aktualisierung schlägt fehl",
+        "body_entity_several_fail": "Die gespeicherten Abfragen {entity}, die dieses Dashboard liest, haben sich geändert. Die nächste Aktualisierung schlägt fehl; die Details nennen jede einzeln."
       }
     },
     "checkin": {

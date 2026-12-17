@@ -965,7 +965,11 @@
         "title_entity_deleted": "\"{dashboard}\" legge una query salvata che è stata eliminata",
         "body_entity_deleted": "La query salvata \"{entity}\" è stata eliminata. Il prossimo aggiornamento della dashboard fallirà.",
         "title_entity_stale": "\"{dashboard}\" smetterà di aggiornarsi",
-        "body_entity_stale": "La query salvata \"{entity}\" è stata modificata e non viene più eseguita. La dashboard mostra il suo ultimo risultato finché non viene corretta."
+        "body_entity_stale": "La query salvata \"{entity}\" è stata modificata e non viene più eseguita. La dashboard mostra il suo ultimo risultato finché non viene corretta.",
+        "title_entity_several": "\"{dashboard}\" legge query salvate che sono cambiate",
+        "body_entity_several": "Le query salvate {entity} lette da questa dashboard sono cambiate. I dettagli le elencano una per una.",
+        "title_entity_several_fail": "\"{dashboard}\" legge query salvate che sono cambiate: il prossimo aggiornamento non riuscirà",
+        "body_entity_several_fail": "Le query salvate {entity} lette da questa dashboard sono cambiate. Il prossimo aggiornamento non riuscirà; i dettagli le elencano una per una."
       }
     },
     "checkin": {

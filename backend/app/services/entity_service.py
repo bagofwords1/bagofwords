@@ -1470,7 +1470,10 @@ class EntityService:
         from app.services.entity_dependencies import (
             definition_fingerprint, stamp_fingerprint, stored_fingerprint,
         )
-        if isinstance(entity.data, dict) and entity.data and stored_fingerprint(entity.data) is None:
+        # Only when the definition changes: a rename leaves the result alone.
+        if (payload.model_fields_set & {"code", "parameters", "data_source_ids"}
+                and isinstance(entity.data, dict) and entity.data
+                and stored_fingerprint(entity.data) is None):
             entity.data = stamp_fingerprint(entity.data, definition_fingerprint(entity))
 
         # Determine what type of update this is and check permissions

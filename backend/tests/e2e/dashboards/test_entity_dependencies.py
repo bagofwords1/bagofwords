@@ -553,7 +553,8 @@ def test_the_notice_is_worded_after_its_worst_saved_query(corpus, corpus_rows, t
 
     (notice,) = _notices(corpus_rows, corpus, aid)
     assert notice["dashboards"][0]["status"] == "will_fail"
-    assert notice["i18n"]["title_variant"] == "entity_deleted"
+    # Several saved queries: worded as several, and as failing.
+    assert notice["i18n"]["title_variant"] == "entity_several_fail"
     assert set(notice["i18n"]["entity"].split(", ")) == {"Regional orders", "Country totals"}
 
 
@@ -581,3 +582,30 @@ def test_overwriting_from_a_chat_result_tells_the_owner(corpus, corpus_rows, tes
     (problem,) = notice["dashboards"][0]["problems"]
     assert problem["kind"] == "entity_changed"
     assert {i.get("column") for i in problem["issues"] if i["kind"] == "column_missing"} >= {"region", "n"}
+
+
+@pytest.mark.e2e
+def test_a_break_after_a_fix_is_told_again(corpus, corpus_rows, test_client, spawned):
+    """Fixed, then broken again the same way: a new break, told again (the
+    repeat of a run that fails is not)."""
+    from tests.e2e.dashboards.test_dashboard_usage import _rows
+
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+    good = _frame_code(["region", "n"])
+
+    def break_and_run():
+        assert test_client.put(f"/api/entities/{eid}", headers=admin, json={"code": BROKEN}).status_code == 200
+        test_client.post(f"/api/entities/{eid}/run", headers=admin, json={})
+
+    break_and_run()
+    from sqlalchemy import text
+    with corpus_rows.engine.begin() as conn:
+        conn.execute(text("UPDATE notifications SET dismissed_at = CURRENT_TIMESTAMP WHERE group_key = :g"),
+                     {"g": f"dashboard_entity:{aid}"})
+    assert test_client.put(f"/api/entities/{eid}", headers=admin, json={"code": good}).status_code == 200
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+    break_and_run()
+
+    rows = _rows(corpus_rows, "SELECT dismissed_at FROM notifications WHERE group_key = :g AND user_id = :u",
+                 g=f"dashboard_entity:{aid}", u=corpus.cast.id("owner"))
+    assert len(rows) == 2 and sum(r["dismissed_at"] is None for r in rows) == 1

@@ -141,6 +141,16 @@ class DescribeEntityTool(Tool):
             if rows:
                 return rows
 
+        # A name the saved query used to have: load_entity still reads it by
+        # that name, so describing it by that name finds it too (with the
+        # same visibility rules, through its id).
+        from app.services.entity_former_names import find_by_former_name
+        renamed = await find_by_former_name(db, str(organization_id), name_or_id)
+        if renamed is not None:
+            rows = await matching(Entity.id == str(renamed.id))
+            if rows:
+                return rows
+
         # A loose name is a search, not a reference: the best match is
         # returned (title before slug before description), as before, rather
         # than a failure for every word that several descriptions mention.

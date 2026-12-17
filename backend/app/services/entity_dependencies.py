@@ -244,6 +244,13 @@ def _keep_other_queries(entry: dict, previous: list | None, entity_id: str,
             "variant": _variant(worst.get("kind"), worst.get("reason"))}
 
 
+def _last_success(entity) -> str | None:
+    """When the saved query last ran successfully (a failed run stores
+    nothing): a problem "no longer runs" holds until this moves."""
+    at = getattr(entity, "last_refreshed_at", None)
+    return at.isoformat() if at is not None else None
+
+
 async def _still_open(db, problems: list[dict]) -> set[str]:
     """Of the saved queries these problems are about, those whose problem
     still holds: still deleted, still out of "published", or still not
@@ -267,7 +274,10 @@ async def _still_open(db, problems: list[dict]) -> set[str]:
         elif kind == UNAVAILABLE:
             holds = e is None or e.status != "published"
         elif kind == FAILS:
-            holds = e is None or e.status != "published" or stored_fingerprint(e.data) != definition_fingerprint(e)
+            # Fixed once it ran successfully after the problem was seen.
+            holds = e is None or e.status != "published" or (
+                _last_success(e) == p.get("since") if "since" in p
+                else stored_fingerprint(e.data) != definition_fingerprint(e))
         else:
             holds = True
         if holds:
@@ -322,6 +332,10 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
                 problem["issues"] = issues
             if failure:
                 problem["failure"] = failure[:300]
+            if kind == FAILS:
+                # Its last success: a later one means it was fixed (and a
+                # break after that is a new one, not this one again).
+                problem["since"] = _last_success(entity)
             if deleted:
                 # Gone for good: its definition travels with the notice, so
                 # the Fix request can rebuild it or find an equivalent.
@@ -374,6 +388,10 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
             # Worded after the worst problem left on it, naming every saved query.
             this_variant = entry.pop("variant", None) or variant
             entities = list(dict.fromkeys(p.get("entity") or "" for p in entry["problems"] if p.get("entity")))
+            if len(entities) > 1:
+                # Several saved queries: one sentence cannot say what happened
+                # to each (the details do), only whether the refresh will fail.
+                this_variant = "entity_several_fail" if entry["status"] == "will_fail" else "entity_several"
             entries = _merge(previous.get("dashboards"), [entry])
             name = dash["title"] or "Dashboard"
             await inbox_service.notify_users(

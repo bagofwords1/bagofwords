@@ -965,7 +965,11 @@
         "title_entity_deleted": "\"{dashboard}\" läser en sparad fråga som har tagits bort",
         "body_entity_deleted": "Den sparade frågan \"{entity}\" har tagits bort. Dashboardens nästa uppdatering misslyckas.",
         "title_entity_stale": "\"{dashboard}\" slutar uppdateras",
-        "body_entity_stale": "Den sparade frågan \"{entity}\" har redigerats och körs inte längre. Dashboarden visar dess senaste resultat tills den rättas."
+        "body_entity_stale": "Den sparade frågan \"{entity}\" har redigerats och körs inte längre. Dashboarden visar dess senaste resultat tills den rättas.",
+        "title_entity_several": "\"{dashboard}\" läser sparade frågor som har ändrats",
+        "body_entity_several": "De sparade frågorna {entity} som dashboarden läser har ändrats. Detaljerna visar var och en.",
+        "title_entity_several_fail": "\"{dashboard}\" läser sparade frågor som har ändrats: nästa uppdatering misslyckas",
+        "body_entity_several_fail": "De sparade frågorna {entity} som dashboarden läser har ändrats. Nästa uppdatering misslyckas; detaljerna visar var och en."
       }
     },
     "checkin": {
