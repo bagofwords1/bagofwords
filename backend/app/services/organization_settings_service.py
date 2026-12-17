@@ -409,6 +409,20 @@ class OrganizationSettingsService:
                             raise HTTPException(status_code=400,
                                                 detail=f"{key} must be a whole number from {bounds[0]} to {bounds[1]}.")
                         value_update = {'value': new_value}
+                    # Landlock: default | yes | no. "no" is refused while
+                    # the operator requires it (explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1).
+                    if key == 'landlock':
+                        from app.ai.code_execution.sandbox.config import LANDLOCK_CHOICES, host_locks_landlock
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        choice = new_value.strip().lower() if isinstance(new_value, str) else None
+                        if choice not in LANDLOCK_CHOICES:
+                            raise HTTPException(status_code=400,
+                                                detail="landlock must be default, yes or no.")
+                        if choice == "no" and host_locks_landlock():
+                            raise HTTPException(status_code=400,
+                                                detail="This server requires Landlock "
+                                                       "(BOW_SANDBOX_REQUIRE_LANDLOCK=1).")
+                        value_update = {'value': choice}
                     # Context profile and per-tool overrides (app/ai/context_profiles.py).
                     if key in ('context_profile', 'context_tool_overrides'):
                         from app.services.context_profile_service import validate_settings_update as _validate_cp

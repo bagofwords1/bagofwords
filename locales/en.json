@@ -5370,6 +5370,10 @@
         "custom_table_max_minutes": {
           "name": "Cache refresh timeout (minutes)",
           "description": "How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440."
+        },
+        "landlock": {
+          "name": "Landlock",
+          "description": "Keep generated code away from the server's files and network. Default follows the server."
         }
       },
       "retention": {
@@ -5451,7 +5455,12 @@
         "loadFailed": "Couldn't load the decision models.",
         "retry": "Retry"
       },
-      "serverDefault": "Server default"
+      "serverDefault": "Server default",
+      "choices": {
+        "default": "Default",
+        "yes": "Yes",
+        "no": "No"
+      }
     },
     "llms": {
       "searchPlaceholder": "Search LLMs...",

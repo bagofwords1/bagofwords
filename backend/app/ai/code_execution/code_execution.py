@@ -2789,10 +2789,7 @@ class StreamingCodeExecutor:
             lists_available=lists_sink.names if lists_sink is not None else None,
             browser_call=browser.call if browser is not None else None,
             llm_call=llm_helper.call if llm_helper is not None else None,
-            limits=(
-                SandboxLimits.from_env().with_timeout(self.sandbox_timeout_s)
-                if self.sandbox_timeout_s else None
-            ),
+            limits=SandboxLimits.for_org(self.organization_settings).with_timeout(self.sandbox_timeout_s),
             cancel_event=cancel_event,
             on_abort=_cancel_queries,
             log=self.logger or logger,

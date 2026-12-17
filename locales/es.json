@@ -5231,6 +5231,10 @@
         "custom_table_max_minutes": {
           "name": "Tiempo límite de actualización de caché (minutos)",
           "description": "Cuánto puede durar una actualización de una caché antes de detenerse; se siguen sirviendo los datos anteriores. Cada caché puede definir el suyo. Vacío usa el valor del servidor (30 minutos salvo que el servidor defina otro). De 1 a 1.440."
+        },
+        "landlock": {
+          "name": "Landlock",
+          "description": "Mantiene el código generado lejos de los archivos y la red del servidor. Predeterminado sigue al servidor."
         }
       },
       "retention": {
@@ -5312,7 +5316,12 @@
         "loadFailed": "No se pudieron cargar los modelos de decisión.",
         "retry": "Reintentar"
       },
-      "serverDefault": "Valor del servidor"
+      "serverDefault": "Valor del servidor",
+      "choices": {
+        "default": "Predeterminado",
+        "yes": "Sí",
+        "no": "No"
+      }
     },
     "llms": {
       "searchPlaceholder": "Buscar modelos...",

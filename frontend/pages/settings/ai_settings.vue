@@ -132,6 +132,7 @@
                                 :max="NUMBER_BOUNDS[key]?.max"
                                 :no-limit="NO_LIMIT_KEYS.has(key) || SERVER_DEFAULT_KEYS.has(key)"
                                 :empty-label="SERVER_DEFAULT_KEYS.has(key) ? $t('settings.aiSettingsPage.serverDefault') : undefined"
+                                :options="SELECT_OPTIONS[key]?.map(v => ({ value: v, label: $t(`settings.aiSettingsPage.choices.${v}`) }))"
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
@@ -354,7 +355,7 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'data', keys: ['allow_llm_see_data', 'enable_web_fetch'] },
     { id: 'capabilities', keys: ['enable_training_mode', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
     // What generated code (create_data) may do beyond querying. All off by default.
-    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training'] },
+    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training', 'landlock'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
     { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode', 'enable_background_tools'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
@@ -378,6 +379,10 @@ const NO_LIMIT_KEYS = new Set([
 // Settings where 0 means "use the server's default" and shows as an empty
 // field labelled so (the cache refresh timeout; see fast/limits.py OPTIONAL).
 const SERVER_DEFAULT_KEYS = new Set(['custom_table_max_minutes'])
+// Settings picked from a fixed set of choices (labels: aiSettingsPage.choices.*).
+const SELECT_OPTIONS: Record<string, string[]> = {
+    landlock: ['default', 'yes', 'no'],
+}
 // Report and dashboard retention are enterprise (license feature
 // `data_retention`, enforced by the backend too); file retention is not.
 // The license loads after a hard reload, so the lock is watched, not set once.
