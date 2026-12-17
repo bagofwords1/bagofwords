@@ -966,9 +966,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                     "qvd_bin": _QVD2PARQUET_BIN,
                 },
             )
-            # Streaming QVD → Parquet via standalone Rust binary. Bounded RAM
-            # (symbol tables + ~64K-row chunk buffer) vs the in-process qvdrs
-            # wheel which materialized the full table (~13× file size, OOM on 4GB+).
+            # The Rust converter keeps compact per-field dictionaries and
+            # streams row batches. Dictionary size still depends on the input.
             stderr = self.convert_to_parquet(
                 filepath, tmp_path, progress_cb=progress_cb, cancel_check=cancel_check,
                 lock_fd=lock_fd, parts_dir=parts_dir, saved_cb=saved_cb,

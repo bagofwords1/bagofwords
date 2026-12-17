@@ -1,19 +1,11 @@
-use std::cell::Cell;
 use std::env;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
-use arrow::array::{
-    ArrayRef, Date32Builder, Float64Builder, Int64Builder, StringBuilder,
-    Time64MicrosecondBuilder, TimestampMicrosecondBuilder,
-};
-use arrow::datatypes::{DataType, Field, Schema, TimeUnit};
-use arrow::record_batch::RecordBatch;
+use arrow::datatypes::Schema;
 use parquet::arrow::{parquet_to_arrow_schema, ArrowWriter};
 use parquet::basic::Compression;
 use parquet::column::writer::ColumnCloseResult;
@@ -21,9 +13,11 @@ use parquet::file::metadata::{KeyValue, PageIndexPolicy, ParquetMetaDataReader};
 use parquet::file::properties::WriterProperties;
 use parquet::file::writer::SerializedFileWriter;
 
-use qvd::{open_qvd_stream, QvdChunk, QvdStreamReader, QvdSymbol, QvdValue};
+use qvd::QvdSymbol;
+mod reader;
+use reader::Reader;
 
-const CHUNK_ROWS: usize = 65_536;
+const CHUNK_ROWS: usize = 16_384;
 
 // QlikView (like Excel) counts days from 1899-12-30. Arrow's Date32/Timestamp
 // count from the Unix epoch (1970-01-01). The two epochs are exactly 25569 days
@@ -176,127 +170,14 @@ fn main() -> ExitCode {
 
 type BoxResult<T> = Result<T, Box<dyn std::error::Error>>;
 
-/// Arrow schema and per-column conversion for an opened QVD.
-fn plan_columns<R: Read + Seek + BufRead>(
-    reader: &QvdStreamReader<R>,
-) -> (Vec<ColType>, Arc<Schema>) {
-    let col_types: Vec<ColType> = reader
-        .header
-        .fields
-        .iter()
-        .enumerate()
-        .map(|(i, f)| classify(&f.tags, &f.number_format.format_type, &reader.symbols[i]))
-        .collect();
-
-    let fields: Vec<Field> = reader
-        .header
-        .fields
-        .iter()
-        .enumerate()
-        .map(|(i, f)| {
-            let dt = match col_types[i] {
-                ColType::Date => DataType::Date32,
-                ColType::Timestamp => DataType::Timestamp(TimeUnit::Microsecond, None),
-                ColType::Time => DataType::Time64(TimeUnit::Microsecond),
-                ColType::Int => DataType::Int64,
-                ColType::Double => DataType::Float64,
-                ColType::Text => DataType::Utf8,
-            };
-            Field::new(&f.field_name, dt, true)
-        })
-        .collect();
-    (col_types, Arc::new(Schema::new(fields)))
-}
-
-/// One decoded QVD chunk as an Arrow batch.
-fn chunk_to_batch(
-    chunk: &QvdChunk,
-    col_types: &[ColType],
-    schema: &Arc<Schema>,
-) -> BoxResult<RecordBatch> {
-    let n_rows = chunk.num_rows;
-    let mut arrays: Vec<ArrayRef> = Vec::with_capacity(col_types.len());
-    for (col_idx, ct) in col_types.iter().enumerate() {
-        let col = &chunk.columns[col_idx];
-        let arr: ArrayRef = match ct {
-            ColType::Date => {
-                let mut b = Date32Builder::with_capacity(n_rows);
-                for v in col {
-                    match v {
-                        QvdValue::Null => b.append_null(),
-                        QvdValue::Symbol(s) => match s.as_f64() {
-                            Some(f) if f.is_finite() => b.append_value(serial_to_date32(f)),
-                            _ => b.append_null(),
-                        },
-                    }
-                }
-                Arc::new(b.finish())
-            }
-            ColType::Timestamp => {
-                let mut b = TimestampMicrosecondBuilder::with_capacity(n_rows);
-                for v in col {
-                    match v {
-                        QvdValue::Null => b.append_null(),
-                        QvdValue::Symbol(s) => match s.as_f64() {
-                            Some(f) if f.is_finite() => b.append_value(serial_to_micros(f)),
-                            _ => b.append_null(),
-                        },
-                    }
-                }
-                Arc::new(b.finish())
-            }
-            ColType::Time => {
-                let mut b = Time64MicrosecondBuilder::with_capacity(n_rows);
-                for v in col {
-                    match v {
-                        QvdValue::Null => b.append_null(),
-                        QvdValue::Symbol(s) => match s.as_f64() {
-                            Some(f) if f.is_finite() => b.append_value(serial_to_time_micros(f)),
-                            _ => b.append_null(),
-                        },
-                    }
-                }
-                Arc::new(b.finish())
-            }
-            ColType::Int => {
-                let mut b = Int64Builder::with_capacity(n_rows);
-                for v in col {
-                    match v {
-                        QvdValue::Null => b.append_null(),
-                        QvdValue::Symbol(QvdSymbol::Int(i)) => b.append_value(*i as i64),
-                        QvdValue::Symbol(QvdSymbol::DualInt(i, _)) => b.append_value(*i as i64),
-                        QvdValue::Symbol(_) => b.append_null(),
-                    }
-                }
-                Arc::new(b.finish())
-            }
-            ColType::Double => {
-                let mut b = Float64Builder::with_capacity(n_rows);
-                for v in col {
-                    match v {
-                        QvdValue::Null => b.append_null(),
-                        QvdValue::Symbol(s) => match s.as_f64() {
-                            Some(f) => b.append_value(f),
-                            None => b.append_null(),
-                        },
-                    }
-                }
-                Arc::new(b.finish())
-            }
-            ColType::Text => {
-                let mut b = StringBuilder::with_capacity(n_rows, n_rows * 16);
-                for v in col {
-                    match v {
-                        QvdValue::Null => b.append_null(),
-                        QvdValue::Symbol(s) => b.append_value(s.to_string_repr()),
-                    }
-                }
-                Arc::new(b.finish())
-            }
-        };
-        arrays.push(arr);
+// Encoded part size can understate the memory held by Parquet dictionaries.
+// Flush between batches so narrow inputs can still use large row groups.
+fn write_batch(writer: &mut ArrowWriter<File>, batch: &arrow::record_batch::RecordBatch) -> BoxResult<()> {
+    writer.write(batch)?;
+    if writer.memory_size() >= 32 * 1024 * 1024 {
+        writer.flush()?;
     }
-    Ok(RecordBatch::try_new(schema.clone(), arrays)?)
+    Ok(())
 }
 
 fn writer_props(key_value: Option<Vec<KeyValue>>) -> WriterProperties {
@@ -316,15 +197,11 @@ fn row_limit(total_rows: usize, max_rows: Option<usize>) -> usize {
 /// one Parquet file.
 fn run(input: &str, output: &str, max_rows: Option<usize>) -> BoxResult<usize> {
     let t0 = Instant::now();
-    let mut reader = open_qvd_stream(input)?;
-    let n_cols = reader.header.fields.len();
-    // The reader stops at `no_of_records`: lowering it keeps only the first
-    // rows, read exactly as an uncapped run reads them.
-    reader.header.no_of_records = row_limit(reader.header.no_of_records, max_rows);
-    // Rows to convert, from the QVD header — lets the caller render a real
-    // percentage instead of an indeterminate spinner. 0 if the header omitted it.
-    let total_rows = reader.header.no_of_records;
-    let (col_types, schema) = plan_columns(&reader);
+    let mut reader = Reader::open(input)?;
+    let schema = reader.schema.clone();
+    let n_cols = schema.fields().len();
+    let total_rows = row_limit(reader.rows, max_rows);
+    reader.select(0, total_rows)?;
 
     let file = File::create(output)?;
     let mut writer = ArrowWriter::try_new(file, schema.clone(), Some(writer_props(None)))?;
@@ -336,13 +213,13 @@ fn run(input: &str, output: &str, max_rows: Option<usize>) -> BoxResult<usize> {
     eprintln!("qvd2parquet: progress 0 {}", total_rows);
 
     let mut total: usize = 0;
-    while let Some(chunk) = reader.next_chunk(CHUNK_ROWS)? {
-        total += chunk.num_rows;
+    while let Some(chunk) = reader.next_batch()? {
+        total += chunk.num_rows();
         if last_progress.elapsed().as_millis() >= 200 {
             eprintln!("qvd2parquet: progress {} {}", total, total_rows);
             last_progress = Instant::now();
         }
-        writer.write(&chunk_to_batch(&chunk, &col_types, &schema)?)?;
+        write_batch(&mut writer, &chunk)?;
     }
     writer.close()?;
     // Final 100% marker so the caller settles the bar at the true total.
@@ -514,73 +391,6 @@ fn reconcile_parts(dir: &Path, source: SourceId, schema: &Schema) -> std::io::Re
     Ok((next_row, next_index))
 }
 
-/// Reads through to an inner reader, but moves every seek at or past
-/// `index_start` forward by `shift` bytes. Wrapping the QVD file in this makes
-/// `QvdStreamReader` (which reads the fixed-width row records at
-/// `index_start + row * record_size`) start at row `shift / record_size`
-/// instead of row 0, without patching the crate. Symbol tables, which sit
-/// before `index_start`, are read unshifted.
-struct ShiftedReader<R> {
-    inner: R,
-    index_start: Rc<Cell<u64>>,
-    shift: Rc<Cell<u64>>,
-}
-
-impl<R: Read> Read for ShiftedReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.inner.read(buf)
-    }
-}
-
-impl<R: BufRead> BufRead for ShiftedReader<R> {
-    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
-        self.inner.fill_buf()
-    }
-    fn consume(&mut self, amt: usize) {
-        self.inner.consume(amt)
-    }
-}
-
-impl<R: Seek> Seek for ShiftedReader<R> {
-    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-        match pos {
-            SeekFrom::Start(p) if self.shift.get() > 0 && p >= self.index_start.get() => {
-                let landed = self.inner.seek(SeekFrom::Start(p + self.shift.get()))?;
-                Ok(landed - self.shift.get())
-            }
-            other => self.inner.seek(other),
-        }
-    }
-}
-
-/// Open `input` positioned at row `start_row`. The reader's row counter starts
-/// at 0 again, and `header.no_of_records` is lowered to the rows remaining.
-fn open_qvd_at(
-    input: &str,
-    start_row: usize,
-) -> BoxResult<(QvdStreamReader<ShiftedReader<BufReader<File>>>, usize)> {
-    let index_start = Rc::new(Cell::new(0));
-    let shift = Rc::new(Cell::new(0));
-    let mut file = BufReader::new(File::open(input)?);
-    // The binary section starts right after the XML header's NUL terminator.
-    let mut xml = Vec::new();
-    file.read_until(0, &mut xml)?;
-    let binary_start = xml.len() as u64;
-    file.seek(SeekFrom::Start(0))?;
-    let wrapped = ShiftedReader { inner: file, index_start: index_start.clone(), shift: shift.clone() };
-    let mut reader = QvdStreamReader::open(wrapped)?;
-    let total_rows = reader.header.no_of_records;
-    if start_row > total_rows {
-        return Err(format!("start row {start_row} is past the end ({total_rows} rows)").into());
-    }
-    if start_row > 0 {
-        index_start.set(binary_start + reader.header.offset as u64);
-        shift.set(start_row as u64 * reader.header.record_byte_size as u64);
-        reader.header.no_of_records = total_rows - start_row;
-    }
-    Ok((reader, total_rows))
-}
-
 /// Write one finished part durably, then announce it on stderr.
 fn finish_part(
     writer: ArrowWriter<File>,
@@ -629,12 +439,9 @@ fn run_resumable(
     let t0 = Instant::now();
     std::fs::create_dir_all(dir)?;
 
-    // Plan from a reader at row 0 (schema needs the full symbol tables only).
-    let (probe, file_rows) = open_qvd_at(input, 0)?;
-    let (col_types, schema) = plan_columns(&probe);
-    drop(probe);
-    // From here on `total_rows` is the rows this run keeps, which is what the
-    // progress, resume and part lines report.
+    let mut reader = Reader::open(input)?;
+    let schema = reader.schema.clone();
+    let file_rows = reader.rows;
     let total_rows = row_limit(file_rows, max_rows);
     let source = SourceId::of(input, file_rows, total_rows)?;
 
@@ -644,20 +451,18 @@ fn run_resumable(
 
     let mut index = first_index;
     if start_row < total_rows || (total_rows == 0 && first_index == 0) {
-        let (mut reader, _) = open_qvd_at(input, start_row)?;
-        // The reader counts from `start_row` and stops at `no_of_records`.
-        reader.header.no_of_records = total_rows - start_row;
+        reader.select(start_row, total_rows)?;
         let mut part_start = start_row;
         let mut row = start_row;
         let mut current: Option<(ArrowWriter<File>, PathBuf)> = None;
         let mut last_progress = Instant::now();
-        while let Some(chunk) = reader.next_chunk(CHUNK_ROWS)? {
+        while let Some(chunk) = reader.next_batch()? {
             if current.is_none() {
                 current = Some(new_part_writer(dir, index, &schema)?);
             }
             let (writer, _) = current.as_mut().unwrap();
-            writer.write(&chunk_to_batch(&chunk, &col_types, &schema)?)?;
-            row += chunk.num_rows;
+            write_batch(writer, &chunk)?;
+            row += chunk.num_rows();
             if last_progress.elapsed().as_millis() >= 200 {
                 eprintln!("qvd2parquet: progress {} {}", row, total_rows);
                 last_progress = Instant::now();
@@ -690,6 +495,7 @@ fn run_resumable(
     }
     eprintln!("qvd2parquet: progress {} {}", total_rows, total_rows);
 
+    drop(reader);
     let parts: Vec<PathBuf> = (0..index).map(|i| part_path(dir, i)).collect();
     let merged = merge_parts(&parts, Path::new(output))?;
     if merged != total_rows {
@@ -861,7 +667,7 @@ mod tests {
         let rows = run_resumable(&qvd, merged.to_str().unwrap(), &parts, 1, None).unwrap();
 
         assert_eq!(rows, ROWS);
-        assert_eq!(parts_in(&parts).len(), 5, "one part per 65,536-row chunk");
+        assert_eq!(parts_in(&parts).len(), 5, "one part per chunk");
         assert_eq!(read_rows(&merged), read_rows(&single));
         // The merged file carries no part bookkeeping, only the data.
         let file = File::open(&merged).unwrap();
@@ -899,7 +705,7 @@ mod tests {
         std::fs::remove_file(&out).unwrap();
         let kept: Vec<_> = (0..2).map(|i| std::fs::read(part_path(&parts, i)).unwrap()).collect();
 
-        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let schema = Reader::open(&qvd).unwrap().schema;
         let source = SourceId::of(&qvd, ROWS, ROWS).unwrap();
         assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (2 * CHUNK_ROWS, 2));
 
@@ -919,7 +725,7 @@ mod tests {
         run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1, None).unwrap();
         std::fs::remove_file(part_path(&parts, 1)).unwrap();
 
-        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let schema = Reader::open(&qvd).unwrap().schema;
         let source = SourceId::of(&qvd, ROWS, ROWS).unwrap();
         assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (CHUNK_ROWS, 1));
         assert_eq!(parts_in(&parts), vec!["part-00000.parquet"]);
@@ -932,7 +738,7 @@ mod tests {
         let parts = dir.join("parts");
         run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1, None).unwrap();
 
-        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let schema = Reader::open(&qvd).unwrap().schema;
         let mut changed = SourceId::of(&qvd, ROWS, ROWS).unwrap();
         changed.mtime_ns += 1;
         assert_eq!(reconcile_parts(&parts, changed, &schema).unwrap(), (0, 0));
@@ -944,21 +750,18 @@ mod tests {
         let dir = tempdir("seek");
         let qvd = make_qvd(&dir, ROWS);
         let start = CHUNK_ROWS + 7; // not on a chunk boundary
-        let (mut full, total) = open_qvd_at(&qvd, 0).unwrap();
-        let (mut tail, _) = open_qvd_at(&qvd, start).unwrap();
-        assert_eq!(total, ROWS);
-
-        let ids = |r: &mut QvdStreamReader<_>| {
+        let mut reader = Reader::open(&qvd).unwrap();
+        assert_eq!(reader.rows, ROWS);
+        let mut ids = |from| {
+            reader.select(from, ROWS).unwrap();
             let mut v = Vec::new();
-            while let Some(c) = r.next_chunk(1000).unwrap() {
-                for val in &c.columns[0] {
-                    v.push(format!("{val:?}"));
-                }
+            while let Some(batch) = reader.next_batch().unwrap() {
+                let col = batch.column(0).as_any().downcast_ref::<Int64Array>().unwrap();
+                v.extend(col.iter());
             }
             v
         };
-        let all = ids(&mut full);
-        assert_eq!(ids(&mut tail), all[start..].to_vec());
+        assert_eq!(ids(start), ids(0)[start..]);
     }
 
     #[test]
@@ -1036,7 +839,7 @@ mod tests {
         std::fs::remove_file(part_path(&parts, 2)).unwrap();
         std::fs::remove_file(&out).unwrap();
 
-        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let schema = Reader::open(&qvd).unwrap().schema;
         let source = SourceId::of(&qvd, ROWS, cap).unwrap();
         assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (2 * CHUNK_ROWS, 2));
 
@@ -1048,7 +851,7 @@ mod tests {
     fn parts_written_under_another_cap_are_not_resumed() {
         let dir = tempdir("cap-other");
         let qvd = make_qvd(&dir, ROWS);
-        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let schema = Reader::open(&qvd).unwrap().schema;
         let parts = dir.join("parts");
         let out = dir.join("o.parquet");
         // Uncapped parts, then capped ones (and back): each change of cap
@@ -1067,7 +870,7 @@ mod tests {
         // Such a cap keeps every row, so the parts are the same rows either way.
         let dir = tempdir("cap-noop");
         let qvd = make_qvd(&dir, ROWS);
-        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let schema = Reader::open(&qvd).unwrap().schema;
         let parts = dir.join("parts");
         run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1, None).unwrap();
         let source = SourceId::of(&qvd, ROWS, row_limit(ROWS, Some(ROWS + 1))).unwrap();
