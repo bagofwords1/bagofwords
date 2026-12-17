@@ -559,6 +559,44 @@ ignore:
           affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
           drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-148942 — Infinite Loop in pdfminer.six (High, CVSS 3.1 7.5 /
+  # CVSS 4.0 8.7, CWE-835), disclosed Dec 2026. resolve1()/resolve_all() in
+  # pdfminer/pdftypes.py follow a PDF's indirect-object references with no cycle
+  # detection, so a crafted PDF whose object graph contains a circular indirect
+  # reference drives an unbounded loop (worker hang / DoS). NO FIX EXISTS: every
+  # released version through the latest (20260107) is affected (Snyk semver
+  # '[0,]', fixedIn []; not upgradable, not patchable). The upstream fix is
+  # tracked in pdfminer.six issue #1345 / PR #1346 but is not in any release, so
+  # no version bump remediates it (pinned pdfminer-six>=20251107,<20260000, lock
+  # 20251230). NOT REACHABLE from any live request path in this backend: the only
+  # pdfminer entry point is DocAgent.get_content (app/ai/agents/doc/doc.py ->
+  # pdfminer.high_level.extract_pages), whose SOLE caller is
+  # FileService._process_pdf_legacy (app/services/file_service.py:654) — a method
+  # explicitly DEPRECATED and "no longer called during upload", with no remaining
+  # callers anywhere in the tree (verified by grep). Every live PDF path — upload
+  # preview (app/services/file_preview.py), data-source text extraction
+  # (app/data_sources/clients/_document_text.py) and artifact PDF
+  # (app/services/artifact_pdf.py) — uses pypdf (PdfReader.extract_text), a
+  # different library unaffected by this CVE. Accepted as not-reachable and
+  # time-boxed with the Dec cohort; re-review on expiry — drop and bump the moment
+  # a fixed pdfminer.six ships, and re-check reachability if _process_pdf_legacy
+  # is ever revived or a new caller sends untrusted PDFs through pdfminer.
+  # Mirrored in backend/.snyk (the backend pip scan reads that file, not this one).
+  SNYK-PYTHON-PDFMINERSIX-24223825:
+    - '*':
+        reason: >-
+          Infinite Loop (CVE-2026-148942, CWE-835) in pdfminer.six
+          resolve1()/resolve_all() (pdftypes.py): a crafted PDF with a circular
+          indirect-reference chain loops unboundedly (worker hang / DoS). No fix
+          exists (all versions through the latest 20260107 affected, semver '[0,]',
+          fixedIn []; upstream fix pending in pdfminer.six PR #1346, unreleased).
+          Not reachable here: the only pdfminer entry point, DocAgent.get_content
+          -> pdfminer.high_level.extract_pages, is called solely by the DEPRECATED,
+          caller-less FileService._process_pdf_legacy (file_service.py:654); every
+          live PDF path (upload preview, data-source text, artifact PDF) uses pypdf,
+          which is unaffected. Re-review on expiry; drop and bump once a fixed
+          pdfminer.six ships.
+        expires: 2026-12-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'
