@@ -1,0 +1,8 @@
+# Reviewed Trivy exceptions. Each entry: why it is accepted, and when to revisit.
+
+# CVE-2026-150246 — shadow-utils (login, passwd) LPE via AccountsService symlink race.
+# Ubuntu 24.04 base packages; no fixed version published yet (status: affected).
+# Requires AccountsService and a local login user; the runtime image runs as the
+# non-login `app` user (nologin shell) and does not ship AccountsService.
+# Added 2026-12-17. Remove once Ubuntu publishes a fixed shadow package.
+CVE-2026-150246
