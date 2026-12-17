@@ -24,8 +24,8 @@ person, and queries that run as each member's own Tableau user.
     every query: `execute_query` looks up the data source's project and refuses
     one outside the limit before calling VizQL Data Service. A name that
     matches no project fails the connection test, and marks a discovery run
-    incomplete so the catalog is kept. `default_project_id` still works and
-    counts as one more entry.
+    incomplete so the catalog is kept. `default_project_id` still means
+    exactly that project, without sub-projects, and now bounds queries too.
 - `backend/app/schemas/data_sources/configs.py`: `TableauConnectedAppCredentials`,
   `TableauConfig.ca_certificate`, `.projects`, `.include_sub_projects`.
 - `backend/app/ai/code_execution/client_profiles.py` cites `tableau_client.py`

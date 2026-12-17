@@ -517,10 +517,15 @@ def test_sub_projects_can_be_left_out(tree, off):
     assert names(pat_client(tree, projects="Finance", include_sub_projects=off)) == ["Ledger"]
 
 
-def test_the_older_single_project_setting_still_limits_and_adds_to_the_list(tree):
-    assert names(pat_client(tree, default_project_id=tree.ids["sales_reports"])) == ["Pipeline"]
-    both = pat_client(tree, projects="Marketing", default_project_id=tree.ids["sales_reports"])
-    assert names(both) == ["Campaigns", "Pipeline"]
+def test_the_older_single_project_setting_keeps_meaning_exactly_that_project(tree):
+    # Existing connections must not widen: no sub-projects, as before.
+    older = pat_client(tree, default_project_id=tree.ids["finance"])
+    assert names(older) == ["Ledger"]
+    assert not any(r["path"].endswith("/projects") for r in tree.requests)
+    with pytest.raises(RuntimeError):
+        older.execute_query(tree.ds["salaries"], [{"fieldCaption": "Sales"}])   # and it bounds queries too
+    both = pat_client(tree, projects="Marketing", default_project_id=tree.ids["finance"])
+    assert names(both) == ["Campaigns", "Ledger"]
 
 
 def test_discovery_and_single_lookups_follow_the_limit(tree):

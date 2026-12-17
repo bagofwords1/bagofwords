@@ -204,13 +204,15 @@ class TableauClient(DataSourceClient):
         self.projects = projects
         self.include_sub_projects = _flag(include_sub_projects)
         # Project names, paths ("Finance/Sales") or ids this connection is
-        # limited to; empty = every project. The older single-project setting
-        # is one more entry.
+        # limited to; empty = every project.
         self._project_entries: List[str] = []
-        for entry in [*(str(projects or "").split(",")), str(default_project_id or "")]:
+        for entry in str(projects or "").split(","):
             entry = entry.strip()
             if entry and entry.lower() not in {e.lower() for e in self._project_entries}:
                 self._project_entries.append(entry)
+        # The older single-project setting adds exactly that project, as it
+        # always did: never its sub-projects.
+        self._exact_project_id = _text(default_project_id)
 
         # What `verify=` takes on every request: off, the pasted CA, or the
         # deployment trust store. Passed per request so REQUESTS_CA_BUNDLE in
@@ -624,14 +626,21 @@ class TableauClient(DataSourceClient):
     def _project_scope(self) -> Optional[tuple]:
         """``(allowed project ids, entries that match no project)``, or None
         when the connection is not limited to projects."""
-        if not self._project_entries:
+        if not self._project_entries and not self._exact_project_id:
             return None
+        if not self._project_entries:
+            # Only the older setting: the listing already carries each data
+            # source's project id, so nothing has to be resolved.
+            return {self._exact_project_id}, []
         key = ("scope", self._session_key(), "\x1f".join(e.lower() for e in self._project_entries),
-               self.include_sub_projects)
+               self.include_sub_projects, self._exact_project_id)
         cached = _cached_lookup(key)
         if cached is not None:
             return cached
-        scope = _resolve_projects(self.list_projects(), self._project_entries, self.include_sub_projects)
+        allowed, unknown = _resolve_projects(self.list_projects(), self._project_entries, self.include_sub_projects)
+        if self._exact_project_id:
+            allowed = allowed | {self._exact_project_id}
+        scope = (allowed, unknown)
         _store_lookup(key, scope)
         return scope
 
