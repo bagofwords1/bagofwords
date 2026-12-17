@@ -18,11 +18,9 @@ what the host can enforce, which is a deployment property.
                                   Default = timeout.
     BOW_SANDBOX_REQUIRE_LANDLOCK  1 → require filesystem and TCP confinement.
                                   Defaults to 0 in development, 1 elsewhere.
-                                  An organization can change this for its own
-                                  runs (AI settings, `code_sandbox_confinement`,
-                                  see `require_landlock_for_org`), except that
-                                  an explicit 1 here is a floor no organization
-                                  can lower.
+                                  An organization can override it for its own
+                                  runs (AI setting `landlock`),
+                                  but cannot turn off an explicit 1 here.
     BOW_SANDBOX_MAX_RESULT_MB     Maximum child result sent to the API worker.
                                   Default 128 MB.
     BOW_SANDBOX_MAX_RESULT_CELLS  Maximum values (rows x columns, nested values
@@ -87,15 +85,14 @@ def inprocess_refusal_reason() -> str:
     )
 
 
-# Per-organization choice (OrganizationSettingsConfig.code_sandbox_confinement).
-# Landlock is always applied when the kernel offers it; the choice only decides
-# what happens when it does not: refuse to run, or run with the remaining
-# isolation (separate process, scrubbed environment, rlimits, kill timeout).
-ORG_CONFINEMENT_KEY = "code_sandbox_confinement"
-CONFINEMENT_HOST = "host"            # follow BOW_SANDBOX_REQUIRE_LANDLOCK
-CONFINEMENT_REQUIRED = "required"    # refuse to run without Landlock ABI 4
-CONFINEMENT_BEST_EFFORT = "best_effort"  # run without it when unavailable
-CONFINEMENT_CHOICES = (CONFINEMENT_HOST, CONFINEMENT_REQUIRED, CONFINEMENT_BEST_EFFORT)
+# Per-organization setting (OrganizationSettingsConfig.landlock):
+# "default" follows BOW_SANDBOX_REQUIRE_LANDLOCK, "yes" refuses to run code
+# where the kernel cannot confine it, "no" runs it with the remaining isolation
+# (separate process, scrubbed environment, rlimits, kill timeout). Landlock is
+# applied whenever the kernel offers it, whatever the setting. An explicit
+# BOW_SANDBOX_REQUIRE_LANDLOCK=1 wins over "no".
+ORG_LANDLOCK_KEY = "landlock"
+LANDLOCK_CHOICES = ("default", "yes", "no")
 
 
 def host_requires_landlock() -> bool:
@@ -108,42 +105,31 @@ def host_requires_landlock() -> bool:
 
 
 def host_locks_landlock() -> bool:
-    """An operator set BOW_SANDBOX_REQUIRE_LANDLOCK=1 explicitly: a floor no
-    organization setting can lower. The implicit production default is not a
-    lock, so an organization may still choose best effort there."""
+    """An operator set BOW_SANDBOX_REQUIRE_LANDLOCK=1 explicitly: no
+    organization can turn it off. The implicit production default is not a
+    lock."""
     return (os.environ.get("BOW_SANDBOX_REQUIRE_LANDLOCK") or "").strip() == "1"
 
 
-def normalize_confinement_choice(value) -> Optional[str]:
-    """The stored choice, or None when it is not one of CONFINEMENT_CHOICES."""
-    if not isinstance(value, str):
-        return None
-    v = value.strip().lower()
-    return v if v in CONFINEMENT_CHOICES else None
-
-
-def org_confinement_choice(organization_settings) -> str:
-    """The organization's choice; CONFINEMENT_HOST when unset, unreadable or
-    unknown (fail toward the host's rule)."""
+def org_landlock_choice(organization_settings) -> str:
+    """The organization's choice; "default" when unset, unreadable or unknown."""
     if organization_settings is None:
-        return CONFINEMENT_HOST
+        return "default"
     try:
-        cfg = organization_settings.get_config(ORG_CONFINEMENT_KEY)
+        cfg = organization_settings.get_config(ORG_LANDLOCK_KEY)
     except Exception:
-        return CONFINEMENT_HOST
+        return "default"
     value = cfg.get("value") if isinstance(cfg, dict) else getattr(cfg, "value", cfg)
-    return normalize_confinement_choice(value) or CONFINEMENT_HOST
+    value = value.strip().lower() if isinstance(value, str) else ""
+    return value if value in LANDLOCK_CHOICES else "default"
 
 
 def require_landlock_for_org(organization_settings) -> bool:
-    """Whether a run for this organization must refuse without Landlock.
-
-    host → the host's rule; required → always; best_effort → no, unless the
-    operator locked it on with an explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1."""
-    choice = org_confinement_choice(organization_settings)
-    if choice == CONFINEMENT_REQUIRED:
+    """Whether a run for this organization must refuse without Landlock."""
+    choice = org_landlock_choice(organization_settings)
+    if choice == "yes":
         return True
-    if choice == CONFINEMENT_BEST_EFFORT:
+    if choice == "no":
         return host_locks_landlock()
     return host_requires_landlock()
 

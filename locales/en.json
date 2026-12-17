@@ -5371,9 +5371,9 @@
           "name": "Cache refresh timeout (minutes)",
           "description": "How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440."
         },
-        "code_sandbox_confinement": {
-          "name": "Code sandbox confinement",
-          "description": "Generated code always runs in a separate process with resource limits. On a server that supports it, it is also kept from the server's files and network. Choose what happens on a server that cannot do that."
+        "landlock": {
+          "name": "Landlock",
+          "description": "Require Landlock, the Linux kernel feature that keeps generated code away from the server's files and network. Yes: refuse to run code on a server without it. No: run code there anyway, in a separate process with resource limits only. Default: follow the server's rule."
         }
       },
       "retention": {
@@ -5456,23 +5456,10 @@
         "retry": "Retry"
       },
       "serverDefault": "Server default",
-      "codeSandbox": {
-        "description": "Generated code always runs in a separate process with resource limits. Where the server supports it, the code is also kept from the server's files and network. This decides what happens when the server cannot do that.",
-        "hostAvailable": "This server confines generated code: its files and network are out of reach.",
-        "hostUnavailable": "This server cannot confine generated code to its files and network (Landlock ABI {abi}; version 4 is needed).",
-        "hostLocked": "The server administrator requires confinement on this server, so it cannot be turned down here.",
-        "cannotRun": "Generated code cannot run for this organization on this server. Choose 'When available' to run it with the remaining isolation, or ask the server administrator to upgrade the kernel.",
-        "runsUnconfined": "Generated code runs on this server without file and network confinement.",
-        "choices": {
-          "host": "Server default",
-          "required": "Required",
-          "best_effort": "When available"
-        },
-        "hints": {
-          "host": "Follow the server's own rule.",
-          "required": "Refuse to run code where the server cannot confine it.",
-          "best_effort": "Confine code where the server can; otherwise run it in a separate process with resource limits only."
-        }
+      "choices": {
+        "default": "Default",
+        "yes": "Yes",
+        "no": "No"
       }
     },
     "llms": {

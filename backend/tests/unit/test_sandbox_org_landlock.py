@@ -1,10 +1,10 @@
-"""Per-organization code sandbox confinement (AI setting `code_sandbox_confinement`).
+"""Per-organization Landlock requirement (AI setting `landlock`: default/yes/no).
 
 Contract:
 - Landlock is always applied when the kernel offers it. The setting decides
-  only what a run does where the kernel cannot confine it: refuse
-  ("required") or run with the remaining isolation ("best_effort");
-  "host" (the default) follows BOW_SANDBOX_REQUIRE_LANDLOCK.
+  only what a run does where the kernel cannot confine it: refuse ("yes") or
+  run with the remaining isolation ("no"); "default" follows
+  BOW_SANDBOX_REQUIRE_LANDLOCK.
 - An explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1 is a floor: no organization can
   lower it. The implicit production default is not.
 - The organization's choice reaches the real run: on a host without Landlock
@@ -22,13 +22,7 @@ from pathlib import Path
 import pytest
 
 from app.ai.code_execution.sandbox import config
-from app.ai.code_execution.sandbox.config import (
-    CONFINEMENT_BEST_EFFORT,
-    CONFINEMENT_HOST,
-    CONFINEMENT_REQUIRED,
-    SandboxLimits,
-    require_landlock_for_org,
-)
+from app.ai.code_execution.sandbox.config import SandboxLimits, require_landlock_for_org
 from app.models.organization_settings import OrganizationSettings
 
 REPO = Path(__file__).resolve().parents[3]
@@ -41,8 +35,8 @@ def _org(choice) -> OrganizationSettings:
     dict), or with nothing stored when `choice` is None."""
     if choice is None:
         return OrganizationSettings(config={})
-    return OrganizationSettings(config={"code_sandbox_confinement": {
-        "value": choice, "name": "Code sandbox confinement", "description": "-",
+    return OrganizationSettings(config={"landlock": {
+        "value": choice, "name": "Landlock", "description": "-",
     }})
 
 
@@ -68,16 +62,17 @@ HOSTS = [
 
 
 @pytest.mark.parametrize("environment,require_env,host_requires,locked", HOSTS)
-@pytest.mark.parametrize("choice", [None, CONFINEMENT_HOST, CONFINEMENT_REQUIRED, CONFINEMENT_BEST_EFFORT, "bogus"])
+@pytest.mark.parametrize("choice", [None, "default", "yes", "no", " No ", "bogus"])
 def test_org_choice_resolves_against_the_host_rule(monkeypatch, environment, require_env, host_requires, locked, choice):
     _host(monkeypatch, environment, require_env)
     settings = _org(choice)
 
-    if choice == CONFINEMENT_REQUIRED:
+    normalized = choice.strip().lower() if isinstance(choice, str) else choice
+    if normalized == "yes":
         expected = True
-    elif choice == CONFINEMENT_BEST_EFFORT:
-        expected = locked  # only an explicit =1 survives an org's best effort
-    else:  # unset, host, or an unknown value → the host's own rule
+    elif normalized == "no":
+        expected = locked  # only an explicit =1 survives an org's "no"
+    else:  # unset, default, or an unknown value → the host's own rule
         expected = host_requires
 
     assert require_landlock_for_org(settings) is expected
@@ -111,7 +106,7 @@ _RUN = textwrap.dedent("""
         # not configure.
         def get_config(self, key, default=None):
             feature = getattr(OrganizationSettingsConfig(), key, default)
-            if key == "code_sandbox_confinement" and choice != "-":
+            if key == "landlock" and choice != "-":
                 feature = feature.model_copy(update={"value": choice})
             return feature
 
@@ -156,11 +151,11 @@ def _skip_unless_simulable():
 
 
 @pytest.mark.parametrize("choice,require_env,runs", [
-    ("-", None, False),                       # production default: refuse
-    (CONFINEMENT_HOST, None, False),
-    (CONFINEMENT_REQUIRED, "0", False),        # org tightens a relaxed host
-    (CONFINEMENT_BEST_EFFORT, None, True),     # org loosens the implicit default
-    (CONFINEMENT_BEST_EFFORT, "1", False),     # …but not an explicit operator floor
+    ("-", None, False),        # production default: refuse
+    ("default", None, False),
+    ("yes", "0", False),       # org tightens a relaxed host
+    ("no", None, True),        # org loosens the implicit default
+    ("no", "1", False),        # …but not an explicit operator floor
 ])
 def test_org_choice_decides_whether_code_runs_on_a_host_without_landlock(choice, require_env, runs):
     _skip_unless_simulable()

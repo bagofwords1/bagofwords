@@ -409,23 +409,19 @@ class OrganizationSettingsService:
                             raise HTTPException(status_code=400,
                                                 detail=f"{key} must be a whole number from {bounds[0]} to {bounds[1]}.")
                         value_update = {'value': new_value}
-                    # Code sandbox confinement: host | required | best_effort.
-                    # best_effort is refused while the operator has locked
-                    # confinement on (explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1),
-                    # so the admin is not shown a choice that has no effect.
-                    if key == 'code_sandbox_confinement':
-                        from app.ai.code_execution.sandbox.config import (
-                            CONFINEMENT_BEST_EFFORT, host_locks_landlock, normalize_confinement_choice,
-                        )
-                        incoming = value_update.get('value') if isinstance(value_update, dict) else value_update
-                        choice = normalize_confinement_choice(incoming)
-                        if choice is None:
+                    # Landlock: default | yes | no. "no" is refused while
+                    # the operator requires it (explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1).
+                    if key == 'landlock':
+                        from app.ai.code_execution.sandbox.config import LANDLOCK_CHOICES, host_locks_landlock
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        choice = new_value.strip().lower() if isinstance(new_value, str) else None
+                        if choice not in LANDLOCK_CHOICES:
                             raise HTTPException(status_code=400,
-                                                detail="code_sandbox_confinement must be host, required or best_effort.")
-                        if choice == CONFINEMENT_BEST_EFFORT and host_locks_landlock():
+                                                detail="landlock must be default, yes or no.")
+                        if choice == "no" and host_locks_landlock():
                             raise HTTPException(status_code=400,
-                                                detail="This server requires sandbox confinement "
-                                                       "(BOW_SANDBOX_REQUIRE_LANDLOCK=1); an organization cannot lower it.")
+                                                detail="This server requires Landlock "
+                                                       "(BOW_SANDBOX_REQUIRE_LANDLOCK=1).")
                         value_update = {'value': choice}
                     # Context profile and per-tool overrides (app/ai/context_profiles.py).
                     if key in ('context_profile', 'context_tool_overrides'):

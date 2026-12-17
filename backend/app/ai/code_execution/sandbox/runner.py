@@ -89,15 +89,15 @@ class SandboxExecutionError(Exception):
 CONFINEMENT_REMEDY = (
     "Upgrade the host kernel to Linux 6.7 or later (Landlock ABI 4), set "
     "BOW_SANDBOX_REQUIRE_LANDLOCK=0, or set the organization's AI setting "
-    "'Code sandbox confinement' to 'When available' to run generated code with "
-    "the confinement this host supports (see docs/design/code-execution-sandbox.md)."
+    "'Landlock' to No to run generated code with the "
+    "confinement this host supports (see docs/design/code-execution-sandbox.md)."
 )
 
 
 class SandboxUnavailableError(SandboxExecutionError):
     """The host cannot provide the confinement this run requires
     (BOW_SANDBOX_REQUIRE_LANDLOCK, or the organization's
-    code_sandbox_confinement setting), so nothing was executed. Regenerating the code cannot fix that:
+    landlock setting), so nothing was executed. Regenerating the code cannot fix that:
     it is terminal for the retry loop, and the message tells the operator what
     to change."""
 
@@ -161,38 +161,11 @@ def required_confinement_problem(limits: Optional[SandboxLimits] = None) -> str:
     return ""
 
 
-def confinement_status() -> dict:
-    """What this host can enforce and what it requires, for the AI settings
-    page (no organization data). `available` is the full confinement a
-    required run needs: subprocess mode, Landlock ABI 4 and seccomp."""
-    from app.ai.code_execution.sandbox import landlock, seccomp
-    from app.ai.code_execution.sandbox.config import (
-        MODE_SUBPROCESS, host_locks_landlock, host_requires_landlock, sandbox_mode,
-    )
-
-    mode = sandbox_mode()
-    try:
-        abi = int(landlock.abi_version())
-    except Exception:
-        abi = 0
-    try:
-        seccomp_problem = seccomp.unsupported_reason() or ""
-    except Exception as e:  # pragma: no cover - platform dependent
-        seccomp_problem = f"{type(e).__name__}: {e}"
-    return {
-        "mode": mode,
-        "landlock_abi": abi,
-        "available": mode == MODE_SUBPROCESS and abi >= 4 and not seccomp_problem,
-        "host_requires": host_requires_landlock(),
-        "host_locked": host_locks_landlock(),
-    }
-
-
 def startup_sandbox_problem() -> tuple[str, str]:
     """What startup should report about code execution on this host, as
     (problem, remedy), or ("", "") when code can run. Covers organizations
-    that follow the host's rule (the default); one set to 'When available'
-    can still run. The remedy matches the
+    that follow the host's rule (the default); one set to No can still
+    run. The remedy matches the
     problem, so the in-process refusal never gets kernel advice."""
     from app.ai.code_execution.sandbox.config import inprocess_refusal_reason
 
