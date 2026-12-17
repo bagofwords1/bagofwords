@@ -906,6 +906,16 @@ class EntityService:
 
         chosen_view = await self._step_saved_view(db, step)
         previous_step_id = entity.source_step_id
+        # The result readers had and the definition that produced it: the
+        # dashboards that read this query are told when the overwrite changes
+        # what they show (entity_dependencies), as after an edit and a run.
+        import copy as _copy
+        from app.services.entity_dependencies import (
+            definition_fingerprint, stamp_fingerprint, stored_fingerprint,
+        )
+        previous_data = _copy.deepcopy(entity.data) if isinstance(entity.data, dict) else None
+        if previous_data and stored_fingerprint(previous_data) is None:
+            previous_data = stamp_fingerprint(previous_data, definition_fingerprint(entity))
 
         entity.title = new_title
         if description_override is not None:
@@ -938,6 +948,8 @@ class EntityService:
             entity.applied_params = None
         else:
             entity.data = resolution.data or {}
+            if entity.data:
+                entity.data = stamp_fingerprint(entity.data, definition_fingerprint(entity))
             entity.applied_params = getattr(step, "applied_params", None)
         entity.original_data_model = step.data_model or {}
         entity.view = chosen_view or getattr(step, "view", None) or {"type": "table"}
@@ -958,6 +970,10 @@ class EntityService:
         await db.flush()
         await db.commit()
         await db.refresh(entity)
+        if entity.data:
+            # Withheld (each reader runs it): no shared result to compare.
+            await self._tell_dashboards_after_edit(db, entity, organization, current_user,
+                                                   previous_data=previous_data, code=entity.code or "")
 
         try:
             await telemetry.capture(

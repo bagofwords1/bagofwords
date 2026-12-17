@@ -565,3 +565,19 @@ def test_a_fixed_saved_query_leaves_the_notice():
 
     assert [p["entity"] for p in _keep_other_queries(new, old, "b", still_open=set())["problems"]] == ["B"]
     assert [p["entity"] for p in _keep_other_queries(new, old, "b", still_open={"a"})["problems"]] == ["A", "B"]
+
+
+@pytest.mark.e2e
+def test_overwriting_from_a_chat_result_tells_the_owner(corpus, corpus_rows, test_client, spawned):
+    """Save Query -> "Update existing" replaces the code and the result, as
+    an edit and a run do: a dashboard that loses a column it shows is told."""
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+    other_step = corpus.ids["conv_one_dash/q_customers/step"]
+
+    resp = test_client.put(f"/api/entities/{eid}/from_step/{other_step}", json={}, headers=admin)
+    assert resp.status_code == 200, resp.text
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (problem,) = notice["dashboards"][0]["problems"]
+    assert problem["kind"] == "entity_changed"
+    assert {i.get("column") for i in problem["issues"] if i["kind"] == "column_missing"} >= {"region", "n"}
