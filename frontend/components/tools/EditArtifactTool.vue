@@ -143,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
@@ -314,7 +315,7 @@ function openArtifact() {
 async function copyArtifactId() {
   if (!createdArtifact.value) return
   try {
-    await navigator.clipboard.writeText(createdArtifact.value)
+    await copyText(createdArtifact.value)
     toast.add({ title: t('tools.editArtifact.copied'), description: t('tools.editArtifact.copiedDesc'), color: 'green' })
   } catch {
     toast.add({ title: t('tools.editArtifact.copyFailed'), color: 'red' })

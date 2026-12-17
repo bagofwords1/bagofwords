@@ -827,7 +827,9 @@ async def _follow_up(db, job: DashboardRunJob) -> None:
                         targets=[{"step_id": job.step_id, "query_id": job.query_id,
                                   "params_fingerprint": job.params_fingerprint,
                                   "request_params": job.request_params}],
-                        trigger=TRIGGER_FOLLOW_UP, tab_id=None, priority=job.priority)
+                        trigger=TRIGGER_FOLLOW_UP, tab_id=None, priority=job.priority,
+                        # The run it belongs to (a pre-run, an owner's Run) ends after it.
+                        prerun_id=job.prerun_id)
     for item in out["jobs"]:
         for tab in watchers:
             await watch(db, item["id"], tab)
@@ -943,6 +945,9 @@ async def sweep(db) -> dict:
     # Scheduled pre-runs: their window, and their end.
     from app.services import dashboard_prerun
     counts.update(await dashboard_prerun.settle(db))
+    # The owner's Run of a conversation's dashboard: its refresh history row.
+    from app.services import dashboard_owner_run
+    counts.update(await dashboard_owner_run.settle(db))
     return counts
 
 

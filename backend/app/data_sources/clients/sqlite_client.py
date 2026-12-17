@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.progress import IndexingCancelled
+from app.data_sources.query_cancellation import track
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients._protected_sql import ProtectedSql
 from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
@@ -119,7 +120,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                 "handle opens a different, empty database."
             )
         self._check_file()
-        with get_engine(self.sqlite_uri).connect() as conn:
+        with get_engine(self.sqlite_uri).connect() as conn, track(self, conn):
             yield conn
 
     def check_config_paths(self) -> None:
@@ -178,7 +179,10 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         try:
             conn = self._open()
             conn.row_factory = sqlite3.Row
-            yield conn
+            # Registered so a timed-out, killed or stopped query can be
+            # interrupted from another thread (query_cancellation).
+            with track(self, conn):
+                yield conn
         except IndexingCancelled:
             # A stop is control flow, not a driver error: wrapping it made a
             # stopped crawl look like a failed one.
@@ -273,7 +277,9 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                     key_type = key_affinity(schema[rule.company_column])
                 except ValueError:
                     raise PolicyMappingError(f"The filter column on {rule.table} must hold integers or text.") from None
-                if rule.uses_grant_table and key_type != key_affinity(grants[policy.company_column]):
+                # Compared only when this statement joins the grant table: a reader
+                # exempt from row filters reads the table without it.
+                if rule.uses_grant_table and grants is not None and key_type != key_affinity(grants[policy.company_column]):
                     raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
             except PolicyMappingError as exc:
                 fail(rule.table, str(exc))

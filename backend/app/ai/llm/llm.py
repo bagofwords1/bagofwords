@@ -808,6 +808,13 @@ class LLM:
             self.client.reasoning_model_id = model_config["reasoning_model_id"]
         self.client.reasoning_mode = _mode
         self.client.reasoning_params = reasoning_params(model_config)
+        # The model's own output limit, for adapters that raise max_tokens
+        # at the deepest efforts (thinking shares that limit with the reply).
+        self.client.max_output_tokens = getattr(self.model, "max_output_tokens", None)
+        # Admin-set images-per-request limit (self-hosted vLLM and the like);
+        # the OpenAI-compatible client caps each request to it.
+        from app.ai.llm.image_limit import configured_image_limit
+        self.client.max_images_per_request = configured_image_limit(self.model)
         if self.provider == LITELLM_PROVIDER_TYPE:
             self.client.wire = LITELLM_PROVIDER_TYPE
             self.client.litellm_meta = litellm_meta(model_config)
@@ -1286,6 +1293,82 @@ class LLM:
         usage_scope_ref_id: Optional[str] = None,
         should_record: bool = True,
     ) -> str:
+        sanitized, usage = self._inference_call(
+            prompt, system=system, images=images, should_record=should_record,
+        )
+        self._schedule_usage_record(
+            scope=usage_scope,
+            scope_ref_id=usage_scope_ref_id,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cache_read_tokens=usage.cache_read_tokens,
+            cache_creation_tokens=usage.cache_creation_tokens,
+            cache_write_5m_tokens=usage.cache_write_5m_tokens,
+            cache_write_1h_tokens=usage.cache_write_1h_tokens,
+            cache_write_12h_tokens=usage.cache_write_12h_tokens,
+            reasoning_tokens=usage.reasoning_tokens,
+            should_record=should_record,
+        )
+        self._record_usage_limit_sync(
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cache_read_tokens=usage.cache_read_tokens,
+            cache_creation_tokens=usage.cache_creation_tokens,
+            cache_write_12h_tokens=usage.cache_write_12h_tokens,
+            scope=usage_scope,
+            scope_ref_id=usage_scope_ref_id,
+            should_record=should_record,
+        )
+        return sanitized
+
+    async def ainference(
+        self,
+        prompt: str,
+        *,
+        system: Optional[str] = None,
+        usage_scope: str,
+        usage_scope_ref_id: Optional[str] = None,
+        should_record: bool = True,
+        usage_sink: Optional[list] = None,
+    ) -> str:
+        """`inference` for async callers. The provider call runs in a worker
+        thread; the spend-cap update is awaited here, and so is the usage row
+        unless ``usage_sink`` is given: then the row is appended to it (see
+        ``usage_row``) for the caller to write many at once with
+        ``write_usage_rows`` (a fan-out of calls from one tool call, where one
+        write per request would contend for SQLite's single writer)."""
+        attribution = get_usage_attribution()
+        sanitized, usage = await asyncio.to_thread(
+            self._inference_call, prompt, system=system, images=None, should_record=should_record,
+        )
+        if should_record and usage_sink is not None and (usage.prompt_tokens or usage.completion_tokens):
+            usage_sink.append(self.usage_row(
+                attribution, scope=usage_scope, scope_ref_id=usage_scope_ref_id, usage=usage))
+        elif should_record and (usage.prompt_tokens or usage.completion_tokens) and self._usage_session_maker:
+            await self._write_usage_record(
+                attribution, scope=usage_scope, scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens,
+                cache_read_tokens=usage.cache_read_tokens, cache_creation_tokens=usage.cache_creation_tokens,
+                cache_write_5m_tokens=usage.cache_write_5m_tokens, cache_write_1h_tokens=usage.cache_write_1h_tokens,
+                cache_write_12h_tokens=usage.cache_write_12h_tokens, reasoning_tokens=usage.reasoning_tokens,
+            )
+        await self._record_usage_limit_async(
+            prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens,
+            scope=usage_scope, scope_ref_id=usage_scope_ref_id, should_record=should_record,
+        )
+        return sanitized
+
+    def _inference_call(
+        self,
+        prompt: str,
+        *,
+        system: Optional[str],
+        images: Optional[list[ImageInput]],
+        should_record: bool,
+    ) -> tuple[str, LLMUsage]:
+        """The provider call behind inference/ainference: PII, the spend-cap
+        pre-check, retries. Returns the answer and the tokens it used
+        (estimated when the provider reports none); records nothing."""
         with tracer.start_as_current_span("llm.inference") as span:
             span.set_attribute("llm.model_id", self.model_id)
             span.set_attribute("llm.provider", self.provider)
@@ -1344,31 +1427,9 @@ class LLM:
 
             span.set_attribute("llm.prompt_tokens", prompt_tokens)
             span.set_attribute("llm.completion_tokens", completion_tokens)
-
-            self._schedule_usage_record(
-                scope=usage_scope,
-                scope_ref_id=usage_scope_ref_id,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                cache_read_tokens=usage.cache_read_tokens,
-                cache_creation_tokens=usage.cache_creation_tokens,
-                cache_write_5m_tokens=usage.cache_write_5m_tokens,
-                cache_write_1h_tokens=usage.cache_write_1h_tokens,
-                cache_write_12h_tokens=usage.cache_write_12h_tokens,
-                reasoning_tokens=usage.reasoning_tokens,
-                should_record=should_record,
+            return sanitized, dataclasses.replace(
+                usage, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
             )
-            self._record_usage_limit_sync(
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                cache_read_tokens=usage.cache_read_tokens,
-                cache_creation_tokens=usage.cache_creation_tokens,
-                cache_write_12h_tokens=usage.cache_write_12h_tokens,
-                scope=usage_scope,
-                scope_ref_id=usage_scope_ref_id,
-                should_record=should_record,
-            )
-            return sanitized
 
     async def _text_stream_with_policy(self, prompt, images, *, max_output_tokens=None):
         from contextlib import aclosing
@@ -1795,6 +1856,11 @@ class LLM:
         usage_scope: str = "decision",
         usage_scope_ref_id: Optional[str] = None,
         should_record: bool = True,
+        usage_sink: Optional[list] = None,
+        timeout_ms: Optional[int] = None,
+        max_attempts: int = 1,
+        deadline: Optional[float] = None,
+        on_retry=None,
     ):
         """Ask a decision model typed questions (see app.ai.llm.decisions).
 
@@ -1803,6 +1869,15 @@ class LLM:
         Usage is recorded on ``usage_scope`` and counted toward spend caps, but
         never stamped ``routed``: the decision's own call is routing overhead,
         not a routed call that saves money against a baseline.
+
+        ``input_value`` is text or a JSON object (a table row); with a PII
+        policy every string value of an object is redacted like text.
+
+        Every request takes a slot of the (org, model) limiter shared by all
+        callers (app.ai.llm.rate_limit). ``max_attempts`` > 1 retries
+        transient failures (429 honouring Retry-After, 5xx, timeouts) with
+        backoff, never past ``deadline`` (time.monotonic()). ``timeout_ms``
+        overrides the model's per-request timeout for this call.
         """
         from app.ai.llm.decisions import (
             DECISION_PROVIDER_TYPES, DecisionClient, DecisionError, base_url_for, decision_settings,
@@ -1836,6 +1911,12 @@ class LLM:
         settings = decision_settings(self.model)
         if isinstance(input_value, str):
             input_value = await self._apply_pii_async(input_value, await self._aget_pii_redactor(), None)
+        elif isinstance(input_value, dict):
+            redactor = await self._aget_pii_redactor()
+            redacted = {}
+            for k, v in input_value.items():
+                redacted[k] = (await self._apply_pii_async(v, redactor, None)) if isinstance(v, str) else v
+            input_value = redacted
         estimate = self._count_tokens(str(input_value)) + self._count_tokens(str(questions))
         await self._check_usage_limit_async(estimate, should_record=should_record)
         client = DecisionClient(
@@ -1843,17 +1924,33 @@ class LLM:
             verify_ssl=additional_config.get("verify_ssl", True) is not False,
             pin_egress=bool(additional_config.get("base_url") or additional_config.get("endpoint_url")),
         )
+        from app.ai.llm.rate_limit import call_with_retries, limiter_for_model
+        limiter = limiter_for_model(self.model)
         with tracer.start_as_current_span("llm.decide") as span:
             span.set_attribute("llm.model_id", self.model_id)
             span.set_attribute("llm.provider", self.provider)
-            result = await client.decide(input_value, questions)
+            result = await call_with_retries(
+                limiter, lambda: client.decide(input_value, questions, timeout_ms=timeout_ms),
+                max_attempts=max(1, int(max_attempts)), deadline=deadline,
+                is_transient=lambda e: isinstance(e, DecisionError) and e.transient,
+                retry_after_of=lambda e: getattr(e, "retry_after", None),
+                is_rate_limited=lambda e: getattr(e, "status_code", None) == 429,
+                on_retry=on_retry,
+            )
             span.set_attribute("llm.prompt_tokens", result.input_tokens)
             span.set_attribute("llm.latency_ms", result.latency_ms)
-        await self._record_usage_now(
-            scope=usage_scope, scope_ref_id=usage_scope_ref_id,
-            prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens,
-            should_record=should_record,
-        )
+        if usage_sink is not None:
+            if should_record and (result.input_tokens or result.output_tokens):
+                usage_sink.append(self.usage_row(
+                    get_usage_attribution(), scope=usage_scope, scope_ref_id=usage_scope_ref_id,
+                    usage=LLMUsage(prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens),
+                    routed=False))
+        else:
+            await self._record_usage_now(
+                scope=usage_scope, scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens,
+                should_record=should_record,
+            )
         await self._record_usage_limit_async(
             prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens,
             scope=usage_scope, scope_ref_id=usage_scope_ref_id, should_record=should_record,
@@ -2337,59 +2434,13 @@ class LLM:
         attribution = get_usage_attribution()
 
         async def _record_usage():
-            # SQLite: the agent's writer transaction can hold the lock while a
-            # tool/code execution is in flight, so the first attempt may lose.
-            # This is a background task — a few spaced retries recover nearly
-            # every record instead of silently dropping it (these rows back
-            # /monitoring and cost accounting; the drop was measurable — see
-            # docs/feedback-loops/agent-latency-deep-dive.md).
-            delays = (0.0, 0.5, 2.0, 5.0)
-            for attempt, delay in enumerate(delays, start=1):
-                if delay:
-                    await asyncio.sleep(delay)
-                try:
-                    async with session_maker() as session:
-                        recorder = LLMUsageRecorderService(session)
-                        await recorder.record(
-                            scope=scope,
-                            scope_ref_id=scope_ref_id,
-                            llm_model=self.model,
-                            prompt_tokens=prompt_tokens or 0,
-                            completion_tokens=completion_tokens or 0,
-                            cache_read_tokens=cache_read_tokens or 0,
-                            cache_creation_tokens=cache_creation_tokens or 0,
-                            cache_write_5m_tokens=cache_write_5m_tokens or 0,
-                            cache_write_1h_tokens=cache_write_1h_tokens or 0,
-                            cache_write_12h_tokens=cache_write_12h_tokens or 0,
-                            reasoning_tokens=reasoning_tokens or 0,
-                            organization_id=attribution.get("organization_id"),
-                            user_id=attribution.get("user_id"),
-                            report_id=attribution.get("report_id"),
-                            agent_execution_id=attribution.get("agent_execution_id"),
-                            data_source_id=attribution.get("data_source_id"),
-                            routed=bool(attribution.get("routed")),
-                            baseline_model_id=attribution.get("baseline_model_id"),
-                        )
-                        await session.commit()
-                        # A record landing after the run finished (late judge
-                        # scoring) re-rolls the run's cost/tokens; in-flight
-                        # runs are rolled up at their own finish.
-                        _ae_id = attribution.get("agent_execution_id")
-                        if _ae_id:
-                            from app.services.diagnosis.rollup import refresh_if_finished
-                            await refresh_if_finished(session, _ae_id)
-                    return
-                except Exception as exc:
-                    if self._is_sqlite_lock_error(exc):
-                        if attempt < len(delays):
-                            continue
-                        logger.warning(
-                            "Dropping LLM usage record after %d lock retries: scope=%s",
-                            attempt, scope,
-                        )
-                        return
-                    logger.warning("Skipping LLM usage record after unexpected failure: %s", exc)
-                    return
+            await self._write_usage_record(
+                attribution, scope=scope, scope_ref_id=scope_ref_id,
+                prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                cache_read_tokens=cache_read_tokens, cache_creation_tokens=cache_creation_tokens,
+                cache_write_5m_tokens=cache_write_5m_tokens, cache_write_1h_tokens=cache_write_1h_tokens,
+                cache_write_12h_tokens=cache_write_12h_tokens, reasoning_tokens=reasoning_tokens,
+            )
 
         global _MAIN_LOOP
         try:
@@ -2415,6 +2466,128 @@ class LLM:
             task.add_done_callback(_PENDING_RECORD_TASKS.discard)
         except Exception as exc:
             logger.warning("Unable to schedule LLM usage recording: %s", exc)
+
+    async def _write_usage_record(
+        self,
+        attribution: dict,
+        *,
+        scope: str,
+        scope_ref_id: Optional[str],
+        prompt_tokens: int,
+        completion_tokens: int,
+        cache_read_tokens: int = 0,
+        cache_creation_tokens: int = 0,
+        cache_write_5m_tokens: int = 0,
+        cache_write_1h_tokens: int = 0,
+        cache_write_12h_tokens: int = 0,
+        reasoning_tokens: int = 0,
+    ) -> None:
+        """Write one usage row, retrying SQLite lock contention. Never raises."""
+        session_maker = self._usage_session_maker
+        if session_maker is None:
+            return
+        # SQLite: the agent's writer transaction can hold the lock while a
+        # tool/code execution is in flight, so the first attempt may lose.
+        # This is a background task — a few spaced retries recover nearly
+        # every record instead of silently dropping it (these rows back
+        # /monitoring and cost accounting; the drop was measurable — see
+        # docs/feedback-loops/agent-latency-deep-dive.md).
+        delays = (0.0, 0.5, 2.0, 5.0)
+        for attempt, delay in enumerate(delays, start=1):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                async with session_maker() as session:
+                    recorder = LLMUsageRecorderService(session)
+                    await recorder.record(
+                        scope=scope,
+                        scope_ref_id=scope_ref_id,
+                        llm_model=self.model,
+                        prompt_tokens=prompt_tokens or 0,
+                        completion_tokens=completion_tokens or 0,
+                        cache_read_tokens=cache_read_tokens or 0,
+                        cache_creation_tokens=cache_creation_tokens or 0,
+                        cache_write_5m_tokens=cache_write_5m_tokens or 0,
+                        cache_write_1h_tokens=cache_write_1h_tokens or 0,
+                        cache_write_12h_tokens=cache_write_12h_tokens or 0,
+                        reasoning_tokens=reasoning_tokens or 0,
+                        organization_id=attribution.get("organization_id"),
+                        user_id=attribution.get("user_id"),
+                        report_id=attribution.get("report_id"),
+                        agent_execution_id=attribution.get("agent_execution_id"),
+                        data_source_id=attribution.get("data_source_id"),
+                        routed=bool(attribution.get("routed")),
+                        baseline_model_id=attribution.get("baseline_model_id"),
+                    )
+                    await session.commit()
+                    # A record landing after the run finished (late judge
+                    # scoring) re-rolls the run's cost/tokens; in-flight
+                    # runs are rolled up at their own finish.
+                    _ae_id = attribution.get("agent_execution_id")
+                    if _ae_id:
+                        from app.services.diagnosis.rollup import refresh_if_finished
+                        await refresh_if_finished(session, _ae_id)
+                return
+            except Exception as exc:
+                if self._is_sqlite_lock_error(exc):
+                    if attempt < len(delays):
+                        continue
+                    logger.warning(
+                        "Dropping LLM usage record after %d lock retries: scope=%s",
+                        attempt, scope,
+                    )
+                    return
+                logger.warning("Skipping LLM usage record after unexpected failure: %s", exc)
+                return
+
+    def usage_row(self, attribution: dict, *, scope: str, scope_ref_id: Optional[str],
+                  usage: LLMUsage, routed: Optional[bool] = None) -> dict:
+        """One usage record, not yet written (see ``write_usage_rows``)."""
+        return {
+            "llm_model": self.model, "scope": scope, "scope_ref_id": scope_ref_id,
+            "prompt_tokens": usage.prompt_tokens or 0, "completion_tokens": usage.completion_tokens or 0,
+            "cache_read_tokens": usage.cache_read_tokens or 0,
+            "cache_creation_tokens": usage.cache_creation_tokens or 0,
+            "cache_write_5m_tokens": usage.cache_write_5m_tokens or 0,
+            "cache_write_1h_tokens": usage.cache_write_1h_tokens or 0,
+            "cache_write_12h_tokens": usage.cache_write_12h_tokens or 0,
+            "reasoning_tokens": usage.reasoning_tokens or 0,
+            "organization_id": attribution.get("organization_id") or getattr(self.model, "organization_id", None),
+            "user_id": attribution.get("user_id"),
+            "report_id": attribution.get("report_id"),
+            "agent_execution_id": attribution.get("agent_execution_id"),
+            "data_source_id": attribution.get("data_source_id"),
+            "routed": bool(attribution.get("routed")) if routed is None else routed,
+            "baseline_model_id": attribution.get("baseline_model_id") if routed is not False else None,
+        }
+
+    @staticmethod
+    async def write_usage_rows(session_maker, rows: list, *,
+                               delays=(0.0, 0.5, 2.0, 5.0, 15.0, 30.0)) -> bool:
+        """Write ``usage_row`` dicts in one transaction, retrying SQLite lock
+        contention. Returns whether they were written. Never raises."""
+        if not rows or session_maker is None:
+            return True
+        for attempt, delay in enumerate(delays, start=1):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                async with session_maker() as session:
+                    recorder = LLMUsageRecorderService(session)
+                    for row in rows:
+                        await recorder.record(**row)
+                    await session.commit()
+                    from app.services.diagnosis.rollup import refresh_if_finished
+                    for ae_id in {r.get("agent_execution_id") for r in rows if r.get("agent_execution_id")}:
+                        await refresh_if_finished(session, ae_id)
+                return True
+            except Exception as exc:
+                if LLM._is_sqlite_lock_error(exc) and attempt < len(delays):
+                    continue
+                logger.warning("Dropping %d LLM usage records (scope=%s) after %d attempts: %s",
+                               len(rows), rows[0].get("scope"), attempt, exc)
+                return False
+        return False
 
     @staticmethod
     def _is_sqlite_lock_error(exc: Exception) -> bool:

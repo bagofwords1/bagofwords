@@ -365,7 +365,51 @@ def ensure_app_is_mounted(code: str, component: str = "App") -> Tuple[str, bool]
     return head + "\n" + line + "\n" + src[close:], True
 
 
-def normalize_page_code(code: str) -> Tuple[str, List[str]]:
+INCOMPLETE_PAGE_HINT = (
+    "Your last script was cut off. Return a complete shorter page, under 2000 tokens. "
+    "Use the suggested UI components, omit optional sections and comments, and include the App mount and closing script tag."
+)
+
+
+def _recover_ui_page(src: str, previous_code: str, notes: List[str]) -> str:
+    """Finish a clipped mount or reuse the direct parent card's explicit binding."""
+    if (src.lstrip().startswith('<script type="text/babel">') and "</script>" not in src
+            and _defines(src, "App")
+            and re.search(r"""\n}\s*\nReactDOM\.createRoot\(document\.getElementById\(['"]root['"]\)\)\.\s*\Z""", src)):
+        src = src.rstrip() + "render(<App />);\n</script>"
+        notes.append("Completed the interrupted App mount.")
+    if "<SectionCard" not in src or not _CHART_TAG_RE.search(src):
+        return src
+    starts = _jsx_element_starts(src)
+    insertions = []
+    ends = {}
+    for card in re.finditer(r"<SectionCard\b", src):
+        if card.start() not in starts:
+            continue
+        parent = _jsx_tag_body(src, card.start(), ends)
+        start = card.start() + len(parent)
+        if parent.rstrip().endswith("/") or start >= len(src) or _has_spread_attr(parent, {}):
+            continue
+        binding = _jsx_prop(parent, "viz")
+        if not binding or binding[0] != "expr" or not re.fullmatch(r"[a-zA-Z_$][\w$]*", binding[1]):
+            continue
+        if binding[1] in ("null", "false", "true", "undefined"):
+            continue
+        child = _CHART_TAG_RE.match(src, re.compile(r"\s*").match(src, start + 1).end())
+        if not child or child.start() not in starts:
+            continue
+        body = _jsx_tag_body(src, child.start(), ends)
+        if (body in previous_code or _has_spread_attr(body, {})
+                or not _jsx_prop(body, "rows") or re.search(r"\sviz\b", body)):
+            continue
+        insertions.append((child.end(), " viz={" + binding[1] + "}"))
+    for index, prop in reversed(insertions):
+        src = src[:index] + prop + src[index:]
+        notes.append("Inherited the enclosing SectionCard visualization for its chart.")
+    return src
+
+
+def normalize_page_code(code: str, *, ui_version=None, previous_code: str = "") -> Tuple[str, List[str]]:
     """Every deterministic repair applied to page code before it is checked.
 
     Each one only removes something that cannot work in the page runtime, so
@@ -385,6 +429,8 @@ def normalize_page_code(code: str) -> Tuple[str, List[str]]:
             "Removed from a `const { … } = React` destructuring, because React does not "
             f"export them (they are runtime globals — use them directly): {', '.join(names)}."
         )
+    if ui_version == 1:
+        fixed = _recover_ui_page(fixed, previous_code, notes)
     root = exported_root(code)
     component = root if root and _defines(fixed, root) else "App"
     fixed, mounted = ensure_app_is_mounted(fixed, component)
@@ -720,12 +766,20 @@ def _series_values(src: str):
         yield src[m.end():i]
 
 
-def _raw_line_bar_charts(src: str) -> int:
+_JS_LITERAL_OR_COMMENT = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60""", re.S)
+_TARGET_LINE = re.compile(
+    r"\bmarkLine\s*:\s*\{(?:[^{}]|\{[^{}]*\})*?\bdata\s*:\s*\[\s*\{\s*[xy]Axis\s*:\s*[\w$.-]+"
+)
+
+
+def _raw_line_bar_charts(src: str, allow_targets: bool = False) -> int:
     """How many chart options draw only line or only bar series (a bar-and-line combo is a target chart)."""
     count = 0
     for value in _series_values(src or ""):
         kinds = set(_SERIES_TYPE_RE.findall(value))
         if kinds in ({"line"}, {"bar"}):
+            if allow_targets and _TARGET_LINE.search(_JS_LITERAL_OR_COMMENT.sub(" ", value)):
+                continue
             count += 1
     return count
 
@@ -746,7 +800,8 @@ def raw_chart_errors(code: str, artifact_data: Dict[str, Any], previous_code: Op
     src = code or ""
     if version < 11 or "<EChart" not in src:
         return []
-    added = _raw_line_bar_charts(src) - (_raw_line_bar_charts(previous_code) if previous_code is not None else 0)
+    targets = runtime.get("ui_version") == 1
+    added = _raw_line_bar_charts(src, targets) - _raw_line_bar_charts(previous_code or "", targets)
     if added <= 0:
         return []
     return [
@@ -1226,7 +1281,8 @@ def chart_prop_errors(code: str, artifact_data: Dict[str, Any], *, previous_code
 # Every chart for the focal-point check; chart_prop_errors checks only _CHART_TAG_RE.
 _ANY_CHART_TAG_RE = re.compile(r"<(TrendChart|RankChart|EChart)\b")
 # What counts as "the answer first": a KPI card, a big number, or a line of text.
-_FOCAL_RE = re.compile(r"<KPICard\b|<p[\s>]|\btext-(?:2|3|4|5|6)xl\b")
+_METRIC_RE = re.compile(r"<(?:UI\.Metric|UI\.Feature|UI\.Progress|KPICard)\b")
+_FOCAL_RE = re.compile(r"<p[\s>]|\btext-(?:2|3|4|5|6)xl\b")
 # Turns (head completion ids) that already got the layout note: it is given once.
 _LAYOUT_NOTED: "OrderedDict[str, bool]" = OrderedDict()
 _LAYOUT_NOTED_MAX = 2000
@@ -1238,7 +1294,7 @@ def _has_focal_point(src: str) -> bool:
         return True
     # A KPI card anywhere counts (sub-components may be defined above App);
     # otherwise a big number or a text line must come before the first chart.
-    return "<KPICard" in src or bool(_FOCAL_RE.search(src[: charts[0]]))
+    return bool(_METRIC_RE.search(src) or _FOCAL_RE.search(src[: charts[0]]))
 
 
 def focal_point_errors(

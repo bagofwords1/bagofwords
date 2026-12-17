@@ -342,7 +342,14 @@ one line per child (id, title, outcome, confidence, status).
   steps, tokens, scroll-to-message) from a `sub_agents` list on the summary
   response; queries created by a child carry "via sub-agent: title" in the
   Queries section; a header strip with counts and tokens.
-- **Trace modal**: expand the delegate row to the child execution.
+- **Trace modal**: children nest under the turn that launched them, grouped
+  by wave; selecting one shows its run with a breadcrumb back to the
+  delegate call and a card (goal, context, profile, model, budget, how it
+  ended, record). Children are counted apart from turns.
+- **Full run** (2026-12-08): "View full run" on the delegate card opens the
+  child's whole run (reasoning, assistant text, every tool card, record) in
+  the report's side pane, from `GET /reports/{id}/sub-agents/{sid}/transcript`.
+  See `docs/feedback-loops/sub-agent-full-run.md`.
 - **Background-tasks indicator** (prompt box status row, next to
   "Working for 62s" in `PromptBoxV2.vue`). Independent of the working
   label: `Working for 62s · 3 background tasks` while both run,

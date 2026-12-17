@@ -452,6 +452,7 @@ const CATEGORY_ORDER: { key: string; label: string }[] = [
   { key: 'bi', label: 'data.catBi' },
   { key: 'infra', label: 'data.catInfra' },
   { key: 'services', label: 'data.catServices' },
+  { key: 'dev', label: 'data.catDev' },
   { key: 'files', label: 'data.catFiles' },
 ]
 

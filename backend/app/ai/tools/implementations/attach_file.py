@@ -33,6 +33,7 @@ from ._file_tool_common import (
     audit_file_access_denied,
     read_source_bytes,
     resolve_file_client,
+    resolve_session_file,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,9 @@ class AttachFileTool(Tool):
                 "SharePoint / OneDrive / Drive) connection to the current report "
                 "as durable files — they show in the report, are downloadable, "
                 "and can be analyzed with inspect_data / create_data. Pass "
-                "file_ids from list_files or search_files. Use this to 'collect' "
+                "file_ids from list_files or search_files. Leave connection_id "
+                "empty to attach files already in this conversation by file_id "
+                "(e.g. what a browser download saved). Use this to 'collect' "
                 "or 'attach' files (e.g. gather related contracts into the "
                 "report). For reading a single file's contents inline, use "
                 "read_file instead."
@@ -78,6 +81,11 @@ class AttachFileTool(Tool):
             "title": f"Attaching {len(data.file_ids)} file(s)",
             "connection_id": data.connection_id,
         })
+
+        if not (data.connection_id or "").strip():
+            async for ev in self._attach_session_files(data, runtime_ctx):
+                yield ev
+            return
 
         client, err = await resolve_file_client(
             runtime_ctx, data.connection_id, Capability.READ_FILE
@@ -126,6 +134,66 @@ class AttachFileTool(Tool):
             "output": {
                 "success": bool(ok),
                 "connection_id": data.connection_id,
+                "attached_count": len(ok),
+                "files": [r.model_dump() for r in results],
+                **({"error": "; ".join(f"{r.file_id}: {r.error}" for r in failed)} if not ok else {}),
+            },
+            "observation": {"summary": summary, "success": bool(ok)},
+        })
+
+    async def _attach_session_files(
+        self, data: AttachFileInput, runtime_ctx: Dict[str, Any]
+    ) -> AsyncIterator[ToolEvent]:
+        """Keep files the conversation already holds (a browser download, a
+        file read_file materialized) in the report as durable attachments --
+        the SharePoint attach, for bytes that are already here. Only this
+        report's own files resolve: the id is checked against its file space."""
+        from app.services import storage
+
+        results: List[AttachedFile] = []
+        for fid in data.file_ids:
+            f = resolve_session_file(runtime_ctx, fid)
+            if f is None:
+                results.append(AttachedFile(
+                    file_id=fid,
+                    error="not a file in this conversation (pass a connection_id for a file source)",
+                ))
+                continue
+            name = getattr(f, "filename", None) or "file"
+            if getattr(f, "source_kind", None) in (None, "upload"):
+                # Already a durable report file: attaching again would only
+                # duplicate it.
+                results.append(AttachedFile(file_id=fid, name=name, session_file_id=str(f.id)))
+                continue
+            try:
+                await storage.aensure_local(f.path)
+                async with aiofiles.open(f.path, "rb") as fh:
+                    content = await fh.read()
+                sid = await self._persist_durable(
+                    runtime_ctx, filename=name, content=content, mime=getattr(f, "content_type", None),
+                )
+                results.append(AttachedFile(
+                    file_id=fid, name=name, session_file_id=sid, size=len(content),
+                    **({} if sid else {"error": "attach failed"}),
+                ))
+            except Exception as e:
+                results.append(AttachedFile(file_id=fid, name=name, error=str(e)))
+                db = runtime_ctx.get("db")
+                if db is not None:
+                    try:
+                        await db.rollback()
+                    except Exception:
+                        pass
+
+        ok = [r for r in results if r.session_file_id]
+        failed = [r for r in results if not r.session_file_id]
+        summary = f"Attached {len(ok)}/{len(data.file_ids)} file(s) to the report"
+        if failed:
+            summary += f" ({len(failed)} failed)"
+        yield ToolEndEvent(type="tool.end", payload={
+            "output": {
+                "success": bool(ok),
+                "connection_id": "",
                 "attached_count": len(ok),
                 "files": [r.model_dump() for r in results],
                 **({"error": "; ".join(f"{r.file_id}: {r.error}" for r in failed)} if not ok else {}),

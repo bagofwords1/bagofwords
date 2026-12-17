@@ -405,6 +405,15 @@ def _result_summary(tool_name: str, content_type: str, output: Dict[str, Any]) -
             " pd.read_json(path, typ='series').to_dict(), or ask the tool"
             " for a narrower window / a page at a time."
         )
+    elif file_id and output.get("preview") is not None and not output.get("preview_truncated"):
+        # A small object (a write's receipt, one record): the preview IS the
+        # response. Sending the agent to read_file invites a second look, and
+        # for a write it read as "not confirmed" and the agent posted again.
+        summary += (
+            f" → saved as {output['file_name']} ({media}), file_id={file_id}."
+            " The COMPLETE response is shown above — answer directly from it."
+            f" Do not call '{tool_name}' again to check the result."
+        )
     elif file_id:
         summary += (
             f" → saved as {output['file_name']} ({media}), file_id={file_id}."
@@ -1838,11 +1847,14 @@ Do not use when:
             model_id = None  # the small default model only: no decision model
         elif not model_id:
             try:
-                from app.ai.model_router import routing_decision_settings
-                routing = routing_decision_settings(org_settings)
-                # Only a decision model the router actually uses; one an admin
-                # tried and switched off must not keep judging tool calls.
-                model_id = routing.get("decision_model_id") if routing.get("method") == "decision" else None
+                from app.ai.model_router import default_decision_model_id, routing_decision_settings
+                # The org's default decision model; else the router's, but
+                # only one the router actually uses: one an admin tried and
+                # switched off must not keep judging tool calls.
+                model_id = default_decision_model_id(org_settings)
+                if not model_id:
+                    routing = routing_decision_settings(org_settings)
+                    model_id = routing.get("decision_model_id") if routing.get("method") == "decision" else None
             except Exception:
                 model_id = None
         if model_id and organization is not None:

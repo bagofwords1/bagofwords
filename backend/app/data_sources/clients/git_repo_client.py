@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+from app.core.egress import verify_ssl_flag
 from app.data_sources.clients.base import Capability
 from app.data_sources.clients.network_dir_client import NetworkDirClient
 from app.services import repo_cache
@@ -80,6 +81,7 @@ class GitRepoClient(NetworkDirClient):
         allow_secret_files: bool = False,
         max_file_mb: int = 5,
         index_mode: Optional[str] = "metadata",
+        verify_ssl: Any = True,
         **_ignored,
     ):
         # No root yet: the clone happens on first use (see _root).
@@ -96,6 +98,7 @@ class GitRepoClient(NetworkDirClient):
             branch=self.branch,
             username=(username or "").strip() or (self.default_username if token else None),
             secret=token or None,
+            verify_ssl=verify_ssl_flag(verify_ssl),
         )
         self.last_checkout: Optional[repo_cache.Checkout] = None
 

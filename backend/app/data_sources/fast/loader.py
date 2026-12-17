@@ -16,7 +16,9 @@ name, so a failure at any point leaves the previous artifact serving and a
 reader that cached it by path stays correct.
 """
 
+import contextlib
 import logging
+import os
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -42,9 +44,27 @@ STAGING = "bow__staging"
 # Which windows of a load in progress are already in the part file, written in
 # the same transaction as their rows.
 PROGRESS = "bow__progress"
+# Loads that committed some of their rows but have not finished, and how to
+# undo each one. Written in the same transaction as the first rows a load
+# commits early, cleared in the one that commits its last rows.
+PENDING = "bow__pending"
 # Tables the loader keeps for itself inside an artifact. A custom table may
 # not use the prefix, and none of them survives into a published file.
 INTERNAL_PREFIX = "bow__"
+
+
+def _commit_rows() -> int:
+    try:
+        value = int(os.environ.get("BOW_CUSTOM_TABLE_COMMIT_ROWS", "500000"))
+    except ValueError:
+        return 500_000
+    return value if value > 0 else 500_000
+
+
+# A load commits every this many rows instead of holding them all in one
+# transaction: DuckDB keeps a transaction's uncommitted rows in memory, so a
+# 28M-row load in one transaction grew until the server ran out of it.
+COMMIT_ROWS = _commit_rows()
 
 # Below this many rows a falling count is noise, not a signal.
 ROW_DROP_GUARD_MIN_ROWS = 20
@@ -175,10 +195,13 @@ class Limits:
                 "the previous data is still being served."
             )
         if time.monotonic() > self.deadline:
-            raise ExtractionAborted(
+            error = ExtractionAborted(
                 f"Refresh exceeded the {self.max_seconds}s limit and was aborted; "
                 f"the previous data is still being served."
             )
+            # Not retried: rows were arriving, so the same query meets the
+            # same limit again, at the cost of another long scan of the source.
+            raise error
 
 
 def _q(name: str) -> str:
@@ -293,7 +316,7 @@ class ArtifactWriter:
         return int(row[0]) if row else None
 
     def drop_internal(self) -> None:
-        for name in (STAGING, PROGRESS):
+        for name in (STAGING, PROGRESS, PENDING):
             self.con.execute(f"DROP TABLE IF EXISTS {_q(name)}")
 
     def _ensure_hidden_columns(self) -> None:
@@ -455,9 +478,13 @@ class ArtifactWriter:
     def load(self, batches: Iterable, limits: Limits, *, table: str | None = None,
              hidden: bool = True, strict_columns: bool = False, rows_before: int = 0,
              window: int | None = None) -> int:
-        """Append every batch to `table` inside one transaction.
+        """Append every batch to `table`.
 
-        All or nothing: an abort part-way leaves the file exactly as it was,
+        Committed every COMMIT_ROWS rows, so a large load does not hold all of
+        its rows in memory at once, and still all or nothing: rows committed
+        early are marked as pending until the last commit, and taken out again
+        if the load fails (or, after a crash, by the next load or finalize).
+        An abort part-way leaves the file exactly as it was,
         which is what lets a chunked load resume from the last finished window.
         `window` records, in that same transaction, that this window of a load
         is in the file — so a crash between the commit and the caller noting
@@ -465,13 +492,31 @@ class ArtifactWriter:
         """
         table = table or self.relation
         read = 0
+        self.undo_unfinished()
+        created = not self.exists(table)
+        # Committing part-way needs a way to take those rows back out: a table
+        # this load creates is dropped, and rows added to an existing one are
+        # found by this load's stamp. A load that has neither (stamping off,
+        # into a table that exists) stays one transaction.
+        early = created or (hidden and LOADED_AT in {name for name, _t in self.describe(table)})
+        stamp = self.loaded_at.strftime("%Y-%m-%d %H:%M:%S.%f")
+        uncommitted = 0
+        marked = False
         self.con.execute("BEGIN")
         try:
             try:
                 for raw in batches:
+                    if early and uncommitted >= COMMIT_ROWS:
+                        if not marked:
+                            self._mark_pending(table, stamp, created)
+                            marked = True
+                        self.con.execute("COMMIT")
+                        self.con.execute("BEGIN")
+                        uncommitted = 0
                     limits.check()
                     batch = normalize_table(raw)
                     read += batch.num_rows
+                    uncommitted += batch.num_rows
                     if limits.on_rows is not None:
                         limits.on_rows(rows_before + read)
                     if rows_before + read > limits.max_rows:
@@ -513,14 +558,56 @@ class ArtifactWriter:
             if window is not None:
                 self.con.execute(f"CREATE TABLE IF NOT EXISTS {PROGRESS} (w INTEGER, n BIGINT)")
                 self.con.execute(f"INSERT INTO {PROGRESS} VALUES (?, ?)", [window, read])
+            if marked:
+                self.con.execute(f"DELETE FROM {PENDING} WHERE stamp = ?", [stamp])
             self.con.execute("COMMIT")
         except BaseException:
             try:
                 self.con.execute("ROLLBACK")
             except Exception:
                 pass
+            if marked:
+                # All or nothing still: the rows committed early go too.
+                try:
+                    self.undo_unfinished()
+                except Exception:
+                    # Left marked: the next load of this file, or finalize, undoes them.
+                    logger.warning("fast.loader.undo_failed", exc_info=True)
             raise
         return read
+
+    def _mark_pending(self, table: str, stamp: str, created: bool) -> None:
+        self.con.execute(
+            f"CREATE TABLE IF NOT EXISTS {PENDING} (stamp VARCHAR, tbl VARCHAR, created BOOLEAN)"
+        )
+        self.con.execute(f"INSERT INTO {PENDING} VALUES (?, ?, ?)", [stamp, table, created])
+
+    def undo_unfinished(self) -> None:
+        """Take out the rows of loads that committed some and never finished:
+        this process stopped mid-load, or the load failed and could not clean up."""
+        if not self.exists(PENDING):
+            return
+        pending = self.con.execute(f"SELECT stamp, tbl, created FROM {PENDING}").fetchall()
+        if not pending:
+            return
+        self.con.execute("BEGIN")
+        try:
+            for stamp, tbl, created in pending:
+                if created:
+                    self.con.execute(f"DROP TABLE IF EXISTS {_q(tbl)}")
+                    self._placeholders = {p for p in self._placeholders if not p.startswith(f"{tbl}.")}
+                    self._scanned.discard(tbl)
+                elif self.exists(tbl):
+                    self.con.execute(
+                        f"DELETE FROM {_q(tbl)} WHERE {LOADED_AT} = CAST(? AS TIMESTAMP)", [stamp]
+                    )
+            self.con.execute(f"DELETE FROM {PENDING}")
+            self.con.execute("COMMIT")
+        except BaseException:
+            with contextlib.suppress(Exception):
+                self.con.execute("ROLLBACK")
+            raise
+        logger.info("fast.loader.undid_unfinished", extra={"loads": len(pending)})
 
     # -- folding an increment in -------------------------------------------
 
@@ -721,6 +808,7 @@ def finalize(part_path, key: str, relation: str, config: incremental.RefreshConf
     part_path = Path(part_path)
     outcome = outcome or LoadOutcome()
     with ArtifactWriter(part_path, key, relation, run_id) as writer:
+        writer.undo_unfinished()
         writer.adopt_relation()
         if not writer.exists():
             raise ExtractionAborted("The query returned no result to store.")

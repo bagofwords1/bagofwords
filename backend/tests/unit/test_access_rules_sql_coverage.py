@@ -5,6 +5,7 @@ and email principals match case-insensitively.
 Runs the rewritten statements on an in-memory SQLite database and compares each
 answer with the same query over the rows the reader is granted.
 """
+import re
 import sqlite3
 
 import pytest
@@ -179,3 +180,81 @@ def test_only_interactive_runs_explain_missing_access(source, explained):
         return
     with query_tag_defaults(source=source):
         assert explains_no_access() is explained
+
+
+# The same promise for Fabric and SQL Server readers, in the spellings T-SQL
+# uses. There is no SQL Server here, so these check the compiler's side: the
+# query is accepted, the reader's construct survives into the statement that is
+# sent, and the table is still read through the grant filter. The answers are
+# compared on a live server in tests/integrations/test_live_access_connectors.py.
+TSQL_ANALYTICS = [
+    ("SELECT order_id FROM dbo.sales WHERE region = N'צפון'", "N'צפון'"),
+    ("SELECT order_id FROM dbo.sales WHERE region LIKE N'%north%' OR region IN (N'a', N'b')", "N'%north%'"),
+    ("SELECT CAST(amount AS decimal(18, 2)) a, CAST(region AS nvarchar(50)) r FROM dbo.sales", "(18, 2)"),
+    ("SELECT CAST(region AS varchar(max)) r FROM dbo.sales", "(MAX)"),
+    ("SELECT CONVERT(int, amount) a, CONVERT(varchar(10), order_date, 120) d FROM dbo.sales", "CONVERT(VARCHAR(10)"),
+    ("SELECT order_id FROM dbo.sales ORDER BY TRY_CONVERT(int, channel), TRY_CAST(region AS int)", "TRY_CONVERT("),
+    ("SELECT ISNULL(discount, 0) d, COALESCE(discount, margin, 0) c FROM dbo.sales", "ISNULL("),
+    ("SELECT count(*) n FROM dbo.sales WHERE order_date >= DATEFROMPARTS(2025, 1, 1)", "DATEFROMPARTS("),
+    ("SELECT EOMONTH(order_date) m, sum(amount) s FROM dbo.sales GROUP BY EOMONTH(order_date)", "EOMONTH("),
+    ("SELECT region, STRING_AGG(channel, ',') WITHIN GROUP (ORDER BY channel) c FROM dbo.sales GROUP BY region",
+     "STRING_AGG("),
+    ("SELECT DATEDIFF(day, order_date, GETDATE()) age, DATENAME(month, order_date) m FROM dbo.sales", "DATEDIFF("),
+    ("SELECT CHARINDEX('-', channel) i, STUFF(channel, 1, 1, '') s, CONCAT_WS('-', region, channel) k, "
+     "REPLICATE('0', 3) z, POWER(amount, 2) p, SQRT(amount) q, SIGN(margin) g FROM dbo.sales", "CONCAT_WS("),
+    ("SELECT ISNUMERIC(channel) n, PATINDEX('%web%', channel) p, GETUTCDATE() t FROM dbo.sales", "PATINDEX("),
+    ("SELECT TOP 5 order_id [מספר הזמנה], COUNT(*) OVER () total FROM dbo.sales ORDER BY order_date DESC", "TOP 5"),
+]
+
+
+def tsql_policy():
+    return CompanyPolicy.model_validate({
+        "grants_table": "dbo.grants", "employee_column": "employee", "company_column": "company",
+        "tables": [{"table": "dbo.sales", "company_column": "company"}]})
+
+
+@pytest.mark.parametrize("dialect", ["fabric", "tsql"])
+@pytest.mark.parametrize("sql, kept", TSQL_ANALYTICS)
+def test_ordinary_tsql_is_accepted_and_still_reads_through_the_grant_filter(dialect, sql, kept):
+    statement, bindings = protect_query(sql, tsql_policy(), READER, identity=Identity(email=READER), dialect=dialect)
+    assert kept in statement
+    # The base table is only ever read inside the filtered subquery, with the reader bound.
+    assert statement.count("FROM [dbo].[sales] AS [r] WHERE EXISTS") == 1
+    assert "[dbo].[grants]" in statement and READER in bindings
+
+
+@pytest.mark.parametrize("dialect", ["fabric", "tsql"])
+@pytest.mark.parametrize("sql, named", [
+    # What the reader typed, not the parser's name for it (LAST_DAY, GROUP_CONCAT, NATIONAL).
+    ("SELECT OPENJSON(region) FROM dbo.sales", "OPENJSON()"),
+    ("SELECT CAST(region AS xml) FROM dbo.sales", "Casting to XML"),
+    ("SELECT CONVERT(xml, region) FROM dbo.sales", "Casting to XML"),
+    ("SELECT region COLLATE Latin1_General_BIN FROM dbo.sales", "COLLATE"),
+    ("SELECT order_id FROM dbo.sales ORDER BY order_id OFFSET 5 ROWS", "OFFSET"),
+    ("SELECT * FROM dbo.sales s CROSS APPLY OPENJSON(s.region)", "isn't supported"),
+    ("SELECT value FROM STRING_SPLIT('a,b', ',')", "isn't supported"),
+    ("SELECT HOST_NAME(), SUSER_SNAME() FROM dbo.sales", "HOST_NAME()"),
+    ("SELECT @@VERSION FROM dbo.sales", "isn't supported"),
+])
+def test_tsql_that_reaches_outside_the_readers_rows_stays_refused_by_name(dialect, sql, named):
+    with pytest.raises(PolicyRefusal, match=re.escape(named)):
+        protect_query(sql, tsql_policy(), READER, identity=Identity(email=READER), dialect=dialect)
+
+
+def test_a_refusal_never_names_the_parsers_internals():
+    # A reader (or the agent rewriting for them) can only act on a name they wrote.
+    for sql in ("SELECT JSON_VALUE(region, '$.a') FROM dbo.sales", "SELECT NEWID() FROM dbo.sales",
+                "SELECT STRING_AGG(region, ',') FROM dbo.sales OPTION (RECOMPILE)"):
+        with pytest.raises(PolicyRefusal) as refusal:
+            protect_query(sql, tsql_policy(), READER, identity=Identity(email=READER), dialect="tsql")
+        assert not re.search(r"NATIONAL|DATATYPEPARAM|GROUP_CONCAT|LAST_DAY|ANONYMOUS", refusal.value.reason)
+
+
+def test_a_table_written_without_its_schema_is_told_to_add_it():
+    # Same refusal for a real table and a made-up one, so it confirms nothing.
+    for name in ("sales", "no_such_table"):
+        with pytest.raises(PolicyRefusal, match=rf"Table {name} isn't available to you.*schema\.table"):
+            protect_query(f"SELECT * FROM {name}", tsql_policy(), READER, identity=Identity(email=READER), dialect="tsql")
+    with pytest.raises(PolicyRefusal) as qualified:
+        protect_query("SELECT * FROM dbo.grants", tsql_policy(), READER, identity=Identity(email=READER), dialect="tsql")
+    assert "schema.table" not in qualified.value.reason

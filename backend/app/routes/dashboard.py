@@ -395,37 +395,15 @@ async def notify_dashboard_share(
 ):
     """The share window's notify (phase 8): the email, and to members the
     in-app notice, with the dashboard's own /d link -- by its name when it
-    has one. Published dashboards only: sharing waits for Publish."""
-    from app.dependencies import _locale_from_org
-    from app.ee.audit.service import audit_service
-    from app.models.membership import Membership
-    from app.schemas.notification_schema import NotificationChannel, NotificationType
-    from app.services.email_client_resolver import is_outbound_available
-    from app.services.inbox_service import inbox_service
-    from app.services.notification_service import notification_service
-    from app.settings.config import settings as app_settings
+    has one. Published dashboards only: sharing waits for Publish. The
+    sending is dashboard_share_notify's (shared with the agent's
+    artifact_settings tool); the PDF attached is this route's."""
+    from pathlib import Path
+
+    from app.services.dashboard_share_notify import notify_share
 
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_SHARE)
     release = await dashboard_access.published_release(db, artifact)
-    if release is None:
-        raise AppError.conflict(ErrorCode.DASHBOARD_SHARE_REQUIRES_PUBLISH)
-    from app.services.dashboard_data import release_has_company_policy
-    if await release_has_company_policy(db, release):
-        raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Stored report delivery unavailable")
-    if NotificationChannel.EMAIL in payload.channels and not await is_outbound_available(
-            db, str(organization.id), purpose="system"):
-        raise AppError.bad_request(ErrorCode.VALIDATION, "Email notifications are not available (SMTP not configured)")
-    share_url = f"{app_settings.bow_config.base_url}/d/{artifact.slug or artifact.id}"
-    members = [str(r[0]) for r in (await db.execute(
-        select(User.id).join(Membership, Membership.user_id == User.id).where(
-            Membership.organization_id == str(organization.id), Membership.deleted_at.is_(None),
-            User.email.in_(payload.recipients)))).all()]
-    if members:
-        try:
-            await inbox_service.notify_dashboard_share(db, artifact=artifact, user_ids=members,
-                                                       actor_user=current_user)
-        except Exception:
-            pass  # the email still goes
     title = (artifact.title or "").strip() or "dashboard"
 
     made: list[str] = []
@@ -433,7 +411,7 @@ async def notify_dashboard_share(
     async def attachments() -> list:
         # As the conversation's share email attaches its PDF: the release's,
         # as any reader would export it -- none when each reader sees their own.
-        if await _withheld_from(db, artifact, release, None, baked=artifact.mode == "slides"):
+        if release is None or await _withheld_from(db, artifact, release, None, baked=artifact.mode == "slides"):
             return []
         path = await _release_pdf(db, artifact, release, None)
         if not path:
@@ -441,30 +419,16 @@ async def notify_dashboard_share(
         made.append(path)
         return [{"file": path, "filename": f"{title}.pdf", "type": "application", "subtype": "pdf"}]
 
-    from pathlib import Path
-
     try:
-        response = await notification_service.dispatch(
-            attachment_builder=attachments,
-            notification_type=NotificationType.SHARE_DASHBOARD, channels=payload.channels,
-            recipients=payload.recipients, share_url=share_url, report_title=artifact.title,
-            sender_name=current_user.name or current_user.email, message=payload.message,
-            report_id=str(artifact.id), locale=_locale_from_org(organization),
-            db=db, organization_id=str(organization.id),
+        return await notify_share(
+            db, artifact, actor=current_user, organization=organization, recipients=payload.recipients,
+            channels=payload.channels, message=payload.message, attachment_builder=attachments, request=request,
         )
     finally:
         # The file holds the release's rows: it goes once the email went --
         # or failed -- as the /d export removes its file once sent.
         for path in made:
             Path(path).unlink(missing_ok=True)
-    try:
-        await audit_service.log(db=db, organization_id=str(organization.id), action="dashboard.notification_sent",
-                                user_id=str(current_user.id), resource_type="artifact", resource_id=str(artifact.id),
-                                details={"channels": [c.value for c in payload.channels],
-                                         "recipient_count": len(payload.recipients)}, request=request)
-    except Exception:
-        pass
-    return response
 
 
 # ── access requests (request-to-view a dashboard) ────────────────────────
@@ -662,16 +626,20 @@ async def edit_dashboard(
 @requires_permission("publish_reports")
 async def refresh_dashboard(
     dashboard_id: str,
+    background: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
     """The owner's Refresh of the published dashboard: every copy runs again
-    with their credentials; all of the new rows are written, or none."""
+    with their credentials; all of the new rows are written, or none. The
+    schedule and any retry waiting stay. One at a time (409 while one
+    runs). `background`: answered at once with the run's history row
+    ("started"); the run goes on."""
     from app.services import dashboard_refresh
 
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_PUBLISH)
-    return await dashboard_refresh.owner_refresh(db, artifact, current_user, organization)
+    return await dashboard_refresh.owner_refresh(db, artifact, current_user, organization, background=background)
 
 
 @router.get("/artifacts/{dashboard_id}/settings", response_model=DashboardSettingsSchema)
@@ -867,6 +835,8 @@ async def _audit_export(db, artifact, user, fmt, request, *, step=None, row_coun
 
 @router.get("/d/{ref}/content")
 async def get_published_content(
+    request: Request,
+    response: Response,
     ref: str,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(viewer_optional),
@@ -874,20 +844,21 @@ async def get_published_content(
     artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
     if release.viewer_layout:
         return _reader_response({"mode": "doc", "content": {"markdown": release.viewer_layout["markdown"], "visualization_ids": [v["viz"] for v in release.viewer_layout["charts"]]}})
-    return _with_compiled({"mode": artifact.mode, "content": release.content or {}})
+    return _with_compiled({"mode": artifact.mode, "content": release.content or {}}, request, response)
 
 
-def _with_compiled(body: dict) -> dict:
+def _with_compiled(body: dict, request: Request, response: Response) -> dict:
     """compiled_js / compiled_js_key for the page's code, as the artifact read
     routes carry them (app.services.artifact_precompile): derived only from
     the code this reader already gets; absent on a cache miss."""
     from types import SimpleNamespace
 
-    from app.services.artifact_precompile import attach_compiled
+    from app.services.artifact_ui import prepare_browser_page
 
     holder = SimpleNamespace(mode=body.get("mode"), content=body.get("content"),
                              compiled_js=None, compiled_js_key=None)
-    attach_compiled(holder)
+    prepare_browser_page(holder, request, response)
+    body["content"] = holder.content
     if holder.compiled_js:
         body["compiled_js"] = holder.compiled_js
         body["compiled_js_key"] = holder.compiled_js_key
@@ -1471,6 +1442,8 @@ async def _draft(db, ref, user, *, version: int | None = None, draft: str | None
 
 @router.get("/d/{ref}/draft/content")
 async def get_draft_content(
+    request: Request,
+    response: Response,
     ref: str,
     version: int | None = Query(None, ge=1),
     draft: str | None = Query(None, max_length=120),
@@ -1484,7 +1457,7 @@ async def get_draft_content(
         return _reader_response({"mode": "doc", "version_id": str(version.id), "content": {"markdown": plan["markdown"], "visualization_ids": [v["viz"] for v in plan["charts"]]}})
     if version is None:
         raise dashboard_data.not_found()
-    return _with_compiled({"mode": artifact.mode, "version_id": str(version.id), "content": version.content or {}})
+    return _with_compiled({"mode": artifact.mode, "version_id": str(version.id), "content": version.content or {}}, request, response)
 
 
 @router.get("/d/{ref}/draft/queries")

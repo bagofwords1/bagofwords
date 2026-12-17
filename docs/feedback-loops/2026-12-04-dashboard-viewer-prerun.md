@@ -350,3 +350,40 @@ TESTING=true ENVIRONMENT=production uv run pytest tests/e2e/dashboards/test_dash
   sign-in renewed by its refresh token at 07:00 was not exercised.
 - PostgreSQL as the app database; more than 2 people; D6; per-connection
   reservation for background work.
+
+## Prepare on share (added 2026-12-06)
+
+**Problem.** The scheduled pre-run only knows people who opened the dashboard
+lately. Someone it was just shared with has never opened it, so their first
+open still waited for every chart (34 s for the 9-chart Power BI dashboard).
+
+**Change.** Sharing a per-reader dashboard with new people or groups, or
+approving an access request, starts `dashboard_prerun.prepare_shared` in the
+background for just the people it newly reaches (groups expanded; the person
+sharing and the owner left out). Same rules as the schedule: can open it,
+working saved sign-in, the organization's cap and setting, never on a
+dashboard whose readers see the shared rows. An org-wide or public visibility
+names nobody and prepares nobody. The run is one refresh-history row with
+trigger `share` ("Shared"); subscribers are not emailed for it, and a share
+with nobody to prepare leaves no row (only the `dashboard.prerun` audit).
+
+**Loop.** `backend/tests/e2e/dashboards/test_dashboard_prerun_share.py`
+(9 tests, 5 failed before the change); live:
+`tools/agent/dashboard_share_prerun_flow.py` (forget the readers, share,
+wait, open; `--off` for the before).
+
+| Live (Power BI, RLS, 9 charts) | Pre-run off | Prepare on share |
+|---|---|---|
+| First open: charts left to run | 9 | **0** |
+| First open: until the last chart is current | 34 s | **0.1 s** |
+| Share answered in | 0.1 s | 0.1 s (the pre-run is in the background) |
+| Pre-run of 2 readers × 9 charts | — | 40 s, 18 / 18 |
+| Newly shared readers with a working sign-in | — | 2 of 3 (the third, with no Power BI sign-in, skipped as `no_sign_in`) |
+
+A reader without a sign-in is not slower than before: their open answers in
+about 1 s with "Connect your account to see the data behind this query" on
+each chart, so no new UI was needed for them.
+
+| English | Hebrew |
+|---|---|
+| ![share history en](assets/dashboard-prerun/share-history-en.png) | ![share history he](assets/dashboard-prerun/share-history-he.png) |

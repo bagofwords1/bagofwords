@@ -17,7 +17,7 @@ writes exactly that SQL and nothing else:
 Every read is still compiled and filtered by the real policy compiler and
 executed on the real DuckDB / QVD session: only the model is scripted.
 
-Run:  STUB_DATA_SOURCE_ID=<agent id> uv run python ../tools/agent/stub_llm_live_access.py
+Run:  STUB_DATA_SOURCE_ID=<agent id> [STUB_TABLES=orders,customers] uv run python ../tools/agent/stub_llm_live_access.py
 """
 import json
 import os
@@ -31,6 +31,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 app = FastAPI()
 
 DATA_SOURCE_ID = os.environ.get("STUB_DATA_SOURCE_ID", "")
+# Tables the scripted create_data call names (comma-separated).
+TABLES = [t.strip() for t in os.environ.get("STUB_TABLES", "sales").split(",") if t.strip()]
 _MARKER = re.compile(r"\[\[client=(?P<client>[^|\]]+)\|sql=(?P<sql>[^\]]+)\]\]")
 
 
@@ -65,7 +67,7 @@ def _planner(body: dict):
             "title": "Live access check",
             "user_prompt": prompt,
             "interpreted_prompt": prompt,
-            "tables_by_source": [{"data_source_id": DATA_SOURCE_ID, "tables": ["sales"]}],
+            "tables_by_source": [{"data_source_id": DATA_SOURCE_ID, "tables": TABLES}],
         }}], "Running the query."
     return None, "Done. The table above shows the rows your access rules allow."
 

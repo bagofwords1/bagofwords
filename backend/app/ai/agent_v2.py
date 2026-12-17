@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 from app.ai.llm.reasoning import (
     THINKING_TRIGGERS, _detect_thinking_trigger, _effort_to_thinking_config,
-    _resolve_reasoning_effort,
+    _resolve_reasoning_effort, lower_effort, tool_effort,
 )
 
 
@@ -554,6 +554,36 @@ from app.ai.context.transcript import (  # noqa: E402
 )
 
 
+def _agent_image_limit(agent) -> Optional[int]:
+    """Most images the agent's current model accepts per request (admin
+    setting or learned from the endpoint); None = no extra limit."""
+    from app.ai.llm.image_limit import effective_image_limit
+    return effective_image_limit(getattr(agent, "model", None))
+
+
+def _cap_legacy_images(recent: list, planner_input, user: list, tools: list, limit: int) -> tuple:
+    """Bound the legacy side channel to ``limit`` images (see
+    transcript.image_cap_plan): user images first, then tool images by whole
+    step, newest first. ``recent`` is the agent's step record
+    (``_recent_vision_images``). Notes the omission on the last observation so
+    the model knows a picture was there."""
+    from app.ai.context.transcript import image_cap_plan
+    from app.ai.llm.image_limit import omitted_image_marker
+
+    steps = [list(e.get("images") or []) for e in recent]
+    if sum(len(s) for s in steps) != len(tools):
+        steps = [[img] for img in tools]  # not from the step record: one unit each
+    newest_first = list(reversed(steps))
+    user_kept, plan = image_cap_plan(len(user), [len(s) for s in newest_first], limit, protected=0)
+    kept_tools = [img for step, keep in reversed(list(zip(newest_first, plan))) for img in step[:keep]]
+    kept_user = user[len(user) - user_kept:] if user_kept else []
+    omitted = len(user) + len(tools) - len(kept_user) - len(kept_tools)
+    observation = getattr(planner_input, "last_observation", None)
+    if omitted and isinstance(observation, dict):
+        observation["images_omitted"] = f"{omitted} x {omitted_image_marker(limit)}"
+    return kept_user, kept_tools
+
+
 
 
 # Numeric split of a tool's duration for the live chat (codegen, its reasoning,
@@ -804,6 +834,8 @@ from app.ai.llm.usage_attribution import set_usage_attribution, reset_usage_attr
 from app.data_sources.query_tag import set_query_tag_scope, reset_query_tag_scope
 from app.data_sources import query_executions as _query_executions
 from app.ai.agents.planner.run_efficiency import RunEfficiency, enabled as run_efficiency_enabled
+from app.ai.agents.planner.loop_guard import LoopGuard, REPEAT_BLOCK_AT
+from app.ai.agents.planner.tool_name_repair import closest_tool_names, resolve_tool_name
 from app.ai.llm.header_injection import (
     QuestionAgents,
     agent_ids_from_tool_input,
@@ -888,6 +920,11 @@ class AgentV2:
     # Tools the report switched off (report.tools). Assigned while the catalog
     # is built in __init__; the default keeps any earlier reader safe.
     _disabled_tools: frozenset = frozenset()
+    # Context profile of the run (app.ai.context_profiles); set in setup.
+    _context_profile: str = "regular"
+    _context_overrides: dict = {}
+    _context_off_tools: frozenset = frozenset()
+    _authoring_guide_shown: bool = False
     _report_opt_outs: dict = {}
     # Agents needing the user's sign-in (see _signin_required_agents).
     # Assigned in __init__; the defaults keep any earlier reader safe.
@@ -1294,6 +1331,11 @@ class AgentV2:
         # by design — so tool bodies overlap only on their LLM/codegen and
         # code-execution awaits, never on DB work.
         self._tool_db_lock = asyncio.Lock()
+        # Set when main_execution ends (its finally). A detached background
+        # call persists its rows only after it: until then single-writer mode
+        # routes those writes through the turn's own session (self.db), which
+        # the turn is still using.
+        self._run_over = asyncio.Event()
 
         # create_data's visualization inference runs in the background
         # (runtime_ctx["defer_viz_inference"]); this tracks each pass until
@@ -1326,6 +1368,21 @@ class AgentV2:
             build_id=build_id,
             mode=self._instruction_mode,
         )
+        # Context profile (app.ai.context_profiles): how much fixed prompt this
+        # run sends — which tools are sent in full, searchable or off, and how
+        # long the system prompt and parameter descriptions are. Read once, so
+        # every step of the run sends the same prompt (prompt caching).
+        from app.ai import context_profiles as _context_profiles
+        self._context_profile = _context_profiles.resolve_profile(self.model, self.organization_settings)
+        self._context_overrides = _context_profiles.org_overrides(self.organization_settings)
+        self._context_off_tools = frozenset()
+        self._authoring_guide_shown = False
+        _column_cap = _context_profiles.column_cap(self._context_profile)
+        if _column_cap:
+            try:
+                self.context_hub.schema_builder.column_budget_cap = _column_cap
+            except Exception:
+                logger.debug("[agent] could not cap schema columns for the context profile", exc_info=True)
         # Enhanced registry with metadata-driven filtering
         self.registry = ToolRegistry()
 
@@ -1394,9 +1451,10 @@ class AgentV2:
 
         # Check-in runs (the agent following up on its own) never create
         # recurring work or re-arm themselves, and reach the user only through
-        # `notify` (whose check-in guardrails send_email would bypass).
+        # `notify` (whose check-in guardrails send_email would bypass). Nor do
+        # they publish or share: artifact_settings opens links to readers.
         if getattr(self, "_head_trigger_source", None) == "checkin":
-            _checkin_hidden = ('create_scheduled_task', 'edit_scheduled_task', 'wait', 'send_email')
+            _checkin_hidden = ('create_scheduled_task', 'edit_scheduled_task', 'wait', 'send_email', 'artifact_settings')
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in _checkin_hidden]
         # User memory (create/edit/search_memory) is gated by the org setting and
         # only offered on human-initiated turns with a user — never on machine
@@ -1430,6 +1488,11 @@ class AgentV2:
         # leave one turn on a mix of old and new settings. Every turn on the
         # report (sub-agents, fan-in, wakes, steers) reads the same report.
         self._disabled_tools = report_disabled_tools(self.report)
+        # Tools the organization turned Off, or the context profile leaves out
+        # (slim: extended tools). Same treatment as a conversation's disabled
+        # tools — out of the catalog, refused if called — without the
+        # "switched off for this conversation" line in the prompt.
+        self._context_off_tools = self._context_shaping([t['name'] for t in all_catalog_dicts]).off
         self._report_opt_outs = {
             key: getattr(self.report, key, None) for key in ("follow_ups", "suggest_instructions")
         }
@@ -1449,6 +1512,7 @@ class AgentV2:
                  or (getattr(self.report, 'report_type', 'regular') == 'artifact_chat'
                      and is_app_conversation(self.platform_context)))
             and "delegate" not in self._disabled_tools
+            and "delegate" not in self._context_off_tools
         )
         if not self._sub_agents_enabled:
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('delegate', 'read_sub_agent', 'stop_sub_agent')]
@@ -1463,6 +1527,8 @@ class AgentV2:
         # their gateway (execute_mcp / submit_list) at registration.
         if self._disabled_tools:
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in self._disabled_tools]
+        if self._context_off_tools:
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in self._context_off_tools]
 
         # Remove duplicates (for tools with category="both")
         seen_tools = set()
@@ -1471,6 +1537,18 @@ class AgentV2:
             if tool['name'] not in seen_tools:
                 unique_catalog.append(tool)
                 seen_tools.add(tool['name'])
+
+        # Background tool runs (docs/design/background-tool-execution.md): a
+        # backgroundable tool's schema gains the agent-side `wait_s`, and
+        # tool_job_status is offered. Off: neither, behaviour as before.
+        if self._background_allowed_for_run():
+            from app.ai.runner.background import with_wait_s
+            for tool in unique_catalog:
+                _meta = self.registry.get_metadata(tool["name"])
+                if _meta is not None and getattr(_meta, "backgroundable", False):
+                    tool["schema"] = with_wait_s(tool.get("schema"))
+        else:
+            unique_catalog = [t for t in unique_catalog if t["name"] != "tool_job_status"]
 
         self._browser_catalog_candidates = [ToolDescriptor(**tool) for tool in unique_catalog
                                             if tool["name"].startswith("browser_")]
@@ -2584,6 +2662,7 @@ class AgentV2:
                 "title": artifact.title,
                 "mode": artifact.mode,
                 "version": artifact.version,
+                "ui_version": (artifact.content or {}).get("ui_version"),
                 # Open in the editor although a newer version exists: build on
                 # this one (edit_artifact allows it).
                 "newer_version": newer_version,
@@ -2768,7 +2847,8 @@ class AgentV2:
         the provider side channel so they cannot move to the latest result.
         """
         rides_transcript = False
-        if tool_images:
+        limit = _agent_image_limit(self)
+        if tool_images or limit is not None:
             try:
                 from app.ai.agents.planner import transcript_bridge
                 rides_transcript = (
@@ -2777,7 +2857,15 @@ class AgentV2:
                 )
             except Exception:
                 rides_transcript = False
-        images = list(user_images or []) + ([] if rides_transcript else list(tool_images or []))
+        user = list(user_images or [])
+        tools = [] if rides_transcript else list(tool_images or [])
+        if limit is not None and not rides_transcript and len(user) + len(tools) > limit:
+            # Legacy channel: same rule as Transcript.apply_image_cap (the
+            # transcript path applies it in the prompt builder).
+            user, tools = _cap_legacy_images(
+                getattr(self, "_recent_vision_images", None) or [], planner_input, user, tools, limit
+            )
+        images = user + tools
         return images or None
 
     async def estimate_prompt_tokens(self) -> dict:
@@ -3255,7 +3343,8 @@ class AgentV2:
                         pass
 
                 for _h_action_index, action in enumerate(actions_list):
-                    tool_name = action.name
+                    tool_name = self._repair_tool_name(action.name, [t.name for t in knowledge_tool_catalog])
+                    action.name = tool_name
                     tool_input = action.arguments or {}
                     observation = None  # per-action; aggregated after the batch
                     tool_execution = _harness_intents.get(_h_action_index)
@@ -3312,6 +3401,7 @@ class AgentV2:
                         "list_writes_allowed": bool(getattr(self, "_list_tool_routing", None)),
                         "run_agents": list(self.data_sources or []),
                         "deferred_mcp_tools": getattr(self, "_deferred_mcp_tools", None) or [],
+                        "deferred_builtin_tools": self._deferred_builtin_entries(),
                         "response_locale": getattr(self, "response_locale", None),
                         "head_completion": self.head_completion,
                         "system_completion": self.system_completion,
@@ -3321,7 +3411,7 @@ class AgentV2:
                         "agent_files": getattr(self, "agent_files", None) or [],
                         "project_manager": self.project_manager,
                         "model": self.model,
-                        "reasoning_effort": getattr(self, "_reasoning_effort", None),
+                        "reasoning_effort": tool_effort(getattr(self, "_reasoning_effort", None)),
                         "small_model": self.small_model,
                         "routing_controller": self._routing_controller,
                         "sigkill_event": self.sigkill_event,
@@ -5208,6 +5298,15 @@ class AgentV2:
         """Auto-router escalation entry point (kept for RoutingController)."""
         self._apply_effective_model(model, cause="routing")
 
+    def _planner_capability_model_id(self) -> Optional[str]:
+        """Capability id of the model serving the planner now (selects the
+        per-family model notes in its system prompt)."""
+        from app.ai.llm.reasoning import capability_model_id
+        model = self.model
+        if model is None:
+            return None
+        return capability_model_id(getattr(model, "model_id", None), getattr(model, "config", None))
+
     def _routing_prompt_state(self) -> tuple:
         """(current_model_label, routing_state) for the planner's runtime head.
 
@@ -5441,6 +5540,317 @@ class AgentV2:
         return task
 
     # ---- create_data background visualization inference ------------------
+
+    # ------------------------------------------------------------------
+    # Background tool runs (docs/design/background-tool-execution.md)
+    # ------------------------------------------------------------------
+
+    def _background_allowed_for_run(self) -> bool:
+        """Whether a backgroundable call of THIS run may detach.
+
+        Off with the org setting (or BOW_BACKGROUND_TOOLS=0), and always for
+        eval runs and sub-agents: their callers read the tool's result inline.
+        """
+        if getattr(self, "is_eval_run", False) or getattr(self, "_is_sub_agent", False):
+            return False
+        from app.ai.runner.background import background_enabled
+        return background_enabled(self.organization_settings)
+
+    def _background_wait_for(self, tool, tool_input: dict) -> Optional[int]:
+        """Take ``wait_s`` out of a backgroundable call's arguments and return
+        how long to wait inline, or None when this call runs as before."""
+        spec = getattr(tool, "spec", None)
+        if not getattr(spec, "backgroundable", False):
+            return None
+        from app.ai.runner.background import effective_wait_s, pop_wait_s
+        requested = pop_wait_s(tool_input)
+        if not self._background_allowed_for_run():
+            return None
+        return effective_wait_s(requested, spec)
+
+    async def _run_backgroundable(
+        self, tool, tool_name: str, tool_input: dict, runtime_ctx: dict, emit,
+        tool_execution, inv, wait_s: int,
+    ) -> dict:
+        """Run a backgroundable call: attached for up to ``wait_s``, then
+        detached (§4.2). Returns the tool's result, or the synthetic
+        ``running_in_background`` result (``detached: True``)."""
+        from app.ai.runner import background as bg
+
+        te_id = str(tool_execution.id) if tool_execution is not None else None
+        if te_id is None:
+            return await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
+
+        spec = tool.spec
+        await bg.write_row(self._session_maker, te_id, backgroundable=True)
+        tool_execution.backgroundable = True
+
+        per_report_cap, per_org_cap = bg.background_caps(self.organization_settings)
+        try:
+            n_report, n_org = await bg.count_background(
+                self._session_maker,
+                report_id=str(self.report_id) if self.report else None,
+                organization_id=str(self.organization.id) if self.organization else None,
+            )
+        except Exception:
+            n_report, n_org = 0, 0
+        if n_report >= per_report_cap or n_org >= per_org_cap:
+            # At the cap the call stays attached under today's limits.
+            logger.info("[agent] background cap reached (%s/%s report, %s/%s org); %s runs attached",
+                        n_report, per_report_cap, n_org, per_org_cap, tool_name)
+            result = await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
+            obs = result.get("observation") if isinstance(result, dict) and "observation" in result else result
+            if isinstance(obs, dict) and _observation_failed(obs):
+                obs["background_unavailable"] = "The background-run limit was reached, so this ran attached."
+            return result
+
+        job = bg.BackgroundJob(
+            tool_execution_id=te_id,
+            tool_name=tool_name,
+            report_id=str(self.report_id) if self.report else None,
+            organization_id=str(self.organization.id) if self.organization else None,
+        )
+        # The tool's stop signal is the job's own: the turn's Stop reaches it
+        # only while attached (bridged in run_attached), the job's Stop after.
+        runtime_ctx["sigkill_event"] = job.kill_event
+        runtime_ctx["_background_hard_timeout_s"] = int(getattr(spec, "max_background_s", 1800) or 1800)
+        if getattr(spec, "detach_after_setup", False):
+            job.detach_safe.clear()
+            runtime_ctx["_background_ready"] = job.detach_safe
+
+        async def bg_emit(ev):
+            job.note_event(ev)
+            if not job.detached:
+                await emit(ev)
+                return
+            # Detached: the same persistence as inline (query/step/viz rows),
+            # no SSE — the turn may be over; the card polls the row. While the
+            # turn still runs, those writes would share its session: defer.
+            job.deferred_events.append(ev)
+            if not self._detached_writes_must_wait():
+                await self._flush_deferred_events(job, tool_name, tool_input, inv)
+            if job.progress_write_due():
+                values = {"heartbeat_at": bg.utcnow()}
+                if job.last_progress:
+                    values["progress_json"] = job.last_progress
+                await bg.write_row(self._session_maker, te_id, **values)
+
+        async def on_detach(_job, reason):
+            # From here the tool must not touch the agent's session, and no
+            # one is waiting for its chart inference or its reasoning stream.
+            runtime_ctx["_tool_detached"] = True
+            runtime_ctx["db"] = None
+            runtime_ctx["defer_viz_inference"] = False
+            runtime_ctx["reasoning_callback"] = None
+            now = bg.utcnow()
+            await bg.write_row(
+                self._session_maker, te_id,
+                status="background", background_at=now, background_reason=reason,
+                wake_on_finish=True, heartbeat_at=now, backgroundable=True,
+                **({"progress_json": _job.last_progress} if _job.last_progress else {}),
+            )
+            tool_execution.status = "background"
+            tool_execution.background_at = now
+            tool_execution.background_reason = reason
+            tool_execution.wake_on_finish = True
+            _job.finisher = asyncio.create_task(
+                self._finish_background_job(
+                    _job, tool_name=tool_name, tool_input=tool_input, runtime_ctx=runtime_ctx, inv=inv,
+                ),
+                name=f"bgtool.finish:{te_id}",
+            )
+            title = tool_input.get("title") if isinstance(tool_input, dict) else None
+            logger.info("[agent] %s %s detached (%s) after %ss", tool_name, te_id, reason, _job.elapsed_s())
+            return bg.detached_result(_job, tool_name=tool_name, title=title)
+
+        return await bg.run_attached(
+            job,
+            self.tool_runner.run(tool, tool_input, runtime_ctx, bg_emit),
+            wait_s=wait_s,
+            session_maker=self._session_maker,
+            on_detach=on_detach,
+            agent_sigkill=self.sigkill_event,
+        )
+
+    def _turn_is_over(self) -> bool:
+        run_over = getattr(self, "_run_over", None)
+        return run_over is None or run_over.is_set()
+
+    def _detached_writes_must_wait(self) -> bool:
+        """Whether a detached call's row writes must wait for the turn to end:
+        in single-writer mode (always on SQLite) the agent's writer is the
+        turn's own session until then. Otherwise each write opens its own."""
+        if self._turn_is_over():
+            return False
+        try:
+            return bool(self._use_single_write_session())
+        except Exception:
+            return True
+
+    async def _flush_deferred_events(self, job, tool_name: str, tool_input: dict, inv) -> None:
+        """Persist a detached call's deferred streaming events, in order."""
+        while job.deferred_events:
+            ev = job.deferred_events.pop(0)
+            try:
+                async with self._single_writer_guard():
+                    await self._handle_streaming_event(tool_name, ev, tool_input, inv=inv)
+            except Exception:
+                logger.warning("[agent] background %s: streaming persistence failed",
+                               job.tool_execution_id, exc_info=True)
+
+    def _configure_background_tool_execution(self, tool_execution, observation: dict, tool_output) -> None:
+        """The row as the turn persists it at detach: running in background,
+        its synthetic result as the summary. No completion time yet."""
+        from app.project_manager import ProjectManager
+
+        tool_execution.status = "background"
+        tool_execution.success = False
+        tool_execution.result_summary = (observation or {}).get("summary")
+        tool_execution.result_json = tool_output
+        tool_execution.created_step_id = None
+        ProjectManager._snapshot_tool_context(tool_execution, tool_output, observation=observation)
+
+    async def _finish_background_job(self, job, *, tool_name: str, tool_input: dict, runtime_ctx: dict, inv) -> None:
+        """Wait for a detached call, persist its result as inline, finalize
+        the row and wake the agent. Runs after the turn that started it."""
+        from app.ai.runner import background as bg
+        from app.services.tool_job_service import arm_wake
+
+        te_id = job.tool_execution_id
+        try:
+            async def _heartbeat():
+                await bg.write_row(self._session_maker, te_id, heartbeat_at=bg.utcnow())
+
+            result, error = await bg.watch_detached(job, session_maker=self._session_maker, on_poll=_heartbeat)
+            if isinstance(result, dict) and "observation" in result:
+                observation = result.get("observation") or {}
+                tool_output = result.get("output")
+                sub_timings = result.get("sub_timings")
+            elif isinstance(result, dict):
+                observation, tool_output, sub_timings = result, None, None
+            elif job.stop_requested:
+                observation = {"success": False, "stopped": True,
+                               "summary": f"{tool_name} was stopped by the user."}
+                tool_output, sub_timings = None, None
+            else:
+                message = f"{type(error).__name__}: {error}" if error is not None else "the run ended without a result"
+                observation = {"success": False, "summary": f"{tool_name} failed in the background: {message}",
+                               "error": {"type": "runtime_error", "message": message}}
+                tool_output, sub_timings = None, None
+            failed = _observation_failed(observation) or bool(observation.get("stopped"))
+            if job.stop_requested and failed:
+                status = "stopped"
+            else:
+                status = "error" if failed else "success"
+
+            # The turn persisted its view of the row (status=background); write
+            # only after it, so it can't overwrite the final state.
+            try:
+                await asyncio.wait_for(job.handoff_done.wait(), timeout=120)
+            except asyncio.TimeoutError:
+                logger.warning("[agent] background %s: no hand-off from the turn; finalizing anyway", te_id)
+
+            # In single-writer mode the rows are written through the turn's own
+            # session: wait for the turn to end, keeping the job's heartbeat
+            # fresh meanwhile (the tool is done; the job is not lost).
+            while self._detached_writes_must_wait():
+                try:
+                    await asyncio.wait_for(asyncio.shield(self._run_over.wait()),
+                                           timeout=bg.HEARTBEAT_INTERVAL_S)
+                except asyncio.TimeoutError:
+                    await bg.write_row(self._session_maker, te_id, heartbeat_at=bg.utcnow())
+            await self._flush_deferred_events(job, tool_name, tool_input, inv)
+
+            # The same output handling as an inline call (step finalize,
+            # query/visualization rows, usage).
+            try:
+                async with self._single_writer_guard():
+                    await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=inv)
+            except Exception:
+                logger.exception("[agent] background %s: output handling failed", te_id)
+
+            success = status == "success"
+            created_step_id = resolve_created_step_id(tool_name, observation, inv.current_step_id) if success else None
+            created_viz_ids = (observation.get("created_visualization_ids") if success else None)
+            if success and not created_viz_ids and getattr(inv, "current_visualization", None):
+                created_viz_ids = [str(inv.current_visualization.id)]
+            created_widget_id = observation.get("widget_id") if success else None
+            stored_output = tool_output
+            if created_step_id and isinstance(tool_output, dict):
+                from app.serializers.completion_v2 import project_tool_result_for_ui
+                stored_output = project_tool_result_for_ui(tool_output)
+            if status == "stopped":
+                summary = observation.get("summary") or f"{tool_name} was stopped by the user."
+                error_message = "stopped by user"
+            else:
+                summary = observation.get("summary", "")
+                error_message = _observation_error_message(observation)
+            await self._persist_background_result(
+                te_id, status=status, stored_output=stored_output, summary=summary,
+                created_widget_id=created_widget_id, created_step_id=created_step_id,
+                created_visualization_ids=created_viz_ids, error_message=error_message,
+                sub_timings=sub_timings, observation=observation, progress=job.last_progress,
+            )
+            logger.info("[agent] background %s %s ended: %s after %ss", tool_name, te_id, status, job.elapsed_s())
+        except Exception:
+            logger.exception("[agent] background %s: finalize failed", te_id)
+            await bg.write_row(
+                self._session_maker, te_id, status="error", success=False,
+                completed_at=bg.utcnow(), error_message="background finalize failed",
+                wake_on_finish=True,
+            )
+        finally:
+            bg.registry.remove(te_id)
+            if self.usage_limit_context is not None:
+                try:
+                    await self.usage_limit_context.flush()
+                except Exception:
+                    logger.debug("usage flush after background job failed", exc_info=True)
+        arm_wake(te_id)
+
+    async def _persist_background_result(
+        self, te_id: str, *, status: str, stored_output, summary: str, created_widget_id,
+        created_step_id, created_visualization_ids, error_message, sub_timings, observation, progress,
+    ) -> None:
+        """Finalize the row in a short-lived session (retried on SQLite lock
+        contention): the same fields an inline call ends with, plus the
+        background status and the final progress."""
+        from app.ai.runner import background as bg
+        from app.models.tool_execution import ToolExecution
+        from app.project_manager import ProjectManager
+
+        delay = 0.25
+        for attempt in range(6):
+            try:
+                async with self._session_maker() as db:
+                    te = await db.get(ToolExecution, te_id)
+                    if te is None:
+                        return
+                    ProjectManager._configure_finished_tool_execution(
+                        te,
+                        result_model=stored_output,
+                        summary=summary,
+                        created_widget_id=created_widget_id,
+                        created_step_id=created_step_id,
+                        created_visualization_ids=created_visualization_ids,
+                        error_message=error_message,
+                        success=status == "success",
+                        sub_timings_json=sub_timings,
+                        observation=observation,
+                    )
+                    te.status = status
+                    te.heartbeat_at = bg.utcnow()
+                    te.wake_on_finish = True
+                    if progress:
+                        te.progress_json = progress
+                    await db.commit()
+                return
+            except Exception as exc:
+                if "locked" in str(exc).lower() and attempt < 5:
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, 4.0)
+                    continue
+                raise
 
     def _track_viz_refinement(
         self,
@@ -6584,6 +6994,9 @@ class AgentV2:
             # Pass prompt_text to enable intelligent instruction search
             try:
                 self.context_hub.message_builder.use_durable_transcript = True
+                self.context_hub.message_builder.live_completion_id = (
+                    str(self.system_completion_id) if self.system_completion_id else None
+                )
                 # A scheduled run re-fetches live data each time: earlier runs'
                 # results replay as digests, so the prompt stays flat run over run.
                 self.context_hub.message_builder.durable_digest_prior_results = bool(
@@ -6776,6 +7189,14 @@ class AgentV2:
             # Training mode needs more headroom — iterative create_data calls are expected
             successful_tool_actions = []
             max_repeated_successes = 10 if self.mode == "training" else 2
+            # Refuses a call whose result the planner already has (equivalent
+            # arguments, the same produced query, or an A-B-A-B ping-pong) before
+            # it runs, and ends the turn if the model keeps at it. The breaker
+            # above only sees consecutive identical calls after they ran.
+            loop_guard = LoopGuard(
+                block_at=max(REPEAT_BLOCK_AT, max_repeated_successes + 1),
+                is_sub_agent=bool(self._is_sub_agent),
+            )
 
             # Cost cap on artifact generations per turn (each create/edit is a
             # full LLM code generation + validation renders). This is the ONLY
@@ -6833,6 +7254,11 @@ class AgentV2:
             # they are never stripped by a filter that doesn't know about them,
             # and before routing/fallback so the catalog is final by loop start.
             await self._register_native_mcp_tools()
+            # Rarely used built-ins leave the native tool list (search_tools +
+            # call_tool reach them). After MCP registration, which owns the
+            # gateway tools, so the two never disagree about them.
+            await self._init_conditional_tools()
+            self._apply_builtin_tool_deferral()
             # The schema block was rendered above, before registration knew
             # which MCP tools the run can call. Render it again when that
             # changed <mcp_tools> (once, before the first planner call).
@@ -7092,6 +7518,12 @@ class AgentV2:
                             self._refresh_capability_tools()
                         except Exception:
                             logger.exception("capability tool refresh failed")
+                        try:
+                            # edit_artifact after create_artifact, read_query
+                            # after create_data... (deferred_tools.CONDITIONAL).
+                            await self._refresh_conditional_tools()
+                        except Exception:
+                            logger.exception("conditional tool refresh failed")
                         planner_input = PlannerInput(
                             organization_name=self.organization.name,
                             organization_ai_analyst_name=self.ai_analyst_name,
@@ -7123,6 +7555,9 @@ class AgentV2:
                             transcript=self.transcript,
                             provider_name=getattr(getattr(self.model, "provider", None), "provider_type", None),
                             context_window_tokens=getattr(self.model, "context_window_tokens", None),
+                            max_images_per_request=_agent_image_limit(self),
+                            context_profile=self._prompt_context_profile(),
+                            authoring_guide_loaded=bool(getattr(self, "_authoring_guide_shown", False)),
                             external_platform=self.platform,
                             tool_catalog=self.planner.tool_catalog,
                             forced_tools=self._forced_tools_next,
@@ -7136,7 +7571,7 @@ class AgentV2:
                             can_view_code=await self._code_visible_for_run(),
                             disabled_tools=sorted(self._disabled_tools),
                             mcp_tools_enabled=bool(getattr(self.organization_settings.get_config("enable_mcp_tools"), "value", False)) and "execute_mcp" not in self._disabled_tools,
-                            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools,
+                            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
                             **self._sandbox_planner_flags(),
                             ml_training_enabled=ml_training_settings(self.organization_settings)[0],
                             notes_enabled=getattr(self, "_notes_enabled", False),
@@ -7158,6 +7593,7 @@ class AgentV2:
                             parallel_tools_enabled=self._tool_concurrency() > 1,
                             current_model=self._routing_prompt_state()[0],
                             routing_state=self._routing_prompt_state()[1],
+                            model_id=self._planner_capability_model_id(),
                         )
                         await self._apply_sub_agent_planner_input(planner_input, loop_index=loop_index, step_limit=step_limit)
                         if self.sigkill_event.is_set():
@@ -7701,6 +8137,26 @@ class AgentV2:
                                     except Exception:
                                         logger.warning("[agent] context overflow handling failed", exc_info=True)
 
+                                # Output limit reached mid-reply (thinking shares
+                                # max_tokens with the answer): the same request at
+                                # the same effort ends the same way, so the retry
+                                # below runs one level lower. Tools already run at
+                                # tool_effort(), so only the planner changes.
+                                # A classifier refusal behaves the same way: it
+                                # repeated on every same-effort retry observed and
+                                # did not occur one level lower.
+                                if err_code in ("output_limit", "refusal"):
+                                    _lowered = lower_effort(getattr(self, "_reasoning_effort", None))
+                                    if _lowered:
+                                        logger.warning(
+                                            "[agent] planner step ended with %s at effort=%s; retrying at %s",
+                                            err_code, getattr(self, "_reasoning_effort", None), _lowered,
+                                        )
+                                        self._reasoning_effort = _lowered
+                                        self._thinking_config = _effort_to_thinking_config(
+                                            _lowered, getattr(self.model, "model_id", None)
+                                        )
+
                                 # LLM fallback (EE): on an availability-class error,
                                 # swap to the next candidate in the org's fallback
                                 # order and re-run this planner turn on it, instead
@@ -8223,6 +8679,13 @@ class AgentV2:
                                 tool_name = action.name
                                 tool_input = action.arguments
                                 tool_execution = _prestarted_tool_executions.get(tool_index)
+                                # A miscased or wrapped name ("functions.create_data",
+                                # "Create_Data<|channel|>…") that names exactly one
+                                # offered tool runs as that tool. The action is renamed
+                                # too, so the transcript replays the real name.
+                                _repaired_name = self._repair_tool_name(tool_name)
+                                if _repaired_name != tool_name:
+                                    action.name = tool_name = _repaired_name
 
                                 # A natively-registered MCP tool is rewritten into the
                                 # equivalent execute_mcp call before anything else runs.
@@ -8231,6 +8694,7 @@ class AgentV2:
                                 # ToolExecution row — then behaves exactly as it does on
                                 # the gateway path, so native registration changes how
                                 # the model SEES the tool, not how we execute it.
+                                tool_name, tool_input = self._rewrite_deferred_builtin_action(tool_name, tool_input)
                                 tool_name, tool_input = self._rewrite_native_mcp_action(tool_name, tool_input)
                                 tool_name, tool_input = self._rewrite_list_action(tool_name, tool_input)
                                 # Server-owned grouping metadata never comes from model arguments.
@@ -8260,8 +8724,9 @@ class AgentV2:
                                     tool_execution.tool_name = tool_name
                                     tool_execution.arguments_json = tool_input
 
-                                async def _refuse_before_dispatch(_observation: dict):
-                                    """Close a staged intent that policy/validation refused."""
+                                async def _refuse_before_dispatch(_observation: dict, _success: bool = False):
+                                    """Close a staged intent that policy/validation refused
+                                    (or, with _success, one answered without running)."""
                                     if tool_execution is not None:
                                         async with self._tool_db_lock:
                                             self.project_manager._configure_finished_tool_execution(
@@ -8273,7 +8738,7 @@ class AgentV2:
                                                     if isinstance(_observation.get("error"), dict)
                                                     else None
                                                 ),
-                                                success=False,
+                                                success=_success,
                                                 observation=_observation,
                                             )
                                             await self.project_manager.commit_tool_and_attach_block(
@@ -8315,6 +8780,10 @@ class AgentV2:
                                             "summary": f"Tool '{tool_name}' unavailable",
                                             "error": {"code": "resolve_error", "message": "not registered"},
                                         })
+                                # Backgroundable tools: wait_s is the agent's, not
+                                # the tool's (docs/design/background-tool-execution.md).
+                                # None = runs inside the turn as before.
+                                _bg_wait_s = self._background_wait_for(tool, tool_input)
                                 if self._is_sub_agent and self._sub_agent_allowed_tools is not None and tool_name not in self._sub_agent_allowed_tools:
                                     return await _refuse_before_dispatch({
                                             "summary": f"Tool '{tool_name}' is not available to a sub-agent; use the tools in your catalog and finish with finish_subtask.",
@@ -8332,6 +8801,21 @@ class AgentV2:
                                             "summary": f"Tool '{tool_name}' is switched off for this conversation; continue without it and say what you could not do.",
                                             "error": {"code": "resolve_error", "message": "switched off for this conversation"},
                                         })
+                                if tool_name in self._context_off_tools:
+                                    return await _refuse_before_dispatch({
+                                            "summary": f"Tool '{tool_name}' is not available in this workspace; continue without it and say what you could not do.",
+                                            "error": {"code": "resolve_error", "message": "not available in this workspace"},
+                                        })
+
+
+                                # A call equivalent to ones that already succeeded
+                                # this turn is answered from what the planner has,
+                                # not run again (see loop_guard).
+                                _loop_refusal = loop_guard.check(tool_name, tool_input)
+                                if _loop_refusal is not None:
+                                    logger.warning("[agent] loop guard refused %s: %s", tool_name,
+                                                   (_loop_refusal.get("error") or {}).get("code"))
+                                    return await _refuse_before_dispatch(_loop_refusal)
 
                                 # Artifact budget is enforced BEFORE execution: an
                                 # over-budget call must not run (each one is a full
@@ -8504,6 +8988,8 @@ class AgentV2:
                                             "arguments": tool_input,
                                             "block_id": _block_id_for_action,
                                             "tool_execution_id": str(tool_execution.id) if tool_execution is not None else None,
+                                            # The card offers "Run in background" after 60 s.
+                                            "backgroundable": _bg_wait_s is not None,
                                         }
                                     ))
                                     if self._teams_conversation_id:
@@ -8556,6 +9042,7 @@ class AgentV2:
                                         "defer_viz_inference": self._defer_viz_inference_for_run(),
                                         "run_agents": list(self.data_sources or []),
                         "deferred_mcp_tools": getattr(self, "_deferred_mcp_tools", None) or [],
+                        "deferred_builtin_tools": self._deferred_builtin_entries(),
                                         "response_locale": getattr(self, "response_locale", None),
                                         "head_completion": self.head_completion,
                                         "system_completion": self.system_completion,
@@ -8571,7 +9058,7 @@ class AgentV2:
                                         "agent_files": getattr(self, "agent_files", None) or [],
                                         "project_manager": self.project_manager,
                                         "model": self.model,
-                                        "reasoning_effort": getattr(self, "_reasoning_effort", None),
+                                        "reasoning_effort": tool_effort(getattr(self, "_reasoning_effort", None)),
                                         "small_model": self.small_model,
                                         "routing_controller": self._routing_controller,
                                         "sigkill_event": self.sigkill_event,
@@ -8665,11 +9152,21 @@ class AgentV2:
                                             _qa.value_during(tool_name, tool_input, self._question_agent_pool())
                                         )
                                     try:
-                                        tool_result = await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
+                                        if _bg_wait_s is not None:
+                                            tool_result = await self._run_backgroundable(
+                                                tool, tool_name, tool_input, runtime_ctx, emit,
+                                                tool_execution, _inv, _bg_wait_s,
+                                            )
+                                        else:
+                                            tool_result = await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
                                     finally:
                                         if _agent_token is not None:
                                             reset_llm_identity(_agent_token)
                                     span.set_attribute("tool.result_type", type(tool_result).__name__)
+                                # A detached call: the planner gets the synthetic
+                                # running_in_background result; the job's finalizer
+                                # does the output handling and the row's final write.
+                                _bg_job_detached = isinstance(tool_result, dict) and bool(tool_result.get("detached"))
 
 
                                 # Capture training_build_id if set by create_instruction tool
@@ -8705,18 +9202,38 @@ class AgentV2:
                                         if isinstance(payload, dict):
                                             payload["verification_group_id"] = tool_input["_verification_group_id"]
 
+                                # Compact and slim carry only the artifact essentials.
+                                # A failed build or edit loads the full authoring
+                                # reference into the system prompt for the rest of
+                                # the run, and the failure says so; a first build
+                                # that validates never pays for it.
+                                if (
+                                    isinstance(observation, dict)
+                                    and not observation.get("stopped")
+                                    and _observation_failed(observation)
+                                    and self._authoring_guide_due(tool_name)
+                                ):
+                                    from app.ai.context_profiles import with_authoring_guide_note
+                                    self._authoring_guide_shown = True
+                                    observation = with_authoring_guide_note(observation)
+                                    if isinstance(tool_result, dict) and "observation" in tool_result:
+                                        tool_result["observation"] = observation
+                                    logger.info("[agent] authoring reference loaded after a failed %s (profile %s)",
+                                                tool_name, self._context_profile)
+
                                 # Handle tool outputs and manage widget/step state. Writes
                                 # go through _writes_session(), so the shared-session lock
                                 # is only needed when that is self.db (single-writer).
-                                async with self._single_writer_guard():
-                                    await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=_inv)
+                                if not _bg_job_detached:
+                                    async with self._single_writer_guard():
+                                        await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=_inv)
 
                                 async with self._tool_db_lock:
                                     # Extract created objects from observation, with fallback to orchestrator state
                                     created_widget_id = None
                                     if observation and "widget_id" in observation:
                                         created_widget_id = observation["widget_id"]
-                                    created_step_id = resolve_created_step_id(
+                                    created_step_id = None if _bg_job_detached else resolve_created_step_id(
                                         tool_name, observation, _inv.current_step_id,
                                     )
 
@@ -8727,7 +9244,7 @@ class AgentV2:
 
                                     # Build created_visualization_ids with fallback to orchestrator state
                                     created_visualization_ids = (observation.get("created_visualization_ids") if observation else None)
-                                    if not created_visualization_ids and getattr(_inv, 'current_visualization', None):
+                                    if not created_visualization_ids and getattr(_inv, 'current_visualization', None) and not _bg_job_detached:
                                         created_visualization_ids = [str(_inv.current_visualization.id)]
 
                                     # Finish tool execution tracking + update the related
@@ -8761,18 +9278,21 @@ class AgentV2:
                                     # downstream sync code (tool.finished SSE) can read its
                                     # final fields. The actual DB INSERT happens in bg.
                                     try:
-                                        self.project_manager._configure_finished_tool_execution(
-                                            tool_execution,
-                                            result_model=_stored_tool_output,
-                                            summary=_summary,
-                                            created_widget_id=created_widget_id,
-                                            created_step_id=created_step_id,
-                                            created_visualization_ids=created_visualization_ids,
-                                            error_message=_error_msg,
-                                            success=_success_flag,
-                                            sub_timings_json=tool_sub_timings,
-                                            observation=observation,
-                                        )
+                                        if _bg_job_detached:
+                                            self._configure_background_tool_execution(tool_execution, observation, tool_output)
+                                        else:
+                                            self.project_manager._configure_finished_tool_execution(
+                                                tool_execution,
+                                                result_model=_stored_tool_output,
+                                                summary=_summary,
+                                                created_widget_id=created_widget_id,
+                                                created_step_id=created_step_id,
+                                                created_visualization_ids=created_visualization_ids,
+                                                error_message=_error_msg,
+                                                success=_success_flag,
+                                                sub_timings_json=tool_sub_timings,
+                                                observation=observation,
+                                            )
                                     except AttributeError:
                                         # Fallback if helper isn't wired yet — keep behavior
                                         await self.project_manager.finish_tool_execution_from_models(
@@ -8931,6 +9451,16 @@ class AgentV2:
                                             )
                                     else:
                                         _persist_tool_task = self._schedule_bg_write("persist_tool", _bg_persist_tool())
+                                    if _bg_job_detached:
+                                        # The job's finalizer writes only after this
+                                        # turn's own write of the row has landed.
+                                        from app.ai.runner.background import registry as _bg_registry
+                                        _bg_job = _bg_registry.get(str(tool_execution.id))
+                                        if _bg_job is not None:
+                                            if _persist_tool_task is not None:
+                                                _persist_tool_task.add_done_callback(lambda _t, _j=_bg_job: _j.handoff_done.set())
+                                            else:
+                                                _bg_job.handoff_done.set()
                                     # Rebuild transcript — coalesced with any pending
                                     # rebuild from the post-plan_decision path above.
                                     # Single-writer mode runs sync on self._writes.
@@ -8940,6 +9470,8 @@ class AgentV2:
                                     # Emit tool.finished with result
                                     _is_stopped = bool(observation and observation.get("stopped"))
                                     _tool_status = "stopped" if _is_stopped else ("error" if _observation_failed(observation) else "success")
+                                    if _bg_job_detached:
+                                        _tool_status = "background"
                                     seq_fin = await self.project_manager.next_seq(self.db, self.current_execution)
                                     safe_result_json = None
                                     if tool_output is not None:
@@ -9041,7 +9573,9 @@ class AgentV2:
                                     "tool_output": tool_output,
                                     "tool_execution": tool_execution,
                                     "block_id": _block_id_for_action,
-                                    "inv": _inv,
+                                    # A detached call's created objects are drafts its
+                                    # finalizer still owns: never adopt them.
+                                    "inv": None if _bg_job_detached else _inv,
                                     "created_widget_id": created_widget_id,
                                     "created_step_id": created_step_id,
                                     "created_visualization_ids": created_visualization_ids,
@@ -9152,6 +9686,19 @@ class AgentV2:
                                             "analysis_complete": True,
                                             "final_answer": repeated_call_final_answer(_tn, max_repeated_successes)
                                         })
+
+                                    # Count it for the loop guard; a create_data call
+                                    # that produced a query this turn already ran
+                                    # twice gets a warning, a further repeat ends the
+                                    # turn.
+                                    if isinstance(_obs, dict) and not _obs.get("analysis_complete"):
+                                        _lg = loop_guard.record(_tn, _ti_args, _obs, _o.get("tool_output"))
+                                        if _lg:
+                                            if _lg.get("repeat_warning") and _obs.get("repeat_warning"):
+                                                _lg["repeat_warning"] = f"{_obs['repeat_warning']} {_lg['repeat_warning']}"
+                                            _obs.update(_lg)
+                                            if _lg.get("analysis_complete"):
+                                                analysis_done = True
 
                                     # Count executed artifact generations toward the
                                     # per-turn cost cap (enforced pre-execution above).
@@ -9869,6 +10416,7 @@ class AgentV2:
             except Exception:
                 pass
             self._writes = None
+            self._run_over.set()
             # Cleanup
             try:
                 websocket_manager.remove_handler(self._handle_completion_update)
@@ -10178,6 +10726,8 @@ class AgentV2:
             external_platform=self.platform,
             tool_catalog=self.planner.tool_catalog,
             mode=self.mode,
+            context_profile=self._prompt_context_profile(),
+            authoring_guide_loaded=bool(getattr(self, "_authoring_guide_shown", False)),
             citations_enabled=not self._request_disables("citations"),
             active_artifact=active_artifact,
             limit_row_count=int(self.organization_settings.get_config("limit_row_count").value) if self.organization_settings.get_config("limit_row_count") and self.organization_settings.get_config("limit_row_count").value else None,
@@ -10185,7 +10735,7 @@ class AgentV2:
             can_view_code=await self._code_visible_for_run(),
             disabled_tools=sorted(self._disabled_tools),
             mcp_tools_enabled=bool(getattr(self.organization_settings.get_config("enable_mcp_tools"), "value", False)) and "execute_mcp" not in self._disabled_tools,
-            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools,
+            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
             **self._sandbox_planner_flags(),
             ml_training_enabled=ml_training_settings(self.organization_settings)[0],
             notes_enabled=_notes_on,
@@ -10199,6 +10749,7 @@ class AgentV2:
             user_memory=user_memory,
             memory_hint=self._memory_hint(),
             user_profile_attributes=user_profile_attributes,
+            model_id=self._planner_capability_model_id(),
         )
 
         from app.ai.context.context_hub import trim_context_to_budget
@@ -10526,9 +11077,10 @@ class AgentV2:
         sb = sandbox_settings(self.organization_settings)
         routing = getattr(self, "_list_tool_routing", None) or {}
         return {
-            "sandbox_web_fetch_enabled": sb.web_fetch and "web_fetch" not in self._disabled_tools,
+            "sandbox_web_fetch_enabled": sb.web_fetch and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
             "sandbox_browser_enabled": sb.browser and get_browser_connection({"report": self.report}) is not None,
             "sandbox_lists_enabled": sb.lists and bool(routing),
+            "sandbox_llm_enabled": sb.llm,
         }
 
     def _web_search_enabled(self) -> bool:
@@ -10865,10 +11417,241 @@ class AgentV2:
             return
         before = len(self._native_mcp_names or ()), len(self._deferred_mcp_tools or ())
         await self._register_native_mcp_tools(rebuild=True)
+        self._apply_builtin_tool_deferral()
         self._mlog(
             f"mcp tools rebuilt for mid-run agents: native {before[0]}->{len(self._native_mcp_names)}, "
             f"deferred {before[1]}->{len(self._deferred_mcp_tools)}"
         )
+
+    def _deferral_scope(self) -> dict:
+        """The run facts deferral depends on (org setting, mode and kind of run).
+
+        The org setting is read once per run and kept, so the tool list stays
+        the same for every step of a run even if an admin flips it meanwhile.
+        """
+        from app.ai.tools.deferred_tools import builtin_deferral_enabled, is_automated_turn
+        from app.services.conversation_surface import is_app_conversation
+        enabled = getattr(self, "_builtin_deferral_enabled", None)
+        if enabled is None:
+            enabled = builtin_deferral_enabled(getattr(self, "organization_settings", None))
+            self._builtin_deferral_enabled = enabled
+        return dict(
+            enabled=enabled,
+            automated=is_automated_turn(self.head_completion),
+            sub_agent=bool(self._is_sub_agent),
+            app_conversation=is_app_conversation(getattr(self, "platform_context", None)),
+        )
+
+    def _context_shaping(self, names):
+        """The run's context profile applied to these tool names: which are
+        searchable, conditional or off (app.ai.context_profiles.shape_tools)."""
+        from app.ai.context_profiles import REGULAR, Shaping, shape_tools
+        scope = self._deferral_scope()
+        try:
+            return shape_tools(
+                names,
+                profile=getattr(self, "_context_profile", None) or REGULAR,
+                mode=self.mode,
+                overrides=getattr(self, "_context_overrides", None) or {},
+                legacy_defer_enabled=scope["enabled"],
+                automated=scope["automated"],
+                sub_agent=scope["sub_agent"],
+                app_conversation=scope["app_conversation"],
+            )
+        except Exception:
+            logger.warning("[agent] context profile shaping failed; sending every tool", exc_info=True)
+            return Shaping(profile=REGULAR)
+
+    def _authoring_guide_due(self, tool_name: str) -> bool:
+        """An artifact build or edit in compact/slim while the system prompt
+        carries only the artifact essentials: a failure loads the reference."""
+        from app.ai.context_profiles import GUIDE_TOOLS, guide_on_failure
+        return (
+            tool_name in GUIDE_TOOLS
+            and not getattr(self, "_authoring_guide_shown", False)
+            and guide_on_failure(self._prompt_context_profile())
+        )
+
+    def _prompt_context_profile(self) -> str:
+        """The profile the system prompt is rendered with. Sub-agents,
+        knowledge mode and automated turns keep the regular prompt."""
+        from app.ai.context_profiles import REGULAR
+        from app.ai.tools.deferred_tools import is_automated_turn
+        if self._is_sub_agent or self.mode in ("subagent", "knowledge"):
+            return REGULAR
+        if is_automated_turn(self.head_completion):
+            return REGULAR
+        return getattr(self, "_context_profile", None) or REGULAR
+
+    def _apply_builtin_tool_deferral(self) -> None:
+        """Mark the run's rarely used built-in tools deferred.
+
+        Deferred tools stay in the catalog (every "is it offered?" check is
+        unchanged) but leave the native tool list: the system prompt names
+        them in <more_tools>, search_tools returns their schema and call_tool
+        runs them. Two kinds:
+
+        - always deferred for this mode and kind of run (scheduling, email...);
+        - conditional (edit_artifact, read_query...): deferred while
+          ``_unmet_conditional_tools`` says there is nothing for them to act
+          on, native from the step that changes.
+
+        See app.ai.tools.deferred_tools for what is deferred and why.
+        """
+        from app.ai.tools.deferred_tools import GATEWAY_TOOLS, mark_deferred
+
+        catalog = list(self.planner.tool_catalog or [])
+        names, conditional = frozenset(), frozenset()
+        held = getattr(self, "_capability_tool_candidates", None) or []
+        if isinstance(self.planner, PlannerV3):
+            shaping = self._context_shaping([t.name for t in catalog + list(held)])
+            names, conditional = shaping.deferred, shaping.conditional
+        gateway = dict(getattr(self, "_mcp_gateway_tools", None) or {})
+        gateway.update({t.name: t for t in catalog if t.name in GATEWAY_TOOLS})
+        disabled = getattr(self, "_disabled_tools", None) or frozenset()
+        available = {n for n in gateway if n not in disabled}
+        if not all(g in available for g in GATEWAY_TOOLS):
+            names, conditional = frozenset(), frozenset()
+        unmet = set(getattr(self, "_unmet_conditional_tools", None) or ()) & conditional
+        for t in catalog + list(held):
+            try:
+                t.conditional = t.name in conditional
+            except Exception:
+                continue
+        count = mark_deferred(catalog, names | unmet, available)
+        mark_deferred(held, names | unmet, available)
+        if count:
+            present = {t.name for t in catalog}
+            catalog += [gateway[n] for n in GATEWAY_TOOLS if n not in present]
+            self.planner.tool_catalog = catalog
+            logger.info("[agent] built-in tools behind search_tools: %s",
+                        ", ".join(sorted(t.name for t in catalog if getattr(t, "deferred", False))))
+
+    async def _unmet_conditions(self, names) -> set:
+        """Which of the conditional tools in ``names`` have nothing to act on
+        in this conversation yet. Any failure counts as met: a tool is never
+        hidden because a check could not run."""
+        names = set(names or ())
+        if not names:
+            return set()
+        from sqlalchemy import exists, select
+
+        unmet: set = set()
+        report_id = str(self.report.id) if getattr(self, "report", None) is not None else None
+        try:
+            if names & {"edit_artifact", "edit_doc"}:
+                modes = set()
+                if report_id:
+                    from app.models.artifact import Artifact
+                    rows = await self.db.execute(
+                        select(Artifact.mode).where(Artifact.report_id == report_id,
+                                                    Artifact.deleted_at.is_(None)).distinct())
+                    modes = {m for (m,) in rows.all()}
+                if "edit_artifact" in names and not (modes - {"doc"}):
+                    unmet.add("edit_artifact")
+                if "edit_doc" in names and "doc" not in modes:
+                    unmet.add("edit_doc")
+            if "edit_note" in names:
+                found = False
+                if report_id:
+                    from app.models.note import Note
+                    found = bool(await self.db.scalar(select(exists().where(
+                        Note.report_id == report_id, Note.deleted_at.is_(None)))))
+                if not found:
+                    unmet.add("edit_note")
+            if names & {"read_query", "run_query"}:
+                found = False
+                if report_id:
+                    from app.models.visualization import Visualization
+                    found = bool(await self.db.scalar(select(exists().where(
+                        Visualization.report_id == report_id, Visualization.deleted_at.is_(None)))))
+                if not found:
+                    unmet |= names & {"read_query", "run_query"}
+            if "describe_entity" in names:
+                # The run's agents: the report's own, or in auto mode every
+                # agent the user can access, as describe_entity searches.
+                agent_ids = self._run_agent_ids()
+                found = False
+                if agent_ids and self.organization is not None:
+                    from app.core.entity_scope import offered_clause
+                    from app.models.data_source import DataSource
+                    from app.models.entity import Entity
+                    user = getattr(self.head_completion, "user", None) if self.head_completion else None
+                    found = bool(await self.db.scalar(select(exists().where(
+                        Entity.organization_id == str(self.organization.id),
+                        Entity.deleted_at.is_(None),
+                        offered_clause(Entity, str(user.id) if user is not None else None),
+                        Entity.data_sources.any(DataSource.id.in_(agent_ids)),
+                    ))))
+                if not found:
+                    unmet.add("describe_entity")
+        except Exception:
+            logger.warning("[agent] conditional tool check failed; offering them all", exc_info=True)
+            return set()
+        return unmet
+
+    async def _init_conditional_tools(self) -> None:
+        """Check the conditional tools once, before the first planner call."""
+        names = frozenset()
+        present = {t.name for t in (self.planner.tool_catalog or [])}
+        if isinstance(self.planner, PlannerV3):
+            names = self._context_shaping(present).conditional
+        self._unmet_conditional_tools = await self._unmet_conditions(names & present)
+
+    async def _refresh_conditional_tools(self) -> None:
+        """A conditional tool joins the tool list the step its condition holds
+        (create_artifact succeeded, so edit_artifact). Only checks while some
+        are still waiting, and only those."""
+        waiting = set(getattr(self, "_unmet_conditional_tools", None) or ())
+        if not waiting:
+            return
+        lock = getattr(self, "_tool_db_lock", None)
+        if lock is not None:
+            async with lock:
+                still = await self._unmet_conditions(waiting)
+        else:
+            still = await self._unmet_conditions(waiting)
+        if still == waiting:
+            return
+        self._unmet_conditional_tools = still
+        self._apply_builtin_tool_deferral()
+        logger.info("[agent] conditional tools now native: %s", ", ".join(sorted(waiting - still)))
+
+    def _deferred_builtin_tools(self) -> dict:
+        """Name -> descriptor of the deferred built-in tools this run can call."""
+        disabled = getattr(self, "_disabled_tools", None) or frozenset()
+        planner = getattr(self, "planner", None)
+        return {
+            t.name: t for t in (getattr(planner, "tool_catalog", None) or [])
+            if getattr(t, "deferred", False) and t.name not in disabled
+        }
+
+    def _deferred_builtin_entries(self) -> list:
+        """What search_tools searches for the deferred built-ins."""
+        return [
+            {"name": t.name, "description": t.description or "", "summary": getattr(t, "summary", None),
+             "input_schema": t.schema or {"type": "object", "properties": {}}}
+            for t in sorted(self._deferred_builtin_tools().values(), key=lambda t: t.name)
+        ]
+
+    def _rewrite_deferred_builtin_action(self, tool_name: str, tool_input):
+        """``call_tool(name=<deferred built-in>, arguments=...)`` -> that tool.
+
+        From here on the call is the built-in itself: the persisted
+        ToolExecution row, the UI card, permission and loop checks all see its
+        real name. call_tool's own ``title`` is dropped, never copied into the
+        arguments: for some tools ``title`` is real data (a scheduled task's
+        name). Any other call_tool (an MCP name, an unknown one) passes
+        through unchanged.
+        """
+        if tool_name != "call_tool" or not isinstance(tool_input, dict):
+            return tool_name, tool_input
+        target = tool_input.get("name")
+        if not isinstance(target, str) or target not in self._deferred_builtin_tools():
+            return tool_name, tool_input
+        args = dict(tool_input.get("arguments") or {}) if isinstance(tool_input.get("arguments"), dict) else {}
+        logger.info("[agent] call_tool -> deferred built-in %s", target)
+        return target, args
 
     def _set_mcp_context(self, available, *, gateway: bool = False) -> None:
         """Point <mcp_tools> at what was registered; re-render on the next
@@ -10981,6 +11764,42 @@ class AgentV2:
 
     # How many callable MCP names an unknown-tool refusal lists.
     _UNKNOWN_TOOL_SUGGESTIONS = 25
+    # How many near names an unknown-tool refusal lists.
+    _UNKNOWN_TOOL_CLOSEST = 5
+
+    def _offered_tool_names(self) -> list:
+        """Names this run may call: the planner's catalog without switched-off
+        tools or, for a sub-agent, tools outside its profile."""
+        names = [getattr(t, "name", None) for t in (getattr(self.planner, "tool_catalog", None) or [])]
+        names += sorted(getattr(self, "_native_mcp_names", None) or ())
+        disabled = getattr(self, "_disabled_tools", None) or frozenset()
+        allowed = getattr(self, "_sub_agent_allowed_tools", None) if getattr(self, "_is_sub_agent", False) else None
+        return [
+            n for n in dict.fromkeys(names)
+            if n and n not in disabled and (
+                allowed is None or n in allowed or (n.startswith("mcp__") and "execute_mcp" in allowed))
+        ]
+
+    def _repair_tool_name(self, tool_name, offered=None):
+        """The offered tool a mangled name unambiguously means, else the name
+        unchanged (it then fails resolution with suggestions). A name the
+        registry knows is never rewritten: its own checks (switched off, plan
+        type, sub-agent profile) decide."""
+        if not isinstance(tool_name, str):
+            return tool_name
+        offered = self._offered_tool_names() if offered is None else list(offered)
+        if tool_name in offered:
+            return tool_name
+        try:
+            if self.registry.get_metadata(tool_name) is not None:
+                return tool_name
+        except Exception:
+            pass
+        resolution = resolve_tool_name(tool_name, offered)
+        if resolution.name and resolution.name != tool_name:
+            logger.warning("[agent] repaired tool name %r -> %s", tool_name, resolution.name)
+            return resolution.name
+        return tool_name
 
     def _unknown_tool_observation(self, tool_name: str) -> dict:
         """Refusal for a tool name the run does not have.
@@ -10995,6 +11814,18 @@ class AgentV2:
             "error": {"code": "unknown_tool", "message": f"'{name}' is not a tool in this conversation"},
         }
         if not name.startswith("mcp__"):
+            # Name the real tools it is closest to (several matching equally
+            # are listed, never picked between), so the next step can call one.
+            offered = self._offered_tool_names()
+            ambiguous = resolve_tool_name(name, offered).candidates
+            closest = ambiguous or closest_tool_names(name, offered, self._UNKNOWN_TOOL_CLOSEST)
+            if closest:
+                observation["closest_tools"] = closest
+                observation["error"]["message"] += (
+                    f". It matches several tools; call exactly one of: {', '.join(closest)}."
+                    if ambiguous else
+                    f". Did you mean: {', '.join(closest)}? Use the exact tool name."
+                )
             return observation
         native = sorted(getattr(self, "_native_mcp_names", None) or ())
         deferred = bool(getattr(self, "_deferred_mcp_tools", None))
@@ -11069,6 +11900,10 @@ class AgentV2:
             return
 
         stage = payload.get("stage")
+        # A liveness heartbeat (backgroundable tools, every 30 s) carries no
+        # state to persist.
+        if payload.get("heartbeat"):
+            return
 
         # Skip the DB session entirely for events that don't write. This method
         # fires on *every* tool.progress event, but only a handful of stages

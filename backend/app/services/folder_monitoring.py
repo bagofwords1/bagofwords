@@ -89,36 +89,17 @@ def historic_folder_reports():
 
 
 async def can_open(db, report, user, org, managed):
+    """Whether ``user`` may open folder ``report`` in monitoring. The rules
+    live in ``_openable`` (shared with ``readable_reports``, which applies
+    them to the org's whole folder history at once)."""
     if user is not None and report.user_id and str(report.user_id) == str(user.id):
         # A conversation's author saw every turn of it when it ran: their own
         # report stays theirs whatever folder or agent access changed since.
         return True
     from app.core.permission_resolver import resolve_permissions
-    from app.services.folder_knowledge import can_read_knowledge_scope
-    from app.models.report_data_source_association import report_data_source_association as pins
 
-    rights = await resolve_permissions(db, user.id, org.id)
-    starts = await db.execute(select(AE.starting_folder_id, AE.starting_folder_ids)
-        .where(AE.report_id == report.id, AE.starting_folder_id.is_not(None)))
-    origins = {fid for primary, folders in starts for fid in folders or [primary]}
-    from app.services.folder_service import load_report_folders
-    origins.update(await load_report_folders(db, report))
-    if any(not rights.has_resource_permission("folder", fid, "view") for fid in origins):
-        return False
-    if not await can_read_knowledge_scope(db, report, org, user, rights):
-        return False
-    if managed is None:
-        return True
-    required = set(
-        await db.scalars(
-            select(used.c.agent_id).join(AE, AE.id == used.c.execution_id).where(AE.report_id == report.id)
-        )
-    )
-    required.update(await db.scalars(select(pins.c.data_source_id).where(pins.c.report_id == report.id)))
-    # The stored trace includes the planner roster and context snapshots even
-    # for agents that never received a tool call.
-    required.update(await db.scalars(select(roster.c.agent_id).where(roster.c.report_id == report.id)))
-    return bool(required and required <= set(managed))
+    rights = await resolve_permissions(db, str(user.id), str(org.id))
+    return report.id in await _openable(db, [report], user, org, managed, rights)
 
 
 def agent_links(include_exposure=False):
@@ -283,6 +264,18 @@ def detail_condition(report_id, readable):
 
 
 async def readable_reports(db, org, user, managed):
+    """The folder reports ``user`` may open, for every monitoring request:
+    exactly the reports ``can_open`` accepts (None = all of them), decided
+    for all candidates together in a fixed number of queries instead of
+    several per report. The org's whole folder history is a candidate, so a
+    per-report check made every request slower as conversations piled up."""
+    from app.core.permission_resolver import resolve_permissions, FULL_ADMIN
+
+    rights = await resolve_permissions(db, str(user.id), str(org.id))
+    if managed is None and FULL_ADMIN in rights.org_permissions:
+        # can_open is always true for a full admin (every folder view, every
+        # knowledge item, no agent scope): the answer is "all of them".
+        return None
     candidates = select(Report).where(Report.organization_id == org.id, Report.id.in_(historic_folder_reports()))
     if managed is not None:
         from sqlalchemy import or_
@@ -295,10 +288,87 @@ async def readable_reports(db, org, user, managed):
             ),
             Report.user_id == str(user.id),
         ))
-    from sqlalchemy.orm import lazyload
+    from sqlalchemy.orm import lazyload, load_only
 
-    reports = (await db.scalars(candidates.options(lazyload("*")))).all()
-    readable = [r.id for r in reports if await can_open(db, r, user, org, managed)]
+    # Only what the rules read: history can be long and reports are wide.
+    # These partial objects must not leave this function (only ids are
+    # returned): reading any other column on them later would fail.
+    reports = (await db.scalars(candidates.options(
+        lazyload("*"), load_only(Report.id, Report.user_id, Report.agent_folder_id, Report.mode)))).all()
+    me = str(user.id)
+    # A conversation's author always keeps it (the first rule of can_open).
+    own = {r.id for r in reports if r.user_id and str(r.user_id) == me}
+    allowed = await _openable(db, [r for r in reports if r.id not in own], user, org, managed, rights)
+    readable = [r.id for r in reports if r.id in allowed or r.id in own]
     if managed is None and len(readable) == len(reports):
         return None
     return readable
+
+
+_CHUNK = 500
+
+
+async def _openable(db, reports, user, org, managed, rights):
+    """The reports among ``reports`` (none of them ``user``'s own) that
+    ``user`` may open, each stage loaded for all of them at once:
+
+    1. every folder the report ran in (its folders now and the ones each run
+       started from) must still be viewable;
+    2. every folder file and rule it was answered with must still be
+       readable (folder_knowledge.can_read_knowledge_scope);
+    3. a scoped manager (``managed`` set) must manage every agent it used,
+       pinned or had on its roster, and it must have at least one.
+    """
+    from collections import defaultdict
+    from app.models.report import ReportAdditionalFolder as extra
+    from app.models.report_data_source_association import report_data_source_association as pins
+    from app.services.folder_knowledge import can_read_knowledge_scope, preload_knowledge
+
+    async def grouped(of, query_for):
+        """Rows of ``query_for`` for the reports ``of``, by report id (first column)."""
+        out = defaultdict(list)
+        ids = [r.id for r in of]
+        for i in range(0, len(ids), _CHUNK):
+            for row in await db.execute(query_for(ids[i:i + _CHUNK])):
+                out[row[0]].append(row)
+        return out
+
+    starts = await grouped(reports, lambda ids: select(AE.report_id, AE.starting_folder_id, AE.starting_folder_ids)
+                           .where(AE.report_id.in_(ids), AE.starting_folder_id.is_not(None)))
+    extras = await grouped(reports, lambda ids: select(extra.report_id, extra.folder_id).where(extra.report_id.in_(ids)))
+
+    passed = []
+    for report in reports:
+        folders = ([report.agent_folder_id, *(row.folder_id for row in extras[report.id])]
+                   if report.agent_folder_id else [])
+        origins = {fid for _, primary, many in starts[report.id] for fid in many or [primary]}
+        origins.update(folders)
+        if all(rights.has_resource_permission("folder", fid, "view") for fid in origins):
+            passed.append((report, set(folders)))
+
+    known = await grouped([report for report, _ in passed], lambda ids: select(knowledge.c.report_id, knowledge.c.folder_id, knowledge.c.kind,
+                                             knowledge.c.item_id).where(knowledge.c.report_id.in_(ids)))
+    cache = {}
+    await preload_knowledge(db, org, user, [row for rows in known.values() for row in rows], cache)
+    kept = []
+    for report, selected in passed:
+        # No recorded knowledge: nothing to recheck (the check would loop over nothing).
+        if not known[report.id] or await can_read_knowledge_scope(
+                db, report, org, user, rights, rows=known[report.id], selected=selected, cache=cache):
+            kept.append(report)
+    if managed is None:
+        return {r.id for r in kept}
+
+    required = defaultdict(set)
+    for query_for in (
+        lambda ids: select(AE.report_id, used.c.agent_id).join(AE, AE.id == used.c.execution_id)
+        .where(AE.report_id.in_(ids)),
+        lambda ids: select(pins.c.report_id, pins.c.data_source_id).where(pins.c.report_id.in_(ids)),
+        # The stored trace includes the planner roster and context snapshots
+        # even for agents that never received a tool call.
+        lambda ids: select(roster.c.report_id, roster.c.agent_id).where(roster.c.report_id.in_(ids)),
+    ):
+        for rid, rows in (await grouped(kept, query_for)).items():
+            required[rid].update(row[1] for row in rows)
+    scope = set(managed)
+    return {r.id for r in kept if required[r.id] and required[r.id] <= scope}

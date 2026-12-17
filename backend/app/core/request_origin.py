@@ -69,6 +69,26 @@ def api_key_request() -> bool:
     return _api_key_request.get()
 
 
+# Whether this request is authenticated with a credential meant for using BOW
+# programmatically -- an API key or OAuth access token (an application the user
+# signed in to), on the HTTP API or the MCP server -- rather than a BOW login
+# session (core/auth.py, routes/mcp.py). Broader than
+# ``_api_key_request`` (which marks runs unattended and deliberately leaves
+# MCP alone): this one only decides whether ``access_api`` counts as workspace
+# access (permission_resolver.has_workspace_access). Work the request starts in
+# the background copies the context, so the run it starts keeps the answer.
+_programmatic_request: ContextVar[bool] = ContextVar("bow_programmatic_request", default=False)
+
+
+def mark_programmatic_request() -> None:
+    """This request is authenticated with an API key or OAuth access token."""
+    _programmatic_request.set(True)
+
+
+def programmatic_request() -> bool:
+    return _programmatic_request.get()
+
+
 def _stamp_completion(_mapper, _connection, target) -> None:
     if (_api_key_request.get() and getattr(target, "role", None) == "user"
             and getattr(target, "started_via", None) is None):

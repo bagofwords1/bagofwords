@@ -56,6 +56,7 @@
       "lookup": "Anger vad varje person får se",
       "all": "Alla rader",
       "property": "Rader där {column} matchar personens {property}",
+      "listed": "Rader där {column} listas för personen ({count} rad) | Rader där {column} listas för personen ({count} rader)",
       "grant": "Rader där {column} är tillåtet för personen",
       "columns": "{count} kolumn begränsad | {count} kolumner begränsade",
       "removed": "Regeln borttagen, inte publicerad än",
@@ -96,11 +97,22 @@
       "modeAllHelp": "Ingen radfiltrering.",
       "modeProperty": "Matcha en egenskap hos personen",
       "modePropertyHelp": "Till exempel att region är lika med deras Region.",
+      "modeListed": "Lista värden per person",
+      "modeListedHelp": "Till exempel ser x{'@'}acme.com kund 2.",
       "modeGrant": "Slå upp i en behörighetstabell",
       "modeGrantHelp": "Behörigheter per person i er databas.",
       "showRowsWhere": "Visa rader där",
       "equalsProperty": "matchar personens",
       "isGranted": "är ett av värdena som personen har behörighet till.",
+      "isListed": "är ett av värdena som listas för personen.",
+      "listedWho": "Vem",
+      "listedSees": "ser {column}",
+      "listedColumn": "kolumnen",
+      "listedValues": "Värden",
+      "listedValuesHint": "Värden, separerade med kommatecken",
+      "listedRemove": "Ta bort",
+      "listedAdd": "Lägg till personer",
+      "listedHelp": "Den som matchar flera rader ser alla deras värden. Den som inte listas ser inga rader.",
       "typeValue": "I behörighetstabellen heter den här tabellen",
       "chooseColumn": "Välj en kolumn",
       "columns": "Kolumner",
@@ -116,6 +128,7 @@
       "matchValuesHint": "Skilj värden åt med kommatecken",
       "choosePrincipals": "Välj…",
       "unknownValues": "Inte en grupp eller roll i den här arbetsytan: {values}",
+      "unknownMembers": "Inte medlem i den här arbetsytan: {values}",
       "tagHidden": "Dold",
       "tagLimited": "Begränsad",
       "noColumns": "Inga kolumner är kända för tabellen än. Uppdatera anslutningens schema för att visa dem.",
@@ -144,6 +157,7 @@
       "summaryCount": "{name} kan se {rows} rader · {visible} av {total} kolumner",
       "empty": "Inga rader matchar för den här personen.",
       "denied": "Inget att matcha för den här personen, så hen ser inga rader.",
+      "deniedListed": "Finns inte i den här regeln och ser därför inga rader.",
       "noColumns": "Inga kolumner är synliga för den här personen.",
       "sample": "Visar upp till 10 rader och 4 kolumner.",
       "needsRule": "Lägg till en regel för att se vad personer ser.",
@@ -163,6 +177,9 @@
       "distinctColumns": "Välj en annan kolumn för varje fält.",
       "filterColumn": "Välj kolumnen att filtrera på.",
       "property": "Välj personens egenskap.",
+      "listedEmpty": "Lägg till minst en rad.",
+      "listedReaders": "Välj vem den här raden gäller.",
+      "listedValues": "Ange minst ett värde.",
       "grantTableItself": "Behörighetstabellen kan inte filtreras mot sig själv.",
       "typeValue": "Ange tabellens namn så som det står i behörighetstabellen.",
       "typeValueTaken": "En annan tabell använder redan det här namnet.",
@@ -847,6 +864,10 @@
         "body": "{actor} lade till dig i {agent}. Nu kan du chatta med agenten och utforska dess data.",
         "body_no_actor": "Du har lagts till i {agent}. Nu kan du chatta med agenten och utforska dess data."
       },
+      "agent_ownership": {
+        "title": "{actor} gjorde dig till ägare av {agent}",
+        "body": "Nu kan du hantera {agent}, dess medlemmar och inställningar."
+      },
       "scheduled_run": {
         "title": "\"{report}\" kördes",
         "body": "Din schemalagda rapport kördes — {iterations} steg, {queries} frågor, {artifacts} artefakter.",
@@ -866,6 +887,15 @@
       "connection_restored": {
         "title": "Anslutningen ”{name}” är online igen",
         "body": "”{name}” återanslöts och är aktiv igen."
+      },
+      "connection_indexing_failed": {
+        "title": "Indexeringen av ”{name}” misslyckades",
+        "body": "{error}. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas.",
+        "body_no_error": "Indexeringen av ”{name}” misslyckades. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexeringen av ”{name}” fungerar igen",
+        "body": "Indexeringen av ”{name}” lyckades igen."
       },
       "trigger_run": {
         "title": "⚡ \"{name}\" utlöstes — {summary}",
@@ -1300,6 +1330,7 @@
     "removeFromQueue": "Ta bort från kön",
     "modelAuto": "Auto",
     "modelAutoHint": "Routern väljer den bästa modellen",
+    "modelAutoDefaultHint": "Använder din standardmodell",
     "autoAgentsHint": "Alla agenter du har tillgång till",
     "loadingDataSources": "Läser in datakällor…",
     "noDataSources": "Inga datakällor hittades",
@@ -2618,6 +2649,35 @@
       "subject": "Ämne",
       "to": "Till"
     },
+    "artifactSettings": {
+      "publishing": "Publicerar artefakt...",
+      "updating": "Uppdaterar artefaktinställningar...",
+      "updated": "{title} uppdaterad",
+      "read": "{title} kontrollerad",
+      "failed": "Det gick inte att uppdatera artefaktinställningarna",
+      "artifact": "Artefakt",
+      "copyLink": "Kopiera länk",
+      "notPublished": "Ingen länk ännu: inte publicerad",
+      "status": "Status",
+      "version": "v{n}",
+      "access": "Vem kan öppna",
+      "schedule": "Uppdatering",
+      "emailsYou": "mejlar dig länken",
+      "noSchedule": "Inte schemalagd",
+      "statusPublishing": "Publicerar…",
+      "statusFailed": "Publiceringen misslyckades",
+      "statusOutdated": "Publicerad · nyare ändringar inte publicerade",
+      "statusPublished": "Publicerad",
+      "statusDraft": "Utkast",
+      "visibilityPublic": "Alla med länken",
+      "visibilityInternal": "Hela organisationen",
+      "visibilityShared": "Vissa personer",
+      "visibilityNone": "Bara du och redaktörer",
+      "people": "Personer",
+      "notified": "Meddelade",
+      "emailedPeople": "Länken skickad till {n} person | Länken skickad till {n} personer",
+      "emailFailed": "E-post skickades inte"
+    },
     "webFetch": {
       "errorOccurred": "Ett fel uppstod",
       "failed": "Hämtningen misslyckades",
@@ -2858,7 +2918,18 @@
     "stepRequired": "Ett steg krävs för att spara",
     "publishedToast": "Frågan publicerades i katalogen",
     "suggestedToast": "Förslaget skickades för granskning",
-    "savedRunFailed": "Sparad, men frågan kunde inte köras"
+    "savedRunFailed": "Sparad, men frågan kunde inte köras",
+    "updateQuery": "Uppdatera sparad fråga",
+    "targetRequired": "Välj den sparade fråga som ska uppdateras",
+    "removedColumns": "Kolumner som den inte längre returnerar: {columns}",
+    "removedParams": "Parametrar som den inte längre accepterar: {params}",
+    "updateEntity": "Uppdatera fråga",
+    "updatedToast": "Sparad fråga uppdaterad",
+    "replaceNote": "Ersätter \"{title}\" med det här resultatet. Detta kan inte ångras.",
+    "editDetails": "Redigera detaljer",
+    "nameHint": "Skriv ett namn för att spara en ny fråga, eller välj en sparad fråga för att uppdatera den.",
+    "suggestionsHeading": "Uppdatera en sparad fråga",
+    "saveAsNewInstead": "Spara som ny i stället"
   },
   "mentionInput": {
     "placeholder": "Skriv {'@'} för att nämna...",
@@ -2901,6 +2972,7 @@
     "noRolesHint": "Skapa en roll för att hantera behörigheter.",
     "default": "Standard",
     "defaultRoleHint": "Detta är en inbyggd roll. Dess namn är fast – anpassa dess behörigheter nedan.",
+    "appUserHint": "Appanvändare öppnar bara det som delas med dem, så den här rollen kan inte inkludera åtkomst till arbetsytan eller full administratörsbehörighet. Ändra personens roll för att ge hen arbetsytan.",
     "edit": "Redigera",
     "fullAdmin": "Fullständig administratör",
     "editRole": "Redigera roll",
@@ -2945,6 +3017,7 @@
       "view_code": "Visa genererad kod",
       "run_custom_code": "Redigera och köra egen kod",
       "access_workspace": "Använda arbetsytan",
+      "access_api": "Använd BOW via API:t",
       "create_broadcasts": "Skapa utskick",
       "send_broadcasts": "Skicka utskick",
       "manage_broadcasts": "Hantera utskick"
@@ -2987,6 +3060,7 @@
       "view_audit_logs": "Se vem som gjorde vad och när",
       "manage_identity_providers": "Konfigurera enkel inloggning",
       "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen.",
+      "access_api": "Använd BOW från ett program med en API-nyckel eller OAuth-token, som en medlem. I webbläsaren ser de fortfarande bara apparna som delats med dem.",
       "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
       "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
@@ -3833,6 +3907,7 @@
       },
       "actorAgent": "via agent",
       "actorSystem": "system",
+      "firstLoginBadge": "Första inloggning",
       "searchPlaceholder": "Sök åtgärder, användare, titlar…",
       "filters": {
         "user": "Användare",
@@ -4194,6 +4269,10 @@
         "mcp_create_data_preview_rows": {
           "name": "Förhandsgranskningsrader för MCP-data",
           "description": "Hur många resultatrader create_data returnerar till en extern MCP-klient (Claude, Cursor m.fl.) i sitt svar. Hela resultatet sparas alltid i rapporten; detta avgör bara hur mycket klientens modell får direkt. En klient kan be om färre rader, aldrig fler. Begränsas även av 'Begränsa antalet rader'. Begränsat till 1-10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Max antal tecken per cell för agenten",
+          "description": "Hur många tecken av ett cellvärde agenten läser i ett frågeresultat. Längre värden kortas och markeras som kortade; hela värdet sparas alltid och visas i tabeller, instrumentpaneler och exporter. Höj det när agenten måste läsa långa textfält. Varje resultat agenten läser är fortfarande begränsat till cirka 48 KB totalt. Måste vara ett heltal mellan 100 och 48000."
         },
         "enable_web_fetch": {
           "name": "Webbhämtning",
@@ -4758,8 +4837,8 @@
     },
     "connectionAlerts": {
       "heading": "Varnings-e-post",
-      "label": "E-postvarningar för nedkopplad anslutning",
-      "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller återställs. Aviseringar i appen är alltid på.",
+      "label": "Aviseringsmejl för anslutningar",
+      "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller kommer tillbaka, eller när dess indexering misslyckas eller fungerar igen. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för anslutningsvarningar."
     },
     "welcomeEmail": {
@@ -4789,7 +4868,16 @@
       "toLabel": "Till",
       "customLabel": "Använd ett eget välkomstmejl",
       "customOn": "Nya medlemmar får texten nedan.",
-      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget."
+      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget.",
+      "formatLabel": "Format",
+      "formatDescription": "Oformaterad text, eller er egen HTML-design (ladda upp en fil eller klistra in den).",
+      "formatText": "Oformaterad text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Ladda upp .html-fil",
+      "htmlHint": "Skickas som HTML med en automatisk version i oformaterad text. Skript, formulär och inbäddade ramar tas bort.",
+      "htmlTooLarge": "Filen är för lång (över 100 000 tecken).",
+      "htmlReadFailed": "Det gick inte att läsa filen."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -5155,6 +5243,8 @@
     "credentialsSet": "Uppgifter sparade",
     "change": "Ändra",
     "requireUserAuth": "Kräv användarautentisering",
+    "signInOnlyHint": "Varje användare loggar in med sitt eget konto. Agenten agerar med användarens behörigheter.",
+    "userAuthNoSystemCredentialsHint": "Inget delat konto behövs: varje medlem loggar in med sitt eget konto, och anslutningen läser med medlemmens behörigheter.",
     "oauthCredentialsOptional": "OAuth-uppgifter (valfritt)",
     "oauthCredentialsHint": "Behövs bara om användarinloggningen använder en annan appregistrering än tjänstens huvudkonto ovan.",
     "useLlmToLearn": "Använd LLM för att lära känna datakällan",
@@ -5407,6 +5497,7 @@
     "catAll": "Alla",
     "catBi": "BI och analys",
     "catDatabases": "Databaser och datalager",
+    "catDev": "Utvecklarverktyg",
     "catFiles": "Filer och objektlagring",
     "catInfra": "Infrastruktur",
     "catServices": "Tjänster",
@@ -5597,7 +5688,20 @@
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Förena tabeller över databaser",
-      "unifyTablesDescription": "Slår ihop tabeller med samma namn från de matchande databaserna till en tabell med kolumnen tenant_db. Kan inte ändras efter att anslutningen har skapats."
+      "unifyTablesDescription": "Slår ihop tabeller med samma namn från de matchande databaserna till en tabell med kolumnen tenant_db. Kan inte ändras efter att anslutningen har skapats.",
+      "includeInformationSchemaTitle": "Indexera informationsschemat",
+      "includeInformationSchemaDescription": "Indexerar även information_schema (schemata, tables, columns) så att agenten kan svara på frågor om själva katalogen. Det listar alla databaser som AWS-rollen kan se, inte bara de ovan. Inte tillgängligt med förenade tabeller."
+    },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Aktivera Analytics (ADQL)",
+      "analyticsEnabledDescription": "Ställ frågor mot händelsedata för Browser och Mobile via Events Service. Den har en egen adress och API-nyckel, skilda från Controller-inloggningen.",
+      "eventsServiceUrlTitle": "URL till Events Service",
+      "eventsServiceUrlDescription": "t.ex. https://analytics.api.appdynamics.com (SaaS) eller https://events.acme.com:9080 (lokalt).",
+      "analyticsAccountNameTitle": "Globalt kontonamn",
+      "analyticsAccountNameDescription": "Analytics-kontots identifierare (License → Account → Global Account Name). Den skiljer sig oftast från kontonamnet ovan.",
+      "analyticsApiKeyTitle": "API-nyckel för Analytics",
+      "eumDiscoveryTitle": "Upptäck Browser- och Mobile-appar",
+      "eumDiscoveryDescription": "Lista Browser- (EUM) och Mobile-appar automatiskt via Controller. Stäng av om din Controller inte tillåter det; appar kan fortfarande frågas med numeriskt ID."
     },
     "postgresqlMulti": {
       "databasesTitle": "Databaser",
@@ -5622,7 +5726,7 @@
       "search_file": "Sök i filer",
       "system_status": "Visa systemstatus"
     },
-    "networkDirIndexDescription": "I liveläget läses filer vid behov. Fillistan lagrar namn, storlekar och datum. Lägena för nyckelord och fulltext lagrar även avkodade PCAP- och QVD-data för SQL-frågor. Fulltextläget indexerar dokumentens innehåll för sökning. Vid uppdatering bearbetas ändrade filer.",
+    "networkDirIndexDescription": "I liveläget läses filer vid behov. Fillistan lagrar namn, storlekar och datum. Lägena för nyckelord och fulltext lagrar även avkodade PCAP-, QVD- och Windows-händelseloggdata (EVTX) för SQL-frågor. Fulltextläget indexerar dokumentens innehåll för sökning. Vid uppdatering bearbetas ändrade filer.",
     "sshSetup": {
       "title": "Verifiera serverns identitet",
       "hint": "Jämför fingeravtrycket med uppgifter från administratören eller betrodda SSH-poster. Att hämta en nyckel verifierar den inte.",
@@ -5638,9 +5742,9 @@
       "required": "Fyll i de obligatoriska fälten: {fields}."
     },
     "connAlerts": {
-      "title": "E-postvarningar vid avbrott",
-      "label": "Mejla administratörerna när den här anslutningen går ner",
-      "hint": "Mejlar administratörerna när den här anslutningen går ner. Aviseringar i appen är alltid på.",
+      "title": "Aviseringsmejl",
+      "label": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas",
+      "hint": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas. Aviseringar i appen är alltid på.",
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
     },
@@ -5819,11 +5923,13 @@
     "dashboard.export_needs_run": "Kör instrumentpanelen först för att exportera dina data.",
     "dashboard.export_unavailable": "Den här exporten är inte tillgänglig för den här instrumentpanelen.",
     "dashboard.publish_in_progress": "Den här instrumentpanelen håller redan på att publiceras.",
+    "dashboard.refresh_in_progress": "Den här instrumentpanelen uppdateras redan.",
     "dashboard.version_not_publishable": "Bara en version som slutförts utan fel kan publiceras.",
     "dashboard.publish_public_monitoring": "Den här instrumentpanelen är offentlig och använder övervakningsdata. Ändra delningen innan du publicerar.",
     "dashboard.publish_connection": "En anslutning som den här instrumentpanelen använder fungerar inte: {names}. Anslut den igen och publicera på nytt.",
     "dashboard.publish_charts_failed": "De här diagrammen misslyckades i din konversation: {names}. Åtgärda dem eller ta bort dem från instrumentpanelen och publicera sedan på nytt.",
     "dashboard.publish_charts_running": "De här diagrammen körs fortfarande i din konversation: {names}. Vänta tills de är klara och publicera sedan på nytt.",
+    "dashboard.publish_failed": "Publiceringen stoppades innan något publicerades. Detaljer för support: steg {stage}; {reason}",
     "dashboard.edit_first": "Den här instrumentpanelen har inget utkast att publicera. Redigera den först.",
     "dashboard.slug_invalid": "Ett länknamn består av 3 till 80 små engelska bokstäver, siffror och bindestreck och börjar och slutar med en bokstav eller siffra.",
     "dashboard.slug_taken": "Det här länknamnet är upptaget. Välj ett annat.",
@@ -5857,6 +5963,7 @@
     "user.not_found": "Användaren hittades inte",
     "membership.not_found": "Medlemskapet hittades inte",
     "role.not_found": "Rollen hittades inte",
+    "role.app_user_no_workspace": "Rollen appanvändare kan inte inkludera åtkomst till arbetsytan eller full administratörsbehörighet. Ändra personens roll för att ge hen arbetsytan.",
     "group.not_found": "Gruppen hittades inte",
     "group.managed_by_scim": "Den här gruppen hanteras av din identitetsleverantör (SCIM). Ändra den där.",
     "group.managed_externally": "Den här gruppen synkroniseras från din identitetsleverantör; ändra medlemmarna där.",
@@ -5896,6 +6003,10 @@
       "litellm_sync_failed": "Den automatiska synkroniseringen misslyckades oväntat."
     },
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
+    "data_source.transfer_forbidden": "Bara agentens ägare eller en administratör i organisationen kan överföra den.",
+    "data_source.transfer_invalid_target": "Den nya ägaren måste vara en aktiv medlem i organisationen.",
+    "data_source.unlink_busy": "Anslutningen kunde inte kopplas bort eftersom en annan åtgärd använder agentens tabeller just nu. Inget ändrades. Försök igen om några minuter. (steg: {stage})",
+    "data_source.unlink_failed": "Anslutningen kunde inte kopplas bort. Inget ändrades. Information till supporten: steg {stage}; {reason}",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",
     "memory.not_found": "Den minnesposten finns inte.",
     "memory.text_required": "Skriv vad som ska kommas ihåg.",
@@ -5907,6 +6018,7 @@
     "memory.looks_like_rule": "Det är en regel för hur AI:n ska svara – lägg till den i dina anpassade instruktioner. Minnet sparar fakta om dig.",
     "memory.full": "Minnet är fullt. Radera några poster först.",
     "memory.not_active": "Den posten har redan ändrats eller glömts.",
+    "test_suite.no_active_cases": "Sviten har inga aktiva testfall ({drafts} utkast). Aktivera dem för att köra sviten.",
     "audit_stream.not_found": "Loggströmmen hittades inte.",
     "audit_stream.invalid_destination": "Okänt mål för strömmen.",
     "audit_stream.missing_field": "Ett obligatoriskt fält saknas: {field}.",
@@ -6004,7 +6116,8 @@
     "license.regular_seat_limit": "Gränsen för vanliga användare är nådd: din licens tillåter {limit}. Ta bort någon eller kontakta försäljning för fler licenser.",
     "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
     "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
-    "broadcast.not_found": "Utskicket hittades inte."
+    "broadcast.not_found": "Utskicket hittades inte.",
+    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp."
   },
   "email": {
     "dashboardShare": {
@@ -6544,7 +6657,8 @@
     "removeFilter": "Ta bort {name}",
     "chipAgent": "Agent",
     "chipPerson": "Av",
-    "chipMadeBy": "Utförd av"
+    "chipMadeBy": "Utförd av",
+    "unassigned": "Ingen agent eller mapp"
   },
   "consoleInstructions": {
     "title": "Instruktioner",
@@ -6832,11 +6946,19 @@
       "chip_expensive": "Dyra",
       "chip_retried": "Omförsökta",
       "rangeAll": "All tid",
+      "range15m": "Senaste 15 minuterna",
+      "range1h": "Senaste timmen",
+      "range4h": "Senaste 4 timmarna",
       "range24h": "Senaste 24 timmarna",
       "range7d": "Senaste 7 dagarna",
       "range30d": "Senaste 30 dagarna",
       "range90d": "Senaste 90 dagarna",
       "rangeCustom": "Eget intervall",
+      "customFrom": "Från",
+      "customTo": "Till",
+      "customApply": "Använd",
+      "customInvalid": "Slutet måste vara efter starten.",
+      "refresh": "Uppdatera",
       "matchLine": "{n} körningar matchar",
       "summaryLine": "av {total} under {range} · {errors} fel · p50 {p50} · {cost} · {users} användare",
       "legendMatched": "Matchande",
@@ -8383,6 +8505,7 @@
       "ofTotal": "{done} av {total}",
       "triggerSchedule": "Schema",
       "triggerView": "Öppning",
+      "triggerShare": "Delning",
       "triggerManual": "Uppdatera-knappen",
       "statusSuccess": "Lyckades",
       "statusPartial": "Delvis",
@@ -8399,7 +8522,14 @@
       "showMore": "Visa fler",
       "showError": "Visa varför den misslyckades",
       "versionPublished": "Publicerad",
-      "versionDraft": "Utkast"
+      "versionDraft": "Utkast",
+      "triggerRetry": "Automatiskt nytt försök {n}",
+      "refreshNow": "Uppdatera den publicerade nu",
+      "retryRefresh": "Försök uppdatera igen",
+      "started": "Uppdateringen har startat. Läsarna ser de nya uppgifterna när alla frågor har lyckats.",
+      "refreshFailed": "Uppdateringen kunde inte starta.",
+      "retryWaiting": "Automatiskt nytt försök {n} av {max} kl. {at}",
+      "skipNotPublished": "Inte publicerad"
     },
     "page": {
       "editInMyConversation": "Redigera i min konversation",
@@ -8561,6 +8691,19 @@
       "runsAsCreator": "Den här instrumentpanelen körs med {creator}s dataåtkomst. Att godkänna låter personen se det {creator} ser.",
       "approveTitle": "Godkänn åtkomstbegäran",
       "confirmApprove": "Godkänn"
+    },
+    "freshness": {
+      "asOf": "Data från {time}",
+      "never": "Inte uppdaterad än",
+      "failed": "Uppdateringen misslyckades",
+      "refreshing": "Uppdaterar…",
+      "title": "Publicerade data",
+      "lastSuccess": "Senaste lyckade uppdatering: {time}",
+      "kept": "Läsarna ser dessa data tills alla frågor i en uppdatering lyckas.",
+      "refreshNow": "Uppdatera nu",
+      "retryNow": "Försök igen nu",
+      "allRefreshes": "Visa alla uppdateringar",
+      "done": "Instrumentpanelen uppdaterad"
     }
   },
   "dashboardSettings": {
@@ -8640,6 +8783,14 @@
       "viaProject": "Via projektet {name}",
       "projectMembers": "Medlemmar i projektet {name}",
       "projectMembersUnnamed": "Medlemmar i projektet"
+    },
+    "retry": {
+      "label": "Om en schemalagd uppdatering misslyckas",
+      "none": "försök inte igen",
+      "times": "försök igen en gång | försök igen upp till {n} gånger",
+      "after": "första efter",
+      "minutes": "1 minut | {n} minuter",
+      "hint": "Väntetiden fördubblas före varje försök. Fel som väntan inte löser, som en ogiltig fråga eller en utgången inloggning, försöks inte igen; du meddelas direkt."
     }
   },
   "dashboardStart": {
@@ -8707,6 +8858,11 @@
     "search": "Sök kopplingar…",
     "noResults": "Inga kopplingar matchar ”{q}”.",
     "signIn": "Logga in",
+    "notNow": "Inte nu",
+    "moreToConnect": "Fler att ansluta",
+    "moreToSignIn": "{n} anslutning till att logga in på | {n} anslutningar till att logga in på",
+    "accountsToConnect": "{n} konto att ansluta | {n} konton att ansluta",
+    "unlocksAgents": "Låser upp {n} agent | Låser upp {n} agenter",
     "signOut": "Logga ut",
     "remove": "Ta bort",
     "statusConnected": "Ansluten",
@@ -8804,6 +8960,9 @@
     "manage": "Kan hantera",
     "custom": "Anpassad åtkomst",
     "ownerHint": "Ägaren kan alltid hantera agenten.",
+    "ownerBadge": "Äger den här agenten",
+    "ownerLabel": "Ägare",
+    "youLabel": "Du",
     "editFor": "Redigera åtkomst för {name}",
     "removeHint": "Tar bort uttryckligt medlemskap och behörigheter. Offentlig åtkomst eller åtkomst via grupp eller organisation kan kvarstå.",
     "remove": "Ta bort",
@@ -8843,7 +9002,28 @@
       "disabled": "PII-skydd är avstängt för den här organisationen.",
       "saved": "PII-policyn sparades",
       "saveError": "Det gick inte att spara PII-policyn"
-    }
+    },
+    "transfer": {
+      "section": "Överför ägarskap",
+      "owner": "Ägare: {name}",
+      "formerMember": "en tidigare medlem",
+      "ownerLeft": "Ägaren är inte längre medlem i organisationen. Överför agenten så att någon kan ta hand om den.",
+      "hint": "Gör någon annan i organisationen till ägare av den här agenten.",
+      "open": "Överför ägarskap",
+      "dialogTitle": "Överför {name}",
+      "newOwner": "Ny ägare",
+      "pickPerson": "Välj en person",
+      "effectNewOwner": "Den nya ägaren får åtkomsten ”Kan hantera” och visas som ägare.",
+      "effectKeepYou": "Du behåller åtkomsten ”Kan hantera”. Den nya ägaren kan ändra eller ta bort den.",
+      "effectKeepOther": "{name} behåller åtkomsten ”Kan hantera”. Den nya ägaren kan ändra eller ta bort den.",
+      "effectUnchanged": "Åtkomst via mappar och anslutningar ändras inte.",
+      "confirm": "Överför ägarskap",
+      "transferring": "Överför…",
+      "done": "{name} äger nu den här agenten",
+      "failed": "Det gick inte att överföra agenten",
+      "noTargets": "Det finns ingen annan i organisationen att överföra den till."
+    },
+    "dangerZone": "Riskzon"
   },
   "productUpdates": {
     "checkbox": "Skicka produktnyheter till mig",
@@ -9015,6 +9195,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Cachning",
+    "headline": "{n} cachad tabell | {n} cachade tabeller",
+    "intro": "Tabeller som BOW behåller en lokal kopia av, så att frågor besvaras utan att den här anslutningen anropas. Varje uppdatering körs som ett jobb på servern: den kan stoppas, körs om efter ett tillfälligt fel och för en logg.",
+    "newTable": "Ny cachad tabell",
+    "empty": "Inga cachade tabeller på den här anslutningen än.",
+    "unsupported": "Den här anslutningstypen kan inte cachas.",
+    "colTable": "Tabell",
+    "colRows": "Rader",
+    "colLastRefresh": "Senast uppdaterad",
+    "cancelRetry": "Avbryt nytt försök",
+    "refresh": "Uppdatera",
+    "edit": "Redigera",
+    "noRuns": "Inga uppdateringar har registrerats än.",
+    "retentionNote": "Uppdateringshistoriken sparas i 30 dagar. En misslyckad eller stoppad uppdatering ersätter aldrig de data som redan är cachade.",
+    "attempt": "försök {n}",
+    "rowsSoFar": "{n} rader hittills",
+    "retryAt": "Nytt försök kl. {time} (försök {n})",
+    "dailyAt": "Dagligen kl. {time}",
+    "everyHours": "Varje timme | Var {n}:e timme",
+    "everyMinutes": "Varje minut | Var {n}:e minut",
+    "rowsCached": "{n} rader cachade",
+    "loadFailed": "Det gick inte att läsa in de cachade tabellerna.",
+    "refreshFailed": "Det gick inte att starta uppdateringen.",
+    "ranOn": "Kördes på",
+    "kind": "Typ",
+    "rowsRead": "Lästa rader",
+    "nextTry": "Nästa försök",
+    "mode": {
+      "full": "Fullständig",
+      "incremental": "Endast nya rader"
+    },
+    "phases": {
+      "queued": "Väntar på sin tur",
+      "waiting": "Väntar på en annan uppdatering av den här anslutningen",
+      "connecting": "Ansluter till källan",
+      "estimating": "Uppskattar frågan",
+      "querying": "Väntar på svar från källan",
+      "loading": "Läser in rader",
+      "publishing": "Publicerar nya data"
+    },
+    "status": {
+      "running": "Körs",
+      "stopping": "Stoppar",
+      "pending": "I kö",
+      "retrying": "Nytt försök planerat",
+      "partial": "Pausad",
+      "ok": "Aktuell",
+      "error": "Misslyckades",
+      "cancelled": "Stoppad",
+      "never": "Inte inläst"
+    },
+    "trigger": {
+      "create": "Skapad",
+      "schedule": "Schema",
+      "manual": "Manuell",
+      "definition": "Frågan ändrad",
+      "resume": "Fortsatt",
+      "retry": "Nytt försök"
+    }
+  },
   "slackChannels": {
     "button": "Kanaler",
     "title": "Slack-kanaler för den här agenten",
@@ -9123,8 +9364,6 @@
     "includeEvals": "{n} utvärderingssviter ({cases} fall)",
     "includeQueries": "{n} sparade frågor",
     "includeStarters": "{n} konversationsstartare",
-    "publishLabel": "Publicera importerade instruktioner",
-    "publishHint": "Av: instruktioner och frågor kommer som utkast för granskning. På: var och en behåller sin exporterade status.",
     "skippedConnections": "Överhoppade: {names}",
     "membersLeftOut": "{n} medlem(mar) i paketet finns inte här och utelämnas",
     "importButton": "Importera agent",
@@ -9212,6 +9451,7 @@
     "lockHint": "Låst: agenter och användare kan göra den striktare, aldrig mildare.",
     "needsScope": "Kräver {scope}",
     "missingScopes": "Din inloggning saknar {scopes}. En administratör beviljar det i Entra-appregistreringen; logga sedan in igen.",
+    "missingScopesSignIn": "Din inloggning saknar {scopes}, som de aktiverade åtgärderna behöver. Logga in igen för att bevilja det.",
     "grantAccess": "Logga in igen",
     "builtinReadHint": "Alltid tillgängliga: läsning ändrar aldrig något.",
     "effect": {
@@ -9232,7 +9472,11 @@
         "hint": "Raderar eller låser. Frågar alltid först."
       }
     },
-    "builtinBadge": "Inbyggd"
+    "builtinBadge": "Inbyggd",
+    "optInReadNoScopes": {
+      "title": "Läsning, av tills den slås på",
+      "hint": "Ändrar ingenting. Av tills en administratör för anslutningen slår på den."
+    }
   },
   "cachedColumns": {
     "title": "Kolumner",
@@ -9687,6 +9931,11 @@
       "shared_empty": "Den delade datan ”{title}” är tom",
       "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruktion pushades inte | {count} instruktioner pushades inte",
+    "pushSkippedDescription": "Den gäller ingen agent eller mapp (till exempel har dess agent tagits bort eller den har tagits bort från sin mapp), så den har ingen effekt: {names} | De gäller ingen agent eller mapp (till exempel har deras agent tagits bort eller de har tagits bort från sin mapp), så de har ingen effekt: {names}",
+    "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
   },
   "entityDashboards": {
     "heading": {

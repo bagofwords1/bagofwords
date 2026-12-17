@@ -107,6 +107,7 @@ function frame() {
   const state = {
     console: { ...console, log: () => {}, error: () => {} },
     computed, ref, shallowRef, toRaw, watch, nextTick,
+    restoreParamValue: load('utils/viewerInput.ts').restoreParamValue,
     ...framePayload,
     useApplicationFetch: useMyFetch,
     $fetch: async () => { throw new Error('no preview broker here') },
@@ -656,4 +657,19 @@ test('a theme toggle while the main frame reloads reaches it on READY', async ()
   f.clear()
   await f.ready()
   assert.deepEqual(f.log('main')[0], 'COLOR dark')
+})
+
+test('a saved scalar link reopens after a dashboard edit changes the query to a list', async () => {
+  const f = frame()
+  f.paramRoute.query = { qp_region: 'East' }
+  f.responses[RUN_Q1] = { status: 'success', data: { rows: REFRESHED, columns: [] } }
+  await f.own.fetchData('art-1')
+  assert.equal(f.own.paramSubsetForQuery('q1').region, 'East')
+  f.responses[QUERIES][0].parameters[0].type = 'list'
+  await f.own.fetchData('art-1')
+  assert.deepEqual(f.own.paramSubsetForQuery('q1').region, ['East'])
+  assert.deepEqual(f.state.paramValues.value.region, ['East'])
+  await f.own.runParamQueries({ region: ['East', 'West'] })
+  await f.own.fetchData('art-1')
+  assert.deepEqual(f.own.paramSubsetForQuery('q1').region, ['East', 'West'])
 })

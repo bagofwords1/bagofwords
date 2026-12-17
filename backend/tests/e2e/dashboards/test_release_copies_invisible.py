@@ -47,7 +47,10 @@ def _fill(path: str, names: set, copy: dict, corpus) -> str:
     # Its copy belongs to a release that is not the published one, so they
     # must refuse it like every other route.
     known = {**{p: copy[k] for p, k in ID_PARAMS.items()},
-             "report_id": corpus.reports["conv_one_dash"], "ref": corpus.ids["conv_one_dash/dash"]}
+             "report_id": corpus.reports["conv_one_dash"], "ref": corpus.ids["conv_one_dash/dash"],
+             # A real saved query: the route that overwrites one from a step
+             # must refuse the copy's step, not fail on the query.
+             "entity_id": corpus.ids["entity_from_step"]}
     unknown = names - set(known)
     assert not unknown, f"{path}: no value for {sorted(unknown)}; teach this test what to pass"
     for name in names:

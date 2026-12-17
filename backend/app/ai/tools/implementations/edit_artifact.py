@@ -228,7 +228,9 @@ class EditArtifactTool(Tool):
             # from React): each removes something that cannot work in the
             # page runtime, so working code is left byte-for-byte.
             from app.ai.tools.implementations._artifact_refs import normalize_page_code
-            new_code, _repair_notes = normalize_page_code(new_code)
+            new_code, _repair_notes = normalize_page_code(
+                new_code, ui_version=content.get("ui_version"), previous_code=code,
+            )
             id_notes.extend(_repair_notes)
 
         # Embedded files: existing, minus removals, plus new. Ids are compared
@@ -298,6 +300,7 @@ class EditArtifactTool(Tool):
                 "visualization_ids": merged_viz_ids,
                 "files": merged_files,
                 "runtime_version": content.get("runtime_version"),
+                "ui_version": content.get("ui_version"),
             },
         )
         artifact_data = await collect_artifact_payload(db, shim)
@@ -370,9 +373,9 @@ class EditArtifactTool(Tool):
                 )
                 return
         else:
-            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
             try:
-                _parse_err = await parse_check_page_code(new_code)
+                new_code, _parse_err = await parse_check_with_quote_repair(new_code)
             except ParseCheckUnavailable as exc:
                 yield self._fail(artifact, "validation_unavailable", str(exc),
                                  {"remediation": "Restore the server JSX compiler and retry the edit."})
@@ -451,8 +454,9 @@ class EditArtifactTool(Tool):
         # The runtime generation travels with the row: a legacy artifact stays
         # legacy across edits (its code was written for that look); a themed
         # one stays themed.
-        if content.get("runtime_version"):
-            new_content["runtime_version"] = content.get("runtime_version")
+        for key in ("runtime_version", "ui_version"):
+            if key in content:
+                new_content[key] = content[key]
         if 'sdk_version' in content:
             from app.services.artifact_resource_service import code_requirements
             new_content['sdk_version'] = content['sdk_version']
@@ -491,7 +495,7 @@ class EditArtifactTool(Tool):
         )
         if screenshot_b64 or render_errors:
             new_artifact.screenshot_base64 = screenshot_b64
-            new_artifact.render_errors = render_errors or None
+            new_artifact.render_errors = self._create_tool.stored_render_errors(render_errors) or None
         db.add(new_artifact)
         await db.commit()
 
@@ -572,6 +576,7 @@ class EditArtifactTool(Tool):
                         "Contracts verified. "
                         + ("Render validated. " if render_checked is not False else self._create_tool.RENDER_UNCHECKED_NOTE.strip() + " ")
                         + (self._create_tool.known_chart_errors_note(known_charts) + " " if known_charts else "")
+                        + "".join(e + " " for e in render_errors if e.startswith("[ui-layout] "))
                         + partial_data_warning(partial_data)
                         + ("Review the attached static screenshot within the visual-refinement budget; it cannot certify interactions." if review_images else "")
                     ),

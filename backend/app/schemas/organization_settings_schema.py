@@ -1,5 +1,5 @@
 from pydantic import BaseModel, validator, Field, model_validator
-from typing import Dict, Any, Optional, Union, List
+from typing import Dict, Any, Literal, Optional, Union, List
 import json
 from datetime import datetime
 from enum import Enum
@@ -408,6 +408,13 @@ class OrganizationSettingsConfig(BaseModel):
         if v.value is not None and isinstance(v.value, (int, float)) and v.value <= 0:
             v.state = FeatureState.DISABLED
         return v
+    # Background tool runs (docs/design/background-tool-execution.md): a slow
+    # backgroundable tool (create_data) may outlive the agent's wait, keep
+    # running in this process, and wake the agent when it ends. Off: every
+    # tool runs inside the turn under the runner's limits, as before.
+    enable_background_tools: FeatureConfig = FeatureConfig(value=False, name="Background tool runs", description="Let slow steps (such as large data or LLM runs) continue in the background and wake the agent when they finish. The agent decides how long to wait for each step, and a person can move a step that has run for a minute to the background.", is_lab=True, editable=True)
+    background_tools_max_per_report: FeatureConfig = FeatureConfig(value=3, name="Background runs per report", description="How many steps of one report may run in the background at the same time. A step over the cap stays in the turn under the normal time limits. Clamped to 1-20.", is_lab=True, editable=True)
+    background_tools_max_per_org: FeatureConfig = FeatureConfig(value=20, name="Background runs per organization", description="How many steps may run in the background at the same time across the organization. Clamped to 1-200.", is_lab=True, editable=True)
     ai_tool_concurrency: FeatureConfig = FeatureConfig(value=4, name="Parallel tool calls", description="How many tool calls from one AI plan step may run at the same time (e.g. create_data / inspect_data across different agents). Set to 1 to run them one after another; up to 8. Calls against the same agent always run one at a time.", is_lab=True, editable=True)
     # ── Sub-agents (delegated agent runs with wave fan-in; docs/design/sub-agents.md) ──
     enable_sub_agents: FeatureConfig = FeatureConfig(value=True, name="Sub-agents", description="Let the agent delegate independent sub-questions (for example one hypothesis each in a root-cause analysis) to bounded background sub-agents that investigate on their own and report back as typed records in one fan-in turn. When off, the delegate tool is hidden.", is_lab=True, editable=True)
@@ -424,6 +431,9 @@ class OrganizationSettingsConfig(BaseModel):
     limit_code_retries: FeatureConfig = FeatureConfig(value=2, name="Limit code retries", description="How many attempts the LLM gets to generate working code for a data request (initial attempt plus retries on failure). Clamped to 1-10.", is_lab=False, editable=True)
     query_timeout_seconds: FeatureConfig = FeatureConfig(value=180, name="Query timeout (seconds)", description="Default per-query wall-clock timeout when the agent runs SQL via create_data / inspect_data. A connection's config can override this with its own 'query_timeout_seconds' value.", is_lab=False, editable=True)
     max_concurrent_queries_per_connection: FeatureConfig = FeatureConfig(value=12, name="Concurrent queries per connection", description="How many queries BOW may run against one connection at the same time, across all workers and replicas. A burst above this waits its turn rather than failing. Lower it for fragile on-prem sources (Oracle, SQL Server) that cannot take parallel scans. A connection's config can override this with its own 'max_concurrent_queries' value.", is_lab=False, editable=True)
+    # Off by default: the static check of generated SQL (app/ai/code_execution/query_cost.py),
+    # its rules in the coder prompt, and the refusal to resend a timed-out query that is still running.
+    enable_query_cost_check: FeatureConfig = FeatureConfig(value=False, name="Query cost check", description="Check the SQL the agent writes for shapes that are heavy on your database (a CTE the engine runs again at every reference, a correlated subquery per row, functions on join keys) before it is sent. The first heavy query in a request is held back once and rewritten, and the agent is given cost rules for each database engine. A query that timed out and is still running on the database is not sent a second time. Saved dashboards and scheduled runs are never held back for cost.", is_lab=True, editable=True)
     # Scheduled per-reader dashboards (each reader signs in to the source):
     # the schedule runs each recent visitor's charts in the background, with
     # their own stored sign-in, so the page opens with fresh numbers.
@@ -455,7 +465,24 @@ class OrganizationSettingsConfig(BaseModel):
     enable_mcp_tools: FeatureConfig = FeatureConfig(value=True, name="MCP & Custom API Tools", description="Allow connecting external MCP servers and custom API endpoints to data sources as tool providers", is_lab=True, editable=True)
     enable_mcp_apps: FeatureConfig = FeatureConfig(value=True, name="MCP Apps", description="Show the interactive app an MCP server attaches to a tool (MCP Apps, ui:// resources) inside the chat, in a sandboxed frame. Off: tool results show as text only.", is_lab=True, editable=True)
     tools_max: FeatureConfig = FeatureConfig(value=50, name="Tools max", description="How many external MCP / custom API tools are given to the agent as its own tools in one run. Past this number, the most used tools are kept and the rest stay reachable through tool search, so a very large catalog cannot fill every request with tool definitions.", is_lab=True, editable=True)
+    # Off by default. On: rarely used built-in tools (scheduling, email,
+    # broadcasts, eval authoring...) leave the native tool list and are found
+    # with search_tools; see app/ai/tools/deferred_tools.py.
+    defer_builtin_tools: FeatureConfig = FeatureConfig(value=False, name="Defer rarely used tools", description="Send rarely used built-in tools (scheduling, email, broadcasts, eval and prompt authoring) to the model only by name; the agent looks one up with tool search the first time it needs it. Makes every request smaller, at the cost of one extra step when such a tool is used. Does not change MCP / custom API tools (see Tools max).", is_lab=False, editable=True)
+    # How much fixed prompt (system prompt + tool definitions) each call sends;
+    # see app/ai/context_profiles.py. "auto" picks by the model's context
+    # window; a model's own setting (LLM page) wins over this one.
+    context_profile: FeatureConfig = FeatureConfig(value="auto", name="Context profile", description="How much fixed instruction text and how many full tool definitions the agent sends to the model on every call. Slim keeps only the core tools and a short system prompt, for small or self-hosted models; Compact makes rarely used tools searchable and loads the dashboard authoring guide only when a dashboard is built; Regular sends everything. Auto picks by the model's context window (Slim under 48K tokens, Compact under 100K, Regular otherwise). A model's own setting on the LLM page wins.", is_lab=False, editable=True)
+    # Per-tool overrides on top of the profile: {tool_name: "always" | "off"}.
+    # "always" sends the tool in full on every model; "off" means no model can
+    # use it. Core tools cannot be switched off. Validated in
+    # app/services/context_profile_service.py.
+    context_tool_overrides: FeatureConfig = FeatureConfig(value={}, name="Tool availability", description="Override single built-in tools on top of the context profile: Always on sends a tool in full to every model, Off means no model can use it. Default follows the profile.", is_lab=False, editable=True)
     mcp_create_data_preview_rows: FeatureConfig = FeatureConfig(value=1000, name="MCP data preview rows", description="How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000.", is_lab=False, editable=True)
+    # Read by app/ai/data_preview.py:resolve_preview_cell_chars for the latest
+    # create_data / run_query / read_query observation only. Earlier steps and
+    # column stats keep the fixed 1,000 (MAX_CELL_CHARS): they have no byte budget.
+    llm_preview_max_cell_chars: FeatureConfig = FeatureConfig(value=10000, name="Max characters per cell for the agent", description="How many characters of one cell value the agent reads in a query result. Longer values are cut and marked as cut; the full value is always saved and shown in tables, dashboards and exports. Raise it when the agent must read long text fields. Each result the agent reads is still limited to about 48 KB in total. Must be a whole number from 100 to 48000.", is_lab=False, editable=True)
     enable_web_fetch: FeatureConfig = FeatureConfig(value=False, name="Web Fetch", description="Allow the agent to fetch the contents of public HTTP and HTTPS URLs. Only text-like responses are returned and large bodies are truncated.", is_lab=False, editable=True)
     # ── Sandbox: what generated code (create_data) may do beyond querying.
     # Every helper runs on the trusted side and is reached from the sandbox
@@ -467,10 +494,15 @@ class OrganizationSettingsConfig(BaseModel):
     sandbox_browser_max_pages: FeatureConfig = FeatureConfig(value=200, name="Max browser pages per code run", description="How many page loads (goto calls) one run of generated code may make. Clamped to 1-2000.", is_lab=False, editable=True)
     enable_sandbox_lists: FeatureConfig = FeatureConfig(value=False, name="Write to Agent Lists from code", description="Give generated code a `lists` helper that submits rows to the conversation's Agent Lists. Rows are validated as they are submitted and saved only after the run succeeds, so a failed or retried run writes nothing. Only the counts reach the model.", is_lab=False, editable=True)
     sandbox_lists_max_rows: FeatureConfig = FeatureConfig(value=5000, name="Max list rows per code run", description="How many rows one run of generated code may submit to Agent Lists. Clamped to 1-50000.", is_lab=False, editable=True)
+    enable_sandbox_llm: FeatureConfig = FeatureConfig(value=False, name="LLM functions in code", description="Give generated code an `llm` helper that classifies, filters, scores, extracts or rewrites a whole column of values (llm.classify(df['comment'], labels) and similar). Runs on the models the user may use; classify, filter and score use the organization's decision model when there is one. Repeated values are sent once and answers are reused across refreshes. Every request is recorded as LLM usage on the report.", is_lab=False, editable=True)
+    sandbox_llm_max_values: FeatureConfig = FeatureConfig(value=5000, name="Max LLM values per code run", description="How many distinct values one run of generated code may send to an LLM (answers reused from earlier runs do not count). Clamped to 1-50000.", is_lab=False, editable=True)
+    sandbox_llm_max_values_background: FeatureConfig = FeatureConfig(value=200000, name="Max LLM values per background run", description="The same limit for a run that can continue in the background (long labelling jobs). Clamped to 1-2000000.", is_lab=False, editable=True)
+    sandbox_llm_cache_days: FeatureConfig = FeatureConfig(value=90, name="Keep LLM answers (days)", description="How long answers of LLM functions in code are kept, so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than report retention. 0 keeps them in memory only. Clamped to 0-3650.", is_lab=False, editable=True)
+    default_decision_model_id: FeatureConfig = FeatureConfig(value=None, name="Default decision model", description="The decision model used by LLM functions in code, the tool judge and the Auto router unless they name their own.", is_lab=False, editable=True)
     enable_load_step: FeatureConfig = FeatureConfig(value=False, name="Reuse prior steps (load_step)", description="Let generated code reuse a prior step's results in this report via load_step instead of re-querying. When off, load_step is neither advertised to the agent nor available at runtime.", is_lab=False, editable=True)
     enable_ml_training: FeatureConfig = FeatureConfig(value=True, name="Machine learning (scikit-learn)", description="Let generated code train scikit-learn models (classification, regression, clustering, feature importance) on query results and uploaded files. Training runs in-process on the server; turn off to keep generated code to pandas/numpy analysis only.", is_lab=False, editable=True)
     ml_training_row_limit: FeatureConfig = FeatureConfig(value=50000, name="ML training row limit", description="Maximum number of rows generated code should train a model on. Larger sources are sampled down to this size before fitting. Minimum 1000.", is_lab=False, editable=True)
-    enable_custom_queries: FeatureConfig = FeatureConfig(value=False, name="Custom tables (beta)", description="Let connection admins define a query (SQL, or DAX on Power BI) that BOW materializes to an encrypted local copy on a schedule, so agents answer from the cached result instead of querying the source on every turn. Beta: off by default.", is_lab=True, editable=True)
+    enable_custom_queries: FeatureConfig = FeatureConfig(value=True, name="Cache", description="Let connection admins define a query (SQL, or DAX on Power BI) that BOW runs on a schedule and keeps as an encrypted local copy, so agents answer from the cache instead of querying the source on every turn.", is_lab=True, editable=True)
     # Limits for custom tables, shown under the switch above. Defaults are the
     # values the feature shipped with; the ranges are enforced in
     # app/data_sources/fast/limits.py (refused on write, clamped on read).
@@ -478,6 +510,11 @@ class OrganizationSettingsConfig(BaseModel):
     custom_table_max_gb: FeatureConfig = FeatureConfig(value=2, name="Custom table size limit (GB)", description="Largest estimated result, and largest cached file, for one custom table. 1 to 64.", is_lab=False, editable=True)
     custom_table_max_scan_gb: FeatureConfig = FeatureConfig(value=100, name="Custom table source scan limit (GB)", description="Most data the source may read for one refresh, where the source reports it before running (BigQuery, Snowflake). 1 to 10,240.", is_lab=False, editable=True)
     custom_table_max_requests: FeatureConfig = FeatureConfig(value=512, name="Custom table request limit", description="Most requests one refresh may make to a source that is read page by page (Power BI, Analysis Services, SAP BusinessObjects, PostHog). Raise it together with the row limit: Power BI returns at most 100,000 rows per request and allows about 120 requests a minute. 16 to 10,000.", is_lab=False, editable=True)
+    # Refresh timeout for every cache that does not set its own. 0: the
+    # deployment default (BOW_CUSTOM_TABLE_MAX_SECONDS, else 30 minutes). Not
+    # stored as 30 so that env var keeps working for organizations that never
+    # chose a value. Range in app/data_sources/fast/limits.py.
+    custom_table_max_minutes: FeatureConfig = FeatureConfig(value=0, name="Cache refresh timeout (minutes)", description="How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440.", is_lab=False, editable=True)
     enable_agent_notes: FeatureConfig = FeatureConfig(value=True, name="Agent Notes", description="Let the agent keep per-report working notes (a scratchpad) it writes and reads while answering — plans, findings, and todos. Notes are shown in the report but are not shared knowledge. When off, the note tools are hidden and notes are not injected into context.", is_lab=True, editable=True)
     # Agent check-ins (lab): after a chat turn, the agent may quietly plan ONE
     # follow-up in the same report; a judge decides at fire time whether to run
@@ -521,7 +558,18 @@ class OrganizationSettingsConfig(BaseModel):
     broadcast_require_source_access: FeatureConfig = FeatureConfig(value=True, name="Recipients must have access to the data", description="Skip recipients who have no access to the agents the broadcast's data comes from. Turn off to send data to people who cannot query it themselves.", is_lab=False, editable=True)
     allow_report_webhooks: FeatureConfig = FeatureConfig(value=True, name="Report Webhooks", description="Allow external systems (GitHub, Jira, generic services) to send events to reports via inbound webhooks. Master switch for the whole feature.", is_lab=False, editable=True)
     max_webhooks: FeatureConfig = FeatureConfig(value=20, name="Max webhooks", description="Maximum number of active inbound webhooks per organization.", is_lab=False, editable=True)
-    webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429.", is_lab=False, editable=True)
+    # Webhook delivery limits per organization, per sliding minute / hour,
+    # shared by every worker and replica (app/services/rate_limit_service.py).
+    # 0 (an empty field) = no limit for that window.
+    webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429. Empty means no limit.", is_lab=False, editable=True)
+    webhook_rate_limit_per_hour: FeatureConfig = FeatureConfig(value=0, name="Webhook rate limit (per hour)", description="Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit.", is_lab=False, editable=True)
+    # Per-user prompt rate limits: how many prompts EACH user may send per
+    # sliding minute / hour / day (web, API, MCP, Slack/Teams, dashboard
+    # chat). Scheduled, webhook and sub-agent runs do not count. 0 (an empty
+    # field) = no limit. Community feature. app/services/rate_limit_service.py.
+    prompt_rate_limit_per_minute: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per minute", description="How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit.", is_lab=False, editable=True)
+    prompt_rate_limit_per_hour: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per hour", description="How many prompts each user may send per hour. Empty means no limit.", is_lab=False, editable=True)
+    prompt_rate_limit_per_day: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per day", description="How many prompts each user may send per day (the last 24 hours). Empty means no limit.", is_lab=False, editable=True)
     step_retention_days: FeatureConfig = FeatureConfig(value=14, name="Widget Data Retention Days", description="Number of days to retain widgets data before purging.", is_lab=False, editable=True)
     # Days to keep files before the nightly job deletes them; 0 keeps them
     # forever. Dashboard files, agent/project library files and uploads that
@@ -680,12 +728,18 @@ class OrgSmtpUpdate(BaseModel):
 
 
 # -- Welcome email ------------------------------------------------------------
-# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX.
+# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX
+# / WELCOME_HTML_MAX.
 
 class WelcomeEmailDraft(BaseModel):
-    """Wording for the welcome email. Empty or missing keeps the default."""
+    """Wording for the welcome email. Empty or missing keeps the default.
+
+    ``format`` picks the body that is sent: ``text`` (``body``) or ``html``
+    (``html``, the admin's own design). Missing means ``text``."""
     subject: Optional[str] = Field(None, max_length=200)
     body: Optional[str] = Field(None, max_length=5000)
+    format: Optional[Literal["text", "html"]] = None
+    html: Optional[str] = Field(None, max_length=100_000)
 
 
 class WelcomeEmailUpdate(WelcomeEmailDraft):
@@ -696,17 +750,23 @@ class WelcomeEmailUpdate(WelcomeEmailDraft):
 
 class WelcomeEmailSettings(BaseModel):
     custom: bool
+    format: Literal["text", "html"] = "text"
     subject: Optional[str] = None
     body: Optional[str] = None
+    html: Optional[str] = None
     # The default wording with placeholders, for the editor's starting point.
     default_subject: str
     default_body: str
+    default_html: str
     placeholders: List[str]
 
 
 class WelcomeEmailRendered(BaseModel):
     subject: str
+    # The plain-text body (for an HTML email: the text part derived from it).
     body: str
+    # The cleaned HTML exactly as it is sent; None for a plain-text email.
+    html: Optional[str] = None
 
 
 class WelcomeEmailTestResult(BaseModel):

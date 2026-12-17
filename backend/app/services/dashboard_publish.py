@@ -116,9 +116,23 @@ async def publish_status(db, artifact: Artifact) -> dict:
         "has_unpublished_changes": newest is not None and str(newest.id) != published_version,
         "newest_version_id": str(newest.id) if newest is not None else None,
         "newest_version_number": newest.version if newest is not None else None,
-        "last_run": {"at": artifact.last_run_at, "status": artifact.last_run_status,
-                     "error": artifact.last_run_error},
+        "last_run": await last_run_view(db, artifact),
     }
+
+
+async def last_run_view(db, artifact: Artifact) -> dict:
+    """How the published release's refreshes stand: the last success, the
+    last attempt's outcome, whether one runs now, and a retry that waits
+    (dashboard_refresh_retry)."""
+    from app.services.dashboard_refresh_history import published_refresh_running
+    from app.services.dashboard_refresh_retry import clamp_retries
+
+    waiting = artifact.refresh_retry_at is not None and bool(artifact.refresh_retry_attempt)
+    return {"at": artifact.last_run_at, "status": artifact.last_run_status, "error": artifact.last_run_error,
+            "refreshing": await published_refresh_running(db, str(artifact.id)),
+            "retry_attempt": artifact.refresh_retry_attempt if waiting else None,
+            "retry_max": clamp_retries(artifact.refresh_retries) if waiting else None,
+            "retry_at": artifact.refresh_retry_at if waiting else None}
 
 
 async def waiting_step_labels(db, release_id: str) -> list[str]:
@@ -170,6 +184,50 @@ def needed_sources(sources: list, codes: list) -> list:
     text = "\n".join(c for c in codes if c)
     named = [ds for ds in sources if ds.name and str(ds.name) in text]
     return named or list(sources)
+
+
+def _probed_down(ds) -> bool:
+    """A source the connection sweep took down: every connection is shared
+    (system_only) and one failed its probes in a row (`is_active` on an
+    agent and a connection is reachability, not a setting -- the lifecycle
+    is `publish_status`). construct_clients builds no client for such a
+    connection, and gives no error either."""
+    from app.services.connection_tool_gateway import TOOL_CONNECTION_TYPES
+
+    conns = list(ds.connections or [])
+    if not conns or (getattr(ds, "publish_status", None) or "published") == "disabled":
+        return False
+    if any((getattr(c, "auth_policy", None) or "system_only") != "system_only" for c in conns):
+        return False
+    return not ds.is_active or any(not c.is_active and c.type not in TOOL_CONNECTION_TYPES for c in conns)
+
+
+async def _still_down(db, sources: list, organization, run_user) -> "RunFailure | None":
+    """The run's sources the sweep took down (`_probed_down`) are probed now,
+    as the sweep would probe them: one that answers is active again at once
+    (a refresh after the source came back does not wait for the next sweep,
+    up to minutes); one that does not fails the run as a connection failure
+    -- with the probe's reason, so a scheduled refresh retries it
+    (refretry01) -- instead of running its code with no client."""
+    from app.dependencies import async_session_maker
+    from app.services.data_source_service import DataSourceService
+
+    for ds in sources:
+        if not _probed_down(ds):
+            continue
+        try:
+            async with async_session_maker() as probe_db:  # the probe commits
+                status = await DataSourceService().test_data_source_connection(
+                    probe_db, str(ds.id), organization, run_user, persist=True)
+        except Exception as e:  # noqa: BLE001 -- reported as the run's failure
+            status = {"success": False, "message": _reason(e)}
+        await db.refresh(ds, attribute_names=["is_active"])
+        for conn in ds.connections or []:
+            await db.refresh(conn, attribute_names=["is_active"])
+        if not (isinstance(status, dict) and status.get("success")) or _probed_down(ds):
+            message = (status.get("message") if isinstance(status, dict) else None) or "could not be reached"
+            return RunFailure(ds.name, str(message), stage="connect")
+    return None
 
 
 async def _version_codes(db, version: ArtifactVersion) -> list:
@@ -228,7 +286,66 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
     conversation editing the dashboard; and unless `force`, a version that
     does not build on the live release (someone published since it started)
     is refused with who and when, so nobody overwrites another's work
-    unknowingly."""
+    unknowingly.
+
+    A refusal is an AppError as before. Anything unexpected is rolled back
+    and raised as dashboard.publish_failed naming the step it stopped at and
+    the kind of error (`publish_failed`): an admin of a self-hosted install
+    often cannot read the server log, and "Internal server error" told them
+    nothing."""
+    from fastapi import HTTPException
+
+    stage = ["prepare"]
+    artifact_id, publisher_id = str(artifact.id), str(publisher.id)  # read before a rollback expires them
+    try:
+        return await _start_publish(db, artifact, publisher, organization,
+                                    version_id=version_id, force=force, stage=stage)
+    except (AppError, HTTPException):
+        raise
+    except Exception as e:
+        raise await publish_failed(db, e, getattr(e, "publish_stage", None) or stage[0],
+                                   artifact_id, publisher_id) from e
+
+
+def _failure_reason(exc: BaseException) -> str:
+    """The kind of error, safe to show: the exception class, an OS error's
+    errno name (ENOSPC, EACCES, EROFS...) and a database error's SQLSTATE,
+    constraint and table. Never the message, which can hold paths, hosts or
+    row values."""
+    import errno as errno_codes
+
+    from app.services.data_source_service import _db_error_facts
+
+    origin = getattr(exc, "orig", None)
+    parts = [type(getattr(origin, "__cause__", None) or origin or exc).__name__]
+    if isinstance(exc, OSError) and exc.errno in errno_codes.errorcode:
+        parts.append(errno_codes.errorcode[exc.errno])
+    facts = _db_error_facts(exc)
+    for key, label in (("sqlstate", "SQLSTATE"), ("constraint", "constraint"), ("table", "table")):
+        if facts.get(key):
+            parts.append(f"{label} {facts[key]}")
+    return ", ".join(parts)
+
+
+async def publish_failed(db, exc: BaseException, stage: str, artifact_id: str, publisher_id: str) -> AppError:
+    """Log the whole error, roll back what this publish began, and return the
+    typed error the publisher sees."""
+    reason = _failure_reason(exc)
+    logger.error("Publishing dashboard %s as %s failed at %s (%s)", artifact_id, publisher_id, stage, reason,
+                 exc_info=(type(exc), exc, exc.__traceback__))
+    with contextlib.suppress(Exception):
+        await db.rollback()
+    return AppError(
+        ErrorCode.DASHBOARD_PUBLISH_FAILED,
+        f"Publishing stopped at step {stage}: {reason}. Nothing was published.",
+        status_code=500,
+        params={"stage": stage, "reason": reason},
+    )
+
+
+async def _start_publish(db, artifact: Artifact, publisher: User, organization, *,
+                         version_id: str | None, force: bool, stage: list) -> ArtifactRelease:
+    """start_publish's steps; `stage[0]` names the one running."""
     from app.ee.audit.service import audit_service
     from app.services.bow_source_access import assert_read
     from app.services.dashboard_copy import copy_dashboard
@@ -236,21 +353,26 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
     # The connections first, unlocked: building the clients may wait on a
     # warehouse's handshake or an OAuth refresh, which must not hold a
     # conversation delete or another Publish on the dashboard's row.
+    stage[0] = "find_draft"
     report, version = await _publish_target(db, artifact, version_id)
     if not force:
         await _refuse_if_published_since(db, artifact, version)
+    stage[0] = "check_connections"
     if artifact.mode != "slides":
         await _check_connections(db, report, version, publisher)
     # Then locked, so a conversation delete (dashboard_lifecycle.settle_
     # dashboards locks it too) cannot settle the dashboard while this starts;
     # what was checked is read again under the lock.
+    stage[0] = "lock_dashboard"
     artifact = (await db.execute(
         select(Artifact).where(Artifact.id == str(artifact.id)).with_for_update()
         .execution_options(populate_existing=True))).scalar_one()
     checked = str(version.id)
     report, version = await _publish_target(db, artifact, version_id)
     if artifact.mode != "slides" and str(version.id) != checked:
+        stage[0] = "check_connections"
         await _check_connections(db, report, version, publisher)  # the draft moved meanwhile
+    stage[0] = "check_charts"
     if artifact.mode != "slides":
         await _refuse_failed_charts(db, version)
     if not force:
@@ -259,10 +381,12 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
         await _refuse_if_published_since(db, artifact, version)
     # What is published is the conversation's: the publisher must still read
     # its monitoring data, and a public dashboard may not show it.
+    stage[0] = "check_access"
     await assert_read(db, report.bow_source_access, publisher)
     if report.bow_source_access and artifact.visibility == "public":
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_PUBLIC_MONITORING,
                                 "A public dashboard cannot show monitoring data; change its sharing first")
+    stage[0] = "create_release"
     await reap_stale(db, artifact, commit=False)  # with the rest of this start, or not at all
     if await _publishing(db, artifact) is not None:
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_IN_PROGRESS, "This dashboard is already being published")
@@ -277,7 +401,9 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
         await db.rollback()
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_IN_PROGRESS, "This dashboard is already being published")
     try:
+        stage[0] = "copy"  # copy_dashboard tags its own step (copy_stage)
         await copy_dashboard(db, version, release)
+        stage[0] = "save"
         await db.commit()
     except Exception:
         pptx = release.pptx_path  # a new object keeps its values through the rollback
@@ -427,16 +553,20 @@ _NEXT_SESSION = object()  # a step failed: the run goes on in a fresh session (r
 class RunFailure(str):
     """Why a run of the copies stopped: "<step or connection>: <reason>", as
     Publish and the dashboard have always shown it, with the two parts kept
-    for the refresh history (refhist01)."""
+    for the refresh history (refhist01).
 
-    def __new__(cls, source: str, reason: str):
+    `stage`: where it stopped -- "connect" (a source could not be reached)
+    or "query" (a step's code failed); a refresh's retry reads it
+    (dashboard_refresh_retry.retryable)."""
+
+    def __new__(cls, source: str, reason: str, stage: str = "query"):
         failure = super().__new__(cls, f"{source}: {reason}"[:_ERROR_LIMIT])
-        failure.source, failure.reason = source, reason
+        failure.source, failure.reason, failure.stage = source, reason, stage
         return failure
 
     def __reduce__(self):
-        # copy / pickle rebuild it from its two parts, not from the joined text.
-        return (RunFailure, (self.source, self.reason))
+        # copy / pickle rebuild it from its parts, not from the joined text.
+        return (RunFailure, (self.source, self.reason, self.stage))
 
 
 class StepFailure:
@@ -629,6 +759,13 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     own_sources = bool(sources)
     if not own_sources:
         sources = await accessible_agents(db, organization, run_user)
+    else:
+        # A source the code uses that the sweep took down: probed now (back:
+        # it runs; still down: the run fails as a connection failure).
+        down = await _still_down(db, needed_sources(sources, [s.code for s in steps.values()]),
+                                 organization, run_user)
+        if down is not None:
+            return down
     sources = [ds for ds in sources if DataSourceService.is_execution_live(ds)]
     # A broken source the code does not use fails nothing (as the check
     # before the copy); it gets no client either.
@@ -642,11 +779,11 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
                                                               connection_errors=errors))
         except Exception as e:
             if own_sources and str(ds.id) in needed:
-                return RunFailure(ds.name, _reason(e))
+                return RunFailure(ds.name, _reason(e), stage="connect")
             continue
         if errors and own_sources and str(ds.id) in needed:
             first = errors[0]
-            return RunFailure(first.get('connection_name') or ds.name, str(first.get('error')))
+            return RunFailure(first.get('connection_name') or ds.name, str(first.get('error')), stage="connect")
 
     ctx = ExecContext.from_release(release, data_sources=sources, files=await release_files(db, release),
                                    credential_user=run_user, reader=run_user, organization=organization,

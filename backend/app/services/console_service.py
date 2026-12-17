@@ -196,6 +196,12 @@ def _row_total_tokens_expr():
     )
 
 
+# Cost console bucket sizes, and a safety cap on points per series (the daily
+# view has always stopped near 400 days; month buckets never get close).
+COST_GRANULARITIES = ("day", "month")
+COST_SERIES_MAX_POINTS = 400
+
+
 from app.models.completion import sees_rewound_completions
 
 
@@ -1197,17 +1203,59 @@ class ConsoleService:
             return prompt + completion + cache_read + cache_creation
         return prompt + completion
 
+    @staticmethod
+    def _cost_period_of(day: str, granularity: str) -> str:
+        """Period key of a 'YYYY-MM-DD' day (or anything starting with one)."""
+        return day[:7] if granularity == "month" else day[:10]
+
+    @staticmethod
+    def _cost_period_keys(start_date: datetime, end_date: datetime, granularity: str) -> List[str]:
+        """Every period key from start to end, inclusive, in order."""
+        keys: List[str] = []
+        if granularity == "month":
+            y, m = start_date.year, start_date.month
+            while (y, m) <= (end_date.year, end_date.month) and len(keys) <= COST_SERIES_MAX_POINTS:
+                keys.append(f"{y:04d}-{m:02d}")
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+            return keys
+        cursor, last = start_date.date(), end_date.date()
+        while cursor <= last and len(keys) <= COST_SERIES_MAX_POINTS:
+            keys.append(cursor.isoformat())
+            cursor += timedelta(days=1)
+        return keys
+
+    @staticmethod
+    def _dense_cost_series(periods: List[str], buckets: Dict[str, Dict[str, float]]) -> List[CostTimeSeriesPoint]:
+        out: List[CostTimeSeriesPoint] = []
+        for key in periods:
+            b = buckets.get(key) or {}
+            out.append(CostTimeSeriesPoint(
+                date=key, cost_usd=round(float(b.get("cost", 0.0)), 6),
+                tokens=int(b.get("tokens", 0)), calls=int(b.get("calls", 0)),
+            ))
+        return out
+
     async def get_cost_metrics(
         self,
         db: AsyncSession,
         organization: Organization,
         params: MetricsQueryParams,
         group_by: str = "model",
+        granularity: str = "day",
+        item_series: bool = False,
     ) -> CostMetrics:
         """LLM token/cost spend for the org, broken down by a chosen dimension
-        and bucketed daily over the selected range.
+        and bucketed by day or month (UTC) over the selected range.
 
         group_by ∈ {model, provider, user, data_source, group, scope}.
+        granularity ∈ {day, month}: the bucket of ``timeseries`` (and of each
+        item's ``series``). Buckets are dense — every period in the range is
+        present, empty ones at zero — and the first/last month of a range that
+        starts or ends mid-month hold only the days inside the range.
+        item_series: also return a per-item ``series`` on the same periods, so
+        e.g. ``group_by=model&granularity=month&item_series=true`` is a month ×
+        model cost table. Per period, item series sum to ``timeseries`` (except
+        for the fan-out groupings described below).
 
         KPI totals and the timeseries are computed from the un-expanded records
         so they're always exact. The breakdown for ``data_source`` and ``group``
@@ -1222,6 +1270,8 @@ class ConsoleService:
         group_by = (group_by or "model").lower()
         if group_by not in ("model", "provider", "user", "data_source", "group", "scope"):
             group_by = "model"
+        granularity = granularity if granularity in COST_GRANULARITIES else "day"
+        periods = self._cost_period_keys(start_date, end_date, granularity)
 
         # Base filter: all of the org's usage records in range. We scope via the
         # model's org (a join) so pre-attribution rows — whose organization_id
@@ -1260,7 +1310,7 @@ class ConsoleService:
         total_tokens = 0
         total_cost_usd = 0.0
         has_estimated = False
-        daily: Dict[str, Dict[str, float]] = defaultdict(lambda: {"cost": 0.0, "tokens": 0})
+        buckets: Dict[str, Dict[str, float]] = defaultdict(lambda: {"cost": 0.0, "tokens": 0, "calls": 0})
         for r in rows:
             p = int(r.prompt_tokens or 0)
             c = int(r.completion_tokens or 0)
@@ -1277,27 +1327,22 @@ class ConsoleService:
             if self._is_estimated_provider(r.provider_type):
                 has_estimated = True
             day = r.created_at.date().isoformat() if r.created_at else end_date.date().isoformat()
-            daily[day]["cost"] += cost
-            daily[day]["tokens"] += rt
+            period = self._cost_period_of(day, granularity)
+            buckets[period]["cost"] += cost
+            buckets[period]["tokens"] += rt
+            buckets[period]["calls"] += 1
 
-        # Dense daily series so the chart has no gaps.
-        timeseries: List[CostTimeSeriesPoint] = []
-        cursor = start_date.date()
-        last = end_date.date()
-        while cursor <= last:
-            key = cursor.isoformat()
-            bucket = daily.get(key, {"cost": 0.0, "tokens": 0})
-            timeseries.append(CostTimeSeriesPoint(
-                date=key, cost_usd=round(float(bucket["cost"]), 6), tokens=int(bucket["tokens"]),
-            ))
-            cursor = cursor + timedelta(days=1)
-            if len(timeseries) > 400:  # safety cap for absurd ranges
-                break
+        # Dense series so the chart has no gaps.
+        timeseries = self._dense_cost_series(periods, buckets)
 
-        items = await self._cost_breakdown(db, organization, group_by, base_where)
+        items = await self._cost_breakdown(
+            db, organization, group_by, base_where,
+            granularity=granularity, periods=periods if item_series else None,
+        )
 
         return CostMetrics(
             group_by=group_by,
+            granularity=granularity,
             items=items,
             timeseries=timeseries,
             total_calls=total_calls,
@@ -1320,9 +1365,17 @@ class ConsoleService:
         organization: Organization,
         group_by: str,
         base_where: list,
+        granularity: str = "day",
+        periods: Optional[List[str]] = None,
     ) -> List[CostBreakdownItem]:
-        """Build the per-dimension breakdown rows for the cost console."""
+        """Build the per-dimension breakdown rows for the cost console.
+
+        With ``periods`` set, each item also gets a dense ``series`` over them:
+        the query is additionally grouped by UTC day, and days are folded into
+        the requested granularity here.
+        """
         UNATTRIBUTED = "__unattributed__"
+        with_series = periods is not None
 
         sum_calls = func.count(LLMUsageRecord.id)
         sum_prompt = func.coalesce(func.sum(LLMUsageRecord.prompt_tokens), 0)
@@ -1397,11 +1450,20 @@ class ConsoleService:
                 .group_by(key_col, Group.name, prov)
             )
 
+        if with_series:
+            # date() exists on both SQLite (returns 'YYYY-MM-DD') and Postgres
+            # (returns a date); both are normalised by _cost_period_of.
+            day_col = func.date(LLMUsageRecord.created_at)
+            query = query.add_columns(day_col.label("day")).group_by(day_col)
+
         rows = (await db.execute(query)).all()
 
-        # Merge the per-(key, provider) sub-rows into one item per display key.
+        # Merge the per-(key, provider[, day]) sub-rows into one item per display key.
         merged: Dict[str, CostBreakdownItem] = {}
         provider_seen: Dict[str, set] = defaultdict(set)
+        series_buckets: Dict[str, Dict[str, Dict[str, float]]] = defaultdict(
+            lambda: defaultdict(lambda: {"cost": 0.0, "tokens": 0, "calls": 0})
+        )
         for row in rows:
             key = str(row.key) if row.key is not None else UNATTRIBUTED
             provider_type = getattr(row, "provider_type", None)
@@ -1468,11 +1530,18 @@ class ConsoleService:
             # A merged item spanning multiple providers has no single provider.
             if provider_type:
                 provider_seen[key].add(provider_type)
+            if with_series and row.day is not None:
+                bucket = series_buckets[key][self._cost_period_of(str(row.day), granularity)]
+                bucket["cost"] += float(row.total_cost or 0)
+                bucket["tokens"] += row_tokens
+                bucket["calls"] += int(row.total_calls or 0)
 
         items = list(merged.values())
         for it in items:
             if len(provider_seen.get(it.key, set())) > 1:
                 it.provider_type = None
+            if with_series:
+                it.series = self._dense_cost_series(periods, series_buckets.get(it.key, {}))
             it.total_cost_usd = round(it.total_cost_usd, 6)
             it.input_cost_usd = round(it.input_cost_usd, 6)
             it.output_cost_usd = round(it.output_cost_usd, 6)
@@ -2331,6 +2400,8 @@ class ConsoleService:
                 AgentExecution.created_at.label('created_at'),
                 AgentExecution.user_id.label('ae_user_id'),
                 AgentExecution.memory_context_json.label('memory_context_json'),
+                AgentExecution.parent_agent_execution_id.label('parent_ae_id'),
+                AgentExecution.parent_tool_execution_id.label('parent_te_id'),
                 SystemCompletion.completion.label('assistant_completion'),
                 UserCompletion.id.label('user_completion_id'),
                 UserCompletion.prompt.label('user_prompt'),
@@ -2355,7 +2426,13 @@ class ConsoleService:
         hidden_turns = 0
         if visible_run_ids is not None:
             keep = {str(r) for r in visible_run_ids}
-            hidden_turns = sum(1 for r in rows if str(r.ae_id) not in keep)
+            # A sub-agent child is part of the run that launched it: whoever
+            # may see the parent run sees its children (rows are ascending,
+            # so a parent is always decided before its children).
+            for r in rows:
+                if r.parent_ae_id and str(r.parent_ae_id) in keep:
+                    keep.add(str(r.ae_id))
+            hidden_turns = sum(1 for r in rows if str(r.ae_id) not in keep and not r.parent_ae_id)
             rows = [r for r in rows if str(r.ae_id) in keep]
 
         ae_ids = [r.ae_id for r in rows]
@@ -2509,9 +2586,12 @@ class ConsoleService:
         checkin_by_run = {c.run_completion_id: c.id for c in checkins if c.run_completion_id}
         memory_by_ae = await self._turn_memory_sections(db, rows, ae_ids, viewer_id)
 
+        sub_agent_by_ae, wave_by_turn = await self._sub_agent_links(db, str(report.id), rows)
+
         turns: List[ConversationTurnSchema] = []
         failed_turns = 0
         negative_feedback_turns = 0
+        sub_agent_runs = 0
         for r in rows:
             counts = te_counts.get(str(r.ae_id), {'total': 0, 'success': 0, 'failed': 0})
             fb = feedback_map.get(str(r.completion_id), {'direction': 0, 'status': 'none', 'message': None})
@@ -2525,7 +2605,11 @@ class ConsoleService:
             # used to flip the whole turn to 'error', so a parent that launched
             # a wave and the one child that finished both read as failures.
             derived_status = r.ae_status or 'success'
-            if derived_status == 'error':
+            if r.parent_ae_id:
+                # A sub-agent child run: nested under its parent turn in the
+                # modal, counted on its own, never as a turn or a failed turn.
+                sub_agent_runs += 1
+            elif derived_status == 'error':
                 failed_turns += 1
             if fb['status'] == 'negative':
                 negative_feedback_turns += 1
@@ -2536,6 +2620,10 @@ class ConsoleService:
                 role=r.user_role or 'user',
                 trigger_source=r.trigger_source,
                 checkin_id=checkin_by_run.get(str(r.completion_id)) if r.completion_id else None,
+                parent_agent_execution_id=str(r.parent_ae_id) if r.parent_ae_id else None,
+                parent_tool_execution_id=str(r.parent_te_id) if r.parent_te_id else None,
+                sub_agent=sub_agent_by_ae.get(str(r.ae_id)),
+                sub_agent_wave_id=wave_by_turn.get(str(r.ae_id)),
                 completion_id=str(r.completion_id) if r.completion_id else None,
                 agent_execution_id=str(r.ae_id),
                 assistant_content=_clean_answer(r.assistant_completion)[:2000],
@@ -2611,8 +2699,9 @@ class ConsoleService:
             user_name=owner_name,
             user_email=owner_email,
             external_platform=external_platform,
-            total_turns=len(turns),
+            total_turns=len(turns) - sub_agent_runs,
             failed_turns=failed_turns,
+            sub_agent_runs=sub_agent_runs,
             negative_feedback_turns=negative_feedback_turns,
             total_llm_tokens=total_llm_tokens,
             total_llm_cost_usd=total_llm_cost_usd,
@@ -2620,6 +2709,58 @@ class ConsoleService:
             checkins=checkins,
             hidden_turns=hidden_turns,
         )
+
+    async def _sub_agent_links(self, db: AsyncSession, report_id: str, rows) -> tuple[dict, dict]:
+        """Sub-agent context for the conversation trace.
+
+        Returns (brief per child agent-execution id, wave id per fan-in turn's
+        agent-execution id). A brief carries what the modal shows for a child
+        run without a second request: title, profile, wave and its order,
+        goal, the context the parent passed, model, budget, status, exit
+        reason, the record and the envelope.
+        """
+        from app.models.sub_agent import SubAgentRun, SubAgentWave
+        child_ae_ids = [str(r.ae_id) for r in rows if r.parent_ae_id]
+        fan_in_rows = [r for r in rows if r.trigger_source == 'sub_agent_wave']
+        if not child_ae_ids and not fan_in_rows:
+            return {}, {}
+        waves = (await db.execute(
+            select(SubAgentWave).where(SubAgentWave.report_id == report_id).order_by(SubAgentWave.created_at.asc())
+        )).scalars().all()
+        wave_number = {str(w.id): i + 1 for i, w in enumerate(waves)}
+        briefs: dict = {}
+        if child_ae_ids:
+            runs = (await db.execute(
+                select(SubAgentRun).where(SubAgentRun.report_id == report_id, SubAgentRun.child_execution_id.in_(child_ae_ids))
+            )).scalars().all()
+            for run in runs:
+                rec = run.result_json or {}
+                briefs[str(run.child_execution_id)] = {
+                    "sub_agent_id": str(run.id), "title": run.title, "profile": run.profile,
+                    "wave_id": str(run.wave_id), "wave_number": wave_number.get(str(run.wave_id)),
+                    "wave_index": run.wave_index, "goal": run.goal, "context": run.context,
+                    "model": run.model_name, "steps_used": run.steps_used, "max_steps": run.max_steps,
+                    "status": run.status, "exit_reason": run.exit_reason,
+                    "outcome": rec.get("outcome"), "confidence": rec.get("confidence"),
+                    "synthesized": bool(rec.get("synthesized")),
+                    "record": run.result_json, "envelope": run.envelope_json,
+                    "report_note_id": run.report_note_id,
+                    "started_at": run.started_at.isoformat() if run.started_at else None,
+                    "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+                }
+        # Fan-in turns: the wave whose fan-in event this turn answers; else
+        # the oldest fired wave not yet matched that fired before the turn.
+        wave_by_turn: dict = {}
+        by_fan_in = {str(w.fan_in_completion_id): w for w in waves if w.fan_in_completion_id}
+        used: set = set()
+        for r in fan_in_rows:
+            w = by_fan_in.get(str(r.user_completion_id)) if r.user_completion_id else None
+            if w is None:
+                w = next((x for x in waves if str(x.id) not in used and x.fired_at and r.created_at and x.fired_at <= r.created_at), None)
+            if w is not None:
+                used.add(str(w.id))
+                wave_by_turn[str(r.ae_id)] = str(w.id)
+        return briefs, wave_by_turn
 
     async def _report_checkins(self, db: AsyncSession, organization: Organization, report_id: str) -> list:
         """Every agent check-in row for the report, with planner/judge LLM usage

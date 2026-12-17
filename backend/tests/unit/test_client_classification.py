@@ -392,12 +392,26 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    # Write actions (ConnectorActionsMixin): connection tools run through call_tool.
                    "_mid", "acall_tool", "action_by_name", "action_create_draft", "action_flag_email",
                    "action_move_email", "action_send_email", "action_tools", "actions", "call_tool",
-                   "granted_scopes"}),
-        "__init__ presets the mode (graph_mail_client.py:214), "
-        "read_file reads one message by GET (graph_mail_client.py:486), "
-        "get_schemas returns no tables (graph_mail_client.py:515); the write actions "
-        "(graph_mail_client.py:578, graph_mail_client.py:631) are connection tools run through "
-        "call_tool, never through execute_query"),
+                   "granted_scopes", "missing_scopes_message",
+                   # Shared-mailbox setting and its optional search index: settings, and reads by GET.
+                   "_attachment_listing", "_has_mail_identity", "_index_entry", "_index_folder_scope",
+                   "_index_listing", "_message_path", "_root", "catalog_identity_available", "description",
+                   "fulltext_scope_is_shared", "index_folders", "index_lookback_days", "index_mode",
+                   "indexed_mailboxes_readable", "mail_index", "mailbox", "read_message_bytes",
+                   "readable_message_ids", "unindexed_mailbox_scopes",
+                   # Calendar actions (OutlookCalendarMixin): connection tools run through call_tool.
+                   "_cal_error", "_cal_get", "_calendar", "_calendars", "_eid", "_event", "_graph_time",
+                   "_invitees", "_me_address", "_person", "_raw_event", "_text_body", "_written",
+                   "action_cancel_calendar_event", "action_create_calendar_event", "action_find_meeting_times",
+                   "action_list_calendar_events", "action_read_calendar_event",
+                   "action_respond_to_calendar_event", "action_update_calendar_event"}),
+        "__init__ presets the mode and stores the shared-mailbox and index settings "
+        "(graph_mail_client.py:275), read_file reads one message by GET (graph_mail_client.py:618), "
+        "get_schemas returns no tables and, with the index on, lists the shared mailbox's messages "
+        "by GET for the search index (graph_mail_client.py:790); the write actions "
+        "(graph_mail_client.py:909, graph_mail_client.py:962) and the calendar actions mixed in "
+        "at graph_mail_client.py:250 are connection tools run through call_tool, never through "
+        "execute_query"),
     (f"{_C}.graph_teams_client", "GraphTeamsClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_annotate_chat", "_annotate_thread", "_channel_base", "_channel_threads", "_chat_row",
@@ -410,6 +424,7 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    # Write actions (ConnectorActionsMixin): connection tools run through call_tool.
                    "_post_allowed", "acall_tool", "action_by_name", "action_post_message",
                    "action_send_chat_message", "action_tools", "actions", "call_tool", "granted_scopes",
+                   "missing_scopes_message",
                    # Meeting transcripts (TeamsMeetingsMixin): read actions run through call_tool.
                    "_calendar_meetings", "_meeting_transcripts", "_meetings_state", "_online_meeting_id",
                    "list_meetings", "read_meeting_transcript"}),
@@ -440,6 +455,24 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "test_connection"}),
         f"{_NO_EXECUTE_QUERY} (custom_api_client.py:52); __init__ stores the endpoint settings "
         "(custom_api_client.py:76)"),
+    (f"{_C}.gitlab_client", "GitLabClient"): (
+        "ToolProviderClient",
+        frozenset({"__del__", "__init__", "_client", "_commit_row", "_default_ref", "_diff_text", "_discussion_row",
+                   "_error", "_get", "_group_id", "_headers", "_in_scope", "_issue_row", "_list_across", "_mr",
+                   "_mr_diffs", "_mr_row", "_network_message", "_note_url", "_paginate", "_pid", "_project_ref",
+                   "_project_row", "_scope_label", "_scoped_projects", "_search_row", "_send", "_write_call",
+                   "acall_tool", "action_add_merge_request_line_comment", "action_approve_merge_request",
+                   "action_by_name", "action_comment_on_issue", "action_comment_on_merge_request", "action_compare",
+                   "action_create_issue", "action_create_merge_request", "action_get_commit", "action_get_issue",
+                   "action_get_job_log", "action_get_merge_request", "action_get_merge_request_diff",
+                   "action_get_pipeline", "action_get_project", "action_list_branches", "action_list_commits",
+                   "action_list_files", "action_list_issues", "action_list_merge_request_discussions",
+                   "action_list_merge_requests", "action_list_pipelines", "action_list_projects", "action_read_file",
+                   "action_reply_to_discussion", "action_resolve_discussion", "action_search", "action_tools",
+                   "actions", "call_tool", "close", "granted_scopes", "list_tools", "missing_scopes_message",
+                   "project", "test_connection"}),
+        f"{_NO_EXECUTE_QUERY} (gitlab_client.py:370); __init__ stores the instance URL, scope and token "
+        "(gitlab_client.py:375); reads and writes are GitLab REST calls run through call_tool"),
     (f"{_C}.remote_server_client", "RemoteServerClient"): (
         "ToolProviderClient", _REMOTE_SERVER_OVERRIDES,
         f"{_NO_EXECUTE_QUERY} (remote_server_client.py:37); __init__ validates the connection settings "

@@ -206,6 +206,16 @@ class UserManager(BaseUserManager[User, str]):
         request: Optional[Request] = None,
         json_body: Optional[dict] = None
     ) -> None:
+        # The OAuth/OIDC/SAML handlers record their own auth.login with the
+        # provider; the local form (password or LDAP bind) is recorded here.
+        local_form = not (request and request.url.path.endswith("/callback"))
+        # Read before last_login is stamped below: an empty value means this
+        # is the account's first sign-in.
+        first_login = None
+        if local_form:
+            from app.core.login_history import is_first_login
+            first_login = await is_first_login(user.id)
+
         try:
             from app.dependencies import async_session_maker
             async with async_session_maker() as session:
@@ -220,9 +230,8 @@ class UserManager(BaseUserManager[User, str]):
         from app.core.instance_admin import apply_superuser_policy
         await apply_superuser_policy(user)
 
-        # The OAuth/OIDC/SAML handlers record their own auth.login with the
-        # provider; the local form (password or LDAP bind) is recorded here.
-        if not (request and request.url.path.endswith("/callback")):
+        if local_form:
+            from app.core.login_history import with_first_login
             from app.ee.audit import context as audit_context
             from app.ee.audit.security_events import record_security_event, session_id_of
             ctx = audit_context.current()
@@ -231,7 +240,7 @@ class UserManager(BaseUserManager[User, str]):
             await record_security_event(
                 "auth.login", request=request, user=user, outcome="success",
                 method="ldap" if getattr(user, "_directory_authenticated", False) else "password",
-                details={"email": user.email},
+                details=with_first_login({"email": user.email}, first_login),
             )
 
         # Handle redirect for any OAuth/OIDC callback
@@ -493,6 +502,31 @@ class UserManager(BaseUserManager[User, str]):
                 return True
         return False
 
+    async def _create_domain_invites_if_orphaned(self, user: User, session: AsyncSession) -> set:
+        """Admit an existing account with no organization left the way a
+        first provider sign-in admits a newcomer: through the domain sign-up
+        policy.
+
+        Removing someone from the members list deletes their membership (and,
+        on a single-organization install, deactivates the account). Without
+        this, the person a domain policy would let in on a first sign-in was
+        locked out for good after a removal, because domain invites were only
+        made for brand-new accounts. The invite is claimed by
+        ``_attach_open_memberships``, which also reactivates the account.
+
+        An account that still belongs somewhere is left alone: a domain policy
+        does not pull existing members of one organization into another.
+        """
+        live = (await session.execute(
+            select(Membership.id).where(
+                Membership.user_id == user.id,
+                Membership.deleted_at.is_(None),
+            ).limit(1)
+        )).first()
+        if live is not None:
+            return set()
+        return await self._create_domain_invites(user.email, session)
+
     async def _create_domain_invites(self, email: str, session: AsyncSession) -> set:
         """For every org whose signup_policy admits this email's domain,
         create an open Membership invite if one doesn't already exist.
@@ -617,6 +651,9 @@ class UserManager(BaseUserManager[User, str]):
                     session.add(acc)
                     await session.commit()
                 if claim_invites:
+                    # Someone with no organization left (removed from the
+                    # members list) is admitted as a first sign-in would be.
+                    await self._create_domain_invites_if_orphaned(user, session)
                     # Invites issued after the account was created (or left
                     # pending by a registration through another org's link).
                     await self._attach_open_memberships(user, session)
@@ -656,6 +693,7 @@ class UserManager(BaseUserManager[User, str]):
                         user_id=user.id
                     )
                     session.add(oauth_account)
+                    await self._create_domain_invites_if_orphaned(user, session)
                     await self._attach_open_memberships(user, session)
                     await session.commit()
                 return user
@@ -1689,6 +1727,12 @@ async def _authenticate(
             from app.core.request_origin import OAUTH_APP, set_origin
 
             set_origin(OAUTH_APP, str(context.client.id))
+            from app.core.request_origin import mark_programmatic_request
+            # An application the user signed in to ("Sign in with BOW") calls
+            # the API on their behalf: `access_api` counts as the workspace,
+            # as for their own API key. Not marked as an API-key request: the
+            # user is at the application, so the runs it starts are attended.
+            mark_programmatic_request()
             return context.user
         raise HTTPException(
             status_code=401,
@@ -1703,8 +1747,9 @@ async def _authenticate(
         user, key_row = await api_key_service.get_user_and_key_by_api_key(db, api_key)
         if user is not None:
             _remember_api_key(request, key_row)
-            from app.core.request_origin import mark_api_key_request
+            from app.core.request_origin import mark_api_key_request, mark_programmatic_request
             mark_api_key_request()  # runs this request starts are unattended
+            mark_programmatic_request()  # `access_api` counts as the workspace
             return user
 
     # Try API key from Authorization header (for MCP clients that use Bearer format)
@@ -1715,8 +1760,9 @@ async def _authenticate(
         user, key_row = await api_key_service.get_user_and_key_by_api_key(db, bearer_api_key)
         if user is not None:
             _remember_api_key(request, key_row)
-            from app.core.request_origin import mark_api_key_request
+            from app.core.request_origin import mark_api_key_request, mark_programmatic_request
             mark_api_key_request()  # runs this request starts are unattended
+            mark_programmatic_request()  # `access_api` counts as the workspace
             return user
     
     # No valid authentication

@@ -273,12 +273,27 @@ def can_create_agents_somewhere(resolved: "ResolvedPermissions") -> bool:
     return resolved.has_any_resource_permission("create_data_sources", "connection")
 
 
-def has_workspace_access(org_permissions) -> bool:
+def has_workspace_access(org_permissions, *, programmatic: Optional[bool] = None) -> bool:
     """Whether a resolved org permission set may use the BOW workspace (as
-    opposed to only the artifacts shared with its holder)."""
-    from app.core.permissions_registry import WORKSPACE_ACCESS
+    opposed to only the artifacts shared with its holder).
 
-    return FULL_ADMIN in org_permissions or WORKSPACE_ACCESS in org_permissions
+    ``access_api`` counts as workspace access when the request is
+    programmatic (an API key, or any credential on MCP; see
+    request_origin.programmatic_request): an app user granted it uses the API
+    as a member would and still sees only their apps in the browser.
+    ``programmatic`` defaults to the current request's; pass False where the
+    answer must not depend on how the caller signed in (the stored
+    app_user/member label)."""
+    from app.core.permissions_registry import API_ACCESS, WORKSPACE_ACCESS
+
+    if FULL_ADMIN in org_permissions or WORKSPACE_ACCESS in org_permissions:
+        return True
+    if API_ACCESS not in org_permissions:
+        return False
+    if programmatic is None:
+        from app.core.request_origin import programmatic_request
+        programmatic = programmatic_request()
+    return bool(programmatic)
 
 
 async def resolve_assignable_system_role(
@@ -287,7 +302,7 @@ async def resolve_assignable_system_role(
     """Return the ``Role`` row an assignment for the built-in ``role_name`` in
     ``org_id`` should target.
 
-    An enterprise org may customize a built-in role (currently only ``member``)
+    An enterprise org may customize a built-in role (``member`` or ``app_user``)
     by materializing an editable, org-scoped override (see
     ``rbac_service._materialize_system_role_override``). When such an override
     exists it is the role members of that org should hold, so that the admin's
@@ -459,7 +474,8 @@ async def sync_app_user_label(db: AsyncSession, org_id: str, user_id: str) -> No
     if membership is None or membership.role not in (APP_USER_ROLE, "member"):
         return
     invalidate_rbac_memo(db, user_id, org_id)
-    workspace = has_workspace_access((await resolve_permissions(db, user_id, org_id)).org_permissions)
+    workspace = has_workspace_access((await resolve_permissions(db, user_id, org_id)).org_permissions,
+                                     programmatic=False)
     if workspace and membership.role == APP_USER_ROLE:
         membership.role = "member"
         from app.services.app_launcher import resolve_requests

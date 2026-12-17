@@ -78,9 +78,10 @@
 
   import { ref, computed, onMounted } from 'vue';
   import Spinner from '~/components/Spinner.vue';
+  import { errorCatalogKeys } from '~/composables/useErrorMessage';
   import { beginPopupFlow, deliverPopupResult, isFramed } from '~/utils/ssoPopup';
 
-  const { t } = useI18n()
+  const { t, te } = useI18n()
   const { rawToken } = useAuthState()
   const { fetchOrganization } = useOrganization()
   const route = useRoute()
@@ -180,7 +181,7 @@
   const email = ref('');
   const password = ref('');
 
-  const SSO_ERROR_CODES = ['saml_login_failed', 'invitation_required', 'oauth_email_missing', 'oauth_login_failed', 'account_link_required', 'invite_link_required']
+  const SSO_ERROR_CODES = ['saml_login_failed', 'invitation_required', 'oauth_email_missing', 'oauth_login_failed', 'account_link_required', 'invite_link_required', 'account.disabled']
   const error_message = ref('')
   // Extract the signIn function from useAuth
   const { signIn, getSession } = useAuth();
@@ -282,7 +283,10 @@
     // in the URL is attacker-controlled, so only known codes map to a message.
     const errorCode = route.query.error_code as string
     if (errorCode && SSO_ERROR_CODES.includes(errorCode)) {
-      error_message.value = t(`errors.${errorCode}`)
+      // Dotted codes ("account.disabled") are flat catalog keys, which
+      // vue-i18n only finds in bracket form — see errorCatalogKeys.
+      const key = errorCatalogKeys(errorCode).find((k) => te(k)) ?? 'errors.oauth_login_failed'
+      error_message.value = t(key)
     }
     // SSO hands back a single-use code, not the token — see
     // app/models/login_exchange_code.py for why the JWT must not ride in a URL.

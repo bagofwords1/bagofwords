@@ -56,6 +56,7 @@
       "lookup": "Indica cosa può vedere ciascuno",
       "all": "Tutte le righe",
       "property": "Righe in cui {column} corrisponde a {property} della persona",
+      "listed": "Righe in cui {column} è elencato per la persona ({count} riga) | Righe in cui {column} è elencato per la persona ({count} righe)",
       "grant": "Righe in cui {column} è concesso alla persona",
       "columns": "{count} colonna limitata | {count} colonne limitate",
       "removed": "Regola rimossa, non ancora pubblicata",
@@ -96,11 +97,22 @@
       "modeAllHelp": "Nessun filtro sulle righe.",
       "modeProperty": "Confronta con una proprietà della persona",
       "modePropertyHelp": "Ad esempio, la regione uguale alla sua Regione.",
+      "modeListed": "Elenca i valori per persona",
+      "modeListedHelp": "Ad esempio, x{'@'}acme.com vede il cliente 2.",
       "modeGrant": "Consulta una tabella dei permessi",
       "modeGrantHelp": "Permessi per persona salvati nel tuo database.",
       "showRowsWhere": "Mostra le righe in cui",
       "equalsProperty": "corrisponde alla proprietà della persona",
       "isGranted": "è uno dei valori concessi alla persona.",
+      "isListed": "è uno dei valori elencati per la persona.",
+      "listedWho": "Chi",
+      "listedSees": "vede {column}",
+      "listedColumn": "la colonna",
+      "listedValues": "Valori",
+      "listedValuesHint": "Valori, separati da virgole",
+      "listedRemove": "Rimuovi",
+      "listedAdd": "Aggiungi persone",
+      "listedHelp": "Chi corrisponde a più righe vede tutti i loro valori. Chi non è elencato non vede alcuna riga.",
       "typeValue": "Nella tabella dei permessi, questa tabella si chiama",
       "chooseColumn": "Scegli una colonna",
       "columns": "Colonne",
@@ -116,6 +128,7 @@
       "matchValuesHint": "Separa i valori con virgole",
       "choosePrincipals": "Scegli…",
       "unknownValues": "Non è un gruppo o un ruolo di questo spazio di lavoro: {values}",
+      "unknownMembers": "Non è membro di questo spazio di lavoro: {values}",
       "tagHidden": "Nascosta",
       "tagLimited": "Limitata",
       "noColumns": "Non sono ancora note colonne per questa tabella. Aggiorna lo schema della connessione per elencarle.",
@@ -144,6 +157,7 @@
       "summaryCount": "{name} può vedere {rows} righe · {visible} di {total} colonne",
       "empty": "Nessuna riga corrisponde per questa persona.",
       "denied": "Non c'è nulla da confrontare per questa persona, quindi non vede righe.",
+      "deniedListed": "Non elencato in questa regola, quindi non vede alcuna riga.",
       "noColumns": "Questa persona non vede nessuna colonna.",
       "sample": "Mostra fino a 10 righe e 4 colonne.",
       "needsRule": "Aggiungi una regola per vedere cosa vedono le persone.",
@@ -163,6 +177,9 @@
       "distinctColumns": "Scegli una colonna diversa per ogni campo.",
       "filterColumn": "Scegli la colonna su cui filtrare.",
       "property": "Scegli la proprietà della persona.",
+      "listedEmpty": "Aggiungi almeno una riga.",
+      "listedReaders": "Scegli per chi è questa riga.",
+      "listedValues": "Inserisci almeno un valore.",
       "grantTableItself": "La tabella dei permessi non può essere filtrata su sé stessa.",
       "typeValue": "Inserisci il nome di questa tabella come appare nella tabella dei permessi.",
       "typeValueTaken": "Un'altra tabella usa già questo nome.",
@@ -847,6 +864,10 @@
         "body": "{actor} ti ha aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati.",
         "body_no_actor": "Sei stato aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati."
       },
+      "agent_ownership": {
+        "title": "{actor} ti ha reso proprietario di {agent}",
+        "body": "Ora puoi gestire {agent}, i suoi membri e le sue impostazioni."
+      },
       "scheduled_run": {
         "title": "\"{report}\" è stato eseguito",
         "body": "Il tuo report pianificato è stato eseguito — {iterations} passaggi, {queries} query, {artifacts} artefatti.",
@@ -866,6 +887,15 @@
       "connection_restored": {
         "title": "La connessione «{name}» è di nuovo online",
         "body": "«{name}» si è riconnessa ed è di nuovo attiva."
+      },
+      "connection_indexing_failed": {
+        "title": "Indicizzazione di «{name}» non riuscita",
+        "body": "{error}. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce.",
+        "body_no_error": "L'indicizzazione di «{name}» non è riuscita. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indicizzazione di «{name}» ripristinata",
+        "body": "L'indicizzazione di «{name}» è di nuovo riuscita."
       },
       "trigger_run": {
         "title": "⚡ \"{name}\" si è attivato — {summary}",
@@ -1300,6 +1330,7 @@
     "removeFromQueue": "Rimuovi dalla coda",
     "modelAuto": "Auto",
     "modelAutoHint": "Il router sceglie il modello migliore",
+    "modelAutoDefaultHint": "Usa il tuo modello predefinito",
     "autoAgentsHint": "Qualsiasi agente a cui hai accesso",
     "loadingDataSources": "Caricamento delle origini dati…",
     "noDataSources": "Nessuna origine dati trovata",
@@ -2618,6 +2649,35 @@
       "subject": "Oggetto",
       "to": "A"
     },
+    "artifactSettings": {
+      "publishing": "Pubblicazione dell'artefatto...",
+      "updating": "Aggiornamento delle impostazioni dell'artefatto...",
+      "updated": "{title} aggiornato",
+      "read": "{title} controllato",
+      "failed": "Impossibile aggiornare le impostazioni dell'artefatto",
+      "artifact": "Artefatto",
+      "copyLink": "Copia link",
+      "notPublished": "Nessun link: non pubblicato",
+      "status": "Stato",
+      "version": "v{n}",
+      "access": "Chi può aprirlo",
+      "schedule": "Aggiornamento",
+      "emailsYou": "ti invia il link via email",
+      "noSchedule": "Non pianificato",
+      "statusPublishing": "Pubblicazione…",
+      "statusFailed": "Pubblicazione non riuscita",
+      "statusOutdated": "Pubblicato · modifiche non pubblicate",
+      "statusPublished": "Pubblicato",
+      "statusDraft": "Bozza",
+      "visibilityPublic": "Chiunque abbia il link",
+      "visibilityInternal": "Tutta l'organizzazione",
+      "visibilityShared": "Persone specifiche",
+      "visibilityNone": "Solo tu e gli editor",
+      "people": "Persone",
+      "notified": "Avvisati",
+      "emailedPeople": "Link inviato a {n} persona | Link inviato a {n} persone",
+      "emailFailed": "Email non inviata"
+    },
     "webFetch": {
       "errorOccurred": "Si è verificato un errore",
       "failed": "Recupero non riuscito",
@@ -2858,7 +2918,18 @@
     "stepRequired": "Passaggio richiesto per salvare",
     "publishedToast": "Query pubblicata nel catalogo",
     "suggestedToast": "Suggerimento inviato per la revisione",
-    "savedRunFailed": "Salvata, ma l'esecuzione della query non è riuscita"
+    "savedRunFailed": "Salvata, ma l'esecuzione della query non è riuscita",
+    "updateQuery": "Aggiorna query salvata",
+    "targetRequired": "Scegli la query salvata da aggiornare",
+    "removedColumns": "Colonne che non restituisce più: {columns}",
+    "removedParams": "Parametri che non accetta più: {params}",
+    "updateEntity": "Aggiorna query",
+    "updatedToast": "Query salvata aggiornata",
+    "replaceNote": "Sostituisce \"{title}\" con questo risultato. L'operazione non può essere annullata.",
+    "editDetails": "Modifica dettagli",
+    "nameHint": "Digita un nome per salvare una nuova query oppure scegli una query salvata per aggiornarla.",
+    "suggestionsHeading": "Aggiorna una query salvata",
+    "saveAsNewInstead": "Salva come nuova"
   },
   "mentionInput": {
     "placeholder": "Digita {'@'} per menzionare...",
@@ -2901,6 +2972,7 @@
     "noRolesHint": "Crea un ruolo per gestire le autorizzazioni.",
     "default": "Predefinito",
     "defaultRoleHint": "Questo è un ruolo integrato. Il nome è fisso: personalizza le sue autorizzazioni qui sotto.",
+    "appUserHint": "Gli utenti app aprono solo ciò che è condiviso con loro, quindi questo ruolo non può includere l'accesso all'area di lavoro né l'amministrazione completa. Per dare a qualcuno l'area di lavoro, cambia il suo ruolo.",
     "edit": "Modifica",
     "fullAdmin": "Amministratore completo",
     "editRole": "Modifica ruolo",
@@ -2945,6 +3017,7 @@
       "view_code": "Vedere il codice generato",
       "run_custom_code": "Modificare ed eseguire codice personalizzato",
       "access_workspace": "Usare l'area di lavoro",
+      "access_api": "Usare BOW tramite API",
       "create_broadcasts": "Creare comunicazioni",
       "send_broadcasts": "Inviare comunicazioni",
       "manage_broadcasts": "Gestire comunicazioni"
@@ -2987,6 +3060,7 @@
       "view_audit_logs": "Vedere chi ha fatto cosa e quando",
       "manage_identity_providers": "Configurare il single sign-on",
       "access_workspace": "Aprire l'area di lavoro vera e propria: home, report, agenti. Senza, un membro ha solo le app condivise con lui.",
+      "access_api": "Usare BOW da un'applicazione con una chiave API o un token OAuth, come un membro. Nel browser vedono comunque solo le app condivise con loro.",
       "create_broadcasts": "Preparare comunicazioni e relativi esempi dai report di cui sono proprietari",
       "send_broadcasts": "Approvare e inviare le comunicazioni che possono modificare",
       "manage_broadcasts": "Vedere, modificare, approvare e mettere in pausa tutte le comunicazioni"
@@ -3833,6 +3907,7 @@
       },
       "actorAgent": "tramite agente",
       "actorSystem": "sistema",
+      "firstLoginBadge": "Primo accesso",
       "searchPlaceholder": "Cerca azioni, utenti, titoli…",
       "filters": {
         "user": "Utente",
@@ -4194,6 +4269,10 @@
         "mcp_create_data_preview_rows": {
           "name": "Righe di anteprima dati MCP",
           "description": "Quante righe di risultato create_data restituisce a un client MCP esterno (Claude, Cursor, ecc.) nella risposta. Il risultato completo viene sempre salvato nel report; questo decide solo quanto riceve direttamente il modello del client. Un client può chiedere meno righe, mai di più. Limitato anche da 'Limita il numero di righe'. Compreso tra 1 e 10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Caratteri massimi per cella per l'agente",
+          "description": "Quanti caratteri del valore di una cella l'agente legge nel risultato di una query. I valori più lunghi vengono tagliati e segnalati come tagliati; il valore completo viene sempre salvato e mostrato in tabelle, dashboard ed esportazioni. Aumentalo quando l'agente deve leggere campi di testo lunghi. Ogni risultato letto dall'agente resta comunque limitato a circa 48 KB in totale. Deve essere un numero intero tra 100 e 48000."
         },
         "enable_web_fetch": {
           "name": "Recupero dal web",
@@ -4758,8 +4837,8 @@
     },
     "connectionAlerts": {
       "heading": "E-mail di avviso",
-      "label": "E-mail di avviso connessione inattiva",
-      "description": "Invia un'e-mail agli amministratori della connessione quando una connessione condivisa va offline o si ripristina. Le notifiche in-app sono sempre attive.",
+      "label": "Email di avviso sulle connessioni",
+      "description": "Invia un'email agli amministratori quando una connessione condivisa cade o torna attiva, o quando la sua indicizzazione non riesce o viene ripristinata. Le notifiche nell'app sono sempre attive.",
       "saveError": "Impossibile salvare l'impostazione degli avvisi di connessione."
     },
     "welcomeEmail": {
@@ -4789,7 +4868,16 @@
       "toLabel": "A",
       "customLabel": "Usa un'email di benvenuto personalizzata",
       "customOn": "I nuovi membri ricevono il testo qui sotto.",
-      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua."
+      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua.",
+      "formatLabel": "Formato",
+      "formatDescription": "Testo semplice o il tuo design HTML (carica un file o incollalo).",
+      "formatText": "Testo semplice",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Carica file .html",
+      "htmlHint": "Inviata in HTML con una versione in testo semplice automatica. Script, moduli e frame incorporati vengono rimossi.",
+      "htmlTooLarge": "Il file è troppo lungo (oltre 100.000 caratteri).",
+      "htmlReadFailed": "Impossibile leggere il file."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -5155,6 +5243,8 @@
     "credentialsSet": "Credenziali impostate",
     "change": "Modifica",
     "requireUserAuth": "Richiedi autenticazione utente",
+    "signInOnlyHint": "Ogni utente accede con il proprio account. L'agente agisce con i suoi permessi.",
+    "userAuthNoSystemCredentialsHint": "Non serve un account condiviso: ogni membro accede con il proprio account e la connessione legge con i suoi permessi.",
     "oauthCredentialsOptional": "Credenziali OAuth (facoltative)",
     "oauthCredentialsHint": "Necessario solo se l'accesso utente usa una registrazione app diversa dal service principal sopra.",
     "useLlmToLearn": "Usa LLM per apprendere la sorgente dati",
@@ -5407,6 +5497,7 @@
     "catAll": "Tutti",
     "catBi": "BI e analytics",
     "catDatabases": "Database e warehouse",
+    "catDev": "Strumenti per sviluppatori",
     "catFiles": "File e object storage",
     "catInfra": "Infrastruttura",
     "catServices": "Servizi",
@@ -5597,7 +5688,20 @@
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Unifica le tabelle tra i database",
-      "unifyTablesDescription": "Unisce le tabelle con lo stesso nome dei database corrispondenti in un'unica tabella con una colonna tenant_db. Non può essere modificato dopo la creazione della connessione."
+      "unifyTablesDescription": "Unisce le tabelle con lo stesso nome dei database corrispondenti in un'unica tabella con una colonna tenant_db. Non può essere modificato dopo la creazione della connessione.",
+      "includeInformationSchemaTitle": "Indicizza lo schema informativo",
+      "includeInformationSchemaDescription": "Indicizza anche information_schema (schemata, tables, columns) affinché l'agente possa rispondere a domande sul catalogo stesso. Elenca tutti i database visibili al ruolo AWS, non solo quelli indicati sopra. Non disponibile con le tabelle unificate."
+    },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Abilita Analytics (ADQL)",
+      "analyticsEnabledDescription": "Interroga i dati degli eventi Browser e Mobile tramite l'Events Service. Ha un proprio indirizzo e una propria chiave API, separati dall'accesso al Controller.",
+      "eventsServiceUrlTitle": "URL dell'Events Service",
+      "eventsServiceUrlDescription": "ad es. https://analytics.api.appdynamics.com (SaaS) o https://events.acme.com:9080 (on-premise).",
+      "analyticsAccountNameTitle": "Nome account globale",
+      "analyticsAccountNameDescription": "L'identificativo dell'account Analytics (License → Account → Global Account Name). Di solito è diverso dal nome account qui sopra.",
+      "analyticsApiKeyTitle": "Chiave API di Analytics",
+      "eumDiscoveryTitle": "Rileva le app Browser e Mobile",
+      "eumDiscoveryDescription": "Elenca automaticamente le app Browser (EUM) e Mobile tramite il Controller. Disattiva se il tuo Controller non lo consente; le app restano interrogabili tramite ID numerico."
     },
     "postgresqlMulti": {
       "databasesTitle": "Database",
@@ -5622,7 +5726,7 @@
       "search_file": "Cerca nei file",
       "system_status": "Controlla lo stato del sistema"
     },
-    "networkDirIndexDescription": "La modalità in tempo reale legge i file su richiesta. L’elenco dei file conserva nomi, dimensioni e date. Le modalità Parole chiave e Testo completo salvano anche i dati PCAP e QVD decodificati per le query SQL. Il testo completo indicizza i documenti per la ricerca. L’aggiornamento elabora i file modificati.",
+    "networkDirIndexDescription": "La modalità in tempo reale legge i file su richiesta. L’elenco dei file conserva nomi, dimensioni e date. Le modalità Parole chiave e Testo completo salvano anche i dati PCAP, QVD e dei registri eventi di Windows (EVTX) decodificati per le query SQL. Il testo completo indicizza i documenti per la ricerca. L’aggiornamento elabora i file modificati.",
     "sshSetup": {
       "title": "Verifica identità del server",
       "hint": "Confronta l’impronta con quella fornita dall’amministratore o da registri SSH attendibili. Recuperare una chiave non la verifica.",
@@ -5638,9 +5742,9 @@
       "required": "Compila i campi obbligatori: {fields}."
     },
     "connAlerts": {
-      "title": "E-mail di avviso guasto",
-      "label": "Invia e-mail agli amministratori quando questa connessione si interrompe",
-      "hint": "Invia un'e-mail agli amministratori quando questa connessione si interrompe. Le notifiche in-app sono sempre attive.",
+      "title": "Email di avviso",
+      "label": "Invia un'email agli amministratori quando questa connessione cade o la sua indicizzazione non riesce",
+      "hint": "Invia un'email agli amministratori quando questa connessione cade o la sua indicizzazione non riesce. Le notifiche nell'app sono sempre attive.",
       "orgOffNote": "Le e-mail di avviso a livello di organizzazione sono disattivate (Impostazioni → SMTP). Attivale per gestirlo per connessione.",
       "saveFailed": "Impossibile salvare l'impostazione."
     },
@@ -5819,11 +5923,13 @@
     "dashboard.export_needs_run": "Esegui prima la dashboard per esportare i tuoi dati.",
     "dashboard.export_unavailable": "Questa esportazione non è disponibile per questa dashboard.",
     "dashboard.publish_in_progress": "Questa dashboard è già in fase di pubblicazione.",
+    "dashboard.refresh_in_progress": "Questa dashboard è già in aggiornamento.",
     "dashboard.version_not_publishable": "Si può pubblicare solo una versione completata correttamente.",
     "dashboard.publish_public_monitoring": "Questa dashboard è pubblica e usa dati di monitoraggio. Modifica la condivisione prima di pubblicarla.",
     "dashboard.publish_connection": "Una connessione usata da questa dashboard non funziona: {names}. Ricollegala e pubblica di nuovo.",
     "dashboard.publish_charts_failed": "Questi grafici non sono riusciti nella tua conversazione: {names}. Correggili o rimuovili dalla dashboard, poi pubblica di nuovo.",
     "dashboard.publish_charts_running": "Questi grafici sono ancora in esecuzione nella tua conversazione: {names}. Attendi che finiscano, poi pubblica di nuovo.",
+    "dashboard.publish_failed": "La pubblicazione si è interrotta prima che venisse pubblicato qualcosa. Dettagli per il supporto: passaggio {stage}; {reason}",
     "dashboard.edit_first": "Questa dashboard non ha una bozza da pubblicare. Modificala prima.",
     "dashboard.slug_invalid": "Un nome di link usa da 3 a 80 lettere inglesi minuscole, cifre e trattini, e inizia e finisce con una lettera o una cifra.",
     "dashboard.slug_taken": "Questo nome di link è già in uso. Scegline un altro.",
@@ -5857,6 +5963,7 @@
     "user.not_found": "Utente non trovato",
     "membership.not_found": "Appartenenza non trovata",
     "role.not_found": "Ruolo non trovato",
+    "role.app_user_no_workspace": "Il ruolo utente app non può includere l'accesso all'area di lavoro né l'amministrazione completa. Per dare a qualcuno l'area di lavoro, cambia il suo ruolo.",
     "group.not_found": "Gruppo non trovato",
     "group.managed_by_scim": "Questo gruppo è gestito dal tuo provider di identità (SCIM). Modificalo lì.",
     "group.managed_externally": "Questo gruppo è sincronizzato dal tuo provider di identità; modifica i membri lì.",
@@ -5896,6 +6003,10 @@
       "litellm_sync_failed": "La sincronizzazione automatica non è riuscita in modo imprevisto."
     },
     "data_source.in_use": "L'agente \"{agent}\" è ancora in uso ({reference}), quindi non può essere eliminato. Non è stato eliminato nulla.",
+    "data_source.transfer_forbidden": "Solo il proprietario dell'agente o un amministratore dell'organizzazione può trasferirlo.",
+    "data_source.transfer_invalid_target": "Il nuovo proprietario deve essere un membro attivo di questa organizzazione.",
+    "data_source.unlink_busy": "Impossibile scollegare la connessione perché un'altra operazione sta usando le tabelle di questo agente. Non è stato modificato nulla. Riprova tra qualche minuto. (fase: {stage})",
+    "data_source.unlink_failed": "Impossibile scollegare la connessione. Non è stato modificato nulla. Dettagli per il supporto: fase {stage}; {reason}",
     "memory.disabled": "La memoria utente è disattivata in questa organizzazione.",
     "memory.not_found": "Questa voce di memoria non esiste.",
     "memory.text_required": "Scrivi cosa ricordare.",
@@ -5907,6 +6018,7 @@
     "memory.looks_like_rule": "Questa è una regola su come rispondere: aggiungila alle tue istruzioni personalizzate. La memoria conserva fatti su di te.",
     "memory.full": "La memoria è piena. Elimina prima alcune voci.",
     "memory.not_active": "Questa voce è già stata modificata o dimenticata.",
+    "test_suite.no_active_cases": "Questa suite non ha casi di test attivi ({drafts} bozze). Attivali per eseguire la suite.",
     "audit_stream.not_found": "Flusso di log non trovato.",
     "audit_stream.invalid_destination": "Destinazione del flusso sconosciuta.",
     "audit_stream.missing_field": "Manca un campo obbligatorio: {field}.",
@@ -6004,7 +6116,8 @@
     "license.regular_seat_limit": "Limite di utenti standard raggiunto: la tua licenza ne consente {limit}. Rimuovi qualcuno o contatta il reparto vendite per aggiungere licenze.",
     "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo.",
     "broadcast.disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
-    "broadcast.not_found": "Comunicazione non trovata."
+    "broadcast.not_found": "Comunicazione non trovata.",
+    "instruction.would_have_no_target": "Questa istruzione non si applicherebbe ad alcun agente o cartella. Eliminala oppure aggiungila prima a un altro agente o cartella."
   },
   "email": {
     "dashboardShare": {
@@ -6544,7 +6657,8 @@
     "removeFilter": "Rimuovi {name}",
     "chipAgent": "Agente",
     "chipPerson": "Da",
-    "chipMadeBy": "Eseguito da"
+    "chipMadeBy": "Eseguito da",
+    "unassigned": "Nessun agente o cartella"
   },
   "consoleInstructions": {
     "title": "Istruzioni",
@@ -6832,11 +6946,19 @@
       "chip_expensive": "Costose",
       "chip_retried": "Ritentate",
       "rangeAll": "Sempre",
+      "range15m": "Ultimi 15 minuti",
+      "range1h": "Ultima ora",
+      "range4h": "Ultime 4 ore",
       "range24h": "Ultime 24 ore",
       "range7d": "Ultimi 7 giorni",
       "range30d": "Ultimi 30 giorni",
       "range90d": "Ultimi 90 giorni",
       "rangeCustom": "Intervallo personalizzato",
+      "customFrom": "Da",
+      "customTo": "A",
+      "customApply": "Applica",
+      "customInvalid": "La fine deve essere successiva all'inizio.",
+      "refresh": "Aggiorna",
       "matchLine": "{n} esecuzioni corrispondono",
       "summaryLine": "su {total} in {range} · {errors} errori · p50 {p50} · {cost} · {users} utenti",
       "legendMatched": "Corrispondenti",
@@ -8383,6 +8505,7 @@
       "ofTotal": "{done} di {total}",
       "triggerSchedule": "Pianificazione",
       "triggerView": "Apertura",
+      "triggerShare": "Condivisione",
       "triggerManual": "Pulsante Aggiorna",
       "statusSuccess": "Riuscito",
       "statusPartial": "Parziale",
@@ -8399,7 +8522,14 @@
       "showMore": "Mostra altro",
       "showError": "Mostra perché non è riuscito",
       "versionPublished": "Pubblicata",
-      "versionDraft": "Bozza"
+      "versionDraft": "Bozza",
+      "triggerRetry": "Nuovo tentativo automatico {n}",
+      "refreshNow": "Aggiorna ora la versione pubblicata",
+      "retryRefresh": "Riprova l'aggiornamento",
+      "started": "Aggiornamento avviato. I lettori vedranno i nuovi dati quando tutte le query saranno riuscite.",
+      "refreshFailed": "Impossibile avviare l'aggiornamento.",
+      "retryWaiting": "Nuovo tentativo automatico {n} di {max} alle {at}",
+      "skipNotPublished": "Non pubblicata"
     },
     "page": {
       "editInMyConversation": "Modifica nella mia conversazione",
@@ -8561,6 +8691,19 @@
       "runsAsCreator": "Questa dashboard viene eseguita con l'accesso ai dati di {creator}. L'approvazione consente a questa persona di vedere ciò che vede {creator}.",
       "approveTitle": "Approva richiesta di accesso",
       "confirmApprove": "Approva"
+    },
+    "freshness": {
+      "asOf": "Dati al {time}",
+      "never": "Non ancora aggiornata",
+      "failed": "Aggiornamento non riuscito",
+      "refreshing": "Aggiornamento…",
+      "title": "Dati pubblicati",
+      "lastSuccess": "Ultimo aggiornamento riuscito: {time}",
+      "kept": "I lettori continuano a vedere questi dati finché tutte le query di un aggiornamento non riescono.",
+      "refreshNow": "Aggiorna ora",
+      "retryNow": "Riprova ora",
+      "allRefreshes": "Vedi tutti gli aggiornamenti",
+      "done": "Dashboard aggiornata"
     }
   },
   "dashboardSettings": {
@@ -8640,6 +8783,14 @@
       "viaProject": "Tramite il progetto {name}",
       "projectMembers": "Membri del progetto {name}",
       "projectMembersUnnamed": "Membri del suo progetto"
+    },
+    "retry": {
+      "label": "Se un aggiornamento pianificato non riesce",
+      "none": "non riprovare",
+      "times": "riprova una volta | riprova fino a {n} volte",
+      "after": "la prima dopo",
+      "minutes": "1 minuto | {n} minuti",
+      "hint": "L'attesa raddoppia prima di ogni tentativo. Gli errori che l'attesa non risolve, come una query non valida o un accesso scaduto, non vengono ripetuti: ricevi subito un avviso."
     }
   },
   "dashboardStart": {
@@ -8707,6 +8858,11 @@
     "search": "Cerca connettori…",
     "noResults": "Nessun connettore corrisponde a “{q}”.",
     "signIn": "Accedi",
+    "notNow": "Non ora",
+    "moreToConnect": "Altri da collegare",
+    "moreToSignIn": "{n} altro connettore a cui accedere | {n} altri connettori a cui accedere",
+    "accountsToConnect": "{n} account da collegare | {n} account da collegare",
+    "unlocksAgents": "Sblocca {n} agente | Sblocca {n} agenti",
     "signOut": "Esci",
     "remove": "Rimuovi",
     "statusConnected": "Connesso",
@@ -8804,6 +8960,9 @@
     "manage": "Può gestire",
     "custom": "Accesso personalizzato",
     "ownerHint": "Il proprietario può sempre gestire questo agente.",
+    "ownerBadge": "Proprietario di questo agente",
+    "ownerLabel": "Proprietario",
+    "youLabel": "Tu",
     "editFor": "Modifica accesso di {name}",
     "removeHint": "Rimuove iscrizione e permessi espliciti. L’accesso pubblico, di gruppo o dell’organizzazione può restare attivo.",
     "remove": "Rimuovi",
@@ -8843,7 +9002,28 @@
       "disabled": "La protezione PII è disattivata per questa organizzazione.",
       "saved": "Criterio PII salvato",
       "saveError": "Impossibile salvare il criterio PII"
-    }
+    },
+    "transfer": {
+      "section": "Trasferisci proprietà",
+      "owner": "Proprietario: {name}",
+      "formerMember": "un ex membro",
+      "ownerLeft": "Il proprietario non è più membro di questa organizzazione. Trasferisci l'agente perché qualcuno se ne occupi.",
+      "hint": "Rendi un'altra persona della tua organizzazione proprietaria di questo agente.",
+      "open": "Trasferisci proprietà",
+      "dialogTitle": "Trasferisci {name}",
+      "newOwner": "Nuovo proprietario",
+      "pickPerson": "Scegli una persona",
+      "effectNewOwner": "Il nuovo proprietario ottiene l'accesso «Può gestire» e viene indicato come proprietario.",
+      "effectKeepYou": "Mantieni l'accesso «Può gestire». Il nuovo proprietario può modificarlo o rimuoverlo.",
+      "effectKeepOther": "{name} mantiene l'accesso «Può gestire». Il nuovo proprietario può modificarlo o rimuoverlo.",
+      "effectUnchanged": "L'accesso tramite cartelle e connessioni non cambia.",
+      "confirm": "Trasferisci proprietà",
+      "transferring": "Trasferimento…",
+      "done": "{name} è ora proprietario di questo agente",
+      "failed": "Impossibile trasferire l'agente",
+      "noTargets": "Non c'è nessun altro nell'organizzazione a cui trasferirlo."
+    },
+    "dangerZone": "Zona pericolosa"
   },
   "productUpdates": {
     "checkbox": "Inviami gli aggiornamenti del prodotto",
@@ -9015,6 +9195,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Cache",
+    "headline": "{n} tabella in cache | {n} tabelle in cache",
+    "intro": "Tabelle di cui BOW conserva una copia locale, per rispondere alle domande senza interrogare questa connessione. Ogni aggiornamento viene eseguito come un processo sul server: può essere fermato, viene ritentato dopo un errore temporaneo e conserva un registro.",
+    "newTable": "Nuova tabella in cache",
+    "empty": "Questa connessione non ha ancora tabelle in cache.",
+    "unsupported": "Questo tipo di connessione non può essere messo in cache.",
+    "colTable": "Tabella",
+    "colRows": "Righe",
+    "colLastRefresh": "Ultimo aggiornamento",
+    "cancelRetry": "Annulla nuovo tentativo",
+    "refresh": "Aggiorna",
+    "edit": "Modifica",
+    "noRuns": "Nessun aggiornamento registrato finora.",
+    "retentionNote": "La cronologia degli aggiornamenti viene conservata per 30 giorni. Un aggiornamento non riuscito o fermato non sostituisce mai i dati già in cache.",
+    "attempt": "tentativo {n}",
+    "rowsSoFar": "{n} righe finora",
+    "retryAt": "Nuovo tentativo alle {time} (tentativo {n})",
+    "dailyAt": "Ogni giorno alle {time}",
+    "everyHours": "Ogni ora | Ogni {n} ore",
+    "everyMinutes": "Ogni minuto | Ogni {n} minuti",
+    "rowsCached": "{n} righe in cache",
+    "loadFailed": "Impossibile caricare le tabelle in cache.",
+    "refreshFailed": "Impossibile avviare l'aggiornamento.",
+    "ranOn": "Eseguito su",
+    "kind": "Tipo",
+    "rowsRead": "Righe lette",
+    "nextTry": "Prossimo tentativo",
+    "mode": {
+      "full": "Completo",
+      "incremental": "Solo righe nuove"
+    },
+    "phases": {
+      "queued": "In attesa del proprio turno",
+      "waiting": "In attesa di un altro aggiornamento di questa connessione",
+      "connecting": "Connessione all'origine",
+      "estimating": "Stima della query",
+      "querying": "In attesa della risposta dell'origine",
+      "loading": "Caricamento delle righe",
+      "publishing": "Pubblicazione dei nuovi dati"
+    },
+    "status": {
+      "running": "In esecuzione",
+      "stopping": "Arresto in corso",
+      "pending": "In coda",
+      "retrying": "Nuovo tentativo pianificato",
+      "partial": "In pausa",
+      "ok": "Aggiornata",
+      "error": "Non riuscito",
+      "cancelled": "Fermato",
+      "never": "Non caricata"
+    },
+    "trigger": {
+      "create": "Creazione",
+      "schedule": "Pianificazione",
+      "manual": "Manuale",
+      "definition": "Query modificata",
+      "resume": "Ripresa",
+      "retry": "Nuovo tentativo"
+    }
+  },
   "slackChannels": {
     "button": "Canali",
     "title": "Canali Slack di questo agente",
@@ -9123,8 +9364,6 @@
     "includeEvals": "{n} suite di valutazione ({cases} casi)",
     "includeQueries": "{n} query salvate",
     "includeStarters": "{n} spunti di conversazione",
-    "publishLabel": "Pubblica le istruzioni importate",
-    "publishHint": "Disattivato: istruzioni e query arrivano come bozze da rivedere. Attivato: ognuna mantiene lo stato esportato.",
     "skippedConnections": "Saltate: {names}",
     "membersLeftOut": "{n} membro/i del pacchetto non esistono qui e verranno esclusi",
     "importButton": "Importa agente",
@@ -9212,6 +9451,7 @@
     "lockHint": "Bloccato: agenti e utenti possono renderlo più restrittivo, mai meno.",
     "needsScope": "Richiede {scope}",
     "missingScopes": "Il tuo accesso non include {scopes}. Un amministratore lo concede nella registrazione dell'app Entra; poi accedi di nuovo.",
+    "missingScopesSignIn": "Il tuo accesso non include {scopes}, necessario alle azioni attivate. Accedi di nuovo per concederlo.",
     "grantAccess": "Accedi di nuovo",
     "builtinReadHint": "Sempre disponibili: la lettura non modifica mai nulla.",
     "effect": {
@@ -9232,7 +9472,11 @@
         "hint": "Elimina o blocca. Chiede sempre prima."
       }
     },
-    "builtinBadge": "Integrato"
+    "builtinBadge": "Integrato",
+    "optInReadNoScopes": {
+      "title": "Lettura, disattivata finché non viene attivata",
+      "hint": "Non modifica nulla. Disattivata finché un amministratore della connessione non la attiva."
+    }
   },
   "cachedColumns": {
     "title": "Colonne",
@@ -9687,6 +9931,11 @@
       "shared_empty": "I dati condivisi “{title}” sono vuoti",
       "detail_unmatched": "I dettagli “{title}” non corrispondono a nessuno"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} istruzione non è stata inviata | {count} istruzioni non sono state inviate",
+    "pushSkippedDescription": "Non si applica ad alcun agente o cartella (ad esempio, il suo agente è stato eliminato o è stata rimossa dalla cartella), quindi non ha effetto: {names} | Non si applicano ad alcun agente o cartella (ad esempio, il loro agente è stato eliminato o sono state rimosse dalla cartella), quindi non hanno effetto: {names}",
+    "instructionGone": "Questa istruzione non esiste più o non puoi visualizzarla."
   },
   "entityDashboards": {
     "heading": {

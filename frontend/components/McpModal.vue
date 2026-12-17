@@ -163,6 +163,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import McpIcon from '~/components/icons/McpIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
@@ -209,7 +210,7 @@ const mcpConfig = computed(() => {
     const token = currentToken.value || "<YOUR_API_KEY>"
     return JSON.stringify({
         "mcpServers": {
-            "bagofwords": {
+            "bow": {
                 "url": mcpServerUrl.value,
                 "headers": {
                     "Authorization": `Bearer ${token}`
@@ -221,7 +222,7 @@ const mcpConfig = computed(() => {
 
 async function copy(text: string | undefined) {
     if (!text) return
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     toast.add({ title: t('mcpServerModal.toastCopied'), icon: 'i-heroicons-check-circle', color: 'green' })
 }
 

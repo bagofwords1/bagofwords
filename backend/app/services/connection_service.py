@@ -69,7 +69,7 @@ def _table_columns(table) -> list:
 
 
 # Config keys that name the host a tool-provider connection talks to.
-_TOOL_PROVIDER_URL_KEYS = {"mcp": ("server_url",), "custom_api": ("base_url",)}
+_TOOL_PROVIDER_URL_KEYS = {"mcp": ("server_url",), "custom_api": ("base_url",), "gitlab": ("instance_url",)}
 
 
 def _check_tool_provider_url(conn_type: str, config) -> None:
@@ -376,6 +376,34 @@ class _SessionKeepalive:
                 pass
 
 
+def status_notes(connection_status: Optional[dict]) -> str:
+    """The client's informational `notes` (what a table count leaves out —
+    QVD: the Qlik apps its paths also matched, read as files), as a suffix
+    for the success message that replaces the client's own."""
+    notes = [
+        n.strip() for n in ((connection_status or {}).get("notes") or [])
+        if isinstance(n, str) and n.strip()
+    ]
+    return (" " + " ".join(notes)) if notes else ""
+
+
+async def _ahybrid_has_files(client) -> bool:
+    """True when a client that queries tables also lists at least one file
+    (the QVD connector's Qlik apps)."""
+    import asyncio
+
+    from app.data_sources.clients.base import Capability
+
+    caps = getattr(client, "capabilities", None) or set()
+    if Capability.LIST_FILES not in caps or not hasattr(client, "list_files"):
+        return False
+    try:
+        files = await asyncio.to_thread(client.list_files)
+    except Exception:
+        return False
+    return bool(files)
+
+
 async def _acount_files_for_validation(client, limit: int | None = None) -> int | None:
     """Metadata-only inventory count for validating file or mail sources.
 
@@ -466,12 +494,46 @@ def _athena_config_mode(config) -> tuple[bool, bool]:
     )
 
 
+def normalize_connection_config(connection_type: str, config):
+    """The config as it should be stored, or a 400 when it cannot be.
+
+    GitLab: the instance URL is stored in one form (scheme, no trailing slash,
+    no /api/v4, relative URL root kept), which the OAuth endpoints, the API
+    base and the egress check are all built from. A URL with credentials or a
+    query string is refused rather than stored.
+    """
+    if connection_type != "gitlab" or not isinstance(config, (dict, str)):
+        return config
+    cfg = json.loads(config) if isinstance(config, str) else dict(config)
+    if cfg.get("instance_url") is None:
+        return config
+    from app.data_sources.clients.gitlab_client import normalize_instance_url
+    try:
+        cfg["instance_url"] = normalize_instance_url(cfg["instance_url"])
+    except ValueError as e:
+        raise AppError.bad_request(
+            ErrorCode.CONNECTION_CONFIG_INVALID, f"instance_url: {e}", detail=f"instance_url: {e}",
+        )
+    return json.dumps(cfg) if isinstance(config, str) else cfg
+
+
 def _validate_connection_config(connection_type: str, config) -> None:
-    if connection_type not in ("aws_athena", "postgresql_multi") or not isinstance(config, dict):
+    if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab", "appdynamics") or not isinstance(config, dict):
         return
     from pydantic import ValidationError
-    from app.schemas.data_sources.configs import AWSAthenaConfig, PostgreSQLMultiConfig
-    config_class = {"aws_athena": AWSAthenaConfig, "postgresql_multi": PostgreSQLMultiConfig}[connection_type]
+    from app.schemas.data_sources.configs import (
+        AppDynamicsConfig, AWSAthenaConfig, GitLabConfig, PostgreSQLMultiConfig, QVDConfig,
+    )
+    config_class = {
+        # Analytics turned on without its address or account name: say which
+        # field, before anything is tested or stored.
+        "appdynamics": AppDynamicsConfig,
+        "aws_athena": AWSAthenaConfig, "postgresql_multi": PostgreSQLMultiConfig,
+        # A stored row cap of 0 or 1.5 makes the client refuse to construct:
+        # every query, schema refresh and cache warmup of the connection fails.
+        "qvd": QVDConfig,
+        "gitlab": GitLabConfig,
+    }[connection_type]
     try:
         config_class(**{k: v for k, v in config.items() if v is not None and v != ""})
     except ValidationError as e:
@@ -481,6 +543,124 @@ def _validate_connection_config(connection_type: str, config) -> None:
         raise AppError.bad_request(
             ErrorCode.CONNECTION_CONFIG_INVALID, f"{field}: {reason}", detail=f"{field}: {reason}",
         )
+
+
+# ── AppDynamics Analytics key ────────────────────────────────────────────────
+#
+# The Analytics API key is the one secret of this connector that goes to a
+# second destination (the Events Service). Three rules keep it tied to the
+# destination it was entered for:
+#   * Analytics off → no key is kept, for the shared credentials or anyone's own.
+#   * Events Service address changed → the saved keys are not carried over;
+#     the shared one must be entered again in the same save.
+#   * Shared (system) credentials on a connection that uses them for queries
+#     must include a key while Analytics is on.
+
+_APPD_ANALYTICS_KEY = "analytics_api_key"
+
+
+def _appdynamics_analytics_target(config) -> Optional[str]:
+    """The Events Service origin a key would be sent to, or None while
+    Analytics is off (or its address unusable)."""
+    if isinstance(config, str):
+        try:
+            config = json.loads(config)
+        except ValueError:
+            return None
+    if not isinstance(config, dict) or not config.get("analytics_enabled"):
+        return None
+    from app.data_sources.clients.appdynamics_events import events_origin
+
+    return events_origin(config.get("events_service_url"))
+
+
+def _require_appdynamics_analytics(connection_type: str, status: dict, require_key: bool = True) -> dict:
+    """Setup and edits are strict about Analytics: a passing AppDynamics test
+    whose Analytics was asked for and does not work becomes the failure it is
+    for someone about to save it. `connectivity` stays true — the Controller
+    part did pass. Ongoing health checks of a saved connection do not come
+    through here: there the Controller decides, and Analytics is a note.
+
+    `require_key=False` is for credentials that may legitimately have no
+    Analytics key (a member of a per-user connection, or the shared login of
+    one): `no_key` then passes, any other Analytics failure still does not.
+    """
+    if connection_type != "appdynamics" or not isinstance(status, dict) or not status.get("success"):
+        return status
+    analytics = (status.get("capabilities") or {}).get("analytics") or {}
+    state = analytics.get("status")
+    if state in (None, "ok", "disabled") or (state == "no_key" and not require_key):
+        return status
+    if state == "no_key":
+        message = (
+            "Analytics API Key: required when Analytics (ADQL) is enabled. Enter the key, "
+            "or turn Analytics off to save a Controller-only connection."
+        )
+    else:
+        message = (
+            f"The Controller connected, but the Analytics (ADQL) check failed: "
+            f"{analytics.get('detail') or state} "
+            "Fix the Analytics settings, or turn Analytics off to save a Controller-only connection."
+        )
+    return {**status, "success": False, "connectivity": True, "message": message}
+
+
+async def _rebind_appdynamics_analytics_key(
+    db: AsyncSession, connection, previous_config, current_config, incoming_credentials,
+) -> bool:
+    """Apply the rules above to an update. Returns whether the stored shared
+    credentials changed. Raises when the address changed without a new key."""
+    before = _appdynamics_analytics_target(previous_config)
+    after = _appdynamics_analytics_target(current_config)
+    supplied = bool((incoming_credentials or {}).get(_APPD_ANALYTICS_KEY))
+    try:
+        stored = connection.decrypt_credentials() or {}
+    except Exception:
+        stored = {}
+    changed = False
+
+    if after is None:
+        if _APPD_ANALYTICS_KEY in stored:
+            stored = {k: v for k, v in stored.items() if k != _APPD_ANALYTICS_KEY}
+            connection.encrypt_credentials(stored)
+            changed = True
+    elif before is not None and before != after and stored.get(_APPD_ANALYTICS_KEY) and not supplied:
+        raise AppError.bad_request(
+            ErrorCode.CONNECTION_CONFIG_INVALID,
+            "Analytics API Key: enter the key again — the Events Service URL changed, and a "
+            "saved key is only ever sent to the address it was entered for.",
+            detail="Analytics API Key: enter the key again — the Events Service URL changed, and a "
+                   "saved key is only ever sent to the address it was entered for.",
+        )
+
+    if before != after:
+        # Members' own keys were entered for the previous destination (or
+        # for an Analytics that is now off): drop just that field, keep
+        # their Controller login.
+        from app.models.user_data_source_credentials import UserDataSourceCredentials
+        rows = list((await db.execute(
+            select(UserConnectionCredentials).where(
+                UserConnectionCredentials.connection_id == str(connection.id),
+            )
+        )).scalars().all())
+        rows += list((await db.execute(
+            select(UserDataSourceCredentials).where(
+                UserDataSourceCredentials.organization_id == str(connection.organization_id),
+                UserDataSourceCredentials.data_source_id.in_(
+                    select(domain_connection.c.data_source_id).where(
+                        domain_connection.c.connection_id == str(connection.id)
+                    )
+                ),
+            )
+        )).scalars().all())
+        for row in rows:
+            try:
+                own = row.decrypt_credentials() or {}
+            except Exception:
+                continue
+            if _APPD_ANALYTICS_KEY in own:
+                row.encrypt_credentials({k: v for k, v in own.items() if k != _APPD_ANALYTICS_KEY})
+    return changed
 
 
 def _reject_athena_mode_switch(connection, new_config) -> None:
@@ -604,7 +784,17 @@ def default_user_auth_modes(conn_type: str, config: dict, credentials: dict) -> 
     from app.services.connection_oauth_service import ENTRA_OBO_CONNECTION_TYPES
     if conn_type in ENTRA_OBO_CONNECTION_TYPES:
         return ["oauth"]
-    if conn_type in ("servicenow", "snowflake", "bigquery", "monday") and (credentials or {}).get("oauth_client_id"):
+    if conn_type in _SIGN_IN_ONLY_OAUTH_APP_TYPES:
+        # An OAuth application means users sign in with it; an access token
+        # under per-user auth means each user brings their own token.
+        from app.schemas.data_source_registry import get_entry
+        auth_type = (config or {}).get("auth_type") or get_entry(conn_type).credentials_auth.default
+        return ["oauth"] if auth_type == "oauth_app" else None
+    if conn_type == "sage_intacct" and ((credentials or {}).get("oauth_client_id") or (credentials or {}).get("client_id")):
+        # The REST API client the connection uses also signs members in; an
+        # XML sender-only connection has no OAuth client, so no default mode.
+        return ["oauth"]
+    if conn_type in ("servicenow", "snowflake", "bigquery", "monday", "workday") and (credentials or {}).get("oauth_client_id"):
         # Admin supplied an OAuth app/security integration → per-user auth
         # means OAuth sign-in (Fabric-style). Without one, modes stay unset so
         # users may still bring their own credentials (password, keypair, or
@@ -720,6 +910,41 @@ def _require_datasphere_authorize_url(conn_type, config, allowed_user_auth_modes
         )
 
 
+# Connection types whose system "oauth_app" variant is only an OAuth client
+# registered on the provider: it cannot authenticate a call itself, so the
+# connection only works with each user signing in.
+_SIGN_IN_ONLY_OAUTH_APP_TYPES = frozenset({"gitlab"})
+
+
+def sign_in_only_auth(conn_type) -> frozenset:
+    """Auth variants of ``conn_type`` that make a connection per-user."""
+    return frozenset({"oauth_app"}) if conn_type in _SIGN_IN_ONLY_OAUTH_APP_TYPES else frozenset()
+
+
+def _sign_in_only_policy(conn_type, config, auth_policy, allowed_user_auth_modes):
+    """(config, auth_policy, modes) for a connection configured with an OAuth
+    application that only users can sign in through (GitLab).
+
+    Such a connection is per-user by construction, whatever the form's "require
+    user authentication" toggle (license-gated in the UI) said: saving it as
+    shared would store an OAuth client nobody can call GitLab with. The auth
+    method is written into the config so every path that asks "does this
+    connection need a user?" (tool discovery, tests) sees it.
+    """
+    if conn_type not in _SIGN_IN_ONLY_OAUTH_APP_TYPES:
+        return config, auth_policy, allowed_user_auth_modes
+    cfg = json.loads(config) if isinstance(config, str) else dict(config or {})
+    from app.schemas.data_source_registry import get_entry
+    auth_type = cfg.get("auth_type") or get_entry(conn_type).credentials_auth.default
+    if auth_type != "oauth_app":
+        return config, auth_policy, allowed_user_auth_modes
+    cfg["auth_type"] = "oauth_app"
+    modes = list(allowed_user_auth_modes or [])
+    if "oauth" not in modes:
+        modes.append("oauth")
+    return cfg, "user_required", modes
+
+
 def _check_mcp_forwarding(conn_type: Optional[str], config: Any) -> None:
     """400 on a malformed MCP forwarding block (dynamic params) before saving."""
     if conn_type != "mcp" or not isinstance(config, dict):
@@ -752,6 +977,10 @@ class ConnectionService:
         member_bindings: Optional[dict] = None,
     ) -> Connection:
         """Create a new connection with validation."""
+        config = normalize_connection_config(type, config)
+        config, auth_policy, allowed_user_auth_modes = _sign_in_only_policy(
+            type, config, auth_policy, allowed_user_auth_modes
+        )
         _reject_unsafe_oauth_urls(config, credentials)
         _require_datasphere_authorize_url(type, config, allowed_user_auth_modes)
         _reject_unsafe_google_keys(credentials)
@@ -861,7 +1090,8 @@ class ConnectionService:
         # For user_required, the saved admin creds still drive the initial
         # catalog; runtime queries flow through per-user OBO tokens separately.
         if type in self._TOOL_PROVIDER_TYPES:
-            if auth_policy == "system_only":
+            from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+            if auth_policy == "system_only" or type in NATIVE_TOOL_PROVIDER_TYPES:
                 await self.refresh_tools(db=db, connection=connection)
         elif not self._is_per_user_catalog(type, config):
             # Kick off background indexing for any shared-catalog source. Don't
@@ -1004,8 +1234,26 @@ class ConnectionService:
             ).values(updated_at=datetime.utcnow()))
             if reserved.rowcount != 1:
                 raise HTTPException(409, "Reload the connection before updating it")
+        if updates.get("config") is not None:
+            updates["config"] = normalize_connection_config(connection.type, updates["config"])
         _validate_connection_config(connection.type, updates.get("config"))
         _reject_athena_mode_switch(connection, updates.get("config"))
+
+        if connection.type in _SIGN_IN_ONLY_OAUTH_APP_TYPES and (
+            "config" in updates or "auth_policy" in updates or "allowed_user_auth_modes" in updates
+        ):
+            current_cfg = json.loads(connection.config) if isinstance(connection.config, str) else (connection.config or {})
+            target_cfg = updates.get("config") if updates.get("config") is not None else current_cfg
+            cfg, policy, modes = _sign_in_only_policy(
+                connection.type, target_cfg,
+                updates.get("auth_policy") or connection.auth_policy,
+                updates.get("allowed_user_auth_modes") or connection.allowed_user_auth_modes,
+            )
+            if policy == "user_required":
+                if "config" in updates:
+                    updates["config"] = cfg
+                updates["auth_policy"] = policy
+                updates["allowed_user_auth_modes"] = modes
 
         if "config" in updates or "allowed_user_auth_modes" in updates:
             _require_datasphere_authorize_url(
@@ -1191,6 +1439,12 @@ class ConnectionService:
                 connection.encrypt_credentials(merged)
                 connection_changed = True
 
+        if target_type == "appdynamics" and (current_config is not previous_config or new_credentials):
+            if await _rebind_appdynamics_analytics_key(
+                db, connection, previous_config, current_config, new_credentials,
+            ):
+                connection_changed = True
+
         if connection_changed:
             # Drop pooled engines for the PREVIOUS config while it is still on
             # the row — after the setattr loop the old URI is unrecoverable and
@@ -1238,7 +1492,8 @@ class ConnectionService:
             # Schema refresh is backgrounded; tool refresh stays synchronous.
             if connection_changed:
                 if connection.type in self._TOOL_PROVIDER_TYPES:
-                    if connection.auth_policy == "system_only":
+                    from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+                    if connection.auth_policy == "system_only" or connection.type in NATIVE_TOOL_PROVIDER_TYPES:
                         await self.refresh_tools(db=db, connection=connection)
                 elif not self._is_per_user_catalog(connection.type, connection.config):
                     # See create_connection: index shared-catalog sources
@@ -1579,8 +1834,14 @@ class ConnectionService:
         data_source_type: str,
         config: dict,
         credentials: dict,
+        shared_credentials: bool = True,
     ) -> dict:
-        """Test connection with given parameters (before saving)."""
+        """Test connection with given parameters (before saving).
+
+        `shared_credentials` is False when the credentials are one member's own
+        (or the connection is per-user), where an optional capability the
+        member has no secret for is a note rather than a failure.
+        """
         _validate_connection_config(data_source_type, config)
         # Per-user OAuth MCP connectors (oauth_app / DCR) have NO token at
         # admin-config time — the admin only registers the OAuth client; each
@@ -1626,6 +1887,28 @@ class ConnectionService:
                     return result
                 from app.errors.redact import connection_secrets
                 return self._safe_status(connection_status, connection_secrets(config, credentials))
+
+            # These are the shared credentials: Analytics enabled without a
+            # key is a failed test here, not a note.
+            keyless = _require_appdynamics_analytics(
+                data_source_type, connection_status, require_key=shared_credentials)
+            if keyless is not connection_status:
+                return {**keyless, "schema_access": False}
+
+            # Built-in tool providers (GitLab): the tools are defined in code, so
+            # the client's own check (who it connects as, which version) is the
+            # whole answer; a tool count would only echo the code back.
+            from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+            if data_source_type in NATIVE_TOOL_PROVIDER_TYPES:
+                result = {
+                    "success": True,
+                    "message": connection_status.get("message") or "Connected successfully.",
+                    "connectivity": True,
+                    "schema_access": True,
+                }
+                if (config or {}).get("auth_type") in ("oauth_app", "dcr"):
+                    result["requires_user_auth"] = True
+                return result
 
             # For tool providers (MCP/API), list tools instead of schema access
             if data_source_type in self._TOOL_PROVIDER_TYPES:
@@ -1692,6 +1975,7 @@ class ConnectionService:
             ]
             if warnings:
                 message = message.rstrip() + " " + " ".join(warnings)
+            message = message.rstrip() + status_notes(connection_status)
             result = {
                 "success": True,
                 "message": message,
@@ -1737,6 +2021,13 @@ class ConnectionService:
         # then even reading an attribute of `connection` raises.
         secrets = self._error_secrets(connection, config_overrides, credential_overrides)
 
+        # Unsaved AppDynamics settings are a rehearsal of Save, not a health
+        # check: they get Save's strictness about Analytics, and whatever they
+        # show says nothing about the saved connection, so it is not recorded.
+        rehearsal = connection.type == "appdynamics" and bool(config_overrides or credential_overrides)
+        if rehearsal:
+            persist = False
+
         t0 = _time.perf_counter()
         try:
             # A probe needs the connection, never rows: on a protected
@@ -1754,7 +2045,23 @@ class ConnectionService:
                                     user_id=getattr(current_user, "id", None)):
                 connection_status = await client.atest_connection()
 
+            # No Analytics strictness for the saved settings: this is the
+            # health check of a saved connection (it feeds is_active and the
+            # down alerts), and an Events Service outage must not take
+            # Controller queries down with it. The client reports Analytics
+            # in the message instead.
+            if rehearsal:
+                connection_status = _require_appdynamics_analytics(
+                    connection.type, connection_status,
+                    require_key=connection.auth_policy != "user_required")
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
+            if (not success and isinstance(connection_status, dict) and connection.auth_policy == "user_required"
+                    and connection_status.get("requires_user_auth") and connection_status.get("connectivity")):
+                # A per-user connection with no shared account (Exchange
+                # Server): the server answering with a sign-in request is the
+                # whole health check, not a failure.
+                connection_status = {**connection_status, "success": True}
+                success = True
 
             connection_status = self._safe_status(connection_status, secrets)
 
@@ -2116,7 +2423,44 @@ class ConnectionService:
             result.update(verified=checked is not None, identity=identity)
         db.add(row)
         await db.commit()
+        result["indexing_started"] = await self._start_member_catalog_sync(db, connection, user)
         return result
+
+    async def _start_member_catalog_sync(self, db, connection, user) -> bool:
+        """Index the member's own catalog right after they save their identity.
+
+        On a user_required connection the agent reads only the member's
+        per-user overlay, never the service catalog. Saving a token used to
+        write the credential and stop there, so the member's first questions
+        found an agent with zero tables until they pressed Re-index in the
+        connection settings. OAuth sign-in already starts this same run
+        (`connection_oauth` callback); a manual token or login now does too.
+        Best-effort: the credential is saved either way, and the schema
+        context warms an empty overlay on first prompt as a backstop.
+
+        Table catalogs only (Jira DC, Teamcenter, …). A file source's per-user
+        index is a walk of everything the member can read, which they start
+        themselves from the connection; until then they are refused rather
+        than shown the shared index (`list_files`).
+        """
+        try:
+            from app.ai.tools.implementations.connection_catalog_common import FILE_SOURCE_TYPES
+            from app.schemas.data_source_registry import tool_provider_types
+            if (connection.type in FILE_SOURCE_TYPES or connection.type in tool_provider_types()
+                    or not (connection.data_sources or [])):
+                return False
+            from app.services.connection_indexing_service import ConnectionIndexingService
+            await ConnectionIndexingService().start(
+                db=db, connection=connection, user_id=str(user.id),
+                trigger="sign_in", triggered_by=str(user.id),
+            )
+            return True
+        except Exception:
+            logger.warning(
+                "Per-user catalog sync after saving credentials failed for connection %s user %s",
+                connection.id, getattr(user, "id", None), exc_info=True,
+            )
+            return False
 
     async def _check_confluence_member_login(self, connection, auth_mode: str, credentials: dict) -> dict | None:
         """Check a member's Confluence or Jira Data Center token or login once before it is saved.
@@ -2600,9 +2944,12 @@ class ConnectionService:
             # sign-in via get_user_data_source_schema. Skip cleanly.
             from app.schemas.data_source_registry import get_entry, requires_no_credentials
             try:
-                from app.schemas.data_source_registry import connection_catalog_ownership
+                from app.schemas.data_source_registry import connection_catalog_ownership, has_shared_mail_index
                 get_entry(connection.type)  # unknown type → ValueError, fall through
-                if connection_catalog_ownership(connection) == "per_user":
+                # A mailbox connection with a search index is the exception:
+                # its index holds one shared mailbox for everyone, so it is
+                # built here like any shared catalog.
+                if connection_catalog_ownership(connection) == "per_user" and not has_shared_mail_index(connection):
                     logger.info(
                         f"refresh_schema: connection {connection.id} has per-user catalog "
                         "ownership — admin-side indexing skipped; per-user catalogs are "
@@ -2679,6 +3026,7 @@ class ConnectionService:
             client = await self.construct_client(db, connection, index_user, catalog_only=True)
             if defer_file_conversion:
                 client.defer_file_conversion = True
+            self._mark_index_identity(client, connection)
 
             # Load the existing catalog up front: it powers BOTH the upsert diff
             # below AND incremental indexing — file-source clients whose
@@ -2750,6 +3098,22 @@ class ConnectionService:
                     prior_catalog=prior_catalog,
                     **_extra,
                 )
+                if (
+                    section_sink is not None and index_user is None
+                    and not getattr(client, "catalog_identity_available", True)
+                ):
+                    # The connection's own identity may not open the indexed
+                    # mailbox (delegated-only app). The index is still shared:
+                    # build it with the sign-in of the person who asked for
+                    # this run, who is checked by the mail server like anyone.
+                    stand_in = await self._mail_index_stand_in(db, connection, current_user)
+                    if stand_in is not None:
+                        client = await self.construct_client(db, connection, stand_in, catalog_only=True)
+                        self._mark_index_identity(client, connection)
+                        fresh_tables = await client.aget_schemas(
+                            progress_callback=progress_callback, section_sink=section_sink,
+                        )
+                        index_user = stand_in
             finally:
                 await keepalive.stop()
                 if section_sink is not None:
@@ -2757,7 +3121,11 @@ class ConnectionService:
             from app.data_sources.clients.discovery import require_complete_discovery
             fresh_tables = require_complete_discovery(client, fresh_tables)
             self.pending_file_conversions = defer_file_conversion and getattr(client, "pending_file_conversions", False)
+            self.last_index_identity_missing = False
             if not getattr(client, "catalog_identity_available", True):
+                # Told to the run's log by the indexer: nothing was read, and
+                # nothing stored was touched.
+                self.last_index_identity_missing = section_sink is not None
                 return []
             # Parts of the catalog the client could not read on this run (a
             # BI app that was busy or mid-reload) and entry types it could not
@@ -2833,7 +3201,15 @@ class ConnectionService:
             if section_sink is not None:
                 # Only a complete crawl as the connection's own identity may
                 # remove index entries for files it did not see.
-                self.last_fulltext_stats = await section_sink.finish(prune=authoritative)
+                # A mailbox index names its mailboxes: whoever can open one
+                # sees all of it, so their complete crawl may prune too (the
+                # client marks the run truncated when it saw only part).
+                shared_scope = bool(getattr(client, "fulltext_scope_is_shared", False)) and getattr(
+                    client, "catalog_identity_available", True)
+                self.last_fulltext_stats = await section_sink.finish(prune=authoritative or shared_scope)
+                run = getattr(client, "last_index_run", None)
+                if isinstance(run, dict):
+                    self.last_fulltext_stats.update({k: run[k] for k in ("seen", "failed") if k in run})
                 logger.info(
                     "refresh_schema: full-text index for connection %s — %s",
                     connection.id, self.last_fulltext_stats,
@@ -3338,8 +3714,15 @@ class ConnectionService:
                     return connection.decrypt_credentials() or {}
                 except Exception:
                     pass
-            from app.schemas.data_source_registry import requires_no_credentials
+            from app.schemas.data_source_registry import (
+                requires_no_credentials, user_auth_without_system_credentials,
+            )
             if requires_no_credentials(connection.type):
+                return {}
+            if user_auth_without_system_credentials(connection.type):
+                # No shared account by design: the client is built without an
+                # identity, so Test connection can still check the server and
+                # anything that needs to read mail is refused by the client.
                 return {}
             from app.services.access_errors import CredentialsRequiredError
 
@@ -3607,6 +3990,10 @@ class ConnectionService:
 
                 table_count = len(tables) if tables else 0
 
+            if table_count == 0 and await _ahybrid_has_files(client):
+                # A hybrid source (QVD paths that matched only Qlik apps)
+                # serves files and no tables yet: readable, so a pass.
+                return {"success": True, "table_count": 0}
             if table_count == 0:
                 return {
                     "success": False,
@@ -3634,6 +4021,57 @@ class ConnectionService:
         return tool_provider_types()
 
     @staticmethod
+    def _mark_index_identity(client, connection) -> None:
+        """Tell a mail client whether its own mailbox may go in the shared
+        index: only when everyone reads through the connection's one account."""
+        if hasattr(client, "index_own_mailbox"):
+            client.index_own_mailbox = getattr(connection, "auth_policy", None) == "system_only"
+
+    async def _mail_index_stand_in(self, db: AsyncSession, connection: Connection, current_user):
+        """The user whose sign-in builds a mailbox index when the connection's
+        own identity cannot open the mailbox, or None.
+
+        The person who asked for the run, else whoever last asked for one. Only
+        someone with a saved sign-in on this connection qualifies.
+        """
+        from app.models.connection_indexing import ConnectionIndexing
+        from app.models.user import User
+        from app.models.user_connection_credentials import UserConnectionCredentials
+        from app.schemas.data_source_registry import has_shared_mail_index
+
+        if not has_shared_mail_index(connection) or not self._is_per_user_identity_type(connection):
+            return None
+        candidates = [str(current_user.id)] if current_user is not None else []
+        rows = (await db.execute(
+            select(ConnectionIndexing.triggered_by_user_id)
+            .where(
+                ConnectionIndexing.connection_id == str(connection.id),
+                ConnectionIndexing.triggered_by_user_id.isnot(None),
+            )
+            .order_by(ConnectionIndexing.created_at.desc())
+            .limit(20)
+        )).scalars().all()
+        candidates += [str(r) for r in rows if r]
+        for user_id in dict.fromkeys(candidates):
+            has = (await db.execute(
+                select(UserConnectionCredentials.id).where(
+                    UserConnectionCredentials.connection_id == str(connection.id),
+                    UserConnectionCredentials.user_id == user_id,
+                    UserConnectionCredentials.is_active == True,  # noqa: E712
+                ).limit(1)
+            )).scalar_one_or_none()
+            if has is not None:
+                user = await db.get(User, user_id)
+                if user is not None:
+                    return user
+        return None
+
+    @staticmethod
+    def _is_per_user_identity_type(connection) -> bool:
+        from app.schemas.data_source_registry import catalog_ownership_for
+        return catalog_ownership_for(connection.type, connection.config) == "per_user"
+
+    @staticmethod
     def _is_per_user_catalog(connection_type: str, config=None) -> bool:
         """True for sources whose catalog is owned per-user (OneDrive, personal
         Drive). These have no admin-side catalog to index — each user's catalog
@@ -3645,7 +4083,11 @@ class ConnectionService:
             get_entry(connection_type)
         except ValueError:
             return False
-        return catalog_ownership_for(connection_type, config) == "per_user"
+        if catalog_ownership_for(connection_type, config) != "per_user":
+            return False
+        # A mailbox with a search index has a shared index to build.
+        from app.schemas.data_source_registry import has_shared_mail_index_for
+        return not has_shared_mail_index_for(connection_type, config)
 
     async def sync_native_actions(self, db: AsyncSession, connection: Connection) -> bool:
         """Make a built-in connector's write actions exist as tool rows.
@@ -3715,6 +4157,19 @@ class ConnectionService:
                 status_code=400,
                 detail=f"Connection type '{connection.type}' does not support tool discovery",
             )
+
+        # Built-in tool providers (GitLab) define their tools in code: keep the
+        # rows in step with it — no network, no sign-in needed — so an admin
+        # can set policies before anyone connects, and reads work at once.
+        from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+        if connection.type in NATIVE_TOOL_PROVIDER_TYPES:
+            self.last_tools_awaiting_sign_in = False
+            await self.sync_native_actions(db, connection)
+            connection.last_synced_at = datetime.utcnow()
+            await db.commit()
+            return (await db.execute(
+                select(ConnectionTool).filter(ConnectionTool.connection_id == str(connection.id))
+            )).scalars().all()
 
         # No user in context and nothing to authenticate with: a per-user OAuth
         # connector (DCR / admin OAuth app) stores an OAuth client, not a token,

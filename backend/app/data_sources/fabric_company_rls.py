@@ -16,7 +16,18 @@ from app.data_sources.fast.rls import Identity, resolve_source
 
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
 Identifier = Annotated[str, Field(pattern=rf"^{_IDENT}$")]
-TableName = Annotated[str, Field(pattern=rf"^(?:{_IDENT}\.)?{_IDENT}$")]
+# One part of a table name as the warehouse spells it: anything but control
+# characters (`Sales-2024`, `Sales 2024`, `2024_sales`, non-ASCII). The policy
+# never pastes a name into SQL text: it builds quoted identifiers
+# (`table_expression`), so the quoting, not the characters, keeps it safe.
+_PART = r"[^\x00-\x1f\x7f]{1,256}"
+_SCHEMA_PART = r"[^\x00-\x1f\x7f.]{1,256}"
+# `schema.table` (split at the first dot, so a table name may hold dots) or,
+# on SQLite/DuckDB, `table`.
+_TABLE_NAME = rf"(?:{_SCHEMA_PART}\.{_PART}|{_SCHEMA_PART})"
+TableName = Annotated[str, Field(pattern=rf"^{_TABLE_NAME}$")]
+# Lists that are only compared against the catalog (hidden tables, the inventory).
+CatalogName = TableName
 
 
 AttributeSource = Annotated[str, Field(pattern=r"^(?:user\.email|groups|roles|(?:profile|custom)\.[A-Za-z][A-Za-z0-9_.-]{0,63})$")]
@@ -73,6 +84,25 @@ def _matches(readers: "AttributeMatch", identity: Identity) -> bool:
     return bool(set(mine) & set(readers.values))
 
 
+MAX_ROW_VALUE_ENTRIES = 200
+RowValue = Annotated[str, Field(min_length=1, max_length=256, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class RowValueGrant(BaseModel):
+    """One entry of a rule's listed values: the readers it names see the rows
+    whose filter column holds one of `values`.
+
+    The admin types the values in the rule itself, so a one-off ("x@x.com sees
+    customer 2") needs neither a grant table in the warehouse nor a member
+    attribute. Values are bound as parameters and compared byte-exactly, like
+    an attribute's values; readers are matched as a column limit matches them
+    (emails without case, groups and roles by name).
+    """
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    readers: AttributeMatch
+    values: Annotated[tuple[RowValue, ...], Field(min_length=1, max_length=256)]
+
+
 class TableGrant(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     table: TableName
@@ -82,15 +112,18 @@ class TableGrant(BaseModel):
     company_column: Identifier | None = None
     source: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     row_attribute: AttributeSource | None = None
+    # Listed values: rows whose filter column holds a value listed for one of
+    # the reader's entries. An empty list shows nobody any row.
+    row_values: Annotated[tuple[RowValueGrant, ...], Field(max_length=MAX_ROW_VALUE_ENTRIES)] | None = None
     # A configured projection is closed to new source columns. None on a
     # column grants every authenticated reader of the row access to that field.
     columns: dict[Identifier, tuple[str, ...] | AttributeMatch | None] | None = None
 
     @model_validator(mode="after")
     def validate_projection(self):
-        if self.row_attribute and self.source:
+        if sum(bool(x) for x in (self.row_attribute, self.source, self.row_values is not None)) > 1:
             raise ValueError("Choose one row rule source")
-        if self.company_column is None and (self.row_attribute or self.source):
+        if self.company_column is None and (self.row_attribute or self.source or self.row_values is not None):
             raise ValueError("Choose the column that filters rows")
         if self.columns is not None and len({c.casefold() for c in self.columns}) != len(self.columns):
             raise ValueError("Column names must be unique")
@@ -98,7 +131,17 @@ class TableGrant(BaseModel):
 
     @property
     def uses_grant_table(self) -> bool:
-        return self.company_column is not None and not self.row_attribute
+        return self.company_column is not None and not self.row_attribute and self.row_values is None
+
+    def listed_values(self, identity: Identity | None) -> list[str]:
+        """The values listed for `identity` across this rule's entries, in order."""
+        if identity is None or not self.row_values:
+            return []
+        out: list[str] = []
+        for entry in self.row_values:
+            if _matches(entry.readers, identity):
+                out.extend(entry.values)
+        return list(dict.fromkeys(out))
 
     def visible_columns(self, employee: str, identity: Identity | None = None) -> list[str] | None:
         if self.columns is None:
@@ -123,7 +166,7 @@ class DefaultRule(BaseModel):
     filter_columns: Annotated[tuple[Identifier, ...], Field(min_length=1, max_length=8)]
     without_column: Literal["hidden", "all_rows"] = "hidden"
     # Tables the admin keeps hidden whatever the default would do.
-    hidden: Annotated[tuple[TableName, ...], Field(max_length=50000)] = ()
+    hidden: Annotated[tuple[CatalogName, ...], Field(max_length=50000)] = ()
 
     @model_validator(mode="after")
     def distinct_names(self):
@@ -132,6 +175,27 @@ class DefaultRule(BaseModel):
         if len({t.casefold() for t in self.hidden}) != len(self.hidden):
             raise ValueError("Each hidden table must be listed once")
         return self
+
+
+MAX_ROW_EXEMPTIONS = 100
+
+
+class RowExemption(BaseModel):
+    """A user, group or role that sees every row of every table the policy
+    filters by rows.
+
+    Matched by id only, never by name or email: a renamed group, or an
+    identity-provider group synced under the same name, must not inherit a
+    bypass. An id that no longer exists matches nobody, so a deleted principal
+    closes instead of opening.
+
+    Rows only. Column limits, hidden tables, tables without a rule and the
+    grant table apply to an exempt reader exactly as to anyone else, and the
+    reader still needs the verified identity every protected read needs.
+    """
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    principal_type: Literal["user", "group", "role"]
+    principal_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 
 class CompanyPolicy(BaseModel):
@@ -143,11 +207,14 @@ class CompanyPolicy(BaseModel):
     source_column: Identifier | None = None
     tables: tuple[TableGrant, ...] = ()
     default_rule: DefaultRule | None = None
+    row_exemptions: Annotated[tuple[RowExemption, ...], Field(max_length=MAX_ROW_EXEMPTIONS)] = ()
 
     @model_validator(mode="after")
     def distinct_tables(self):
         if not self.tables and self.default_rule is None:
             raise ValueError("Add a rule for at least one table, or a default rule")
+        if len({(e.principal_type, e.principal_id) for e in self.row_exemptions}) != len(self.row_exemptions):
+            raise ValueError("Each exception must be listed once")
         names = [item.table.casefold() for item in self.tables]
         if len(set(names)) != len(names) or (self.grants_table or "").casefold() in names:
             raise ValueError("Each protected table must be distinct from the grant table")
@@ -165,6 +232,26 @@ class CompanyPolicy(BaseModel):
             if self.source_column and len({item.source for item in lookups}) != len(lookups):
                 raise ValueError("Each protected table requires its own source value")
         return self
+
+
+def row_exemption(policy: CompanyPolicy, identity: Identity | None) -> RowExemption | None:
+    """The exception that lets `identity` see every row, or None.
+
+    Only a resolved workspace member can match: an anonymous or system identity
+    (no user id) never does, whatever the list says.
+    """
+    exemptions = getattr(policy, "row_exemptions", ())
+    if not exemptions or identity is None or not identity.user_id:
+        return None
+    for exemption in exemptions:
+        pid = exemption.principal_id
+        if exemption.principal_type == "user" and pid == str(identity.user_id):
+            return exemption
+        if exemption.principal_type == "group" and pid in identity.group_ids:
+            return exemption
+        if exemption.principal_type == "role" and pid in identity.role_ids:
+            return exemption
+    return None
 
 
 TableStatus = Literal["rule", "default", "all_rows", "hidden", "excluded", "conflict", "lookup", "none"]
@@ -192,11 +279,34 @@ class Expansion:
     filter_column: dict = dataclass_field(default_factory=dict)
 
 
+def split_table_name(name: str) -> tuple[str | None, str]:
+    """(schema, table) of a policy table name; the schema is None when unqualified."""
+    schema, dot, table = name.partition(".")
+    return (schema, table) if dot else (None, name)
+
+
 def short_table_name(name: str) -> str:
-    return name.rsplit(".", 1)[-1]
+    return split_table_name(name)[1]
 
 
-_TABLE = re.compile(rf"^(?:{_IDENT}\.)?{_IDENT}$")
+def table_expression(name: str, dialect: str) -> exp.Table:
+    """A policy table name as a table reference with quoted identifiers.
+
+    Never parse the name as SQL (`exp.to_table`): `dbo.Sales-2024` would read
+    as an expression. SQLite and DuckDB name their tables in `main`."""
+    schema, table = ("main", name) if dialect in FLAT_DIALECTS else split_table_name(name)
+    return exp.Table(this=exp.to_identifier(table, quoted=True),
+                     db=exp.to_identifier(schema, quoted=True) if schema is not None else None)
+
+
+def select_all_sql(name: str, dialect: str, limit: int | None = None) -> str:
+    query = exp.select("*").from_(table_expression(name, dialect))
+    if limit is not None:
+        query = query.limit(limit)
+    return query.sql(dialect=dialect, identify=True)
+
+
+_TABLE = re.compile(rf"^{_TABLE_NAME}$")
 
 
 def expand_policy(policy: CompanyPolicy, catalog: Mapping[str, Iterable[str]], *, fold: bool = False,
@@ -313,6 +423,27 @@ _FIELDS.update({
     "ntile": "this", "lag": "this offset default", "lead": "this offset default",
     "firstvalue": "this", "lastvalue": "this",
 })
+# T-SQL spellings of the same scalar work, as sqlglot parses them for Fabric and
+# SQL Server: N'text' (`national`), a type's length or precision
+# (`datatypeparam`), CONVERT/TRY_CONVERT (`convert`; its target type is a
+# `datatype`, so `_CAST_TYPES` applies), TRY_CAST (`safe`), ISNULL (`coalesce`
+# with `is_null`), and DATEDIFF, which wraps its operands in `timestrtotime`.
+# Like the list above, none can name a table or read outside the statement.
+_FIELDS["trycast"] += " safe"
+_FIELDS["coalesce"] += " is_null"
+# STRING_AGG(...) WITHIN GROUP (ORDER BY ...) hangs the aggregate on the ORDER.
+_FIELDS["order"] += " this"
+_FIELDS.update({
+    "national": "this", "datatypeparam": "this expression",
+    "convert": "this expression style safe strict", "timestrtotime": "this",
+    "datefromparts": "year month day", "lastday": "this unit",
+    "groupconcat": "this separator", "strposition": "this substr position",
+    "stuff": "this start length expression", "concatws": "expressions safe coalesce",
+    "repeat": "this times", "space": "this", "reverse": "this", "translate": "this from to",
+    "numbertostr": "this format", "unicode": "this",
+    "sign": "this", "sqrt": "this", "pow": "this expression", "ln": "this", "exp": "this",
+    "log": "this expression",
+})
 _ALLOWED = {name: set(fields.split()) for name, fields in _FIELDS.items()}
 # Bare keywords (`var`) render verbatim, so only date parts may appear, and only
 # as the unit of a date function.
@@ -323,20 +454,48 @@ _DATE_PART_PARENTS = (exp.Extract, exp.DateTrunc, exp.TimestampTrunc, exp.DateDi
 # Casting to an object type can probe the catalog (Postgres `'pg_shadow'::regclass`).
 _CAST_TYPES = {"INT", "BIGINT", "SMALLINT", "TINYINT", "DECIMAL", "NUMERIC", "FLOAT", "DOUBLE", "REAL",
                "VARCHAR", "NVARCHAR", "CHAR", "NCHAR", "TEXT", "DATE", "DATETIME", "DATETIME2",
-               "TIMESTAMP", "BOOLEAN", "BIT", "MONEY"}
+               "TIMESTAMP", "BOOLEAN", "BIT", "MONEY", "SMALLMONEY", "TIME", "SMALLDATETIME",
+               "TIMESTAMPTZ", "UNIQUEIDENTIFIER"}
+# Functions sqlglot has no node for. They parse as `anonymous` and render under
+# the name the reader typed, so each is opted in by name: scalar, no table or
+# file argument, nothing read from outside the statement's own columns.
+_SCALAR_FUNCTIONS = {"GETUTCDATE", "ISNUMERIC", "PATINDEX", "CHOOSE", "NCHAR", "STR"}
+# sqlglot's names for arguments a reader can't be expected to recognise.
+_CLAUSES = {"safe": "The TRY_ form of {name}", "style": "A style argument to {name}", "pivots": "PIVOT",
+            "options": "OPTION (...)", "into": "SELECT INTO", "laterals": "LATERAL", "hint": "A query hint",
+            "hints": "A table hint", "sample": "TABLESAMPLE"}
+_CONSTRUCTS = {"lateral": "LATERAL", "unnest": "UNNEST", "pivot": "PIVOT", "into": "SELECT INTO",
+               "tablesample": "TABLESAMPLE", "command": "this statement", "national": "An N'...' string",
+               "datatypeparam": "A type length or precision", "collate": "COLLATE",
+               "withingroup": "WITHIN GROUP", "values": "VALUES", "jsonextract": "A JSON function",
+               "jsonextractscalar": "A JSON function", "parameter": "A @variable",
+               "sessionparameter": "A @@system variable"}
 
 
-def _label(node):
-    """How the reader wrote it: the function name, or the construct."""
+def _label(node, dialect=None):
+    """How the reader wrote it: the function name in their dialect, or the construct.
+
+    sqlglot names functions after its own canonical form (EOMONTH is LAST_DAY,
+    STRING_AGG is GROUP_CONCAT), so render the node back in the reader's
+    dialect and take the name from that."""
     if isinstance(node, exp.Anonymous):
         return f"{str(node.name).upper()}()"
+    if node.key in _CONSTRUCTS:
+        return _CONSTRUCTS[node.key]
     if isinstance(node, exp.Func):
-        return f"{node.sql_name()}()"
-    return {"lateral": "LATERAL", "unnest": "UNNEST", "pivot": "PIVOT", "into": "SELECT INTO",
-            "tablesample": "TABLESAMPLE", "command": "this statement"}.get(node.key, node.key.upper())
+        try:
+            written = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(", node.sql(dialect=dialect))
+        except Exception:
+            written = None
+        return f"{written.group(1).upper() if written else node.sql_name()}()"
+    return node.key.upper()
 
 
-def _validate(tree, query_params=()):
+def _unsupported(what):
+    return PolicyRefusal(f"{what} isn't supported on a connection with access rules. Rewrite the query without it.")
+
+
+def _validate(tree, query_params=(), dialect=None):
     for node in tree.walk():
         if isinstance(node, exp.Placeholder) and node.name in query_params:
             parent = node.parent
@@ -345,19 +504,25 @@ def _validate(tree, query_params=()):
                     and node.find_ancestor(exp.Where)):
                 continue
         fields = _ALLOWED.get(node.key)
+        if fields is None and isinstance(node, exp.Anonymous) and isinstance(node.this, str) \
+                and node.this.upper() in _SCALAR_FUNCTIONS:
+            fields = {"this", "expressions"}
         if fields is None:
-            raise PolicyRefusal(f"{_label(node)} isn't supported on a connection with access rules.")
+            raise _unsupported(_label(node, dialect))
         clause = next((k for k, v in node.args.items()
                        if k not in fields and v is not None and v != [] and v is not False), None)
         if clause is not None:
             # An allowed node with an unsupported clause (OFFSET, QUALIFY, ...): name the clause.
-            raise PolicyRefusal(f"{clause.replace('_', ' ').upper()} isn't supported on a connection with access rules.")
-        if isinstance(node, exp.Var) and not (str(node.this).lower() in _DATE_PARTS
-                                              and isinstance(node.parent, _DATE_PART_PARENTS)):
-            raise PolicyRefusal(f"{node.this} isn't supported on a connection with access rules.")
+            name = _label(node, dialect) if isinstance(node, exp.Func) else node.key.upper()
+            raise _unsupported(_CLAUSES.get(clause, clause.replace("_", " ").upper()).format(name=name))
+        if isinstance(node, exp.Var) and not (
+                (str(node.this).lower() in _DATE_PARTS and isinstance(node.parent, _DATE_PART_PARENTS))
+                # VARCHAR(MAX)
+                or (str(node.this).lower() == "max" and isinstance(node.parent, exp.DataTypeParam))):
+            raise _unsupported(node.this)
         if isinstance(node, exp.DataType) and node.this.name not in _CAST_TYPES:
-            raise PolicyRefusal(f"Casting to {node.this.name} isn't supported on a connection with access rules.")
-        if isinstance(node, exp.Identifier) and not re.fullmatch(_IDENT, node.name):
+            raise _unsupported(f"Casting to {node.this.name}")
+        if isinstance(node, exp.Identifier) and not re.fullmatch(_PART, node.name):
             raise ValueError("Unsupported identifier")
         if isinstance(node, exp.Literal) and not node.is_string and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", node.this):
             raise ValueError("Unsupported numeric literal")
@@ -405,7 +570,7 @@ def _native_guid_match(table_name, key, allowed, bind, dialect):
     )]
     if not guids:
         return None
-    schema, table = table_name.split(".")
+    schema, table = split_table_name(table_name)
     metadata = exp.select(exp.Literal.number(1)).from_("INFORMATION_SCHEMA.COLUMNS")
     for field, value in (("TABLE_SCHEMA", schema), ("TABLE_NAME", table),
                          ("COLUMN_NAME", key.name), ("DATA_TYPE", "uniqueidentifier")):
@@ -449,13 +614,19 @@ def explain_no_access(sql, policy, identity, dialect, has_grant):
         tree = sqlglot.parse_one(sql, read=dialect)
     except Exception:
         return
+    if row_exemption(policy, identity) is not None:
+        return
     rules = {_rule_key(r.table, dialect): r for r in policy.tables}
     for table in tree.find_all(exp.Table):
         key = table.name.lower() if dialect in FLAT_DIALECTS else f"{table.db}.{table.name}"
         rule = rules.get(key)
         if rule is None or rule.company_column is None:
             continue
-        if rule.row_attribute:
+        if rule.row_values is not None:
+            if not rule.listed_values(identity):
+                raise PolicyRefusal(f"You don't have access to any rows in {rule.table}: its access rule lists no "
+                                    f"{rule.company_column} values for you. Ask an admin to add you to the rule.")
+        elif rule.row_attribute:
             if rule.row_attribute != "user.email" and not (identity and resolve_source(rule.row_attribute, identity)):
                 why = {"groups": "you aren't in any group", "roles": "you have no role assigned"}.get(
                     rule.row_attribute, f"your {rule.row_attribute.split('.', 1)[-1]} isn't set")
@@ -506,9 +677,9 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         raise PolicyRefusal("Only a single SELECT query is supported on a connection with access rules.")
     tree = trees[0]
     if dialect == "postgres" and "%" in sql:
-        # psycopg reads % as a parameter marker; until literals are escaped end to end
-        # (LIKE patterns, modulo), refuse rather than risk a mis-bound statement.
-        raise PolicyRefusal("% (LIKE patterns and modulo) isn't supported on PostgreSQL connections with access rules yet.")
+        tokens = sqlglot.tokenize(sql, read="postgres")
+        if any("%" in token.text and token.token_type != TokenType.IDENTIFIER for token in tokens):
+            raise PolicyRefusal("% (LIKE patterns and modulo) isn't supported on PostgreSQL connections with access rules yet.")
     if dialect in {"postgres", "oracle"}:
         for ident in tree.find_all(exp.Identifier):
             if not ident.quoted:
@@ -517,7 +688,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     placeholders = list(tree.find_all(exp.Placeholder))
     if {marker.name for marker in placeholders} != set(supplied):
         raise ValueError("Protected query parameter mismatch")
-    _validate(tree, supplied)
+    _validate(tree, supplied, dialect)
     rules = {_rule_key(item.table, dialect): item for item in policy.tables}
     classified = set()
     filters = []
@@ -534,13 +705,20 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                     key = ref.name.lower()
                 if not isinstance(source, exp.Table) or key not in rules:
                     # Same wording for a table without a rule and one that doesn't exist.
-                    raise PolicyRefusal(f"Table {ref.name} isn't available to you under this connection's access rules.")
+                    # A name written without its schema never matches a rule, whatever it names.
+                    hint = "" if ref.db or dialect in FLAT_DIALECTS else " Write table names with their schema (schema.table)."
+                    raise PolicyRefusal(f"Table {ref.name} isn't available to you under this connection's access rules.{hint}")
                 filters.append((ref, rules[key]))
     if not filters or classified != {id(t) for t in tree.find_all(exp.Table)}:
         raise ValueError("Unclassified company-filtered query")
     if not grant_probe and preview_columns is None:
         _refuse_hidden_columns(tree, filters, employee, identity)
 
+    # An exempt reader's tables are read without a row filter; everything else
+    # (which tables, which columns) is decided above and below as for anyone.
+    # The grant probe answers "is there a grant row" and ignores exemptions:
+    # callers that need to know check `row_exemption` themselves.
+    exempt = not grant_probe and row_exemption(policy, identity) is not None
     values = {}
     binding_count = 0
 
@@ -602,12 +780,17 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     def physical_table(name):
         # Qualifying policy-owned names also prevents a CTE with the same name
         # from shadowing either the entitlement table or the protected base table.
-        return exp.table_(name, db="main") if dialect in FLAT_DIALECTS else exp.to_table(name)
+        return table_expression(name, dialect)
 
     for ref, rule in filters:
-        key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column else None
+        key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column and not exempt else None
         if key is None:
             predicate = None
+        elif rule.row_values is not None:
+            allowed = rule.listed_values(identity)
+            if len(allowed) > 256:
+                raise ValueError("Too many policy values")
+            predicate = match_values(rule.table, key, allowed)
         elif rule.row_attribute:
             allowed = resolve_source(rule.row_attribute, identity) if identity else []
             if len(allowed) > 256:
@@ -652,6 +835,13 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         if predicate is not None:
             rows = rows.where(predicate)
         ref.replace(rows.subquery(ref.alias_or_name))
+    if dialect == "postgres":
+        # psycopg2 processes percent escapes even inside quoted identifiers.
+        # Escape after policy matching so names and bound source values retain
+        # their warehouse spelling, including in grant probes.
+        for identifier in tree.find_all(exp.Identifier):
+            if "%" in identifier.name:
+                identifier.set("this", identifier.name.replace("%", "%%"))
     statement = tree.sql(dialect=dialect, identify=True, comments=False, unsupported_level=ErrorLevel.RAISE)
     if dialect in {"fabric", "tsql"}:
         return _odbc_bindings(statement, values, binding_count)
@@ -740,7 +930,7 @@ def saved_read(code, clients, *, connection_id=None, parameter_names=()):
             raise ValueError(message)
         if {marker.name for marker in tree.find_all(exp.Placeholder)} != set(parameter_names):
             raise ValueError(message)
-        _validate(tree, parameter_names)
+        _validate(tree, parameter_names, dialect)
         return clients[key], sql
     except Exception:
         raise ValueError(message) from None

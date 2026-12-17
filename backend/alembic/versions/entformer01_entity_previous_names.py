@@ -1,7 +1,7 @@
 """add previous_names to entities (saved queries)
 
 Revision ID: entformer01
-Revises: prerundays01
+Revises: cachedef01
 Create Date: 2026-12-06 12:00:00.000000
 
 Code reaches a saved query by name: `load_entity("<title or slug>")`, in
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 
 
 revision: str = 'entformer01'
-down_revision: Union[str, Sequence[str], None] = 'prerundays01'
+down_revision: Union[str, Sequence[str], None] = 'cachedef01'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

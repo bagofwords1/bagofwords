@@ -36,6 +36,7 @@ from app.data_sources.clients.progress import (
     NOT_FOUND_REASON,
 )
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients.schema_discovery import AdaptiveGate
 import pandas as pd
 import requests
 import sqlalchemy
@@ -151,8 +152,10 @@ def _env_float(name: str, default: float) -> float:
 
 #: Schemas read at once. Each is one short statement on the coordinator and a
 #: run of metastore calls behind it; raise it for a fast metastore, lower it
-#: for one that struggles.
-_DISCOVERY_WORKERS = _env_int("BOW_TRINO_DISCOVERY_WORKERS", 6, 1, 32)
+#: for one that struggles. 3 by default: at 6, a 30,000-table catalog ran a
+#: 5 GiB coordinator out of memory several times in one run. A run that sees
+#: the coordinator refuse or drop connections halves it (`AdaptiveGate`).
+_DISCOVERY_WORKERS = _env_int("BOW_TRINO_DISCOVERY_WORKERS", 3, 1, 32)
 #: How many more times a schema is read after a failure another try can fix.
 _DISCOVERY_RETRIES = _env_int("BOW_TRINO_DISCOVERY_RETRIES", 2, 0, 5)
 #: `query_max_execution_time` for one catalog statement ("" or "0" for none).
@@ -317,6 +320,8 @@ class _DiscoveryRun:
         self._notes = 0
         self._suppressed = False
         self.retries = 0
+        #: Limits the schema reads in flight; set by `get_tables`.
+        self.gate = None
 
     # stop --------------------------------------------------------------
     def check(self) -> None:
@@ -398,7 +403,8 @@ class TrinoClient(DataSourceClient):
     # Trino: '' only (sqlglot trino).
     sql_literal_style = "standard"
 
-    # The custom-query extractor bounds rows with LIMIT for this dialect.
+    # The custom-query extractor bounds rows with LIMIT and estimates cost with
+    # EXPLAIN (TYPE IO) for this dialect (fast/sql_dialect.py).
     EXTRACTION_DIALECT = "trino"
 
     # Rendered into codegen prompts (<connection_clients>) so generated queries
@@ -694,6 +700,36 @@ class TrinoClient(DataSourceClient):
         # NB: no engine.dispose() — the engine is pooled and shared
         # (engine_pool). conn.close() above returns the connection.
 
+    @contextmanager
+    def extraction_connect(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
+        """`connect()` for the custom-table extractor, with its query cancellable.
+
+        The extractor runs its statement through SQLAlchemy, not through
+        `execute_query`, so nothing parked the driver cursor where
+        `query_cancellation` looks for it and a Stop, a time limit or an early
+        end to a preview left the query running on the cluster. A listener
+        parks each cursor on the connection as it is used, exactly as
+        `execute_query` does by hand, and takes it off when the extraction is
+        done with the connection.
+        """
+        from sqlalchemy import event
+
+        def park(_conn, cursor, *_args):
+            _conn.info["bow_trino_cursor"] = cursor
+
+        with self.connect() as conn:
+            event.listen(conn, "before_cursor_execute", park)
+            try:
+                yield conn
+            finally:
+                for step in (lambda: event.remove(conn, "before_cursor_execute", park),
+                             lambda: conn.info.pop("bow_trino_cursor", None)):
+                    try:
+                        step()
+                    except Exception:
+                        # An abandoned preview invalidates the connection.
+                        pass
+
     # ------------------------------------------------------------------
     # Queries
     # ------------------------------------------------------------------
@@ -810,6 +846,7 @@ class TrinoClient(DataSourceClient):
                     staged[unit] = payload
         todo = [unit for unit in units if unit not in staged]
         workers = max(1, min(_DISCOVERY_WORKERS, len(todo) or 1))
+        run.gate = AdaptiveGate(workers)
         run.note("info", (
             f"Reading {len(units):,} schema(s) in {len({c for c, _ in units})} catalog(s), "
             f"{workers} at a time"
@@ -946,9 +983,31 @@ class TrinoClient(DataSourceClient):
     def _read_unit(self, run: "_DiscoveryRun", unit: tuple) -> dict:
         catalog, schema = unit
         label = _unit_label(catalog, schema)
+
+        def read():
+            gate = run.gate
+            if gate is None:
+                return self._read_schema(run, catalog, schema)
+            gate.acquire(run._stop)
+            try:
+                return self._read_schema(run, catalog, schema)
+            except IndexingCancelled:
+                raise
+            except Exception as exc:
+                # A coordinator that refuses or drops connections is usually
+                # overloaded (out of memory, out of slots): ask it less at once.
+                if _classify(exc)[0] == "connection" and gate.shrink():
+                    run.note("warning", (
+                        f"The coordinator refused or dropped a connection; reading "
+                        f"{gate.limit} schema(s) at a time from now on"
+                    ), always=True)
+                raise
+            finally:
+                gate.release()
+
         started = run.begin(unit)
         try:
-            return self._attempts(run, label, lambda: self._read_schema(run, catalog, schema))
+            return self._attempts(run, label, read)
         finally:
             run.end(unit, started)
 

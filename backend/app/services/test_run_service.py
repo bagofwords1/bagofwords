@@ -84,6 +84,7 @@ from app.services.test_evaluation_service import TestEvaluationService
 from app.ai.agents.judge.judge import Judge, eval_judge_model_allowed
 from app.schemas.test_results_schema import TestResultTotals, TestResultJsonSchema, RuleSpec
 from app.models.organization import Organization
+from app.errors import AppError, ErrorCode
 
 
 # Terminal states, shared by the background finalizer and the SSE streamer.
@@ -494,7 +495,14 @@ class TestRunService:
         # Get all cases for a suite and create a run
         cases = await self._get_cases(db, suite_id)
         if not cases:
-            raise HTTPException(status_code=400, detail="No test cases found for this suite")
+            # Suite runs take active cases only. Say so, and how many drafts
+            # are waiting — "no test cases" on a folder showing ten reads as a bug.
+            drafts = len(await self._get_cases(db, suite_id, status="draft"))
+            raise AppError.bad_request(
+                ErrorCode.TEST_SUITE_NO_ACTIVE_CASES,
+                f"No active test cases in this suite ({drafts} drafts). Activate them to run the suite.",
+                drafts=drafts,
+            )
         return await self.create_run(db, organization, current_user, case_ids=[str(c.id) for c in cases], trigger_reason="manual")
 
         # The below implementation will be re-enabled once report linkage is added
@@ -990,6 +998,8 @@ class TestRunService:
                 current_user=current_user,
                 organization=organization,
                 background=True,
+                # A test case, not a prompt the user sent: never rate limited.
+                count_as_user_prompt=False,
                 build_id=resolved_build_id,
             )
 
@@ -1110,6 +1120,7 @@ class TestRunService:
                         organization=organization,
                         background=False,
                         build_id=build_id,
+                        count_as_user_prompt=False,
                     )
         except Exception:
             # Best-effort; evaluator will observe whatever state the report
@@ -1828,6 +1839,7 @@ class TestRunService:
             current_user=current_user,
             organization=organization,
             build_id=build_id,
+            count_as_user_prompt=False,
         )
 
     # -------- New API: Run-level streaming (start all INIT results and stream status updates) --------

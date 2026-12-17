@@ -34,7 +34,10 @@ logger = logging.getLogger(__name__)
 # passes the organization's values rather than relying on these.
 DEFAULT_MAX_ROWS = fast_limits.DEFAULTS.max_rows           # 5,000,000
 DEFAULT_MAX_BYTES = fast_limits.DEFAULTS.max_bytes         # 2 GiB estimated source bytes
-DEFAULT_MAX_SECONDS = 1800                       # 30 min per refresh
+# 30 min per refresh (each window of a chunked load) unless the organization
+# or the table sets its own (fast/limits.py, `refresh_seconds`).
+# BOW_CUSTOM_TABLE_MAX_SECONDS changes this deployment-wide default.
+DEFAULT_MAX_SECONDS = fast_limits.ENV_DEFAULT_SECONDS
 # Bytes the SOURCE may read per refresh, where it can tell us in advance
 # (Snowflake, BigQuery). Deliberately much larger than the artifact ceiling: a
 # rollup that scans 50 GB to produce 5,000 rows is the best possible custom

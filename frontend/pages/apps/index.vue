@@ -160,11 +160,13 @@
         </template>
       </div>
     </main>
+    <UserProfileModal v-if="showApiKeys" v-model="showApiKeys" only="apiKeys" />
   </div>
 </template>
 
 <script setup lang="ts">
 import DashboardThumbnail from '~/components/dashboards/DashboardThumbnail.vue'
+import UserProfileModal from '~/components/UserProfileModal.vue'
 import { withBack } from '~/utils/dashboardBack'
 
 import { useDashboardFolders, type DashboardFolder } from '~/composables/useDashboardFolders'
@@ -404,8 +406,17 @@ const accountItems = computed(() => [
     icon: org.id === organization.value?.id ? 'i-heroicons-check' : 'i-heroicons-building-office',
     click: () => { if (org.id !== organization.value?.id) setOrganization(org.id) },
   }))] : []),
+  ...(apiAccess.value ? [[{ label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key', click: () => { showApiKeys.value = true } }]] : []),
   [{ label: t('apps.signOut'), icon: 'i-heroicons-arrow-right-on-rectangle', click: signOff }],
 ])
+
+// An app user whose roles carry `access_api` uses BOW from their own
+// application with a personal API key: they manage those keys from here.
+const showApiKeys = ref(false)
+const apiAccess = computed(() => {
+  const org = organizations.value.find((o: any) => o.id === organization.value?.id)
+  return Array.isArray(org?.permissions) && org.permissions.includes('access_api')
+})
 
 // The folders shared with this member: a row above the cards. Best-effort --
 // the launcher works the same without it.

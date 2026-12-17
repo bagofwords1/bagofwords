@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from typing import Any
 import asyncio
 import os
 from app.ai.llm.pii.display import redact_prompt_display as _redact_prompt_display
@@ -57,6 +59,7 @@ from app.services.step_service import StepService
 from app.services.widget_service import WidgetService
 from app.services.report_service import ReportService
 from app.services.mention_service import MentionService
+from app.services.rate_limit_service import RateLimitExceeded, check_prompt_rate_limit
 from app.services.data_source_service import DataSourceService
 from app.services.sub_agent_locks import lock_report
 
@@ -271,6 +274,21 @@ def _clamp_training_mode(completion_data, report) -> None:
     prompt = getattr(completion_data, "prompt", None)
     if prompt is not None and prompt.mode == "training" and getattr(report, "mode", None) != "training":
         prompt.mode = getattr(report, "mode", None) or "chat"
+
+
+@dataclass
+class CompletionRunHandle:
+    """A run started by ``create_completion_stream(return_handle=True)``.
+
+    ``events`` is the run's primary event queue (``CompletionEventQueue``
+    items, ``STREAM_DONE`` once the agent finished); nobody else reads it.
+    """
+    report_id: str
+    head_completion_id: str
+    system_completion_id: str
+    model_id: str
+    event_queue: Any
+    events: Any
 
 class CompletionService:
 
@@ -760,6 +778,7 @@ class CompletionService:
         run_folder_ids: list = None,
         started_via: str = None,
         run_restrict_agent_ids: list = None,
+        count_as_user_prompt: bool = True,
     ):
         """``run_data_source_ids``: the agents this run uses instead of the
         report's (a scheduled task with its own agents). None = the report's.
@@ -779,6 +798,7 @@ class CompletionService:
                     return_on_answer=return_on_answer,
                     run_data_source_ids=run_data_source_ids, run_folder_ids=run_folder_ids,
                     started_via=started_via, run_restrict_agent_ids=run_restrict_agent_ids,
+                    count_as_user_prompt=count_as_user_prompt,
                 )
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
@@ -809,6 +829,7 @@ class CompletionService:
         run_folder_ids: list = None,
         started_via: str = None,
         run_restrict_agent_ids: list = None,
+        count_as_user_prompt: bool = True,
     ):
         try:
             print("CompletionService: Starting create_completion (v2, non-stream)")
@@ -856,6 +877,17 @@ class CompletionService:
 
             span.set_attribute("llm.model_id", model.model_id)
 
+            # Per-user prompt rate limit (AI settings). A person's prompt only:
+            # scheduled, webhook, sub-agent and machine turns (trigger_source)
+            # are not theirs to spend. Before lock_report: nothing may be
+            # written in this transaction yet (see rate_limit_service).
+            rate_limited = (
+                count_as_user_prompt and trigger_source is None
+                and scheduled_prompt_id is None and webhook_id is None
+            )
+            if rate_limited:
+                await check_prompt_rate_limit(db, organization, current_user)
+
             # The same lock as question wakes: claiming the parent turn and
             # inserting its system row must be atomic. Children run separately.
             if trigger_source != 'sub_agent':
@@ -871,6 +903,7 @@ class CompletionService:
                         return await self.create_queued_completion(
                             db, report_id, completion_data, current_user, organization,
                             busy_completion_id=str(running.id),
+                            rate_limit_checked=True,
                         )
 
             # Create user completion (head)
@@ -1198,6 +1231,8 @@ class CompletionService:
             # Log the error and re-raise HTTP exceptions
             logging.error(f"HTTP Exception in create_completion: {str(he)}")
             raise he
+        except RateLimitExceeded:
+            raise
         except Exception as e:
             # Log and convert unexpected errors to HTTP exceptions
             logging.error(f"Unexpected error in create_completion: {str(e)}")
@@ -2493,14 +2528,24 @@ class CompletionService:
         external_user_id: str = None,
         external_platform: str = None,
         build_id: str = None,
+        count_as_user_prompt: bool = True,
+        return_handle: bool = False,
     ):
-        """Create a completion with real-time streaming events via SSE."""
+        """Create a completion with real-time streaming events via SSE.
+
+        ``return_handle=True`` starts the same run but returns a
+        ``CompletionRunHandle`` (the completions' ids, the resolved model and
+        the live event queue) instead of an SSE response, for callers that
+        relay the run's events themselves (the MCP run_completion tool).
+        """
         with tracer.start_as_current_span("completion.create_stream") as span:
             span.set_attribute("report.id", str(report_id))
             try:
                 return await self._create_completion_stream_traced(
                     span, db, report_id, completion_data, current_user, organization,
                     external_user_id, external_platform, build_id,
+                    count_as_user_prompt=count_as_user_prompt,
+                    return_handle=return_handle,
                 )
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
@@ -2518,6 +2563,8 @@ class CompletionService:
         external_user_id: str = None,
         external_platform: str = None,
         build_id: str = None,
+        count_as_user_prompt: bool = True,
+        return_handle: bool = False,
     ):
         try:
             t0 = time.monotonic()
@@ -2565,6 +2612,11 @@ class CompletionService:
 
             span.set_attribute("llm.model_id", model.model_id)
 
+            # Per-user prompt rate limit; before lock_report (no writes yet).
+            if count_as_user_prompt:
+                await check_prompt_rate_limit(db, organization, current_user)
+                _log("rate_limit_checked")
+
             await lock_report(db, report_id)
             # Retire stale rows for every regular streaming submit, even when
             # the client did not opt into queue-if-busy. The lock also prevents
@@ -2577,6 +2629,7 @@ class CompletionService:
                     return await self.create_queued_completion(
                         db, report_id, completion_data, current_user, organization,
                         busy_completion_id=str(running.id),
+                        rate_limit_checked=True,
                     )
 
             # Create user and system completions in a single transaction for faster startup
@@ -2990,6 +3043,18 @@ class CompletionService:
             await db.close()
             _log("request_session_released")
 
+            if return_handle:
+                # Subscribe before returning: events the agent emits from now
+                # on reach the caller's queue (earlier ones are in the DB).
+                return CompletionRunHandle(
+                    report_id=str(report.id),
+                    head_completion_id=str(completion.id),
+                    system_completion_id=str(system_completion.id),
+                    model_id=model.model_id,
+                    event_queue=event_queue,
+                    events=event_queue.primary,
+                )
+
             # Redact PII from the prompt echoed in the first SSE event, so the
             # live chat bubble shows the masked value immediately — the frontend
             # patches its optimistic (raw) bubble in place from this value. The
@@ -3073,6 +3138,8 @@ class CompletionService:
             # Log the error and re-raise HTTP exceptions
             logger.error(f"HTTP Exception in create_completion_stream: {str(he)}")
             raise he
+        except RateLimitExceeded:
+            raise
         except Exception as e:
             # Log and convert unexpected errors to HTTP exceptions
             logger.error(f"Unexpected error in create_completion_stream: {str(e)}")
@@ -3637,10 +3704,15 @@ class CompletionService:
         organization: Organization,
         *,
         busy_completion_id: str | None = None,
+        rate_limit_checked: bool = False,
     ):
         """Persist the prompt as a queued user completion instead of starting a
         second concurrent agent run. The dispatcher starts it once the running
-        turn finishes successfully."""
+        turn finishes successfully.
+
+        A queued prompt counts toward the user's prompt rate limit when it is
+        queued (the dispatcher starts it later without counting it again).
+        ``rate_limit_checked``: the caller already counted it."""
         result = await db.execute(select(Report).filter(Report.id == report_id))
         report = result.scalar_one_or_none()
         if not report:
@@ -3657,6 +3729,8 @@ class CompletionService:
                 status_code=400,
                 detail="No LLM model is available to you. Ask an admin to set a default model for your organization or group (Settings > LLM)."
             )
+        if not rate_limit_checked:
+            await check_prompt_rate_limit(db, organization, current_user)
 
         prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
         prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None

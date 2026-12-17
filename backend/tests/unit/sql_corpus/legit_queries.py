@@ -173,6 +173,8 @@ _OTHER_DIALECTS = {
         "WITH t AS (SELECT * FROM dbo.orders) SELECT COUNT(*) FROM t",
         "SELECT * FROM dbo.orders ORDER BY id OFFSET 10 ROWS FETCH NEXT 10 ROWS ONLY",
         "SELECT id, amount FROM dbo.orders WITH (NOLOCK) WHERE status = 'open'",
+        "SELECT o.id, c.name FROM dbo.orders (NOLOCK) o LEFT JOIN dbo.customers WITH (NOLOCK) c "
+        "ON c.id = o.customer_id",
         "SELECT c.id, x.total FROM dbo.customers c CROSS APPLY "
         "(SELECT SUM(amount) AS total FROM dbo.orders o WHERE o.customer_id = c.id) x",
         "SELECT CONVERT(varchar(10), created_at, 120) AS d, COUNT(*) FROM dbo.orders "
@@ -182,6 +184,7 @@ _OTHER_DIALECTS = {
     "fabric": [
         "SELECT TOP 10 id, amount FROM dbo.orders ORDER BY amount DESC",
         "SELECT * FROM dbo.orders WITH (NOLOCK) WHERE status = 'open'",
+        "SELECT o.id FROM dbo.orders (NOLOCK) o JOIN dbo.customers WITH (NOLOCK) AS c ON c.id = o.customer_id",
         "SELECT c.id, x.total FROM dbo.customers c CROSS APPLY "
         "(SELECT SUM(amount) AS total FROM dbo.orders o WHERE o.customer_id = c.id) x",
         "SELECT CONVERT(varchar(7), created_at, 120) AS ym, COUNT(*) FROM dbo.orders "

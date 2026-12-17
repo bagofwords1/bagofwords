@@ -260,3 +260,42 @@ async def refresh_on_view_dashboard(db, report, artifact_id: str | None, user=No
                 and target.owner_id and await can_edit(db, target, user)):
             return target
     return await dashboard_of(db, report)
+
+
+async def refresh_on_view_version(
+    db, report, artifact_id: str | None, dashboard: Artifact | None,
+) -> tuple[str | None, bool]:
+    """(the version a refresh-on-view reruns, whether it may run at all).
+
+    The version is the one open on the page (a live version of this
+    conversation, by version or dashboard id), else the newest version of
+    `dashboard` -- the one whose setting admitted the refresh -- else None,
+    the conversation's newest dashboard (the rerun's default).
+
+    Unlike the setting, the scope is the reader's to name: every live version
+    of the conversation is already theirs to open and read, and this picks
+    which of the owner's own queries run. A named dashboard whose owner turned
+    "refresh when opened" off is not run, and nothing else runs in its place:
+    the page shows it, so refreshing another dashboard would only run queries
+    nobody on this page sees. An id that is not a live version or dashboard
+    of this conversation names nothing, and the default applies."""
+    def _live(stmt):
+        return stmt.join(Artifact, Artifact.id == ArtifactVersion.artifact_id).where(
+            ArtifactVersion.report_id == str(report.id), ArtifactVersion.deleted_at.is_(None),
+            Artifact.deleted_at.is_(None))
+
+    def _newest_of(artifact):
+        return _live(select(ArtifactVersion.id, Artifact.refresh_on_view)).where(
+            ArtifactVersion.artifact_id == str(artifact)).order_by(ArtifactVersion.created_at.desc()).limit(1)
+
+    if artifact_id:
+        found = (await db.execute(_live(select(ArtifactVersion.id, Artifact.refresh_on_view)).where(
+            ArtifactVersion.id == str(artifact_id)))).first() \
+            or (await db.execute(_newest_of(artifact_id))).first()
+        if found:
+            return str(found[0]), bool(found[1])
+    if dashboard is not None:
+        found = (await db.execute(_newest_of(dashboard.id))).first()
+        if found:
+            return str(found[0]), True
+    return None, True

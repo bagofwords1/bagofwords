@@ -442,6 +442,7 @@ import EditInstructionTool from '~/components/tools/EditInstructionTool.vue'
 import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
 import CreateEvalTool from '~/components/tools/CreateEvalTool.vue'
 import EditEvalTool from '~/components/tools/EditEvalTool.vue'
+import MoveEvalsTool from '~/components/tools/MoveEvalsTool.vue'
 import GetEvalRunsTool from '~/components/tools/GetEvalRunsTool.vue'
 import StopEvalRunTool from '~/components/tools/StopEvalRunTool.vue'
 import RunEvalTool from '~/components/tools/RunEvalTool.vue'
@@ -459,6 +460,7 @@ import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
+import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
 import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
 import CancelWaitTool from '~/components/tools/CancelWaitTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
@@ -1065,6 +1067,8 @@ function getToolComponent(toolName: string) {
             return CreateEvalTool
         case 'edit_eval':
             return EditEvalTool
+        case 'move_evals':
+            return MoveEvalsTool
         case 'get_eval_runs':
             return GetEvalRunsTool
         case 'stop_eval_run':
@@ -1101,6 +1105,8 @@ function getToolComponent(toolName: string) {
             return CreateScheduledTaskTool
         case 'edit_scheduled_task':
             return EditScheduledTaskTool
+        case 'artifact_settings':
+            return ArtifactSettingsTool
         case 'cancel_scheduled_task':
             return CancelScheduledTaskTool
         case 'cancel_wait':

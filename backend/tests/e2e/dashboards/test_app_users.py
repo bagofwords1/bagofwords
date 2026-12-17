@@ -50,7 +50,9 @@ WORKSPACE = [
     ("GET", "/api/reports"), ("POST", "/api/reports"), ("GET", "/api/artifacts"), ("GET", "/api/data_sources"),
     ("GET", "/api/notifications/count"), ("GET", "/api/llm/models"), ("GET", "/api/organization/members"),
     ("PUT", "/api/organization/locale"), ("POST", "/api/organizations"), ("GET", "/api/users/me/default_model"),
-    ("GET", "/api/instructions"), ("GET", "/api/api_keys"),
+    # /api/api_keys is not here: `access_api`, on by default for app users,
+    # opens their own keys (tests/e2e/rbac/test_app_user_api_access.py).
+    ("GET", "/api/instructions"),
 ]
 # ... and what an app user keeps.
 # (whoami and the organizations list are covered in tests/e2e/rbac/test_app_user_session.py)
@@ -819,7 +821,7 @@ def test_replaying_the_migration_leaves_app_user_without_the_workspace(people, c
     finally:
         engine.dispose()
     roles = people.roles()
-    assert roles["app_user"]["permissions"] == []
+    assert "access_workspace" not in roles["app_user"]["permissions"]
     assert "access_workspace" in roles["member"]["permissions"]
     assert len([r for r in people.client.get(f"/api/organizations/{people.org}/roles", headers=people.admin).json()
                 if r["name"] == "app_user"]) == 1

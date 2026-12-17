@@ -139,7 +139,23 @@
             class="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Spinner v-if="isRefreshing" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
-            <Icon v-else name="heroicons:arrow-path" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+            <Icon v-else name="lucide:database-backup" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+          </button>
+        </UTooltip>
+
+        <!-- Refresh artifact: no queries run. Moves to the newest version
+             (here or elsewhere) and otherwise draws the open one again.
+             Disabled under view-as: a full load reads data as YOU, the same
+             trap as Refresh data. -->
+        <UTooltip v-if="!verificationPreview" :text="isViewAsActive ? $t('artifactFrame.reloadArtifactDisabledViewAs') : $t('artifactFrame.reloadArtifact')">
+          <button
+            @click="refreshArtifact"
+            data-testid="artifact-reload"
+            :disabled="isReloadingArtifact || isRefreshing || isViewAsActive || runJobsActive"
+            class="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Spinner v-if="isReloadingArtifact" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+            <Icon v-else name="lucide:refresh-cw" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
           </button>
         </UTooltip>
 
@@ -278,7 +294,7 @@
     <!-- Iframe Container -->
     <div ref="polishContainerRef" class="flex-1 min-h-0 relative bg-white dark:bg-gray-900">
       <!-- The version being viewed, as its preview page draws it. -->
-      <iframe v-if="viewingSrc" :key="viewingSrc" :src="viewingSrc" :title="$t('dashboardCollab.history.preview')"
+      <iframe v-if="viewingSrc" :key="`${viewingSrc}#${viewingEpoch}`" :src="viewingSrc" :title="$t('dashboardCollab.history.preview')"
         class="absolute inset-0 z-[35] w-full h-full border-0 bg-white dark:bg-gray-900" data-testid="frame-viewing" />
       <!-- This conversation's agent is changing a dashboard others edit too
            (collab01): outline it, as Figma does, with whose agent it is. -->
@@ -668,6 +684,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import type { ExportFormat } from '~/composables/useArtifactExports'
 import { handleTableLayoutMessage, loadTableLayouts } from '~/utils/artifactTableLayout';
 import type { ActivityEvent } from '~/composables/useArtifactRuntime'
@@ -701,6 +718,7 @@ import { polishPromptPosition as computePolishPromptPosition, buildPolishPrompt 
 import { buildFixErrorPrompt } from '~/utils/fixErrorPrompt';
 import { newestVersionOf } from '~/utils/artifactVersionLatest';
 import { artifactRowCounts } from '~/utils/artifactRowCounts';
+import { restoreParamValue } from '~/utils/viewerInput';
 import { artifactFramePayload, postWithJsonFallback } from '~/utils/artifactFramePayload';
 import { viewingPath } from '~/utils/dashboardViewing';
 
@@ -720,7 +738,7 @@ const { relativeTime: formatRelativeTime } = useRelativeTime()
 // Copy artifact ID to clipboard
 async function copyArtifactId(id: string) {
   try {
-    await navigator.clipboard.writeText(id);
+    await copyText(id);
     toast.add({ title: t('artifactFrame.copied'), description: t('artifactFrame.artifactIdCopied'), color: 'green' });
   } catch {
     toast.add({ title: t('artifactFrame.copyFailed'), color: 'red' });
@@ -1329,7 +1347,8 @@ let seededFrom: { visualizations: any[]; files: any[]; context: string } | null 
 // Read from content.runtime_version so a legacy row keeps its legacy look.
 function artifactRuntime() {
   const v = Number((selectedArtifact.value as any)?.content?.runtime_version || 0);
-  return { version: Number.isFinite(v) ? v : 0 };
+  const ui = (selectedArtifact.value as any)?.content?.ui_version;
+  return { version: Number.isFinite(v) ? v : 0, ...(ui != null ? { ui_version: ui } : {}) };
 }
 
 function paramsPayload() {
@@ -1961,10 +1980,13 @@ watch(() => selectedArtifactItem.value?.artifact_id, (id, previous) => {
 // live edit. Docs and slides keep the explicit offer (a doc may be mid-edit).
 const newerOffer = ref<NewerOffer | null>(null);
 const newerDismissed = ref<Set<string>>(new Set());
-async function checkForNewerVersions() {
+// `latest`: the reader asked for the newest version (Refresh artifact), so it
+// follows the newest one even after an explicit pick, and docs/slides switch
+// instead of being offered. Returns the version it moved to, if any.
+async function checkForNewerVersions({ latest = false }: { latest?: boolean } = {}): Promise<NewerOffer | null> {
   const item = selectedArtifactItem.value;
   const viewed = viewing.value;
-  if (!item) return;
+  if (!item) return null;
   const isDashboard = item.mode === 'page';
   const completed = (a: ArtifactItem) => !a.status || a.status === 'completed';
   const knownHere = new Set(artifactsList.value.filter(completed).map(a => a.id));
@@ -1972,8 +1994,8 @@ async function checkForNewerVersions() {
   await fetchArtifactsList(true);
   if (item.artifact_id) await loadAllVersions();
   // The reader or stream may have switched versions while the requests ran.
-  if (selectedArtifactId.value !== item.id || viewing.value !== viewed) return;
-  if (viewed && !isDashboard) return;
+  if (selectedArtifactId.value !== item.id || viewing.value !== viewed) return null;
+  if (viewed && !isDashboard) return null;
   const offer = newerPaneVersion({
     selected: viewed ? { id: viewed.versionId, version: viewed.version } : item,
     newestHere: dashboardGroups.value.find(g => g.key === dashboardKeyOf(item))?.versions.find(completed),
@@ -1981,15 +2003,15 @@ async function checkForNewerVersions() {
     elsewhere: allVersions.value,
     knownElsewhere,
     reportId: String(props.reportId),
-    followLatest: isDashboard && !liveAhead.value && !paramRoute.query.version &&
-      (viewed?.versionId || item.id) !== (pickedVersionId || props.requestedArtifactId),
+    followLatest: latest || (isDashboard && !liveAhead.value && !paramRoute.query.version &&
+      (viewed?.versionId || item.id) !== (pickedVersionId || props.requestedArtifactId)),
   });
   if (!offer) {
     if (retryVersionId === item.id ||
         (selectedArtifact.value?.status === 'pending' && selectedArtifactItem.value?.status === 'completed')) {
       await loadSelectedVersion(item.id);
     }
-    return;
+    return null;
   }
   if (isDashboard) {
     if (offer.elsewhere) await openVersionById(offer.id);
@@ -1997,9 +2019,50 @@ async function checkForNewerVersions() {
       viewing.value = null;
       selectedArtifactId.value = offer.id;
     }
-  } else if (!newerDismissed.value.has(offer.id)) newerOffer.value = offer;
+  } else if (latest) {
+    newerOffer.value = null;
+    if (offer.elsewhere) await openVersionById(offer.id);
+    else await switchToArtifact(offer.id);
+  } else {
+    if (!newerDismissed.value.has(offer.id)) newerOffer.value = offer;
+    return null;
+  }
+  return offer;
 }
-useVisiblePoll(checkForNewerVersions, 15000, () => !props.verificationPreview && artifactsList.value.length > 0);
+useVisiblePoll(() => checkForNewerVersions(), 15000, () => !props.verificationPreview && artifactsList.value.length > 0);
+
+// Refresh artifact (toolbar): reruns no queries. Moves to the newest version
+// of the open artifact; when it is already the newest, loads it again from
+// scratch (its code, its saved rows, a fresh frame), which also clears a
+// render that went wrong.
+const isReloadingArtifact = ref(false);
+const viewingEpoch = ref(0);
+async function refreshArtifact() {
+  if (isReloadingArtifact.value || !selectedArtifactItem.value || isViewAsActive.value) return;
+  isReloadingArtifact.value = true;
+  try {
+    const moved = await checkForNewerVersions({ latest: true });
+    if (moved) {
+      toast.add({ title: t('artifactFrame.reloadArtifactUpdated', { n: moved.number }), color: 'green' });
+      return;
+    }
+    if (viewing.value) {
+      viewingEpoch.value++;
+    } else {
+      const id = selectedArtifactId.value;
+      if (!id) return;
+      iframeError.value = null;
+      await fetchSelectedArtifact();
+      if (selectedArtifactId.value === id) await fetchData(id);
+    }
+    toast.add({ title: t('artifactFrame.reloadArtifactUpToDate', { n: viewing.value?.version ?? selectedArtifactItem.value?.version ?? '' }), color: 'gray' });
+  } catch (error: any) {
+    console.error('[ArtifactFrame] Failed to reload artifact:', error);
+    toast.add({ title: t('artifactFrame.error'), description: t('artifactFrame.reloadArtifactFailed', { error: error?.message || '' }), color: 'red' });
+  } finally {
+    isReloadingArtifact.value = false;
+  }
+}
 async function acceptNewerOffer() {
   const offer = newerOffer.value;
   newerOffer.value = null;
@@ -2178,6 +2241,15 @@ const publishKey = ref(0);
 function onHistoryChanged() {
   publishKey.value += 1;
   loadDashboardMeta(true);
+}
+// The agent published, shared or scheduled a dashboard (artifact_settings):
+// the one on screen re-reads its publish state and sharing.
+function handleArtifactSettingsChanged(event: Event) {
+  const detail = (event as CustomEvent).detail || {};
+  if (detail.report_id && detail.report_id !== props.reportId) return;
+  const onScreen = selectedArtifact.value?.artifact_id;
+  if (detail.artifact_id && onScreen && detail.artifact_id !== onScreen) return;
+  onHistoryChanged();
 }
 
 // The owner deleted the dashboard from its settings: the conversation stays,
@@ -2869,6 +2941,7 @@ onMounted(async () => {
   window.addEventListener('message', handleIframeMessage);
   window.addEventListener('artifact:select', handleArtifactSelect);
   window.addEventListener('artifact:created', handleArtifactCreated);
+  window.addEventListener('artifact:settings-changed', handleArtifactSettingsChanged);
 
   // Honour an explicit open request before anything auto-selects. Seeding here
   // (not via the event) makes the choice independent of mount timing:
@@ -3059,6 +3132,7 @@ onUnmounted(() => {
   window.removeEventListener('message', handleIframeMessage);
   window.removeEventListener('artifact:select', handleArtifactSelect);
   window.removeEventListener('artifact:created', handleArtifactCreated);
+  window.removeEventListener('artifact:settings-changed', handleArtifactSettingsChanged);
   if (isPolishMode.value) exitPolishMode();
 });
 
@@ -3352,9 +3426,9 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
         for (const spec of specs as any[]) {
           if (spec.source === 'identity') continue;
           if (Object.prototype.hasOwnProperty.call(urlValues, spec.name)) {
-            nextValues[spec.name] = urlValues[spec.name];
+            nextValues[spec.name] = restoreParamValue(spec, urlValues[spec.name]);
           } else if (spec.default !== undefined && spec.default !== null) {
-            nextValues[spec.name] = spec.default;
+            nextValues[spec.name] = restoreParamValue(spec, spec.default);
           }
         }
       }

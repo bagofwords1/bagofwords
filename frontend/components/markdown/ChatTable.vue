@@ -21,6 +21,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { onBeforeUnmount, ref } from 'vue'
 import ChatTableView from './ChatTableView.vue'
 defineOptions({ inheritAttrs: false })
@@ -31,7 +32,7 @@ const copied = ref(false)
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 async function copyTable() {
   try {
-    await navigator.clipboard.writeText(props.node.raw || '')
+    await copyText(props.node.raw || '')
     copied.value = true
     clearTimeout(copyTimer)
     copyTimer = setTimeout(() => { copied.value = false }, 1800)

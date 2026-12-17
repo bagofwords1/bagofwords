@@ -12,6 +12,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.services.artifact_ui import artifact_runtime
 from app.ai.tools.mcp.base import MCPTool
 from app.models.user import User
 from app.models.organization import Organization
@@ -247,7 +248,11 @@ class GetArtifactDataMCPTool(MCPTool):
             "properties": {
                 "artifact_id": {
                     "type": "string",
-                    "description": "The artifact (version) ID to fetch data for.",
+                    "description": "The artifact to fetch: its stable id (its latest version is fetched) or a version id.",
+                },
+                "version": {
+                    "type": "integer",
+                    "description": "Optional version number of the artifact to fetch instead of the latest.",
                 },
                 "dashboard_id": {
                     "type": "string",
@@ -270,13 +275,18 @@ class GetArtifactDataMCPTool(MCPTool):
         if not artifact_id:
             return {"error": "artifact_id is required"}
 
-        # Fetch artifact with report relationship
-        result = await db.execute(
-            select(ArtifactVersion)
-            .options(selectinload(ArtifactVersion.report))
-            .where(ArtifactVersion.id == artifact_id)
+        # The stable artifact id or a version id; access is checked below.
+        from app.ai.tools.mcp._artifact_refs import resolve_artifact
+        resolved = await resolve_artifact(
+            db, str(artifact_id), organization_id=str(organization.id), version=args.get("version"),
         )
-        artifact = result.scalar_one_or_none()
+        artifact = None
+        if resolved is not None:
+            artifact = (await db.execute(
+                select(ArtifactVersion)
+                .options(selectinload(ArtifactVersion.report))
+                .where(ArtifactVersion.id == str(resolved.requested.id))
+            )).scalar_one_or_none()
 
         if not artifact or not await self._assert_can_view_report(
             db, artifact.report_id, user, organization
@@ -302,7 +312,7 @@ class GetArtifactDataMCPTool(MCPTool):
                 "id": str(report.id) if report else str(artifact.report_id),
                 "title": report.title if report else "",
             },
-            "runtime": {"version": int(content.get("runtime_version") or 0)},
+            "runtime": artifact_runtime(content),
             "code": code,
             "mode": artifact.mode or "page",
             "visualizations": visualizations,
@@ -339,7 +349,7 @@ class GetArtifactDataMCPTool(MCPTool):
             })
         return {
             "report": {"id": str(artifact.id), "title": artifact.title or ""},
-            "runtime": {"version": int(content.get("runtime_version") or 0)},
+            "runtime": artifact_runtime(content),
             "code": content.get("code", ""),
             "mode": artifact.mode or "page",
             "visualizations": visualizations,

@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,8 @@ from app.services.query_service import QueryService
 
 
 from app.routes.company_content import require_stored_company_content
+from app.routes.query_run import query_run_id
+from app.services import query_run_service
 
 router = APIRouter(prefix="/queries", tags=["queries"])
 
@@ -315,7 +318,10 @@ async def run_query_new_step(
     current_user: User = Depends(current_user_dep),
     organization: Organization = Depends(get_current_organization),
     db: AsyncSession = Depends(get_async_db),
+    run_id: Optional[str] = Depends(query_run_id),
 ):
+    # With X-Query-Run-Id the caller can stop the run (/api/query-runs/{id}/stop):
+    # a stopped builder save leaves no step behind.
     if (payload.mode or "builder") != "viewer":
         # Builder mode executes caller-supplied `code`: an edit, owner-only.
         await require_run_custom_code(db, current_user, organization)
@@ -330,22 +336,30 @@ async def run_query_new_step(
         if (payload.mode or "builder") == "viewer":
             # Viewer-execute: run the default step's code with param values,
             # cached per (step, viewer, values). No new Step is created.
-            result = await service.run_query_viewer(
+            result = await query_run_service.run(
+                run_id,
+                lambda: service.run_query_viewer(
+                    db,
+                    query_id,
+                    payload,
+                    organization_id=str(organization.id) if organization else None,
+                    user_id=str(current_user.id) if current_user else None,
+                ),
+                user_id=str(current_user.id), organization_id=str(organization.id), kind="query_viewer_run",
+            )
+            await _audit_query_execution(db, organization, current_user, query_id, mode="viewer", code=None,
+                                         outcome="success", result=result)
+            return result
+        q_dict, step_obj = await query_run_service.run(
+            run_id,
+            lambda: service.run_query_new_step(
                 db,
                 query_id,
                 payload,
                 organization_id=str(organization.id) if organization else None,
                 user_id=str(current_user.id) if current_user else None,
-            )
-            await _audit_query_execution(db, organization, current_user, query_id, mode="viewer", code=None,
-                                         outcome="success", result=result)
-            return result
-        q_dict, step_obj = await service.run_query_new_step(
-            db,
-            query_id,
-            payload,
-            organization_id=str(organization.id) if organization else None,
-            user_id=str(current_user.id) if current_user else None,
+            ),
+            user_id=str(current_user.id), organization_id=str(organization.id), kind="query_run",
         )
         failed = isinstance(step_obj, dict) and step_obj.get("status") == "error"
         await _audit_query_execution(db, organization, current_user, query_id, mode="builder", code=payload.code,
@@ -422,18 +436,23 @@ async def preview_query_code(
     current_user: User = Depends(current_user_dep),
     organization: Organization = Depends(get_current_organization),
     db: AsyncSession = Depends(get_async_db),
+    run_id: Optional[str] = Depends(query_run_id),
 ):
     try:
         # Previewing runs caller-supplied code against the source, same trust
         # boundary as a builder-mode run.
         await require_run_custom_code(db, current_user, organization)
         await _require_query_read(db, query_id, current_user, organization)
-        result = await service.preview_query_code(
-            db,
-            query_id,
-            payload,
-            organization_id=str(organization.id) if organization else None,
-            user_id=str(current_user.id) if current_user else None,
+        result = await query_run_service.run(
+            run_id,
+            lambda: service.preview_query_code(
+                db,
+                query_id,
+                payload,
+                organization_id=str(organization.id) if organization else None,
+                user_id=str(current_user.id) if current_user else None,
+            ),
+            user_id=str(current_user.id), organization_id=str(organization.id), kind="query_preview",
         )
         await _audit_query_execution(db, organization, current_user, query_id, mode="preview", code=payload.code,
                                      outcome="success", result=result)

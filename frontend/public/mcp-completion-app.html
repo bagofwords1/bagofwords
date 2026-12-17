@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BOW Run</title>
+
+  <!-- ECharts for chart rendering (vendored locally by scripts/download-vendor-libs.sh) -->
+  <script src="/libs/echarts-5.min.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --fg: var(--color-text-primary, #111827);
+      --muted: var(--color-text-secondary, #6b7280);
+      --faint: #9ca3af;
+      --line: var(--color-border-primary, #e5e7eb);
+      --soft: #f9fafb;
+      --accent: #2563eb;
+      --ok: #059669; --err: #dc2626; --warn: #d97706;
+    }
+    body {
+      font-family: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      color: var(--fg); background: var(--color-background-primary, #fff);
+      font-size: 14px; line-height: 1.55;
+    }
+    #app { padding: 14px 16px 16px; }
+    .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+    .pill.success { color: var(--ok); border-color: #a7f3d0; background: #ecfdf5; }
+    .pill.error { color: var(--err); border-color: #fecaca; background: #fef2f2; }
+    .pill.stopped, .pill.cancelled { color: var(--warn); border-color: #fde68a; background: #fffbeb; }
+    .pill.in_progress, .pill.queued { color: var(--accent); border-color: #bfdbfe; background: #eff6ff; }
+    .model { font-size: 12px; color: var(--muted); }
+    .spacer { flex: 1; }
+    a.link, button.link { font-size: 12px; color: var(--accent); background: none; border: none; cursor: pointer; text-decoration: none; font: inherit; font-size: 12px; }
+    a.link:hover, button.link:hover { text-decoration: underline; }
+    .prompt { font-size: 13px; color: var(--muted); margin-bottom: 10px; border-left: 3px solid var(--line); padding-left: 10px; }
+
+    .running { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid #dbeafe; background: #f8fbff; border-radius: 8px; color: #1e40af; font-size: 13px; }
+    .spin { width: 16px; height: 16px; border: 2px solid #bfdbfe; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .answer { font-size: 14px; }
+    .answer h1, .answer h2, .answer h3 { font-size: 15px; font-weight: 650; margin: 12px 0 6px; }
+    .answer h1 { font-size: 16px; }
+    .answer p { margin: 6px 0; }
+    .answer ul, .answer ol { margin: 6px 0 6px 20px; }
+    .answer li { margin: 2px 0; }
+    .answer code { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+    .answer pre { background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; margin: 8px 0; }
+    .answer pre code { border: none; padding: 0; background: none; }
+    .answer table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+    .answer th, .answer td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+    .answer th { background: var(--soft); font-weight: 600; }
+    .error-box { padding: 10px 12px; border: 1px solid #fecaca; background: #fef2f2; color: var(--err); border-radius: 8px; font-size: 13px; }
+
+    .section { margin-top: 14px; }
+    .section-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin-bottom: 6px; }
+    .steps { list-style: none; }
+    .steps li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 2px 0; color: #374151; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; transform: translateY(-1px); }
+    .dot.success, .dot.completed { background: var(--ok); }
+    .dot.error { background: var(--err); }
+    .dot.in_progress, .dot.running { background: var(--accent); }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+    .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fff; min-width: 0; }
+    .card-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-sub { font-size: 12px; color: var(--muted); }
+    .chart { width: 100%; height: 200px; }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .mini-table th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 3px 6px; }
+    .mini-table td { border-bottom: 1px solid #f3f4f6; padding: 3px 6px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+    .artifact { display: flex; align-items: center; gap: 10px; }
+    .artifact .icon { width: 32px; height: 32px; border-radius: 6px; background: #eef2ff; color: #4f46e5; display: flex; align-items: center; justify-content: center; font-size: 15px; flex: none; }
+    .followups { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: #fff; cursor: pointer; color: #374151; }
+    .chip:hover { border-color: #93c5fd; color: var(--accent); }
+    .note { padding: 16px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+
+<div id="app"><div class="note">Waiting for the run…</div></div>
+
+<script>
+(function() {
+  'use strict';
+
+  // Run only as MCP-delivered content (see the same guard in
+  // mcp-artifact-app.html): the app-origin URL copy of this shell never
+  // starts the postMessage runtime.
+  if (!window.__BOW_MCP_HOST_DELIVERED__) {
+    document.getElementById('app').innerHTML = '<div class="note">This run viewer only runs inside an MCP host.</div>';
+    return;
+  }
+
+  // ================================================================
+  // MCP Apps JSON-RPC 2.0 over postMessage (ext-apps spec)
+  // ================================================================
+  var nextId = 1, pending = {}, handlers = {};
+  window.addEventListener('message', function(event) {
+    if (event.source !== window.parent) return;
+    var msg = event.data;
+    if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
+    if (msg.id != null && pending[msg.id]) {
+      var p = pending[msg.id]; delete pending[msg.id];
+      if (msg.error) p.reject(new Error(msg.error.message || 'Unknown error')); else p.resolve(msg.result);
+      return;
+    }
+    if (msg.method && handlers[msg.method]) handlers[msg.method](msg.params || {});
+  });
+  function request(method, params) {
+    var id = nextId++;
+    window.parent.postMessage({ jsonrpc: '2.0', id: id, method: method, params: params || {} }, '*');
+    return new Promise(function(resolve, reject) { pending[id] = { resolve: resolve, reject: reject }; });
+  }
+  function notify(method, params) { window.parent.postMessage({ jsonrpc: '2.0', method: method, params: params || {} }, '*'); }
+  function on(method, fn) { handlers[method] = fn; }
+  function callTool(name, args) { return request('tools/call', { name: name, arguments: args }); }
+  function parseResult(result) {
+    try {
+      if (result && result.structuredContent) return result.structuredContent;
+      var content = result && result.content;
+      if (Array.isArray(content)) {
+        for (var i = 0; i < content.length; i++) {
+          if (content[i].type === 'text' && content[i].text) return JSON.parse(content[i].text);
+        }
+      }
+    } catch (e) {}
+    return result || null;
+  }
+
+  // ================================================================
+  // State
+  // ================================================================
+  var state = { prompt: null, run: null, current: null, vizCache: {}, polling: false };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+  function openLink(url) {
+    if (!url) return;
+    request('ui/open-link', { url: url }).catch(function() { window.open(url, '_blank', 'noopener'); });
+  }
+
+  // Minimal, escape-first markdown: headings, emphasis, code, lists, tables.
+  function md(src) {
+    var lines = String(src || '').replace(/\r/g, '').split('\n');
+    var out = [], i = 0;
+    function inline(t) {
+      t = esc(t);
+      t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+      t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      t = t.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+      return t;
+    }
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^```/.test(line)) {
+        var code = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i])) { code.push(lines[i]); i++; }
+        i++; out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>'); continue;
+      }
+      var h = /^(#{1,6})\s+(.*)$/.exec(line);
+      if (h) { var lvl = Math.min(3, h[1].length); out.push('<h' + lvl + '>' + inline(h[2]) + '</h' + lvl + '>'); i++; continue; }
+      if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+        var cells = function(r) { return r.trim().replace(/^\||\|$/g, '').split('|').map(function(c) { return c.trim(); }); };
+        var head = cells(line); i += 2;
+        var html = '<table><thead><tr>' + head.map(function(c) { return '<th>' + inline(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+          html += '<tr>' + cells(lines[i]).map(function(c) { return '<td>' + inline(c) + '</td>'; }).join('') + '</tr>'; i++;
+        }
+        out.push(html + '</tbody></table>'); continue;
+      }
+      if (/^\s*[-*]\s+/.test(line)) {
+        var items = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + inline(lines[i].replace(/^\s*[-*]\s+/, '')) + '</li>'); i++; }
+        out.push('<ul>' + items.join('') + '</ul>'); continue;
+      }
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        var oitems = [];
+        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { oitems.push('<li>' + inline(lines[i].replace(/^\s*\d+[.)]\s+/, '')) + '</li>'); i++; }
+        out.push('<ol>' + oitems.join('') + '</ol>'); continue;
+      }
+      if (!line.trim()) { i++; continue; }
+      var para = [];
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|\s*[-*]\s|\s*\d+[.)]\s)/.test(lines[i]) && !/^\s*\|.*\|\s*$/.test(lines[i])) { para.push(inline(lines[i])); i++; }
+      out.push('<p>' + para.join('<br>') + '</p>');
+    }
+    return out.join('');
+  }
+
+  // ================================================================
+  // Rendering
+  // ================================================================
+  function statusLabel(s) {
+    return { success: 'Done', error: 'Failed', stopped: 'Stopped', cancelled: 'Cancelled', in_progress: 'Running', queued: 'Queued' }[s] || s;
+  }
+
+  function render() {
+    var run = state.run || {};
+    var status = run.status || (state.prompt ? 'in_progress' : '');
+    var html = '<div class="head">';
+    if (status) html += '<span class="pill ' + esc(status) + '">' + esc(statusLabel(status)) + '</span>';
+    if (run.model) html += '<span class="model">' + esc(run.model) + '</span>';
+    html += '<span class="spacer"></span>';
+    if (run.report_url) html += '<button class="link" id="open-report">Open in Bag of Words ↗</button>';
+    html += '</div>';
+    if (state.prompt) html += '<div class="prompt">' + esc(state.prompt) + '</div>';
+
+    if (!run.finished) {
+      var step = run.current_step || (state.run ? 'Working…' : 'Starting the run…');
+      html += '<div class="running"><div class="spin"></div><div>' + esc(step) + '</div></div>';
+    } else if (run.status === 'error') {
+      html += '<div class="error-box">' + esc(run.error || 'The run failed.') + '</div>';
+    }
+    if (run.finished && run.answer) html += '<div class="answer">' + md(run.answer) + '</div>';
+
+    var vizs = (run.visualizations || []).slice(0, 6);
+    if (vizs.length) {
+      html += '<div class="section"><div class="section-title">Visualizations</div><div class="cards">';
+      vizs.forEach(function(v) {
+        html += '<div class="card"><div class="card-title">' + esc(v.title || 'Visualization') + '</div>'
+          + '<div id="viz-' + esc(v.id) + '" class="chart"><div class="note">Loading…</div></div></div>';
+      });
+      html += '</div></div>';
+    }
+
+    var arts = run.artifacts || [];
+    if (arts.length) {
+      html += '<div class="section"><div class="section-title">Dashboards</div><div class="cards">';
+      arts.forEach(function(a, idx) {
+        html += '<div class="card artifact"><div class="icon">▦</div><div style="min-width:0;flex:1">'
+          + '<div class="card-title">' + esc(a.title || 'Dashboard') + '</div>'
+          + '<div class="card-sub">' + esc(a.mode || 'page') + ' · version ' + esc(a.version) + '</div></div>'
+          + '<button class="link" data-art="' + idx + '">Open ↗</button></div>';
+      });
+      html += '</div></div>';
+    }
+
+    var steps = run.steps || [];
+    if (run.finished && steps.length) {
+      html += '<div class="section"><div class="section-title">Steps</div><ul class="steps">';
+      steps.forEach(function(s) {
+        html += '<li><span class="dot ' + esc(s.status) + '"></span><span>' + esc(s.title || s.tool) + '</span></li>';
+      });
+      html += '</ul></div>';
+    }
+
+    var fus = run.follow_ups || [];
+    if (fus.length) {
+      html += '<div class="section"><div class="section-title">Follow-ups</div><div class="followups">';
+      fus.slice(0, 4).forEach(function(q, idx) { html += '<button class="chip" data-fu="' + idx + '">' + esc(q) + '</button>'; });
+      html += '</div></div>';
+    }
+
+    el('app').innerHTML = html;
+    var openBtn = el('open-report');
+    if (openBtn) openBtn.addEventListener('click', function() { openLink(run.report_url); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-art]'), function(b) {
+      b.addEventListener('click', function() { openLink((arts[+b.getAttribute('data-art')] || {}).url); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fu]'), function(b) {
+      b.addEventListener('click', function() {
+        var q = fus[+b.getAttribute('data-fu')];
+        request('ui/message', { role: 'user', content: [{ type: 'text', text: q }] }).catch(function() {});
+      });
+    });
+    vizs.forEach(loadViz);
+    notifySize();
+  }
+
+  function loadViz(v) {
+    var box = el('viz-' + v.id);
+    if (!box) return;
+    if (state.vizCache[v.id]) { drawViz(box, state.vizCache[v.id]); return; }
+    callTool('get_visualization', { visualization_id: v.id }).then(function(r) {
+      var data = parseResult(r);
+      if (!data || data.error) { box.innerHTML = '<div class="note">' + esc((data && data.error) || 'Unavailable') + '</div>'; return; }
+      state.vizCache[v.id] = data;
+      var fresh = el('viz-' + v.id);
+      if (fresh) drawViz(fresh, data);
+    }).catch(function(e) { box.innerHTML = '<div class="note">' + esc(String(e.message || e)) + '</div>'; });
+  }
+
+  function viewType(view) { return (view && ((view.view && view.view.type) || view.type)) || 'table'; }
+
+  function drawViz(box, viz) {
+    var rows = (viz.data && viz.data.rows) || [];
+    var columns = (viz.data && viz.data.columns) || [];
+    var cols = columns.length ? columns.map(function(c) { return c.field || c.colId || c.headerName || ''; }) : Object.keys(rows[0] || {});
+    var type = viewType(viz.view);
+    var chartish = ['bar_chart', 'line_chart', 'area_chart', 'pie_chart', 'scatter_plot'].indexOf(type) !== -1;
+    if (!rows.length) { box.innerHTML = '<div class="note">No rows</div>'; return; }
+    if (!chartish || cols.length < 2 || typeof echarts === 'undefined') {
+      var t = '<div style="max-height:200px;overflow:auto"><table class="mini-table"><thead><tr>';
+      cols.forEach(function(c) { t += '<th>' + esc(c) + '</th>'; });
+      t += '</tr></thead><tbody>';
+      rows.slice(0, 50).forEach(function(r) { t += '<tr>'; cols.forEach(function(c) { t += '<td>' + esc(r[c]) + '</td>'; }); t += '</tr>'; });
+      box.style.height = 'auto';
+      box.innerHTML = t + '</tbody></table></div>';
+      notifySize();
+      return;
+    }
+    box.innerHTML = '';
+    var x = cols[0], y = cols[1];
+    var chart = echarts.init(box);
+    var color = '#3b82f6';
+    if (type === 'pie_chart') {
+      chart.setOption({ tooltip: { trigger: 'item' }, series: [{ type: 'pie', radius: ['40%', '70%'],
+        data: rows.slice(0, 20).map(function(r) { return { name: String(r[x]), value: Number(r[y]) || 0 }; }),
+        itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 }, label: { fontSize: 10 } }] });
+    } else {
+      var xs = rows.slice(0, 60).map(function(r) { return r[x]; });
+      chart.setOption({
+        tooltip: { trigger: 'axis' }, grid: { left: 10, right: 10, top: 10, bottom: 6, containLabel: true },
+        xAxis: { type: 'category', data: xs, axisLabel: { fontSize: 10, rotate: xs.length > 6 ? 35 : 0, interval: 0, width: 80, overflow: 'truncate' } },
+        yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+        series: [{ type: type === 'bar_chart' ? 'bar' : type === 'scatter_plot' ? 'scatter' : 'line',
+          data: rows.slice(0, 60).map(function(r) { return Number(r[y]) || 0; }), itemStyle: { color: color },
+          areaStyle: type === 'area_chart' ? { opacity: 0.15 } : undefined, smooth: type !== 'bar_chart' }]
+      });
+    }
+    window.addEventListener('resize', function() { chart.resize(); });
+  }
+
+  function notifySize() {
+    var h = document.documentElement.scrollHeight || document.body.scrollHeight;
+    var w = document.documentElement.scrollWidth || document.body.scrollWidth;
+    notify('ui/notifications/size-changed', { width: w, height: h });
+  }
+
+  // While the run is still going (wait=false, or a result read mid-run),
+  // follow it with get_completion until it finishes.
+  function follow() {
+    var run = state.run;
+    if (!run || run.finished || !run.completion_id || state.polling) return;
+    state.polling = true;
+    (function tick() {
+      callTool('get_completion', { completion_id: run.completion_id, wait_seconds: 20 }).then(function(r) {
+        var next = parseResult(r);
+        if (next && !next.error) { state.run = Object.assign({}, state.run, next); render(); }
+        if (state.run.finished || (next && next.error)) { state.polling = false; return; }
+        setTimeout(tick, 1000);
+      }).catch(function() { state.polling = false; });
+    })();
+  }
+
+  // ================================================================
+  // Lifecycle
+  // ================================================================
+  async function boot() {
+    try {
+      await request('ui/initialize', {
+        appCapabilities: {}, appInfo: { name: 'bow-run', version: '1.0.0' }, protocolVersion: '2026-01-26'
+      });
+      notify('ui/notifications/initialized', {});
+      on('ui/notifications/tool-input', function(params) {
+        var args = params.arguments || {};
+        if (args.prompt) { state.prompt = args.prompt; if (!state.run) render(); }
+      });
+      on('ui/notifications/tool-result', function(params) {
+        var data = parseResult(params);
+        if (!data) return;
+        state.run = data;
+        render();
+        follow();
+      });
+    } catch (e) {
+      el('app').innerHTML = '<div class="error-box">Initialization failed: ' + esc(String(e)) + '</div>';
+    }
+  }
+  boot();
+})();
+</script>
+
+</body>
+</html>

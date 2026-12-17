@@ -8,7 +8,11 @@ class ArtifactEditOp(BaseModel):
     still unique."""
 
     find: str = Field(..., description="Exact text to locate in the current artifact code — must occur exactly once.")
-    replace: str = Field(..., description="Replacement text (empty string deletes the found text).")
+    replace: str = Field(..., description=(
+        "Replacement text (empty string deletes the found text). "
+        "Text containing ' or \" goes in a template literal, e.g. title={`…`}; "
+        "backslash escapes do not work in JSX attribute values."
+    ))
 
 
 class EditArtifactInput(BaseModel):

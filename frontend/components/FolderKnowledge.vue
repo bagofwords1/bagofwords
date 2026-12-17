@@ -40,7 +40,7 @@
         @share="emit('share', $event)" @deleted="emit('deleted')" @changed="emit('accessChanged')" />
     </template>
     <AgentFilesPanel v-else-if="section === 'files' && sections.includes('files')" class="px-6 py-4"
-      :folder-id="folder.id" :can-update="canEdit('files')" @open="emit('file', $event)" @changed="emit('changed')" />
+      :folder-id="folder.id" :can-update="canEdit('files')" previewable @open="emit('file', $event)" @changed="emit('changed')" />
     <ScopedInstructionsPanel v-else-if="section === 'instructions' && sections.includes('instructions')"
       :search="search" :loading="!loaded.has('instructions')" :count="filteredInstructions.length" :can-add="canEdit('instructions')"
       @search="search = $event" @add="emit('createInstruction', folder.id)">
@@ -87,6 +87,8 @@ const props = defineProps<{suiteId?: string, section?: Kind,
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
 const emit = defineEmits<{share:[name?:string], deleted:[], agent: [id: string], section: [kind?: Kind], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
+const toast = useToast()
 const { isTrainingModeEnabled } = useOrgSettings()
 const kinds: Kind[] = ['instructions', 'evals', 'files']
 const canEdit = (kind: Kind) => props.folder.capabilities.includes('manage_' + kind)
@@ -131,7 +133,13 @@ async function change(kind: Kind, id: string, attach: boolean) {
     const {error} = await useMyFetch(url(kind) + '/' + id, {method:attach ? 'PUT' : 'DELETE'})
     if (error.value) throw error.value
     show.value = false; await load(kind); emit('changed')
-  } catch { feedback.value = t('common.error') } finally { busy.value = false }
+  } catch (e) {
+    const message = getErrorMessage(e, t('common.error'))
+    // A refused remove happens in the list, not the dialog: the inline status
+    // line sits below the panel, so the reason goes to a toast instead.
+    if (attach) feedback.value = message
+    else toast.add({ title: message, color: 'red', icon: 'i-heroicons-x-circle' })
+  } finally { busy.value = false }
 }
 async function save() {
   const kind = active.value

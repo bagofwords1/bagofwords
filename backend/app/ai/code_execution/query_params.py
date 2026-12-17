@@ -30,6 +30,7 @@ from urllib.parse import quote as url_quote, unquote as url_unquote
 from app.schemas.param_schema import (
     IDENTITY_ATTR_PREFIX,
     ParamSpec,
+    is_null_token,
 )
 
 
@@ -100,6 +101,35 @@ def calendar_date_bounds(value: Any) -> tuple[str | None, str | None]:
     return start, exclusive_end
 
 
+def bind_calendar_date_bounds(params: Optional[Dict[str, Any]]) -> Callable[[Any], tuple[str | None, str | None]]:
+    """`calendar_date_bounds` for one run, as generated code receives it.
+
+    Code sometimes passes a declared parameter's NAME
+    (`calendar_date_bounds('date_range')`) instead of its value; a str that
+    names one of this run's params reads that param's value. Anything else
+    behaves exactly like `calendar_date_bounds`.
+    """
+    run_params = dict(params or {})
+
+    def bound(value: Any) -> tuple[str | None, str | None]:
+        if isinstance(value, str) and value in run_params:
+            value = run_params[value]
+        return calendar_date_bounds(value)
+
+    bound.__name__ = bound.__qualname__ = "calendar_date_bounds"
+    bound.__doc__ = calendar_date_bounds.__doc__
+    return bound
+
+
+def calendar_bounds_call(specs: Optional[List[Any]]) -> str:
+    """The `calendar_date_bounds(...)` call to show the coder, naming the
+    declared date_range params so the example can't be copied literally."""
+    names = [s.name for s in specs or [] if getattr(s, "type", None) == "date_range"]
+    if not names:
+        return "calendar_date_bounds(params[<your date_range param name>])"
+    return " or ".join(f"calendar_date_bounds(params[{n!r}])" for n in names)
+
+
 def date_range_issue(value: Any) -> str | None:
     """Diagnose range semantics without changing legacy query execution.
 
@@ -164,8 +194,22 @@ def _coerce_scalar(spec: ParamSpec, value: Any) -> Any:
     return value
 
 
+def _date_range_shape_error(name: str, value: Any) -> str:
+    """Say what a date_range received, so the caller can correct it."""
+    shown = repr(value)
+    if len(shown) > 60:
+        shown = shown[:57] + "..."
+    got = f"the string {shown}" if isinstance(value, str) else f"{type(value).__name__} {shown}"
+    msg = f"param '{name}': expected {{'from': 'YYYY-MM-DD', 'to': 'YYYY-MM-DD'}} or null; got {got}."
+    if isinstance(value, str) and re.match(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$", value):
+        msg += f" Pass params[{value!r}], not the name."
+    return msg
+
+
 def coerce_param_value(spec: ParamSpec, value: Any) -> Any:
     """Validate + normalize one submitted value against its declaration."""
+    if is_null_token(value):
+        value = None
     if value is None:
         if spec.required and spec.default is None:
             raise ParamError(f"param '{spec.name}' is required")
@@ -178,9 +222,7 @@ def coerce_param_value(spec: ParamSpec, value: Any) -> Any:
         ]
     if spec.type == "date_range":
         if not isinstance(value, dict) or not ("from" in value or "to" in value):
-            raise ParamError(
-                f"param '{spec.name}': date_range must be an object with 'from'/'to'"
-            )
+            raise ParamError(_date_range_shape_error(spec.name, value))
         # This also executes existing saved queries: retain their wire contract.
         # UI metadata is discarded and valid bounds keep their original order
         # and conventions. Semantic checks belong to the opt-in calendar helper

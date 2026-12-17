@@ -678,7 +678,10 @@ def test_reading_renders_headers_link_and_plain_text(exchange):
     assert "From: Dana Levi <dana@example.com>" in header
     assert "To: Finance Team <finance@example.com>, cfo@example.com" in header
     assert "Cc: Noa Cohen <noa@example.com>" in header
-    assert "Attachments: budget.xlsx, notes.pdf" in header
+    # Each attached file is named with the id that opens it.
+    for position, name in enumerate(["budget.xlsx", "notes.pdf"]):
+        line = next(row for row in header.splitlines() if name in row)
+        assert f"#att:{position}:{name}" in line
     assert "Link: https://" in header and f"Date: {stamp(0.5)}" in header
     assert body == "Approved.\nSee the attached sheet."
 
@@ -870,3 +873,86 @@ def test_the_generic_file_surface_maps_onto_mail(exchange):
     assert [f["name"] for f in c.list_files(recursive=True)] == subjects(c.list_messages())
     assert [f["name"] for f in c.search_files("revenue", max_results=1)] == ["Quarterly revenue report"]
     assert c.get_schemas() == []
+
+
+# ------------------------------------------- per-user connection without a shared account
+
+class _ProbeResponse:
+    def __init__(self, status, headers=None):
+        self.status_code = status
+        self.headers = headers or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _probe(monkeypatch, status=None, headers=None, error=None):
+    seen = {}
+
+    def get(session, url, **kwargs):
+        seen.update(url=url, auth=session.auth, trust_env=session.trust_env, verify=session.verify,
+                    redirects=kwargs.get("allow_redirects"))
+        if error is not None:
+            raise error
+        return _ProbeResponse(status, headers)
+
+    def post(*args, **kwargs):  # pragma: no cover - must never run
+        raise AssertionError("no EWS request may be sent without an identity")
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    monkeypatch.setattr(requests.Session, "post", post)
+    return seen
+
+
+def test_registry_marks_exchange_per_user_as_needing_no_shared_account():
+    from app.schemas.data_source_registry import user_auth_without_system_credentials
+    assert REGISTRY["exchange_onprem"].user_auth_without_system_credentials is True
+    assert user_auth_without_system_credentials("exchange_onprem") is True
+    assert user_auth_without_system_credentials("sharepoint_onprem") is False
+
+
+def test_a_client_without_an_identity_can_be_built_but_reads_nothing(monkeypatch):
+    _probe(monkeypatch, status=401)
+    bare = client(username=None, password=None)
+    assert bare.has_identity is False
+    with pytest.raises(ExchangeError) as info:
+        bare.list_mail_folders()
+    assert "own Windows account" in str(info.value)
+
+
+def test_test_without_an_identity_passes_on_a_windows_sign_in_challenge(monkeypatch):
+    seen = _probe(monkeypatch, status=401, headers={"WWW-Authenticate": "Negotiate, NTLM"})
+    result = client(username=None, password=None).test_connection()
+    assert result["success"] is False
+    assert result["connectivity"] is True and result["requires_user_auth"] is True
+    assert "own account" in result["message"]
+    assert seen["url"] == URL and seen["auth"] is None
+    assert seen["trust_env"] is False and seen["redirects"] is False
+
+
+@pytest.mark.parametrize("status,headers,expected", [
+    (404, {}, "not an Exchange Web Services endpoint"),
+    (302, {"Location": "https://elsewhere"}, "redirected"),
+    (401, {"WWW-Authenticate": "Basic realm=x"}, "does not use"),
+    (200, {}, "did not ask for Windows sign-in"),
+])
+def test_test_without_an_identity_fails_when_the_url_is_not_exchange(monkeypatch, status, headers, expected):
+    _probe(monkeypatch, status=status, headers=headers)
+    result = client(username=None, password=None).test_connection()
+    assert result["success"] is False and result["connectivity"] is False
+    assert expected in result["message"]
+
+
+def test_test_without_an_identity_reports_an_unreachable_server(monkeypatch):
+    _probe(monkeypatch, error=requests.ConnectionError("refused"))
+    result = client(username=None, password=None).test_connection()
+    assert result["connectivity"] is False and "Cannot reach" in result["message"]
+
+
+def test_test_without_an_identity_honours_verify_ssl(monkeypatch):
+    seen = _probe(monkeypatch, status=401, headers={"WWW-Authenticate": "NTLM"})
+    client(username=None, password=None, verify_ssl=False).test_connection()
+    assert seen["verify"] is False

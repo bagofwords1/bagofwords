@@ -96,7 +96,14 @@
                         v-for="ds in (row.data_sources || [])" :key="ds.id"
                         class="px-1.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 font-medium"
                       >{{ ds.name }}</span>
-                      <span v-if="!(row.data_sources || []).length" class="px-1.5 rounded bg-gray-100 dark:bg-gray-800">{{ $t('allInstructions.global') }}</span>
+                      <template v-if="!(row.data_sources || []).length">
+                        <span v-for="f in (row.folders || [])" :key="f.id" class="px-1.5 rounded bg-gray-100 dark:bg-gray-800">{{ f.name }}</span>
+                        <!-- Targeted with no agent and no folder: applies to nobody. Only
+                             org instruction managers get these rows; flag them for cleanup. -->
+                        <span v-if="!(row.folders || []).length && row.scope_mode === 'targeted'" data-testid="instruction-row-unassigned"
+                          class="px-1.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-medium">{{ $t('allInstructions.unassigned') }}</span>
+                        <span v-else-if="!(row.folders || []).length" class="px-1.5 rounded bg-gray-100 dark:bg-gray-800">{{ $t('allInstructions.global') }}</span>
+                      </template>
                       <span v-if="row.source_type && row.source_type !== 'user'" class="px-1.5 rounded bg-gray-100 dark:bg-gray-800">{{ row.source_type }}</span>
                     </span>
                   </div>

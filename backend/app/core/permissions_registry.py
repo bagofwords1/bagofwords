@@ -32,8 +32,18 @@ PERMISSION_CATEGORIES = {
     # every existing role (migration appuser01), so withholding it is the
     # admin's deliberate act: the seeded `app_user` system role is the role
     # without it. See core/workspace_access.py for the gate.
+    #
+    # `access_api` lets an app user use BOW programmatically -- with a personal
+    # API key, from an application they sign in to with BOW (OAuth), or from an
+    # MCP client -- as a workspace member would, while the
+    # browser still shows them only their apps. A request carrying such a
+    # credential counts as workspace access for a holder of `access_api` (see
+    # permission_resolver.has_workspace_access); a browser session never does.
+    # On by default in the built-in `app_user` role (DEFAULT_APP_USER_PERMISSIONS,
+    # migration appuserapi01); an admin turns it off by editing that role.
     "Workspace": [
         "access_workspace",
+        "access_api",
     ],
     "Data & Connections": [
         "create_data_source",
@@ -243,10 +253,14 @@ DEFAULT_MEMBER_PERMISSIONS = sorted(set(BASELINE_PERMISSIONS) | set(DEFAULT_ON_P
 # The permission that separates a workspace member from an app user, and the
 # system role that lacks it. Baseline permissions are only granted alongside
 # it (see permission_resolver), so an app user holds exactly what their roles
-# carry: by default, nothing.
+# carry: by default, the API (``access_api``) and nothing in the browser.
 WORKSPACE_ACCESS = "access_workspace"
+# Workspace access through an API key or OAuth token only (see above).
+API_ACCESS = "access_api"
 APP_USER_ROLE = "app_user"
-DEFAULT_APP_USER_PERMISSIONS: list = []
+# Mirrors the global app_user system role row (seeded empty by appuser01,
+# `access_api` added by appuserapi01).
+DEFAULT_APP_USER_PERMISSIONS: list = [API_ACCESS]
 
 # Admin: gets all org perms via full_admin_access wildcard.
 DEFAULT_ADMIN_PERMISSIONS = ["full_admin_access"]

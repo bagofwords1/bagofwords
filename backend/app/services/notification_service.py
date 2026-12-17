@@ -172,6 +172,7 @@ class NotificationService:
         retries: int = 0,
         retry_delay: float = 1.5,
         timeout: Optional[float] = None,
+        html_alternative: Optional[str] = None,
     ) -> "SendOutcome":
         """Send mail via the purpose-resolved transport.
 
@@ -189,6 +190,9 @@ class NotificationService:
 
         ``message_id`` / ``in_reply_to`` / ``references`` thread the message so a
         reply can be re-attached to a report (SMTP-config path only).
+
+        ``html_alternative`` (with a plain ``body``) sends ``multipart/alternative``:
+        the text part first, the HTML part clients prefer last.
         """
         if attachments and db is not None and organization_id:
             from app.services.viewer_data_policy import org_has_company_policy
@@ -217,12 +221,14 @@ class NotificationService:
                 subtype=subtype, attachments=attachments,
                 message_id=message_id, in_reply_to=in_reply_to, references=references,
                 retries=retries, retry_delay=retry_delay, timeout=timeout,
+                html_alternative=html_alternative,
             )
 
         return await self._send_via_global(
             recipients, subject, body,
             subtype=subtype, attachments=attachments,
             retries=retries, retry_delay=retry_delay, timeout=timeout,
+            html_alternative=html_alternative,
         )
 
     @staticmethod
@@ -266,6 +272,7 @@ class NotificationService:
         retries: int,
         retry_delay: float,
         timeout: Optional[float],
+        html_alternative: Optional[str] = None,
     ) -> "SendOutcome":
         from app.services.email.message_builder import build_email
         from app.services.email.sender import STAGE_CONFIG, send_message_result
@@ -298,6 +305,7 @@ class NotificationService:
                         subject=subject,
                         body=body,
                         body_subtype=subtype,
+                        html_alternative=html_alternative,
                         message_id=message_id,
                         in_reply_to=in_reply_to,
                         references=references,
@@ -350,6 +358,7 @@ class NotificationService:
         retries: int,
         retry_delay: float,
         timeout: Optional[float],
+        html_alternative: Optional[str] = None,
     ) -> "SendOutcome":
         """Send via the global bow-config fastapi-mail client."""
         fm = settings.email_client
@@ -365,6 +374,14 @@ class NotificationService:
             body=body,
             subtype=subtype,
         )
+        if html_alternative is not None:
+            # fastapi-mail attaches ``alternative_body`` after ``body``; the
+            # last part is the one clients prefer, so the HTML goes there.
+            message_kwargs.update(
+                subtype="plain",
+                alternative_body=html_alternative,
+                multipart_subtype="alternative",
+            )
         if attachments:
             message_kwargs["attachments"] = attachments
         message = MessageSchema(**message_kwargs)
@@ -625,6 +642,7 @@ class NotificationService:
         message_id: Optional[str] = None,
         in_reply_to: Optional[str] = None,
         references: Optional[list] = None,
+        html_alternative: Optional[str] = None,
     ) -> ChannelResult:
         """Send a free-form email with arbitrary subject/body.
 
@@ -648,8 +666,13 @@ class NotificationService:
 
         ``attachments`` follows the fastapi-mail dict shape, e.g.
         ``{"file": "/abs/path", "filename": "x.csv", "type": "text", "subtype": "csv"}``.
+
+        ``html_alternative`` sends a plain ``body`` together with an HTML
+        version of it (``multipart/alternative``).
         """
         if subtype not in ("plain", "html"):
+            subtype = "plain"
+        if html_alternative is not None:
             subtype = "plain"
 
         outcome = await self._resolved_send(
@@ -667,6 +690,7 @@ class NotificationService:
             retries=retries,
             retry_delay=retry_delay,
             timeout=timeout,
+            html_alternative=html_alternative,
         )
 
         if outcome.ok:
@@ -761,16 +785,19 @@ class NotificationService:
         link: str,
         organization_id: Optional[str] = None,
         locale: Optional[str] = None,
+        error: Optional[str] = None,
     ) -> bool:
-        """Email a shared connection's admins that it went down (or recovered).
+        """Email a shared connection's admins that it went down (or recovered),
+        or that its indexing failed (or recovered).
 
-        ``status`` is ``"down"`` or ``"up"``. No-ops without recipients or a
+        ``status`` is ``"down"``, ``"up"``, ``"indexing_failed"`` or
+        ``"indexing_recovered"``; ``error`` is shown for a failed indexing. No-ops without recipients or a
         configured transport — the in-app notification is the durable record
         and email is the nudge. Best-effort; a send failure is logged, never
         raised, so the triggering probe is unaffected. Returns True only when
         the mail actually went out.
         """
-        if not recipient_emails or status not in ("down", "up"):
+        if not recipient_emails or status not in ("down", "up", "indexing_failed", "indexing_recovered"):
             return False
 
         subject, html = render_connection_status_email(
@@ -778,6 +805,7 @@ class NotificationService:
             status=status,
             connection_name=connection_name,
             link=link,
+            error=error,
         )
         try:
             from app.dependencies import async_session_maker

@@ -491,3 +491,43 @@ def test_backfill_migration_upgrades_stale_v1_summaries(tmp_path):
     assert (rebuilt.get("data_preview") or {}).get("rows"), (
         "rebuilt read_query summaries must carry bounded preview rows"
     )
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("deleted", [False, True])
+def test_a_reloaded_card_knows_the_saved_query_made_from_its_result(deleted):
+    """A result card offers "Save Query" until its step has a saved query
+    (`created_entity_id`). The report payload loads steps without their
+    relationships and used to drop that link, so after a page load a saved
+    result offered to be saved again. A deleted saved query does not count."""
+    from datetime import datetime
+
+    from sqlalchemy import select
+
+    from app.models.entity import Entity
+
+    seeded = _run(_seed_shared_step([str(uuid.uuid4())]))
+
+    async def scenario():
+        async with async_session_maker() as db:
+            step_id = (await db.execute(
+                select(Step.id).join(Query, Query.id == Step.query_id)
+                .where(Query.report_id == seeded["report_id"])
+            )).scalar_one()
+            entity = Entity(
+                organization_id=seeded["org"].id, owner_id=seeded["user"].id, type="model",
+                title="Saved", slug=f"saved-{uuid.uuid4().hex[:8]}", code="select 1",
+                source_step_id=step_id, deleted_at=datetime.utcnow() if deleted else None,
+            )
+            db.add(entity)
+            await db.commit()
+            entity_id = str(entity.id)
+            response = await CompletionService().get_completions_v2(
+                db, seeded["report_id"], seeded["org"], seeded["user"],
+            )
+            return entity_id, response
+
+    entity_id, response = _run(scenario())
+    card = _tool_blocks_by_turn(response)[0].tool_execution
+    assert card.created_step is not None
+    assert card.created_step.created_entity_id == (None if deleted else entity_id)

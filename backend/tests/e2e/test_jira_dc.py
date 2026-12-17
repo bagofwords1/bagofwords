@@ -145,7 +145,7 @@ def test_a_captcha_locked_account_is_refused_with_its_own_code(
 
 
 def test_members_read_issues_as_themselves(
-    jira, test_client, create_user, login_user, whoami, create_data_source,
+    jira, test_client, create_user, login_user, whoami, create_data_source, wait_for_connection_indexing,
 ):
     token, org, headers = _admin(create_user, login_user, whoami)
     ds_id, conn_id = _source(jira, test_client, create_data_source, token, org, headers, projects="OPS")
@@ -156,6 +156,11 @@ def test_members_read_issues_as_themselves(
     r = _save(test_client, conn_id, bob_h, "userpass", {"username": "bob", "password": jira["mock"].USERS["bob"]["password"]})
     assert r.status_code == 200 and r.json().get("identity") == "bob", r.json()
     assert _save(test_client, conn_id, alice_h, "token", {"personal_access_token": _token(jira, "alice")}).status_code == 200
+    # Saving a login starts that member's own catalog indexing, which calls
+    # Jira as them in the background. Let both runs end so the log below holds
+    # only the file listing's requests.
+    for member_h in (bob_h, alice_h):
+        wait_for_connection_indexing(connection_id=conn_id, user_token=member_h["Authorization"].split()[1], org_id=org)
 
     jira["mock"].REQUEST_LOG.clear()
     bob_files = _file_ids(test_client.get(endpoint, headers=bob_h))
@@ -213,3 +218,108 @@ def test_agent_queries_tables_and_reads_an_issue_inside_the_scope(
     assert read["success"] is True and "relates to OPS-1" in read["text"], read
     assert outside["success"] is False, outside
     assert {f["id"] for f in search["files"]} == {"issue:OPS-1", "issue:OPS-2", "issue:OPS-6"}
+
+
+
+def _published_agent(jira, test_client, create_data_source, refresh_schema, update_tables_status_delta,
+                     token, org, headers):
+    """A per-user Jira agent as an admin ships it: catalog indexed, every table selected."""
+    ds_id, conn_id = _source(jira, test_client, create_data_source, token, org, headers)
+    refresh_schema(data_source_id=ds_id, user_token=token, org_id=org)
+    r = test_client.get(f"/api/data_sources/{ds_id}/full_schema",
+                        params={"page": 1, "page_size": 500}, headers=headers)
+    assert r.status_code == 200, r.json()
+    tables = r.json()["tables"]
+    assert tables
+    update_tables_status_delta(data_source_id=ds_id, activate=[t["id"] for t in tables],
+                               user_token=token, org_id=org)
+    return ds_id, conn_id, {t["name"] for t in tables}
+
+
+def _agent_tables(ds_id, email):
+    """Table names in the schema context the agent builds for this user."""
+    import re
+
+    async def run():
+        from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
+        from app.dependencies import async_session_maker
+        from app.models.data_source import DataSource
+        from app.models.organization import Organization
+        from app.models.user import User
+        async with async_session_maker() as db:
+            ds = (await db.execute(select(DataSource).options(selectinload(DataSource.connections))
+                                   .where(DataSource.id == ds_id))).scalar_one()
+            org = await db.get(Organization, ds.organization_id)
+            user = (await db.execute(select(User).where(User.email == email))).scalar_one()
+            ctx = await SchemaContextBuilder(db, [ds], org, None, user=user).build()
+            return set(re.findall(r'<table name="([^"]+)"', ctx.render()))
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize("login,auth_mode", [("alice", "token"), ("bob", "userpass")])
+def test_a_member_who_saves_their_jira_login_can_ask_the_agent_right_away(
+    jira, test_client, create_user, login_user, whoami, create_data_source,
+    refresh_schema, update_tables_status_delta, wait_for_connection_indexing, login, auth_mode,
+):
+    """Saving a token or login (the agent's in-chat sign-in) gives the agent the
+    member's Jira tables, with no Re-index in the connection settings."""
+    token, org, headers = _admin(create_user, login_user, whoami)
+    ds_id, conn_id, catalog = _published_agent(jira, test_client, create_data_source, refresh_schema,
+                                               update_tables_status_delta, token, org, headers)
+    member_h = _member(test_client, create_user, login_user, org, headers, login)
+    email = whoami(member_h["Authorization"].split()[1])["email"]
+    assert _agent_tables(ds_id, email) == set()      # not signed in yet: nothing
+
+    creds = ({"personal_access_token": _token(jira, login)} if auth_mode == "token"
+             else {"username": login, "password": jira["mock"].USERS[login]["password"]})
+    r = _save(test_client, conn_id, member_h, auth_mode, creds)
+    assert r.status_code == 200, r.json()
+    wait_for_connection_indexing(connection_id=conn_id, user_token=member_h["Authorization"].split()[1], org_id=org)
+
+    # Saving indexed the member's own catalog: their connection lists tables
+    # before any prompt has run.
+    mine = next(c for c in test_client.get("/api/connections", headers=member_h).json() if c["id"] == conn_id)
+    assert mine["table_count"] > 0, mine
+
+    seen = _agent_tables(ds_id, email)
+    assert seen and seen <= catalog, seen
+    assert "issues" in seen
+
+
+def test_the_agent_indexes_a_signed_in_member_whose_catalog_was_never_built(
+    jira, test_client, create_user, login_user, whoami, create_data_source,
+    refresh_schema, update_tables_status_delta, wait_for_connection_indexing,
+):
+    """Backstop: a member with saved credentials but no per-user catalog (saved
+    before sign-in indexed, or that run failed) still gets tables on first prompt."""
+    token, org, headers = _admin(create_user, login_user, whoami)
+    ds_id, conn_id, catalog = _published_agent(jira, test_client, create_data_source, refresh_schema,
+                                               update_tables_status_delta, token, org, headers)
+    member_h = _member(test_client, create_user, login_user, org, headers, "alice")
+    email = whoami(member_h["Authorization"].split()[1])["email"]
+    assert _save(test_client, conn_id, member_h, "token",
+                 {"personal_access_token": _token(jira, "alice")}).status_code == 200
+    wait_for_connection_indexing(connection_id=conn_id, user_token=member_h["Authorization"].split()[1], org_id=org)
+
+    async def forget_catalog():
+        # The API cannot produce "credentials saved, catalog never indexed" any
+        # more (that is the bug fixed above), so drop the member's overlay and
+        # their indexing history directly to recreate a pre-fix account.
+        from sqlalchemy import delete
+        from app.dependencies import async_session_maker
+        from app.models.connection_indexing import ConnectionIndexing
+        from app.models.user import User
+        from app.models.user_data_source_overlay import UserDataSourceColumn, UserDataSourceTable
+        from app.services import data_source_service
+        async with async_session_maker() as db:
+            uid = str((await db.execute(select(User).where(User.email == email))).scalar_one().id)
+            tids = select(UserDataSourceTable.id).where(UserDataSourceTable.user_id == uid)
+            await db.execute(delete(UserDataSourceColumn).where(UserDataSourceColumn.user_data_source_table_id.in_(tids)))
+            await db.execute(delete(UserDataSourceTable).where(UserDataSourceTable.user_id == uid))
+            await db.execute(delete(ConnectionIndexing).where(ConnectionIndexing.user_id == uid))
+            await db.commit()
+        data_source_service._WARM_ATTEMPTS.clear()
+    asyncio.run(forget_catalog())
+
+    seen = _agent_tables(ds_id, email)
+    assert seen and seen <= catalog and "issues" in seen, seen

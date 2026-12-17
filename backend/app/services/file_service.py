@@ -170,9 +170,10 @@ class FileService:
             await db.commit()
             await db.refresh(data_source)
 
-        # Generate raw preview (no LLM) - fast, instant
+        # Generate raw preview (no LLM). Off the event loop: most previews are
+        # instant, but a large BI app file (.qvf) is scanned end to end.
         try:
-            db_file.preview = generate_file_preview(db_file)
+            db_file.preview = await asyncio.to_thread(generate_file_preview, db_file)
             db.add(db_file)
             await db.commit()
             await db.refresh(db_file)
@@ -261,7 +262,7 @@ class FileService:
                     await db.refresh(report)
 
         try:
-            db_file.preview = generate_file_preview(db_file)
+            db_file.preview = await asyncio.to_thread(generate_file_preview, db_file)
             db.add(db_file)
             await db.commit()
             await db.refresh(db_file)

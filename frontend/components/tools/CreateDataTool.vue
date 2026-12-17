@@ -3,6 +3,10 @@
     <!-- Main Header: Creating Data (always collapsible) -->
     <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-chart-bar" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded; if (!toolHeaderExpanded) codeCollapsed = true">
       <template #label>{{ headerLabel }}</template>
+      <template #actions>
+        <!-- A long llm.* call: the count shows even while the card is folded. -->
+        <span v-if="llmProgress && !toolHeaderExpanded && status !== 'stopped'" class="tool-shimmer text-chat-2 text-ink-muted tabular-nums truncate" data-testid="llm-progress-header">{{ llmProgressLabel }}</span>
+      </template>
     </ToolCallHeader>
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
 
@@ -100,6 +104,7 @@
             <Icon v-else-if="status === 'stopped'" name="heroicons-stop-circle" class="w-3 h-3 me-1.5 text-ink-muted" />
             <Icon v-else-if="executionFailed && !isRetrying" name="heroicons-x-mark" class="w-3 h-3 me-1.5 text-amber-500" />
             <span v-if="isExecuting && status !== 'stopped' && slotWait" class="tool-shimmer" data-testid="waiting-for-slot">{{ slotWaitLabel }}</span>
+            <span v-else-if="isExecuting && status !== 'stopped' && llmProgress" class="tool-shimmer" data-testid="llm-progress">{{ llmProgressLabel }}</span>
             <span v-else-if="isExecuting && status !== 'stopped'" class="tool-shimmer">{{ t('tools.createData.executing') }}</span>
             <span v-else-if="executionFailed" class="text-ink-muted">{{ t('tools.createData.executionFailed') }}</span>
             <span v-else class="text-ink-muted">{{ t('tools.createData.executionSucceeded') }}</span>
@@ -149,7 +154,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-const { t } = useResponseI18n()
+const { t, locale } = useResponseI18n()
 
 import { useCachedTableNames } from '~/composables/useFastTable'
 import { groupToolTables, type ToolTableGroup } from '~/composables/useToolTables'
@@ -259,7 +264,16 @@ const hasPreview = computed(() => {
 
 // Stage-based state
 const isCodeGenerating = computed(() => progressStage.value === 'generating_code')
-const isExecuting = computed(() => progressStage.value === 'executing_code' || progressStage.value === 'waiting_for_slot')
+const isExecuting = computed(() => ['executing_code', 'waiting_for_slot', 'llm'].includes(progressStage.value))
+// The code is asking a language model about many values: show how far it got.
+const llmProgress = computed(() => progressStage.value === 'llm' ? ((props.toolExecution as any).progress_llm || null) : null)
+const llmProgressLabel = computed(() => {
+  const p = llmProgress.value
+  if (!p) return ''
+  const n = new Intl.NumberFormat(locale.value)
+  return t('tools.createData.askingModel', { model: p.model || t('tools.createData.aModel'), done: n.format(p.done || 0), total: n.format(p.total || 0) })
+    + (p.cached ? ' · ' + t('tools.createData.llmCached', { n: n.format(p.cached) }) : '')
+})
 // The connection is at its concurrent-query limit and this query waits its turn.
 const slotWait = computed(() => progressStage.value === 'waiting_for_slot' ? ((props.toolExecution as any).progress_slot || {}) : null)
 const slotWaitLabel = computed(() => slotWaitText(t, slotWait.value))
@@ -281,7 +295,7 @@ const showExecutingSection = computed(() => {
   // After refresh: show if we have code (success or error with code)
   if (status.value !== 'running' && codeContent.value) return true
   // During streaming: show once past code generation
-  const pastCodeGen = ['generated_code', 'executing_code', 'waiting_for_slot', 'retry', 'inferring_visualization', 'formatting_widget', 'visualization_inferred', 'series_configured'].includes(progressStage.value)
+  const pastCodeGen = ['generated_code', 'executing_code', 'waiting_for_slot', 'llm', 'retry', 'inferring_visualization', 'formatting_widget', 'visualization_inferred', 'series_configured'].includes(progressStage.value)
   return pastCodeGen || isExecuting.value || executionDone.value
 })
 

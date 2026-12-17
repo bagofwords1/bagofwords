@@ -38,8 +38,22 @@ from app.ai.schemas.codegen import CodeGenContext
 from app.services.usage_policy_service import UsageLimitContext
 from app.core.otel import get_tracer
 from app.ai.code_execution.code_execution import FORBIDDEN_BUILTINS, FORBIDDEN_MODULES, ml_training_settings
+from app.ai.code_execution import query_cost
 
 tracer = get_tracer(__name__)
+
+# The "keep the work in the query" rule. With the org's "Query cost check"
+# setting on, the coder may split a statement the cost rules forbid.
+_ONE_QUERY_RULE = (
+    "Do the work in the query: one query per connection when the source can aggregate, filter, "
+    "join and sort itself. Post-process in pandas only for what the source cannot do."
+)
+_ONE_QUERY_RULE_WITH_COST = (
+    "Do the work in the query: let the source filter, aggregate, join and sort, and post-process "
+    "in pandas only for what it cannot do. One query per connection is the default; use several "
+    "smaller queries combined in pandas when a single statement would break the Query cost rules "
+    "(re-reading an expensive CTE, joining a large result to itself, a lookup joined through expressions)."
+)
 
 # Past successful code longer than this is not shown as an example: the model
 # mirrors the length of what it is shown, and the goal is short functions.
@@ -152,7 +166,7 @@ def _file_access_rules(indent: str = "") -> str:
         "    The index line names that key (e.g. \"150 records at 'data'\"). `open()` is sandbox-forbidden, so read JSON through pandas, never `json.load(open(...))`.",
         "  * `.txt` / `.log` / `.md` → `read_text(excel_files[INDEX])` returns the file's text as a string. This is the ONLY way to read a text file — `open()` is forbidden.",
         "    NEVER use `pd.read_csv` on prose: it does not raise, it returns a plausible-looking frame built from wherever commas happened to fall. Only use `pd.read_csv` on text when the file is genuinely delimited.",
-        "  * `.pdf` / `.docx` / `.pptx` / images → NOT readable from generated code at all. Do not attempt it; the planner must use the `read_file` tool instead.",
+        "  * `.pdf` / `.docx` / `.pptx` / images / BI app files (`.qvf`, `.twb`, `.twbx`, `.tds`, `.tdsx`) → NOT readable from generated code at all. Do not attempt it; the planner must use the `read_file` tool instead.",
         "  * NEVER call `pd.read_excel` on a `.json` or `.csv` path — it raises `Excel file format cannot be determined` and the data is lost.",
         "- Let a failing read raise. Do NOT wrap a source read in `try/except` that falls through to an empty list or empty DataFrame:",
         "  a silently empty result is returned as a successful 0-row answer, whereas a raised error comes back to you with the message so you can fix the reader.",
@@ -162,7 +176,12 @@ def _file_access_rules(indent: str = "") -> str:
 
 
 # Formats with no reader inside the sandbox — read_file handles them instead.
-_CODEGEN_UNREADABLE_EXTS = {"pdf", "docx", "pptx", "png", "jpg", "jpeg", "gif", "webp"}
+# BI app files (qvf/tds/tdsx/twb/twbx) are definitions, not data: read_file
+# renders their outline.
+_CODEGEN_UNREADABLE_EXTS = {
+    "pdf", "docx", "pptx", "png", "jpg", "jpeg", "gif", "webp",
+    "qvf", "tds", "tdsx", "twb", "twbx",
+}
 
 
 def _excel_files_mapping(excel_files) -> str:
@@ -242,6 +261,11 @@ class Coder:
         # Back-compat: accept either legacy builder or new context hub
         self.instruction_context_builder = instruction_context_builder
         self.context_hub = context_hub
+
+    def _query_cost_check(self) -> bool:
+        """The org's "Query cost check" switch. Off: the prompts are the ones
+        the coder had before the check existed."""
+        return query_cost.enabled(getattr(self, "organization_settings", None))
 
     def _time_reasoning(self, event) -> None:
         """Accumulate wall time spent inside reasoning blocks of the stream.
@@ -897,6 +921,8 @@ class Coder:
 
             {_time_filter_rules()}
 
+            {query_cost.general_prompt_rules() if self._query_cost_check() else ""}
+
             **Guidelines and Requirements**:
 
             0. **Data Modeling**:
@@ -906,7 +932,7 @@ class Coder:
                 - **Data granularity:** When the interpreted_prompt says "return granular rows" or "do not pre-aggregate", do not add GROUP BY or aggregate functions (SUM/COUNT/AVG) in SQL. Return one row per record — the visualization layer handles aggregation. Only pre-aggregate when the interpreted_prompt explicitly requires SQL-level computation (window functions, rolling averages, CTEs, complex calculations).
 
             0a. **Keep the code short** — the shortest correct function wins:
-                - Do the work in the query: one query per connection when the source can aggregate, filter, join and sort itself. Post-process in pandas only for what the source cannot do.
+                - {_ONE_QUERY_RULE_WITH_COST if self._query_cost_check() else _ONE_QUERY_RULE}
                 - No comments, no docstrings, no helper functions, no try/except, no type coercion or column-existence guards "just in case", no intermediate copies of the frame, no renaming unless the output needs it.
                 - A failing query or cast must raise: the error comes back to you with the output printed so far, which is more useful than a guarded empty result.
 
@@ -1023,6 +1049,8 @@ class Coder:
             {context.data_sources_context or ""}
             </connection_clients>
 
+            {query_cost.dialect_prompt_rules(ds_clients) if self._query_cost_check() else ""}
+
             - Mentions:
             {mentions_context}
 
@@ -1038,10 +1066,10 @@ class Coder:
             </messages>
 
             - Past Observations:
-            <past_observations>{json.dumps(past_observations) if past_observations else '[]'}</past_observations>
+            <past_observations>{json.dumps(past_observations, default=str) if past_observations else '[]'}</past_observations>
 
             - Last Observation:
-            <last_observation>{json.dumps(last_observation) if last_observation else 'None'}</last_observation>
+            <last_observation>{json.dumps(last_observation, default=str) if last_observation else 'None'}</last_observation>
 
             - Previous code attempts for THIS request that FAILED (retry #{retries}; fix these errors, do not repeat them):
             <code_and_error_messages>
@@ -1172,6 +1200,8 @@ class Coder:
         <connection_clients>
         {data_source_section}
         </connection_clients>
+
+        {query_cost.dialect_prompt_rules(ds_clients) if self._query_cost_check() else ""}
 
         - Excel Files (available via `excel_files` list):
         {excel_files_section}
@@ -1329,6 +1359,8 @@ class Coder:
         <connection_clients>
         {data_source_section}
         </connection_clients>
+
+        {query_cost.dialect_prompt_rules(ds_clients) if self._query_cost_check() else ""}
 
         - Excel Files (index→file mapping for `excel_files[INDEX]`):
         <excel_files>

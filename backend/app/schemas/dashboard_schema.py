@@ -160,6 +160,11 @@ class DashboardSettingsSchema(BaseModel):
     # A scheduled per-reader dashboard prepares the charts of people who
     # opened it within this many days (dashboard_prerun).
     prerun_visited_within_days: int = 7
+    # A scheduled refresh that fails for a reason that may pass is tried
+    # again (dashboard_refresh_retry): how many more times (0: never), and
+    # the wait before the first, doubled each time.
+    refresh_retries: int = 3
+    refresh_retry_delay_minutes: int = 5
     notification_subscribers: list[dict] | None = None
     slug: str | None = None  # the name in its link (phase 8)
     notes: str | None = None  # the dashboard's README (collab01)
@@ -181,6 +186,8 @@ class DashboardSettingsUpdate(BaseModel):
     cron_schedule: str | None = None
     refresh_on_view: bool | None = None
     prerun_visited_within_days: int | None = Field(default=None, ge=1, le=90)
+    refresh_retries: int | None = Field(default=None, ge=0, le=5)
+    refresh_retry_delay_minutes: int | None = Field(default=None, ge=1, le=1440)
     notification_subscribers: list[NotificationSubscriber] | None = None
     # The name in its link (phase 8); "" removes it.
     slug: str | None = Field(default=None, max_length=255)
@@ -241,6 +248,13 @@ class DashboardRunSchema(BaseModel):
     at: datetime | None = None
     status: Literal["success", "failed"] | None = None
     error: str | None = None
+    # A refresh of the published release is running now.
+    refreshing: bool = False
+    # A retry of a failed scheduled refresh waits (refretry01): which try,
+    # of how many, and when it runs.
+    retry_attempt: int | None = None
+    retry_max: int | None = None
+    retry_at: datetime | None = None
 
 
 class DashboardForkRequest(BaseModel):
@@ -541,7 +555,7 @@ class DashboardHistorySchema(BaseModel):
 
 class DashboardRefreshRunSchema(BaseModel):
     """One refresh of the dashboard (refhist01). trigger: schedule | view |
-    manual. status: running | success | partial | failed | skipped |
+    manual | retry. status: running | success | partial | failed | skipped |
     interrupted (still running long after it started)."""
     id: str
     trigger: str
@@ -559,6 +573,8 @@ class DashboardRefreshRunSchema(BaseModel):
     error: str | None = None
     run_as: DashboardPerson | None = None
     triggered_by: DashboardPerson | None = None
+    # A retry's try (trigger retry; 1: the first retry).
+    attempt: int | None = None
     started_at: datetime
     finished_at: datetime | None = None
 

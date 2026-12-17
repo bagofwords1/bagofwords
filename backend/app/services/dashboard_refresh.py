@@ -147,6 +147,11 @@ async def keep_jobs(interval_seconds: int = 300) -> None:
             await restore_missing_jobs()
         except Exception:
             logger.warning("Dashboard schedules were not checked", exc_info=True)
+        try:
+            from app.services import dashboard_refresh_retry
+            await dashboard_refresh_retry.restore_missing_jobs()
+        except Exception:
+            logger.warning("Dashboard refresh retries were not checked", exc_info=True)
 
 
 async def register_all_jobs() -> None:
@@ -196,9 +201,11 @@ async def _record_failure(db, artifact_id: str, release_id: str | None, error: s
 
 def _result(status: str, *, error=None, reason=None, last_run_at=None, steps=0, waiting=()) -> dict:
     """`waiting`: the labels of the steps left unrun, waiting for a viewer's
-    input (dashboard_publish.run_release_copies) -- the owner is told."""
+    input (dashboard_publish.run_release_copies) -- the owner is told.
+    `failure` (internal, never sent): the failure itself, a RunFailure when
+    the run of the copies knew where it stopped -- the retry reads it."""
     return {"status": status, "error": error, "reason": reason, "last_run_at": last_run_at, "steps_total": steps,
-            "steps_needing_input": len(waiting), "steps_needing_input_labels": list(waiting)}
+            "steps_needing_input": len(waiting), "steps_needing_input_labels": list(waiting), "failure": error}
 
 
 def _history_error(error) -> tuple[str | None, str | None]:
@@ -212,15 +219,17 @@ def _history_error(error) -> tuple[str | None, str | None]:
 
 
 # The refresh history's name for each trigger (dashboard_refresh_run).
-_HISTORY_TRIGGER = {"owner": "manual", "view": "view", "schedule": "schedule"}
+_HISTORY_TRIGGER = {"owner": "manual", "view": "view", "schedule": "schedule", "retry": "retry"}
 
 
 async def refresh(db, artifact: Artifact, run_user: User, organization, *, trigger: str,
-                  thumbnail: bool) -> dict:
+                  thumbnail: bool, attempt: int | None = None, run_id: str | None = None) -> dict:
     """Run the live release's copies as `run_user`; write every row at once,
     or none. status: success | failed | skipped (with a reason). Each run is
     a row of the dashboard's refresh history; a scheduled one that waits for
-    a publish too."""
+    a publish too. `attempt`: a retry's try (dashboard_refresh_retry).
+    `run_id`: its history row, when the caller started it (an owner's
+    Refresh in the background) -- ended here whatever happens."""
     from app.ee.audit.service import audit_service
     from app.services import dashboard_refresh_history as history
     from app.services.dashboard_access import published_release
@@ -228,20 +237,28 @@ async def refresh(db, artifact: Artifact, run_user: User, organization, *, trigg
     # Read now: a failed run rolls the session back, expiring every object.
     artifact_id, user_id, organization_id = str(artifact.id), str(run_user.id), str(organization.id)
     release = await published_release(db, artifact)
+
+    async def not_run(reason: str) -> dict:
+        if run_id:
+            await history.finish(run_id, status="skipped", skip_reason=reason)
+        return _result("skipped", reason=reason)
+
     if release is None:
-        return _result("skipped", reason="not_published")
+        return await not_run("not_published")
     if artifact.mode == "slides":
-        return _result("skipped", reason="frozen")  # a published deck does not run
+        return await not_run("frozen")  # a published deck does not run
     if await _publishing(db, artifact):
-        if trigger == "schedule":
-            await history.skipped(artifact_id=artifact_id, organization_id=organization_id, trigger="schedule",
-                                  reason="publishing", run_as_user_id=user_id, release_id=str(release.id))
-        return _result("skipped", reason="publishing")
+        if trigger in ("schedule", "retry") and not run_id:
+            await history.skipped(artifact_id=artifact_id, organization_id=organization_id,
+                                  trigger=_HISTORY_TRIGGER[trigger], reason="publishing", run_as_user_id=user_id,
+                                  release_id=str(release.id), attempt=attempt)
+        return await not_run("publishing")
     release_id = str(release.id)
-    run_id = await history.start(artifact_id=artifact_id, organization_id=organization_id,
-                                 trigger=_HISTORY_TRIGGER.get(trigger, trigger), run_as_user_id=user_id,
-                                 triggered_by_user_id=user_id if trigger == "owner" else None,
-                                 release_id=release_id)
+    if not run_id:
+        run_id = await history.start(artifact_id=artifact_id, organization_id=organization_id,
+                                     trigger=_HISTORY_TRIGGER.get(trigger, trigger), run_as_user_id=user_id,
+                                     triggered_by_user_id=user_id if trigger == "owner" else None,
+                                     release_id=release_id, attempt=attempt)
     finished = False
     try:
         try:
@@ -270,6 +287,11 @@ async def refresh(db, artifact: Artifact, run_user: User, organization, *, trigg
             await history.finish(run_id, status="failed", error="The refresh stopped before it finished")
     if result["status"] == "skipped":
         return result
+    if result["status"] == "success":
+        # It succeeded: a retry still waiting has nothing left to do (its
+        # fields were cleared with the rows).
+        from app.services import dashboard_refresh_retry
+        dashboard_refresh_retry.remove_job(artifact_id)
     if result["status"] == "success" and thumbnail:
         from app.core import fire_and_forget
         from app.services.thumbnail_service import ThumbnailService
@@ -333,6 +355,8 @@ async def _run_and_write(db, artifact_id: str, release: ArtifactRelease, run_use
                          .values(stale_at=datetime.utcnow()))
     now = datetime.utcnow()
     live.last_run_at, live.last_run_status, live.last_run_error = now, "success", None
+    # Any success ends a chain of retries (dashboard_refresh_retry).
+    live.refresh_retry_attempt, live.refresh_retry_at = 0, None
     # The stored rows are this runner's now (collab01): only they read them
     # unconditionally; anyone else gets them only where the policy allows.
     release.run_by = str(run_user.id)
@@ -398,16 +422,61 @@ async def refresh_as_identity(artifact_id: str) -> None:
         logger.warning("Dashboard %s: refresh after the run identity changed failed", artifact_id, exc_info=True)
 
 
-async def owner_refresh(db, artifact: Artifact, owner: User, organization) -> dict:
-    """The owner's Refresh: now, with the thumbnail; nothing published or a
-    publish running is refused."""
+async def owner_refresh(db, artifact: Artifact, owner: User, organization, *, background: bool = False) -> dict:
+    """The owner's Refresh: now, with the thumbnail; nothing published, a
+    publish running or a refresh already running is refused (one at a time:
+    two would both write the rows). A waiting retry stays until this one
+    succeeds.
+
+    `background`: answered at once ({"status": "started", "run_id"}) while
+    the run goes on in a session of its own -- a slow source takes minutes,
+    longer than a request may wait; the page follows its history row."""
+    from app.services import dashboard_refresh_history as history
     from app.services.dashboard_access import published_release
 
-    if await published_release(db, artifact) is None:
+    release = await published_release(db, artifact)
+    if release is None:
         raise AppError.conflict(ErrorCode.DASHBOARD_NOT_PUBLISHED, "Publish the dashboard first")
     if await _publishing(db, artifact):
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_IN_PROGRESS, "This dashboard is being published")
-    return await refresh(db, artifact, owner, organization, trigger="owner", thumbnail=True)
+    artifact_id, user_id, organization_id = str(artifact.id), str(owner.id), str(organization.id)
+    busy = AppError.conflict(ErrorCode.DASHBOARD_REFRESH_IN_PROGRESS, "This dashboard is already refreshing")
+    if await history.published_refresh_running(db, artifact_id):
+        raise busy
+    # Its row first, then a look for one that started before it: of two
+    # Refreshes pressed at once (any worker), the later gives way.
+    run_id = await history.start(artifact_id=artifact_id, organization_id=organization_id, trigger="manual",
+                                 run_as_user_id=user_id, triggered_by_user_id=user_id, release_id=str(release.id))
+    if run_id and await history.started_after_another(db, artifact_id, run_id):
+        await history.discard(run_id)
+        raise busy
+    if not background:
+        result = await refresh(db, artifact, owner, organization, trigger="owner", thumbnail=True, run_id=run_id)
+        return {k: v for k, v in result.items() if k != "failure"}
+    from app.core import fire_and_forget
+    fire_and_forget.spawn(_owner_refresh_in_background(artifact_id, user_id, organization_id, run_id))
+    started = {k: v for k, v in _result("started").items() if k != "failure"}
+    return {**started, "run_id": run_id}
+
+
+async def _owner_refresh_in_background(artifact_id: str, user_id: str, organization_id: str,
+                                       run_id: str | None) -> None:
+    from app.dependencies import async_session_maker
+    from app.models.organization import Organization
+    from app.services import dashboard_refresh_history as history
+
+    try:
+        async with async_session_maker() as db:
+            artifact = await db.get(Artifact, artifact_id)
+            owner = await db.get(User, user_id)
+            organization = await db.get(Organization, organization_id)
+            if artifact is None or owner is None or organization is None or artifact.deleted_at is not None:
+                await history.finish(run_id, status="skipped", skip_reason="not_published")
+                return
+            await refresh(db, artifact, owner, organization, trigger="owner", thumbnail=True, run_id=run_id)
+    except Exception:
+        logger.warning("Dashboard %s: refresh in the background failed", artifact_id, exc_info=True)
+        await history.finish(run_id, status="failed", error="The refresh stopped before it finished")
 
 
 async def refresh_on_view(db, artifact: Artifact) -> dict:
@@ -473,6 +542,14 @@ async def scheduled_refresh(artifact_id: str) -> None:
             await _refresh_draft(db, artifact, owner, organization, title, subscribers)
             return
         tell_subscribers = True
+        # The schedule's run starts a chain of its own: a retry still waiting
+        # from the last one has nothing left to do.
+        from app.services import dashboard_refresh_retry
+        if artifact.refresh_retry_at is not None or artifact.refresh_retry_attempt:
+            await dashboard_refresh_retry.cancel(db, str(artifact_id))
+            artifact = await db.get(Artifact, str(artifact_id))
+            owner = await db.get(User, owner_id)
+        retries = True
         if await _prepares_readers(db, artifact):
             # Each reader signs in to the source: the owner's rows are shown
             # to no reader. Prepare each recent reader's own charts instead,
@@ -484,6 +561,7 @@ async def scheduled_refresh(artifact_id: str) -> None:
             prepared = await dashboard_prerun.start(db, artifact, release, organization)
             # The pre-run tells the subscribers when its charts end (settle).
             tell_subscribers = prepared["run_id"] is None
+            retries = False  # each reader's chart retries itself
             if not any(str(h.id) == owner_id for h in prepared["holders"]):
                 return
             owner, organization = await db.get(User, owner_id), await db.get(Organization, organization_id)
@@ -494,6 +572,9 @@ async def scheduled_refresh(artifact_id: str) -> None:
         if result["status"] == "success" and subscribers and tell_subscribers:
             await _tell_subscribers(db, str(artifact_id), title, subscribers, organization)
         elif result["status"] == "failed":
+            if retries and await dashboard_refresh_retry.plan_next(
+                    db, str(artifact_id), tried=0, failure=result.get("failure")) is not None:
+                return  # the owner hears if the last try fails too
             await _tell_failure(db, str(artifact_id), title, owner, organization, subscribers, result["error"])
 
 

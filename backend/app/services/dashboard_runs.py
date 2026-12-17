@@ -650,9 +650,11 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
     loadables = await resolve_loadables_for_code(db, organization, None, caller, step.code,
                                                  enable_load_step=enable_load_step, release=release)
     await install_bow_client(db, organization, credential_user, None, clients, release=release)
-    from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers
+    from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, llm_scope_for
     executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage,
-                                     sandbox_helpers=build_sandbox_helpers(org_settings, sources, rerun=True))
+                                     sandbox_helpers=build_sandbox_helpers(
+                                         org_settings, sources, rerun=True,
+                                         llm_scope=llm_scope_for(organization, caller, None, step)))
     captured: list = []
     try:
         exec_df, _, _ = await executor.execute_code_async(
@@ -690,6 +692,31 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
 
 
 # ── per-tile jobs (dashboard_run_jobs) ───────────────────────────────────
+
+async def report_fresh_step_ids(db, step_ids: list[str], user_id: str, *,
+                                fresh_after: datetime | None = None) -> set[str]:
+    """A conversation dashboard's steps the reader need not run on open: their
+    newest current (not stale) row is a success newer than the step's own
+    rows (and than `fresh_after`, when given). The same row
+    run_step_to_user_result takes the reader's values from."""
+    from app.models.step_user_result import StepUserResult
+
+    if not step_ids:
+        return set()
+    updated = dict((await db.execute(select(Step.id, Step.updated_at).where(Step.id.in_(step_ids)))).all())
+    rows = (await db.execute(
+        select(StepUserResult.step_id, StepUserResult.status, StepUserResult.last_run_at)
+        .where(StepUserResult.step_id.in_(step_ids), StepUserResult.user_id == str(user_id),
+               StepUserResult.stale_at.is_(None))
+        .order_by(StepUserResult.last_run_at.desc().nullslast())
+    )).all()
+    newest: dict[str, tuple] = {}
+    for step_id, status, last_run_at in rows:
+        newest.setdefault(str(step_id), (status, last_run_at, updated.get(step_id)))
+    return {sid for sid, (status, last_run_at, floor) in newest.items()
+            if status == "success" and last_run_at is not None and (floor is None or last_run_at >= floor)
+            and (fresh_after is None or last_run_at >= fresh_after)}
+
 
 async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale: bool,
                              query_ids: list[str] | None = None, params: dict | None = None,

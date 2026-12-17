@@ -1,6 +1,6 @@
 """Static, cacheable design guidance for connected page-mode data apps."""
 
-DATA_APP_AUTHORING = """
+_DESIGN = """
 You build polished React data apps connected to the user's real data. Design
 the working interface around the user's task. A dashboard is one possible view.
 
@@ -49,7 +49,9 @@ scrolling to the table. Never allow page-level horizontal overflow.
 On narrow screens, activating a record must reveal its detail and offer a back
 path that preserves selection. Do not bury details below the entire collection.
 Keyboard focus, labels, selected states, and button semantics are part of polish.
+""".strip()
 
+INTERACTIONS = """
 CONNECTED INTERACTIONS
 Use the declared parameter names and types exactly. useParams().setParam or
 setParams re-executes backend queries; useParamOptions supplies stable choices.
@@ -67,7 +69,9 @@ operations use the ARTIFACT RESOURCE SDK below. These APIs do not provide generi
 writeback to connected analytical sources. Preserve existing analytical helpers.
 Static preview/export can show stored data and known options but cannot prove
 server execution. Do not fabricate data or option rows for a prettier preview.
+""".strip()
 
+_PATTERNS = """
 SMALL PATTERNS — adapt these contracts; they are not page templates:
 - Custom table control: const p = useParams(); const options = useParamOptions('region');
   <FilterSelect label="Region" single searchable placeholder="All regions" options={options || []}
@@ -77,7 +81,9 @@ SMALL PATTERNS — adapt these contracts; they are not page templates:
   vizById('<uuid>').rows; derive selection by ID, never by row position.
 - Monitoring: source-backed metrics plus a compact trend/status view. A comparison
   is useful only when the data actually contains a valid baseline and period.
+""".strip()
 
+CORRECTNESS = """
 DATA CORRECTNESS
 Read useArtifactData() reactively and bind datasets by UUID, not array position.
 Honor view_config aggregation and series_aggregations when rows are granular.
@@ -98,7 +104,9 @@ Hooks run unconditionally at the top of components. Do not import libraries.
 Components, hooks and helpers are GLOBALS: write vizById(...), <KPICard .../>,
 useState(...) directly. No import, no export, and never take them from React or
 from bow (only SDK features such as bow.data and bow.records live on bow).
+""".strip()
 
+_EXAMPLE = """
 MINIMAL WORKING PAGE - keep this skeleton; replace the uuid, fields and layout:
 <script type="text/babel">
 function App() {
@@ -123,3 +131,5 @@ Name intermediate computations and keep statements readable for surgical edits.
 Existing dashboards retain their runtime, visual design and supported behavior
 on ordinary edits. Only redesign them when the user asks for a redesign.
 """.strip()
+
+DATA_APP_AUTHORING = "\n\n".join((_DESIGN, INTERACTIONS, _PATTERNS, CORRECTNESS, _EXAMPLE))

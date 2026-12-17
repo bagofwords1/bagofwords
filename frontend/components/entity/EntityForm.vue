@@ -5,8 +5,8 @@
   <div :class="compact
     ? ['grid grid-cols-1 gap-x-3 gap-y-2', showStatus ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_220px_140px]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_220px]']
     : 'max-w-2xl mx-auto space-y-4'">
-    <!-- Title -->
-    <div>
+    <!-- Title (a host that has its own name field hides this one) -->
+    <div v-if="showTitle">
       <label class="text-xs font-medium text-gray-700 dark:text-gray-300 mb-1 block">{{ $t('entityForm.title') }}</label>
       <input v-text-dir
         v-model="localForm.title"
@@ -165,7 +165,9 @@ const props = withDefaults(defineProps<{
   showStatus?: boolean
   compact?: boolean
   showLive?: boolean
+  showTitle?: boolean
 }>(), {
+  showTitle: true,
   showStatus: true,
   compact: false,
   showLive: true,

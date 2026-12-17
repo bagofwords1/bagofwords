@@ -663,7 +663,9 @@ class OrganizationService:
             from app.core.permissions_registry import APP_USER_ROLE
             if FULL_ADMIN in resolved.org_permissions:
                 derived_role = "admin"
-            elif has_workspace_access(resolved.org_permissions):
+            elif has_workspace_access(resolved.org_permissions, programmatic=False):
+                # The label, not this request's access: an app user with
+                # `access_api` stays an app user, whoever reads the list.
                 derived_role = "member"
             else:
                 derived_role = APP_USER_ROLE

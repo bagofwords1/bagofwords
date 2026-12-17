@@ -640,6 +640,40 @@ def test_postgresql_multi_config_is_validated_on_create(
 
 
 @pytest.mark.e2e
+@pytest.mark.parametrize("bad_max_rows", [0, -5, 1.5, "abc"])
+def test_qvd_row_cap_is_validated_on_create_and_update(
+    test_client, create_connection, create_user, login_user, whoami, bad_max_rows,
+):
+    """An unusable "Max Rows per File" is refused when saved: stored, it would
+    stop the connection's client from being built at all."""
+    from pathlib import Path
+
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    paths = str(Path(__file__).resolve().parents[1] / "config" / "test_source.qvd")
+    bad_config = {"file_paths": paths, "max_rows": bad_max_rows}
+    body = {"name": "Qlik", "type": "qvd", "config": bad_config, "credentials": {}}
+
+    for url in ("/api/connections", "/api/connections/test-params"):
+        response = test_client.post(url, json=body, headers=headers)
+        assert response.status_code == 400, (url, response.text)
+        assert response.json()["error_code"] == "connection.config_invalid", response.text
+
+    for good in (None, "", 5, 5000):
+        connection = create_connection(
+            name=f"Qlik {good!r}", type="qvd", config={"file_paths": paths, "max_rows": good},
+            credentials={}, user_token=token, org_id=org_id,
+        )
+        updated = test_client.put(
+            f"/api/connections/{connection['id']}", json={"config": bad_config}, headers=headers,
+        )
+        assert updated.status_code == 400, updated.text
+        assert updated.json()["error_code"] == "connection.config_invalid", updated.text
+
+
+@pytest.mark.e2e
 @pytest.mark.parametrize("spec", ["acme_db", "acme_db, globex_db"])
 @pytest.mark.parametrize("blank", [None, ""])
 def test_athena_config_with_blank_optional_fields_uses_the_defaults(

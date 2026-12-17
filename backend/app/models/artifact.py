@@ -105,6 +105,14 @@ class Artifact(BaseSchema):
     # 'success' | 'failed', and why it failed. last_run_at: the last success.
     last_run_status = Column(String(20), nullable=True)
     last_run_error = Column(Text, nullable=True)
+    # Retrying a scheduled refresh that failed for a reason that may pass
+    # (refretry01; dashboard_refresh_retry): how many more tries after the
+    # scheduled one (0: none) and the wait before the first (it doubles each
+    # time). While one is waiting, which try it is and when it runs.
+    refresh_retries = Column(Integer, nullable=False, default=3, server_default='3')
+    refresh_retry_delay_minutes = Column(Integer, nullable=False, default=5, server_default='5')
+    refresh_retry_attempt = Column(Integer, nullable=False, default=0, server_default='0')
+    refresh_retry_at = Column(DateTime, nullable=True)
     notification_subscribers = Column(JSON, nullable=True)
     # The live release. artifact_releases.artifact_id points back here, so the
     # key is created after both tables (use_alter) and cleared, not blocked,

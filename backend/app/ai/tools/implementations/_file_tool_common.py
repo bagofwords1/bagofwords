@@ -56,6 +56,9 @@ FILE_SOURCE_TYPES = {
     "jira_dc",
     # Siemens Teamcenter: tables plus documents attached to items (live; same rule as servicenow).
     "teamcenter",
+    # Qlik QVD files: QVD tables plus the Qlik app (.qvf) files its paths
+    # match, read as app-definition outlines (live; same rule as servicenow).
+    "qvd",
 }
 
 
@@ -560,7 +563,7 @@ class EmailAttachmentClient:
     def _attachment(self) -> tuple[bytes, str, str | None]:
         from app.data_sources.clients._email_text import extract_email_attachment
 
-        content, name, _mime = _raw_bytes_sync(self._parent, self._parent_id)
+        content, name, _mime = _message_bytes_sync(self._parent, self._parent_id)
         data, leaf, mime = extract_email_attachment(content, name, self._chain)
         return data, leaf, (mime or None)
 
@@ -608,6 +611,21 @@ class EmailAttachmentClient:
         # The tool layer inspects the resolved connection (auth policy, name)
         # through this attribute; the attachment belongs to the parent's.
         return getattr(self._parent, "_bow_connection", None)
+
+
+def _message_bytes_sync(client, file_id: str) -> tuple[bytes, str, str | None]:
+    """Bytes of the email an attachment id hangs off.
+
+    On a file source the email is a file (.eml/.msg) and its raw bytes are the
+    message. A mailbox connector has no file to hand back: it serves the
+    message as RFC 822 through ``read_message_bytes``, under the same identity
+    and mailbox checks as reading the message itself.
+    """
+    reader = getattr(client, "read_message_bytes", None)
+    if callable(reader):
+        content, name, mime = reader(file_id)
+        return content, name, mime
+    return _raw_bytes_sync(client, file_id)
 
 
 def _raw_bytes_sync(client, file_id: str) -> tuple[bytes, str, str | None]:
@@ -921,7 +939,11 @@ async def read_source_bytes(
     if chain and not getattr(client, "resolves_attachment_ids", False):
         import asyncio
 
-        content, name, _mime = await read_source_bytes(client, parent_id, max_bytes=max_bytes)
+        if callable(getattr(client, "read_message_bytes", None)):
+            # A mailbox connector: the parent is a message, served as RFC 822.
+            content, name, _mime = await asyncio.to_thread(_message_bytes_sync, client, parent_id)
+        else:
+            content, name, _mime = await read_source_bytes(client, parent_id, max_bytes=max_bytes)
         data, leaf, mime = await asyncio.to_thread(extract_email_attachment, content, name, chain)
         return data, leaf, (mime or None)
 

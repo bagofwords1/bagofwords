@@ -185,7 +185,13 @@ def test_large_sql_discovery_preserves_metadata_and_driver_cost(kind, count, mon
             query = str(statement)
             queries.append(query)
             response = MagicMock()
-            response.fetchall.return_value = rows if 'INFORMATION_SCHEMA.COLUMNS' in query else []
+            if 'INFORMATION_SCHEMA.COLUMNS' in query:
+                response.fetchall.return_value = rows
+            elif 'SELECT s.name FROM sys.schemas' in query:
+                # SQL Server lists its schemas, then reads one per statement.
+                response.fetchall.return_value = [('PUBLIC',)]
+            else:
+                response.fetchall.return_value = []
             return response
         connection.execute.side_effect = execute
         engine = MagicMock()
@@ -205,11 +211,24 @@ def test_large_sql_discovery_preserves_metadata_and_driver_cost(kind, count, mon
     assert len(reported) == count
     assert reported == plain
     assert reported_queries == plain_queries
-    assert any(e[0] == 'columns' and e[2:] == (count, count) for e in events)
+    if kind == 'mssql':
+        # Read per schema: progress counts schemas, ending at all of them.
+        assert any(e[0] == 'schemas' and e[2:] == (1, 1) for e in events)
+    else:
+        assert any(e[0] == 'columns' and e[2:] == (count, count) for e in events)
     assert events[-1][2:] == (count, count)
     assert len(events) < 150
 
     cancelled_queries = []
+    if kind == 'mssql':
+        # Stopped before the first schema is read: no column read is sent.
+        def cancel(phase, item, done, total):
+            if phase == 'listing_schemas':
+                raise IndexingCancelled()
+        with pytest.raises(IndexingCancelled):
+            discover(cancel, cancelled_queries)
+        assert not [q for q in cancelled_queries if 'INFORMATION_SCHEMA.COLUMNS' in q]
+        return
     def cancel(phase, item, done, total):
         if phase == 'columns' and done > 0:
             raise IndexingCancelled()

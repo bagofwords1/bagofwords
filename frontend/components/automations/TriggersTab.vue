@@ -583,6 +583,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { loadAgentFolderOptions } from '~/composables/useAgentFolderOptions'
 import Spinner from '~/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
@@ -1059,9 +1060,10 @@ async function removeTrigger(trig: any, fromModal = false) {
 
 function copy(text: string, what: string = 'url') {
   if (!text) return
-  navigator.clipboard.writeText(text)
-  copied.value = what
-  setTimeout(() => { if (copied.value === what) copied.value = null }, 1600)
+  copyText(text).then(() => {
+    copied.value = what
+    setTimeout(() => { if (copied.value === what) copied.value = null }, 1600)
+  }).catch(() => {})
 }
 
 onMounted(async () => {

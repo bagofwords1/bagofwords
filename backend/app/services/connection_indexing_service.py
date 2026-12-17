@@ -547,6 +547,14 @@ class ConnectionIndexingService:
         # worker and commit a stale catalog over the newer one. Deferred until
         # a two-run test establishes what that overlap actually does.
         _signal_stop(str(row.id))
+        # Nobody watched this run end, whoever started it: announce it. Off the
+        # caller's request, on the loop the runs use.
+        try:
+            asyncio.run_coroutine_threadsafe(
+                self._alert_outcome(str(row.id), reaped=True), _get_background_loop()
+            )
+        except Exception:
+            logger.warning("indexing.alert_schedule_failed", exc_info=True)
         logger.warning(
             "indexing.reaped_stale",
             extra={
@@ -918,6 +926,29 @@ class ConnectionIndexingService:
                 await heartbeat
             except asyncio.CancelledError:
                 pass
+        await self._alert_outcome(str(indexing_id))
+
+    @staticmethod
+    async def _alert_outcome(indexing_id: str, *, reaped: bool = False) -> None:
+        """Tell the connection's admins about a failed (or recovered) run.
+
+        Runs after the outcome is committed, on its own short-lived engine like
+        the run itself. Best-effort: an alert can never change the outcome.
+        """
+        from app.services.connection_alerts import notify_indexing_outcome
+        from app.settings.database import create_async_database_engine_for_indexing
+
+        engine = None
+        try:
+            engine = create_async_database_engine_for_indexing()
+            session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+            async with session_factory() as db:
+                await notify_indexing_outcome(db, indexing_id, reaped=reaped)
+        except Exception:
+            logger.warning("indexing.alert_failed", extra={"indexing_id": indexing_id}, exc_info=True)
+        finally:
+            if engine is not None:
+                await engine.dispose()
 
     async def _heartbeat(self, indexing_id: str) -> None:
         """Keep the run's row alive, and stop the run when its row says so.
@@ -1163,6 +1194,9 @@ class ConnectionIndexingService:
                     # for the inactivity timeout.
                     "activity_at": datetime.utcnow(),
                     "activity_mono": time.perf_counter(),
+                    # Rows of a file conversion durably saved so far (QVD
+                    # resumable parts); a retry continues from them.
+                    "saved": None,
                 }
                 state_lock = threading.Lock()
                 activity_events: list[tuple] = []
@@ -1205,6 +1239,13 @@ class ConnectionIndexingService:
                                 fresh.progress_done = snap["done"]
                                 fresh.progress_total = snap["total"]
                                 fresh.last_activity_at = snap["activity_at"]
+                                if snap["saved"] is not None:
+                                    saved_rows, saved_total = snap["saved"]
+                                    fresh.stats_json = {
+                                        **(fresh.stats_json or {}),
+                                        "conversion_rows_saved": saved_rows,
+                                        "conversion_rows_total": saved_total,
+                                    }
                                 history = list(fresh.events_json or [])
                                 for ts, phase, item, done, total, transition in events:
                                     message = f"Phase: {phase}" if transition else str(item or phase)
@@ -1289,6 +1330,16 @@ class ConnectionIndexingService:
                         task.close()
                         with state_lock:
                             flush_scheduled = False
+
+                def report_saved(saved_rows: int, total_rows: int) -> None:
+                    """Rows of the file conversion durably saved; written with
+                    the next progress flush (conversions report constantly)."""
+                    with state_lock:
+                        pending_state["saved"] = (saved_rows, total_rows)
+
+                # Optional extension of the progress callback contract, read by
+                # clients that save resumable work (`QVDClient.awarm_all`).
+                progress_cb.report_saved = report_saved
 
                 def _stage(phase: str) -> None:
                     """Record entry into a stage that reports no progress of its
@@ -1388,7 +1439,9 @@ class ConnectionIndexingService:
                 # nothing to index admin-side — each user's catalog is fetched
                 # when they sign in. Complete the run with an honest explanation
                 # instead of a "Discovered 0 tables" that reads as broken.
-                if not is_tool_provider and catalog_ownership == "per_user":
+                from app.schemas.data_source_registry import has_shared_mail_index
+                mail_index_run = has_shared_mail_index(connection)
+                if not is_tool_provider and catalog_ownership == "per_user" and not mail_index_run:
                     fresh = await db.get(ConnectionIndexing, indexing_id)
                     if fresh is None:
                         return
@@ -1657,6 +1710,10 @@ class ConnectionIndexingService:
                 fresh.finished_at = datetime.utcnow()
                 fresh.error = None
                 item_count = len(items) if items else 0
+                # A mailbox has no catalog of its own: what the run indexed is
+                # the messages now in its search index.
+                if mail_index_run and getattr(svc, "last_fulltext_stats", None):
+                    item_count = int(svc.last_fulltext_stats.get("files") or 0)
                 elapsed_s = round(time.perf_counter() - start, 3)
                 count_key = "tool_count" if is_tool_provider else "table_count"
                 # Datasets/tables that were found but could not be introspected
@@ -1681,6 +1738,12 @@ class ConnectionIndexingService:
                     stats_json["unreadable_datasets"] = unreadable
                     stats_json["unreadable_dataset_count"] = len(unreadable)
                 stats_json.update(self._resume_stats(run_state))
+                # A cache conversion that stopped short (warm timeout or
+                # failure; the catalog is still indexed) keeps its saved rows:
+                # say how much the next reindex or warmup continues from.
+                saved_snap = _state_snapshot().get("saved")
+                if saved_snap and saved_snap[0] < saved_snap[1]:
+                    stats_json["conversion_rows_saved"], stats_json["conversion_rows_total"] = saved_snap
                 # Full-text index tier: what the index now holds (files by
                 # status, sections) and what this run wrote / reused / pruned.
                 fulltext_stats = getattr(svc, "last_fulltext_stats", None)
@@ -1705,7 +1768,7 @@ class ConnectionIndexingService:
                 )
                 if fulltext_stats:
                     _by = fulltext_stats.get("by_status") or {}
-                    _notes = [f"{fulltext_stats.get('files', 0)} files, "
+                    _notes = [f"{fulltext_stats.get('files', 0)} {'messages' if mail_index_run else 'files'}, "
                               f"{fulltext_stats.get('sections', 0)} sections"]
                     if fulltext_stats.get("written") or fulltext_stats.get("reused"):
                         _notes.append(f"{fulltext_stats.get('written', 0)} read, "
@@ -1719,7 +1782,15 @@ class ConnectionIndexingService:
                             _notes.append(f"{_by[_k]} {_label}")
                     await _append_event(
                         "info", _state_snapshot()["phase"],
-                        "Full-text index: " + "; ".join(_notes),
+                        ("Mail search index: " if mail_index_run else "Full-text index: ") + "; ".join(_notes),
+                    )
+                elif mail_index_run and getattr(svc, "last_index_identity_missing", False):
+                    await _append_event(
+                        "warn", _state_snapshot()["phase"],
+                        "Mail search index not updated: the mailbox could not be opened with the "
+                        "connection's own identity, and no one who has pressed Reindex has a saved "
+                        "sign-in on this connection. The index was left as it is. Sign in to the "
+                        "connection and press Reindex.",
                     )
                 if unreadable:
                     not_found, skipped, not_readable = split_unreadable(unreadable)

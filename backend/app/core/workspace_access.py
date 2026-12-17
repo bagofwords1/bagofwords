@@ -20,6 +20,14 @@ Deny by default: a new route is closed to app users until its path is added to
 ``_OPEN``. Service accounts are not members and are never gated (an API key
 holds exactly what its role grants); a personal API key or OAuth token is its
 owner and is gated like them.
+
+``access_api``: an app user whose roles carry it passes the gate when the
+request is authenticated with an API key or an OAuth access token (an
+application they signed in to with "Sign in with BOW"), on the HTTP API or MCP
+(the resolver counts it as workspace access then, see
+permission_resolver.has_workspace_access),
+and may manage their own API keys from a login session
+(``_OPEN_WITH_API_ACCESS``). In the browser they remain an app user.
 """
 from __future__ import annotations
 
@@ -49,6 +57,10 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         (r"^/users/me/avatar$", _ANY),
         (r"^/users/avatar/", _READ),
         (r"^/invites/accept$", _ANY),
+        # Approving an OAuth client's consent screen (/authorize): signing in
+        # to an app or a shared chat assistant through it. The token it mints
+        # is gated like its owner.
+        (r"^/oauth/authorize$", ("POST",)),
         # What the shell needs to render at all.
         (r"^/organizations$", _READ),
         (r"^/organization/locale$", _READ),
@@ -85,14 +97,38 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
 )
 
 
+# Reachable, in a login session too, by an app user whose roles carry
+# ``access_api``: their own personal API keys (create, list, revoke, the org's
+# key policy), so they can mint the key their application then calls BOW with.
+# Every other route still needs the workspace -- for them, a key or token.
+_OPEN_WITH_API_ACCESS: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
+    (re.compile(pattern), methods) for pattern, methods in (
+        (r"^/api_keys(/|$)", _ANY),
+    )
+)
+
+
+def _strip_api(path: str) -> str:
+    if path.startswith("/api/"):
+        return path[4:]
+    if path == "/api":
+        return "/"
+    return path
+
+
+def _matches(table, path: str, method: str) -> bool:
+    path, method = _strip_api(path), (method or "GET").upper()
+    return any(pattern.match(path) and method in methods for pattern, methods in table)
+
+
 def is_open(path: str, method: str) -> bool:
     """Whether ``method path`` is reachable without workspace access."""
-    if path.startswith("/api/"):
-        path = path[4:]
-    elif path == "/api":
-        path = "/"
-    method = (method or "GET").upper()
-    return any(pattern.match(path) and method in methods for pattern, methods in _OPEN)
+    return _matches(_OPEN, path, method)
+
+
+def is_open_with_api_access(path: str, method: str) -> bool:
+    """Whether ``method path`` is reachable with ``access_api`` alone."""
+    return _matches(_OPEN_WITH_API_ACCESS, path, method)
 
 
 # ── signing up through a host application ──────────────────────────────────
@@ -446,8 +482,18 @@ async def assert_workspace_access(db: AsyncSession, user, organization_id: str) 
         raise _refuse()
 
 
+async def _has_api_access(db: AsyncSession, user, organization_id: str) -> bool:
+    from app.core.permission_resolver import resolve_permissions
+    from app.core.permissions_registry import API_ACCESS
+
+    return API_ACCESS in (await resolve_permissions(db, str(user.id), str(organization_id))).org_permissions
+
+
 async def gate_organization(request: Request, db: AsyncSession, user, organization_id: str) -> None:
     if is_open(request.url.path, request.method):
+        return
+    if (_gated(user) and is_open_with_api_access(request.url.path, request.method)
+            and await _has_api_access(db, user, organization_id)):
         return
     await assert_workspace_access(db, user, organization_id)
 
@@ -467,11 +513,22 @@ async def gate_user(request: Request, db: AsyncSession, user) -> None:
             select(Membership.organization_id).where(
                 Membership.user_id == str(user.id), Membership.deleted_at.is_(None))
         )).scalars().all()
+        from app.core.permissions_registry import API_ACCESS
+
         cached = not org_ids
+        api_access = False
         for org_id in org_ids:
-            if _has((await resolve_permissions(db, str(user.id), str(org_id))).org_permissions):
+            permissions = (await resolve_permissions(db, str(user.id), str(org_id))).org_permissions
+            if _has(permissions):
                 cached = True
                 break
+            api_access = api_access or API_ACCESS in permissions
         request.state._workspace_somewhere = cached
+        request.state._api_access_somewhere = api_access
     if not cached:
+        # Their own API keys, for an app user holding `access_api` in some
+        # organization (gate_organization then checks the one named).
+        if (getattr(request.state, "_api_access_somewhere", False)
+                and is_open_with_api_access(request.url.path, request.method)):
+            return
         raise _refuse()

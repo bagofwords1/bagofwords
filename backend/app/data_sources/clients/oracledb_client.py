@@ -1,6 +1,7 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 
+import logging
 import os
 import re
 import ssl
@@ -23,6 +24,9 @@ from functools import cached_property
 from app.data_sources.clients._sa_url import (
     build_url, clean_port, connect_with_legacy_decoding, effective_url, render,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # A service name may carry CONNECT_DATA options the form has no field for,
@@ -250,7 +254,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
     def _get_tables_enriched(self) -> List[Table]:
         """Get tables with column/table comments. May fail on some Oracle configurations.
 
-        Columns and the two comment views are read in three separate
+        Columns and the comment views (tables, columns, materialized views) are read in separate
         owner-filtered statements and merged here instead of one three-way
         LEFT JOIN. The ALL_* dictionary views each carry a per-row privilege
         check, and on Oracle 10g/11g the optimizer cannot push the owner filter
@@ -279,6 +283,24 @@ class OracledbClient(ProtectedSql, DataSourceClient):
                 WHERE {where_sql} AND comments IS NOT NULL
             """), params).fetchall():
                 tbl_comments[(owner, table_name)] = comment
+
+            # A materialized view's own comment (COMMENT ON MATERIALIZED VIEW)
+            # lives in ALL_MVIEW_COMMENTS, not ALL_TAB_COMMENTS. Its columns
+            # reach ALL_TAB_COLUMNS through the container table, which shares
+            # the view's owner and name, so the same key finds it. Best-effort:
+            # a failure here must not drop to _get_tables_basic and cost every
+            # table its comments.
+            try:
+                for owner, mview_name, comment in conn.execute(text(f"""
+                    SELECT owner, mview_name, comments
+                    FROM all_mview_comments
+                    WHERE {where_sql} AND comments IS NOT NULL
+                """), params).fetchall():
+                    tbl_comments[(owner, mview_name)] = comment
+            except IndexingCancelled:
+                raise
+            except Exception as e:
+                logger.warning("oracledb: materialized view comments not read: %s", e)
 
             result = conn.execute(text(f"""
                 SELECT owner, table_name, column_name, data_type

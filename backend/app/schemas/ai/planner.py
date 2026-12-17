@@ -18,6 +18,14 @@ class ToolDescriptor(BaseModel):
     is_active: Optional[bool] = True
     observation_policy: Optional[Literal["never", "on_trigger", "always"]] = None
     allowed_modes: Optional[List[str]] = None
+    summary: Optional[str] = None
+    # Kept out of the native tool list; listed in <more_tools> and reached with
+    # search_tools + call_tool (app.ai.tools.deferred_tools).
+    deferred: bool = False
+    # Native only once there is something for it to act on (an artifact, a
+    # note, a query...); deferred until then. Named with its condition in the
+    # system prompt either way (app.ai.tools.deferred_tools.CONDITIONAL).
+    conditional: bool = False
 
 
 class TokenUsage(BaseModel):
@@ -206,6 +214,8 @@ class PlannerInput(BaseModel):
     sandbox_web_fetch_enabled: bool = False
     sandbox_browser_enabled: bool = False
     sandbox_lists_enabled: bool = False
+    # `llm` in code: column-level classify / filter / score / extract / generate.
+    sandbox_llm_enabled: bool = False
     # Org `enable_ml_training` (default on). Off: the code sandbox rejects
     # sklearn/scipy imports, so the planner must not promise or claim a model.
     ml_training_enabled: bool = True
@@ -243,6 +253,12 @@ class PlannerInput(BaseModel):
     #     (may route back down if the remaining work is clearly simple).
     current_model: Optional[str] = None
     routing_state: Optional[str] = None
+    # Capability model id of the model serving this iteration (the admin's
+    # "behaves like" model, else a LiteLLM alias's underlying model, else the
+    # model id). Selects the per-family <model_notes> at the end of the system
+    # prompt; it depends only on the model, so each model keeps one cache
+    # lineage. None = no notes.
+    model_id: Optional[str] = None
 
     # Sub-agents (docs/design/sub-agents.md). Parent side: whether `delegate` is
     # in the catalog and the org's posture, plus the rendered <sub_agents>
@@ -278,6 +294,15 @@ class PlannerInput(BaseModel):
     provider_name: Optional[str] = None
     # Model context window, used to size the transcript decay budget.
     context_window_tokens: Optional[int] = None
+    # Most images the model accepts in one request (self-hosted vLLM
+    # --limit-mm-per-prompt); None = no extra limit. See app.ai.llm.image_limit.
+    max_images_per_request: Optional[int] = None
+    # Context profile (app.ai.context_profiles): slim | compact | regular.
+    # Decides the system prompt's length; None renders the regular prompt.
+    context_profile: Optional[str] = None
+    # Compact/slim: set once the run's first create_artifact has loaded the
+    # artifact authoring guide; the system prompt then carries it in full.
+    authoring_guide_loaded: bool = False
 
     # Scheduled execution context
     scheduled_context: Optional[Dict[str, Any]] = None

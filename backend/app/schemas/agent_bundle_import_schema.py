@@ -26,9 +26,6 @@ class AgentBundleImportOptions(BaseModel):
     include_evals: bool = True
     include_queries: bool = True
     include_conversation_starters: bool = True
-    # False (default): instructions and queries land as drafts for review.
-    # True: keep each file's own status (published stays published).
-    publish_instructions: bool = False
     # Optional agent folder in /agents to create the agent in.
     folder_id: Optional[str] = None
 

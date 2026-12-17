@@ -587,6 +587,8 @@ CRITICAL: assistant_message and final_answer are mutually exclusive. Never set b
             return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
         lines = ["<current_artifact>"]
+        if artifact.get("ui_version") is not None:
+            lines.append(f"  <ui_version>{_esc(artifact['ui_version'])}</ui_version>")
         lines.append(f"  <artifact_id>{_esc(artifact.get('artifact_id'))}</artifact_id>")
         if artifact.get("title"):
             lines.append(f"  <title>{_esc(artifact.get('title'))}</title>")

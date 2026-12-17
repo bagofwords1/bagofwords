@@ -9,7 +9,7 @@
           <Icon name="heroicons-arrow-left" class="w-3.5 h-3.5" />
           {{ $t('common.back') }}
         </button>
-        <NuxtLink v-else :to="backTo || '/agents'" class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+        <NuxtLink v-else :to="backTo || evalsHome" class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
           <Icon name="heroicons-arrow-left" class="w-3.5 h-3.5" />
           {{ $t('evals.run.back') }}
         </NuxtLink>
@@ -150,7 +150,13 @@
                   <DataSourceIcon v-if="dataSourceById[dsId]" :type="dataSourceById[dsId].type" :icon-token="dataSourceById[dsId].icon_token" :icon="dataSourceById[dsId].icon" class="h-3" />
                   {{ dataSourceById[dsId]?.name }}
                 </span>
-                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" class="ms-auto inline-flex items-center gap-1 text-blue-500 hover:underline">
+                <!-- Back to the test case that produced this result (embedded only:
+                     the hosting evals panel owns the case editor) -->
+                <button v-if="embedded && row.result.case_id" type="button" data-testid="open-test-case" class="ms-auto inline-flex items-center gap-1 text-blue-500 hover:underline" @click="emit('open-case', row.result.case_id)">
+                  <Icon name="heroicons-beaker" class="w-3 h-3" />
+                  {{ $t('evals.run.openTestCase') }}
+                </button>
+                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" :class="[embedded && row.result.case_id ? '' : 'ms-auto', 'inline-flex items-center gap-1 text-blue-500 hover:underline']">
                   {{ $t('evals.run.openReport') }}
                   <Icon name="heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                 </NuxtLink>
@@ -176,7 +182,7 @@ import { stripCitations } from '~/composables/useCitations'
 const { t } = useI18n()
 
 const props = defineProps<{ runId: string; backTo?: string; embedded?: boolean }>()
-const emit = defineEmits<{ (e: 'back'): void }>()
+const emit = defineEmits<{ (e: 'back'): void; (e: 'open-case', caseId: string): void }>()
 const runId = computed(() => String(props.runId || ''))
 
 
@@ -242,6 +248,19 @@ const suiteId = computed<string>(() => {
   const raw: any = (run.value as any)?.suite_id ?? (run.value as any)?.suite_ids ?? ''
   if (!raw) return ''
   return String(raw).split(',')[0].trim()
+})
+
+// Where "Back to Evals" lands when the caller passed no explicit backTo: the
+// Evals view that owns this run's suite — the folder, the agent, or the
+// org-wide (global) evals. The org-wide /evals page is gone, so a bare
+// '/agents' dropped the reader at the explorer root with no Evals open.
+const suiteHome = ref<{ folderId: string, agentId: string } | null>(null)
+const evalsHome = computed<string>(() => {
+  const h = suiteHome.value
+  if (!h) return '/agents'
+  if (h.folderId) return `/agents/folders/${h.folderId}`
+  if (h.agentId) return `/agents/${h.agentId}/evals`
+  return '/agents/global-evals'
 })
 
 const isRowExpanded = (resultId: string) => !!openRows.value[resultId]
@@ -325,7 +344,9 @@ const load = async () => {
     const sid = suiteId.value
     if (sid) {
       const suiteRes: any = await useMyFetch(`/api/tests/suites/${sid}`)
-      suiteName.value = suiteRes?.data?.value?.name || ''
+      const suite = suiteRes?.data?.value
+      suiteName.value = suite?.name || ''
+      if (suite) suiteHome.value = { folderId: String(suite.owner_folder_id || ''), agentId: String(suite.data_source_id || '') }
     }
     const caseFetches = results.value.map(r => useMyFetch<TestCase>(`/api/tests/cases/${r.case_id}`))
     const caseResponses = await Promise.all(caseFetches)

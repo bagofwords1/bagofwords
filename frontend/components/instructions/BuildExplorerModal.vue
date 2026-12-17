@@ -715,6 +715,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import Spinner from '~/components/Spinner.vue'
 import MonacoDiffEditor from '~/components/MonacoDiffEditor.vue'
 import InstructionsTable from '~/components/instructions/InstructionsTable.vue'
@@ -725,6 +726,8 @@ import type { Instruction } from '~/composables/useInstructionHelpers'
 import { useCanAny, useCanAccessMonitoring } from '~/composables/usePermissions'
 import { useAgent } from '~/composables/useAgent'
 import { onClickOutside } from '@vueuse/core'
+
+const { t } = useI18n()
 
 // Loaded on demand — the trace viewer renders tool results, so its subtree
 // statically reaches echarts (RenderVisual) and ag-grid (RenderTable). Keeping
@@ -863,6 +866,8 @@ const userOnly = computed(() => props.userOnly)
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
     'rollback': [newBuildId: string]
+    // A row in the build's instruction list was clicked; the host opens it.
+    'open-instruction': [instructionId: string]
 }>()
 
 // State
@@ -1505,6 +1510,7 @@ const pushToGit = async () => {
             pushed: boolean
             pr_url?: string
             message?: string
+            skipped_instructions?: string[]
         }>(`/git/${props.gitRepoId}/push`, {
             method: 'POST',
             body: {
@@ -1543,6 +1549,18 @@ const pushToGit = async () => {
                 icon: 'i-heroicons-information-circle'
             })
         }
+        // Targeted instructions with no live agent/folder left apply to nobody
+        // and were left out of the push; name them instead of failing it.
+        const skipped = result?.skipped_instructions || []
+        if (skipped.length) {
+            toast.add({
+                title: t('buildExplorer.pushSkippedTitle', { count: skipped.length }, skipped.length),
+                description: t('buildExplorer.pushSkippedDescription', { names: skipped.join(', '), count: skipped.length }, skipped.length),
+                color: 'amber',
+                icon: 'i-heroicons-exclamation-triangle',
+                timeout: 0
+            })
+        }
     } catch (e: any) {
         console.error('Push to Git failed:', e)
         toast.add({
@@ -1563,8 +1581,7 @@ const handlePageChange = (page: number) => {
 }
 
 const handleInstructionClick = (instruction: Instruction) => {
-    // Could emit an event or open a detail view
-    console.log('Clicked instruction:', instruction.id)
+    emit('open-instruction', instruction.id)
 }
 
 const buildDisplayTitle = (build: any): string => {
@@ -1616,7 +1633,7 @@ const copyBuildId = async () => {
     if (!selectedBuild.value?.id) return
     
     try {
-        await navigator.clipboard.writeText(selectedBuild.value.id)
+        await copyText(selectedBuild.value.id)
         toast.add({ title: 'Build ID copied', color: 'green' })
     } catch (error) {
         toast.add({ title: 'Failed to copy', color: 'red' })

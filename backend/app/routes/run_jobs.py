@@ -80,6 +80,17 @@ async def _queue(db, **kwargs):
     return out
 
 
+async def _linked(db, run_id: str) -> int:
+    """How many jobs the history row `run_id` counts: those queued for it,
+    not open ones of an earlier run it joined."""
+    from sqlalchemy import func, select
+
+    from app.models.dashboard_run_job import DashboardRunJob
+
+    return int((await db.execute(select(func.count(DashboardRunJob.id)).where(
+        DashboardRunJob.prerun_id == run_id))).scalar() or 0)
+
+
 async def _stream(scope_id: str, user_id: str, tab_id: str | None, db):
     import asyncio
 
@@ -122,6 +133,16 @@ def _before(value: str | None) -> datetime | None:
         raise AppError.bad_request(ErrorCode.VALIDATION, "before must be an ISO timestamp")
 
 
+def _open_freshness_floor():
+    """With "refresh when opened", a reader's own result older than the
+    refresh-on-open interval is out of date on their next open."""
+    from datetime import datetime, timedelta
+
+    from app.services.report_service import REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS
+
+    return datetime.utcnow() - timedelta(seconds=REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS)
+
+
 # ── published dashboard: /d/{ref} ────────────────────────────────────────
 
 async def _open_release(db, ref: str, user):
@@ -153,8 +174,19 @@ async def queue_published_runs(ref: str, payload: RunsRequest, db: AsyncSession 
     await dashboard_runs.run_identity(db, artifact, release, user, refuse_strangers=True)
     if payload.params:
         await dashboard_runs.require_filter_member(db, artifact, user)
+    fresh_after = None
+    if payload.trigger == "open" and artifact.refresh_on_view:
+        from app.services.dashboard_data import snapshot_shown_to_readers
+
+        if not await snapshot_shown_to_readers(db, artifact, release):
+            # "Refresh when opened" on a dashboard every reader runs as
+            # themselves: the owner's refresh skips them ("viewer"), so their
+            # own open is the refresh -- a result older than the interval
+            # counts as out of date, as the owner's last_run_at does.
+            fresh_after = _open_freshness_floor()
     targets, unrunnable = await dashboard_runs.reader_job_targets(
-        db, release, user, only_stale=payload.trigger != "refresh", query_ids=payload.query_ids, params=payload.params)
+        db, release, user, only_stale=payload.trigger != "refresh", query_ids=payload.query_ids,
+        params=payload.params, fresh_after=fresh_after)
     out = await _queue(db, organization_id=str(release.organization_id), artifact_id=str(artifact.id),
                        scope=SCOPE_RELEASE, scope_id=str(release.id), user_id=str(user.id), targets=targets,
                        trigger=payload.trigger, tab_id=payload.tab_id)
@@ -255,7 +287,7 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
     """The owner's refresh (the shared rows, one step per job) or a reader's
     run (their own rows) of the conversation's dashboard."""
     from app.models.dashboard_run_job import SCOPE_REPORT
-    from app.services.dashboard_runs import _fresh_step_ids
+    from app.services.dashboard_runs import report_fresh_step_ids
     from app.services.report_service import ReportService
 
     if payload.trigger not in TRIGGERS:
@@ -267,8 +299,14 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
     if owner:
         await _owner_may_refresh(report_id=str(report.id), current_user=user, db=db, organization=organization)
     else:
-        # Refused before anything is queued (who may run, as whom).
-        await service.viewer_run_setup(db, report, user)
+        # Refused before anything is queued (who may run, as whom). Only the
+        # check: each job builds its connection's clients when it runs, so a
+        # slow or failing connection shows on its charts, not as a page that
+        # waits for every client before anything is queued.
+        _, credential_user = await service.viewer_run_identity(db, report, user)
+        # The agents it runs on (409 when none is usable): database reads
+        # only, like the identity -- no client is built here.
+        await service.viewer_run_agents(db, report, credential_user)
     query_ids = payload.query_ids or await service._artifact_query_ids(
         db, str(report.id), payload.artifact_id, with_dependencies=not owner)
     pairs, unrunnable_count = await service._rerun_target_steps(db, query_ids)
@@ -279,8 +317,26 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
     step_updated = dict((await db.execute(select(Step.id, Step.updated_at).where(
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
-    fresh = (await _fresh_step_ids(db, [sid for sid, _ in pairs], str(user.id))
-             if not owner and payload.trigger != "refresh" else set())
+    fresh: set[str] = set()
+    if not owner and payload.trigger != "refresh":
+        own_rows = []
+        if payload.trigger == "open" and pairs:
+            from app.services import conversation_dashboard
+            from app.services.viewer_data_policy import report_snapshot_withheld
+
+            dashboard = await conversation_dashboard.refresh_on_view_dashboard(db, report, payload.artifact_id, user)
+            if dashboard.refresh_on_view if dashboard is not None else report.refresh_on_view:
+                # "Refresh when opened" for the charts whose stored rows the
+                # reader is not shown (each runs as themselves): the owner's
+                # refresh on open does not reach them, so their own open is
+                # the refresh (see /d). Charts shown the stored rows are
+                # refreshed by the owner's refresh on open: no copy of theirs.
+                own_rows = [str(sid) for sid, code in pairs
+                            if await report_snapshot_withheld(db, str(report.id), code=code)]
+        rest = [str(sid) for sid, _ in pairs if str(sid) not in set(own_rows)]
+        fresh = await report_fresh_step_ids(db, rest, str(user.id))
+        if own_rows:
+            fresh |= await report_fresh_step_ids(db, own_rows, str(user.id), fresh_after=_open_freshness_floor())
     targets, unrunnable = [], []
     for sid, code in pairs:
         if not (code or "").strip():
@@ -290,9 +346,29 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
             continue
         targets.append({"step_id": str(sid), "query_id": str(step_query.get(sid) or "") or None,
                         "floor": step_updated.get(sid)})
-    out = await _queue(db, organization_id=str(report.organization_id), artifact_id=payload.artifact_id,
-                       scope=SCOPE_REPORT, scope_id=str(report.id), user_id=str(user.id), targets=targets,
-                       trigger=payload.trigger, tab_id=payload.tab_id)
+    # The owner's Run refreshes the dashboard's own rows: a row of its
+    # refresh history, finished when its charts all ended.
+    run_id = None
+    if owner and payload.trigger == "refresh" and targets:
+        from app.services import dashboard_owner_run
+
+        run_id = await dashboard_owner_run.start(db, report, payload.artifact_id, user)
+    try:
+        out = await _queue(db, organization_id=str(report.organization_id), artifact_id=payload.artifact_id,
+                           scope=SCOPE_REPORT, scope_id=str(report.id), user_id=str(user.id), targets=targets,
+                           trigger=payload.trigger, tab_id=payload.tab_id, prerun_id=run_id)
+    except BaseException:
+        if run_id:
+            from app.services import dashboard_owner_run
+
+            await dashboard_owner_run.queued(run_id, 0)  # nothing queued: no row
+        raise
+    if run_id:
+        from app.services import dashboard_owner_run
+
+        # Refused (429), or every chart joined a run already open: none of
+        # its own, so no row.
+        await dashboard_owner_run.queued(run_id, await _linked(db, run_id))
     if not isinstance(out, dict):
         return out
     out["unrunnable"] = unrunnable + ([{"reason": "A query has no version that can run"}] * unrunnable_count)

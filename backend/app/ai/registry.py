@@ -154,6 +154,7 @@ class ToolRegistry:
             catalog.append({
                 "name": metadata.name,
                 "description": metadata.description,
+                "summary": getattr(metadata, "summary", None),
                 "schema": metadata.input_schema,
                 "category": metadata.category,
                 "version": metadata.version,

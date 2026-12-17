@@ -70,6 +70,9 @@ class ErrorCode(str, Enum):
     CONVERSATION_LIMIT = "conversation.limit"
     CONVERSATION_NO_AGENTS = "conversation.no_agents"
 
+    # Per-user prompt rate limit (AI settings → prompt_rate_limit_per_*), HTTP 429.
+    PROMPT_RATE_LIMITED = "prompt.rate_limited"
+
     # License seat caps (app/core/seats.py), HTTP 402.
     LICENSE_BUILDER_SEAT_LIMIT = "license.builder_seat_limit"
     LICENSE_REGULAR_SEAT_LIMIT = "license.regular_seat_limit"
@@ -119,11 +122,15 @@ class ErrorCode(str, Enum):
     DASHBOARD_EXPORT_NEEDS_RUN = "dashboard.export_needs_run"
     DASHBOARD_EXPORT_UNAVAILABLE = "dashboard.export_unavailable"
     DASHBOARD_PUBLISH_IN_PROGRESS = "dashboard.publish_in_progress"
+    DASHBOARD_REFRESH_IN_PROGRESS = "dashboard.refresh_in_progress"
     DASHBOARD_VERSION_NOT_PUBLISHABLE = "dashboard.version_not_publishable"
     DASHBOARD_PUBLISH_PUBLIC_MONITORING = "dashboard.publish_public_monitoring"
     DASHBOARD_PUBLISH_CONNECTION = "dashboard.publish_connection"
     DASHBOARD_PUBLISH_CHARTS_FAILED = "dashboard.publish_charts_failed"
     DASHBOARD_PUBLISH_CHARTS_RUNNING = "dashboard.publish_charts_running"
+    # Publishing stopped on an unexpected error: the step it stopped at and
+    # the kind of error (dashboard_publish.publish_failed).
+    DASHBOARD_PUBLISH_FAILED = "dashboard.publish_failed"
     DASHBOARD_EDIT_FIRST = "dashboard.edit_first"
     DASHBOARD_SLUG_INVALID = "dashboard.slug_invalid"
     DASHBOARD_SLUG_TAKEN = "dashboard.slug_taken"
@@ -189,6 +196,14 @@ class ErrorCode(str, Enum):
     SANDBOX_PACKAGE_INSTALL_FAILED = "sandbox.package_install_failed"
     DATA_SOURCE_NOT_FOUND = "data_source.not_found"
     DATA_SOURCE_IN_USE = "data_source.in_use"
+    # Handing an agent to a new owner (POST /data_sources/{id}/transfer)
+    DATA_SOURCE_TRANSFER_FORBIDDEN = "data_source.transfer_forbidden"
+    DATA_SOURCE_TRANSFER_INVALID_TARGET = "data_source.transfer_invalid_target"
+    # Unlinking a connection from an agent (DELETE
+    # /data_sources/{id}/connections/{cid}): another operation held the rows
+    # (lock/statement timeout, deadlock), or the delete failed at a named stage.
+    DATA_SOURCE_UNLINK_BUSY = "data_source.unlink_busy"
+    DATA_SOURCE_UNLINK_FAILED = "data_source.unlink_failed"
     CONNECTION_NOT_FOUND = "connection.not_found"
     # A connection with live access rules tests only its saved settings
     CONNECTION_PROTECTED_TEST_SAVED_SETTINGS = "connection.protected_test_saved_settings"
@@ -218,6 +233,7 @@ class ErrorCode(str, Enum):
     USER_NOT_FOUND = "user.not_found"
     MEMBERSHIP_NOT_FOUND = "membership.not_found"
     ROLE_NOT_FOUND = "role.not_found"
+    ROLE_APP_USER_NO_WORKSPACE = "role.app_user_no_workspace"
     GROUP_NOT_FOUND = "group.not_found"
     GROUP_MANAGED_BY_SCIM = "group.managed_by_scim"
     GROUP_MANAGED_EXTERNALLY = "group.managed_externally"
@@ -227,6 +243,7 @@ class ErrorCode(str, Enum):
     INSTRUCTION_VERSION_NOT_FOUND = "instruction.version_not_found"
     INSTRUCTION_LABEL_NOT_FOUND = "instruction.label_not_found"
     INSTRUCTION_DIRECTORY_NOT_FOUND = "instruction.directory_not_found"
+    INSTRUCTION_WOULD_HAVE_NO_TARGET = "instruction.would_have_no_target"
     INTEGRATION_NOT_FOUND = "integration.not_found"
     INTEGRATION_CONNECTED_ELSEWHERE = "integration.connected_elsewhere"
 
@@ -253,6 +270,12 @@ class ErrorCode(str, Enum):
     MEMORY_LOOKS_LIKE_RULE = "memory.looks_like_rule"
     MEMORY_FULL = "memory.full"
     MEMORY_NOT_ACTIVE = "memory.not_active"
+
+    # Evals
+    # A suite run found no active cases. Suite runs skip drafts and archived
+    # cases by design; ``drafts`` says how many drafts are waiting to be
+    # activated so the user isn't told an obviously non-empty suite is empty.
+    TEST_SUITE_NO_ACTIVE_CASES = "test_suite.no_active_cases"
 
     # Conflicts
     RESOURCE_CONFLICT = "resource.conflict"
@@ -295,6 +318,9 @@ class ErrorCode(str, Enum):
     # Data execution
     QUERY_TIMEOUT = "query.timeout"
     QUERY_FAILED_SILENTLY = "query.failed_silently"
+    # A run the user stopped (POST /api/query-runs/{id}/stop)
+    QUERY_RUN_STOPPED = "query.run_stopped"
+    QUERY_RUN_INVALID_ID = "query.run_invalid_id"
 
     # Remote shell permissions
     SHELL_RULES_TOOL_REQUIRED = "shell_rules.tool_required"

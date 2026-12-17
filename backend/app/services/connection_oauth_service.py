@@ -6,10 +6,12 @@ Maps connection types to their OAuth provider configuration and manages token li
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import os
 import time
+import weakref
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from urllib.parse import urlencode, urlsplit, urlunsplit
@@ -166,6 +168,13 @@ def get_oauth_params(connection: Connection) -> dict:
         extra = [x for x in ((cfg or {}).get("action_scopes") or []) if isinstance(x, str) and x not in scopes.split()]
         if extra:
             scopes = f"{scopes} {' '.join(extra)}"
+        if conn_type == "outlook_mail" and str((cfg or {}).get("mailbox") or "").strip():
+            # A named shared mailbox is someone else's mailbox to Graph: each
+            # mail permission needs its ".Shared" form next to it.
+            shared = [f"{x}.Shared" for x in scopes.split()
+                      if x in ("Mail.Read", "Mail.ReadWrite", "Mail.Send") and f"{x}.Shared" not in scopes.split()]
+            if shared:
+                scopes = f"{scopes} {' '.join(shared)}"
         authority = (os.getenv("BOW_GRAPH_TOKEN_BASE_URL") or "https://login.microsoftonline.com").rstrip("/")
         return {
             "authorize_url": f"{authority}/{tenant_id}/oauth2/v2.0/authorize",
@@ -260,6 +269,40 @@ def get_oauth_params(connection: Connection) -> dict:
             # endpoint: a self-hosted server's identity provider usually has a
             # certificate from the same internal CA.
             "verify_ssl": _connection_config(connection).get("verify_ssl", True),
+        }
+
+    if conn_type == "gitlab":
+        # GitLab is its own OAuth server, on the customer's instance (also
+        # self-managed and air-gapped): {instance}/oauth/authorize and
+        # /oauth/token, relative URL root kept. The admin registers the
+        # application in GitLab (Admin area > Applications) and saves its id
+        # and secret as the connection's system credentials.
+        from app.data_sources.clients.gitlab_client import normalize_instance_url
+        cfg = _connection_config(connection)
+        instance_url = normalize_instance_url(cfg.get("instance_url") or "https://gitlab.com")
+        client_id = creds.get("client_id")
+        if not client_id:
+            raise ValueError(
+                f"Connection {connection.id} has no GitLab OAuth application. Register one in GitLab "
+                "(Admin area > Applications) and save its Application ID and Secret on the connection."
+            )
+        # read_api for the read tools; `api` joins only once a write tool
+        # (comment, approve, open MR/issue) is turned on (config.action_scopes,
+        # kept by ConnectionService._refresh_action_scopes). read_user lets the
+        # sign-in check who signed in.
+        scopes = ["read_api", "read_user"]
+        for extra in (cfg.get("action_scopes") or []):
+            if isinstance(extra, str) and extra not in scopes:
+                scopes.append(extra)
+        return {
+            "authorize_url": f"{instance_url}/oauth/authorize",
+            "token_url": f"{instance_url}/oauth/token",
+            "client_id": client_id,
+            "client_secret": creds.get("client_secret"),
+            "scopes": " ".join(scopes),
+            "token_endpoint_auth_method": "client_secret_post" if creds.get("client_secret") else "none",
+            "provider_name": "gitlab",
+            "verify_ssl": cfg.get("verify_ssl", True),
         }
 
     if conn_type == "servicenow":
@@ -408,6 +451,69 @@ def get_oauth_params(connection: Connection) -> dict:
             # confidential client and rejects a body-carried secret.
             "token_endpoint_auth_method": "client_secret_basic",
             "provider_name": "priority_erp",
+        }
+
+    if conn_type == "workday":
+        # Per-tenant endpoints, ServiceNow-style: the token endpoint is the
+        # API host's /ccx/oauth2/<tenant>/token; the authorization endpoint is
+        # the one View API Clients shows for the sign-in client (often on the
+        # UI host), defaulting to <host>/<tenant>/authorize. The sign-in client
+        # is an API client registered with the Authorization Code grant — not
+        # the API Client for Integrations the connection itself uses.
+        from app.data_sources.clients.workday_client import WorkdayClient
+        cfg = _connection_config(connection)
+        try:
+            base_url, derived_tenant = WorkdayClient._normalize_host(cfg.get("host") or "")
+        except ValueError as exc:
+            raise ValueError(f"Connection {connection.id}: {exc}")
+        tenant = (cfg.get("tenant") or derived_tenant or "").strip().strip("/")
+        if not tenant:
+            raise ValueError(f"Connection {connection.id} missing tenant in config for Workday OAuth")
+        client_id = creds.get("oauth_client_id")
+        client_secret = creds.get("oauth_client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} missing the sign-in API client for Workday OAuth. Register an "
+                "API client with the Authorization Code grant and this server's redirect URL (Register API "
+                "Client), then save its client ID and secret on the connection."
+            )
+        authorize_url = (cfg.get("oauth_authorize_url") or "").strip() or f"{base_url}/{tenant}/authorize"
+        return {
+            "authorize_url": authorize_url,
+            "token_url": f"{base_url}/ccx/oauth2/{tenant}/token",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            # Access is decided by the API client's functional areas and the
+            # user's own security groups; Workday takes no scope parameter.
+            "scopes": "",
+            "token_endpoint_auth_method": "client_secret_basic",
+            "provider_name": "workday",
+            "verify_ssl": cfg.get("verify_ssl", True),
+        }
+
+    if conn_type == "sage_intacct":
+        # The REST API's own authorization server, next to the API base. The
+        # sign-in uses the REST API client the connection is configured with
+        # (or a separate one in oauth_client_id/secret).
+        from app.data_sources.clients.sage_intacct_client import DEFAULT_API_URL
+        cfg = _connection_config(connection)
+        api_url = (cfg.get("api_url") or DEFAULT_API_URL).strip().rstrip("/")
+        client_id = creds.get("oauth_client_id") or creds.get("client_id")
+        client_secret = creds.get("oauth_client_secret") or creds.get("client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} missing the REST API client for Sage Intacct OAuth. Create an "
+                "application in the Sage Intacct developer console with this server's redirect URL and save "
+                "its client ID and secret on the connection."
+            )
+        return {
+            "authorize_url": f"{api_url}/oauth2/authorize",
+            "token_url": f"{api_url}/oauth2/token",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "scopes": "offline_access",
+            "token_endpoint_auth_method": "client_secret_post",
+            "provider_name": "sage_intacct",
         }
 
     if conn_type == "snowflake":
@@ -1288,24 +1394,7 @@ async def maybe_refresh_oauth_credentials(
 
     if cred_row.auth_mode != "oauth":
         return creds
-
-    expires_at_str = creds.get("expires_at")
-    if not expires_at_str:
-        return creds
-
-    try:
-        expires_at = datetime.fromisoformat(expires_at_str)
-    except (ValueError, TypeError):
-        return creds
-
-    now = datetime.now(timezone.utc)
-    # Ensure timezone-aware comparison
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
-    # Refresh if token expires within 5 minutes
-    if expires_at > now + timedelta(minutes=5):
+    if not _needs_refresh(creds):
         return creds
 
     refresh_token = creds.get("refresh_token")
@@ -1313,17 +1402,86 @@ async def maybe_refresh_oauth_credentials(
         logger.warning(f"OAuth token expired for connection {connection.id} but no refresh_token available")
         return creds
 
+    # Providers that rotate refresh tokens (GitLab, X, …) revoke the old one on
+    # every refresh, so two refreshes of one sign-in must not race: the loser
+    # would send a revoked token and leave the user signed out. One refresh
+    # per sign-in at a time in this process; then look at the row again — a
+    # refresh that just finished (here or in another worker) already holds
+    # fresh tokens.
+    async with _refresh_lock(str(cred_row.id)):
+        try:
+            await db.refresh(cred_row)
+            creds = cred_row.decrypt_credentials()
+        except Exception:
+            pass
+        if not _needs_refresh(creds):
+            return creds
+        refresh_token = creds.get("refresh_token") or refresh_token
+        saving = False
+        try:
+            oauth_params = get_oauth_params(connection)
+            new_tokens = await refresh_access_token(oauth_params, refresh_token)
+            # Update stored credentials
+            saving = True
+            cred_row.encrypt_credentials(new_tokens)
+            cred_row.expires_at = parse_expires_at(new_tokens.get("expires_at"))
+            db.add(cred_row)
+            await db.commit()
+            await db.refresh(cred_row)
+            logger.info(f"OAuth token refreshed for connection {connection.id}")
+            return new_tokens
+        except Exception as e:
+            logger.error(f"Failed to refresh OAuth token for connection {connection.id}: {e}")
+            if saving:
+                # The provider answered but storing its tokens failed: the
+                # session cannot go on without a rollback.
+                with contextlib.suppress(Exception):
+                    await db.rollback()
+            # Another worker may have rotated the token meanwhile: its fresh
+            # tokens are in the row now, and the one we sent was revoked. Read
+            # the row in a session of our own: rolling back the caller's would
+            # expire everything it has loaded (a publish, an agent run), and
+            # its next attribute read would fail with MissingGreenlet.
+            latest = await _stored_credentials(str(cred_row.id))
+            if latest and latest.get("refresh_token") != refresh_token and not _needs_refresh(latest):
+                return latest
+            return creds
+
+
+async def _stored_credentials(cred_row_id: str) -> dict | None:
+    """The credentials as stored now, read in a session of its own (None
+    when the row is gone or cannot be read)."""
+    from app.dependencies import async_session_maker
+
     try:
-        oauth_params = get_oauth_params(connection)
-        new_tokens = await refresh_access_token(oauth_params, refresh_token)
-        # Update stored credentials
-        cred_row.encrypt_credentials(new_tokens)
-        cred_row.expires_at = parse_expires_at(new_tokens.get("expires_at"))
-        db.add(cred_row)
-        await db.commit()
-        await db.refresh(cred_row)
-        logger.info(f"OAuth token refreshed for connection {connection.id}")
-        return new_tokens
-    except Exception as e:
-        logger.error(f"Failed to refresh OAuth token for connection {connection.id}: {e}")
-        return creds
+        async with async_session_maker() as session:
+            row = await session.get(UserConnectionCredentials, cred_row_id)
+            return row.decrypt_credentials() if row is not None else None
+    except Exception:
+        logger.warning("Could not re-read OAuth credentials %s after a failed refresh", cred_row_id, exc_info=True)
+        return None
+
+
+_REFRESH_LOCKS: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()
+
+
+def _refresh_lock(key: str) -> "asyncio.Lock":
+    lock = _REFRESH_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _REFRESH_LOCKS[key] = lock
+    return lock
+
+
+def _needs_refresh(creds: dict) -> bool:
+    """True when the access token expires within five minutes (unknown expiry: no)."""
+    expires_at_str = (creds or {}).get("expires_at")
+    if not expires_at_str:
+        return False
+    try:
+        expires_at = datetime.fromisoformat(expires_at_str)
+    except (ValueError, TypeError):
+        return False
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at <= datetime.now(timezone.utc) + timedelta(minutes=5)

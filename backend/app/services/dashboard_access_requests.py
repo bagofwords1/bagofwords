@@ -404,6 +404,10 @@ async def decide(db, artifact, req, user, *, approve: bool) -> dict:
 
     if approve:
         await _notify_requester_granted(db, artifact, req, user)
+        # A per-reader dashboard prepares the requester's charts now (dashboard_prerun).
+        from app.core import fire_and_forget
+        from app.services.dashboard_prerun import prepare_shared
+        fire_and_forget.spawn(prepare_shared(str(artifact.id), [str(req.requester_user_id)]))
     await _resolve_editor_notifications(db, req)
     return {"id": str(req.id), "status": req.status}
 

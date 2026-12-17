@@ -194,6 +194,31 @@ async def test_custom_wording_is_what_a_new_member_receives(sent):
     assert "#data-help" in body
     assert "{" not in body, "every known placeholder is rendered"
     assert sent[0]["subtype"] == "plain"
+    assert sent[0]["html_alternative"] is None
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_html_design_is_sent_as_html_with_a_text_part(sent):
+    from datetime import datetime
+
+    user_id, orgs = await _person_in([("designed", datetime(2024, 1, 1), True)])
+    await _set_welcome_settings(orgs["designed"], {
+        "custom": True,
+        "format": "html",
+        "subject": "Hello {name}",
+        # Kept for switching back to plain text; not what goes out.
+        "body": "plain wording",
+        "html": '<h1>Hi {name}</h1>{agents}<a href="{app_url}">Open</a><script>x()</script>',
+    })
+    await mod.send_welcome_email(user_id, orgs["designed"])
+
+    assert len(sent) == 1
+    html = sent[0]["html_alternative"]
+    assert "<h1>Hi New Person</h1>" in html and "<li>agent-of-designed</li>" in html
+    assert "<script" not in html and "{" not in html
+    assert sent[0]["subtype"] == "plain"
+    assert sent[0]["body"].startswith("Hi New Person") and "plain wording" not in sent[0]["body"]
 
 
 @pytest.mark.db
@@ -230,4 +255,7 @@ async def test_untouched_organization_gets_the_default_email(sent):
 def test_settings_default_to_uncustomized_whatever_is_stored():
     for config in (None, {}, {"welcome_email": None}, {"welcome_email": "junk"},
                    {"welcome_email": {"subject": "   ", "body": ""}}):
-        assert mod.read_welcome_settings(config) == {"custom": False, "subject": None, "body": None}
+        assert mod.read_welcome_settings(config) == {
+            "custom": False, "format": "text", "subject": None, "body": None, "html": None,
+        }
+    assert mod.read_welcome_settings({"welcome_email": {"format": "pdf"}})["format"] == "text"

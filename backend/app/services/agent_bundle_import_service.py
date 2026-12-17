@@ -724,10 +724,10 @@ class AgentBundleImportService:
                     out.references_resolved += 1
                 else:
                     out.references_unresolved += 1
-            if item.status == "archived":
-                status = "archived"
-            else:
-                status = item.status if options.publish_instructions else "draft"
+            # Keep the exported status: an active instruction stays active,
+            # an inactive (draft) or archived one stays that way. The bundle
+            # parser already narrowed it to a known status.
+            status = item.status
             try:
                 created = await service.create_instruction(
                     db=db,
@@ -904,8 +904,9 @@ class AgentBundleImportService:
         can_publish = resolved.has_resource_permission("data_source", ds_id, "create_entities")
         service = EntityService()
         for rel, doc in bundle.queries:
+            # Keep the exported status; anything unknown comes in as a draft.
             status = str(doc.get("status") or "draft")
-            if not options.publish_instructions or status not in ("draft", "published"):
+            if status not in ("draft", "published"):
                 status = "draft"
             try:
                 await service.create_entity(

@@ -17,12 +17,22 @@ def track_policy(handle):
         _handle.reset(token)
 
 
-def record_policy(policy, statement=None):
+def record_policy(policy, statement=None, identity=None):
+    """Remember which policy (and, once compiled, which statement) a protected
+    execution ran under. When `identity` is exempt from row filters, the stored
+    statement says so and through which exception, so an auditor reading the
+    query history can tell an unfiltered read from a missing filter."""
     handle = _handle.get()
     if handle is None:
         return
     digest = hashlib.sha256(json.dumps(policy.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
     handle.policy_version = digest
+    if statement is not None and identity is not None:
+        from app.data_sources.fabric_company_rls import row_exemption
+        exemption = row_exemption(policy, identity)
+        if exemption is not None:
+            statement = (f"/* row filters skipped: exception for {exemption.principal_type} "
+                         f"{exemption.principal_id} */ {statement}")
     handle.protected_statement = statement
 
 

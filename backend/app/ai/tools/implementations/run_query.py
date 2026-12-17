@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import lazyload, selectinload
 
-from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, with_column_sums
+from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, resolve_preview_cell_chars, with_column_sums
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import (
@@ -439,7 +439,11 @@ class RunQueryTool(Tool):
 
         run_data = result.get("data") or {}
         data_preview = (
-            build_data_preview(run_data, allow_llm_see_data=allow_llm_see_data)
+            build_data_preview(
+                run_data,
+                allow_llm_see_data=allow_llm_see_data,
+                max_cell_chars=resolve_preview_cell_chars(organization_settings),
+            )
             if isinstance(run_data, dict) and run_data
             else None
         )

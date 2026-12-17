@@ -4,6 +4,8 @@
 //
 //   rule.company_column  null      -> every row (no row filter)
 //   rule.row_attribute   set       -> rows where the column matches a member property
+//   rule.row_values      a list    -> rows where the column holds a value listed
+//                                     here for the reader ({readers, values}[])
 //   otherwise                      -> rows granted to the member in the grant table
 //   rule.columns         null      -> every column; otherwise a closed list:
 //                                     null = everyone, {source, values} = matching
@@ -22,12 +24,15 @@
 // effective status; the coverage endpoint returns it per row.
 
 export type ColumnMatch = { source: string, values: string[] }
+// One entry of a "listed values" rule: these readers see these values.
+export type RowValueEntry = { readers: ColumnMatch, values: string[] }
 export type ColumnAccess = null | string[] | ColumnMatch
 export type AccessRule = {
   table: string
   company_column: string | null
   source: string | null
   row_attribute: string | null
+  row_values?: RowValueEntry[] | null
   columns: Record<string, ColumnAccess> | null
 }
 export type DefaultRule = {
@@ -35,6 +40,10 @@ export type DefaultRule = {
   without_column: 'hidden' | 'all_rows'
   hidden: string[]
 }
+// A user, group or role that sees every row of every row-filtered table.
+// Column limits, hidden tables and the grant table still apply to them.
+export type ExemptionType = 'user' | 'group' | 'role'
+export type RowExemption = { principal_type: ExemptionType, principal_id: string }
 export type AccessPolicy = {
   reader_source: 'entra' | 'verified_email'
   tenant_id: string | null
@@ -46,9 +55,10 @@ export type AccessPolicy = {
   inventory: string[]
   tables: AccessRule[]
   default_rule: DefaultRule | null
+  row_exemptions: RowExemption[]
 }
 
-export type RowMode = 'all' | 'property' | 'grant'
+export type RowMode = 'all' | 'property' | 'listed' | 'grant'
 export type ColumnMode = 'everyone' | 'hidden' | 'match'
 export type TableStatus = 'protected' | 'unpublished' | 'hidden' | 'open' | 'lookup'
   | 'own' | 'default' | 'allRows' | 'excluded' | 'attention'
@@ -60,7 +70,7 @@ export function emptyPolicy(): AccessPolicy {
   return {
     reader_source: 'verified_email', tenant_id: null, grants_table: null, grant_principal: 'user.email',
     employee_column: null, company_column: null, source_column: null, inventory: [], tables: [],
-    default_rule: null,
+    default_rule: null, row_exemptions: [],
   }
 }
 
@@ -102,10 +112,44 @@ export function normalizePolicy(value: Partial<AccessPolicy> | null | undefined)
       company_column: rule.company_column ?? null,
       source: rule.source ?? null,
       row_attribute: rule.row_attribute ?? null,
+      ...(rule.row_values != null ? { row_values: rule.row_values.map(normalizeRowValue) } : {}),
       columns: rule.columns == null ? null : { ...rule.columns },
     })),
     default_rule: normalizeDefaultRule(value.default_rule),
+    row_exemptions: normalizeExemptions(value.row_exemptions),
   }
+}
+
+export function normalizeRowValue(entry: Partial<RowValueEntry> | null | undefined): RowValueEntry {
+  return {
+    readers: { source: entry?.readers?.source || 'user.email', values: [...(entry?.readers?.values || [])] },
+    values: [...(entry?.values || [])],
+  }
+}
+
+const EXEMPTION_ORDER: ExemptionType[] = ['user', 'group', 'role']
+// Sorted and de-duplicated, so the order they were added in never reads as a change.
+export function normalizeExemptions(value: Partial<RowExemption>[] | null | undefined): RowExemption[] {
+  const seen = new Set<string>()
+  const out: RowExemption[] = []
+  for (const item of value || []) {
+    const type = item?.principal_type
+    const id = String(item?.principal_id || '')
+    if (!type || !EXEMPTION_ORDER.includes(type) || !id || seen.has(type + ':' + id)) continue
+    seen.add(type + ':' + id)
+    out.push({ principal_type: type, principal_id: id })
+  }
+  return out.sort((a, b) => EXEMPTION_ORDER.indexOf(a.principal_type) - EXEMPTION_ORDER.indexOf(b.principal_type)
+    || a.principal_id.localeCompare(b.principal_id))
+}
+
+export function exemptionKey(item: RowExemption): string {
+  return item.principal_type + ':' + item.principal_id
+}
+
+export function withExemption(policy: AccessPolicy, item: RowExemption, on: boolean): AccessPolicy {
+  const rest = policy.row_exemptions.filter(e => exemptionKey(e) !== exemptionKey(item))
+  return { ...policy, row_exemptions: normalizeExemptions(on ? [...rest, item] : rest) }
 }
 
 // Stable JSON, so two policies compare equal whatever their key order.
@@ -121,17 +165,23 @@ export function stable(value: unknown): string {
 // null = every row; '' = a row filter whose column is not chosen yet.
 export function rowMode(rule: AccessRule): RowMode {
   if (rule.company_column == null) return 'all'
+  if (rule.row_values != null) return 'listed'
   return rule.row_attribute ? 'property' : 'grant'
 }
 
 export function withRowMode(rule: AccessRule, mode: RowMode, policy: AccessPolicy, fallbackColumn = ''): AccessRule {
   const column = rule.company_column || fallbackColumn || ''  // '' until a column is chosen
-  if (mode === 'all') return { ...rule, company_column: null, row_attribute: null, source: null }
+  const { row_values: listed, ...base } = rule
+  if (mode === 'all') return { ...base, company_column: null, row_attribute: null, source: null }
   if (mode === 'property') {
-    return { ...rule, company_column: column, row_attribute: rule.row_attribute || 'user.email', source: null }
+    return { ...base, company_column: column, row_attribute: rule.row_attribute || 'user.email', source: null }
+  }
+  if (mode === 'listed') {
+    return { ...base, company_column: column, row_attribute: null, source: null,
+      row_values: listed?.length ? listed : [{ readers: { source: 'user.email', values: [] }, values: [] }] }
   }
   return {
-    ...rule, company_column: column, row_attribute: null,
+    ...base, company_column: column, row_attribute: null,
     source: policy.source_column != null ? (rule.source || shortName(rule.table)) : null,
   }
 }
@@ -185,7 +235,7 @@ export function ruleFor(policy: AccessPolicy | null | undefined, table: string):
 
 function sharedSettings(policy: AccessPolicy | null | undefined) {
   if (!policy) return null
-  const { tables: _tables, inventory: _inventory, default_rule: _default, ...rest } = policy
+  const { tables: _tables, inventory: _inventory, default_rule: _default, row_exemptions: _exemptions, ...rest } = policy
   return rest
 }
 
@@ -219,7 +269,7 @@ export function tableStatus(table: string, draft: AccessPolicy, live: AccessPoli
 
 export type Change = { table: string, kind: 'added' | 'changed' | 'removed' }
 
-export function pendingChanges(draft: AccessPolicy, live: AccessPolicy | null): { tables: Change[], settings: boolean } {
+export function pendingChanges(draft: AccessPolicy, live: AccessPolicy | null): { tables: Change[], settings: boolean, defaultRule: boolean, exemptions: boolean } {
   const names = new Set([...draft.tables.map(r => r.table), ...(live?.tables || []).map(r => r.table)])
   const tables: Change[] = []
   for (const table of [...names].sort()) {
@@ -232,12 +282,13 @@ export function pendingChanges(draft: AccessPolicy, live: AccessPolicy | null): 
   const settings = (draft.tables.length > 0 || !!live) &&
     stable(sharedSettings(draft)) !== stable(sharedSettings(live ?? emptyPolicy()))
   const defaultRule = stable(draft.default_rule ?? null) !== stable(live?.default_rule ?? null)
-  return { tables, settings: settings && !!live, defaultRule }
+  const exemptions = stable(normalizeExemptions(draft.row_exemptions)) !== stable(normalizeExemptions(live?.row_exemptions))
+  return { tables, settings: settings && !!live, defaultRule, exemptions }
 }
 
 export function isDirty(draft: AccessPolicy, live: AccessPolicy | null): boolean {
-  const { tables, settings, defaultRule } = pendingChanges(draft, live)
-  return tables.length > 0 || settings || defaultRule
+  const { tables, settings, defaultRule, exemptions } = pendingChanges(draft, live)
+  return tables.length > 0 || settings || defaultRule || exemptions
 }
 
 // Nothing left to publish: no rule and no default rule.
@@ -269,6 +320,13 @@ export function ruleProblems(rule: AccessRule, policy: AccessPolicy, allColumns:
   const mode = rowMode(rule)
   if (mode !== 'all' && !rule.company_column) problems.push({ field: 'company_column', key: 'accessRules.problems.filterColumn' })
   if (mode === 'property' && !rule.row_attribute) problems.push({ field: 'row_attribute', key: 'accessRules.problems.property' })
+  if (mode === 'listed') {
+    if (!rule.row_values?.length) problems.push({ field: 'row_values', key: 'accessRules.problems.listedEmpty' })
+    rule.row_values?.forEach((entry, index) => {
+      if (!entry.readers.source || !entry.readers.values.length) problems.push({ field: 'row_values:' + index, key: 'accessRules.problems.listedReaders' })
+      else if (!entry.values.length) problems.push({ field: 'row_values:' + index, key: 'accessRules.problems.listedValues' })
+    })
+  }
   if (mode === 'grant') {
     if (policy.grants_table && rule.table.toLowerCase() === policy.grants_table.toLowerCase()) {
       problems.push({ field: 'company_column', key: 'accessRules.problems.grantTableItself' })
@@ -318,15 +376,15 @@ export function splitValues(text: string): string[] {
 
 // Members API rows carry the address on the user (membership.email is only
 // set for pending invitations).
-export function memberOptions(rows: unknown): { email: string, name: string }[] {
+export function memberOptions(rows: unknown): { id: string, email: string, name: string }[] {
   if (!Array.isArray(rows)) return []
   const seen = new Set<string>()
-  const out: { email: string, name: string }[] = []
+  const out: { id: string, email: string, name: string }[] = []
   for (const row of rows as any[]) {
     const email = String(row?.user?.email || row?.email || '').trim()
     if (!email || seen.has(email.toLowerCase()) || !row?.user) continue
     seen.add(email.toLowerCase())
-    out.push({ email, name: String(row.user?.name || '') })
+    out.push({ id: String(row.user?.id || ''), email, name: String(row.user?.name || '') })
   }
   return out.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
 }

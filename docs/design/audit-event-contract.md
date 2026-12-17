@@ -133,6 +133,13 @@ provider and session hook.
 | Password change / reset / reset requested | `auth.password_changed`, `auth.password_reset`, `auth.password_reset_requested` | success | the account's organizations |
 | Permission denied | `access.denied` | denied / `not_a_member`, `missing_permission`, `not_owner`, `source_access` | the organization, with ip, user agent, request id, attempted resource |
 
+Every `auth.login` (password, LDAP, OAuth, OIDC, SAML) carries
+`details.first_login`: `true` on the account's first sign-in, `false` on every
+later one. It is read from `users.last_login` before the sign-in stamps it
+(`app/core/login_history.py`) and left out if that read fails. Accounts that
+single sign-on or a directory creates record no `user.registered`, so this
+flag is how an administrator tells a new person from a returning one.
+
 Routing rule: membership is a justified association, so an event about a
 known account is recorded once per organization it belongs to. An event
 about an unknown account has none and is recorded with

@@ -6,10 +6,10 @@ import hashlib
 import json
 import logging
 import os
-from dataclasses import dataclass
-from pathlib import Path
 import re
 import shutil
+from dataclasses import dataclass
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
@@ -18,13 +18,17 @@ import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
 from app.ai.prompt_formatters import Table, TableColumn
+from app.data_sources.clients import _evtx_parquet
+from app.data_sources.clients._evtx_parquet import EVENT_SCHEMA
 from app.data_sources.clients._pcap_parquet import FRAME_SCHEMA, DecodeError, convert_capture
 from app.data_sources.clients.progress import IndexingCancelled
 from app.data_sources.fast.parquet_crypto import decryption_properties, encrypt_parquet
 from app.services import storage
 
 logger = logging.getLogger(__name__)
-EXTENSIONS = {"pcap", "pcapng", "qvd"}
+EXTENSIONS = {"pcap", "pcapng", "qvd", "evtx"}
+# Relations that union every ready file of their kind, under a fixed base schema.
+UNION_TABLES = {"packets": FRAME_SCHEMA, "events": EVENT_SCHEMA}
 STATUS_SCHEMA = pa.schema([(key, pa.string()) for key in ("file_id", "table_name", "status", "reason")])
 CACHE_VERSION = 2
 
@@ -65,6 +69,7 @@ class Source:
     table_name: str
     artifact: Path
     too_large: bool
+    messages: Path | None = None
 
     @classmethod
     def resolve(cls, client, file_id):
@@ -75,14 +80,28 @@ class Source:
             raise ValueError("Resolved file is outside the current directory selection")
         stat = path.stat()
         owner = getattr(client, "_bow_connection_id", None) or str(client._root())
-        version = _digest(CACHE_VERSION, file_id, path, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-        artifact = cache_directory(owner) / f"{version}.parquet"
+        identity = [CACHE_VERSION, file_id, path, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
         table_name = "packets"
+        messages = None
+        if file_id.lower().endswith(".evtx"):
+            table_name = "events"
+            messages = _display_information(client, file_id)
+            if messages is not None:
+                # Display information saved (or replaced) later is a new version.
+                info = messages.stat()
+                identity += [messages, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+        version = _digest(*identity)
+        artifact = cache_directory(owner) / f"{version}.parquet"
         if file_id.lower().endswith(".qvd"):
             stem = re.sub(r"[^a-z0-9_]+", "_", Path(file_id).stem.lower()).strip("_")
             table_name = f"qvd_{stem[:48]}_{_digest(file_id)[:12]}"
         return cls(
-            file_id, path, table_name, artifact, bool(client.max_file_bytes and stat.st_size > client.max_file_bytes)
+            file_id,
+            path,
+            table_name,
+            artifact,
+            bool(client.max_file_bytes and stat.st_size > client.max_file_bytes),
+            messages,
         )
 
     def schema(self):
@@ -125,6 +144,8 @@ class Source:
             try:
                 if self.table_name == "packets":
                     convert_capture(self.path, self.file_id, result, checkpoint)
+                elif self.table_name == "events":
+                    _evtx_parquet.convert_event_log(self.path, self.file_id, result, checkpoint, self.messages)
                 else:
                     from app.data_sources.clients.qvd_client import QVDClient
 
@@ -167,6 +188,25 @@ class Source:
                 storage.persist(failure)
 
 
+def _display_information(client, file_id):
+    """The .MTA Event Viewer saved beside this log, if the connection's scope covers it."""
+    folder = Path(file_id).parent / "LocaleMetaData"
+    try:
+        names = [p.name for p in client._resolve(str(folder), must_exist=True, enforce_scope=False).iterdir()]
+    except (OSError, ValueError):
+        return None
+    for name in _evtx_parquet.display_information(Path(file_id), names):
+        try:
+            path = client._resolve(str(folder / name), must_exist=True)
+        except (OSError, ValueError):
+            continue
+        if path.is_file() and client._allowed(path.name) and not (
+            client.max_file_bytes and path.stat().st_size > client.max_file_bytes
+        ):
+            return path
+    return None
+
+
 def columns(schema):
     if not len(schema):
         return []
@@ -179,13 +219,19 @@ def catalog_relations(schemas_by_table):
     """Only virtual relations carry this marker. Physical files keep their catalog identity."""
     schemas = {"indexed_files": STATUS_SCHEMA}
     for name, file_schemas in schemas_by_table.items():
-        if name == "packets":
-            schemas[name] = pa.unify_schemas([FRAME_SCHEMA, *file_schemas])
+        if name in UNION_TABLES:
+            schemas[name] = pa.unify_schemas([UNION_TABLES[name], *file_schemas])
         else:
             schemas[name] = file_schemas[0] if file_schemas else pa.schema([])
     descriptions = {
-        "indexed_files": "Coverage of packet captures and QVDs. Check status before reporting totals.",
+        "indexed_files": "Coverage of packet captures, QVDs and Windows event logs. Check status before reporting totals.",
         "packets": "One row per frame. Discover all decoded fields with SELECT column_name FROM duckdb_columns() WHERE table_name='packets' AND column_name LIKE 'dns.%'. Quote dotted fields; protocol values are lists.",
+        "events": (
+            "One row per Windows event log record (.evtx), log_file naming its log. time_created is UTC: "
+            "convert before matching a local time. message is set only for logs saved with display "
+            "information (Event Viewer, Save All Events As); otherwise read event_id, provider and "
+            "event_data, a JSON object (event_data::JSON->>'Field')."
+        ),
     }
     return [
         Table(
@@ -252,7 +298,7 @@ def query_tables(client, sql):
         if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
             raise ValueError("Only one read-only SELECT or DESCRIBE is supported")
         assert_no_blocked_calls(sql)
-        status_rows, captures = [], []
+        status_rows, unions = [], {}
         scan = ds.ParquetFragmentScanOptions(decryption_properties=decryption_properties())
         parquet = ds.ParquetFileFormat(default_fragment_scan_options=scan)
         for file_id, version in client._indexed_files:
@@ -267,8 +313,8 @@ def query_tables(client, sql):
             status_rows.append(dict(file_id=file_id, table_name=source.table_name, status=status, reason=reason))
             if status != "ready" or source.table_name not in allowed:
                 continue
-            if source.table_name == "packets":
-                captures.append(source.artifact)
+            if source.table_name in UNION_TABLES:
+                unions.setdefault(source.table_name, []).append(source.artifact)
             else:
                 con.register(source.table_name, ds.dataset(source.artifact, format=parquet, schema=source.schema()))
         if "indexed_files" in allowed:
@@ -277,9 +323,8 @@ def query_tables(client, sql):
                     dict(file_id=None, table_name=None, status="truncated", reason="Directory catalog limit reached")
                 )
             con.register("indexed_files", pa.Table.from_pylist(status_rows, schema=STATUS_SCHEMA))
-        if "packets" in allowed:
-            schema = client._packet_schema
-            con.register(
-                "packets", ds.dataset(captures, format=parquet, schema=schema) if captures else schema.empty_table()
-            )
+        for name in UNION_TABLES.keys() & allowed:
+            schema = client._packet_schema if name == "packets" else EVENT_SCHEMA
+            files = unions.get(name)
+            con.register(name, ds.dataset(files, format=parquet, schema=schema) if files else schema.empty_table())
         return con.execute(sql).df()

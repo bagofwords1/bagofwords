@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import ValidationError as PydValidationError
 
+from app.ai.context.tool_time import SLOW_TOOL_MS
 from app.ai.runner.policies import RetryPolicy, TimeoutPolicy
 
 # Error-message fragments that mark a failure as non-recoverable: replaying the
@@ -78,6 +79,22 @@ def _note_chart_edit(runtime_ctx, arguments) -> None:
         fire_and_forget.spawn(agent_touched(str(report.id), arguments))
     except Exception:
         pass
+
+
+def _plain_errors(ve: PydValidationError) -> list:
+    """A validation error's details as plain JSON values.
+
+    `ve.errors()` keeps the exception a validator raised as an object (under
+    `ctx.error`). The details travel on with the observation, into context
+    snapshots and into prompts that are written as JSON, where an exception
+    object fails the whole step ("Object of type ValueError is not JSON
+    serializable"), long after the call that was rejected.
+    """
+    try:
+        return json.loads(ve.json(include_url=False))
+    except Exception:
+        return [{"loc": [str(p) for p in err.get("loc", ())], "msg": str(err.get("msg", "")),
+                 "type": str(err.get("type", ""))} for err in ve.errors()]
 
 class ToolRunner:
     """Executes a tool with retries, timeouts, and structured observations.
@@ -253,7 +270,7 @@ class ToolRunner:
             )
 
             # Build detailed error message
-            error_details = ve.errors()
+            error_details = _plain_errors(ve)
             field_errors = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in error_details]
             error_message = f"Validation failed: {'; '.join(field_errors)}"
 
@@ -312,7 +329,20 @@ class ToolRunner:
             self.timeout.start_timeout_s + self.timeout.idle_timeout_s,
             _declared_timeout_s,
         )
+        # A backgroundable call that may detach runs under its background
+        # budget (docs/design/background-tool-execution.md §4.2): the agent
+        # caps the attached wait itself, below the default hard limit.
+        _bg_budget_s = runtime_ctx.get("_background_hard_timeout_s")
+        if _bg_budget_s:
+            try:
+                _hard_timeout_s = max(_hard_timeout_s, int(_bg_budget_s))
+            except (TypeError, ValueError):
+                pass
         _hard_deadline = _run_start + _hard_timeout_s
+        # Tools that plan long work (llm.* in generated code) read how long
+        # they have left: time.monotonic() deadline of the whole call.
+        if isinstance(runtime_ctx, dict):
+            runtime_ctx["tool_deadline_monotonic"] = _hard_deadline
 
         while True:
             attempt += 1
@@ -389,7 +419,7 @@ class ToolRunner:
                         # Validate using the tool-declared output model
                         tool.output_model(**last_output)
                     except PydValidationError as ve:
-                        error_details = ve.errors()
+                        error_details = _plain_errors(ve)
                         field_errors = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in error_details]
                         return {
                             "summary": f"Tool '{tool.name}' produced invalid output",
@@ -431,6 +461,13 @@ class ToolRunner:
                     if last_output.get("execution_ms") is not None:
                         sub_timings["execution_ms"] = last_output["execution_ms"]
 
+                # A slow call tells the planner how long it took, in this
+                # same turn, so it can pick wait_s and warn before repeating
+                # it (docs/design/background-tool-execution.md §5). Fast
+                # calls add no tokens.
+                if isinstance(last_observation, dict) and _total_ms >= SLOW_TOOL_MS and "elapsed_s" not in last_observation:
+                    last_observation = {**last_observation, "elapsed_s": int(_total_ms // 1000)}
+
                 # Return both observation, output, and sub_timings
                 return {"observation": last_observation, "output": last_output, "sub_timings": sub_timings}
 
@@ -471,8 +508,14 @@ class ToolRunner:
             # credit) are never retried: the identical call cannot succeed.
             # Nor is an error that is terminal for the attempt.
             _non_recoverable = is_non_recoverable_error(last_error)
+            # Once detached, nobody is waiting: a failure is reported, not
+            # silently replayed, unless replaying is harmless.
+            _detached_no_retry = bool(runtime_ctx.get("_tool_detached")) and not bool(
+                getattr(_meta, "idempotent", False)
+            )
             if (
                 hard_timeout_reached
+                or _detached_no_retry
                 or attempt_terminal
                 or attempt >= self.retry.max_attempts
                 or err_type not in self.retry.retry_on

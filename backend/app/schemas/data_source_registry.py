@@ -198,6 +198,9 @@ from app.schemas.data_sources.configs import (
     GitRepoConfig,
     GitTokenCredentials,
     BitbucketTokenCredentials,
+    GitLabConfig,
+    GitLabOAuthAppCredentials,
+    GitLabTokenCredentials,
     GitPublicCredentials,
     # Amazon S3
     S3Config,
@@ -257,6 +260,15 @@ from app.schemas.data_sources.configs import (
     PriorityErpConfig,
     PriorityErpPatCredentials,
     PriorityErpBasicCredentials,
+    # Workday
+    WorkdayConfig,
+    WorkdayRefreshTokenCredentials,
+    WorkdayJwtCredentials,
+    WorkdayIsuBasicCredentials,
+    # Sage Intacct
+    SageIntacctConfig,
+    SageIntacctOAuthCredentials,
+    SageIntacctSenderCredentials,
     # Microsoft Configuration Manager (SCCM / MECM)
     MecmConfig,
     MecmNtlmCredentials,
@@ -496,6 +508,13 @@ class DataSourceRegistryEntry(BaseModel):
     # run as that person; with a shared account it is an agent like any curated
     # source. See app/services/data_source_kind.py.
     personal_connector: bool = False
+
+    # With per-user authentication, the connection holds no shared account:
+    # every member signs in with their own identity, so the connect form hides
+    # the system credentials and Test connection checks only that the server
+    # answers and asks for a sign-in. The server-side index (when the connector
+    # has one) then has no identity to read with and stays empty.
+    user_auth_without_system_credentials: bool = False
 
     # Optional (singular, plural) noun override for catalog items when the
     # data_shape default reads wrong — e.g. Power BI catalogs semantic-model
@@ -1139,6 +1158,53 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.priority_erp_client.PriorityErpClient",
         # Priority catalogs *forms*, not database tables — say so in the copy.
         catalog_nouns=("form", "forms"),
+        version="beta",
+    ),
+    "workday": DataSourceRegistryEntry(
+        type="workday",
+        category="services",
+        title="Workday",
+        description="Workday HCM and Financials. Query workers, organizations, compensation, ledger and other "
+                    "data sources with WQL, plus your RaaS custom reports. Read-only.",
+        config_schema=WorkdayConfig,
+        credentials_auth=AuthOptions(default="oauth_refresh", by_auth={
+            # API Client for Integrations + non-expiring refresh token for an
+            # Integration System User: the standard Workday integration setup,
+            # and the only system mode that reaches WQL besides JWT.
+            "oauth_refresh": AuthVariant(title="API Client (Refresh Token)", schema=WorkdayRefreshTokenCredentials, scopes=["system"]),
+            # Same API client registered with an x509 certificate (JWT Bearer).
+            "jwt": AuthVariant(title="API Client (JWT Bearer, x509)", schema=WorkdayJwtCredentials, scopes=["system"]),
+            # Integration System User Basic auth: RaaS reports only.
+            "isu_basic": AuthVariant(title="Integration System User (RaaS only)", schema=WorkdayIsuBasicCredentials, scopes=["system"]),
+            # Per-user delegated OAuth (authorization code) against the
+            # tenant's /authorize and /ccx/oauth2/<tenant>/token: queries run
+            # under each member's own Workday security.
+            "oauth": AuthVariant(title="Sign in with Workday", schema=OAuthDelegatedCredentials, scopes=["user"]),
+        }),
+        client_path="app.data_sources.clients.workday_client.WorkdayClient",
+        catalog_nouns=("data source", "data sources"),
+        version="beta",
+    ),
+    "sage_intacct": DataSourceRegistryEntry(
+        type="sage_intacct",
+        category="services",
+        title="Sage Intacct",
+        description="Sage Intacct cloud financials. Query the general ledger, payables, receivables, vendors, "
+                    "customers and dimensions through the REST or XML Web Services API. Read-only.",
+        config_schema=SageIntacctConfig,
+        credentials_auth=AuthOptions(default="oauth_client", by_auth={
+            # REST API client (developer console) + Web Services user, via the
+            # client-credentials grant (username = user@company).
+            "oauth_client": AuthVariant(title="REST API Client (OAuth)", schema=SageIntacctOAuthCredentials, scopes=["system"]),
+            # XML gateway: Web Services sender ID (developer licence the
+            # company authorises) + a Web Services user's credentials.
+            "xml_sender": AuthVariant(title="Web Services Sender (XML API)", schema=SageIntacctSenderCredentials, scopes=["system"]),
+            # Per-user sign-in with the same REST API client (authorization
+            # code): queries run with each member's Intacct role.
+            "oauth": AuthVariant(title="Sign in with Sage Intacct", schema=OAuthDelegatedCredentials, scopes=["user"]),
+        }),
+        client_path="app.data_sources.clients.sage_intacct_client.SageIntacctClient",
+        catalog_nouns=("object", "objects"),
         version="beta",
     ),
     "mecm": DataSourceRegistryEntry(
@@ -2300,8 +2366,11 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
     "qvd": DataSourceRegistryEntry(
         type="qvd",
         category="files",
-        title="Qlik (QVD)",
-        description="Query Qlik (.qvd) files.",
+        title="Qlik (QVD / QVF)",
+        description=(
+            "Query Qlik data (.qvd) files with SQL, and read Qlik Sense app (.qvf) files — "
+            "load script, data model, master measures and dimensions, sheets — as app definitions."
+        ),
         config_schema=QVDConfig,
         credentials_auth=AuthOptions(
             default="none",
@@ -2711,7 +2780,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         type="outlook_mail",
         category="services",
         title="Outlook Mail",
-        description="Read and search your Outlook / Microsoft 365 email — messages become available to the agent to search and read.",
+        description="Read and search your Outlook / Microsoft 365 email — messages become available to the agent to search and read. A shared mailbox can be indexed (emails, or emails and attachments) so questions are answered from its whole history. Calendar tools (list events, find meeting times, create and answer invitations) can be turned on per connection.",
         setup_guide=[
             SetupStep(
                 title="Register an app in Microsoft Entra",
@@ -2725,7 +2794,11 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             ),
             SetupStep(
                 title="Grant Microsoft Graph permissions",
-                body="In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox.",
+                body="In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. To let agents read the calendar and find meeting times, add Calendars.Read; to let them create, change, answer or cancel events, add Calendars.ReadWrite. Then click \"Grant admin consent\" so users are not asked to approve the app. With Delegated permissions only, the connector reads only the signed-in user's mailbox.",
+            ),
+            SetupStep(
+                title="Optional: a shared mailbox and its search index",
+                body="To read one shared or team mailbox for everyone, enter its address under Shared mailbox and add the Delegated permission Mail.Read.Shared (and Mail.ReadWrite.Shared / Mail.Send.Shared for the write actions); Microsoft 365 still only lets people in who have access to that mailbox. A search index can then be turned on for it, for emails only or for emails and the text of their attachments. With Delegated permissions the index is refreshed with the sign-in of the admin who last pressed Reindex. To refresh it on a schedule without anyone's sign-in, also add the Application permission Mail.Read and limit it to that mailbox with an application access policy in Exchange Online.",
             ),
             SetupStep(
                 title="Create a client secret",
@@ -2761,7 +2834,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         type="exchange_onprem",
         category="services",
         title="Exchange Server (on-prem)",
-        description="Read and search mail on your own Exchange server, including shared team mailboxes, using NTLM or Kerberos. No cloud tenant or app registration required.",
+        description="Read and search mail on your own Exchange server, including shared team mailboxes, using NTLM or Kerberos. Calendar reads (events, free/busy) can be turned on per connection. No cloud tenant or app registration required.",
         config_schema=ExchangeOnpremConfig,
         credentials_auth=AuthOptions(default="ntlm", by_auth={
             "ntlm": AuthVariant(title="Windows credentials (NTLM)", schema=ExchangeOnpremNtlmCredentials, scopes=["system", "user"]),
@@ -2773,13 +2846,17 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.exchange_onprem_client.ExchangeOnpremClient",
         is_document_based=True,
         data_shape="files",
-        # Nothing is indexed or copied: every list, search and read is live,
-        # with the connection's Windows identity.
+        # No catalog of tables. Lists and reads are live, with the connection's
+        # Windows identity; the optional search index (`mail_index`) is built
+        # by the same refresh that would index a catalog.
         catalog_ownership="none",
         catalog_nouns=("message", "messages"),
         # Each user signing in reads their own mailbox: a connector. A service
         # account reading a team inbox is the org's curated source: an agent.
         personal_connector=True,
+        # Per-user: each member reads with their own Windows account, so no
+        # shared account is asked for.
+        user_auth_without_system_credentials=True,
         requires_license="enterprise",
         version="beta",
     ),
@@ -3200,6 +3277,82 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.remote_server_client.RemoteSMBClient",
         version="beta", is_connection=False, data_shape="tools", catalog_ownership="none",
     ),
+    # One GitLab instance (gitlab.com or self-managed, air-gapped included) as a
+    # set of built-in tools across many projects: code, merge requests and
+    # review, issues, pipelines. Native actions (gitlab_client.GITLAB_ACTIONS):
+    # reads start on, writes start off and ask. Per-user sign-in uses an OAuth
+    # application on the customer's own instance (no DCR: GitLab gives
+    # dynamically registered clients the `mcp` scope only).
+    "gitlab": DataSourceRegistryEntry(
+        type="gitlab",
+        category="dev",
+        title="GitLab",
+        description=(
+            "Work across your GitLab projects: read code, review merge requests, comment, approve, track issues "
+            "and pipelines. GitLab.com or self-managed, including air-gapped. Each user signs in with GitLab, or "
+            "use an access token."
+        ),
+        setup_guide=[
+            SetupStep(
+                title="Create an OAuth application in GitLab",
+                body=(
+                    "As a GitLab administrator open Admin area > Applications > Add new application (or, without "
+                    "admin rights, a group's Settings > Applications). Name it Bag of Words, paste this redirect "
+                    "URI, tick Trusted (users skip the consent screen) and Confidential, and select the scopes "
+                    "api, read_api and read_user. Users sign in with read_api until a write tool is turned on."
+                ),
+                code=SETUP_GUIDE_REDIRECT_URI,
+                language="text",
+            ),
+            SetupStep(
+                title="Copy the application ID and secret",
+                body=(
+                    "Save the application, then copy its Application ID and Secret into the fields below. "
+                    "Enter your GitLab address as the GitLab URL. Self-managed GitLab with a certificate from an "
+                    "internal authority: add that authority to the Bag of Words server's trust store."
+                ),
+            ),
+            SetupStep(
+                title="Or use an access token",
+                body=(
+                    "Choose Access token to connect with a service-account, group, project or personal access token "
+                    "instead (scope read_api for read-only, api to also comment and approve). The connection then "
+                    "acts as that account for everyone."
+                ),
+            ),
+        ],
+        config_schema=GitLabConfig,
+        credentials_auth=AuthOptions(
+            default="oauth_app",
+            by_auth={
+                "oauth_app": AuthVariant(
+                    title="Sign in with GitLab (OAuth application)",
+                    schema=GitLabOAuthAppCredentials,
+                    scopes=["system"],
+                    description="Each user signs in with GitLab and works with their own GitLab permissions.",
+                ),
+                "token": AuthVariant(
+                    title="Access token",
+                    schema=GitLabTokenCredentials,
+                    scopes=["system", "user"],
+                    description="One service-account, group, project or personal access token.",
+                ),
+                "oauth": AuthVariant(
+                    title="Sign in with GitLab",
+                    schema=OAuthDelegatedCredentials,
+                    scopes=["user"],
+                ),
+            },
+        ),
+        client_path="app.data_sources.clients.gitlab_client.GitLabClient",
+        version="beta",
+        is_connection=False,
+        data_shape="tools",
+        catalog_ownership="none",
+        # Signed in per user it is each person's own GitLab (a connector);
+        # with a shared token it is the org's curated source (an agent).
+        personal_connector=True,
+    ),
     "custom_api": DataSourceRegistryEntry(
         type="custom_api",
         category="custom",
@@ -3375,7 +3528,7 @@ MCP_PRESETS: List[McpPreset] = [
     # challenge (verified live 2026-10). A group owner (gitlab.com) or instance
     # admin (self-managed) must allow MCP access first, or the server answers
     # 404 after sign-in. Self-managed: https://<host>/api/v4/mcp (18.6+).
-    McpPreset(key="gitlab", title="GitLab", server_url="https://gitlab.com/api/v4/mcp",
+    McpPreset(key="gitlab", title="GitLab MCP server", server_url="https://gitlab.com/api/v4/mcp",
               allowed_auth=["dcr", "bearer"], category="dev", sample_tools=_TOOLS_GITLAB,
               description=(
                   "Issues, merge requests, pipelines and repository files from GitLab "
@@ -3401,7 +3554,7 @@ MCP_PRESETS: List[McpPreset] = [
                   token_url="https://github.com/login/oauth/access_token",
                   scopes="read:user, repo, read:org",
               ),
-              description="Repos, issues and PRs (needs a GitHub OAuth app)."),
+              category="dev", description="Repos, issues and PRs (needs a GitHub OAuth app)."),
     # HubSpot's hosted CRM MCP server. No DCR — its AS metadata advertises no
     # registration_endpoint (live probe 2026-09) — so the admin registers a
     # HubSpot app, like github above. server_url is the bare ORIGIN: HubSpot
@@ -3516,6 +3669,40 @@ def catalog_ownership_for(ds_type: str, config=None) -> str:
     if variant and variant.catalog_ownership:
         return variant.catalog_ownership
     return entry.catalog_ownership
+
+
+MAIL_INDEX_TYPES = frozenset({"outlook_mail", "exchange_onprem"})
+
+
+def has_shared_mail_index_for(ds_type: str, config=None) -> bool:
+    """True when a mail connection keeps a search index.
+
+    The index is shared by everyone on the connection whatever the type's
+    catalog ownership says: it only ever holds mail that every user of the
+    connection reads the same way (a named shared mailbox). Outlook needs
+    that mailbox named; without one the setting has no effect.
+    """
+    if ds_type not in MAIL_INDEX_TYPES:
+        return False
+    if isinstance(config, str):
+        try:
+            import json as _json
+            config = _json.loads(config)
+        except ValueError:
+            config = None
+    if not isinstance(config, dict):
+        return False
+    from app.data_sources.clients.mail_index import MAIL_INDEX_NONE, mail_index_mode
+    if mail_index_mode(config) == MAIL_INDEX_NONE:
+        return False
+    if ds_type == "outlook_mail":
+        return bool(str(config.get("mailbox") or "").strip())
+    return True
+
+
+def has_shared_mail_index(connection) -> bool:
+    """`has_shared_mail_index_for` for a Connection row."""
+    return has_shared_mail_index_for(getattr(connection, "type", None), getattr(connection, "config", None))
 
 
 def connection_catalog_ownership(connection) -> str:
@@ -3693,6 +3880,15 @@ def requires_no_credentials(ds_type: str) -> bool:
     as credentialed)."""
     try:
         return get_entry(ds_type).credentials_auth.default == "none"
+    except ValueError:
+        return False
+
+
+def user_auth_without_system_credentials(ds_type: str) -> bool:
+    """True when a per-user connection of this type has no shared account (see
+    the registry field). Unknown types default to False."""
+    try:
+        return bool(get_entry(ds_type).user_auth_without_system_credentials)
     except ValueError:
         return False
 

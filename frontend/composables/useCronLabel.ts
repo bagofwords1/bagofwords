@@ -8,8 +8,10 @@
  *
  * i18n-aware: relies on the existing `scheduled.*` message keys.
  */
-export function useCronLabel() {
-  const { t } = useI18n()
+export function useCronLabel(translate?: (key: string, values?: any) => string) {
+  // A caller inside a chat response passes its response-scoped `t`, so the
+  // label is in the reply's language, not the app's.
+  const t = translate || useI18n().t
   const { formatDateTime } = useFormatDate()
 
   // A one-time task stores its instant in `run_once_at` and the "@once"

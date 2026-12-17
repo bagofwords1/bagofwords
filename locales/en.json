@@ -56,6 +56,7 @@
       "lookup": "Holds what each person may see",
       "all": "All rows",
       "property": "Rows where {column} matches the person's {property}",
+      "listed": "Rows where {column} is listed for the person ({count} line) | Rows where {column} is listed for the person ({count} lines)",
       "grant": "Rows where {column} is granted to the person",
       "columns": "{count} column limited | {count} columns limited",
       "removed": "Rule removed, not published yet",
@@ -96,11 +97,22 @@
       "modeAllHelp": "No row filtering.",
       "modeProperty": "Match a person's property",
       "modePropertyHelp": "For example, region equals their Region.",
+      "modeListed": "List values per person",
+      "modeListedHelp": "For example, x{'@'}acme.com sees customer 2.",
       "modeGrant": "Look up in a grant table",
       "modeGrantHelp": "Per-person grants kept in your database.",
       "showRowsWhere": "Show rows where",
       "equalsProperty": "matches the person's",
       "isGranted": "is one of the values granted to the person.",
+      "isListed": "is one of the values listed for the person.",
+      "listedWho": "Who",
+      "listedSees": "sees {column}",
+      "listedColumn": "the column",
+      "listedValues": "Values",
+      "listedValuesHint": "Values, separated by commas",
+      "listedRemove": "Remove",
+      "listedAdd": "Add people",
+      "listedHelp": "A person matching several lines sees all of their values. Anyone not listed sees no rows.",
       "typeValue": "In the grant table, this table is called",
       "chooseColumn": "Choose a column",
       "columns": "Columns",
@@ -116,6 +128,7 @@
       "matchValuesHint": "Separate values with commas",
       "choosePrincipals": "Choose…",
       "unknownValues": "Not a group or role in this workspace: {values}",
+      "unknownMembers": "Not a member of this workspace: {values}",
       "tagHidden": "Hidden",
       "tagLimited": "Limited",
       "noColumns": "No columns are known for this table yet. Refresh the connection's schema to list them.",
@@ -144,6 +157,7 @@
       "summaryCount": "{name} can see {rows} rows · {visible} of {total} columns",
       "empty": "No rows match for this person.",
       "denied": "Nothing to match for this person, so they see no rows.",
+      "deniedListed": "Not listed in this rule, so they see no rows.",
       "noColumns": "No columns are visible to this person.",
       "sample": "Shows up to 10 rows and 4 columns.",
       "needsRule": "Add a rule to preview what people see.",
@@ -152,7 +166,8 @@
       "failed": "Preview unavailable: {reason}",
       "failedGeneric": "Preview unavailable. Check the rule and the connection.",
       "adminOnly": "Previewing unpublished changes or other people needs full admin access.",
-      "hiddenTable": "Nobody can read this table, so there is nothing to preview."
+      "hiddenTable": "Nobody can read this table, so there is nothing to preview.",
+      "exempt": "Sees every row: exception for {type} {name}. Column limits still apply."
     },
     "problems": {
       "tenant": "Enter the Entra tenant ID (a GUID).",
@@ -163,6 +178,9 @@
       "distinctColumns": "Choose a different column for each field.",
       "filterColumn": "Choose the column to filter on.",
       "property": "Choose the person's property.",
+      "listedEmpty": "Add at least one line.",
+      "listedReaders": "Choose who this line is for.",
+      "listedValues": "Enter at least one value.",
       "grantTableItself": "The grant table can't be filtered by itself.",
       "typeValue": "Enter this table's name as it appears in the grant table.",
       "typeValueTaken": "Another table already uses this name.",
@@ -203,7 +221,10 @@
       "problemsTitle": "{count} table can't be protected as set up | {count} tables can't be protected as set up",
       "hideProblems": "Hide these tables",
       "checkFailed": "Could not check the tables: {reason}",
-      "defaultAdded": "Default rule added"
+      "defaultAdded": "Default rule added",
+      "exemptions": "Row filter exceptions changed",
+      "exemptionsList": "Every row: {names}",
+      "exemptionsNone": "No exceptions: everyone is filtered"
     },
     "turnOff": {
       "title": "Turn off access rules?",
@@ -245,7 +266,25 @@
       "counts": "{filtered} filtered · {all} all rows · {hidden} hidden · {own} with their own rule",
       "attention": "{count} needs attention | {count} need attention"
     },
-    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden."
+    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden.",
+    "exemptions": {
+      "title": "Row filter exceptions",
+      "help": "These people see every row in tables a rule filters. Column limits and hidden tables still apply to them.",
+      "count": "No exceptions | {count} exception | {count} exceptions",
+      "empty": "No exceptions. Everyone sees only the rows their rule allows.",
+      "add": "Add a member, group or role…",
+      "remove": "Remove {name} from the exceptions",
+      "typeUser": "Member",
+      "typeGroup": "Group",
+      "typeRole": "Role",
+      "groupMembers": "Group · {count} member | Group · {count} members",
+      "roleLabel": "Role",
+      "unknown": "Unknown {type} (deleted?)",
+      "unknownHelp": "This exception names something that no longer exists in this workspace. Remove it before publishing.",
+      "synced": "Synced from your identity provider",
+      "syncedHelp": "Anyone added to this group in your identity provider will see every row.",
+      "noMatch": "Nothing matches “{term}”."
+    }
   },
   "world": {
     "tree": "Tree",
@@ -949,6 +988,10 @@
         "body": "{actor} added you to {agent}. You can now chat with this agent and explore its data.",
         "body_no_actor": "You've been added to {agent}. You can now chat with this agent and explore its data."
       },
+      "agent_ownership": {
+        "title": "{actor} made you the owner of {agent}",
+        "body": "You can now manage {agent}, its members and its settings."
+      },
       "scheduled_run": {
         "title": "\"{report}\" ran",
         "body": "Your scheduled report ran — {iterations} steps, {queries} queries, {artifacts} artifacts.",
@@ -968,6 +1011,15 @@
       "connection_restored": {
         "title": "Connection \"{name}\" is back online",
         "body": "\"{name}\" reconnected and is active again."
+      },
+      "connection_indexing_failed": {
+        "title": "Indexing of \"{name}\" failed",
+        "body": "{error}. Agents keep using the last indexed tables until a run succeeds.",
+        "body_no_error": "Indexing \"{name}\" failed. Agents keep using the last indexed tables until a run succeeds."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexing of \"{name}\" recovered",
+        "body": "Indexing \"{name}\" succeeded again."
       },
       "trigger_run": {
         "title": "⚡ \"{name}\" fired — {summary}",
@@ -1402,6 +1454,7 @@
     "removeFromQueue": "Remove from queue",
     "modelAuto": "Auto",
     "modelAutoHint": "Router picks the best model",
+    "modelAutoDefaultHint": "Uses your default model",
     "autoAgentsHint": "Any agent you can access",
     "searchAgents": "Search agents…",
     "noAgentsMatch": "No agents match",
@@ -1991,6 +2044,24 @@
       "otherColumns": "{count} other columns",
       "usedTimes": "used {count}×",
       "score": "score {score}"
+    },
+    "subAgents": {
+      "runsCount": "{count} sub-agent run | {count} sub-agent runs",
+      "wave": "Wave {n} · {count} sub-agent | Wave {n} · {count} sub-agents",
+      "waveShort": "Wave {n}",
+      "turnN": "Turn {n}",
+      "run": "Sub-agent run",
+      "profile": "Profile",
+      "model": "Model",
+      "steps": "Steps",
+      "ended": "Ended",
+      "synthesized": "record filled in by runtime",
+      "goal": "Goal",
+      "context": "Context from the parent",
+      "record": "Record",
+      "fanIn": "Sub-agent results",
+      "fanInWave": "Sub-agent results · wave {n}",
+      "question": "Sub-agent question"
     }
   },
   "reportView": {
@@ -2193,7 +2264,10 @@
       "executionFailed": "Execution failed",
       "executionSucceeded": "Execution succeeded",
       "retrying": "Retrying · attempt {n}",
-      "visualizing": "Visualizing"
+      "visualizing": "Visualizing",
+      "askingModel": "Asking {model}: {done} / {total} values",
+      "aModel": "a model",
+      "llmCached": "{n} saved"
     },
     "runQuery": {
       "running": "Running \"{title}\"…",
@@ -2455,6 +2529,35 @@
       "subject": "Subject",
       "to": "To"
     },
+    "artifactSettings": {
+      "publishing": "Publishing artifact...",
+      "updating": "Updating artifact settings...",
+      "updated": "Updated {title}",
+      "read": "Checked {title}",
+      "failed": "Couldn't update artifact settings",
+      "artifact": "Artifact",
+      "copyLink": "Copy link",
+      "notPublished": "No link yet: not published",
+      "status": "Status",
+      "version": "v{n}",
+      "access": "Who can open",
+      "schedule": "Refresh",
+      "emailsYou": "emails you the link",
+      "noSchedule": "Not scheduled",
+      "statusPublishing": "Publishing…",
+      "statusFailed": "Publish failed",
+      "statusOutdated": "Published · newer edits not live",
+      "statusPublished": "Published",
+      "statusDraft": "Draft",
+      "visibilityPublic": "Anyone with the link",
+      "visibilityInternal": "Everyone in the organization",
+      "visibilityShared": "Specific people",
+      "visibilityNone": "Only you and editors",
+      "people": "People",
+      "notified": "Told",
+      "emailedPeople": "Emailed the link to {n} person | Emailed the link to {n} people",
+      "emailFailed": "Email not sent"
+    },
     "inspectData": {
       "inspecting": "Inspecting",
       "inspected": "Inspected",
@@ -2467,6 +2570,7 @@
     },
     "mcp": {
       "searching": "Searching MCP tools…",
+      "searchingTools": "Searching tools…",
       "callingTool": "Calling {name}…",
       "writingCsv": "Writing CSV…",
       "running": "Running MCP tool…",
@@ -2660,6 +2764,13 @@
       "statusDraft": "Draft",
       "statusActive": "Active",
       "statusArchived": "Archived"
+    },
+    "moveEvals": {
+      "moving": "Moving evals",
+      "moved": "Moved {n} eval | Moved {n} evals",
+      "failed": "Evals not moved",
+      "newSuite": "New suite",
+      "notMoved": "{n} not moved"
     },
     "cancelWait": {
       "cancelling": "Cancelling wait",
@@ -3080,6 +3191,20 @@
         "interrupted": "stopped",
         "running": "running",
         "pending": "queued"
+      },
+      "viewRun": "View full run",
+      "showCalls": "Show all {count} calls",
+      "hideCalls": "Hide calls",
+      "runPanel": {
+        "kicker": "Sub-agent run",
+        "goal": "Goal",
+        "context": "Context from the parent",
+        "thinking": "Thinking",
+        "result": "Result",
+        "noSteps": "No steps were recorded.",
+        "unavailable": "This run could not be loaded.",
+        "openTrace": "Open in trace",
+        "close": "Close"
       }
     },
     "readSubAgent": {
@@ -3344,7 +3469,18 @@
     "parametersHeading": "Parameters",
     "parametersBody": "Saved with the query. Anyone loading this entity can pass their own values; identity parameters always bind to the viewer. The identity filter check is a guardrail; for strict isolation use database row-level security or per-user credentials.",
     "paramIdentity": "scoped to viewer",
-    "paramAll": "= All"
+    "paramAll": "= All",
+    "updateQuery": "Update Saved Query",
+    "targetRequired": "Choose the saved query to update",
+    "removedColumns": "Columns it no longer returns: {columns}",
+    "removedParams": "Parameters it no longer accepts: {params}",
+    "updateEntity": "Update Query",
+    "updatedToast": "Saved query updated",
+    "replaceNote": "Replaces \"{title}\" with this result. This can't be undone.",
+    "editDetails": "Edit details",
+    "nameHint": "Type a name to save a new query, or pick a saved query to update it.",
+    "suggestionsHeading": "Update a saved query",
+    "saveAsNewInstead": "Save as new instead"
   },
   "mentionInput": {
     "placeholder": "Type {'@'} to mention...",
@@ -3387,6 +3523,7 @@
     "noRolesHint": "Create a role to manage permissions.",
     "default": "Default",
     "defaultRoleHint": "This is a built-in role. Its name is fixed — customize its permissions below.",
+    "appUserHint": "App users only open what is shared with them, so this role can't include workspace access or full admin. To give someone the workspace, change their role.",
     "edit": "Edit",
     "fullAdmin": "Full Admin",
     "editRole": "Edit Role",
@@ -3431,6 +3568,7 @@
       "create_data_sources": "Create agents",
       "manage_data_sources": "Manage agents",
       "access_workspace": "Use the workspace",
+      "access_api": "Use BOW through the API",
       "create_broadcasts": "Create broadcasts",
       "send_broadcasts": "Send broadcasts",
       "manage_broadcasts": "Manage broadcasts"
@@ -3473,6 +3611,7 @@
       "view_audit_logs": "See who did what, and when",
       "manage_identity_providers": "Configure single sign-on",
       "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them.",
+      "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
       "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
       "manage_broadcasts": "See, edit, approve and pause every broadcast"
@@ -4257,7 +4396,32 @@
           "entraTenant": "Tenant ID",
           "entraAudience": "BOW API audience (v1 tokens)",
           "entraScope": "Required scope",
-          "entraRequirements": "New users join automatically with a valid invitation or an enabled domain signup policy. Tokens last at most one hour. Redirect URIs are optional for exchange-only apps."
+          "entraRequirements": "New users join automatically with a valid invitation or an enabled domain signup policy. Tokens last at most one hour. Redirect URIs are optional for exchange-only apps.",
+          "emaTitle": "Enterprise-managed access (auto-connect)",
+          "emaHelp": "Let an AI assistant such as Claude connect your members to the MCP tools without a per-person consent screen. Your identity provider or the assistant’s organization vouches for each person.",
+          "emaNeedsMcp": "Select MCP tools above: enterprise-managed access opens the MCP surface only.",
+          "emaIdpHeading": "Your identity provider",
+          "emaNoIdp": "No single sign-on provider is configured. An administrator adds one (for example Okta) to the deployment’s sign-in settings.",
+          "emaTrustIdp": "Trust assertions signed by {name}",
+          "emaIdpDomains": "Also match by email for these domains (optional)",
+          "emaIdpDomainsHelp": "People are matched by the account they signed in to Bag of Words with. List your domains to also match members who have not signed in through this provider yet.",
+          "emaDomainsPlaceholder": "acme.com, acme.co.uk",
+          "emaClaudeHeading": "Claude organization",
+          "emaTrustClaude": "Trust assertions signed by your Claude organization",
+          "emaClaudeIssuer": "Claude issuer URL",
+          "emaClaudeIssuerHelp": "Copy it from your Claude organization’s connector settings. Each Claude organization has its own issuer.",
+          "emaClaudeDomains": "Email domains to accept",
+          "emaClaudeDomainsHelp": "Claude only confirms Claude organization membership, so people are matched by email and only for the domains you list.",
+          "emaReference": "Values for the assistant’s connector settings",
+          "emaAudience": "Authorization server (audience)",
+          "emaResource": "MCP server (resource)",
+          "emaClientIdAfterSave": "Shown after you save",
+          "emaMembersOnly": "Only existing, active members of this organization are connected; nobody is created. Tokens last one hour and are not refreshed.",
+          "emaChangeRevokes": "Saving this change signs out everyone connected through enterprise-managed access; the assistant reconnects them automatically.",
+          "emaAddClaudeIssuer": "Add another Claude organization",
+          "emaRemoveClaudeIssuer": "Remove this Claude organization",
+          "emaDisableRevokes": "Saving turns off enterprise-managed access and signs out everyone connected through it.",
+          "emaBadge": "Auto-connect"
         },
         "excel": {
           "title": "Excel Add-in",
@@ -4300,6 +4464,21 @@
       "inviteSubtitle": "Add a new member to your organization",
       "emailLabel": "Email",
       "emailPlaceholder": "member{'@'}example.com",
+      "emailsLabel": "Emails",
+      "emailsPlaceholder": "name{'@'}example.com, another{'@'}example.com",
+      "emailsHint": "Add several at once: separate with commas or paste a list.",
+      "sendInvitations": "Send {count} invitation | Send {count} invitations",
+      "successInvitedMany": "{count} invitation sent | {count} invitations sent",
+      "invitePartial": "Invited {sent} of {total}. The rest are still in the field with the reason.",
+      "inviteNoneSent": "No invitations were sent. Hover an address to see why.",
+      "inviteSendingProgress": "Sending {done} of {total}…",
+      "inviteInvalidEmail": "Not a valid email address",
+      "inviteAlreadyMember": "Already a member of this organization",
+      "inviteNeedsFix": "{count} address can’t be invited. | {count} addresses can’t be invited.",
+      "inviteRemoveBlocked": "Remove",
+      "inviteRemoveEmail": "Remove {email}",
+      "inviteTooMany": "Up to {max} addresses at a time.",
+      "attributesInviteManyHint": "Attributes identify one person, so they can’t be set when inviting several. Set them on each member after inviting.",
       "roleLabel": "Role",
       "rolesLabel": "Roles",
       "cancel": "Cancel",
@@ -4420,8 +4599,8 @@
     },
     "connectionAlerts": {
       "heading": "Alert emails",
-      "label": "Connection down alert emails",
-      "description": "Email connection admins when a shared connection goes down or comes back. In-app notifications are always on.",
+      "label": "Connection alert emails",
+      "description": "Email connection admins when a shared connection goes down or comes back, or when its indexing fails or recovers. In-app notifications are always on.",
       "saveError": "Couldn't save the connection-alert setting."
     },
     "welcomeEmail": {
@@ -4451,7 +4630,16 @@
       "toLabel": "To",
       "customLabel": "Use a custom welcome email",
       "customOn": "New members get the text below.",
-      "customOff": "New members get BOW's default welcome email. Turn on to write your own."
+      "customOff": "New members get BOW's default welcome email. Turn on to write your own.",
+      "formatLabel": "Format",
+      "formatDescription": "Plain text, or your own HTML design (upload a file or paste it).",
+      "formatText": "Plain text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Upload .html file",
+      "htmlHint": "Sent as HTML with an automatic plain-text version. Scripts, forms and embedded frames are removed.",
+      "htmlTooLarge": "The file is too long (over 100,000 characters).",
+      "htmlReadFailed": "Couldn't read the file."
     },
     "workspacePlaceholder": "Workspace name",
     "changeIcon": "Change Icon",
@@ -4503,6 +4691,7 @@
       },
       "actorAgent": "via agent",
       "actorSystem": "system",
+      "firstLoginBadge": "First sign-in",
       "searchPlaceholder": "Search actions, users, titles…",
       "filters": {
         "user": "User",
@@ -4718,7 +4907,7 @@
         },
         "tools": {
           "title": "Tools & MCP",
-          "description": "External MCP servers and custom API tools"
+          "description": "Which tools the AI gets, how much context they use, and external MCP servers"
         },
         "limits": {
           "title": "Limits",
@@ -4743,6 +4932,10 @@
         "broadcasts": {
           "title": "Broadcasts",
           "description": "Send one message to many people, each with their own numbers"
+        },
+        "rate_limits": {
+          "title": "Prompt rate limits",
+          "description": "How many prompts each user may send. Every user has their own budget."
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -4841,6 +5034,10 @@
           "name": "Concurrent queries per connection",
           "description": "How many queries BOW may run against one connection at the same time, across all workers and replicas. A burst above this waits its turn rather than failing. Lower it for fragile on-prem sources (Oracle, SQL Server) that cannot take parallel scans. A connection's config can override this with its own 'max_concurrent_queries' value."
         },
+        "enable_query_cost_check": {
+          "name": "Query cost check",
+          "description": "Check the SQL the agent writes for shapes that are heavy on your database (a CTE the engine runs again at every reference, a correlated subquery per row, functions on join keys) before it is sent. The first heavy query in a request is held back once and rewritten, and the agent is given cost rules for each database engine. A query that timed out and is still running on the database is not sent a second time. Saved dashboards and scheduled runs are never held back for cost."
+        },
         "top_k_schema": {
           "name": "Top K schema",
           "description": "The number of schema to sample from the data source in the Agent"
@@ -4877,9 +5074,17 @@
           "name": "Tools max",
           "description": "How many external MCP / custom API tools are given to the agent as its own tools in one run. Past this number, the most used tools are kept and the rest stay reachable through tool search, so a very large catalog cannot fill every request with tool definitions."
         },
+        "defer_builtin_tools": {
+          "name": "Defer rarely used tools",
+          "description": "Send rarely used built-in tools (scheduling, email, broadcasts, eval and prompt authoring) to the model only by name; the agent looks one up with tool search the first time it needs it. Makes every request smaller, at the cost of one extra step when such a tool is used. Does not change MCP / custom API tools (see Tools max)."
+        },
         "mcp_create_data_preview_rows": {
           "name": "MCP data preview rows",
           "description": "How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Max characters per cell for the agent",
+          "description": "How many characters of one cell value the agent reads in a query result. Longer values are cut and marked as cut; the full value is always saved and shown in tables, dashboards and exports. Raise it when the agent must read long text fields. Each result the agent reads is still limited to about 48 KB in total. Must be a whole number from 100 to 48000."
         },
         "enable_web_fetch": {
           "name": "Web Fetch",
@@ -4898,23 +5103,23 @@
           "description": "Maximum number of rows generated code should train a model on. Larger sources are sampled down to this size before fitting. Minimum 1000."
         },
         "enable_custom_queries": {
-          "name": "Custom tables (beta)",
-          "description": "Let connection admins define a query (SQL, or DAX on Power BI) that BOW materializes to an encrypted local copy on a schedule, so agents answer from the cached result instead of querying the source on every turn. Beta: off by default."
+          "name": "Cache",
+          "description": "Let connection admins define a query (SQL, or DAX on Power BI) that BOW runs on a schedule and keeps as an encrypted local copy, so agents answer from the cache instead of querying the source on every turn."
         },
         "custom_table_max_rows": {
-          "name": "Custom table row limit",
-          "description": "Most rows one custom table may hold. A query estimated or found to return more is refused and the previous data keeps being served. 1,000 to 100,000,000."
+          "name": "Cache row limit",
+          "description": "Most rows one cache may hold. A query estimated or found to return more is refused and the previous data keeps being served. 1,000 to 100,000,000."
         },
         "custom_table_max_gb": {
-          "name": "Custom table size limit (GB)",
-          "description": "Largest estimated result, and largest cached file, for one custom table. 1 to 64."
+          "name": "Cache size limit (GB)",
+          "description": "Largest estimated result, and largest cached file, for one cache. 1 to 64."
         },
         "custom_table_max_scan_gb": {
-          "name": "Custom table source scan limit (GB)",
+          "name": "Cache source scan limit (GB)",
           "description": "Most data the source may read for one refresh, where the source reports it before running (BigQuery, Snowflake). 1 to 10,240."
         },
         "custom_table_max_requests": {
-          "name": "Custom table request limit",
+          "name": "Cache request limit",
           "description": "Most requests one refresh may make to a source that is read page by page (Power BI, Analysis Services, SAP BusinessObjects, PostHog). Raise it together with the row limit: Power BI returns at most 100,000 rows per request and allows about 120 requests a minute. 16 to 10,000."
         },
         "enable_agent_notes": {
@@ -4951,7 +5156,7 @@
         },
         "webhook_rate_limit_per_min": {
           "name": "Webhook rate limit (per minute)",
-          "description": "Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429."
+          "description": "Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429. Empty means no limit."
         },
         "step_retention_days": {
           "name": "Widget Data Retention Days",
@@ -5065,6 +5270,26 @@
           "name": "Max list rows per code run",
           "description": "How many rows one run of generated code may submit to Agent Lists. 1 to 50,000."
         },
+        "enable_sandbox_llm": {
+          "name": "LLM functions in code",
+          "description": "Give generated code an `llm` helper that asks questions about a whole column or table at once: several typed questions per row in one request (decide), or classify, filter, score, extract and rewrite. It runs on the models the user may use; choice, yes/no and score questions use the organization's decision model when there is one. Repeated values are sent once and answers are saved, so a re-run or refresh only pays for new values. Every request is recorded as LLM usage."
+        },
+        "sandbox_llm_max_values": {
+          "name": "Max LLM values per code run",
+          "description": "How many distinct values one run of generated code may send to an LLM. Answers reused from earlier runs do not count. 1 to 50,000."
+        },
+        "sandbox_llm_max_values_background": {
+          "name": "Max LLM values per background run",
+          "description": "The same limit for a run that can continue in the background, such as labelling a whole table. 1 to 2,000,000."
+        },
+        "sandbox_llm_cache_days": {
+          "name": "Keep LLM answers (days)",
+          "description": "How long answers are kept so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than report retention. 0 keeps them in memory only. 0 to 3,650."
+        },
+        "default_decision_model_id": {
+          "name": "Default decision model",
+          "description": "The decision model used by LLM functions in code, the tool judge and the Auto router unless they name their own."
+        },
         "allow_access_requests": {
           "name": "Allow access requests",
           "description": "Let members ask a dashboard's editors for view access from the no-access page. When off, the page just names the owner to ask, and no new requests can be sent; requests already sent stay answerable."
@@ -5152,6 +5377,46 @@
         "broadcast_require_source_access": {
           "name": "Recipients need data access",
           "description": "Only send to members who can use the report's agents."
+        },
+        "context_profile": {
+          "name": "Context profile",
+          "description": "How much fixed prompt every model is sent: which tools go in full, which the agent looks up when needed, and how long the system prompt is."
+        },
+        "context_tool_overrides": {
+          "name": "Tool availability",
+          "description": "Override single built-in tools on top of the context profile."
+        },
+        "enable_background_tools": {
+          "name": "Background tool runs",
+          "description": "Lets a long step (such as a slow query) keep running in the background while the conversation goes on. The agent picks up the result when it finishes; in the app, a step that runs over a minute offers \"Run in background\"."
+        },
+        "background_tools_max_per_report": {
+          "name": "Background steps per report",
+          "description": "How many steps may run in the background at once in one report (1–20). Beyond this, a step runs inline as usual."
+        },
+        "background_tools_max_per_org": {
+          "name": "Background steps per organization",
+          "description": "How many steps may run in the background at once across the organization (1–200)."
+        },
+        "prompt_rate_limit_per_minute": {
+          "name": "Prompts per user per minute",
+          "description": "How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit."
+        },
+        "prompt_rate_limit_per_hour": {
+          "name": "Prompts per user per hour",
+          "description": "How many prompts each user may send per hour. Empty means no limit."
+        },
+        "prompt_rate_limit_per_day": {
+          "name": "Prompts per user per day",
+          "description": "How many prompts each user may send per day (the last 24 hours). Empty means no limit."
+        },
+        "webhook_rate_limit_per_hour": {
+          "name": "Webhook rate limit (per hour)",
+          "description": "Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit."
+        },
+        "custom_table_max_minutes": {
+          "name": "Cache refresh timeout (minutes)",
+          "description": "How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440."
         }
       },
       "retention": {
@@ -5179,7 +5444,7 @@
         "allowAll": "Allow \"Allow all\"",
         "allowAllDescription": "Let users turn off approval prompts for a report, or make it the default for new reports. It applies only to the report owner's own runs while they watch.",
         "judgeModel": "Model for Auto decisions",
-        "judgeModelHint": "Automatic uses the router's decision model when routing uses one, else the small default model.",
+        "judgeModelHint": "Automatic uses the default decision model, else the router's decision model when routing uses one, else the small default model.",
         "judgeModelOptions": {
           "automatic": "Automatic",
           "small": "Small default model",
@@ -5188,7 +5453,52 @@
         },
         "judgeModelLoadFailed": "Couldn't load the decision models.",
         "judgeModelRetry": "Retry"
-      }
+      },
+      "contextProfile": {
+        "title": "Context profile",
+        "description": "How much fixed prompt the agent sends with every call. Smaller profiles send fewer tools in full and a shorter system prompt, which helps open-weight and small-context models; the agent looks up the other tools when it needs them. Critical rules (instructions, grounding, clarifying, citations) are in every profile.",
+        "tokens": "~{n} tokens",
+        "hints": {
+          "auto": "Picks by each model's context window: Slim below {slim}, Compact below {compact}, else Regular.",
+          "slim": "Core tools only; others on search. Short prompt. For small or local models.",
+          "compact": "Most tools in full, rare ones on search. Shorter prompt and tool descriptions.",
+          "regular": "Every tool in full and the full system prompt."
+        },
+        "modelNote": "A model's own setting on the LLM page wins over this one.",
+        "toolsTitle": "Customize tools",
+        "toolsDescription": "Default follows the profile. Always on sends a tool in full to every model; Off means no model can use it. Core tools cannot be switched off. Sizes are estimated tokens per call.",
+        "overrideCount": "{n} customized",
+        "noOverrides": "Following the profile",
+        "searchTools": "Filter tools",
+        "loadFailed": "Could not load the tool list.",
+        "colTool": "Tool",
+        "colSize": "Size",
+        "colAvailability": "Availability",
+        "core": "Core",
+        "lockedTooltip": "A core tool: it cannot be switched off.",
+        "states": {
+          "native": "Sent in full",
+          "searchable": "On search",
+          "conditional": "Joins when needed",
+          "off": "Off"
+        },
+        "overrides": {
+          "default": "Default",
+          "always": "Always on",
+          "off": "Off"
+        }
+      },
+      "rateLimits": {
+        "noLimit": "No limit"
+      },
+      "defaultDecisionModel": {
+        "none": "None (use chat models)",
+        "unavailable": "A model that is no longer available",
+        "notLoaded": "Saved model (list not loaded)",
+        "loadFailed": "Couldn't load the decision models.",
+        "retry": "Retry"
+      },
+      "serverDefault": "Server default"
     },
     "llms": {
       "searchPlaceholder": "Search LLMs...",
@@ -5209,6 +5519,8 @@
       "manageProvider": "Provider Settings",
       "smallDefaultTooltip": "Used for LLM Judge, tests, and other small tasks",
       "visionTooltip": "Whether this model accepts image inputs. Controls what the app sends to the provider — it does not change the model's real capability.",
+      "maxImagesLabel": "Max images per request",
+      "maxImagesPlaceholder": "No limit",
       "imageGenTooltip": "Whether this model generates images (e.g. gpt-image-2.5-sunburst). Enables it for the generate_image tool and to embed generated images in artifacts. Image models are excluded from the chat model picker and can't be a default.",
       "colContext": "Context",
       "contextTooltip": "Maximum tokens (prompt + output) the app budgets for this model. Lower it to match provider limits — for example Bedrock deployments capped at 100k.",
@@ -5468,6 +5780,17 @@
         "banner": "You manage {providers}. Defaults, model access, prices and the Auto router are set by an admin.",
         "priceAdminOnly": "Only an admin can change prices.",
         "restricted": "Restricted: only people an admin gives access can use it."
+      },
+      "contextProfile": {
+        "title": "Context profile",
+        "tooltip": "How much fixed prompt this model is sent: how many tools in full and how long the system prompt is. Smaller profiles suit models with small context windows or weaker tool calling.",
+        "auto": "Auto",
+        "slim": "Slim",
+        "compact": "Compact",
+        "regular": "Regular",
+        "autoFromOrg": "Auto uses {profile} (organization setting)",
+        "autoFromWindow": "Auto uses {profile} (from the context window)",
+        "saveError": "Could not update the context profile"
       }
     },
     "licensePage": {
@@ -6522,7 +6845,13 @@
       "warming": "Preparing data cache",
       "syncing_agents": "Syncing to agents",
       "listing_schemas": "Listing schemas",
-      "schemas": "Reading schemas"
+      "schemas": "Reading schemas",
+      "converting": "Converting data files",
+      "waiting_for_converter": "Waiting for another conversion to finish",
+      "qvd_files": "Listing QVD files",
+      "csv_files": "Listing CSV files",
+      "pbix_files": "Listing PBIX files",
+      "discovered": "Discovered"
     },
     "setupStatus": "Connection status",
     "setupReadyHint": "Enter your connection details. We’ll check access and discover the available data.",
@@ -6557,6 +6886,7 @@
     "catBi": "BI & analytics",
     "catInfra": "Infrastructure",
     "catServices": "Services",
+    "catDev": "Developer tools",
     "catFiles": "Files & object store",
     "customSection": "Custom Connectors",
     "customSectionHint": "Connect any MCP server or REST API",
@@ -6694,6 +7024,8 @@
     "credentialsSet": "Credentials set",
     "change": "Change",
     "requireUserAuth": "Require user authentication",
+    "signInOnlyHint": "Each user signs in with their own account. The agent acts with their permissions.",
+    "userAuthNoSystemCredentialsHint": "No shared account is needed: each member signs in with their own account, and the connection reads with their permissions.",
     "oauthCredentialsOptional": "OAuth Credentials (optional)",
     "oauthCredentialsHint": "Only needed if user sign-in uses a different app registration than the service principal above.",
     "useLlmToLearn": "Use LLM to learn data source",
@@ -6722,7 +7054,7 @@
     "retry": "Retry",
     "reindex": "Reindex",
     "lastIndexed": "Last indexed",
-    "customQueries": "Custom tables",
+    "customQueries": "Cache",
     "schemaDiscovery": "Schema discovery",
     "stop": "Stop",
     "stopping": "Stopping…",
@@ -6994,7 +7326,11 @@
         },
         {
           "title": "Grant Microsoft Graph permissions",
-          "body": "In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox."
+          "body": "In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. With Delegated permissions only, the connector reads only the signed-in user's mailbox."
+        },
+        {
+          "title": "Optional: a shared mailbox and its search index",
+          "body": "To read one shared or team mailbox for everyone, enter its address under Shared mailbox and add the Delegated permission Mail.Read.Shared (and Mail.ReadWrite.Shared / Mail.Send.Shared for the write actions); Microsoft 365 still only lets people in who have access to that mailbox. A search index can then be turned on for it, for emails only or for emails and the text of their attachments. With Delegated permissions the index is refreshed with the sign-in of the admin who last pressed Reindex. To refresh it on a schedule without anyone's sign-in, also add the Application permission Mail.Read and limit it to that mailbox with an application access policy in Exchange Online."
         },
         {
           "title": "Create a client secret",
@@ -7075,12 +7411,43 @@
       "ownTitle": "Include the account's own mailbox",
       "ownDescription": "Turn off when signing in with a service account whose own mailbox is not relevant. The first shared mailbox then becomes the default."
     },
+    "mailIndex": {
+      "sectionTitle": "Shared mailbox and search index",
+      "indexTitle": "Search index",
+      "indexDescriptionExchange": "What BOW keeps a searchable copy of, for the shared mailboxes listed above (and the account's own mailbox when the connection signs in with one service account). \"None\" searches the mail server live every time. \"Emails\" indexes every message's subject, sender, recipients and text. \"Emails and attachments\" also indexes the text inside attached files (PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file someone sent. The index is shared by everyone who uses this connection.",
+      "indexDescriptionOutlook": "What BOW keeps a searchable copy of, for the shared mailbox above (a person's own mailbox is never indexed). \"None\" searches Microsoft 365 live every time. \"Emails\" indexes every message's subject, sender, recipients and text. \"Emails and attachments\" also indexes the text inside attached files (PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file someone sent. The index is shared by everyone who uses this connection.",
+      "none": "None (live only)",
+      "emails": "Emails",
+      "attachments": "Emails and attachments",
+      "lookbackTitle": "Index mail from the last (days)",
+      "lookbackDescription": "How far back the search index goes. Older mail stays reachable through live search.",
+      "foldersTitle": "Folders to index",
+      "foldersDescription": "Optional. Folder paths to index, separated by commas, e.g. Inbox, Inbox/Orders. Subfolders are included. Leave empty for the whole mailbox. Deleted Items, Junk, Drafts and Outbox are never indexed.",
+      "needsMailbox": "A search index needs a shared mailbox. Enter its address above, or set the search index to None."
+    },
+    "outlookMail": {
+      "mailboxTitle": "Shared mailbox",
+      "mailboxDescription": "Optional. Address of a shared or team mailbox, e.g. support{'@'}example.com. Everyone who uses this connection then reads this mailbox instead of their own; Microsoft 365 still decides who may open it. Leave empty for each person's own mailbox."
+    },
     "athena": {
       "databaseDescription": "One Glue database name, or a comma-separated list of names, globs and !-exclusions to index several, e.g. *_db, !billing_db, analytics_history. With several, tables are named database.table.",
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Unify tables across databases",
-      "unifyTablesDescription": "Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created."
+      "unifyTablesDescription": "Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created.",
+      "includeInformationSchemaTitle": "Index information schema",
+      "includeInformationSchemaDescription": "Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables."
+    },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Enable Analytics (ADQL)",
+      "analyticsEnabledDescription": "Query Browser and Mobile event data through the Events Service. It has its own address and API key, separate from the Controller login.",
+      "eventsServiceUrlTitle": "Events Service URL",
+      "eventsServiceUrlDescription": "e.g. https://analytics.api.appdynamics.com (SaaS) or https://events.acme.com:9080 (on-prem).",
+      "analyticsAccountNameTitle": "Global Account Name",
+      "analyticsAccountNameDescription": "The Analytics account identifier (License → Account → Global Account Name). It usually differs from the Account Name above.",
+      "analyticsApiKeyTitle": "Analytics API Key",
+      "eumDiscoveryTitle": "Discover Browser and Mobile apps",
+      "eumDiscoveryDescription": "List Browser (EUM) and Mobile apps automatically through the Controller. Turn off if your Controller does not allow it; apps stay queryable by numeric ID."
     },
     "postgresqlMulti": {
       "databasesTitle": "Databases",
@@ -7105,7 +7472,7 @@
       "search_file": "Search within files",
       "system_status": "Inspect system status"
     },
-    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP and QVD data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
+    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
     "sshSetup": {
       "title": "Verify server identity",
       "hint": "Compare the fingerprint with one provided by your server administrator or trusted SSH records. Fetching a key does not verify it.",
@@ -7121,9 +7488,9 @@
       "required": "Complete the required fields: {fields}."
     },
     "connAlerts": {
-      "title": "Down-alert emails",
-      "label": "Email admins when this connection goes down",
-      "hint": "Email the admins when this connection goes down. In-app notifications are always on.",
+      "title": "Alert emails",
+      "label": "Email admins when this connection goes down or its indexing fails",
+      "hint": "Email the admins when this connection goes down or its indexing fails. In-app notifications are always on.",
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
     },
@@ -7132,7 +7499,9 @@
     "indexingUnitsReused": "{n} reused from the previous attempt",
     "reindexMine": "Reindex mine",
     "indexingSection": "Indexing",
-    "indexingNow": "Indexing…"
+    "indexingNow": "Indexing…",
+    "setupConversionSaved": "{pct}% saved",
+    "conversionProgressKept": "{pct}% of the data cache conversion is saved. The next reindex continues from there."
   },
   "share": {
     "shareDashboard": "Share Dashboard",
@@ -7307,11 +7676,13 @@
     "dashboard.export_needs_run": "Run the dashboard first to export your data.",
     "dashboard.export_unavailable": "This export isn't available for this dashboard.",
     "dashboard.publish_in_progress": "This dashboard is already being published.",
+    "dashboard.refresh_in_progress": "This dashboard is already refreshing.",
     "dashboard.version_not_publishable": "Only a version that finished successfully can be published.",
     "dashboard.publish_public_monitoring": "This dashboard is public and uses monitoring data. Change its sharing before publishing.",
     "dashboard.publish_connection": "A connection this dashboard uses isn't working: {names}. Reconnect it and publish again.",
     "dashboard.publish_charts_failed": "These charts failed in your conversation: {names}. Fix them or remove them from the dashboard, then publish again.",
     "dashboard.publish_charts_running": "These charts are still running in your conversation: {names}. Wait for them to finish, then publish again.",
+    "dashboard.publish_failed": "Publishing stopped before anything was published. Details for support: step {stage}; {reason}",
     "dashboard.edit_first": "This dashboard has no draft to publish. Edit it first.",
     "dashboard.slug_invalid": "A link name uses 3 to 80 lowercase English letters, digits and hyphens, and starts and ends with a letter or digit.",
     "dashboard.slug_taken": "This link name is taken. Choose another.",
@@ -7348,6 +7719,7 @@
     "user.not_found": "User not found",
     "membership.not_found": "Membership not found",
     "role.not_found": "Role not found",
+    "role.app_user_no_workspace": "The app user role can't include workspace access or full admin. To give someone the workspace, change their role.",
     "group.not_found": "Group not found",
     "group.managed_by_scim": "This group is managed by your identity provider (SCIM). Change it there.",
     "group.managed_externally": "This group is synced from your identity provider; change its members there.",
@@ -7385,6 +7757,10 @@
       "litellm_sync_failed": "The automatic sync failed unexpectedly."
     },
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
+    "data_source.transfer_forbidden": "Only the agent's owner or an organization admin can transfer it.",
+    "data_source.transfer_invalid_target": "The new owner must be an active member of this organization.",
+    "data_source.unlink_busy": "The connection could not be unlinked because another operation is using this agent's tables right now. Nothing was changed. Try again in a few minutes. (stage: {stage})",
+    "data_source.unlink_failed": "The connection could not be unlinked. Nothing was changed. Details for support: stage {stage}; {reason}",
     "memory.disabled": "User memory is turned off for this organization.",
     "memory.not_found": "That memory entry doesn't exist.",
     "memory.text_required": "Write the thing to remember.",
@@ -7396,6 +7772,7 @@
     "memory.looks_like_rule": "That's a rule for how to answer — add it to your custom instructions. Memory keeps facts about you.",
     "memory.full": "Memory is full. Delete some entries first.",
     "memory.not_active": "That entry was already changed or forgotten.",
+    "test_suite.no_active_cases": "No active test cases in this suite ({drafts} drafts). Activate them to run the suite.",
     "audit_stream.not_found": "Audit log stream not found.",
     "audit_stream.invalid_destination": "Unknown log stream destination.",
     "audit_stream.missing_field": "A required field is missing: {field}.",
@@ -7529,7 +7906,13 @@
     "license.regular_seat_limit": "Regular seat limit reached: your license allows {limit} Regular users. Remove someone, or contact sales to add seats.",
     "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count.",
     "broadcast.disabled": "Broadcasts are turned off for this organization.",
-    "broadcast.not_found": "Broadcast not found."
+    "broadcast.not_found": "Broadcast not found.",
+    "query.run_stopped": "The query was stopped.",
+    "query.run_invalid_id": "This run could not be identified.",
+    "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
+    "promptRateLimitedTitle": "Prompt limit reached",
+    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
   },
   "email": {
     "dashboardShare": {
@@ -7947,6 +8330,11 @@
     "useThisVersion": "Use this version",
     "refreshData": "Refresh data",
     "refreshDisabledViewAs": "Exit view-as to refresh — a refresh runs as you, not as the previewed member.",
+    "reloadArtifact": "Get latest version",
+    "reloadArtifactDisabledViewAs": "Exit view-as to reload — a reload draws the artifact as you, not as the previewed member.",
+    "reloadArtifactUpToDate": "Up to date (v{n})",
+    "reloadArtifactUpdated": "Updated to v{n}",
+    "reloadArtifactFailed": "Could not reload: {error}",
     "fullScreen": "Full screen",
     "openInNewTab": "Open in new tab",
     "searchMembers": "Search members by name or email...",
@@ -8158,7 +8546,8 @@
     "removeFilter": "Remove {name}",
     "chipAgent": "Agent",
     "chipPerson": "By",
-    "chipMadeBy": "Made by"
+    "chipMadeBy": "Made by",
+    "unassigned": "No agent or folder"
   },
   "consoleInstructions": {
     "title": "Instructions",
@@ -8311,7 +8700,8 @@
       "toastCreated": "Test case created",
       "toastDeleteFailed": "Failed to delete test case",
       "saveFailed": "Couldn't save the test case",
-      "runFailed": "Test case saved, but the run couldn't start"
+      "runFailed": "Test case saved, but the run couldn't start",
+      "caseNotFound": "Test case not found — it may have been deleted."
     },
     "filter": {
       "allSuites": "All suites",
@@ -8360,6 +8750,7 @@
       "prompt": "Prompt",
       "logs": "Logs",
       "openReport": "Open report",
+      "openTestCase": "Open test case",
       "model": "Model",
       "dataSources": "Data Sources",
       "files": "Files",
@@ -8457,11 +8848,19 @@
       "chip_expensive": "Expensive",
       "chip_retried": "Retried",
       "rangeAll": "All time",
+      "range15m": "Last 15 minutes",
+      "range1h": "Last hour",
+      "range4h": "Last 4 hours",
       "range24h": "Last 24 hours",
       "range7d": "Last 7 days",
       "range30d": "Last 30 days",
       "range90d": "Last 90 days",
       "rangeCustom": "Custom range",
+      "customFrom": "From",
+      "customTo": "To",
+      "customApply": "Apply",
+      "customInvalid": "The end must be after the start.",
+      "refresh": "Refresh",
       "matchLine": "{n} runs match",
       "summaryLine": "of {total} in {range} · {errors} errors · p50 {p50} · {cost} · {users} users",
       "legendMatched": "Matched",
@@ -9417,7 +9816,13 @@
       "failed": "Follow-up failed"
     },
     "subAgentWaveDone": "{total} sub-agents finished · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} sub-agents — deadline reached · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} sub-agents — deadline reached · {counts}",
+    "toolJob": {
+      "success": "Background step finished: {tool} ({duration})",
+      "error": "Background step failed: {tool} ({duration})",
+      "stopped": "Background step stopped: {tool} ({duration})",
+      "interrupted": "Background step interrupted: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "Run was stopped",
@@ -9570,8 +9975,8 @@
     "loadingPrompts": "Loading prompts…",
     "selectedCount": "{count} selected",
     "selectTables": "Select tables",
-    "customQuery": "Custom table",
-    "customQueriesOff": "Custom tables off",
+    "customQuery": "Cache",
+    "customQueriesOff": "Cache off",
     "enableCustomQueries": "Enable in AI settings",
     "reload": "Reload",
     "editQuery": "Edit {name}",
@@ -10008,6 +10413,7 @@
       "ofTotal": "{done} of {total}",
       "triggerSchedule": "Schedule",
       "triggerView": "Opened",
+      "triggerShare": "Shared",
       "triggerManual": "Refresh button",
       "statusSuccess": "Success",
       "statusPartial": "Partial",
@@ -10024,7 +10430,14 @@
       "showMore": "Show more",
       "showError": "Show why it failed",
       "versionPublished": "Published",
-      "versionDraft": "Draft"
+      "versionDraft": "Draft",
+      "triggerRetry": "Automatic retry {n}",
+      "refreshNow": "Refresh published now",
+      "retryRefresh": "Retry refresh",
+      "started": "Refresh started. Readers see the new data once every query succeeds.",
+      "refreshFailed": "The refresh couldn't start.",
+      "retryWaiting": "Automatic retry {n} of {max} at {at}",
+      "skipNotPublished": "Not published"
     },
     "page": {
       "editInMyConversation": "Edit in my conversation",
@@ -10190,6 +10603,19 @@
       "runsAsCreator": "This dashboard runs with {creator}'s data access. Approving lets this person see what {creator} sees.",
       "approveTitle": "Approve access request",
       "confirmApprove": "Approve"
+    },
+    "freshness": {
+      "asOf": "Data as of {time}",
+      "never": "Not refreshed yet",
+      "failed": "Refresh failed",
+      "refreshing": "Refreshing…",
+      "title": "Published data",
+      "lastSuccess": "Last successful refresh: {time}",
+      "kept": "Readers keep seeing this data until every query of a refresh succeeds.",
+      "refreshNow": "Refresh now",
+      "retryNow": "Retry now",
+      "allRefreshes": "See every refresh",
+      "done": "Dashboard refreshed"
     }
   },
   "dashboardSettings": {
@@ -10293,6 +10719,14 @@
       "nobodyYet": "Nobody has opened it in that time yet: nothing is prepared until someone does.",
       "off": "Each reader signs in to the data. Your organization has turned off preparing dashboards with readers' sign-ins, so each reader's charts run when they open it.",
       "onOpen": "Each reader signs in to the data: their charts run when they open the dashboard."
+    },
+    "retry": {
+      "label": "If a scheduled refresh fails",
+      "none": "don't retry",
+      "times": "retry once | retry up to {n} times",
+      "after": "first after",
+      "minutes": "1 minute | {n} minutes",
+      "hint": "The wait doubles before each try. Failures that waiting won't fix, like an invalid query or an expired sign-in, aren't retried; you're told about them at once."
     }
   },
   "dashboardDelete": {
@@ -10473,6 +10907,11 @@
     "search": "Search connectors…",
     "noResults": "No connectors match “{q}”.",
     "signIn": "Sign in",
+    "notNow": "Not now",
+    "moreToConnect": "More to connect",
+    "moreToSignIn": "{n} more connector to sign in to | {n} more connectors to sign in to",
+    "accountsToConnect": "{n} account to connect | {n} accounts to connect",
+    "unlocksAgents": "Unlocks {n} agent | Unlocks {n} agents",
     "signOut": "Sign out",
     "remove": "Remove",
     "statusConnected": "Connected",
@@ -10506,13 +10945,13 @@
     "columns": "{count} columns",
     "empty": "This table has no rows.",
     "reload": "Reload",
-    "createCustomTable": "Create custom table from this",
+    "createCustomTable": "Cache this",
     "run": "Run",
     "resetQuery": "Reset",
     "runHint": "Ctrl/⌘ + Enter to run. Read-only queries only.",
     "ofTotal": "~{total} rows in table",
     "retry": "Try again",
-    "readOnlyHint": "Editing the query needs custom tables on this connection.",
+    "readOnlyHint": "Editing the query needs Cache on this connection.",
     "storageNote": "Read straight from table storage, so this preview has no query cost.",
     "signInRequired": "This connection runs with your own credentials. Sign in to see its rows.",
     "signIn": "Sign in",
@@ -10520,6 +10959,17 @@
     "subtitle": "Sample rows from {connection}, read live from the source.",
     "close": "Close",
     "button": "Preview"
+  },
+  "queryRun": {
+    "run": "Run",
+    "running": "Running…",
+    "save": "Save",
+    "saving": "Saving…",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "stopTitle": "Stop this query. It is cancelled at the source.",
+    "stopped": "Stopped. The query was cancelled.",
+    "noPreview": "No preview yet."
   },
   "confluenceFileScope": {
     "allSpaces": "Every space this identity can see"
@@ -10570,6 +11020,9 @@
     "manage": "Can manage",
     "custom": "Custom access",
     "ownerHint": "The owner can always manage this agent.",
+    "ownerBadge": "Owns this agent",
+    "ownerLabel": "Owner",
+    "youLabel": "You",
     "editFor": "Edit access for {name}",
     "removeHint": "Removes explicit membership and permissions. Public, group or organization access may still apply.",
     "remove": "Remove",
@@ -10609,7 +11062,28 @@
       "disabled": "PII protection is off for this organization.",
       "saved": "PII policy saved",
       "saveError": "Couldn't save the PII policy"
-    }
+    },
+    "transfer": {
+      "section": "Transfer ownership",
+      "owner": "Owner: {name}",
+      "formerMember": "a former member",
+      "ownerLeft": "The owner is no longer a member of this organization. Transfer the agent so someone can look after it.",
+      "hint": "Make someone else in your organization the owner of this agent.",
+      "open": "Transfer ownership",
+      "dialogTitle": "Transfer {name}",
+      "newOwner": "New owner",
+      "pickPerson": "Choose a person",
+      "effectNewOwner": "The new owner gets Can manage access and is shown as the owner.",
+      "effectKeepYou": "You keep Can manage access. The new owner can change or remove it.",
+      "effectKeepOther": "{name} keeps Can manage access. The new owner can change or remove it.",
+      "effectUnchanged": "Access through folders and connections doesn't change.",
+      "confirm": "Transfer ownership",
+      "transferring": "Transferring…",
+      "done": "{name} now owns this agent",
+      "failed": "Couldn't transfer the agent",
+      "noTargets": "There's no one else in the organization to transfer it to."
+    },
+    "dangerZone": "Danger zone"
   },
   "productUpdates": {
     "checkbox": "Send me product updates",
@@ -10754,6 +11228,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Caching",
+    "headline": "{n} cached table | {n} cached tables",
+    "intro": "Tables BOW keeps a local copy of, so questions are answered without querying this connection. Each refresh runs as a job on the server: it can be stopped, is retried after a temporary failure, and keeps a log.",
+    "newTable": "New cached table",
+    "empty": "No cached tables on this connection yet.",
+    "unsupported": "This connection type cannot be cached.",
+    "colTable": "Table",
+    "colRows": "Rows",
+    "colLastRefresh": "Last refreshed",
+    "cancelRetry": "Cancel retry",
+    "refresh": "Refresh",
+    "edit": "Edit",
+    "noRuns": "No refreshes recorded yet.",
+    "retentionNote": "Refresh history is kept for 30 days. A failed or stopped refresh never replaces the data already cached.",
+    "attempt": "attempt {n}",
+    "rowsSoFar": "{n} rows so far",
+    "retryAt": "Trying again at {time} (attempt {n})",
+    "dailyAt": "Daily at {time}",
+    "everyHours": "Every hour | Every {n} hours",
+    "everyMinutes": "Every minute | Every {n} minutes",
+    "rowsCached": "{n} rows cached",
+    "loadFailed": "Could not load the cached tables.",
+    "refreshFailed": "Could not start the refresh.",
+    "ranOn": "Ran on",
+    "kind": "Kind",
+    "rowsRead": "Rows read",
+    "nextTry": "Next try",
+    "mode": {
+      "full": "Full",
+      "incremental": "New rows only"
+    },
+    "phases": {
+      "queued": "Waiting for its turn",
+      "waiting": "Waiting for another refresh of this connection",
+      "connecting": "Connecting to the source",
+      "estimating": "Estimating the query",
+      "querying": "Waiting for the source to answer",
+      "loading": "Loading rows",
+      "publishing": "Publishing the new data"
+    },
+    "status": {
+      "running": "Running",
+      "stopping": "Stopping",
+      "pending": "Queued",
+      "retrying": "Retry scheduled",
+      "partial": "Paused",
+      "ok": "Up to date",
+      "error": "Failed",
+      "cancelled": "Stopped",
+      "never": "Not loaded"
+    },
+    "trigger": {
+      "create": "Created",
+      "schedule": "Schedule",
+      "manual": "Manual",
+      "definition": "Query changed",
+      "resume": "Continued",
+      "retry": "Retry"
+    }
+  },
   "slackChannels": {
     "button": "Channels",
     "title": "Slack channels for this agent",
@@ -10862,8 +11397,6 @@
     "includeEvals": "{n} eval suites ({cases} cases)",
     "includeQueries": "{n} saved queries",
     "includeStarters": "{n} conversation starters",
-    "publishLabel": "Publish imported instructions",
-    "publishHint": "Off: instructions and queries arrive as drafts for review. On: each keeps its exported status.",
     "skippedConnections": "Skipped: {names}",
     "membersLeftOut": "{n} member(s) from the bundle do not exist here and will be left out",
     "importButton": "Import agent",
@@ -10982,6 +11515,7 @@
     "lockHint": "Locked: agents and users can make this stricter, never looser.",
     "needsScope": "Needs {scope}",
     "missingScopes": "Your sign-in doesn't include {scopes}. An admin grants it in the Entra app registration; then sign in again.",
+    "missingScopesSignIn": "Your sign-in doesn't include {scopes}, which the switched-on actions need. Sign in again to grant it.",
     "grantAccess": "Sign in again",
     "builtinReadHint": "Always available: reading never changes anything.",
     "effect": {
@@ -11006,6 +11540,10 @@
     "optInRead": {
       "title": "Read, off until turned on",
       "hint": "Changes nothing, but needs extra permissions: turning one on adds them to the next sign-in."
+    },
+    "optInReadNoScopes": {
+      "title": "Read, off until turned on",
+      "hint": "Changes nothing. Off until a connection admin turns it on."
     }
   },
   "cachedColumns": {
@@ -11531,6 +12069,36 @@
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruction was not pushed | {count} instructions were not pushed",
+    "pushSkippedDescription": "It applies to no agent or folder (for example, its agent was deleted or it was removed from its folder), so it has no effect: {names} | They apply to no agent or folder (for example, their agent was deleted or they were removed from their folder), so they have no effect: {names}",
+    "instructionGone": "This instruction no longer exists or you can't view it."
+  },
+  "toolJob": {
+    "elapsed": "Running for {time}",
+    "runInBackground": "Run in background",
+    "movingToBackground": "Moving to background…",
+    "runningInBackground": "Running in background",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "ranInBackground": "Ran in background · {time}",
+    "stopped": "Stopped in background · {time}",
+    "interrupted": "Interrupted: the background step was lost (server restart)",
+    "failedInBackground": "Failed in background · {time}"
+  },
+  "cacheModal": {
+    "newTitle": "New cache",
+    "editTitle": "Edit cache",
+    "delete": "Delete cache",
+    "created": "Cache created",
+    "updated": "Cache updated",
+    "deleted": "Cache deleted",
+    "timeoutLabel": "Stop a refresh after",
+    "timeoutUnit": "minutes",
+    "timeoutDefault": "Organization default ({minutes} min)",
+    "timeoutServerDefault": "Organization default",
+    "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
   },
   "entityDashboards": {
     "heading": {

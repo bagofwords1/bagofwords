@@ -1,6 +1,6 @@
 <template>
   <div v-for="section in sections" :key="section.kind" class="ps-3.5">
-    <div class="flex h-8 items-center rounded-md px-1.5 text-sm text-ink-muted hover:bg-surface-muted">
+    <div class="group/fkt flex h-8 items-center rounded-md px-1.5 text-sm text-ink-muted hover:bg-surface-muted">
       <button type="button" class="flex h-full shrink-0 items-center pe-1.5"
         :aria-label="$t('agentsPage.' + section.kind)" :aria-expanded="!collapsed.has(section.kind)" @click="toggle(section.kind)">
         <UIcon name="i-heroicons-chevron-right" class="size-3" :class="collapsed.has(section.kind) ? 'rtl:rotate-180' : 'rtl-own-transform rotate-90'" />
@@ -9,6 +9,13 @@
         <UIcon :name="section.icon" class="size-4" />
         <span class="grow">{{ $t('agentsPage.' + section.kind) }}</span>
         <span v-if="items[section.kind]" class="text-xs">{{ items[section.kind]?.length }}</span>
+      </button>
+      <!-- Same "+" an agent's Instructions / Files groups carry: a new instruction
+           scoped to this folder, or an upload into it. -->
+      <button v-if="addable(section.kind)" type="button" :data-testid="'folder-tree-add-' + (section.kind === 'files' ? 'file' : 'instruction')"
+        class="flex size-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-0 hover:bg-gray-200 group-hover/fkt:opacity-100 focus:opacity-100 dark:hover:bg-gray-700 [@media(hover:none)]:opacity-100"
+        :title="$t('agentsPage.tipAdd')" :aria-label="$t('agentsPage.tipAdd')" @click.stop="$emit('add', section.kind)">
+        <UIcon name="i-heroicons-plus" class="size-3" />
       </button>
     </div>
     <div v-if="!collapsed.has(section.kind)" class="ps-6">
@@ -33,7 +40,9 @@ type Item = {id: string, name: string}
 // an agent's Instructions list draws. Elsewhere, fall back to plain titles.
 const instrLeaf = inject<Component | null>('knowledgeInstrLeaf', null)
 const props = defineProps<{folder: {id: string, capabilities: string[], can_query: boolean}, revision: number}>()
-defineEmits<{pick: [kind: Kind, item?: Item]}>()
+defineEmits<{pick: [kind: Kind, item?: Item], add: [kind: 'instructions' | 'files']}>()
+// The side panel's own gate (FolderKnowledge.canEdit): the folder grants manage_<kind>.
+const addable = (kind: Kind) => kind !== 'evals' && props.folder.capabilities.includes('manage_' + kind)
 const groups = [
   {kind:'instructions', icon:'i-heroicons-document-text', empty:'agentsPage.noInstructions'},
   {kind:'files', icon:'i-heroicons-paper-clip', empty:'agentsPage.noFiles'},

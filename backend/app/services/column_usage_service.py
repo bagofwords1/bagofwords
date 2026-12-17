@@ -329,7 +329,7 @@ class ColumnUsageService:
     async def load_stats(self, db: AsyncSession, table_ids: Iterable[str],
                          per_table_limit: Optional[int] = None) -> Dict[str, Dict[str, object]]:
         """{table id: {lowercased column name: stats row}} for the given
-        tables, in one query.
+        tables (one query per few hundred tables).
 
         Rows are plain SQL rows (attribute access by ColumnStats column name),
         not ORM entities: a 5,000-column table can carry thousands of rows and
@@ -348,22 +348,28 @@ class ColumnUsageService:
             ColumnStats.pos_feedback_count, ColumnStats.neg_feedback_count, ColumnStats.weighted_pos_feedback,
             ColumnStats.weighted_neg_feedback, ColumnStats.last_used_at, ColumnStats.last_feedback_at,
         ]
-        if per_table_limit and per_table_limit > 0:
-            # One statement: per table, its top rows in index order
-            # (ix_colstats_table_rank), glued with UNION ALL. Each branch is a
-            # bounded index range scan, so the read does not grow with the
-            # rows a table has accumulated.
-            branches = [
-                select(*cols).where(ColumnStats.datasource_table_id == tid)
-                .order_by(ColumnStats.rank_weight.desc()).limit(per_table_limit).subquery()
-                for tid in ids
-            ]
-            parts = [select(*[b.c[c.key] for c in cols]) for b in branches]
-            stmt = parts[0] if len(parts) == 1 else union_all(*parts)
-        else:
-            stmt = select(*cols).where(ColumnStats.datasource_table_id.in_(ids))
-        for r in (await db.execute(stmt)).all():
-            out.setdefault(str(r.datasource_table_id), {})[str(r.column_name).lower()] = r
+        # Chunked: every table costs bind parameters (two per UNION branch —
+        # its id and its LIMIT — or one per IN element), and a filtered schema
+        # build can ask for a catalog's worth of tables. One statement past the
+        # driver's ceiling (32767 on PostgreSQL) fails outright.
+        from app.core.sql_chunk import chunked
+        for chunk in chunked(ids, 250 if per_table_limit and per_table_limit > 0 else 500):
+            if per_table_limit and per_table_limit > 0:
+                # Per table, its top rows in index order
+                # (ix_colstats_table_rank), glued with UNION ALL. Each branch
+                # is a bounded index range scan, so the read does not grow
+                # with the rows a table has accumulated.
+                branches = [
+                    select(*cols).where(ColumnStats.datasource_table_id == tid)
+                    .order_by(ColumnStats.rank_weight.desc()).limit(per_table_limit).subquery()
+                    for tid in chunk
+                ]
+                parts = [select(*[b.c[c.key] for c in cols]) for b in branches]
+                stmt = parts[0] if len(parts) == 1 else union_all(*parts)
+            else:
+                stmt = select(*cols).where(ColumnStats.datasource_table_id.in_(chunk))
+            for r in (await db.execute(stmt)).all():
+                out.setdefault(str(r.datasource_table_id), {})[str(r.column_name).lower()] = r
         return out
 
     async def usage_for_step(self, db: AsyncSession, step_id: str) -> List[TableColumnUsage]:

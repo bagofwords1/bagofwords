@@ -48,7 +48,15 @@ def test_haiku_5_5_catalog_entry():
     assert entry["input_cost_per_million_tokens_usd"] == 0.10
     assert entry["output_cost_per_million_tokens_usd"] == 0.50
     assert entry["is_default"] is False
-    assert not entry.get("is_small_default")
+    assert entry["is_small_default"] is True
+
+
+def test_haiku_5_5_is_the_only_anthropic_small_default():
+    small = [m["model_id"] for m in LLM_MODEL_DETAILS
+             if m["provider_type"] == "anthropic" and m.get("is_small_default")]
+    assert small == ["claude-haiku-5-5"]
+    haiku_4_5 = next(m for m in LLM_MODEL_DETAILS if m["model_id"] == "claude-haiku-4-5-20251001")
+    assert haiku_4_5["is_enabled"] is False
 
 
 # --- prompt-length pricing --------------------------------------------------

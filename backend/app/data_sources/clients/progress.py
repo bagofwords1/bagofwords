@@ -67,6 +67,13 @@ class ProgressReporter:
         self._total = total
         self._emit(None, force=True)
 
+    def switch_phase(self, phase: str) -> None:
+        """Rename the current phase without resetting its counts (a pause in
+        the same work, e.g. waiting for a lock). No-op when unchanged."""
+        if phase != self._phase:
+            self._phase = phase
+            self._emit(None, force=True)
+
     def set_total(self, total: int) -> None:
         self._total = total
         self._emit(None, force=True)

@@ -408,3 +408,86 @@ def test_connection_no_credentials():
     result = c.test_connection()
     assert result["success"] is False
     assert "username/password" in result["message"]
+
+
+# ── applications the list endpoint does not return ───────────────────────────
+#
+# `/rest/applications` lists APM business applications only. Browser (EUM)
+# and Mobile apps are separate controller applications with their own numeric
+# IDs, which `/rest/applications/{id}/metric-data` and `/metrics` accept. The
+# client must hand such an ID to the controller instead of rejecting it
+# against the APM list, while name lookup keeps resolving through that list.
+
+EUM_APP_ID = 301
+EUM_SERIES = [{
+    "metricId": 7, "metricName": "End User Response Time (ms)",
+    "metricPath": "End User Experience|App|End User Response Time (ms)",
+    "frequency": "ONE_MIN",
+    "metricValues": [{"startTimeInMillis": 1, "value": 850.0, "min": 200,
+                      "max": 4000, "sum": 85000, "count": 100}],
+}]
+
+
+@pytest.mark.parametrize("application", [EUM_APP_ID, str(EUM_APP_ID), f" {EUM_APP_ID} "])
+def test_metric_data_for_unlisted_numeric_application_id(patch_requests, application):
+    fake = patch_requests({
+        "/rest/applications": APPS,
+        f"/rest/applications/{EUM_APP_ID}/metric-data": EUM_SERIES,
+    })
+    df = _client().execute_query({
+        "table": "metric_data", "application": application,
+        "metric_path": "End User Experience|App|End User Response Time (ms)",
+        "rollup": True,
+    })
+    assert list(df["value"]) == [850.0]
+    assert list(df["sum"]) == [85000]
+    assert set(df["application_id"]) == {EUM_APP_ID}
+    md_urls = [u for _, u, _, _, _ in fake.calls if u.endswith("/metric-data")]
+    assert md_urls == [f"https://appd.bank.local:8090/controller/rest/applications/{EUM_APP_ID}/metric-data"]
+
+
+def test_metric_browse_for_unlisted_numeric_application_id(patch_requests):
+    fake = patch_requests({
+        "/rest/applications": APPS,
+        f"/rest/applications/{EUM_APP_ID}/metrics": [
+            {"name": "End User Experience", "type": "folder"},
+        ],
+    })
+    df = _client().execute_query({"table": "metric_browse", "application": EUM_APP_ID})
+    assert list(df["name"]) == ["End User Experience"]
+    browse = [c for c in fake.calls if c[1].endswith(f"/{EUM_APP_ID}/metrics")]
+    assert len(browse) == 1
+
+
+def test_listed_application_name_still_resolves_to_its_id(patch_requests):
+    # A purely numeric NAME of a listed APM app must keep resolving by name,
+    # not be mistaken for an application ID.
+    apps = APPS + [{"id": 400, "name": "2024", "description": ""}]
+    fake = patch_requests({"/rest/applications": apps, "/metric-data": []})
+    for application, app_id in (("retail-banking", 100), ("2024", 400), (200, 200)):
+        _client().execute_query({"table": "metric_data", "application": application,
+                                 "metric_path": "Overall Application Performance|*|Calls per Minute"})
+        assert fake.calls[-1][1].endswith(f"/rest/applications/{app_id}/metric-data")
+
+
+def test_controller_error_for_unknown_application_id_is_passed_through(patch_requests):
+    body = {"error": "Invalid application id 99999 is specified"}
+    patch_requests({
+        "/rest/applications": APPS,
+        "/rest/applications/99999/metric-data": _FakeResponse(body, status_code=404),
+    })
+    with pytest.raises(RuntimeError) as exc:
+        _client().execute_query({"table": "metric_data", "application": 99999,
+                                 "metric_path": "End User Experience|App|End User Response Time (ms)"})
+    assert "Invalid application id 99999 is specified" in str(exc.value)
+    assert "404" in str(exc.value)
+
+
+@pytest.mark.parametrize("application", ["no-such-app", "301abc", True, "-3"])
+def test_unknown_application_name_is_rejected_with_id_hint(patch_requests, application):
+    fake = patch_requests({"/rest/applications": APPS})
+    with pytest.raises(ValueError, match="not found") as exc:
+        _client().execute_query({"table": "metric_data", "application": application,
+                                 "metric_path": "Overall Application Performance|*|Calls per Minute"})
+    assert "numeric application ID" in str(exc.value)
+    assert all(u.endswith("/rest/applications") for _, u, _, _, _ in fake.calls)
