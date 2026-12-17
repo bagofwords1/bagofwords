@@ -366,6 +366,7 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-16 | consolidation | #2194 | The 42 step PRs were merged into one branch on current `main` (19 new commits there caused two conflicts, both resolved) and closed in favour of #2194 |
 | 2026-12-16 | decisions | #2194 | Squash merge is fine; the lint gate config ships but no workflow runs it yet |
 | 2026-12-16 | verification of #2194 | #2194 | On its exact tree (current `main` + the cleanup): backend unit 43,538 passed / 47 failed (baseline, plus one test that now fails on `main` itself and three timing tests that pass alone); frontend unit 253 / 253; `yarn build` ok; gate config passes; 168 mappers and 189 tables, as on `main` |
+| 2026-12-17 | `main` merged into #2194 | #2194 | 73 commits, no textual conflicts, three semantic fixes: `routes/mcp.py` (`main` now uses `settings`, which the cleanup had removed), two new unused imports from `main` removed, `workday_client.py` added to the gate exceptions (line-cited). Backend unit 43,821 passed / 42 failed, all in the baseline; frontend unit 254 / 254; `yarn build` ok |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -464,6 +465,7 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | A keep attributed by batch | A `noqa` reason copied onto every kept line was wrong for several of them | Test each kept import on its own; the comment names the models it keeps loaded |
 | pytest fixtures look like unused imports | `conftest.py` and some test modules import fixtures by name; F811 in tests is almost always a fixture parameter | Skip every `conftest.py`; keep any imported name that is a fixture; never fix F811 in tests |
 | Spread syntax in the frontend | A name used only as `...name(...)` looks unused to a naive scan | Count `...name` as a use; confirm zero remaining occurrences after removal |
+| A merge with no conflicts | `main` started using an import the cleanup had removed as unused (`settings` in `routes/mcp.py`); git merged both cleanly and the module then failed at import | After every merge of `main`, run the gate config and import the app; resolve by re-applying the cleanup rule to `main`'s current file, not by patching the old result |
 | A token without the `workflow` scope | A push that adds or edits a file under `.github/workflows` is rejected (deleting one is allowed) | Put the workflow text in the PR description for a maintainer to add |
 | `yarn build` in the live checkout | It rewrites `.nuxt` under the running dev server, which then stops answering | Build in a `git worktree` with `node_modules` symlinked, or run `bow-stack restart frontend` afterwards |
 | A `git worktree` lacks downloaded vendor files | `frontend/public/libs` is filled at boot, so 9 Babel/PDF unit tests fail in a fresh worktree | Copy `frontend/public/libs/` into the worktree before running `tests/unit` |
