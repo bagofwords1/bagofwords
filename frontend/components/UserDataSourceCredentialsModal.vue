@@ -45,7 +45,7 @@
         </div>
 
         <div class="flex justify-between mt-5">
-          <UButton size="xs" color="gray" variant="soft" :loading="testing" @click="onTest">{{ $t('data.testConnection') }}</UButton>
+          <UButton v-if="ds?.id" size="xs" color="gray" variant="soft" :loading="testing" @click="onTest">{{ $t('data.testConnection') }}</UButton>
           <div class="space-x-2">
             <UButton size="xs" color="gray" variant="soft" @click="emit('update:modelValue', false)">{{ $t('data.cancel') }}</UButton>
             <UButton size="xs" color="blue" variant="solid" :loading="saving" @click="onSave">{{ $t('data.save') }}</UButton>
@@ -114,6 +114,7 @@ const credentialFields = computed(() => {
 })
 
 watch(open, async (val) => {
+  testResult.value = null
   if (val) saveError.value = null
   if (val && connectionType.value) {
     await loadFields()

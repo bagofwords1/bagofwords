@@ -2037,7 +2037,7 @@ class ConnectionService:
                 db, connection, current_user,
                 config_overrides=config_overrides,
                 credential_overrides=credential_overrides,
-                catalog_only=True,
+                catalog_only=True, allow_anonymous_probe=True,
             )
             from app.data_sources.query_tag import query_tag_defaults
             with query_tag_defaults(source="connection_test", connection_id=connection.id,
@@ -3547,7 +3547,7 @@ class ConnectionService:
         current_user: User = None,
         config_overrides: dict = None,
         credential_overrides: dict = None,
-        *, policy_preview=None, catalog_only: bool = False,
+        *, policy_preview=None, catalog_only: bool = False, allow_anonymous_probe: bool = False,
     ):
         """Construct a database client for this connection.
 
@@ -3570,9 +3570,18 @@ class ConnectionService:
                     config[k] = v
         logger.info(f"construct_client: Config keys={list(config.keys()) if config else []}")
 
-        creds = await self.resolve_credentials(db, connection, current_user)
+        from app.services.access_errors import CredentialsRequiredError
+        from app.services.connection_identity import requires_personal_login
+        try:
+            creds = await self.resolve_credentials(db, connection, current_user)
+        except CredentialsRequiredError:
+            # A management test before sign-in can still check the server's
+            # Windows challenge. No mailbox or shared credentials are used.
+            if not allow_anonymous_probe or not requires_personal_login(connection):
+                raise
+            creds = {}
         # Merge credential overrides (non-empty values win, blank keeps saved)
-        if credential_overrides:
+        if credential_overrides and not requires_personal_login(connection):
             creds = _merge_credential_changes(connection.type, creds, credential_overrides)
         if getattr(self, "last_credential_identity", "system") == "system":
             # The (possibly overridden) auth method decides which system
@@ -3747,9 +3756,13 @@ class ConnectionService:
             is_admin_or_owner,
             QUERY_IDENTITY_SERVICE,
             management_requires_user_auth,
+            requires_personal_login,
         )
 
         row = await get_user_conn_cred_row(db, connection, current_user)
+        if requires_personal_login(connection) and not row_has_token(row):
+            from app.services.access_errors import CredentialsRequiredError
+            raise CredentialsRequiredError()
 
         # Delegated/OBO connections honor the admin query-identity toggle:
         #   - "service_account" (admin/owner only) → connection system creds
