@@ -25,6 +25,7 @@ from app.errors import AppError, ErrorCode
 from app.data_sources.clients.progress import IndexingCancelled, unreadable_note
 from app.models.connection import Connection, RUNTIME_CONFIG_KEYS
 from app.models.connection_table import ConnectionTable, KIND_TABLE, KIND_BOW
+from app.utils.json_sanitize import sanitize_json_strings, sanitize_utf8
 from app.models.connection_tool import ConnectionTool
 from app.models.user_connection_tool import UserConnectionTool
 from app.models.organization import Organization
@@ -3280,10 +3281,7 @@ class ConnectionService:
                     await asyncio.sleep(0)
                 if isinstance(t, dict):
                     name = t.get("name")
-                    if not name:
-                        logger.warning("refresh_schema: skipping a catalog entry with no name")
-                        continue
-                    incoming[name] = {
+                    payload = {
                         "columns": normalize_columns(t.get("columns", [])),
                         "pks": normalize_columns(t.get("pks", [])),
                         "fks": normalize_fks(t.get("fks", []) or []),
@@ -3291,15 +3289,21 @@ class ConnectionService:
                     }
                 else:
                     name = getattr(t, "name", None)
-                    if not name:
-                        logger.warning("refresh_schema: skipping a catalog entry with no name")
-                        continue
-                    incoming[name] = {
+                    payload = {
                         "columns": normalize_columns(getattr(t, "columns", [])),
                         "pks": normalize_columns(getattr(t, "pks", [])),
                         "fks": normalize_fks(getattr(t, "fks", []) or []),
                         "metadata_json": getattr(t, "metadata_json", None),
                     }
+                # Clean here as well as at flush (app/models/text_sanitize.py):
+                # the name is matched against the stored rows below, and a stored
+                # name was cleaned when it was written, so matching on the raw
+                # name would re-create the table on every refresh.
+                name = sanitize_utf8(name) if isinstance(name, str) else name
+                if not name:
+                    logger.warning("refresh_schema: skipping a catalog entry with no name")
+                    continue
+                incoming[name] = sanitize_json_strings(payload)
             empty_discovery = fresh_tables if not fresh_tables else None
 
             # Normalized into `incoming`: drop the fetched objects so they can
