@@ -1045,7 +1045,7 @@
         "stale": "{query}: die gespeicherte Abfrage {entity} läuft nicht mehr; das Dashboard behält ihr letztes Ergebnis"
       },
       "entityPrompt": {
-        "intro": "Im Dashboard „{dashboard}\" lesen die Abfragen {queries} die gespeicherte Abfrage „{entity}\".",
+        "intro": "Im Dashboard „{dashboard}\" liest die Abfrage {queries} die gespeicherte Abfrage „{entity}\". | Im Dashboard „{dashboard}\" lesen die Abfragen {queries} die gespeicherte Abfrage „{entity}\".",
         "what": {
           "changed": "Ihr Code wurde bearbeitet ({when}) und ihr Ergebnis hat sich geändert:",
           "fails": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Sie ist live (läuft bei jedem Lesen), daher schlägt das Dashboard bei der nächsten Aktualisierung fehl, bis sie korrigiert ist.",

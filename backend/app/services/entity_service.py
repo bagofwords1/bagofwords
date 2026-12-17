@@ -1157,6 +1157,15 @@ class EntityService:
         if not user_permissions:
             raise HTTPException(status_code=403, detail="Permission denied: not an organization member")
 
+        # A result stored before definitions were fingerprinted came from the
+        # definition as it is now, before this edit: stamp that, so the run
+        # after the edit can tell the dashboards that read it what changed.
+        from app.services.entity_dependencies import (
+            definition_fingerprint, stamp_fingerprint, stored_fingerprint,
+        )
+        if isinstance(entity.data, dict) and entity.data and stored_fingerprint(entity.data) is None:
+            entity.data = stamp_fingerprint(entity.data, definition_fingerprint(entity))
+
         # Determine what type of update this is and check permissions
         from app.models.entity import Entity as EntityModel
         update_type = self._determine_update_type(
@@ -1510,10 +1519,14 @@ class EntityService:
                 # every reader's cached slice and fooled a live query's max
                 # age, app.services.entity_live.)
                 # After an edit, a saved query that no longer runs breaks
-                # the dashboards that read it at their next refresh.
-                await self._tell_dashboards_after_edit(db, entity, organization, current_user,
-                                                       previous_data=previous_data, code=code_to_run,
-                                                       failure=str(e))
+                # the dashboards that read it at their next refresh. Only its
+                # saved definition, run for the shared result: code sent with
+                # the run is not saved when it fails, and a personal run's
+                # failure is the runner's own.
+                if persist_data and code_to_run == (entity.code or ""):
+                    await self._tell_dashboards_after_edit(db, entity, organization, current_user,
+                                                           previous_data=previous_data, code=code_to_run,
+                                                           failure=str(e))
                 # Re-raise as ValueError for the route to map; the cause is kept
                 # so a refusal (guard, quota) still maps to its own status.
                 raise ValueError(str(e)) from e
@@ -1550,6 +1563,13 @@ class EntityService:
                 entity.applied_params = dict(resolved_params) if resolved_params else None
             entity.last_refreshed_at = datetime.utcnow()
 
+            # A run that takes it out of "published" (as an update can): the
+            # dashboards that read it, found while it still resolves.
+            from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
+            leaving = (entity.status == "published" and payload is not None
+                       and getattr(payload, "status", None) not in (None, "published"))
+            leaving_readers = await dashboards_reading(db, str(organization.id), str(entity_id)) if leaving else []
+
             # Apply optional payload updates
             if payload:
                 if getattr(payload, "title", None) is not None:
@@ -1582,6 +1602,10 @@ class EntityService:
                              entity_id, describe_for_log(err))
                 raise AppError(ErrorCode.INTERNAL, "The run's result was saved but could not be read back.",
                                status_code=500) from None
+            if leaving_readers and entity.status != "published":
+                await tell_owners(db, str(organization.id), entity, leaving_readers, kind=UNAVAILABLE,
+                                  reason="unpublished",
+                                  actor_id=str(current_user.id) if current_user is not None else None)
             if reads_bow:
                 # The definition was saved; the rows go back to this runner
                 # only, on a detached copy that is never flushed.

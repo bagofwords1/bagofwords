@@ -462,3 +462,106 @@ def test_a_newer_report_replaces_only_its_own_saved_query():
     assert [p["entity"] for p in merged["problems"]] == ["A", "B2"]
     assert merged["status"] == "will_fail"  # the deleted one still breaks it
     assert _keep_other_queries(new, None, "b") is new
+
+
+BROKEN = "def generate_df(ds_clients, excel_files):\n    raise ValueError('no such column: n')\n"
+
+
+@pytest.mark.e2e
+def test_a_failed_run_of_unsaved_code_says_nothing(corpus, corpus_rows, test_client, spawned):
+    """Code sent with a run is saved only when the run succeeds: a failure
+    leaves the saved query as it was, and its dashboards with it."""
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={"code": BROKEN}).status_code != 200
+
+    assert _notices(corpus_rows, corpus, aid) == []
+
+
+@pytest.mark.e2e
+def test_a_result_stored_before_fingerprints_still_reports_the_edit(corpus, corpus_rows, test_client, spawned):
+    """Saved queries run before this change have no fingerprint on their
+    result: their first edit is still reported."""
+    from app.models.entity import Entity
+
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    async def strip():
+        async with async_session_maker() as db:
+            entity = await db.get(Entity, eid)
+            data = dict(entity.data)
+            data["info"] = {k: v for k, v in (data.get("info") or {}).items() if k != "definition_fingerprint"}
+            entity.data = data
+            await db.commit()
+
+    asyncio.run(strip())
+    assert test_client.put(f"/api/entities/{eid}", headers=admin,
+                           json={"code": _frame_code(["region"])}).status_code == 200
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+
+    assert _kinds(_notices(corpus_rows, corpus, aid)) == [("entity_changed", None)]
+
+
+@pytest.mark.e2e
+def test_running_a_broken_query_again_tells_no_one_again(corpus, corpus_rows, test_client, spawned):
+    from tests.e2e.dashboards.test_dashboard_usage import _rows
+
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+    assert test_client.put(f"/api/entities/{eid}", headers=admin, json={"code": BROKEN}).status_code == 200
+    test_client.post(f"/api/entities/{eid}/run", headers=admin, json={})
+    from sqlalchemy import text
+    with corpus_rows.engine.begin() as conn:
+        conn.execute(text("UPDATE notifications SET dismissed_at = CURRENT_TIMESTAMP WHERE group_key = :g"),
+                     {"g": f"dashboard_entity:{aid}"})
+
+    test_client.post(f"/api/entities/{eid}/run", headers=admin, json={})
+
+    rows = _rows(corpus_rows, "SELECT dismissed_at FROM notifications WHERE group_key = :g AND user_id = :u",
+                 g=f"dashboard_entity:{aid}", u=corpus.cast.id("owner"))
+    assert len(rows) == 1 and rows[0]["dismissed_at"] is not None
+
+
+@pytest.mark.e2e
+def test_a_run_that_unpublishes_tells_the_owner(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={"status": "draft"}).status_code == 200
+
+    assert _kinds(_notices(corpus_rows, corpus, aid)) == [("entity_unavailable", "unpublished")]
+
+
+@pytest.mark.e2e
+def test_the_notice_is_worded_after_its_worst_saved_query(corpus, corpus_rows, test_client, spawned):
+    """One saved query deleted (the dashboard will fail), then another one
+    broken (on its own it would only stop updating): the notice still says
+    the dashboard will fail, and names both."""
+    admin = as_(corpus, "admin")
+    ids = []
+    for title in ("Regional orders", "Country totals"):
+        eid = _saved_query(corpus, title, code=_frame_code(["region", "n"]))
+        _on_chinook(corpus, eid)
+        assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+        ids.append(eid)
+    aid = _dashboard_with_code(corpus_rows, corpus, ["a = load_entity('Regional orders')",
+                                                     "b = load_entity('Country totals')",
+                                                     "return a"])
+    _publish(test_client, corpus, spawned, aid)
+
+    assert test_client.delete(f"/api/entities/{ids[0]}", headers=admin).status_code == 200
+    assert test_client.put(f"/api/entities/{ids[1]}", headers=admin, json={"code": BROKEN}).status_code == 200
+    test_client.post(f"/api/entities/{ids[1]}/run", headers=admin, json={})
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    assert notice["dashboards"][0]["status"] == "will_fail"
+    assert notice["i18n"]["title_variant"] == "entity_deleted"
+    assert set(notice["i18n"]["entity"].split(", ")) == {"Regional orders", "Country totals"}
+
+
+def test_a_fixed_saved_query_leaves_the_notice():
+    from app.services.entity_dependencies import _keep_other_queries
+
+    old = [{"id": "d", "problems": [{"kind": "entity_fails", "reason": "stale", "entity_id": "a", "entity": "A"}]}]
+    new = {"id": "d", "status": "will_fail", "problems": [{"kind": "entity_deleted", "entity_id": "b", "entity": "B"}]}
+
+    assert [p["entity"] for p in _keep_other_queries(new, old, "b", still_open=set())["problems"]] == ["B"]
+    assert [p["entity"] for p in _keep_other_queries(new, old, "b", still_open={"a"})["problems"]] == ["A", "B"]

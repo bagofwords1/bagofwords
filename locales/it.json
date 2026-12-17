@@ -1045,7 +1045,7 @@
         "stale": "{query}: la query salvata {entity} non viene più eseguita; la dashboard mantiene il suo ultimo risultato"
       },
       "entityPrompt": {
-        "intro": "Nella dashboard \"{dashboard}\" le query {queries} leggono la query salvata \"{entity}\".",
+        "intro": "Nella dashboard \"{dashboard}\" la query {queries} legge la query salvata \"{entity}\". | Nella dashboard \"{dashboard}\" le query {queries} leggono la query salvata \"{entity}\".",
         "what": {
           "changed": "Il suo codice è stato modificato ({when}) e il suo risultato è cambiato:",
           "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita. È live (eseguita a ogni lettura), quindi la dashboard fallisce al prossimo aggiornamento finché non viene corretta.",

@@ -1045,7 +1045,7 @@
         "stale": "{query}: a consulta salva {entity} não é mais executada; o dashboard mantém o último resultado"
       },
       "entityPrompt": {
-        "intro": "No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
+        "intro": "No dashboard \"{dashboard}\", a consulta {queries} lê a consulta salva \"{entity}\". | No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
         "what": {
           "changed": "O código dela foi editado ({when}) e o resultado mudou:",
           "fails": "O código dela foi editado ({when}) e ela não é mais executada. Ela é ao vivo (executada a cada leitura), então o dashboard falha na próxima atualização até ser corrigida.",

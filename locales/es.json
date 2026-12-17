@@ -1115,7 +1115,7 @@
         "stale": "{query}: la consulta guardada {entity} ya no se ejecuta; el dashboard conserva su último resultado"
       },
       "entityPrompt": {
-        "intro": "En el dashboard \"{dashboard}\", las consultas {queries} leen la consulta guardada \"{entity}\".",
+        "intro": "En el dashboard \"{dashboard}\", la consulta {queries} lee la consulta guardada \"{entity}\". | En el dashboard \"{dashboard}\", las consultas {queries} leen la consulta guardada \"{entity}\".",
         "what": {
           "changed": "Su código se editó ({when}) y su resultado cambió:",
           "fails": "Su código se editó ({when}) y ya no se ejecuta. Es en vivo (se ejecuta en cada lectura), así que el dashboard falla en su próxima actualización hasta que se corrija.",

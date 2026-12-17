@@ -1147,7 +1147,7 @@
         "stale": "{query}: the saved query {entity} no longer runs; the dashboard keeps its last result"
       },
       "entityPrompt": {
-        "intro": "In dashboard \"{dashboard}\", the queries {queries} read the saved query \"{entity}\".",
+        "intro": "In dashboard \"{dashboard}\", the query {queries} reads the saved query \"{entity}\". | In dashboard \"{dashboard}\", the queries {queries} read the saved query \"{entity}\".",
         "what": {
           "changed": "Its code was edited ({when}) and its result changed:",
           "fails": "Its code was edited ({when}) and it no longer runs. It is live (run on every read), so the dashboard fails on its next refresh until it is fixed.",

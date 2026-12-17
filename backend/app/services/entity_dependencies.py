@@ -210,20 +210,69 @@ def _status(kind: str, reason: str | None) -> str:
     return "changed" if kind == CHANGED or (kind == FAILS and reason == "stale") else "will_fail"
 
 
-def _keep_other_queries(entry: dict, previous: list | None, entity_id: str) -> dict:
+def _variant(kind: str | None, reason: str | None) -> str | None:
+    return "entity_stale" if kind == FAILS and reason == "stale" else kind
+
+
+def _entry_of(previous: list | None, dashboard_id: str) -> dict | None:
+    return next((d for d in previous or [] if isinstance(d, dict) and d.get("id") == dashboard_id), None)
+
+
+def _own_problems(entry: dict | None, entity_id: str) -> list[dict]:
+    return [p for p in (entry or {}).get("problems") or []
+            if isinstance(p, dict) and p.get("entity_id") == entity_id]
+
+
+def _keep_other_queries(entry: dict, previous: list | None, entity_id: str,
+                        still_open: set[str] | None = None) -> dict:
     """A dashboard has one notice, but each saved query it reads is its own
     problem: a newer report about this saved query replaces only what was
     said about it, and what the notice said about the others stays (two
-    saved queries deleted with their agent are both listed). The dashboard
-    takes the worst status of what is left."""
-    old = next((d for d in previous or [] if isinstance(d, dict) and d.get("id") == entry["id"]), None)
-    others = [p for p in (old or {}).get("problems") or []
-              if isinstance(p, dict) and p.get("entity_id") and p.get("entity_id") != entity_id]
+    saved queries deleted with their agent are both listed), unless that one
+    is fixed by now (``still_open``: the saved queries whose problem still
+    holds; None keeps all). The dashboard takes the worst status of what is
+    left, and the notice is worded after it."""
+    others = [p for p in (_entry_of(previous, entry["id"]) or {}).get("problems") or []
+              if isinstance(p, dict) and p.get("entity_id") and p.get("entity_id") != entity_id
+              and (still_open is None or p.get("entity_id") in still_open)]
     if not others:
         return entry
     problems = others + [p for p in entry["problems"] if p not in others]
-    worst = "will_fail" if any(_status(p.get("kind"), p.get("reason")) == "will_fail" for p in problems) else "changed"
-    return {**entry, "problems": problems, "status": worst}
+    failing = [p for p in problems if _status(p.get("kind"), p.get("reason")) == "will_fail"]
+    worst = failing[0] if failing else entry["problems"][0] if entry["problems"] else problems[0]
+    return {**entry, "problems": problems, "status": "will_fail" if failing else "changed",
+            "variant": _variant(worst.get("kind"), worst.get("reason"))}
+
+
+async def _still_open(db, problems: list[dict]) -> set[str]:
+    """Of the saved queries these problems are about, those whose problem
+    still holds: still deleted, still out of "published", or still not
+    running its current definition. A changed result stays until the
+    dashboard is fixed, which the notice cannot see."""
+    ids = list({str(p["entity_id"]) for p in problems if isinstance(p, dict) and p.get("entity_id")})
+    if not ids:
+        return set()
+    from sqlalchemy.orm import selectinload
+
+    current = {str(e.id): e for e in (await db.execute(
+        select(Entity).options(selectinload(Entity.data_sources)).where(Entity.id.in_(ids))
+    )).scalars().all()}
+    open_ids = set()
+    for p in problems:
+        eid = str(p.get("entity_id") or "")
+        e = current.get(eid)  # None: deleted (deleted ones are hidden from reads)
+        kind = p.get("kind")
+        if kind == DELETED:
+            holds = e is None
+        elif kind == UNAVAILABLE:
+            holds = e is None or e.status != "published"
+        elif kind == FAILS:
+            holds = e is None or e.status != "published" or stored_fingerprint(e.data) != definition_fingerprint(e)
+        else:
+            holds = True
+        if holds:
+            open_ids.add(eid)
+    return open_ids
 
 
 async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason, issues, failure, actor_id) -> int:
@@ -306,25 +355,36 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
                 Notification.organization_id == organization_id, Notification.user_id == uid,
                 Notification.group_key == group_key, Notification.deleted_at.is_(None),
             ).order_by(Notification.created_at.desc()).limit(1))).first()
+            last = (latest.subject_json or {}) if latest is not None else {}
+            # A broken query run again as is fails the same way: the person
+            # was told already, read or dismissed.
+            said = _own_problems(_entry_of(last.get("dashboards"), dash["id"]), str(entity.id))
+            if kind == FAILS and said and sorted(map(repr, said)) == sorted(map(repr, problems)):
+                continue
             previous = {}
             dedup = True
             if latest is not None:
                 if latest.dismissed_at is not None:
                     dedup = False  # a later change is a new notice
                 else:
-                    previous = latest.subject_json or {}
-            entry = _keep_other_queries(entry, previous.get("dashboards"), str(entity.id))
+                    previous = last
+            old = _entry_of(previous.get("dashboards"), dash["id"])
+            still_open = await _still_open(db, (old or {}).get("problems") or []) if old else None
+            entry = _keep_other_queries(entry, previous.get("dashboards"), str(entity.id), still_open)
+            # Worded after the worst problem left on it, naming every saved query.
+            this_variant = entry.pop("variant", None) or variant
+            entities = list(dict.fromkeys(p.get("entity") or "" for p in entry["problems"] if p.get("entity")))
             entries = _merge(previous.get("dashboards"), [entry])
             name = dash["title"] or "Dashboard"
             await inbox_service.notify_users(
                 db, organization_id=organization_id, user_ids=[uid], source=SOURCE_DASHBOARD,
                 type="dashboard_entity_changed",
                 title=f'"{name}" reads a saved query that changed',
-                body=f'The saved query "{entity.title}" that this dashboard reads changed.',
+                body=f'The saved query "{", ".join(entities) or entity.title}" that this dashboard reads changed.',
                 severity="warning", link=dash["link"], actor_user_id=actor_id,
                 subject={"kind": "dashboard_entity", "dashboards": entries, "dashboards_hidden": 0,
-                         "i18n": {"dashboard": name, "entity": entity.title or "",
-                                  "title_variant": variant, "variant": variant}},
+                         "i18n": {"dashboard": name, "entity": ", ".join(entities) or entity.title or "",
+                                  "title_variant": this_variant, "variant": this_variant}},
                 group_key=group_key, dedup=dedup,
             )
             told += 1

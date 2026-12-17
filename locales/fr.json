@@ -1045,7 +1045,7 @@
         "stale": "{query} : la requête enregistrée {entity} ne s'exécute plus ; le dashboard garde son dernier résultat"
       },
       "entityPrompt": {
-        "intro": "Dans le dashboard « {dashboard} », les requêtes {queries} lisent la requête enregistrée « {entity} ».",
+        "intro": "Dans le dashboard « {dashboard} », la requête {queries} lit la requête enregistrée « {entity} ». | Dans le dashboard « {dashboard} », les requêtes {queries} lisent la requête enregistrée « {entity} ».",
         "what": {
           "changed": "Son code a été modifié ({when}) et son résultat a changé :",
           "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus. Elle est en direct (exécutée à chaque lecture) : le dashboard échoue à sa prochaine actualisation jusqu'à sa correction.",

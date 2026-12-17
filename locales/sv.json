@@ -1045,7 +1045,7 @@
         "stale": "{query}: den sparade frågan {entity} körs inte längre; dashboarden behåller dess senaste resultat"
       },
       "entityPrompt": {
-        "intro": "I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
+        "intro": "I dashboarden \"{dashboard}\" läser frågan {queries} den sparade frågan \"{entity}\". | I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
         "what": {
           "changed": "Dess kod redigerades ({when}) och dess resultat ändrades:",
           "fails": "Dess kod redigerades ({when}) och den körs inte längre. Den är live (körs vid varje läsning), så dashboarden misslyckas vid nästa uppdatering tills den rättas.",

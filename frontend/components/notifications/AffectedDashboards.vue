@@ -234,7 +234,8 @@ function entityFixPrompt(d: Dashboard): string {
   for (const { p, queries, items } of entityGroups(d)) {
     const what = entityWhat(p)
     kinds.add(what)
-    lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '), entity: p.entity || '' }))
+    lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '), entity: p.entity || '' },
+      queries.length))
     lines.push(t(P + `what.${what}`, { entity: p.entity || '', when }))
     for (const i of p.issues || []) lines.push('- ' + issueText(i, s => s || ''))
     // What each query shows readers today, and what its next refresh loses:
