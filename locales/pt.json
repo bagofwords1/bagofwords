@@ -5080,6 +5080,7 @@
       "listing_workspaces": "Listagem: espaços de trabalho",
       "workspace_models": "Listagem: modelos",
       "workspace_reports": "Listagem: relatórios",
+      "checking_shared_models": "Verificação: acesso a modelos compartilhados",
       "model_metadata": "Leitura: modelos",
       "model_introspection": "Processamento: modelos",
       "assembling_models": "Montagem: modelos",

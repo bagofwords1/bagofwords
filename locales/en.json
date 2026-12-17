@@ -6777,6 +6777,7 @@
       "listing_workspaces": "Listing workspaces",
       "workspace_models": "Listing models",
       "workspace_reports": "Listing reports",
+      "checking_shared_models": "Checking access to shared models",
       "model_metadata": "Reading models",
       "model_introspection": "Processing models",
       "assembling_models": "Assembling models",
