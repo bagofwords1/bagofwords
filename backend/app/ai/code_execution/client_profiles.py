@@ -260,7 +260,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("qlik_sense_client", "QlikSenseClient", f"{_ID} (app), qlik_sense_client.py:559"),
     _refused("qlik_sense_onprem_client", "QlikSenseOnPremClient",
              f"{_ID} (app), the Engine query it shares with the cloud client, _qix_catalog.py:1158"),
-    _refused("tableau_client", "TableauClient", f"{_ID} (datasource_luid), tableau_client.py:742"),
+    _refused("tableau_client", "TableauClient", f"{_ID} (datasource_luid), tableau_client.py:889"),
     _refused("aws_cost_client", "AwsCostClient", f"{_ID} (operation_name), aws_cost_client.py:149"),
     _refused("neo4j_client", "Neo4jClient",
              "native params: passed to the driver, never rendered into the text, neo4j_client.py:316"),
@@ -385,7 +385,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"(_qix_catalog.py:1319), an existing object's data by id (:1384), "
             f"or a value search (:1679); all read-only Engine calls on an app in the connection's scope"),
     _exempt("tableau_client", "TableauClient",
-            f"{_SPEC}: datasource and field specs to VizQL query-datasource, tableau_client.py:756"),
+            f"{_SPEC}: datasource and field specs to VizQL query-datasource, tableau_client.py:904"),
     _exempt("mecm_client", "MecmClient", f"{_SPEC}: OData options on a GET, mecm_client.py:292"),
     _exempt("priority_erp_client", "PriorityErpClient", f"{_SPEC}: OData options on a GET, priority_erp_client.py:285"),
     _exempt("sage_intacct_client", "SageIntacctClient",

@@ -2239,7 +2239,19 @@ class TableauConfig(BaseModel):
     site_name: Optional[str] = Field(None, title="Site Name", description="", json_schema_extra={"ui:type": "string"})
     verify_ssl: bool = Field(True, title="Verify SSL", description="", json_schema_extra={"ui:type": "boolean"})
     timeout_sec: int = Field(30, ge=1, le=300, title="Timeout (sec)", description="", json_schema_extra={"ui:type": "number"})
-    default_project_id: Optional[str] = Field(None, title="Default Project ID", description="", json_schema_extra={"ui:type": "string"})
+    projects: Optional[str] = Field(
+        None,
+        title="Projects",
+        description="Optional project name(s), path(s) such as Finance/Sales, or ID(s), comma-separated. If empty, every published data source the signed-in user can see is discovered.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    include_sub_projects: bool = Field(
+        True,
+        title="Include sub-projects",
+        description="Also include the projects nested under each listed project.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    default_project_id: Optional[str] = Field(None, title="Default Project ID", description="Older single-project limit, by project ID. Use Projects instead.", json_schema_extra={"ui:type": "string"})
     api_version: str = Field("3.21", title="API Version", description="Tableau REST API version. Change only for older on-prem Tableau Server.", json_schema_extra={"ui:type": "string"})
     ca_certificate: Optional[str] = Field(
         None,

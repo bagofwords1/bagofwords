@@ -9,7 +9,9 @@ Contract under test:
   what they see;
 * a member without the attribute is BLOCKED — never handed the service user;
 * with no signed-in user (indexing) the saved service user is used;
-* the app's secret is never returned by the API.
+* the app's secret is never returned by the API;
+* a connection limited to projects stays inside them for every member, for
+  the listing and for a query by id.
 
 The Tableau server is `tests.unit.fake_tableau` on loopback (it verifies the
 signed token for real); everything in the app runs for real, including the
@@ -34,7 +36,7 @@ PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
 def tableau(monkeypatch):
     for name in PROXY_VARS:
         monkeypatch.delenv(name, raising=False)
-    tc._SESSIONS.clear()
+    tc.reset_caches()
     fake = FakeTableau()
     fake.add_app(CLIENT_ID, SECRET_ID, SECRET)
     for user in ("svc-bow", "dana", "noa"):
@@ -44,16 +46,17 @@ def tableau(monkeypatch):
     fake.url = fake.start()
     yield fake
     fake.stop()
-    tc._SESSIONS.clear()
+    tc.reset_caches()
 
 
-def _create(test_client, org, tableau, *, bindings=None, auth_policy="system_only", run_as="svc-bow", **cred_changes):
+def _create(test_client, org, tableau, *, bindings=None, auth_policy="system_only", run_as="svc-bow",
+            config=None, **cred_changes):
     credentials = {"client_id": CLIENT_ID, "secret_id": SECRET_ID, "secret_value": SECRET, "run_as_user": run_as}
     credentials.update(cred_changes)
     body = {
         "name": f"tableau-{uuid.uuid4().hex[:6]}",
         "type": "tableau",
-        "config": {"server_url": tableau.url, "auth_type": "connected_app"},
+        "config": {"server_url": tableau.url, "auth_type": "connected_app", **(config or {})},
         "credentials": {k: v for k, v in credentials.items() if v is not None},
         "auth_policy": auth_policy,
     }
@@ -138,3 +141,26 @@ def test_a_member_mapped_to_a_user_tableau_does_not_know_is_refused(test_client,
     # Only the service user (the connection test, indexing) ever got a session.
     assert {s["user"] for s in tableau.accepted_signins()} <= {"svc-bow"}
     assert any(not s["ok"] for s in tableau.signins)
+
+
+@pytest.mark.e2e
+def test_a_connection_limited_to_projects_stays_inside_them_for_every_member(test_client, org, tableau):
+    dana = org["invite"]({"tableau_user": "dana"})
+    payroll = next(d["id"] for d in tableau.datasources if d["name"] == "Payroll")
+    r = _create(test_client, org, tableau, auth_policy="user_required",
+                bindings={"run_as_user": "tableau_user"}, config={"projects": "Sales"})
+    assert r.status_code == 200, r.json()
+
+    # dana may see Payroll in Tableau; this connection does not reach it.
+    for user_id in (dana["user_id"], None):
+        client = _client_for(r.json()["id"], user_id)
+        assert _visible(client) == ["Superstore"]
+        with pytest.raises(RuntimeError):
+            client.execute_query(payroll, [{"fieldCaption": "Salary"}])
+    assert not any(q["path"] == "/vds/query-datasource" for q in tableau.requests)
+
+
+@pytest.mark.e2e
+def test_a_connection_limited_to_a_project_that_does_not_exist_is_not_created(test_client, org, tableau):
+    r = _create(test_client, org, tableau, config={"projects": "No such project"})
+    assert r.status_code >= 400, r.json()

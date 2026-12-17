@@ -11,6 +11,10 @@ Sign-in is one of:
   belongs to, so Tableau applies that user's own permissions and row-level
   security. The user is fixed (a service account) or, under "Require user
   authentication", each member's admin-set attribute.
+
+``projects`` limits the connection to some Tableau projects (by name, path or
+id, sub-projects included by default). The limit holds for discovery and for
+every query: a data source outside it is refused even when its id is known.
 """
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
@@ -50,6 +54,13 @@ _SESSION_CACHE_SIZE = 512
 _SESSIONS: "OrderedDict[str, tuple]" = OrderedDict()   # key -> (token, site_id, signed_in_at)
 _SESSIONS_LOCK = threading.Lock()
 _SIGNIN_LOCKS: Dict[str, threading.Lock] = {}
+
+# What a project limit resolves to, and which project a data source is in:
+# asked of Tableau once per identity, then reused for a few minutes so a query
+# does not pay for the project listing each time.
+_LOOKUP_MAX_AGE_SEC = 5 * 60
+_LOOKUP_CACHE_SIZE = 4096
+_LOOKUPS: "OrderedDict[tuple, tuple]" = OrderedDict()   # key -> (value, stored_at)
 
 
 def _flag(value: Any) -> bool:
@@ -171,6 +182,8 @@ class TableauClient(DataSourceClient):
         run_as_user: Optional[str] = None,
         scopes: Any = None,
         ca_certificate: Optional[str] = None,
+        projects: Optional[str] = None,
+        include_sub_projects: bool = True,
     ):
         self.server_url = server_url
         self.site_name = site_name
@@ -188,6 +201,16 @@ class TableauClient(DataSourceClient):
         self.timeout_sec = timeout_sec
         self.default_project_id = default_project_id
         self.include_datasource_ids = include_datasource_ids or []
+        self.projects = projects
+        self.include_sub_projects = _flag(include_sub_projects)
+        # Project names, paths ("Finance/Sales") or ids this connection is
+        # limited to; empty = every project. The older single-project setting
+        # is one more entry.
+        self._project_entries: List[str] = []
+        for entry in [*(str(projects or "").split(",")), str(default_project_id or "")]:
+            entry = entry.strip()
+            if entry and entry.lower() not in {e.lower() for e in self._project_entries}:
+                self._project_entries.append(entry)
 
         # What `verify=` takes on every request: off, the pasted CA, or the
         # deployment trust store. Passed per request so REQUESTS_CA_BUNDLE in
@@ -444,17 +467,37 @@ class TableauClient(DataSourceClient):
                 details["rest_api_version"] = info["rest_api_version"]
             version_note = f" (Tableau {info['product_version']})" if info.get("product_version") else ""
 
-            list_url = f"{base_url}/api/{self._api_version}/sites/{self._site_id}/datasources?pageNumber=1&pageSize=1&format=json"
-            resp = self._request("GET", list_url)
-            if resp.status_code >= 300:
-                _, text = _tableau_error(resp)
-                return {
-                    "success": False,
-                    "message": f"Signed in, but listing published data sources failed: HTTP {resp.status_code} {text}",
-                    **details,
-                }
-            ds_items = ((resp.json() or {}).get("datasources") or {}).get("datasource") or []
-            datasource_id = ds_items[0].get("id") if ds_items else None
+            scope = self._project_scope()
+            if scope is not None:
+                # Limited to projects: a name that matches nothing is a
+                # mistake to fix now, not an empty catalog to find later.
+                allowed, unknown = scope
+                if unknown:
+                    return {
+                        "success": False,
+                        "message": (
+                            "Signed in, but no project on this site matches "
+                            + ", ".join(f"'{e}'" for e in unknown)
+                            + ". Use a project name, a path such as Finance/Sales, or a project ID "
+                            "that the signed-in user can see."
+                        ),
+                        **details,
+                    }
+                in_scope = self.list_published_datasources()
+                datasource_id = in_scope[0].get("id") if in_scope else None
+                details["projects"] = len(allowed)
+            else:
+                list_url = f"{base_url}/api/{self._api_version}/sites/{self._site_id}/datasources?pageNumber=1&pageSize=1&format=json"
+                resp = self._request("GET", list_url)
+                if resp.status_code >= 300:
+                    _, text = _tableau_error(resp)
+                    return {
+                        "success": False,
+                        "message": f"Signed in, but listing published data sources failed: HTTP {resp.status_code} {text}",
+                        **details,
+                    }
+                ds_items = ((resp.json() or {}).get("datasources") or {}).get("datasource") or []
+                datasource_id = ds_items[0].get("id") if ds_items else None
 
             unavailable = (
                 f"Signed in, but VizQL Data Service is not available on this server{version_note}. "
@@ -470,11 +513,12 @@ class TableauClient(DataSourceClient):
                 if _vds_unavailable(health):
                     return {"success": False, "message": unavailable, **details}
                 who = f" '{self.run_as_user}'" if self._auth_mode() == AUTH_CONNECTED_APP else ""
+                where = "in the projects this connection is limited to" if scope is not None else "on this site"
                 return {
                     "success": True,
                     "message": (
                         f"Connected to Tableau, but the signed-in user{who} sees no published data "
-                        "sources on this site. Grant it access to the projects BOW should reach."
+                        f"sources {where}. Grant it access to the projects BOW should reach."
                     ),
                     **details,
                 }
@@ -541,9 +585,104 @@ class TableauClient(DataSourceClient):
 
         if self.include_datasource_ids:
             results = [r for r in results if r.get("id") in set(self.include_datasource_ids)]
-        if self.default_project_id:
-            results = [r for r in results if r.get("project_id") == self.default_project_id]
+        allowed = self._require_projects()
+        if allowed is not None:
+            results = [r for r in results if r.get("project_id") in allowed]
         return results
+
+    # ----------------------------
+    # Project limit
+    # ----------------------------
+
+    def list_projects(self) -> List[Dict]:
+        """Every project the signed-in user can see: id, name, parent id."""
+        self.connect()
+        results: List[Dict] = []
+        page_number = 1
+        while True:
+            url = (
+                f"{self.server_url.rstrip('/')}/api/{self._api_version}/sites/{self._site_id}/projects"
+                f"?pageNumber={page_number}&pageSize=1000&format=json"
+            )
+            resp = self._request("GET", url)
+            if resp.status_code >= 300:
+                raise RuntimeError(f"Listing projects failed: HTTP {resp.status_code} {resp.text}")
+            payload = resp.json() or {}
+            items = (payload.get("projects") or {}).get("project") or []
+            for p in items:
+                results.append({
+                    "id": p.get("id"),
+                    "name": p.get("name") or "",
+                    "parent_id": p.get("parentProjectId") or None,
+                })
+            total = int((payload.get("pagination") or {}).get("totalAvailable", len(results)))
+            if len(results) >= total or not items:
+                break
+            page_number += 1
+        return results
+
+    def _project_scope(self) -> Optional[tuple]:
+        """``(allowed project ids, entries that match no project)``, or None
+        when the connection is not limited to projects."""
+        if not self._project_entries:
+            return None
+        key = ("scope", self._session_key(), "\x1f".join(e.lower() for e in self._project_entries),
+               self.include_sub_projects)
+        cached = _cached_lookup(key)
+        if cached is not None:
+            return cached
+        scope = _resolve_projects(self.list_projects(), self._project_entries, self.include_sub_projects)
+        _store_lookup(key, scope)
+        return scope
+
+    def _require_projects(self) -> Optional[set]:
+        """The allowed project ids, raising when the limit names only projects
+        that are not on the site (as this user sees it). None = no limit."""
+        scope = self._project_scope()
+        if scope is None:
+            return None
+        allowed, unknown = scope
+        if not allowed:
+            raise RuntimeError(
+                "This connection is limited to the Tableau project(s) "
+                + ", ".join(f"'{e}'" for e in unknown)
+                + ", and the signed-in user sees none of them on this site. Check the names in "
+                "\"Projects\" and the user's permissions on those projects."
+            )
+        return allowed
+
+    def _datasource_project_id(self, datasource_luid: str) -> Optional[str]:
+        """The project a data source is in, as Tableau reports it for this user."""
+        key = ("ds-project", self._session_key(), str(datasource_luid))
+        cached = _cached_lookup(key)
+        if cached is not None:
+            return cached
+        from urllib.parse import quote
+
+        url = (
+            f"{self.server_url.rstrip('/')}/api/{self._api_version}/sites/{self._site_id}"
+            f"/datasources/{quote(str(datasource_luid), safe='')}?format=json"
+        )
+        resp = self._request("GET", url)
+        if resp.status_code >= 300:
+            raise RuntimeError(f"Data source lookup failed: HTTP {resp.status_code} {resp.text}")
+        project_id = (((resp.json() or {}).get("datasource") or {}).get("project") or {}).get("id")
+        if project_id:
+            _store_lookup(key, project_id)
+        return project_id
+
+    def _check_datasource_in_scope(self, datasource_luid: str) -> None:
+        """Refuse a data source outside the connection's project limit. The
+        limit is a boundary, not a listing filter: an id learned elsewhere
+        must not get around it."""
+        allowed = self._require_projects()
+        if allowed is None:
+            return
+        if self._datasource_project_id(datasource_luid) not in allowed:
+            raise RuntimeError(
+                f"Data source {datasource_luid} is outside the Tableau projects this connection is "
+                "limited to. Query only the data sources listed in the schema."
+            )
 
     @discovery_progress
     def get_schemas(self, prior_tables: Optional[Dict[str, Dict]] = None, progress_callback=None) -> List[Table]:
@@ -569,6 +708,14 @@ class TableauClient(DataSourceClient):
 
         datasources = self.list_published_datasources()
         tables: List[Table] = []
+        scope = self._project_scope()
+        if scope is not None and scope[1]:
+            # A listed project that no longer resolves (renamed, or hidden from
+            # this user) must not read as "its data sources were deleted".
+            self.mark_discovery_incomplete(
+                "tableau projects",
+                RuntimeError("No project matches " + ", ".join(f"'{e}'" for e in scope[1])),
+            )
 
         # datasourceLuid -> prior entry (entries without columns are ignored so
         # a previously-unreadable datasource still gets a real introspection).
@@ -753,6 +900,7 @@ class TableauClient(DataSourceClient):
         """
 
         self.connect()
+        self._check_datasource_in_scope(datasource_luid)
         url = f"{self.server_url.rstrip('/')}/api/v1/vizql-data-service/query-datasource"
         body = {
             "datasource": {
@@ -1217,6 +1365,86 @@ def _store_session(key: str, token: str, site_id: str) -> None:
         while len(_SESSIONS) > _SESSION_CACHE_SIZE:
             old, _ = _SESSIONS.popitem(last=False)
             _SIGNIN_LOCKS.pop(old, None)
+
+
+def _cached_lookup(key: tuple):
+    with _SESSIONS_LOCK:
+        entry = _LOOKUPS.get(key)
+        if entry is None:
+            return None
+        value, stored_at = entry
+        if time.monotonic() - stored_at > _LOOKUP_MAX_AGE_SEC:
+            _LOOKUPS.pop(key, None)
+            return None
+        _LOOKUPS.move_to_end(key)
+        return value
+
+
+def _store_lookup(key: tuple, value) -> None:
+    with _SESSIONS_LOCK:
+        _LOOKUPS[key] = (value, time.monotonic())
+        _LOOKUPS.move_to_end(key)
+        while len(_LOOKUPS) > _LOOKUP_CACHE_SIZE:
+            _LOOKUPS.popitem(last=False)
+
+
+def reset_caches() -> None:
+    """Forget every shared session and lookup (tests; nothing in the app needs it)."""
+    with _SESSIONS_LOCK:
+        _SESSIONS.clear()
+        _SIGNIN_LOCKS.clear()
+        _LOOKUPS.clear()
+
+
+def _resolve_projects(projects: List[Dict], entries: List[str], include_sub_projects: bool) -> tuple:
+    """``(allowed ids, unmatched entries)`` for a project limit.
+
+    An entry is tried as a project id, then as a path from a top-level project
+    ("Finance/Sales"; a top-level project's path is its name), then as the
+    bare name of nested projects: every one of that name. Names compare
+    without case.
+    Tableau lets two projects share a name under different parents, which is
+    what the path form is for.
+    """
+    by_id = {p["id"]: p for p in projects if p.get("id")}
+    children: Dict[str, List[str]] = {}
+    for p in by_id.values():
+        parent = p.get("parent_id")
+        if parent in by_id:
+            children.setdefault(parent, []).append(p["id"])
+
+    def path_of(pid: str) -> str:
+        parts, seen = [], set()
+        while pid in by_id and pid not in seen:
+            seen.add(pid)
+            parts.append(by_id[pid]["name"].strip().lower())
+            pid = by_id[pid].get("parent_id")
+        return "/".join(reversed(parts))
+
+    paths = {pid: path_of(pid) for pid in by_id}
+    allowed: set = set()
+    unknown: List[str] = []
+    for entry in entries:
+        wanted = entry.strip().lower()
+        as_path = "/".join(part.strip() for part in wanted.split("/"))
+        matches = [pid for pid in by_id if pid.lower() == wanted]
+        if not matches:
+            matches = [pid for pid, path in paths.items() if path == as_path]
+        if not matches:
+            # No top-level project has this name (its path would have matched).
+            matches = [pid for pid, p in by_id.items() if p["name"].strip().lower() == wanted]
+        if not matches:
+            unknown.append(entry)
+            continue
+        stack = list(matches)
+        while stack:
+            pid = stack.pop()
+            if pid in allowed:
+                continue
+            allowed.add(pid)
+            if include_sub_projects:
+                stack.extend(children.get(pid, []))
+    return allowed, unknown
 
 
 def _forget_session(key: str, token: Optional[str] = None) -> None:

@@ -18,8 +18,18 @@ person, and queries that run as each member's own Tableau user.
   - `ca_certificate` (pasted PEM) for a server on an internal CA; `verify_ssl`
     reads form strings.
   - The Metadata API query takes the data source id as a GraphQL variable.
+  - `projects` limits the connection to some Tableau projects, by name, path
+    (`Finance/Sales`) or id, sub-projects included unless
+    `include_sub_projects` is off. The limit applies to the listing and to
+    every query: `execute_query` looks up the data source's project and refuses
+    one outside the limit before calling VizQL Data Service. A name that
+    matches no project fails the connection test, and marks a discovery run
+    incomplete so the catalog is kept. `default_project_id` still works and
+    counts as one more entry.
 - `backend/app/schemas/data_sources/configs.py`: `TableauConnectedAppCredentials`,
-  `TableauConfig.ca_certificate`.
+  `TableauConfig.ca_certificate`, `.projects`, `.include_sub_projects`.
+- `backend/app/ai/code_execution/client_profiles.py` cites `tableau_client.py`
+  by line; update both lines when `execute_query` moves.
 - `backend/app/schemas/data_source_registry.py`: the `connected_app` variant
   (system scope, `run_as_user` is member-bindable), methods exclusive.
 
@@ -38,7 +48,7 @@ cd backend && uv sync --frozen --extra dev
 TESTING=true ENVIRONMENT=production uv run pytest \
   tests/unit/test_tableau_auth.py tests/unit/test_tableau_incremental.py -q
 ```
-Result: `60 passed`.
+Result: `85 passed`.
 
 Each fix was switched off in turn to see its tests fail:
 
@@ -50,6 +60,11 @@ Each fix was switched off in turn to see its tests fail:
 | pasted CA certificate | 2 |
 | `auth_type` decides the method | 1 |
 | GraphQL variable | 3 |
+| query-time project check | 3 |
+| sub-projects | 10 |
+| path matching | 6 |
+| unknown project fails the test | 1 |
+| limit matching nothing is an error | 1 |
 
 ## Loop B — through the API
 ```bash
@@ -67,6 +82,7 @@ server), then builds the client as each member:
 | member mapped to `noa` | `noa` | Superstore |
 | member with no attribute, admin included | none (403) | nothing |
 | indexing (no user) | `svc-bow` | Payroll, Superstore |
+| connection limited to `Sales`, member mapped to `dana` | `dana` | Superstore; a query for Payroll by id is refused |
 
 ## Loop C — by hand against the app
 ```bash

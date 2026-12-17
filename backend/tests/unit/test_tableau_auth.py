@@ -38,12 +38,10 @@ SECRET = "s3cr3t-value-" + "x" * 40
 @pytest.fixture(autouse=True)
 def _fresh_sessions(monkeypatch):
     """Signed-in sessions are shared per process; no test inherits another's."""
-    tc._SESSIONS.clear()
-    tc._SIGNIN_LOCKS.clear()
+    tc.reset_caches()
     _clear_proxy_env(monkeypatch)
     yield
-    tc._SESSIONS.clear()
-    tc._SIGNIN_LOCKS.clear()
+    tc.reset_caches()
 
 
 @pytest.fixture
@@ -447,3 +445,149 @@ def test_verify_ssl_is_on_unless_switched_off_in_the_form():
     assert cfg(server_url="https://t.example.com").ca_certificate is None
     assert TableauClient(server_url="https://t.example.com", pat_name="n", pat_token="t").verify_ssl is True
 
+
+
+# ── limiting a connection to projects ───────────────────────────────────────
+
+
+@pytest.fixture
+def tree():
+    """Finance ─ Payroll ─ Bonuses, Sales ─ Reports, Marketing ─ Reports: two
+    projects called Reports, under different parents."""
+    fake = FakeTableau()
+    fake.add_pat("bow-token", "pat-secret", "svc")
+    ids = {}
+    ids["finance"] = fake.add_project("Finance")
+    ids["payroll"] = fake.add_project("Payroll", ids["finance"])
+    ids["bonuses"] = fake.add_project("Bonuses", ids["payroll"])
+    ids["sales"] = fake.add_project("Sales")
+    ids["sales_reports"] = fake.add_project("Reports", ids["sales"])
+    ids["marketing"] = fake.add_project("Marketing")
+    ids["marketing_reports"] = fake.add_project("Reports", ids["marketing"])
+    fake.ds = {
+        "ledger": fake.add_datasource("Ledger", project_id=ids["finance"]),
+        "salaries": fake.add_datasource("Salaries", project_id=ids["payroll"]),
+        "bonus": fake.add_datasource("Bonus plan", project_id=ids["bonuses"]),
+        "orders": fake.add_datasource("Orders", project_id=ids["sales"]),
+        "pipeline": fake.add_datasource("Pipeline", project_id=ids["sales_reports"]),
+        "campaigns": fake.add_datasource("Campaigns", project_id=ids["marketing_reports"]),
+    }
+    fake.ids = ids
+    fake.url = fake.start()
+    yield fake
+    fake.stop()
+
+
+ALL = ["Bonus plan", "Campaigns", "Ledger", "Orders", "Pipeline", "Salaries"]
+
+
+def test_no_project_limit_discovers_everything(tree):
+    assert names(pat_client(tree)) == ALL
+    assert not any(r["path"].endswith("/projects") for r in tree.requests)   # and costs nothing extra
+
+
+@pytest.mark.parametrize("projects, expected", [
+    ("Finance", ["Bonus plan", "Ledger", "Salaries"]),               # sub-projects come along
+    ("finance ", ["Bonus plan", "Ledger", "Salaries"]),              # names compare without case
+    ("Sales, Marketing", ["Campaigns", "Orders", "Pipeline"]),       # several projects
+    ("Finance/Payroll", ["Bonus plan", "Salaries"]),                 # a path
+    ("Finance / Payroll / Bonuses", ["Bonus plan"]),
+    ("Sales/Reports", ["Pipeline"]),                                 # the path tells two "Reports" apart
+    ("Marketing/Reports", ["Campaigns"]),
+    ("Reports", ["Campaigns", "Pipeline"]),                          # a bare nested name: every match
+    ("Payroll", ["Bonus plan", "Salaries"]),
+])
+def test_a_project_limit_keeps_only_those_projects(tree, projects, expected):
+    assert names(pat_client(tree, projects=projects)) == expected
+
+
+def test_a_project_can_be_named_by_its_id(tree):
+    assert names(pat_client(tree, projects=tree.ids["marketing_reports"])) == ["Campaigns"]
+
+
+def test_a_top_level_name_wins_over_a_nested_project_of_the_same_name(tree):
+    nested = tree.add_project("Sales", tree.ids["marketing"])
+    tree.add_datasource("Shadow", project_id=nested)
+    assert names(pat_client(tree, projects="Sales")) == ["Orders", "Pipeline"]
+    assert names(pat_client(tree, projects="Marketing/Sales")) == ["Shadow"]
+
+
+@pytest.mark.parametrize("off", [False, "false", "0"])
+def test_sub_projects_can_be_left_out(tree, off):
+    assert names(pat_client(tree, projects="Finance", include_sub_projects=off)) == ["Ledger"]
+
+
+def test_the_older_single_project_setting_still_limits_and_adds_to_the_list(tree):
+    assert names(pat_client(tree, default_project_id=tree.ids["sales_reports"])) == ["Pipeline"]
+    both = pat_client(tree, projects="Marketing", default_project_id=tree.ids["sales_reports"])
+    assert names(both) == ["Campaigns", "Pipeline"]
+
+
+def test_discovery_and_single_lookups_follow_the_limit(tree):
+    client = pat_client(tree, projects="Finance/Payroll")
+    assert sorted(t.name for t in client.get_schemas()) == ["Bonuses/Bonus plan", "Payroll/Salaries"]
+    assert client.get_schema("Payroll/Salaries").columns
+    with pytest.raises(RuntimeError):
+        client.get_schema("Sales/Orders")
+    with pytest.raises(RuntimeError):
+        client.get_schema(tree.ds["orders"])     # nor by its id
+
+
+def test_a_query_outside_the_limit_is_refused_even_with_the_id(tree):
+    client = pat_client(tree, projects="Finance")
+    assert len(client.execute_query(tree.ds["salaries"], [{"fieldCaption": "Sales"}])) == 1
+    with pytest.raises(RuntimeError) as refused:
+        client.execute_query(tree.ds["orders"], [{"fieldCaption": "Sales"}])
+    assert "outside" in str(refused.value)
+    # Tableau was never asked for the data.
+    asked = [r["body"]["datasource"]["datasourceLuid"] for r in tree.requests if r["path"] == "/vds/query-datasource"]
+    assert asked == [tree.ds["salaries"]]
+
+
+def test_a_query_for_an_id_tableau_does_not_know_is_refused_under_a_limit(tree):
+    with pytest.raises(RuntimeError):
+        pat_client(tree, projects="Finance").execute_query("no-such-datasource", [{"fieldCaption": "Sales"}])
+    assert not any(r["path"] == "/vds/query-datasource" for r in tree.requests)
+
+
+def test_a_project_name_that_matches_nothing_fails_the_connection_test(tree):
+    result = pat_client(tree, projects="Finance, Finanse").test_connection()
+    assert result["success"] is False
+    assert "Finanse" in result["message"] and "'Finance'" not in result["message"]
+
+
+def test_a_limit_that_matches_nothing_is_an_error_not_an_empty_catalog(tree):
+    client = pat_client(tree, projects="Gone")
+    with pytest.raises(RuntimeError) as failed:
+        client.get_schemas()
+    assert "Gone" in str(failed.value)
+    with pytest.raises(RuntimeError):
+        client.execute_query(tree.ds["orders"], [{"fieldCaption": "Sales"}])
+
+
+def test_a_renamed_project_marks_discovery_incomplete_instead_of_dropping_its_tables(tree):
+    client = pat_client(tree, projects="Finance, Sales")
+    tree.projects[tree.ids["sales"]]["name"] = "Revenue"
+    tables = client.get_schemas()
+    assert {t.name.split("/")[1] for t in tables} == {"Ledger", "Salaries", "Bonus plan"}
+    assert any("Sales" in failure for failure in client._discovery_failures)
+
+
+def test_the_connection_test_probes_a_data_source_inside_the_limit(tree):
+    for luid in tree.ds.values():
+        if luid != tree.ds["campaigns"]:
+            tree.no_api_access.add(("svc", luid))
+    result = pat_client(tree, projects="Marketing").test_connection()
+    assert result["success"] is True and "API Access" not in result["message"]
+
+
+def test_an_empty_limit_passes_the_test_and_says_where_it_looked(tree):
+    empty = tree.add_project("Empty")
+    result = pat_client(tree, projects=empty).test_connection()
+    assert result["success"] is True
+    assert "projects this connection is limited to" in result["message"]
+
+
+def test_the_form_offers_the_project_limit_with_sub_projects_on():
+    cfg = REGISTRY["tableau"].config_schema(server_url="https://t.example.com")
+    assert cfg.projects is None and cfg.include_sub_projects is True

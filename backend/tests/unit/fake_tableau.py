@@ -10,6 +10,7 @@ It keeps the rules of the real server that the client has to live with:
 * a session token that stops working once revoked (401);
 * content permissions per user: the listing and VizQL Data Service answer for
   the signed-in user only;
+* projects that nest, and may share a name under different parents;
 * VizQL Data Service that can be missing (404, a server before 2025.1),
   switched off (403 / 403157) or refuse a data source (403 / 403800).
 
@@ -40,7 +41,8 @@ class FakeTableau:
         self.users: set[str] = set()
         self.pats: dict[str, tuple[str, str]] = {}          # token name -> (secret, user)
         self.apps: dict[str, dict] = {}                     # client id -> {"secrets": {id: value}, "enabled": bool}
-        self.datasources: list[dict] = []                   # {"id", "name", "project", "viewers": set|None, "rows": [...], "fields": [...]}
+        self.datasources: list[dict] = []                   # {"id", "name", "project", "project_id", "viewers": set|None, "rows": [...], "fields": [...]}
+        self.projects: dict[str, dict] = {}                 # project id -> {"name", "parent"}
         self.vds = "on"                                     # on | missing | disabled
         self.no_api_access: set[tuple[str, str]] = set()    # (user, datasource id)
         self.sessions: dict[str, dict] = {}                 # session token -> {"user", "pat"}
@@ -65,10 +67,25 @@ class FakeTableau:
         app["secrets"][secret_id] = secret_value
         app["enabled"] = enabled
 
-    def add_datasource(self, name: str, project: str = "Finance", viewers=None, rows=None, fields=None) -> str:
+    def add_project(self, name: str, parent: str | None = None) -> str:
+        """A project under ``parent`` (a project id), or top-level. Returns its id."""
+        project_id = "proj-" + uuid.uuid4().hex[:12]
+        self.projects[project_id] = {"name": name, "parent": parent}
+        return project_id
+
+    def _top_level(self, name: str) -> str:
+        for project_id, p in self.projects.items():
+            if p["name"] == name and p["parent"] is None:
+                return project_id
+        return self.add_project(name)
+
+    def add_datasource(self, name: str, project: str = "Finance", viewers=None, rows=None, fields=None,
+                       project_id: str | None = None) -> str:
+        """In top-level project ``project`` (by name), or in ``project_id``."""
         luid = str(uuid.uuid4())
+        project_id = project_id or self._top_level(project)
         self.datasources.append({
-            "id": luid, "name": name, "project": project,
+            "id": luid, "name": name, "project": self.projects[project_id]["name"], "project_id": project_id,
             "viewers": set(viewers) if viewers is not None else None,
             "rows": rows if rows is not None else [{"Region": "East", "Sales": 10}],
             "fields": fields if fields is not None else [
@@ -163,9 +180,28 @@ class FakeTableau:
                 return 200, {
                     "pagination": {"pageNumber": "1", "pageSize": "100", "totalAvailable": str(len(visible))},
                     "datasources": {"datasource": [
-                        {"id": d["id"], "name": d["name"], "project": {"id": "proj-" + d["project"], "name": d["project"]}}
+                        {"id": d["id"], "name": d["name"], "project": {"id": d["project_id"], "name": d["project"]}}
                         for d in visible
                     ]},
+                }
+            m = re.fullmatch(r"/api/[\d.]+/sites/[^/]+/datasources/([^/]+)", path)
+            if m:
+                d = next((d for d in self.datasources
+                          if d["id"] == m.group(1) and (d["viewers"] is None or user in d["viewers"])), None)
+                if d is None:
+                    return 404, _rest_error("404004", "Resource Not Found", "Datasource could not be found.")
+                return 200, {"datasource": {"id": d["id"], "name": d["name"],
+                                            "project": {"id": d["project_id"], "name": d["project"]}}}
+            if re.fullmatch(r"/api/[\d.]+/sites/[^/]+/projects", path):
+                items = []
+                for project_id, p in self.projects.items():
+                    item = {"id": project_id, "name": p["name"]}
+                    if p["parent"]:
+                        item["parentProjectId"] = p["parent"]
+                    items.append(item)
+                return 200, {
+                    "pagination": {"pageNumber": "1", "pageSize": "1000", "totalAvailable": str(len(items))},
+                    "projects": {"project": items},
                 }
             if path == "/api/metadata/graphql":
                 luid = (body.get("variables") or {}).get("luid")
