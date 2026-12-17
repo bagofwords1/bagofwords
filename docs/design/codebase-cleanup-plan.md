@@ -5,6 +5,10 @@
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
+>
+> **Where the work is:** steps 1–36 are in one PR, #2194. The PR numbers in the step tables
+> below are the original per-step PRs; they were closed on 2026-12-16 in favour of #2194 and
+> remain as the review record.
 
 ## Context
 
@@ -30,7 +34,9 @@ that stops the cleaned-up categories from growing back.
 
 1. **Behaviour-preserving.** A cleanup step changes no user-visible behaviour. Bugs found on
    the way (P0.3, P0.4) are fixed in their own PRs, never mixed into a refactor.
-2. **One step = one small PR.** Target ≤ ~400 changed lines or one directory. Split further
+2. **One step = one small PR** (set aside for the first 36 steps, by decision on 2026-12-16:
+   42 small PRs proved harder to manage and review than one, so they were combined into #2194;
+   see "Pull requests"). Target ≤ ~400 changed lines or one directory. Split further
    rather than grow a PR.
 3. **Merge fast, avoid hot files.** These files change daily; touch them only in a dedicated,
    minimal PR and rebase right before merge: `backend/app/ai/agent_v2.py`,
@@ -85,8 +91,8 @@ env the CI unit job sets); exact commands are in Appendix A.
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
-| P0.1 | Copy this plan to `docs/design/codebase-cleanup-plan.md`; set Status to ACTIVE | ☑ | branch `claude/cleanup-P0.1-plan` | Plan stored in repo |
-| P0.2 | Record baselines in an appendix of the plan: ruff counts per directory, backend unit + frontend unit pass/fail lists on `main`, `yarn build` result, exact test commands that work in the DevBox | ☑ | branch `claude/cleanup-P0.1-plan` | See "Appendix A". Backend unit: 44 failed / 43,492 passed; frontend unit 252 / 252; `yarn build` ok |
+| P0.1 | Copy this plan to `docs/design/codebase-cleanup-plan.md`; set Status to ACTIVE | ☑ | #2163 | Plan stored in repo |
+| P0.2 | Record baselines in an appendix of the plan: ruff counts per directory, backend unit + frontend unit pass/fail lists on `main`, `yarn build` result, exact test commands that work in the DevBox | ☑ | #2163 | See "Appendix A". Backend unit: 44 failed / 43,492 passed; frontend unit 252 / 252; `yarn build` ok |
 | P0.3 | Triage all 28 F821 undefined names. Fix the real ones with a test each: `services/report_service.py:5002` (`logging`), `ai/tools/implementations/create_data.py:2071` (`ToolErrorEvent`); check `llm_service.py:2224`, `agent_reliability_service.py:695`, `external_platform_service.py:926`, `routes/connection.py:2357`. `fix(...)` PR; CHANGELOG per `release-notes` skill if user-facing | ☑ | #2142 | 28 F821 triaged: 6 real bugs fixed with 13 test cases, 22 are unimported names in annotations (no runtime error) and remain for a later step. F821 28 → 22 |
 | P0.4 | Check at runtime whether `<DocFileEmbed>` in `components/dashboard/DocViewer.vue:12,28` resolves (registered name is `DashboardDocFileEmbed`). Fix with UI evidence if broken | ☑ | #2141 | Confirmed broken at runtime (`Failed to resolve component: DocFileEmbed`): images in shared and exported documents rendered nothing. Fixed by importing the component; before/after in the PR |
 
@@ -358,6 +364,8 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-15 | P1.12 (D6) | #2185, #2186 | Remaining F401/F821 cleared; gate config written. With every branch merged: F401 21 (all listed exceptions), F811 0, F821 0; 42 branches merge without conflict, net ≈ −10,400 lines |
 | 2026-12-16 | review round 1 | 41 PRs | Reviewer findings applied: hot files taken out of #2156/#2157, 6 unneeded keeps removed and the rest given exact reasons, a vacuous test assertion in #2175 replaced, `BOW_PLANNER=v2` now warns (#2184), stale references and doc lines fixed. Follow-up after #2160 and #2182 both merge: `publishStatusLabel`, `publishStatusDescription` and `publishStatusBadgeClass` in `useDataSourcePublishStatus.ts` become unused |
 | 2026-12-16 | consolidation | #2194 | The 42 step PRs were merged into one branch on current `main` (19 new commits there caused two conflicts, both resolved) and closed in favour of #2194 |
+| 2026-12-16 | decisions | #2194 | Squash merge is fine; the lint gate config ships but no workflow runs it yet |
+| 2026-12-16 | verification of #2194 | #2194 | On its exact tree (current `main` + the cleanup): backend unit 43,538 passed / 47 failed (baseline, plus one test that now fails on `main` itself and three timing tests that pass alone); frontend unit 253 / 253; `yarn build` ok; gate config passes; 168 mappers and 189 tables, as on `main` |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -413,15 +421,26 @@ fixtures work; P1.11 must not "fix" those), F401 376, F841 71, F821 3.
 
 A step's run is compared against this list; the two timing tests may flip either way.
 
+**Update 2026-12-16.** `main` has moved since the baseline:
+
+- `test_renderer_completeness` now fails on `main` itself: a commit there shifted a line in
+  `exchange_onprem_client.py` that `client_profiles.py` cites by number (1074 vs 1147).
+- `main`'s CI is red on its own: 33 failing tests in its latest run (24 dashboards e2e, 3 other
+  e2e, and the 6 non-QVD unit failures above), plus `integration-llms`. A red check on a PR has
+  to be compared with `main` by test name.
+- More timing-sensitive tests fail at random under load, on unrelated PRs too:
+  `test_sql_guard_dialects` ("linear time"), `sandbox/test_pause`, `test_encrypted_json_perf`,
+  `test_custom_table_jobs`, `test_browser_file_downloads`.
+
 ### Frontend
 
 `node --test` over the 138 files in `tests/unit/*.mjs`: 252 tests, 252 pass. `yarn build`: exit 0.
 
 ## Appendix B — What the first steps taught (read before continuing)
 
-**How the steps are landing.** The plan file is not on `main` yet, so step PRs branch from
-`main` and carry code only; this tracker is updated on `claude/cleanup-P0.1-plan`. Once that
-branch merges, the per-step procedure applies as written.
+**How the steps landed.** Each step was built and reviewed as its own PR from `main`. Those 42
+PRs were then merged into one branch and closed in favour of #2194, which also carries this
+file. After #2194 merges, the per-step procedure applies as written, one PR per step.
 
 **Merge order.** None: see "Pull requests" above.
 
