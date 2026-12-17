@@ -2186,6 +2186,53 @@ class TableauPATCredentials(BaseModel):
     pat_token: str | None = Field(None, title="PAT Token", description="", json_schema_extra={"ui:type": "password"})
 
 
+class TableauConnectedAppCredentials(BaseModel):
+    """A Tableau connected app with Direct Trust.
+
+    BOW signs a short-lived token with the app's secret and Tableau opens the
+    session as the named user, applying that user's own permissions and
+    row-level security. The secret can sign in as any user of the site, so it
+    is the admin's to set, never a member's.
+    """
+    client_id: str = Field(
+        ...,
+        title="Client ID",
+        description="The connected app's client ID (Tableau: Settings > Connected Apps).",
+        json_schema_extra={"ui:type": "string"},
+    )
+    secret_id: str = Field(
+        ...,
+        title="Secret ID",
+        description="The ID of a secret generated for the connected app.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    secret_value: str = Field(
+        ...,
+        title="Secret value",
+        description="The value of that secret. Tableau shows it once, when the secret is generated.",
+        json_schema_extra={"ui:type": "password"},
+    )
+    run_as_user: str | None = Field(
+        None,
+        title="Run queries as",
+        description=(
+            "The Tableau user name queries run as (case-sensitive; the email address on Tableau Cloud). "
+            "Use a service account for a shared connection. Under \"Require user authentication\", map it "
+            "to a member attribute so each member runs as their own Tableau user."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:memberBindable": True},
+    )
+    scopes: str | None = Field(
+        None,
+        title="Scopes",
+        description=(
+            "Leave blank for read-only access to content and VizQL Data Service "
+            "(tableau:content:read tableau:viz_data_service:read). Space-separated."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+
+
 
 class TableauConfig(BaseModel):
     server_url: str = Field(..., title="Server URL", description="", json_schema_extra={"ui:type": "string"})
@@ -2194,6 +2241,12 @@ class TableauConfig(BaseModel):
     timeout_sec: int = Field(30, ge=1, le=300, title="Timeout (sec)", description="", json_schema_extra={"ui:type": "number"})
     default_project_id: Optional[str] = Field(None, title="Default Project ID", description="", json_schema_extra={"ui:type": "string"})
     api_version: str = Field("3.21", title="API Version", description="Tableau REST API version. Change only for older on-prem Tableau Server.", json_schema_extra={"ui:type": "string"})
+    ca_certificate: Optional[str] = Field(
+        None,
+        title="Trusted CA certificate",
+        description="Optional PEM certificate of the internal CA that signed the Tableau server's certificate. Used instead of turning off Verify SSL.",
+        json_schema_extra={"ui:type": "textarea"},
+    )
     #include_datasource_ids: Optional[List[str]] = None
 
 
@@ -6522,7 +6575,8 @@ __all__ = [
     "BigQueryDefaultCredentials",
     "VerticaCredentials",
     "AwsRedshiftCredentials",
-    "TableauCredentials",
+    "TableauPATCredentials",
+    "TableauConnectedAppCredentials",
     "DuckDBNoAuthCredentials",
     "DuckDBAwsCredentials",
     "DuckDBGcpCredentials",
