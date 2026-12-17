@@ -50,7 +50,10 @@
           <div class="mt-2 mb-5" data-testid="management-account">
             <p class="status-meta font-medium text-gray-700 dark:text-gray-300">{{ $t(personalManagement ? 'data.yourAccount' : 'data.organizationAccount') }}</p>
             <p class="status-meta text-ink-muted mt-1">{{ $t(personalManagement ? 'data.managementPersonalHint' : 'data.managementOrganizationHint') }}</p>
-            <button v-if="needsPersonalSignIn" :disabled="signingIn" class="mt-2 inline-flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50" @click="signIn"><Spinner v-if="signingIn" class="h-3 w-3" />{{ $t('data.signIn') }}</button>
+            <UButton v-if="personalExchange" class="mt-2" size="xs" color="blue" :disabled="loading || state.busy || editing" @click="showLogin = true">
+              {{ $t(needsPersonalSignIn ? 'data.signIn' : 'data.edit') }}
+            </UButton>
+            <button v-else-if="needsPersonalSignIn" :disabled="signingIn" class="mt-2 inline-flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50" @click="signIn"><Spinner v-if="signingIn" class="h-3 w-3" />{{ $t('data.signIn') }}</button>
           </div>
           <div v-if="!needsPersonalSignIn" class="space-y-1 mb-6">
             <div class="flex items-start gap-2 status-body text-gray-800 dark:text-gray-200">
@@ -92,9 +95,11 @@
         </div>
       </div>
     </UModal>
+    <UserDataSourceCredentialsModal v-model="showLogin" :data-source="{ name: connection?.name, connection }" @saved="loginSaved" />
   </UModal>
 </template>
 <script setup lang="ts">
+import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
 import ConnectionAccessRules from '~/components/datasources/ConnectionAccessRules.vue'
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
 import ConnectionIndexingPanel from '~/components/datasources/ConnectionIndexingPanel.vue'
@@ -156,8 +161,23 @@ const editing = ref(false)
 const formRevision = ref(0)
 const savedValues = ref<any>(null)
 const localValues = computed(() => savedValues.value || props.initialValues)
-const personalManagement = computed(() => localValues.value?.management_auth === 'user')
-const needsPersonalSignIn = computed(() => personalManagement.value && props.connection?.allowed_user_auth_modes?.includes('oauth') && !props.connection?.user_status?.has_user_credentials)
+const personalExchange = computed(() => props.connection?.type === 'exchange_onprem'
+  && (localValues.value?.auth_policy ?? props.connection.auth_policy) === 'user_required')
+const personalManagement = computed(() => personalExchange.value || localValues.value?.management_auth === 'user')
+const showLogin = ref(false)
+const savedLogin = ref(false)
+const { load: refreshConnectors } = useConnectors()
+const needsPersonalSignIn = computed(() => personalManagement.value
+  && (personalExchange.value ? !savedLogin.value : props.connection?.allowed_user_auth_modes?.includes('oauth'))
+  && !props.connection?.user_status?.has_user_credentials)
+function loginSaved() {
+  savedLogin.value = true
+  currentTest.value = null
+  testedAt.value = null
+  cancelEdit()
+  emit('success')
+  void refreshConnectors({ force: true })
+}
 const signingIn = ref(false)
 const route = useRoute()
 async function signIn() {
@@ -260,6 +280,8 @@ async function refreshSchema() {
 }
 watch(() => [props.modelValue, props.connection?.id], () => {
   stop()
+  showLogin.value = false
+  savedLogin.value = false
   if (!props.modelValue || !props.connection?.id) return
   editing.value = false
   savedValues.value = null
