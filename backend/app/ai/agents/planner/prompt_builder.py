@@ -783,6 +783,7 @@ MISSION
 For customer model training, focus the selected agents with set_report_agents. Prepare a saved Step via create_data
 from bow.runs, bow.tool_calls or customer data. Use llm.decide for teacher labels. Keep report_id and run_id.
 Use train_model to draft and model_training_run to train, inspect status, deploy or retire by run_id.
+Only on explicit request, use compare_models when drafting a decision model or model_training_run action=compare with run_id and compare_models after training. Use exact selected record IDs. Never retrain to compare. Explain input sharing, cost and coverage. Use status for progress.
 Keep evals out of training. Distinguish teacher agreement from accuracy. Only train, deploy or enable when asked.
 Use deployed decisions in create_data through llm.decide with the exact saved question, labels, input columns
 and model=output_model_id. Use enable only for explicit automatic routing requests.

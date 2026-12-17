@@ -11,7 +11,7 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.organization import Organization
 from app.models.user import User
-from app.services.model_training import service
+from app.services.model_training import comparisons, service
 from app.services.model_training.schema import TrainingConnection
 
 router = APIRouter(prefix="/model-training", tags=["model training"])
@@ -126,7 +126,7 @@ async def status(
         run = await service.undeploy(db, run)
     else:
         run = await service.refresh(db, run)
-    return service.view(run)
+    return {**service.view(run), "is_author": run.created_by == current_user.id}
 
 
 @router.get("/runs/{run_id}/examples")
@@ -141,7 +141,53 @@ async def examples(
         raise HTTPException(403, "Only the training author may review Step examples")
     if run.recipe.get("model_type") == "decision":
         import json
+
         rows = run.dataset
-        return [[{"role":"user", "content":json.dumps(row["inputs"], ensure_ascii=False)},
-                 {"role":"assistant", "content":row["label"]}] for row in rows if row["split"] == "train"][:5]
+        return [
+            [
+                {"role": "user", "content": json.dumps(row["inputs"], ensure_ascii=False)},
+                {"role": "assistant", "content": row["label"]},
+            ]
+            for row in rows
+            if row["split"] == "train"
+        ][:5]
     return [row["messages"] for row in run.dataset if row["split"] == "train"][:5]
+
+
+@router.get("/runs/{run_id}/comparison-models")
+async def comparison_models(
+    run_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    if run.created_by != current_user.id or run.status not in ("trained", "ready", "retired"):
+        return []
+    try:
+        _, models = await comparisons.catalog(db, organization, current_user, run)
+    except ValueError:
+        return []
+    tokens = comparisons.estimated_tokens(run)
+    return [{**comparisons.descriptor(model), "estimated_usd": comparisons.estimate(tokens, model)} for model in models]
+
+
+@router.get("/runs/{run_id}/disagreements/{model_id}")
+async def disagreements(
+    run_id: str,
+    model_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    if run.created_by != current_user.id:
+        return []
+    preds = run.metrics.get("_predictions", {})
+    if model_id not in run.metrics.get("comparisons", {}) or model_id not in preds:
+        return []
+    return [
+        {"inputs": row["inputs"], "label": row["label"], "student": student, "other": other}
+        for row, student, other in zip(comparisons.test_rows(run), preds["student"], preds[model_id], strict=True)
+        if other is not None and other != student
+    ][:20]

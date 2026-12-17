@@ -23,7 +23,7 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.plan_decision import PlanDecision
 from app.services.connected_application_service import agent_ceiling
-from app.services.model_training import aws, decision, jobs, registry, steps
+from app.services.model_training import aws, comparisons, decision, jobs, registry, steps
 
 
 async def authorize(db, org, user, ids, permission="manage"):
@@ -284,6 +284,17 @@ async def prepare(db, org, user, report, spec):
             "training_hourly_usd": cfg.get("training_hourly_usd"),
         },
     )
+    if spec.compare_models:
+        _, models = await comparisons.catalog(db, org, user, run)
+        selected = comparisons.resolve(models, spec.compare_models)
+        tokens = comparisons.estimated_tokens(run)
+        run.recipe = {**run.recipe, "compare_models": [comparisons.descriptor(m) for m in selected]}
+        run.metrics = {
+            **run.metrics,
+            "comparison_estimates": [
+                {"id": m.record_id, "name": m.name, "estimated_usd": comparisons.estimate(tokens, m)} for m in selected
+            ],
+        }
     db.add(run)
     await db.commit()
     await db.refresh(run)
@@ -308,7 +319,7 @@ async def get_run(db, org, user, run_id, *, with_dataset=False):
 
 def view(run):
     return {
-        k: getattr(run, k)
+        k: comparisons.public_metrics(comparisons.expire(run.metrics)) if k == "metrics" else getattr(run, k)
         for k in (
             "id",
             "name",

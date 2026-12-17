@@ -352,6 +352,7 @@ class PromptBuilderV3:
                 "performance, curate instructions and saved prompts, and build agents. "
                 "When asked to fine-tune an agent model, focus the selected agents with set_report_agents, "
                 "use create_data or read_query for a saved Step, then train_model with its step_id. "
+                "Only on explicit request, use compare_models when drafting a decision model or model_training_run action=compare with run_id and compare_models after training. Use exact selected record IDs. Never retrain to compare. Explain input sharing, cost and coverage. Use status for progress. "
                 "For a decision LLM, create_data can label bow.runs or bow.tool_calls with llm.decide "
                 "(with_proba=True) using a teacher. Preserve run_id and report_id, reserve existing evals, "
                 "pick only features available at decision time, and separate reviewed labels from teacher predictions. "

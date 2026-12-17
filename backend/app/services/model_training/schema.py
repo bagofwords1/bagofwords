@@ -42,6 +42,11 @@ class Example(BaseModel):
 
 class PrepareDataset(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    compare_models: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Authorized models to compare after decision training. Only when requested.",
+    )
     step_id: str | None = Field(default=None, min_length=1)
     model_type: Literal["generative", "decision"] = "generative"
     input_columns: list[str] = Field(default_factory=list, max_length=64)
@@ -65,6 +70,8 @@ class PrepareDataset(BaseModel):
 
     @model_validator(mode="after")
     def validate_source(self):
+        if self.compare_models and self.model_type != "decision":
+            raise ValueError("Only decision models support holdout comparisons")
         if self.model_type == "decision":
             if self.target_column in {self.teacher_column, self.baseline_column} and self.target_column:
                 raise ValueError("Separate comparison predictions from the training label")

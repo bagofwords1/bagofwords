@@ -149,12 +149,19 @@
         <template v-if="m.projected_monthly_savings_usd != null"> · {{ t('modelTraining.savings') }} {{ money(m.projected_monthly_savings_usd) }}</template>
         <template v-if="m.break_even_cases"> · {{ t('modelTraining.breakeven') }} {{ num(m.break_even_cases) }}</template>
       </div>
+      <ModelComparisons
+        v-if="run.recipe?.model_type === 'decision'"
+        :key="run.id"
+        :run="run"
+        @requested="watchComparison"
+      />
       <p v-if="run.failure || error" class="text-xs text-red-600" role="status">{{ run.failure || error }}</p>
     </div>
   </section>
   <p v-else-if="error" class="my-2 text-xs text-ink-muted" role="status">{{ error }}</p>
 </template>
 <script setup lang="ts">
+import ModelComparisons from './ModelComparisons.vue'
 const props = defineProps<{ toolExecution?: any; initial?: any }>()
 const { t, locale } = useI18n()
 const snapshot = computed(() => props.initial || props.toolExecution?.result_json)
@@ -249,13 +256,22 @@ async function loadExamples(event: Event) {
 const error = ref('')
 let timer: ReturnType<typeof setTimeout>
 let version = 0
+let waitUntil = 0
+function watchComparison() {
+  waitUntil = Date.now() + 60000
+  clearTimeout(timer)
+  void poll(run.value.id, ++version)
+}
 async function poll(id: string, token: number) {
   if (!id || token !== version) return
   try {
     const result = await useMyFetch<any>('/model-training/runs/' + id)
     if (token !== version) return
     if (result.error.value) throw result.error.value
+    const previous = live.value?.metrics?.comparisons
     live.value = result.data.value
+    if (waitUntil && JSON.stringify(previous) !== JSON.stringify(live.value?.metrics?.comparisons))
+      waitUntil = 0
     error.value = ''
   } catch (failure: any) {
     if (token !== version) return
@@ -268,12 +284,14 @@ async function poll(id: string, token: number) {
   }
   if (
     token === version &&
-    (error.value || ['submitting', 'training', 'deploying', 'retiring'].includes(run.value?.status))
+    (error.value || Date.now() < waitUntil ||
+      Object.values<any>(m.value.comparisons || {}).some(row => ['queued', 'running'].includes(row.status)) ||
+      ['submitting', 'training', 'deploying', 'retiring'].includes(run.value?.status))
   )
     timer = setTimeout(() => poll(id, token), run.value?.recipe?.model_type === 'decision' ? 1250 : 5000)
 }
 watch(
-  () => [snapshot.value?.id, snapshot.value?.status],
+  () => [snapshot.value?.id, snapshot.value?.status, snapshot.value?.metrics?.comparisons],
   () => {
     clearTimeout(timer)
     version++

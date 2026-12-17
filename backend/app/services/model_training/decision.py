@@ -176,6 +176,7 @@ def fit(rows, recipe, progress):
         for i in set(actual) | set(predicted)
     ]
     evaluation = {
+        "predictions": [classes[i] for i in predicted],
         "correct": int((actual == predicted).sum()),
         "total": len(test),
         "base": {"correct": int((actual == majority).sum()), "total": len(test)},

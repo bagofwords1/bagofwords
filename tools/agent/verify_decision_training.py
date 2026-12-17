@@ -1,6 +1,7 @@
 """Local feedback loop with real history. Run against a disposable BOW DB copy.
 
 The teacher only receives tool usage buckets or tool names. The local head sees prompts.
+Optional comparison models receive the held-out prompts.
 The report owner, agent permissions and query execution policy still apply.
 """
 
@@ -98,6 +99,7 @@ async def exercise(args):
             compute_hourly_usd=args.hourly,
             monthly_cases=args.volume,
             baseline_cost_per_case_usd=args.baseline,
+            compare_models=args.compare_model,
         )
 
         async def action(name):
@@ -109,6 +111,18 @@ async def exercise(args):
             state = await action("status")
         if state["status"] != "trained":
             raise RuntimeError(state["failure"] or state["status"])
+        if args.compare_model:
+            while any(r["status"] in {"queued", "running"} for r in state["metrics"]["comparisons"].values()):
+                await asyncio.sleep(1)
+                state = await action("status")
+            rows = state["metrics"]["comparisons"]
+            if not rows or not all(r["status"] == "complete" for r in rows.values()):
+                raise RuntimeError("A comparison did not complete")
+            repeated = await invoke(
+                "model_training_run", run_id=draft["id"], action="compare", compare_models=args.compare_model
+            )
+            if repeated["metrics"]["comparisons"] != rows:
+                raise RuntimeError("Repeated comparison was not reused")
         print(json.dumps(state["metrics"], indent=2))
         deployed = await action("deploy")
         try:
@@ -135,6 +149,7 @@ if __name__ == "__main__":
     parser.add_argument("--filter", required=True, help="BOW Diagnosis filter")
     parser.add_argument("--teacher", required=True, help="Teacher model record or model ID")
     parser.add_argument("--outcome", action="store_true", help="Use observed create_data calls as the label")
+    parser.add_argument("--compare-model", action="append", default=[], help="Send held-out prompts to this baseline")
     parser.add_argument("--hourly", type=float)
     parser.add_argument("--baseline", type=float)
     parser.add_argument("--volume", type=int)

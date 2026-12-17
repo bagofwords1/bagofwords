@@ -2,19 +2,31 @@ from typing import Literal
 
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.events import ToolEndEvent, ToolErrorEvent, ToolStartEvent
-from app.services.model_training import service
+from app.services.model_training import comparisons, service
 from app.services.model_training.schema import PrepareDataset
 
 
 class RunAction(BaseModel):
     run_id: str
-    action: Literal["train", "cancel", "status", "deploy", "enable", "undeploy"]
+    action: Literal["train", "cancel", "status", "deploy", "enable", "undeploy", "compare"]
+    compare_models: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="For compare only. Use record IDs, provider model IDs or unique names.",
+    )
+
     agent_ids: list[str] = Field(default_factory=list, description="Agents to enable the ready version on")
+
+    @model_validator(mode="after")
+    def comparison_names(self):
+        if (self.action == "compare") != bool(self.compare_models):
+            raise ValueError("Specify compare_models only for the compare action")
+        return self
 
 
 class DatasetTool(Tool):
@@ -28,6 +40,7 @@ class DatasetTool(Tool):
             name="train_model",
             description=(
                 "Create a versioned training draft from step_id (the saved result of create_data or read_query). "
+                "Only on request, compare_models schedules baselines on frozen test inputs after decision training. "
                 "For decision classification set model_type=decision, input_columns, target_column and question (exact llm.decide q). "
                 "Set label_source=teacher for model-generated targets, reviewed for human-reviewed targets, outcome for objective ground truth. "
                 "Optional teacher_column and baseline_column are comparison predictions against reviewed labels. "
@@ -64,6 +77,8 @@ class TrainingRunTool(Tool):
         return ToolMetadata(
             name="model_training_run",
             description=(
+                "Use action=compare with compare_models on a completed decision run only when requested. "
+                "Sends held-out inputs to selected providers. No retraining. Use status for comparison progress. "
                 "Manage a focused decision model or LoRA run. Use cancel to stop a draft or GPU job. For decision models enable assigns a prompt classifier with model-ID labels as the agent router. train submits a reviewed draft and incurs compute charges; "
                 "status reads live progress, loss and measurements; deploy publishes a trained model. Score decisions with create_data llm.decide on the input DataFrame and exact trained question using model=output_model_id; "
                 "enable selects a ready adapter for Auto; undeploy removes its assignments and releases its adapter component. Start or enable only when requested. Reuse the run_id on retries. "
@@ -104,7 +119,11 @@ async def training_events(args, ctx, prepare):
             if not set(run.agent_ids).issubset(set(report.focused_data_source_ids or [])):
                 raise HTTPException(403, "Focus the report on every training source")
             if action.action == "train":
+                if run.recipe.get("compare_models") and run.created_by != user.id:
+                    raise ValueError("Only the author can start a run with model comparisons")
                 run = await service.submit(db, run)
+            elif action.action == "compare":
+                run = await comparisons.request(db, org, user, run, action.compare_models)
             elif action.action == "cancel":
                 run = await service.cancel(db, run)
             elif action.action == "deploy" or (action.action == "status" and run.status == "deploying"):
@@ -125,7 +144,9 @@ async def training_events(args, ctx, prepare):
             "input_columns": run.recipe.get("input_columns"),
             "status": run.status,
             "model_type": run.recipe.get("model_type", "generative"),
-            "metrics": {k: v for k, v in run.metrics.items() if k != "artifact"},
+            "metrics": {
+                k: v for k, v in comparisons.public_metrics(comparisons.expire(run.metrics)).items() if k != "artifact"
+            },
         }
         yield ToolEndEvent(
             type="tool.end",

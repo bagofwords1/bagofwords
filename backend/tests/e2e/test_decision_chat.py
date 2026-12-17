@@ -1,10 +1,14 @@
 """Exercise the real planner loop with only the LLM and embedding boundaries scripted."""
 
+import json
 from datetime import datetime, timedelta
 
 import numpy as np
 
 from tests.e2e import test_forced_build_turn as scripted
+from tests.e2e.rbac import conftest as rbac
+
+invite_member = rbac.invite_user_to_org
 
 training_provider = scripted.provider
 training_env = scripted.env
@@ -18,6 +22,7 @@ def test_chat_can_draft_from_bow_history(
     create_report,
     seed_agent_executions,
     rollup_agent_executions,
+    invite_member,
     monkeypatch,
 ):
     from app.services.model_training import decision
@@ -67,6 +72,20 @@ def test_chat_can_draft_from_bow_history(
     )
     assert settings.status_code == 200, settings.text
 
+    requests = []
+    original_inference = LLM.ainference
+
+    async def classify(self, prompt, *args, **kwargs):
+        if "ITEMS:\n" not in str(prompt):
+            return await original_inference(self, prompt, *args, **kwargs)
+        items = json.loads(prompt.split("ITEMS:\n", 1)[1])
+        requests.extend(item["v"] for item in items)
+        return json.dumps(
+            {"answers": {str(item["i"]): ("error" if "success" in item["v"] else "success") for item in items}}
+        )
+
+    monkeypatch.setattr(LLM, "ainference", classify)
+
     def saved(title):
         queries = client.get("/api/queries", headers=h, params={"report_id": rid}).json()
         query = next((q for q in queries if q["title"] == title), None)
@@ -104,11 +123,14 @@ def test_chat_can_draft_from_bow_history(
     step = saved("Run history")
     assert len(step["data"]["rows"]) == 16
     runs = ask(
-        "Prepare a decision model from the runs table.",
+        "Prepare a decision model from the runs table and compare it with GPT-6.2 Sol.",
         (
             "train_model",
             {
+                "compare_models": ["gpt-6.2-sol"],
                 "name": "Outcomes",
+                "monthly_cases": 10000,
+                "compute_hourly_usd": 1,
                 "step_id": step["id"],
                 "input_columns": ["prompt"],
                 "question": "Outcome?",
@@ -125,15 +147,56 @@ def test_chat_can_draft_from_bow_history(
         lambda rows: (np.array([[float("success" in row["prompt"]), 1.0] for row in rows]), len(rows)),
     )
 
+    assert len(runs[0]["metrics"]["comparison_estimates"]) == 1
+    assert not requests
+
     def action(name):
         return ask(name, ("model_training_run", {"run_id": runs[0]["id"], "action": name}))[0]
 
     assert not any("predict" in names for names, _ in provider.offered)
     run = action("train")
-    if run["status"] == "training":
+    for _ in range(20):
+        if run["status"] != "training":
+            break
         run = action("status")
     assert run["status"] == "trained", run
+    url = "/api/model-training/runs/" + run["id"]
+    available = client.get(url + "/comparison-models", headers=h).json()
+    first, second = [
+        next(m for m in available if m["model_id"] == name)["id"] for name in ("gpt-6.2-sol", "gpt-6-luna")
+    ]
+
+    def completed(model_id):
+        for _ in range(30):
+            result = client.get(url, headers=h).json()
+            assert "_predictions" not in result["metrics"]
+            row = result["metrics"]["comparisons"][model_id]
+            if row["status"] not in ("queued", "running"):
+                break
+        assert row["status"] == "complete", row
+        assert row["answered"] == row["total"] == result["metrics"]["samples"]["test"]
+        assert row["correct"] == 0
+        return row
+
     model = action("deploy")["output_model_id"]
+    initial = completed(first)
+    assert len(requests) == initial["total"]
+    assert initial["disagreements"] > 0
+    differences = client.get(url + "/disagreements/" + first, headers=h).json()
+    assert differences and all(item["student"] != item["other"] for item in differences)
+    op = ("model_training_run", {"action": "compare", "run_id": run["id"], "compare_models": [first, second]})
+    compared = ask("Compare both models", op)[0]
+    assert compared["status"] == "ready" and compared["output_model_id"] == model
+    assert completed(first) == initial
+    assert completed(second)["total"] == initial["total"]
+    assert len(requests) == initial["total"] * 2
+    assert requests[: initial["total"]] == requests[initial["total"] :]
+    ask("Compare again", op)
+    assert len(requests) == initial["total"] * 2
+    member = invite_member(org_id=env["org_id"], admin_token=env["token"])
+    headers = {"Authorization": "Bearer " + member["token"], "X-Organization-Id": env["org_id"]}
+    for path in ("/comparison-models", "/disagreements/" + first):
+        assert client.get(url + path, headers=headers).status_code == 403
     assert model
     code = f"""def generate_df(ds_clients, excel_files, llm):
     df = ds_clients["bow"].execute_query({{"dataset":"runs","query":"agent:Invoices","columns":["prompt"]}})

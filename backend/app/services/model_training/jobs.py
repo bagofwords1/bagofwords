@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, update
 
 from app.models.model_training import ModelTrainingRun as Run
-from app.services.model_training import decision
+from app.services.model_training import comparisons, decision
 
 logger = logging.getLogger(__name__)
 _tasks = set()
@@ -67,6 +67,7 @@ async def _work(run_id, recipe, metrics):
         async with async_session_maker() as db:
             rows = await db.scalar(select(Run.dataset).where(Run.id == run_id))
         head, evaluation = await asyncio.to_thread(decision.fit, rows, recipe, progress)
+        metrics["_predictions"] = {"student": evaluation.pop("predictions")}
         metrics.update(evaluation=evaluation, eta_seconds=0)
         hourly = recipe.get("compute_hourly_usd")
         if hourly:
@@ -81,7 +82,9 @@ async def _work(run_id, recipe, metrics):
                     projected_roi_pct=100 * savings / (cost + per_case * metrics["monthly_cases"]),
                     break_even_cases=math.ceil(cost / gain) if gain > 0 else None,
                 )
+        metrics, pending = comparisons.queue(metrics, recipe.get("compare_models", []))
         await save(status="trained", decision_head=head)
+        comparisons.launch(run_id, pending)
     except Stopped:
         return
     except Exception as exc:

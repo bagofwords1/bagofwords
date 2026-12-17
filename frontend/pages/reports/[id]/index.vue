@@ -3441,6 +3441,10 @@ const initialPanelWidth = ref(0)
 
 // Live prompt mode (mirrors PromptBoxV2 selection; initialised from report once loaded)
 const currentPromptMode = ref<'chat' | 'training'>('chat')
+provide('trainingChat', {
+	active: computed(() => currentPromptMode.value === 'training'),
+	sendMessage: (text: string) => currentPromptMode.value === 'training' && sendFromOutsideTheBox(text),
+})
 // Draft text pushed into the prompt box without auto-submitting (e.g. training session).
 const prefillText = ref('')
 // A report persisted before deep mode was removed still carries mode='deep';
