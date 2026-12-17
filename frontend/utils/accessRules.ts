@@ -4,6 +4,8 @@
 //
 //   rule.company_column  null      -> every row (no row filter)
 //   rule.row_attribute   set       -> rows where the column matches a member property
+//   rule.row_values      a list    -> rows where the column holds a value listed
+//                                     here for the reader ({readers, values}[])
 //   otherwise                      -> rows granted to the member in the grant table
 //   rule.columns         null      -> every column; otherwise a closed list:
 //                                     null = everyone, {source, values} = matching
@@ -22,12 +24,15 @@
 // effective status; the coverage endpoint returns it per row.
 
 export type ColumnMatch = { source: string, values: string[] }
+// One entry of a "listed values" rule: these readers see these values.
+export type RowValueEntry = { readers: ColumnMatch, values: string[] }
 export type ColumnAccess = null | string[] | ColumnMatch
 export type AccessRule = {
   table: string
   company_column: string | null
   source: string | null
   row_attribute: string | null
+  row_values?: RowValueEntry[] | null
   columns: Record<string, ColumnAccess> | null
 }
 export type DefaultRule = {
@@ -53,7 +58,7 @@ export type AccessPolicy = {
   row_exemptions: RowExemption[]
 }
 
-export type RowMode = 'all' | 'property' | 'grant'
+export type RowMode = 'all' | 'property' | 'listed' | 'grant'
 export type ColumnMode = 'everyone' | 'hidden' | 'match'
 export type TableStatus = 'protected' | 'unpublished' | 'hidden' | 'open' | 'lookup'
   | 'own' | 'default' | 'allRows' | 'excluded' | 'attention'
@@ -107,10 +112,18 @@ export function normalizePolicy(value: Partial<AccessPolicy> | null | undefined)
       company_column: rule.company_column ?? null,
       source: rule.source ?? null,
       row_attribute: rule.row_attribute ?? null,
+      ...(rule.row_values != null ? { row_values: rule.row_values.map(normalizeRowValue) } : {}),
       columns: rule.columns == null ? null : { ...rule.columns },
     })),
     default_rule: normalizeDefaultRule(value.default_rule),
     row_exemptions: normalizeExemptions(value.row_exemptions),
+  }
+}
+
+export function normalizeRowValue(entry: Partial<RowValueEntry> | null | undefined): RowValueEntry {
+  return {
+    readers: { source: entry?.readers?.source || 'user.email', values: [...(entry?.readers?.values || [])] },
+    values: [...(entry?.values || [])],
   }
 }
 
@@ -152,17 +165,23 @@ export function stable(value: unknown): string {
 // null = every row; '' = a row filter whose column is not chosen yet.
 export function rowMode(rule: AccessRule): RowMode {
   if (rule.company_column == null) return 'all'
+  if (rule.row_values != null) return 'listed'
   return rule.row_attribute ? 'property' : 'grant'
 }
 
 export function withRowMode(rule: AccessRule, mode: RowMode, policy: AccessPolicy, fallbackColumn = ''): AccessRule {
   const column = rule.company_column || fallbackColumn || ''  // '' until a column is chosen
-  if (mode === 'all') return { ...rule, company_column: null, row_attribute: null, source: null }
+  const { row_values: listed, ...base } = rule
+  if (mode === 'all') return { ...base, company_column: null, row_attribute: null, source: null }
   if (mode === 'property') {
-    return { ...rule, company_column: column, row_attribute: rule.row_attribute || 'user.email', source: null }
+    return { ...base, company_column: column, row_attribute: rule.row_attribute || 'user.email', source: null }
+  }
+  if (mode === 'listed') {
+    return { ...base, company_column: column, row_attribute: null, source: null,
+      row_values: listed?.length ? listed : [{ readers: { source: 'user.email', values: [] }, values: [] }] }
   }
   return {
-    ...rule, company_column: column, row_attribute: null,
+    ...base, company_column: column, row_attribute: null,
     source: policy.source_column != null ? (rule.source || shortName(rule.table)) : null,
   }
 }
@@ -301,6 +320,13 @@ export function ruleProblems(rule: AccessRule, policy: AccessPolicy, allColumns:
   const mode = rowMode(rule)
   if (mode !== 'all' && !rule.company_column) problems.push({ field: 'company_column', key: 'accessRules.problems.filterColumn' })
   if (mode === 'property' && !rule.row_attribute) problems.push({ field: 'row_attribute', key: 'accessRules.problems.property' })
+  if (mode === 'listed') {
+    if (!rule.row_values?.length) problems.push({ field: 'row_values', key: 'accessRules.problems.listedEmpty' })
+    rule.row_values?.forEach((entry, index) => {
+      if (!entry.readers.source || !entry.readers.values.length) problems.push({ field: 'row_values:' + index, key: 'accessRules.problems.listedReaders' })
+      else if (!entry.values.length) problems.push({ field: 'row_values:' + index, key: 'accessRules.problems.listedValues' })
+    })
+  }
   if (mode === 'grant') {
     if (policy.grants_table && rule.table.toLowerCase() === policy.grants_table.toLowerCase()) {
       problems.push({ field: 'company_column', key: 'accessRules.problems.grantTableItself' })

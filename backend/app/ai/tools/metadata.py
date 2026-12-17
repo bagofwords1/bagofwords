@@ -28,6 +28,18 @@ class ToolMetadata(BaseModel):
     timeout_seconds: int = Field(default=30, description="Default execution timeout")
     idempotent: bool = Field(default=False, description="Safe to retry without side effects")
     is_active: bool = Field(default=True, description="If false, hide from catalog and disallow execution")
+    # Background runs (docs/design/background-tool-execution.md). A
+    # backgroundable tool may outlive the agent's wait: it must emit a progress
+    # event at least every 30 s and never write through runtime_ctx["db"]
+    # (its value is None once detached; use session_maker sessions).
+    backgroundable: bool = Field(default=False, description="May keep running in the background after the agent stops waiting")
+    default_wait_s: int = Field(default=120, description="Seconds to wait inline when the call omits wait_s")
+    max_background_s: int = Field(default=1800, description="Hard limit from tool start once a call may detach")
+    # A tool whose setup reads through the agent's session (schemas, audit,
+    # table resolution) sets this, then sets runtime_ctx["_background_ready"]
+    # once that setup is done: a detach (wait elapsed or "Run in background")
+    # that comes due earlier waits for it, still attached.
+    detach_after_setup: bool = Field(default=False, description="Detach only after the tool signals its setup is done")
     observation_policy: Optional[Literal["never", "on_trigger", "always"]] = Field(
         default="on_trigger", description="History persistence policy"
     )

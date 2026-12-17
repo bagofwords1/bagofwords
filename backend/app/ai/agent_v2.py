@@ -1329,6 +1329,11 @@ class AgentV2:
         # by design — so tool bodies overlap only on their LLM/codegen and
         # code-execution awaits, never on DB work.
         self._tool_db_lock = asyncio.Lock()
+        # Set when main_execution ends (its finally). A detached background
+        # call persists its rows only after it: until then single-writer mode
+        # routes those writes through the turn's own session (self.db), which
+        # the turn is still using.
+        self._run_over = asyncio.Event()
 
         # create_data's visualization inference runs in the background
         # (runtime_ctx["defer_viz_inference"]); this tracks each pass until
@@ -1530,6 +1535,18 @@ class AgentV2:
             if tool['name'] not in seen_tools:
                 unique_catalog.append(tool)
                 seen_tools.add(tool['name'])
+
+        # Background tool runs (docs/design/background-tool-execution.md): a
+        # backgroundable tool's schema gains the agent-side `wait_s`, and
+        # tool_job_status is offered. Off: neither, behaviour as before.
+        if self._background_allowed_for_run():
+            from app.ai.runner.background import with_wait_s
+            for tool in unique_catalog:
+                _meta = self.registry.get_metadata(tool["name"])
+                if _meta is not None and getattr(_meta, "backgroundable", False):
+                    tool["schema"] = with_wait_s(tool.get("schema"))
+        else:
+            unique_catalog = [t for t in unique_catalog if t["name"] != "tool_job_status"]
 
         self._browser_catalog_candidates = [ToolDescriptor(**tool) for tool in unique_catalog
                                             if tool["name"].startswith("browser_")]
@@ -5503,6 +5520,317 @@ class AgentV2:
 
     # ---- create_data background visualization inference ------------------
 
+    # ------------------------------------------------------------------
+    # Background tool runs (docs/design/background-tool-execution.md)
+    # ------------------------------------------------------------------
+
+    def _background_allowed_for_run(self) -> bool:
+        """Whether a backgroundable call of THIS run may detach.
+
+        Off with the org setting (or BOW_BACKGROUND_TOOLS=0), and always for
+        eval runs and sub-agents: their callers read the tool's result inline.
+        """
+        if getattr(self, "is_eval_run", False) or getattr(self, "_is_sub_agent", False):
+            return False
+        from app.ai.runner.background import background_enabled
+        return background_enabled(self.organization_settings)
+
+    def _background_wait_for(self, tool, tool_input: dict) -> Optional[int]:
+        """Take ``wait_s`` out of a backgroundable call's arguments and return
+        how long to wait inline, or None when this call runs as before."""
+        spec = getattr(tool, "spec", None)
+        if not getattr(spec, "backgroundable", False):
+            return None
+        from app.ai.runner.background import effective_wait_s, pop_wait_s
+        requested = pop_wait_s(tool_input)
+        if not self._background_allowed_for_run():
+            return None
+        return effective_wait_s(requested, spec)
+
+    async def _run_backgroundable(
+        self, tool, tool_name: str, tool_input: dict, runtime_ctx: dict, emit,
+        tool_execution, inv, wait_s: int,
+    ) -> dict:
+        """Run a backgroundable call: attached for up to ``wait_s``, then
+        detached (§4.2). Returns the tool's result, or the synthetic
+        ``running_in_background`` result (``detached: True``)."""
+        from app.ai.runner import background as bg
+
+        te_id = str(tool_execution.id) if tool_execution is not None else None
+        if te_id is None:
+            return await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
+
+        spec = tool.spec
+        await bg.write_row(self._session_maker, te_id, backgroundable=True)
+        tool_execution.backgroundable = True
+
+        per_report_cap, per_org_cap = bg.background_caps(self.organization_settings)
+        try:
+            n_report, n_org = await bg.count_background(
+                self._session_maker,
+                report_id=str(self.report_id) if self.report else None,
+                organization_id=str(self.organization.id) if self.organization else None,
+            )
+        except Exception:
+            n_report, n_org = 0, 0
+        if n_report >= per_report_cap or n_org >= per_org_cap:
+            # At the cap the call stays attached under today's limits.
+            logger.info("[agent] background cap reached (%s/%s report, %s/%s org); %s runs attached",
+                        n_report, per_report_cap, n_org, per_org_cap, tool_name)
+            result = await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
+            obs = result.get("observation") if isinstance(result, dict) and "observation" in result else result
+            if isinstance(obs, dict) and _observation_failed(obs):
+                obs["background_unavailable"] = "The background-run limit was reached, so this ran attached."
+            return result
+
+        job = bg.BackgroundJob(
+            tool_execution_id=te_id,
+            tool_name=tool_name,
+            report_id=str(self.report_id) if self.report else None,
+            organization_id=str(self.organization.id) if self.organization else None,
+        )
+        # The tool's stop signal is the job's own: the turn's Stop reaches it
+        # only while attached (bridged in run_attached), the job's Stop after.
+        runtime_ctx["sigkill_event"] = job.kill_event
+        runtime_ctx["_background_hard_timeout_s"] = int(getattr(spec, "max_background_s", 1800) or 1800)
+        if getattr(spec, "detach_after_setup", False):
+            job.detach_safe.clear()
+            runtime_ctx["_background_ready"] = job.detach_safe
+
+        async def bg_emit(ev):
+            job.note_event(ev)
+            if not job.detached:
+                await emit(ev)
+                return
+            # Detached: the same persistence as inline (query/step/viz rows),
+            # no SSE — the turn may be over; the card polls the row. While the
+            # turn still runs, those writes would share its session: defer.
+            job.deferred_events.append(ev)
+            if not self._detached_writes_must_wait():
+                await self._flush_deferred_events(job, tool_name, tool_input, inv)
+            if job.progress_write_due():
+                values = {"heartbeat_at": bg.utcnow()}
+                if job.last_progress:
+                    values["progress_json"] = job.last_progress
+                await bg.write_row(self._session_maker, te_id, **values)
+
+        async def on_detach(_job, reason):
+            # From here the tool must not touch the agent's session, and no
+            # one is waiting for its chart inference or its reasoning stream.
+            runtime_ctx["_tool_detached"] = True
+            runtime_ctx["db"] = None
+            runtime_ctx["defer_viz_inference"] = False
+            runtime_ctx["reasoning_callback"] = None
+            now = bg.utcnow()
+            await bg.write_row(
+                self._session_maker, te_id,
+                status="background", background_at=now, background_reason=reason,
+                wake_on_finish=True, heartbeat_at=now, backgroundable=True,
+                **({"progress_json": _job.last_progress} if _job.last_progress else {}),
+            )
+            tool_execution.status = "background"
+            tool_execution.background_at = now
+            tool_execution.background_reason = reason
+            tool_execution.wake_on_finish = True
+            _job.finisher = asyncio.create_task(
+                self._finish_background_job(
+                    _job, tool_name=tool_name, tool_input=tool_input, runtime_ctx=runtime_ctx, inv=inv,
+                ),
+                name=f"bgtool.finish:{te_id}",
+            )
+            title = tool_input.get("title") if isinstance(tool_input, dict) else None
+            logger.info("[agent] %s %s detached (%s) after %ss", tool_name, te_id, reason, _job.elapsed_s())
+            return bg.detached_result(_job, tool_name=tool_name, title=title)
+
+        return await bg.run_attached(
+            job,
+            self.tool_runner.run(tool, tool_input, runtime_ctx, bg_emit),
+            wait_s=wait_s,
+            session_maker=self._session_maker,
+            on_detach=on_detach,
+            agent_sigkill=self.sigkill_event,
+        )
+
+    def _turn_is_over(self) -> bool:
+        run_over = getattr(self, "_run_over", None)
+        return run_over is None or run_over.is_set()
+
+    def _detached_writes_must_wait(self) -> bool:
+        """Whether a detached call's row writes must wait for the turn to end:
+        in single-writer mode (always on SQLite) the agent's writer is the
+        turn's own session until then. Otherwise each write opens its own."""
+        if self._turn_is_over():
+            return False
+        try:
+            return bool(self._use_single_write_session())
+        except Exception:
+            return True
+
+    async def _flush_deferred_events(self, job, tool_name: str, tool_input: dict, inv) -> None:
+        """Persist a detached call's deferred streaming events, in order."""
+        while job.deferred_events:
+            ev = job.deferred_events.pop(0)
+            try:
+                async with self._single_writer_guard():
+                    await self._handle_streaming_event(tool_name, ev, tool_input, inv=inv)
+            except Exception:
+                logger.warning("[agent] background %s: streaming persistence failed",
+                               job.tool_execution_id, exc_info=True)
+
+    def _configure_background_tool_execution(self, tool_execution, observation: dict, tool_output) -> None:
+        """The row as the turn persists it at detach: running in background,
+        its synthetic result as the summary. No completion time yet."""
+        from app.project_manager import ProjectManager
+
+        tool_execution.status = "background"
+        tool_execution.success = False
+        tool_execution.result_summary = (observation or {}).get("summary")
+        tool_execution.result_json = tool_output
+        tool_execution.created_step_id = None
+        ProjectManager._snapshot_tool_context(tool_execution, tool_output, observation=observation)
+
+    async def _finish_background_job(self, job, *, tool_name: str, tool_input: dict, runtime_ctx: dict, inv) -> None:
+        """Wait for a detached call, persist its result as inline, finalize
+        the row and wake the agent. Runs after the turn that started it."""
+        from app.ai.runner import background as bg
+        from app.services.tool_job_service import arm_wake
+
+        te_id = job.tool_execution_id
+        try:
+            async def _heartbeat():
+                await bg.write_row(self._session_maker, te_id, heartbeat_at=bg.utcnow())
+
+            result, error = await bg.watch_detached(job, session_maker=self._session_maker, on_poll=_heartbeat)
+            if isinstance(result, dict) and "observation" in result:
+                observation = result.get("observation") or {}
+                tool_output = result.get("output")
+                sub_timings = result.get("sub_timings")
+            elif isinstance(result, dict):
+                observation, tool_output, sub_timings = result, None, None
+            elif job.stop_requested:
+                observation = {"success": False, "stopped": True,
+                               "summary": f"{tool_name} was stopped by the user."}
+                tool_output, sub_timings = None, None
+            else:
+                message = f"{type(error).__name__}: {error}" if error is not None else "the run ended without a result"
+                observation = {"success": False, "summary": f"{tool_name} failed in the background: {message}",
+                               "error": {"type": "runtime_error", "message": message}}
+                tool_output, sub_timings = None, None
+            failed = _observation_failed(observation) or bool(observation.get("stopped"))
+            if job.stop_requested and failed:
+                status = "stopped"
+            else:
+                status = "error" if failed else "success"
+
+            # The turn persisted its view of the row (status=background); write
+            # only after it, so it can't overwrite the final state.
+            try:
+                await asyncio.wait_for(job.handoff_done.wait(), timeout=120)
+            except asyncio.TimeoutError:
+                logger.warning("[agent] background %s: no hand-off from the turn; finalizing anyway", te_id)
+
+            # In single-writer mode the rows are written through the turn's own
+            # session: wait for the turn to end, keeping the job's heartbeat
+            # fresh meanwhile (the tool is done; the job is not lost).
+            while self._detached_writes_must_wait():
+                try:
+                    await asyncio.wait_for(asyncio.shield(self._run_over.wait()),
+                                           timeout=bg.HEARTBEAT_INTERVAL_S)
+                except asyncio.TimeoutError:
+                    await bg.write_row(self._session_maker, te_id, heartbeat_at=bg.utcnow())
+            await self._flush_deferred_events(job, tool_name, tool_input, inv)
+
+            # The same output handling as an inline call (step finalize,
+            # query/visualization rows, usage).
+            try:
+                async with self._single_writer_guard():
+                    await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=inv)
+            except Exception:
+                logger.exception("[agent] background %s: output handling failed", te_id)
+
+            success = status == "success"
+            created_step_id = resolve_created_step_id(tool_name, observation, inv.current_step_id) if success else None
+            created_viz_ids = (observation.get("created_visualization_ids") if success else None)
+            if success and not created_viz_ids and getattr(inv, "current_visualization", None):
+                created_viz_ids = [str(inv.current_visualization.id)]
+            created_widget_id = observation.get("widget_id") if success else None
+            stored_output = tool_output
+            if created_step_id and isinstance(tool_output, dict):
+                from app.serializers.completion_v2 import project_tool_result_for_ui
+                stored_output = project_tool_result_for_ui(tool_output)
+            if status == "stopped":
+                summary = observation.get("summary") or f"{tool_name} was stopped by the user."
+                error_message = "stopped by user"
+            else:
+                summary = observation.get("summary", "")
+                error_message = _observation_error_message(observation)
+            await self._persist_background_result(
+                te_id, status=status, stored_output=stored_output, summary=summary,
+                created_widget_id=created_widget_id, created_step_id=created_step_id,
+                created_visualization_ids=created_viz_ids, error_message=error_message,
+                sub_timings=sub_timings, observation=observation, progress=job.last_progress,
+            )
+            logger.info("[agent] background %s %s ended: %s after %ss", tool_name, te_id, status, job.elapsed_s())
+        except Exception:
+            logger.exception("[agent] background %s: finalize failed", te_id)
+            await bg.write_row(
+                self._session_maker, te_id, status="error", success=False,
+                completed_at=bg.utcnow(), error_message="background finalize failed",
+                wake_on_finish=True,
+            )
+        finally:
+            bg.registry.remove(te_id)
+            if self.usage_limit_context is not None:
+                try:
+                    await self.usage_limit_context.flush()
+                except Exception:
+                    logger.debug("usage flush after background job failed", exc_info=True)
+        arm_wake(te_id)
+
+    async def _persist_background_result(
+        self, te_id: str, *, status: str, stored_output, summary: str, created_widget_id,
+        created_step_id, created_visualization_ids, error_message, sub_timings, observation, progress,
+    ) -> None:
+        """Finalize the row in a short-lived session (retried on SQLite lock
+        contention): the same fields an inline call ends with, plus the
+        background status and the final progress."""
+        from app.ai.runner import background as bg
+        from app.models.tool_execution import ToolExecution
+        from app.project_manager import ProjectManager
+
+        delay = 0.25
+        for attempt in range(6):
+            try:
+                async with self._session_maker() as db:
+                    te = await db.get(ToolExecution, te_id)
+                    if te is None:
+                        return
+                    ProjectManager._configure_finished_tool_execution(
+                        te,
+                        result_model=stored_output,
+                        summary=summary,
+                        created_widget_id=created_widget_id,
+                        created_step_id=created_step_id,
+                        created_visualization_ids=created_visualization_ids,
+                        error_message=error_message,
+                        success=status == "success",
+                        sub_timings_json=sub_timings,
+                        observation=observation,
+                    )
+                    te.status = status
+                    te.heartbeat_at = bg.utcnow()
+                    te.wake_on_finish = True
+                    if progress:
+                        te.progress_json = progress
+                    await db.commit()
+                return
+            except Exception as exc:
+                if "locked" in str(exc).lower() and attempt < 5:
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, 4.0)
+                    continue
+                raise
+
     def _track_viz_refinement(
         self,
         task,
@@ -8431,6 +8759,10 @@ class AgentV2:
                                             "summary": f"Tool '{tool_name}' unavailable",
                                             "error": {"code": "resolve_error", "message": "not registered"},
                                         })
+                                # Backgroundable tools: wait_s is the agent's, not
+                                # the tool's (docs/design/background-tool-execution.md).
+                                # None = runs inside the turn as before.
+                                _bg_wait_s = self._background_wait_for(tool, tool_input)
                                 if self._is_sub_agent and self._sub_agent_allowed_tools is not None and tool_name not in self._sub_agent_allowed_tools:
                                     return await _refuse_before_dispatch({
                                             "summary": f"Tool '{tool_name}' is not available to a sub-agent; use the tools in your catalog and finish with finish_subtask.",
@@ -8635,6 +8967,8 @@ class AgentV2:
                                             "arguments": tool_input,
                                             "block_id": _block_id_for_action,
                                             "tool_execution_id": str(tool_execution.id) if tool_execution is not None else None,
+                                            # The card offers "Run in background" after 60 s.
+                                            "backgroundable": _bg_wait_s is not None,
                                         }
                                     ))
                                     if self._teams_conversation_id:
@@ -8797,11 +9131,21 @@ class AgentV2:
                                             _qa.value_during(tool_name, tool_input, self._question_agent_pool())
                                         )
                                     try:
-                                        tool_result = await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
+                                        if _bg_wait_s is not None:
+                                            tool_result = await self._run_backgroundable(
+                                                tool, tool_name, tool_input, runtime_ctx, emit,
+                                                tool_execution, _inv, _bg_wait_s,
+                                            )
+                                        else:
+                                            tool_result = await self.tool_runner.run(tool, tool_input, runtime_ctx, emit)
                                     finally:
                                         if _agent_token is not None:
                                             reset_llm_identity(_agent_token)
                                     span.set_attribute("tool.result_type", type(tool_result).__name__)
+                                # A detached call: the planner gets the synthetic
+                                # running_in_background result; the job's finalizer
+                                # does the output handling and the row's final write.
+                                _bg_job_detached = isinstance(tool_result, dict) and bool(tool_result.get("detached"))
 
 
                                 # Capture training_build_id if set by create_instruction tool
@@ -8859,15 +9203,16 @@ class AgentV2:
                                 # Handle tool outputs and manage widget/step state. Writes
                                 # go through _writes_session(), so the shared-session lock
                                 # is only needed when that is self.db (single-writer).
-                                async with self._single_writer_guard():
-                                    await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=_inv)
+                                if not _bg_job_detached:
+                                    async with self._single_writer_guard():
+                                        await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=_inv)
 
                                 async with self._tool_db_lock:
                                     # Extract created objects from observation, with fallback to orchestrator state
                                     created_widget_id = None
                                     if observation and "widget_id" in observation:
                                         created_widget_id = observation["widget_id"]
-                                    created_step_id = resolve_created_step_id(
+                                    created_step_id = None if _bg_job_detached else resolve_created_step_id(
                                         tool_name, observation, _inv.current_step_id,
                                     )
 
@@ -8878,7 +9223,7 @@ class AgentV2:
 
                                     # Build created_visualization_ids with fallback to orchestrator state
                                     created_visualization_ids = (observation.get("created_visualization_ids") if observation else None)
-                                    if not created_visualization_ids and getattr(_inv, 'current_visualization', None):
+                                    if not created_visualization_ids and getattr(_inv, 'current_visualization', None) and not _bg_job_detached:
                                         created_visualization_ids = [str(_inv.current_visualization.id)]
 
                                     # Finish tool execution tracking + update the related
@@ -8912,18 +9257,21 @@ class AgentV2:
                                     # downstream sync code (tool.finished SSE) can read its
                                     # final fields. The actual DB INSERT happens in bg.
                                     try:
-                                        self.project_manager._configure_finished_tool_execution(
-                                            tool_execution,
-                                            result_model=_stored_tool_output,
-                                            summary=_summary,
-                                            created_widget_id=created_widget_id,
-                                            created_step_id=created_step_id,
-                                            created_visualization_ids=created_visualization_ids,
-                                            error_message=_error_msg,
-                                            success=_success_flag,
-                                            sub_timings_json=tool_sub_timings,
-                                            observation=observation,
-                                        )
+                                        if _bg_job_detached:
+                                            self._configure_background_tool_execution(tool_execution, observation, tool_output)
+                                        else:
+                                            self.project_manager._configure_finished_tool_execution(
+                                                tool_execution,
+                                                result_model=_stored_tool_output,
+                                                summary=_summary,
+                                                created_widget_id=created_widget_id,
+                                                created_step_id=created_step_id,
+                                                created_visualization_ids=created_visualization_ids,
+                                                error_message=_error_msg,
+                                                success=_success_flag,
+                                                sub_timings_json=tool_sub_timings,
+                                                observation=observation,
+                                            )
                                     except AttributeError:
                                         # Fallback if helper isn't wired yet — keep behavior
                                         await self.project_manager.finish_tool_execution_from_models(
@@ -9082,6 +9430,16 @@ class AgentV2:
                                             )
                                     else:
                                         _persist_tool_task = self._schedule_bg_write("persist_tool", _bg_persist_tool())
+                                    if _bg_job_detached:
+                                        # The job's finalizer writes only after this
+                                        # turn's own write of the row has landed.
+                                        from app.ai.runner.background import registry as _bg_registry
+                                        _bg_job = _bg_registry.get(str(tool_execution.id))
+                                        if _bg_job is not None:
+                                            if _persist_tool_task is not None:
+                                                _persist_tool_task.add_done_callback(lambda _t, _j=_bg_job: _j.handoff_done.set())
+                                            else:
+                                                _bg_job.handoff_done.set()
                                     # Rebuild transcript — coalesced with any pending
                                     # rebuild from the post-plan_decision path above.
                                     # Single-writer mode runs sync on self._writes.
@@ -9091,6 +9449,8 @@ class AgentV2:
                                     # Emit tool.finished with result
                                     _is_stopped = bool(observation and observation.get("stopped"))
                                     _tool_status = "stopped" if _is_stopped else ("error" if _observation_failed(observation) else "success")
+                                    if _bg_job_detached:
+                                        _tool_status = "background"
                                     seq_fin = await self.project_manager.next_seq(self.db, self.current_execution)
                                     safe_result_json = None
                                     if tool_output is not None:
@@ -9192,7 +9552,9 @@ class AgentV2:
                                     "tool_output": tool_output,
                                     "tool_execution": tool_execution,
                                     "block_id": _block_id_for_action,
-                                    "inv": _inv,
+                                    # A detached call's created objects are drafts its
+                                    # finalizer still owns: never adopt them.
+                                    "inv": None if _bg_job_detached else _inv,
                                     "created_widget_id": created_widget_id,
                                     "created_step_id": created_step_id,
                                     "created_visualization_ids": created_visualization_ids,
@@ -10033,6 +10395,7 @@ class AgentV2:
             except Exception:
                 pass
             self._writes = None
+            self._run_over.set()
             # Cleanup
             try:
                 websocket_manager.remove_handler(self._handle_completion_update)
@@ -10696,6 +11059,7 @@ class AgentV2:
             "sandbox_web_fetch_enabled": sb.web_fetch and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
             "sandbox_browser_enabled": sb.browser and get_browser_connection({"report": self.report}) is not None,
             "sandbox_lists_enabled": sb.lists and bool(routing),
+            "sandbox_llm_enabled": sb.llm,
         }
 
     def _web_search_enabled(self) -> bool:
@@ -11515,6 +11879,10 @@ class AgentV2:
             return
 
         stage = payload.get("stage")
+        # A liveness heartbeat (backgroundable tools, every 30 s) carries no
+        # state to persist.
+        if payload.get("heartbeat"):
+            return
 
         # Skip the DB session entirely for events that don't write. This method
         # fires on *every* tool.progress event, but only a handful of stages

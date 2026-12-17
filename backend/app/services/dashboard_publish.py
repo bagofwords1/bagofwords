@@ -286,7 +286,66 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
     conversation editing the dashboard; and unless `force`, a version that
     does not build on the live release (someone published since it started)
     is refused with who and when, so nobody overwrites another's work
-    unknowingly."""
+    unknowingly.
+
+    A refusal is an AppError as before. Anything unexpected is rolled back
+    and raised as dashboard.publish_failed naming the step it stopped at and
+    the kind of error (`publish_failed`): an admin of a self-hosted install
+    often cannot read the server log, and "Internal server error" told them
+    nothing."""
+    from fastapi import HTTPException
+
+    stage = ["prepare"]
+    artifact_id, publisher_id = str(artifact.id), str(publisher.id)  # read before a rollback expires them
+    try:
+        return await _start_publish(db, artifact, publisher, organization,
+                                    version_id=version_id, force=force, stage=stage)
+    except (AppError, HTTPException):
+        raise
+    except Exception as e:
+        raise await publish_failed(db, e, getattr(e, "publish_stage", None) or stage[0],
+                                   artifact_id, publisher_id) from e
+
+
+def _failure_reason(exc: BaseException) -> str:
+    """The kind of error, safe to show: the exception class, an OS error's
+    errno name (ENOSPC, EACCES, EROFS...) and a database error's SQLSTATE,
+    constraint and table. Never the message, which can hold paths, hosts or
+    row values."""
+    import errno as errno_codes
+
+    from app.services.data_source_service import _db_error_facts
+
+    origin = getattr(exc, "orig", None)
+    parts = [type(getattr(origin, "__cause__", None) or origin or exc).__name__]
+    if isinstance(exc, OSError) and exc.errno in errno_codes.errorcode:
+        parts.append(errno_codes.errorcode[exc.errno])
+    facts = _db_error_facts(exc)
+    for key, label in (("sqlstate", "SQLSTATE"), ("constraint", "constraint"), ("table", "table")):
+        if facts.get(key):
+            parts.append(f"{label} {facts[key]}")
+    return ", ".join(parts)
+
+
+async def publish_failed(db, exc: BaseException, stage: str, artifact_id: str, publisher_id: str) -> AppError:
+    """Log the whole error, roll back what this publish began, and return the
+    typed error the publisher sees."""
+    reason = _failure_reason(exc)
+    logger.error("Publishing dashboard %s as %s failed at %s (%s)", artifact_id, publisher_id, stage, reason,
+                 exc_info=(type(exc), exc, exc.__traceback__))
+    with contextlib.suppress(Exception):
+        await db.rollback()
+    return AppError(
+        ErrorCode.DASHBOARD_PUBLISH_FAILED,
+        f"Publishing stopped at step {stage}: {reason}. Nothing was published.",
+        status_code=500,
+        params={"stage": stage, "reason": reason},
+    )
+
+
+async def _start_publish(db, artifact: Artifact, publisher: User, organization, *,
+                         version_id: str | None, force: bool, stage: list) -> ArtifactRelease:
+    """start_publish's steps; `stage[0]` names the one running."""
     from app.ee.audit.service import audit_service
     from app.services.bow_source_access import assert_read
     from app.services.dashboard_copy import copy_dashboard
@@ -294,21 +353,26 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
     # The connections first, unlocked: building the clients may wait on a
     # warehouse's handshake or an OAuth refresh, which must not hold a
     # conversation delete or another Publish on the dashboard's row.
+    stage[0] = "find_draft"
     report, version = await _publish_target(db, artifact, version_id)
     if not force:
         await _refuse_if_published_since(db, artifact, version)
+    stage[0] = "check_connections"
     if artifact.mode != "slides":
         await _check_connections(db, report, version, publisher)
     # Then locked, so a conversation delete (dashboard_lifecycle.settle_
     # dashboards locks it too) cannot settle the dashboard while this starts;
     # what was checked is read again under the lock.
+    stage[0] = "lock_dashboard"
     artifact = (await db.execute(
         select(Artifact).where(Artifact.id == str(artifact.id)).with_for_update()
         .execution_options(populate_existing=True))).scalar_one()
     checked = str(version.id)
     report, version = await _publish_target(db, artifact, version_id)
     if artifact.mode != "slides" and str(version.id) != checked:
+        stage[0] = "check_connections"
         await _check_connections(db, report, version, publisher)  # the draft moved meanwhile
+    stage[0] = "check_charts"
     if artifact.mode != "slides":
         await _refuse_failed_charts(db, version)
     if not force:
@@ -317,10 +381,12 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
         await _refuse_if_published_since(db, artifact, version)
     # What is published is the conversation's: the publisher must still read
     # its monitoring data, and a public dashboard may not show it.
+    stage[0] = "check_access"
     await assert_read(db, report.bow_source_access, publisher)
     if report.bow_source_access and artifact.visibility == "public":
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_PUBLIC_MONITORING,
                                 "A public dashboard cannot show monitoring data; change its sharing first")
+    stage[0] = "create_release"
     await reap_stale(db, artifact, commit=False)  # with the rest of this start, or not at all
     if await _publishing(db, artifact) is not None:
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_IN_PROGRESS, "This dashboard is already being published")
@@ -335,7 +401,9 @@ async def start_publish(db, artifact: Artifact, publisher: User, organization, *
         await db.rollback()
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_IN_PROGRESS, "This dashboard is already being published")
     try:
+        stage[0] = "copy"  # copy_dashboard tags its own step (copy_stage)
         await copy_dashboard(db, version, release)
+        stage[0] = "save"
         await db.commit()
     except Exception:
         pptx = release.pptx_path  # a new object keeps its values through the rollback

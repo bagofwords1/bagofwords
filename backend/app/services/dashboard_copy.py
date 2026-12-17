@@ -23,6 +23,7 @@ included, and load_step reaches deleted queries' steps, so the copy keeps
 what works today without bringing anything back to life.
 """
 import ast
+import contextlib
 import copy
 import json
 import logging
@@ -429,6 +430,20 @@ class CopyResult:
     missing_viz_ids: list = field(default_factory=list)
 
 
+@contextlib.contextmanager
+def copy_stage(name: str):
+    """Tag an exception raised inside with the copy step it came from, so a
+    failed publish can say where it stopped (dashboard_publish.publish_failed).
+    The innermost tag wins. Re-raises unchanged."""
+    try:
+        yield
+    except Exception as e:
+        if getattr(e, "publish_stage", None) is None:
+            with contextlib.suppress(Exception):  # some exceptions refuse attributes
+                e.publish_stage = name
+        raise
+
+
 async def copy_dashboard(db, version, release) -> CopyResult:
     """Copy what `version` needs into `release`: the queries (shown and hidden),
     their default steps and charts, the rewritten content, the conversation's
@@ -436,42 +451,48 @@ async def copy_dashboard(db, version, release) -> CopyResult:
     and slide previews as files of the release's own. Data is copied as it
     is; nothing runs. The release row must exist and be fresh (one copy per
     release); its status is the caller's. Copied files are not removed if the
-    caller rolls back."""
-    deps = await collect_dashboard_deps(db, version)
-    queries = {str(q.id): q for q in (await db.execute(
-        select(Query).options(
-            lazyload("*"), selectinload(Query.default_step).options(lazyload("*")),
-            selectinload(Query.visualizations).options(lazyload("*")),
-        ).where(Query.id.in_(deps.all_query_ids))
-    )).scalars().unique().all()}
-    maps = await copy_query_rows(
-        db, [queries[i] for i in deps.all_query_ids],
-        placement=Placement(artifact_release_id=str(release.id), slug_prefix="release"),
-        organization_id=str(version.organization_id),
-        option_target=lambda q, ref: deps.option_targets.get((str(q.id), ref)),
-    )
-    report = (await db.execute(
-        select(Report).options(lazyload("*"), selectinload(Report.data_sources).options(lazyload("*")),
-                               selectinload(Report.files).options(lazyload("*")))
-        .where(Report.id == str(version.report_id))
-    )).scalar_one()
+    caller rolls back. An exception carries the step it failed at
+    (`copy_stage`)."""
+    with copy_stage("collect_charts"):
+        deps = await collect_dashboard_deps(db, version)
+    with copy_stage("copy_queries"):
+        queries = {str(q.id): q for q in (await db.execute(
+            select(Query).options(
+                lazyload("*"), selectinload(Query.default_step).options(lazyload("*")),
+                selectinload(Query.visualizations).options(lazyload("*")),
+            ).where(Query.id.in_(deps.all_query_ids))
+        )).scalars().unique().all()}
+        maps = await copy_query_rows(
+            db, [queries[i] for i in deps.all_query_ids],
+            placement=Placement(artifact_release_id=str(release.id), slug_prefix="release"),
+            organization_id=str(version.organization_id),
+            option_target=lambda q, ref: deps.option_targets.get((str(q.id), ref)),
+        )
+    with copy_stage("load_conversation"):
+        report = (await db.execute(
+            select(Report).options(lazyload("*"), selectinload(Report.data_sources).options(lazyload("*")),
+                                   selectinload(Report.files).options(lazyload("*")))
+            .where(Report.id == str(version.report_id))
+        )).scalar_one()
 
-    content = remap_ids(version.content or {}, maps.ids())
-    copied_previews = {}
-    if content.get("preview_images"):
-        content["preview_images"], copied_previews = _copy_previews(content["preview_images"], str(release.id))
-    release.content = content
-    release.source_version_id = str(version.id)
-    release.theme_name = report.theme_name
-    release.theme_overrides = copy.deepcopy(report.theme_overrides)
-    release.bow_source_access = copy.deepcopy(report.bow_source_access)
-    release.pptx_path = _copy_deck(version.pptx_path, f"release-{release.id}")
-    if version.thumbnail_path in copied_previews:
-        # A deck's thumbnail is its first slide preview.
-        release.thumbnail_path = copied_previews[version.thumbnail_path]
-    elif version.thumbnail_path:
-        from app.services.thumbnail_service import ThumbnailService
-        release.thumbnail_path = ThumbnailService().copy_thumbnail(str(version.id), f"release-{release.id}")
+    with copy_stage("copy_content"):
+        content = remap_ids(version.content or {}, maps.ids())
+        copied_previews = {}
+        if content.get("preview_images"):
+            content["preview_images"], copied_previews = _copy_previews(content["preview_images"], str(release.id))
+        release.content = content
+        release.source_version_id = str(version.id)
+        release.theme_name = report.theme_name
+        release.theme_overrides = copy.deepcopy(report.theme_overrides)
+        release.bow_source_access = copy.deepcopy(report.bow_source_access)
+        release.pptx_path = _copy_deck(version.pptx_path, f"release-{release.id}")
+    with copy_stage("copy_thumbnail"):
+        if version.thumbnail_path in copied_previews:
+            # A deck's thumbnail is its first slide preview.
+            release.thumbnail_path = copied_previews[version.thumbnail_path]
+        elif version.thumbnail_path:
+            from app.services.thumbnail_service import ThumbnailService
+            release.thumbnail_path = ThumbnailService().copy_thumbnail(str(version.id), f"release-{release.id}")
 
     from app.models.artifact_release import (
         artifact_release_data_source_association as release_sources,
@@ -479,12 +500,13 @@ async def copy_dashboard(db, version, release) -> CopyResult:
     from app.models.artifact_release import (
         artifact_release_file_association as release_files,
     )
-    for ds in report.data_sources:
-        await db.execute(insert(release_sources).values(artifact_release_id=str(release.id),
-                                                        data_source_id=str(ds.id)))
-    for f in report.files:
-        await db.execute(insert(release_files).values(artifact_release_id=str(release.id), file_id=str(f.id)))
-    await db.flush()
+    with copy_stage("link_sources_and_files"):
+        for ds in report.data_sources:
+            await db.execute(insert(release_sources).values(artifact_release_id=str(release.id),
+                                                            data_source_id=str(ds.id)))
+        for f in report.files:
+            await db.execute(insert(release_files).values(artifact_release_id=str(release.id), file_id=str(f.id)))
+        await db.flush()
     return CopyResult(query_map=maps.query_map, step_map=maps.step_map, viz_map=maps.viz_map,
                       slug_map=maps.slug_map, hidden_query_ids=deps.hidden_query_ids,
                       missing_viz_ids=deps.missing_viz_ids)

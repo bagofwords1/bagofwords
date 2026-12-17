@@ -153,14 +153,6 @@
           </label>
         </div>
 
-        <label class="mt-3 flex items-start gap-2 cursor-pointer">
-          <UToggle v-model="publishInstructions" size="xs" color="blue" class="mt-0.5" :disabled="busy" data-testid="import-publish" />
-          <span>
-            <span class="block text-sm text-ink-2">{{ $t('agentImport.publishLabel') }}</span>
-            <span class="block text-xs text-ink-muted">{{ $t('agentImport.publishHint') }}</span>
-          </span>
-        </label>
-
         <div v-if="preview.members_unresolved.length || skippedNames.length" class="mt-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 space-y-1">
           <div v-if="skippedNames.length">{{ $t('agentImport.skippedConnections', { names: skippedNames.join(', ') }) }}</div>
           <div v-if="preview.members_unresolved.length">{{ $t('agentImport.membersLeftOut', { n: preview.members_unresolved.length }) }}</div>
@@ -270,7 +262,6 @@ const connections = ref<Connection[]>([])
 // bundle connection name -> connection id (null = skip)
 const mapping = reactive<Record<string, string | null>>({})
 const agentName = ref('')
-const publishInstructions = ref(false)
 const include = reactive({ instructions: true, evals: true, queries: true, starters: true })
 const showAddConnection = ref(false)
 const canCreateConnection = computed(() => useCan('create_connections'))
@@ -285,7 +276,6 @@ function reset() {
   result.value = null
   for (const k of Object.keys(mapping)) delete mapping[k]
   agentName.value = ''
-  publishInstructions.value = false
   Object.assign(include, { instructions: true, evals: true, queries: true, starters: true })
   if (fileInput.value) fileInput.value.value = ''
 }
@@ -405,7 +395,6 @@ async function runImport() {
         include_evals: include.evals,
         include_queries: include.queries,
         include_conversation_starters: include.starters,
-        publish_instructions: publishInstructions.value,
         folder_id: props.folderId || null,
       }),
     })

@@ -42,7 +42,7 @@
                 min="0"
                 step="1"
                 inputmode="numeric"
-                :placeholder="$t('settings.aiSettingsPage.rateLimits.noLimit')"
+                :placeholder="emptyLabel || $t('settings.aiSettingsPage.rateLimits.noLimit')"
                 class="w-36 shrink-0"
                 :data-testid="`rate-limit-input-${settingKey}`"
                 @blur="emit('change')"
@@ -102,6 +102,8 @@ const props = defineProps<{
     max?: number
     // A rate limit, where 0 (no limit) shows as an empty field.
     noLimit?: boolean
+    // What the empty field means, when not "No limit" (e.g. "Server default").
+    emptyLabel?: string
 }>()
 const emit = defineEmits<{ (e: 'change'): void }>()
 

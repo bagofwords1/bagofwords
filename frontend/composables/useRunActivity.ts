@@ -198,6 +198,7 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   'edit_prompt',
   'create_eval',
   'edit_eval',
+  'move_evals',
   'run_eval',
   'create_agent',
   'create_demo_dataset',

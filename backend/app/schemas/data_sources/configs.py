@@ -542,7 +542,7 @@ class SQLConfig(BaseModel):
     index_routines: bool = Field(
         False,
         title="Index stored procedures & functions",
-        description="Also index procedures and functions with their source. The agent reads their logic and may call functions inside queries; use a read-only database account.",
+        description="Also index procedures and functions with their source. The agent reads their logic and may call scalar functions inside queries; use a read-only database account.",
         json_schema_extra={"ui:type": "boolean"},
     )
 
@@ -1657,25 +1657,25 @@ class MssqlConfig(SQLConfig):
         None,
         title="Schema",
         description="Optional schema or comma-separated list of schemas",
-        json_schema_extra={"ui:type": "string"}
+        json_schema_extra={"ui:type": "string", "ui:order": 1}
     )
     odbc_driver: int = Field(
         18,
         title="ODBC Driver Version",
         description="ODBC driver version (17 or 18). Use 17 for SQL Server 2008 compatibility",
-        json_schema_extra={"ui:type": "select", "ui:options": [17, 18]}
+        json_schema_extra={"ui:type": "select", "ui:options": [17, 18], "ui:order": 1}
     )
     encrypt: bool = Field(
         True,
         title="Encrypt Connection",
         description="Encrypt the connection. Disable for SQL Server 2008 without TLS support",
-        json_schema_extra={"ui:type": "boolean"}
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
     additional_params: Optional[dict] = Field(
         default_factory=dict,
         title="Additional Connection Parameters",
         description="Extra ODBC keywords sent as-is, e.g. ApplicationIntent=ReadOnly. Security keys (Encrypt, credentials, driver) cannot be overridden.",
-        json_schema_extra={"ui:type": "keyvalue"}
+        json_schema_extra={"ui:type": "keyvalue", "ui:order": 1}
     )
     # Reader-safety settings, applied to every session BOW opens (see
     # MSSQLClient.session_setup_sql). They make BOW give way to the
@@ -1684,7 +1684,7 @@ class MssqlConfig(SQLConfig):
         True,
         title="Yield in Deadlocks",
         description="Run BOW queries with DEADLOCK_PRIORITY LOW, so in a deadlock SQL Server stops the BOW query instead of your application's transaction.",
-        json_schema_extra={"ui:type": "boolean"}
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
     lock_timeout_seconds: int = Field(
         15,
@@ -1692,13 +1692,20 @@ class MssqlConfig(SQLConfig):
         le=3600,
         title="Lock Timeout (seconds)",
         description="How long a BOW query waits for a lock held by another session before it fails. Keep it shorter than the query timeout. 0 means wait with no limit.",
-        json_schema_extra={"ui:type": "number"}
+        json_schema_extra={"ui:type": "number", "ui:order": 1}
     )
     isolation_level: Literal["default", "snapshot", "read_uncommitted"] = Field(
         "default",
         title="Isolation Level",
         description="default: READ COMMITTED, the server default (lock-free if the database has READ_COMMITTED_SNAPSHOT on). snapshot: reads take no locks; the database needs ALLOW_SNAPSHOT_ISOLATION ON, and long reads (such as large extractions) grow the tempdb version store while they run. read_uncommitted: reads take no locks but can return uncommitted (dirty) data.",
-        json_schema_extra={"ui:type": "select", "ui:options": ["default", "snapshot", "read_uncommitted"]}
+        json_schema_extra={"ui:type": "select", "ui:options": ["default", "snapshot", "read_uncommitted"], "ui:order": 1}
+    )
+    # Opt-in on top of routine indexing (app.ai.code_execution.procedure_calls).
+    run_procedures: bool = Field(
+        False,
+        title="Allow the agent to run indexed procedures",
+        description="The agent may EXEC the indexed stored procedures that an agent has enabled, and gets every result set back. A procedure runs with its owner's rights and BOW cannot see what it does; each call runs in a transaction that is always rolled back, which does not undo effects outside the database. Use a login with EXECUTE on the reviewed procedures only.",
+        json_schema_extra={"ui:type": "boolean", "ui:showWhen": {"index_routines": True}},
     )
 
 
@@ -3077,6 +3084,167 @@ class SparkConnectConfig(BaseModel):
 
 
 # OAuth Delegated Credentials (empty — user provides nothing, OAuth flow populates tokens)
+# Workday
+class _WorkdaySignInApp(BaseModel):
+    """Optional API client for per-user sign-in ("Sign in with Workday").
+    Consumed only by the OAuth authorize/token endpoints — construct_client
+    strips `oauth_`-prefixed keys before they reach the client."""
+    oauth_client_id: Optional[str] = Field(
+        None,
+        title="Sign-in API Client ID",
+        description="Optional. Client ID of a Workday API client registered with the Authorization Code grant "
+                    "and this server's redirect URL (Register API Client) — enables per-user sign-in, so each "
+                    "member queries under their own Workday security.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    oauth_client_secret: Optional[str] = Field(
+        None,
+        title="Sign-in API Client Secret",
+        description="Secret of the sign-in API client.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class WorkdayRefreshTokenCredentials(_WorkdaySignInApp):
+    """API Client for Integrations + a refresh token generated for an
+    Integration System User (Manage Refresh Tokens for Integrations)."""
+    client_id: str = Field(..., title="Client ID",
+                           description="Client ID of the API Client for Integrations (View API Clients).",
+                           json_schema_extra={"ui:type": "string"})
+    client_secret: str = Field(..., title="Client Secret", description="The API client's secret.",
+                               json_schema_extra={"ui:type": "password"})
+    refresh_token: str = Field(
+        ..., title="Refresh Token",
+        description="Refresh token generated for the Integration System User. Register the API client with "
+                    "Non-Expiring Refresh Tokens, and include the System functional area so WQL is available.",
+        json_schema_extra={"ui:type": "password"})
+
+
+class WorkdayJwtCredentials(_WorkdaySignInApp):
+    """API client with an x509 certificate (JWT Bearer grant) acting as an ISU."""
+    client_id: str = Field(..., title="Client ID", description="Client ID of the API client.",
+                           json_schema_extra={"ui:type": "string"})
+    isu_username: str = Field(..., title="Integration System User",
+                              description="User name of the Integration System User the token acts as.",
+                              json_schema_extra={"ui:type": "string"})
+    private_key: str = Field(..., title="Private Key (PEM)",
+                             description="RSA private key matching the x509 certificate registered on the API client.",
+                             json_schema_extra={"ui:type": "textarea"})
+
+
+class WorkdayIsuBasicCredentials(_WorkdaySignInApp):
+    """Integration System User with Basic auth — RaaS reports only."""
+    username: str = Field(..., title="Integration System User",
+                          description="User name of the Integration System User. Basic auth reaches RaaS reports "
+                                      "only; WQL needs an OAuth API client.",
+                          json_schema_extra={"ui:type": "string"})
+    password: str = Field(..., title="Password", description="",
+                          json_schema_extra={"ui:type": "password"})
+
+
+class WorkdayConfig(BaseModel):
+    host: str = Field(
+        ..., title="Host",
+        description="Workday API host, e.g. wd2-impl-services1.workday.com — or paste the REST API endpoint "
+                    "from View API Clients (https://<host>/ccx/api/v1/<tenant>) and the tenant is read from it.",
+        json_schema_extra={"ui:type": "string"})
+    tenant: Optional[str] = Field(
+        None, title="Tenant",
+        description="Tenant name as it appears in Workday URLs (e.g. acme_impl1). Optional when the host is a "
+                    "full endpoint URL.",
+        json_schema_extra={"ui:type": "string"})
+    raas_reports: Optional[str] = Field(
+        None, title="RaaS Reports",
+        description="Optional. One custom report per line: the report's web service URL "
+                    "(.../ccx/service/customreport2/<tenant>/<owner>/<Report_Name>) or <owner>/<Report_Name>. "
+                    "Query parameters other than format become default prompts. Each report becomes a table.",
+        json_schema_extra={"ui:type": "textarea"})
+    data_sources: Optional[str] = Field(
+        None, title="WQL Data Sources",
+        description="Optional comma-separated WQL data source aliases to index (e.g. allWorkers, "
+                    "allSupervisoryOrganizations). Empty indexes a curated HCM/Financials set.",
+        json_schema_extra={"ui:type": "textarea"})
+    discover_all: bool = Field(
+        False, title="Discover All Data Sources",
+        description="Index every WQL data source the integration user can see instead of the curated set. "
+                    "Large tenants expose hundreds.",
+        json_schema_extra={"ui:type": "boolean"})
+    oauth_authorize_url: Optional[str] = Field(
+        None, title="Authorization Endpoint (per-user sign-in)",
+        description="Optional. The Authorization Endpoint shown for the sign-in API client in View API Clients "
+                    "(https://<ui-host>/<tenant>/authorize). Defaults to <host>/<tenant>/authorize.",
+        json_schema_extra={"ui:type": "string"})
+    verify_ssl: bool = Field(
+        True, title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
+        json_schema_extra={"ui:type": "boolean"})
+
+
+# Sage Intacct
+class SageIntacctOAuthCredentials(BaseModel):
+    """REST API client (Sage developer console) using the client-credentials
+    grant as a Web Services user."""
+    client_id: str = Field(..., title="Client ID",
+                           description="Client ID of the REST API application from the Sage Intacct developer console.",
+                           json_schema_extra={"ui:type": "string"})
+    client_secret: str = Field(..., title="Client Secret", description="",
+                               json_schema_extra={"ui:type": "password"})
+    user_id: str = Field(
+        ..., title="Web Services User ID",
+        description="A Web Services user in the company (Company > Admin > Web Services users). Queries run "
+                    "with this user's role permissions.",
+        json_schema_extra={"ui:type": "string"})
+
+
+class SageIntacctSenderCredentials(BaseModel):
+    """XML Web Services: sender credentials (developer licence) plus a Web
+    Services user's company credentials."""
+    sender_id: str = Field(
+        ..., title="Web Services Sender ID",
+        description="Sender ID from the Web Services developer licence. The company must authorise it "
+                    "(Company > Setup > Company > Security > Web Services authorizations).",
+        json_schema_extra={"ui:type": "string"})
+    sender_password: str = Field(..., title="Sender Password", description="",
+                                 json_schema_extra={"ui:type": "password"})
+    user_id: str = Field(..., title="Web Services User ID",
+                         description="A Web Services-only user in the company.",
+                         json_schema_extra={"ui:type": "string"})
+    user_password: str = Field(..., title="User Password", description="",
+                               json_schema_extra={"ui:type": "password"})
+
+
+class SageIntacctConfig(BaseModel):
+    company_id: str = Field(..., title="Company ID",
+                            description="The Sage Intacct company ID you sign in with.",
+                            json_schema_extra={"ui:type": "string"})
+    entity_id: Optional[str] = Field(
+        None, title="Entity ID",
+        description="Optional. In a multi-entity company, read one entity (e.g. US). Empty reads at the top level.",
+        json_schema_extra={"ui:type": "string"})
+    objects: Optional[str] = Field(
+        None, title="Objects",
+        description="Optional comma-separated objects to index (REST: accounts-payable/bill; XML: APBILL). "
+                    "Empty indexes the core ledger, payables, receivables and dimension objects.",
+        json_schema_extra={"ui:type": "textarea"})
+    discover_all: bool = Field(
+        False, title="Discover All Objects",
+        description="Index every object the user can read, including custom objects. Companies expose hundreds.",
+        json_schema_extra={"ui:type": "boolean"})
+    max_concurrent: int = Field(
+        4, ge=1, le=20, title="Max Concurrent Requests",
+        description="Requests sent to the company at once. Keep it below your performance tier's concurrency "
+                    "limit; Sage Intacct throttles beyond it.",
+        json_schema_extra={"ui:type": "number"})
+    api_url: str = Field(
+        "https://api.intacct.com/ia/api/v1", title="REST API URL",
+        description="Advanced. The REST API base URL.",
+        json_schema_extra={"ui:type": "string"})
+    xml_gateway_url: str = Field(
+        "https://api.intacct.com/ia/xml/xmlgw.phtml", title="XML Gateway URL",
+        description="Advanced. The XML Web Services gateway URL.",
+        json_schema_extra={"ui:type": "string"})
+
+
 class OAuthDelegatedCredentials(BaseModel):
     """No user input needed. The OAuth authorization code flow populates tokens automatically."""
     pass

@@ -19,6 +19,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.ai.tools.implementations._sandbox_context import ARTIFACT_RUNTIME_VERSION
 from app.services.artifact_service import new_artifact
+from app.ai.tools.mcp._artifact_refs import artifact_ref, resolve_artifact
 from app.models.visualization import Visualization
 from app.models.query import Query
 from app.schemas.mcp import MCPCreateArtifactInput, MCPCreateArtifactOutput
@@ -44,7 +45,9 @@ class CreateArtifactMCPTool(MCPTool):
         "Create a dashboard or slide presentation from existing visualizations. "
         "Automatically uses all successful visualizations in the report (up to 10). "
         "Supports 'page' mode for interactive dashboards or 'slides' mode for presentations. "
-        "Call create_data first to generate visualizations, then use this to compose them."
+        "Call create_data first to generate visualizations, then use this to compose them. "
+        "Each call makes a NEW artifact: to change an existing one, use edit_artifact with its "
+        "artifact_id. The result's artifact_id stays the same across edits; version counts them."
     )
 
     @property
@@ -130,8 +133,14 @@ class CreateArtifactMCPTool(MCPTool):
             await self._finish_tracking(db, tracking, success=success,
                 summary='Artifact authoring completed' if success else 'Artifact authoring requires repair')
             from app.settings.config import settings
+            ref = {}
+            if success:
+                saved = await resolve_artifact(db, output.get('artifact_id'),
+                                               organization_id=str(organization.id), report_id=str(report.id))
+                if saved:
+                    ref = artifact_ref(saved.requested)
             return MCPCreateArtifactOutput(report_id=str(report.id), success=success,
-                artifact_id=output.get('artifact_id'), resource_artifact_id=output.get('resource_artifact_id'),
+                **ref, resource_artifact_id=ref.get('artifact_id') or output.get('resource_artifact_id'),
                 error_message=None if success else str(observation.get('error') or 'Artifact requires repair'),
                 url=f"{settings.bow_config.base_url}/reports/{report.id}?artifact={output.get('artifact_id')}" if success else None,
                 mode=input_data.mode, visualization_ids=input_data.visualization_ids).model_dump()
@@ -255,7 +264,8 @@ class CreateArtifactMCPTool(MCPTool):
 
         return MCPCreateArtifactOutput(
             report_id=str(report.id),
-            artifact_id=str(artifact.id),
+            **artifact_ref(artifact),
+            resource_artifact_id=str(artifact.artifact_id),
             success=True,
             visualization_count=len(visualizations),
             visualization_ids=included_viz_ids,

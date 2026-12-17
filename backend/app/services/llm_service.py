@@ -139,7 +139,8 @@ def _prepare_decision_model(provider_type: str, model) -> None:
         cfg.pop(chat_key, None)
     decision_cfg = {k: v for k, v in cfg.items() if k in ("decision_format", "decision_path", "api_model_id",
                                                           "max_questions", "question_types", "timeout_ms",
-                                                          "keep_alive", "prompt_caching")}
+                                                          "keep_alive", "prompt_caching",
+                                                          "max_concurrency", "max_rps")}
     try:
         validate_settings(decision_cfg)
     except ValueError as exc:

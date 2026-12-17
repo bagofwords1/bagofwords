@@ -61,7 +61,7 @@ const { t } = useI18n()
 // URL-only: an OAuth-capable client discovers the sign-in flow from the
 // server's 401 (WWW-Authenticate resource metadata), so no header is needed.
 const config = computed(() => JSON.stringify({
-  mcpServers: { bagofwords: { url: props.serverUrl } },
+  mcpServers: { bow: { url: props.serverUrl } },
 }, null, 2))
 
 async function copy(text: string) {

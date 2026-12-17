@@ -82,6 +82,27 @@
 						@close="mobileView = 'chat'"
 						class="h-full"
 					/>
+					<!-- File View — the document the agent read, full screen. The
+					     phone's stand-in for the desktop file side panel. -->
+					<div v-else-if="mobileView === 'file' && panelFile" class="h-full min-h-0 flex flex-col overflow-hidden" data-testid="mobile-file-view">
+						<div class="flex items-center gap-2 px-3 py-2 border-b border-black/[0.08] text-xs font-medium text-ink-2">
+							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+							<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
+						</div>
+						<div class="flex-1 min-h-0 p-2 flex flex-col overflow-hidden">
+							<FilePreview
+								:key="panelFile.fileId"
+								:kind="panelFile.kind"
+								:file-id="panelFile.fileId"
+								:image-file-ids="panelFile.imageFileIds"
+								:target-page="panelFile.targetPage"
+								:pages-total="panelFile.pagesTotal"
+								:name="panelFile.name"
+								:expanded="true"
+								@open="(fid: string) => openImagePreview({ id: fid, filename: panelFile?.name || '' })"
+							/>
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -513,7 +534,7 @@
 														:data-sources="report?.data_sources"
 														:report-id="report_id"
 														:system-completion-id="m.system_completion_id || m.id"
-														:can-expand="!isMobile"
+														:can-expand="canExpandTool(block.tool_execution)"
 														@openFilePreview="openFilePreview"
 														@openDataPanel="openDataPanel"
 														@openListPanel="openListPanel"
@@ -538,6 +559,16 @@
 														</div>
 													</div>
 												</div>
+												<!-- Background tool runs: clock, "Run in background", the
+												     background chip. Under either card kind above. -->
+												<ToolJobStrip
+													v-if="block.tool_execution.backgroundable || block.tool_execution.background_at"
+													:tool-execution="block.tool_execution"
+													:report-id="report_id"
+													:can-act="isReportOwner"
+													:interactive="runIsInteractive(m)"
+													@finished="onToolJobFinished"
+												/>
 											</div>
 											
 											<!-- Tool widget preview -->
@@ -570,7 +601,7 @@
 																:data-sources="report?.data_sources"
 																:report-id="report_id"
 																:system-completion-id="m.system_completion_id || m.id"
-																:can-expand="!isMobile"
+																:can-expand="canExpandTool(d.tool_execution)"
 																@openFilePreview="openFilePreview"
 																@openDataPanel="openDataPanel"
 																@openListPanel="openListPanel"
@@ -582,6 +613,20 @@
 															/>
 														</ToolAgentScope>
 													</div>
+													<!-- A step running (or that ran) in the background stays under the
+													     answer with its chip and Stop, card or no card. -->
+													<div v-if="d.tool_execution && (d.tool_execution.backgroundable || d.tool_execution.background_at)" class="text-start" :dir="responseDir" :data-testid="'deliverable-tool-job-' + d.id">
+														<div v-if="!shouldUseToolComponent(d.tool_execution) && !shouldShowToolWidgetPreview(d.tool_execution)" class="text-xs text-ink-muted">
+															<bdi>{{ d.tool_execution.arguments_json?.title || d.tool_execution.tool_name }}</bdi>
+														</div>
+														<ToolJobStrip
+															:tool-execution="d.tool_execution"
+															:report-id="report_id"
+															:can-act="isReportOwner"
+															:interactive="runIsInteractive(m)"
+															@finished="onToolJobFinished"
+														/>
+													</div>
 												</template>
 											</div>
 
@@ -592,7 +637,7 @@
 												:items="runSources(m)"
 												:translate="responseT"
 												:dir="responseDir"
-												@open="(item, el) => isMobile || !canOpenSource(item.source) ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
+												@open="(item, el) => !canOpenHere(item.source) ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
 												@preview="(item, el) => citationChips.preview(item.source, item.number, el)"
 												@leave="citationChips.hideSoon()"
 											/>
@@ -1313,7 +1358,7 @@
 		:number="citationChips.active.value?.number"
 		:page="citationChips.active.value?.page ?? null"
 		:translate="t"
-		:can-open="!isMobile && canOpenSource(citationChips.active.value?.source)"
+		:can-open="canOpenHere(citationChips.active.value?.source)"
 		can-view-files
 		@enter="citationChips.keep()"
 		@leave="citationChips.hideSoon()"
@@ -1342,6 +1387,7 @@ import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
+import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
 import InspectDataTool from '~/components/tools/InspectDataTool.vue'
@@ -1672,7 +1718,8 @@ function isAwaitingUser(b: any): boolean {
 		!isConfirmationAnswered(cid)
 }
 // Work that outlives its tool call and carries its own Stop: an eval run still
-// going (attached to this turn or detached in the background), a sub-agent
+// going (attached to this turn or detached in the background), a tool step
+// moved to the background (ToolJobStrip), a sub-agent
 // still investigating, and a wait still armed (its card holds the countdown
 // and Cancel). The run fold never hides these cards.
 const LIVE_SUB_AGENT_STATUSES = new Set(['running', 'pending', 'waiting'])
@@ -1680,6 +1727,8 @@ const TERMINAL_EVAL_STATUSES = new Set(['success', 'error', 'stopped'])
 function hasRunningStopControl(b: any): boolean {
 	const te = b?.tool_execution
 	if (!te) return false
+	// A step moved to the background: its card holds the chip and Stop.
+	if (te.status === 'background') return true
 	if (te.tool_name === 'delegate') {
 		const id = te.result_json?.sub_agent_id
 		return !!id && LIVE_SUB_AGENT_STATUSES.has(String(subAgentById.value[id]?.status || ''))
@@ -1932,6 +1981,18 @@ function canOpenSource(source: CitationSource | null | undefined): boolean {
 	if (!source?.file) return true
 	return (source.file.kind === 'pdf' || source.file.kind === 'image') && !!source.file.fileId
 }
+// On a phone only files have somewhere to open (the full-screen file view);
+// data results still have no mobile surface, so they stay pinned previews.
+function canOpenHere(source: CitationSource | null | undefined): boolean {
+	if (!isMobile.value) return canOpenSource(source)
+	return !!source?.file && canOpenSource(source)
+}
+// Tool cards whose expand button opens a document (ReadFileTool) can expand
+// on a phone too; every other card's expand targets the desktop side panel.
+const FILE_READ_TOOLS = new Set(['read_file', 'read_email', 'read_chat_thread', 'read_note'])
+function canExpandTool(te: any): boolean {
+	return !isMobile.value || FILE_READ_TOOLS.has(String(te?.tool_name || ''))
+}
 function openCitationSource(source: CitationSource, page?: number | null) {
 	if (source.file) {
 		if (!canOpenSource(source)) return
@@ -1976,9 +2037,10 @@ const citationChips = useCitationChips<ChatMessage>({
 		return { source, number: at >= 0 ? at + 1 : null }
 	},
 	open: openCitationSource,
-	// A phone layout has no side panel: a tap pins the preview there instead.
-	// So does a file with nothing to open (a text or table read).
-	canOpen: (source) => !isMobile.value && canOpenSource(source),
+	// A phone layout has no side panel: a tap pins the preview there instead,
+	// except for a document or picture, which opens full screen. So does a
+	// file with nothing to open (a text or table read).
+	canOpen: (source) => canOpenHere(source),
 })
 
 function effortLabel(effort: string): string {
@@ -2921,6 +2983,7 @@ function webhookSourceIcon(source?: string): string {
 		// Machine-turn events (trigger_source doubles as external_platform)
 		case 'eval_run': return 'heroicons-beaker'
 		case 'wait': return 'heroicons-clock'
+		case 'tool_job': return 'heroicons-arrow-down-on-square-stack'
 		case 'checkin': return 'heroicons-arrow-path-rounded-square'
 		case 'sub_agent_wave': return 'heroicons-squares-2x2'
 		default: return 'heroicons-bolt'
@@ -2941,6 +3004,10 @@ function machineEventLabel(m: any): string {
 	}
 	if (meta && src === 'wait') {
 		return t('events.waitResumed', { reason: meta.reason || '' })
+	}
+	if (meta && src === 'tool_job') {
+		const key = ['success', 'error', 'stopped', 'interrupted'].includes(meta.status) ? meta.status : 'error'
+		return t(`events.toolJob.${key}`, { tool: meta.tool_name || '', duration: meta.duration || '' })
 	}
 	if (meta && src === 'sub_agent_wave') {
 		const counts = Object.entries(meta.counts || {}).map(([k, n]) => `${n} ${t(`tools.delegate.outcomes.${k}`, k)}`).join(' · ')
@@ -3002,6 +3069,10 @@ function machineEventIcon(m: any): string {
 	const src = (m as any)?.trigger_source
 	if (src === 'eval_run') return evalEventPassed(m) ? 'heroicons-check-circle' : 'heroicons-x-circle'
 	if (src === 'wait') return 'heroicons-clock'
+	if (src === 'tool_job') {
+		const st = m?.prompt?.meta?.status
+		return st === 'success' ? 'heroicons-check-circle' : st === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-exclamation-triangle'
+	}
 	if (src === 'sub_agent_wave') return 'heroicons-squares-2x2'
 	if (src === 'checkin') {
 		const outcome = checkinOutcome(m)
@@ -3398,9 +3469,11 @@ const filePanelOpenedSplit = ref(false)
 function openFilePreview(payload: any) {
 	if (!payload?.fileId) return
 	panelFile.value = payload
-	// Mobile keeps the inline/modal behaviour — mobileView is a separate closed
-	// union and opening a second surface there is its own piece of work.
-	if (isMobile.value) return
+	// A phone has no side panel: the document takes the whole screen instead.
+	if (isMobile.value) {
+		mobileView.value = 'file'
+		return
+	}
 	if (rightPanelView.value !== 'file') filePanelReturnView.value = rightPanelView.value
 	if (!isSplitScreen.value) {
 		filePanelOpenedSplit.value = true
@@ -3427,6 +3500,7 @@ function leftWidthFor(view: string): number {
 
 function closeFilePanel() {
 	panelFile.value = null
+	if (mobileView.value === 'file') mobileView.value = 'chat'
 	const openedSplit = filePanelOpenedSplit.value
 	filePanelOpenedSplit.value = false
 	if (rightPanelView.value !== 'file') return
@@ -3618,7 +3692,7 @@ watch(() => listPaneSubmits.value.filter(te => te.status === 'success' && te.res
 })
 
 // Mobile view mode (full-screen single section on narrow screens)
-const mobileView = ref<'chat' | 'summary' | 'dashboard' | 'agent'>('chat')
+const mobileView = ref<'chat' | 'summary' | 'dashboard' | 'agent' | 'file'>('chat')
 const isMobile = ref(false)
 
 function checkMobile() {
@@ -3631,6 +3705,8 @@ function checkMobile() {
 let chatScrollSnapshot: { top: number; following: boolean } | null = null
 watch(mobileView, (view, prev) => {
 	if (!isMobile.value) return
+	// Leaving the file view (header X or another tab) closes the file.
+	if (prev === 'file' && view !== 'file') panelFile.value = null
 	if (prev === 'chat' && view !== 'chat') {
 		const el = scrollContainer.value
 		chatScrollSnapshot = el ? { top: el.scrollTop, following: isFollowing.value } : null
@@ -4599,6 +4675,17 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 					// Reset result_json for fresh run to avoid stale shared references
 					lastBlock.tool_execution.result_json = {}
+					if (payload.backgroundable) {
+						// "Run in background" posts to the row: swap a placeholder id
+						// for the real one now, not at tool.finished.
+						const realId = payload.tool_execution_id
+						const curId = String(lastBlock.tool_execution.id || '')
+						if (typeof realId === 'string' && /^[0-9a-f-]{36}$/i.test(realId) && (curId.startsWith('temp-') || curId.startsWith('kickoff-'))) {
+							lastBlock.tool_execution.id = realId
+						}
+						;(lastBlock.tool_execution as any).backgroundable = true
+						;(lastBlock.tool_execution as any).started_at ||= new Date().toISOString()
+					}
 					// Every tool card may read its inputs while running (e.g. the
 					// search query). The per-tool branches below may still override.
 					if (payload.arguments && !(lastBlock.tool_execution as any).arguments_json) {
@@ -4693,7 +4780,8 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 
 					// Record progress stage for tool-specific UIs
-					if (payload.payload && lastBlock.tool_execution) {
+					// A liveness heartbeat (backgroundable tools) carries no stage.
+					if (payload.payload && !payload.payload.heartbeat && lastBlock.tool_execution) {
 						;(lastBlock.tool_execution as any).progress_stage = payload.payload.stage || null
 						// The approval keepalive re-sends the card. tool.confirmation is
 						// sent once, so a client that missed it (reconnect, reload, or the
@@ -4771,6 +4859,13 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							te.progress_slot = p.stage === 'waiting_for_slot'
 								? { connection_name: p.connection_name || null, running: p.running ?? null, limit: p.limit ?? null, queued_ahead: p.queued_ahead ?? null }
 								: null
+							// The generated code is asking a language model about many
+							// values (llm.decide / classify / extract ...): live counts.
+							if (p.stage === 'llm') {
+								te.progress_llm = { done: p.done ?? 0, total: p.total ?? 0, cached: p.cached ?? 0, model: p.model || null, op: p.op || null }
+							} else if (p.stage === 'retry' || p.stage === 'generated_code') {
+								te.progress_llm = null
+							}
 							// On retry, capture the error that triggered it
 							if (p.stage === 'retry') {
 								te.progress_errors = te.progress_errors || []
@@ -5079,7 +5174,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						blockWithTool.tool_execution.id = realId
 					}
 					blockWithTool.tool_execution.status = payload.status
-					blockWithTool.status = payload.status === 'success' ? 'success' : payload.status === 'stopped' ? 'stopped' : 'error'
+					blockWithTool.status = payload.status === 'success' ? 'success' : payload.status === 'stopped' ? 'stopped' : payload.status === 'background' ? 'completed' : 'error'
+					if (payload.status === 'background') {
+						// Detached: the step keeps running; ToolJobStrip polls it.
+						;(blockWithTool.tool_execution as any).background_at = payload.background_at || new Date().toISOString()
+						;(blockWithTool.tool_execution as any).backgroundable = true
+					}
 					if (payload.result_summary) {
 						blockWithTool.tool_execution.result_summary = payload.result_summary
 					}
@@ -5455,7 +5555,14 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 					created_visualizations: b.tool_execution.created_visualizations,
 					// Agents this call referenced, with their resolved icon_token —
 					// the data tools' source icon comes from here.
-					data_sources: b.tool_execution.data_sources
+					data_sources: b.tool_execution.data_sources,
+					// Background runs (ToolJobStrip): the strip's clock, chip and poll.
+					started_at: b.tool_execution.started_at,
+					completed_at: b.tool_execution.completed_at,
+					backgroundable: b.tool_execution.backgroundable,
+					background_at: b.tool_execution.background_at,
+					background_reason: b.tool_execution.background_reason,
+					progress_json: b.tool_execution.progress_json
 				} : undefined
 			})) || []
 
@@ -5723,7 +5830,14 @@ async function loadPreviousCompletions(opts: { until?: string } = {}) {
                     created_visualizations: b.tool_execution.created_visualizations,
                     // Agents this call referenced, with their resolved icon_token —
                     // the data tools' source icon comes from here.
-                    data_sources: b.tool_execution.data_sources
+                    data_sources: b.tool_execution.data_sources,
+                    // Background runs (ToolJobStrip): the strip's clock, chip and poll.
+                    started_at: b.tool_execution.started_at,
+                    completed_at: b.tool_execution.completed_at,
+                    backgroundable: b.tool_execution.backgroundable,
+                    background_at: b.tool_execution.background_at,
+                    background_reason: b.tool_execution.background_reason,
+                    progress_json: b.tool_execution.progress_json
                 } : undefined
             })) || []
 
@@ -6895,6 +7009,31 @@ function stopKickoffWatchdog() {
 	if (kickoffWatchdogHandle !== null) {
 		clearInterval(kickoffWatchdogHandle)
 		kickoffWatchdogHandle = null
+	}
+}
+
+// ---- Background tool runs (ToolJobStrip) ----
+// A person started this run in the app (the server checks again): scheduled,
+// webhook, chat-platform and machine-woken runs offer no "Run in background".
+function runIsInteractive(m: any): boolean {
+	const head = m?.parent_id ? messages.value.find((x: any) => String(x.id) === String(m.parent_id)) : null
+	return ![m, head].some((x: any) => x && (
+		x.trigger_source || x.webhook_id || x.scheduled_prompt_id
+		|| (x.external_platform && x.external_platform !== 'web')
+	))
+}
+// A step running in the background finished: reload its result and follow
+// the agent's wake turn (it starts within seconds of the finish).
+async function onToolJobFinished() {
+	if (isStreaming.value || watchTarget) return
+	for (let i = 0; i < 4; i++) {
+		await loadCompletions({ skipEstimate: true })
+		const sys = getLastInProgressSystem()
+		if (sys) {
+			if (!isStreaming.value && !watchTarget && !isPolling.value) startWatchStream(String(sys.id))
+			return
+		}
+		await new Promise((r) => setTimeout(r, 1500))
 	}
 }
 

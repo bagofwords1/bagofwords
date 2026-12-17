@@ -62,6 +62,8 @@ _COMMON = frozenset({
 # and search_evals stay native: they are how a training session starts.
 _TRAINING = frozenset({
     "edit_eval",
+    "move_evals",
+    "list_eval_suites",
     "run_eval",
     "stop_eval_run",
     "get_eval_run",

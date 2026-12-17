@@ -198,6 +198,14 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # come from. `shared_by` marks a subform under several parents, which has
     # no single path and must be read via the parent the question means.
     "priority_erp": ("title", "subform_of", "navigation", "shared_by"),
+    # WorkdayClient: `kind` says whether a table is a WQL data source (query
+    # with WQL text) or a RaaS report (query with a {"report": ...} spec), and
+    # `prompts` the report's default prompt values; `title` is the data
+    # source's / report's Workday name. None is in the table name.
+    "workday": ("kind", "title", "prompts"),
+    # SageIntacctClient: the object's label ("AP bill") — the name is the API
+    # path (accounts-payable/bill) or the XML name (APBILL).
+    "sage_intacct": ("title",),
     # MecmClient: WMI class names (SMS_FullCollectionMembership,
     # SMS_UpdateComplianceStatus) do not say what a class holds or how its
     # status codes read. The description is the only place that does, and
@@ -543,7 +551,19 @@ ROUTINES_NOTE = (
     "computes (a metric definition, filters such as excluded statuses or test "
     "accounts, a fiscal calendar), read its source with describe_tables(\"<routine "
     "name>\") and apply the same logic in a SELECT over the underlying tables. A "
-    "function may be called inside a SELECT."
+    "scalar function may be called inside a SELECT; a table-valued function cannot "
+    "be used as a query source (FROM, JOIN, APPLY)."
+)
+# Added when a rendered procedure is runnable (MssqlConfig.run_procedures).
+RUNNABLE_PROCEDURES_NOTE = (
+    "Exception: a procedure marked runnable=\"true\" can run. Call it from code as "
+    "execute_query(\"EXEC schema.procedure @param = <literal>, ...\"): the call must be "
+    "the whole statement, with literal arguments only, and it returns a LIST of "
+    "DataFrames, one per result set. Prefer it when the user asks for that procedure's "
+    "output; read its source with describe_tables to know its parameters and result sets. "
+    "A step returns one table, so to show several result sets make one step per result "
+    "set (each sends the same call and returns its own result set): the procedure runs "
+    "once, and the other steps reuse its result sets."
 )
 
 
@@ -578,6 +598,8 @@ def _render_routine_xml(t: PromptTable, include_definition: bool = False) -> str
                 {"available": "false"},
             ))
     attrs = {"name": t.name, "kind": kind}
+    if kind == "procedure" and block.get("runnable") is True:
+        attrs["runnable"] = "true"
     if getattr(t, "description", None):
         attrs["description"] = t.description
     if not block.get("definition_available", True):
@@ -591,7 +613,13 @@ def _render_routine_xml(t: PromptTable, include_definition: bool = False) -> str
 
 
 def _routines_note_xml(tables) -> str:
-    return xml_tag("routines_note", xml_escape(ROUTINES_NOTE)) if any(is_routine(t) for t in tables or []) else ""
+    routines = [t for t in tables or [] if is_routine(t)]
+    if not routines:
+        return ""
+    note = ROUTINES_NOTE
+    if any(routine_kind(t) == "procedure" and routine_meta(t).get("runnable") is True for t in routines):
+        note += " " + RUNNABLE_PROCEDURES_NOTE
+    return xml_tag("routines_note", xml_escape(note))
 
 
 class TablesSchemaContext(ContextSection):

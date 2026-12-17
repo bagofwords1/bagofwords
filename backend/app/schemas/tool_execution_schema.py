@@ -26,6 +26,12 @@ class ToolExecutionSchema(BaseModel):
     created_step_id: Optional[str]
     context_snapshot_id: Optional[str]
     error_message: Optional[str]
+    # Background runs (docs/design/background-tool-execution.md). Defaults
+    # keep rows from before the columns existed valid.
+    backgroundable: Optional[bool] = False
+    background_at: OptionalUTCDatetime = None
+    background_reason: Optional[str] = None
+    progress_json: Optional[Dict[str, Any]] = None
     created_at: UTCDatetime
     updated_at: UTCDatetime
 

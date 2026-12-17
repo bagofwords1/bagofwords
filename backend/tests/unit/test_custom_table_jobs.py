@@ -409,6 +409,79 @@ async def test_a_query_the_source_never_answers_is_stopped_at_the_limit(world):
     assert "canceling statement" not in run.error, "the cancellation is not the cause"
 
 
+async def _set_timeouts(world, *, table_minutes=None, org_minutes=None):
+    """Store a cache's own refresh timeout and/or its organization's."""
+    from app.models.organization_settings import OrganizationSettings
+
+    async with async_session_maker() as db:
+        table = await db.get(ConnectionTable, world.ids.table)
+        if table_minutes is not None:
+            table.refresh_config = {**(table.refresh_config or {}), "max_refresh_minutes": table_minutes}
+        if org_minutes is not None:
+            connection = await db.get(Connection, world.ids.connection)
+            db.add(OrganizationSettings(organization_id=connection.organization_id,
+                                        config={"custom_table_max_minutes": {"value": org_minutes}}))
+        await db.commit()
+
+
+async def _run_against_a_deaf_source(world, *, held_for=None):
+    """Submit a refresh whose source never answers (or answers after
+    `held_for` seconds) under a long deployment default, so only a cache's or
+    an organization's own timeout can end it. A "minute" lasts 0.2 s here."""
+    from app.data_sources.fast import limits as fast_limits
+
+    def source_cancel(live):
+        world.source.release.set()
+        world.source.fail(RuntimeError("canceling statement due to user request"))
+
+    async def release_after(seconds):
+        await asyncio.to_thread(world.source.entered.wait, 10)
+        await asyncio.sleep(seconds)
+        world.source.release.set()
+
+    world.source.hold(deaf=held_for is None)
+    with patch.object(fast_limits, "MINUTE", 0.2), \
+            patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", 3600), \
+            patch.object(service_module, "LIMIT_GRACE_SECONDS", 0.0), \
+            patch.object(jobs, "_cancel_at_source", source_cancel), \
+            patch.object(jobs, "MAX_ATTEMPTS", 1):
+        await world.submit()
+        releasing = asyncio.create_task(release_after(held_for)) if held_for is not None else None
+        (run,) = await world.settled(1, timeout=10)
+        if releasing is not None:
+            await releasing
+    return run
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_caches_own_timeout_stops_its_refresh(world):
+    await _set_timeouts(world, table_minutes=1)
+    run = await _run_against_a_deaf_source(world)
+    assert run.status == "failed"
+    assert "exceeded the" in run.error and "limit" in run.error
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_the_organizations_timeout_applies_to_a_cache_without_its_own(world):
+    await _set_timeouts(world, org_minutes=1)
+    run = await _run_against_a_deaf_source(world)
+    assert run.status == "failed"
+    assert "exceeded the" in run.error and "limit" in run.error
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_caches_own_timeout_outranks_the_organizations(world):
+    """A short organization default does not cut short the one cache whose
+    admin gave it longer: the source answers after 3 org "minutes"."""
+    await _set_timeouts(world, org_minutes=1, table_minutes=100)
+    run = await _run_against_a_deaf_source(world, held_for=0.6)
+    assert run.status == "success", run.error
+    assert (await world.table()).no_rows == ROWS
+
+
 @pytest.mark.db
 @pytest.mark.asyncio
 async def test_a_stop_closes_the_run_even_when_the_source_never_lets_go(world):

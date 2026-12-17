@@ -242,7 +242,7 @@
                 <section>
                   <h4 class="font-semibold">{{ t('accessRules.editor.rows') }}</h4>
                   <p class="mt-0.5 text-xs text-ink-muted">{{ t('accessRules.editor.rowsHelp') }}</p>
-                  <div class="mt-3 grid gap-2 sm:grid-cols-3" role="radiogroup" :aria-label="t('accessRules.editor.rows')">
+                  <div class="mt-3 grid gap-2 sm:grid-cols-2" role="radiogroup" :aria-label="t('accessRules.editor.rows')">
                     <button
                       v-for="option in modeOptions" :key="option.value" type="button" role="radio"
                       :aria-checked="mode === option.value"
@@ -269,9 +269,51 @@
                           :aria-label="t('accessRules.matching.personProperty')" data-testid="access-rules-property"
                           @update:model-value="patchRule({ row_attribute: $event })" />
                       </template>
+                      <span v-else-if="mode === 'listed'">{{ t('accessRules.editor.isListed') }}</span>
                       <span v-else>{{ t('accessRules.editor.isGranted') }}</span>
                     </div>
                     <p v-if="problemFor('company_column')" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ problemFor('company_column') }}</p>
+
+                    <!-- Listed values: who sees which values, typed into the rule itself. -->
+                    <div v-if="mode === 'listed'" class="mt-3 space-y-2" data-testid="access-rules-listed">
+                      <div v-for="(entry, index) in rule.row_values || []" :key="index"
+                        class="rounded-md border border-line bg-surface-subtle p-3" :data-testid="`access-rules-listed-${index}`">
+                        <div class="flex flex-wrap items-center gap-2 text-ink-2">
+                          <USelect :model-value="entry.readers.source" :options="propertyOptions(entry.readers.source)" size="sm" class="w-44"
+                            :aria-label="t('accessRules.editor.listedWho')" :data-testid="`access-rules-listed-${index}-source`"
+                            @update:model-value="patchListed(index, { readers: { source: $event, values: [] } })" />
+                          <USelectMenu v-if="listedReaderOptions(entry.readers.source)" :model-value="entry.readers.values"
+                            :options="listedReaderOptions(entry.readers.source)!" multiple searchable size="sm" class="min-w-0 flex-1"
+                            :placeholder="t('accessRules.editor.choosePrincipals')" :aria-label="t('accessRules.editor.listedWho')"
+                            :data-testid="`access-rules-listed-${index}-readers`"
+                            @update:model-value="patchListed(index, { readers: { ...entry.readers, values: $event } })">
+                            <template #label>
+                              <span class="truncate">{{ entry.readers.values.join(', ') || t('accessRules.editor.choosePrincipals') }}</span>
+                            </template>
+                          </USelectMenu>
+                          <UInput v-else :model-value="entry.readers.values.join(', ')" size="sm" class="min-w-0 flex-1" dir="ltr"
+                            :placeholder="t('accessRules.editor.matchValuesHint')" :aria-label="t('accessRules.editor.listedWho')"
+                            :data-testid="`access-rules-listed-${index}-readers`"
+                            @update:model-value="patchListed(index, { readers: { ...entry.readers, values: splitValues($event) } })" />
+                        </div>
+                        <div class="mt-2 flex flex-wrap items-center gap-2 text-ink-2">
+                          <span class="text-xs">{{ t('accessRules.editor.listedSees', { column: rule.company_column || t('accessRules.editor.listedColumn') }) }}</span>
+                          <UInput :model-value="entry.values.join(', ')" size="sm" class="min-w-0 flex-1" dir="ltr"
+                            :placeholder="t('accessRules.editor.listedValuesHint')" :aria-label="t('accessRules.editor.listedValues')"
+                            :data-testid="`access-rules-listed-${index}-values`"
+                            @update:model-value="patchListed(index, { values: splitValues($event) })" />
+                          <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-trash" :aria-label="t('accessRules.editor.listedRemove')"
+                            :data-testid="`access-rules-listed-${index}-remove`" @click="removeListed(index)" />
+                        </div>
+                        <p v-if="unknownValues(entry.readers).length" class="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                          {{ t(entry.readers.source === 'user.email' ? 'accessRules.editor.unknownMembers' : 'accessRules.editor.unknownValues', { values: unknownValues(entry.readers).join(', ') }) }}
+                        </p>
+                        <p v-if="problemFor('row_values:' + index)" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ problemFor('row_values:' + index) }}</p>
+                      </div>
+                      <UButton color="white" size="xs" icon="i-heroicons-plus" data-testid="access-rules-listed-add" @click="addListed">{{ t('accessRules.editor.listedAdd') }}</UButton>
+                      <p v-if="problemFor('row_values')" class="text-xs text-red-600 dark:text-red-400">{{ problemFor('row_values') }}</p>
+                      <p class="text-xs text-ink-muted">{{ t('accessRules.editor.listedHelp') }}</p>
+                    </div>
 
                     <template v-if="mode === 'grant'">
                       <div v-if="draft.source_column != null" class="mt-3 flex flex-wrap items-center gap-2 text-ink-2">
@@ -475,7 +517,7 @@ import {
   columnMatch, columnMode, defaultRuleProblems, emptyPolicy, isDirty, isEmptyPolicy, limitedColumns, lookupProblems,
   memberOptions, newRule, normalizePolicy, pendingChanges, policyProblems, rowMode, rowStatus, ruleFor, ruleProblems,
   exemptionKey, setTableHidden, splitValues, stable, withColumnAccess, withDefaultRule, withExemption, withRowMode,
-  type AccessPolicy, type AccessRule, type ExemptionType, type RowExemption, type ColumnMatch, type ColumnMode, type CoverageStatus, type RowMode, type TableStatus,
+  type AccessPolicy, type AccessRule, type ExemptionType, type RowExemption, type ColumnMatch, type ColumnMode, type RowValueEntry, type CoverageStatus, type RowMode, type TableStatus,
 } from '~/utils/accessRules'
 
 const props = defineProps<{ connectionId: string, connectionName?: string }>()
@@ -586,6 +628,7 @@ function summarize(rule: AccessRule | undefined, columns: string[] = []) {
   let text = mode === 'all' ? t('accessRules.summary.all')
     : !rule.company_column ? t('accessRules.summary.incomplete')
     : mode === 'property' ? t('accessRules.summary.property', { column: rule.company_column, property: propertyLabel(rule.row_attribute || '') })
+    : mode === 'listed' ? t('accessRules.summary.listed', { column: rule.company_column, count: rule.row_values?.length || 0 }, rule.row_values?.length || 0)
     : t('accessRules.summary.grant', { column: rule.company_column })
   const limited = limitedColumns(rule, columns).length
   if (limited) text += ' · ' + t('accessRules.summary.columns', { count: limited }, limited)
@@ -747,6 +790,7 @@ const columnOptions = computed(() => tableColumns.value.map(name => ({ value: na
 const modeOptions = computed(() => [
   { value: 'all' as const, label: t('accessRules.editor.modeAll'), help: t('accessRules.editor.modeAllHelp') },
   { value: 'property' as const, label: t('accessRules.editor.modeProperty'), help: t('accessRules.editor.modePropertyHelp') },
+  { value: 'listed' as const, label: t('accessRules.editor.modeListed'), help: t('accessRules.editor.modeListedHelp') },
   { value: 'grant' as const, label: t('accessRules.editor.modeGrant'), help: t('accessRules.editor.modeGrantHelp') },
 ])
 const columnModeOptions = computed(() => [
@@ -785,6 +829,24 @@ function setMode(next: RowMode) {
   replaceRule(withRowMode(rule.value, next, draft.value))
   if (next === 'grant' && !draft.value.grants_table) lookupOpen.value = true
 }
+function patchListed(index: number, patch: Partial<RowValueEntry>) {
+  if (!rule.value) return
+  const entries = (rule.value.row_values || []).map((entry, i) => i === index ? { ...entry, ...patch } : entry)
+  replaceRule({ ...rule.value, row_values: entries })
+}
+function addListed() {
+  if (!rule.value) return
+  replaceRule({ ...rule.value, row_values: [...(rule.value.row_values || []), { readers: { source: 'user.email', values: [] }, values: [] }] })
+}
+function removeListed(index: number) {
+  if (!rule.value) return
+  replaceRule({ ...rule.value, row_values: (rule.value.row_values || []).filter((_, i) => i !== index) })
+}
+// Members, groups and roles are picked from the workspace; other properties are typed.
+function listedReaderOptions(source: string) {
+  if (source === 'user.email') return members.value.length ? members.value.map(m => m.email) : null
+  return principalNames(source)
+}
 function columnModeOf(column: string) { return rule.value ? columnMode(rule.value, column) : 'everyone' }
 function matchOf(column: string) { return rule.value ? columnMatch(rule.value, column) : { source: 'groups', values: [] } }
 function setColumn(column: string, next: ColumnMode, match?: ColumnMatch) {
@@ -821,7 +883,7 @@ const sampleNote = computed(() => {
   if (!sample.value) return ''
   const status = sample.value.access_status
   if (status === 'no_columns') return t('accessRules.preview.noColumns')
-  if (status === 'denied') return t('accessRules.preview.denied')
+  if (status === 'denied') return t(effectiveRule.value && rowMode(effectiveRule.value) === 'listed' ? 'accessRules.preview.deniedListed' : 'accessRules.preview.denied')
   if (status === 'empty') return t('accessRules.preview.empty')
   return ''
 })
@@ -1064,6 +1126,11 @@ function principalNames(source: string) {
   return source === 'groups' ? groupNames.value : source === 'roles' ? roleNames.value : null
 }
 function unknownValues(match: ColumnMatch) {
+  if (match.source === 'user.email') {
+    if (!members.value.length) return []
+    const emails = new Set(members.value.map(m => m.email.toLowerCase()))
+    return match.values.filter(v => !emails.has(v.toLowerCase()))
+  }
   const known = principalNames(match.source)
   return known ? match.values.filter(v => !known.includes(v)) : []
 }

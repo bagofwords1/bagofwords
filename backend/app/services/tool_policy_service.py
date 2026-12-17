@@ -273,7 +273,7 @@ class ToolPolicyService:
 
     # Machine turns posted in the report: their approval card shows there and
     # the report's owner answers it, as for a turn they typed (as on main).
-    WATCHED_TRIGGERS = frozenset({"wait", "checkin", "sub_agent_message", "sub_agent_wave"})
+    WATCHED_TRIGGERS = frozenset({"wait", "checkin", "sub_agent_message", "sub_agent_wave", "tool_job"})
     # A sub-agent's own turn: its card is hidden, so it cannot ask, but it
     # works for the report's owner, so the report's grants apply ("for this
     # report" answers, report shell rules, Allow all).

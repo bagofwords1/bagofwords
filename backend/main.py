@@ -355,6 +355,8 @@ app.include_router(_query_run_routes.router, prefix="/api")
 app.include_router(visualization.router, prefix="/api")
 app.include_router(entity.router, prefix="/api")
 app.include_router(completion.router)
+from app.routes import tool_jobs as _tool_job_routes  # noqa: E402
+app.include_router(_tool_job_routes.router)
 app.include_router(completion_feedback.router, prefix="/api")
 app.include_router(file.router, prefix="/api")
 app.include_router(file_reference.router, prefix="/api")
@@ -731,6 +733,22 @@ async def startup_event():
             )
         except Exception as e:
             logger.error(f"Failed to schedule rate-limit event pruning: {e}")
+        # Answers of `llm.*` in generated code older than each org's window.
+        try:
+            from app.ai.code_execution.answer_store import PURGE_JOB_ID, purge_expired_job
+            scheduler.add_job(
+                purge_expired_job,
+                trigger="cron",
+                hour=3,
+                minute=55,
+                id=PURGE_JOB_ID,
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+        except Exception as e:
+            logger.error(f"Failed to schedule llm answer cache pruning: {e}")
         # LiteLLM providers with automatic sync on (off by default).
         try:
             from app.services.litellm_sync_service import register_auto_sync_job
@@ -848,6 +866,17 @@ async def startup_event():
                         "query_runs orphan purge (hourly)")
         except Exception as e:
             logger.error(f"Failed to schedule query history jobs: {e}")
+
+    # Background tool runs: mark jobs whose worker died 'interrupted' and wake
+    # the agent (docs/design/background-tool-execution.md §4.3). Every 60 s and
+    # once at startup.
+    if is_scheduler_leader:
+        try:
+            from app.services.tool_job_service import register_sweep
+            register_sweep(scheduler)
+            logger.info("Scheduled job: tool_job_stale_sweep every 60 s")
+        except Exception as e:
+            logger.error(f"Failed to schedule tool job stale sweep: {e}")
 
     # Agent check-ins: fail rows left in 'running' by a restart/crash mid-run.
     if is_scheduler_leader:

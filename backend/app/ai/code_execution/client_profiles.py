@@ -156,6 +156,8 @@ _CLIENT_TABLE: dict[tuple[str, str], ClientEntry] = dict([
     _renders("priority_erp_client", "PriorityErpClient", "odata"),
     _renders("sap_datasphere_client", "SapDatasphereClient", "odata"),
     _renders("mecm_client", "MecmClient", "odata"),
+    # WQL: SQL-like text with '' as the string-literal escape.
+    _renders("workday_client", "WorkdayClient", "ansi"),
     # DuckDB file connections (PBIRS: the query its file route runs on DuckDB)
     # and accelerated custom tables.
     _renders("csv_client", "CSVClient", "duckdb"),
@@ -205,6 +207,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("monday_client", "MondayClient", f"{_JSON}, monday_client.py:680"),
     _refused("netapp_ontap_client", "NetAppOntapClient", f"{_JSON}, netapp_ontap_client.py:374"),
     _refused("servicenow_client", "ServiceNowClient", f"{_JSON}, servicenow_client.py:616"),
+    _refused("sage_intacct_client", "SageIntacctClient", f"{_JSON}, sage_intacct_client.py:770"),
     _refused("graph_list_client", "SharepointListsClient", f"{_JSON}, graph_list_client.py:350"),
     _refused("sharepoint_onprem_lists_client", "SharepointOnpremListsClient",
              f"{_JSON}, sharepoint_onprem_lists_client.py:756"),
@@ -227,7 +230,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("slack_messages_client", "SlackMessagesClient",
              "Slack search text with no declared renderer, slack_messages_client.py:1202"),
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
-             "mail search text with no declared renderer, exchange_onprem_client.py:1074"),
+             "mail search text with no declared renderer, exchange_onprem_client.py:1147"),
     _refused("network_dir_client", "NetworkDirClient",
              f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1251"),
     _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1251"),
@@ -285,7 +288,7 @@ _DUCKDB_FILES = ("one DuckDB SELECT over the connection's own views, on a locked
 EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # DuckDB file connections (P2) and accelerated custom tables.
     _exempt("csv_client", "CSVClient", f"{_DISPATCH}: {_DUCKDB_FILES}, csv_client.py:176"),
-    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:1317"),
+    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:1330"),
     _exempt("pbix_client", "PBIXClient", f"{_DISPATCH}: {_DUCKDB_FILES}, pbix_client.py:378"),
     _exempt("powerbi_report_server_client", "PowerBIReportServerClient",
             f"{_DISPATCH}: {_DUCKDB_FILES} (report ids and export format checked before any URL), "
@@ -330,6 +333,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("salesforce_client", "SalesforceClient", f"{_LANGUAGE}: SOQL through the query resource, salesforce_client.py:712"),
     _exempt("posthog_client", "PostHogClient", f"{_LANGUAGE}: HogQL sent as a HogQLQuery, posthog_client.py:254"),
     _exempt("netsuite_client", "NetsuiteClient", f"{_LANGUAGE}: SuiteQL to the suiteql query endpoint, netsuite_client.py:37"),
+    # WQL has no statement that writes; a report spec is a GET of a configured RaaS report.
+    _exempt("workday_client", "WorkdayClient",
+            f"{_LANGUAGE}: WQL to the wql data endpoint (workday_client.py:483, workday_client.py:485); "
+            "a report spec is a GET of a configured RaaS report, workday_client.py:615"),
     _exempt("cosmosdb_client", "CosmosdbClient",
             f"{_LANGUAGE}: Cosmos DB NoSQL query text through query_items, cosmosdb_client.py:209"),
     _exempt("prometheus_client", "PrometheusClient",
@@ -381,6 +388,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_SPEC}: datasource and field specs to VizQL query-datasource, tableau_client.py:388"),
     _exempt("mecm_client", "MecmClient", f"{_SPEC}: OData options on a GET, mecm_client.py:292"),
     _exempt("priority_erp_client", "PriorityErpClient", f"{_SPEC}: OData options on a GET, priority_erp_client.py:285"),
+    _exempt("sage_intacct_client", "SageIntacctClient",
+            f"{_SPEC}: the REST query service (sage_intacct_client.py:619) or the XML query function "
+            "(sage_intacct_client.py:724), read functions only"),
     _exempt("sap_datasphere_client", "SapDatasphereClient", f"{_SPEC}: OData options on a GET, sap_datasphere_client.py:488"),
     # A file, message or item id (or a JSON file spec) read from the source.
     # With indexed file tables, SQL text goes to one DuckDB SELECT over the
@@ -389,8 +399,8 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("network_dir_client", "NetworkDirClient",
             f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:559), or one DuckDB SELECT "
             "over the selected file tables: told from a file name by a parse on a locked engine "
-            "(network_dir_client.py:1275), then checked before it is parsed and run on a locked engine "
-            "(network_dir_client.py:1277)"),
+            "(network_dir_client.py:1276), then checked before it is parsed and run on a locked engine "
+            "(network_dir_client.py:1278)"),
     _exempt("graph_drive_client", "GraphDriveClient", f"{_SPEC}: file id or JSON file spec read by GET, graph_drive_client.py:572"),
     _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:166"),
     _exempt("gmail_mail_client", "GmailMailClient", f"{_SPEC}: message id or Gmail search by GET, gmail_mail_client.py:212"),
@@ -399,10 +409,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "each request a GET to a read method the client names, the agent's text only in the query "
             "string, slack_messages_client.py:339"),
     _exempt("exchange_onprem_client", "ExchangeOnpremClient",
-            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:840) or a mail search with "
-            "FindItem (exchange_onprem_client.py:465); the client builds no other operation than GetFolder, "
+            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:863) or a mail search with "
+            "FindItem (exchange_onprem_client.py:488); the client builds no other operation than GetFolder, "
             "FindFolder, FindItem, GetItem and GetUserAvailability (_exchange_ews; the calendar tools run "
-            "through call_tool, not execute_query), exchange_onprem_client.py:1074"),
+            "through call_tool, not execute_query), exchange_onprem_client.py:1147"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
             f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),

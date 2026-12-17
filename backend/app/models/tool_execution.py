@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     event,
@@ -23,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 class ToolExecution(BaseSchema):
     __tablename__ = 'tool_executions'
+    # The stale sweep finds status='background' rows by heartbeat age
+    # (migration bgtools01).
+    __table_args__ = (
+        Index("ix_tool_executions_status_heartbeat", "status", "heartbeat_at"),
+    )
 
     agent_execution_id = Column(String(36), ForeignKey('agent_executions.id'), nullable=False, index=True)
     agent_execution = relationship('AgentExecution', back_populates='tool_executions')
@@ -71,6 +77,22 @@ class ToolExecution(BaseSchema):
     context_snapshot_id = Column(String(36), ForeignKey('context_snapshots.id'), nullable=True)
 
     error_message = Column(String, nullable=True)
+
+    # Background runs (docs/design/background-tool-execution.md). A
+    # backgroundable tool may outlive the agent's wait: the row then moves to
+    # status='background' and later to success / error / stopped /
+    # interrupted. Detach and stop requests are stamped here so any worker can
+    # ask; the worker that holds the task acts on them. heartbeat_at is the
+    # liveness the stale sweep reads; wake_on_finish is cleared only after the
+    # wake turn was created (at-least-once delivery).
+    backgroundable = Column(Boolean, nullable=True, default=False)
+    background_at = Column(DateTime, nullable=True)
+    background_reason = Column(String(16), nullable=True)
+    background_requested_at = Column(DateTime, nullable=True)
+    stop_requested_at = Column(DateTime, nullable=True)
+    heartbeat_at = Column(DateTime, nullable=True)
+    progress_json = Column(JSON, nullable=True)
+    wake_on_finish = Column(Boolean, nullable=True, default=False)
 
 
 def before_write_tool_context_summary(mapper, connection, target):

@@ -4,7 +4,7 @@ import datetime
 import logging
 from abc import ABC, abstractmethod
 from contextvars import ContextVar
-from typing import Dict, Any, List, Optional, TypedDict, Union
+from typing import Awaitable, Callable, Dict, Any, List, Optional, TypedDict, Union
 
 from sqlalchemy import select, and_
 from sqlalchemy.exc import IntegrityError
@@ -33,6 +33,29 @@ logger = logging.getLogger(__name__)
 _jsonrpc_id: ContextVar[Optional[Union[str, int]]] = ContextVar("bow_mcp_jsonrpc_id", default=None)
 
 JSONRPC_ID_MAX_CHARS = 64
+
+# Where a running tool reports progress. The route binds a sink for each
+# tools/call that streams (SSE) and carries a progressToken; the sink turns
+# report_progress() calls into notifications/progress. Unbound (plain JSON
+# calls, tasks, tests) report_progress is a no-op.
+ProgressSink = Callable[[str, Optional[float], Optional[float]], Awaitable[None]]
+_progress_sink: ContextVar[Optional[ProgressSink]] = ContextVar("bow_mcp_progress_sink", default=None)
+
+
+def bind_progress_sink(sink: Optional[ProgressSink]):
+    """Bind (or clear) the progress sink for this request; returns the reset token."""
+    return _progress_sink.set(sink)
+
+
+async def report_progress(message: str, progress: Optional[float] = None, total: Optional[float] = None) -> None:
+    """Tell the MCP client what the tool is doing now. Never raises."""
+    sink = _progress_sink.get()
+    if sink is None or not message:
+        return
+    try:
+        await sink(message, progress, total)
+    except Exception:  # a dropped client must not fail the tool
+        logger.debug("MCP progress sink failed", exc_info=True)
 
 
 def bind_jsonrpc_id(request_id: Any) -> Optional[Union[str, int]]:
@@ -96,6 +119,21 @@ class MCPTool(ABC):
     # another name), so it counts toward the per-user prompt rate limit
     # (AI settings → prompt_rate_limit_per_*). Enforced in routes/mcp.py.
     counts_as_prompt: bool = False
+
+    # MCP tasks (2025-11-25): "optional" lets a client run the call as a
+    # task (tools/call with params.task); the tool then implements
+    # start_task(). None (the default) = "forbidden", not advertised.
+    task_support: Optional[str] = None
+
+    async def start_task(self, args: Dict[str, Any], db: AsyncSession, user: User,
+                         organization: Organization) -> Dict[str, Any]:
+        """Start the call as an MCP task and return its Task object."""
+        raise NotImplementedError
+
+    def result_is_error(self, result: Any) -> bool:
+        """Whether a result the tool returned (not raised) is a failure: the
+        route sets isError from it. Default False, as before."""
+        return False
 
     @property
     def meta(self) -> Optional[Dict[str, Any]]:
@@ -183,6 +221,8 @@ class MCPTool(ABC):
             annotations["destructiveHint"] = self.destructive_hint
         if annotations:
             schema["annotations"] = annotations
+        if self.task_support:
+            schema["execution"] = {"taskSupport": self.task_support}
         return schema
     
     # ==================== Report Loading ====================

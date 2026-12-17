@@ -2846,6 +2846,8 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
             if frame.empty:
                 if rule.company_column is None or exemption is not None:
                     state = "empty"
+                elif rule.row_values is not None:
+                    state = "empty" if rule.listed_values(identity) else "denied"
                 elif rule.row_attribute:
                     from app.data_sources.fast.rls import resolve_source
                     # An identity value can match zero rows. Only a missing value proves denial.

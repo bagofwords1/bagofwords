@@ -150,7 +150,13 @@
                   <DataSourceIcon v-if="dataSourceById[dsId]" :type="dataSourceById[dsId].type" :icon-token="dataSourceById[dsId].icon_token" :icon="dataSourceById[dsId].icon" class="h-3" />
                   {{ dataSourceById[dsId]?.name }}
                 </span>
-                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" class="ms-auto inline-flex items-center gap-1 text-blue-500 hover:underline">
+                <!-- Back to the test case that produced this result (embedded only:
+                     the hosting evals panel owns the case editor) -->
+                <button v-if="embedded && row.result.case_id" type="button" data-testid="open-test-case" class="ms-auto inline-flex items-center gap-1 text-blue-500 hover:underline" @click="emit('open-case', row.result.case_id)">
+                  <Icon name="heroicons-beaker" class="w-3 h-3" />
+                  {{ $t('evals.run.openTestCase') }}
+                </button>
+                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" :class="[embedded && row.result.case_id ? '' : 'ms-auto', 'inline-flex items-center gap-1 text-blue-500 hover:underline']">
                   {{ $t('evals.run.openReport') }}
                   <Icon name="heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                 </NuxtLink>
@@ -176,7 +182,7 @@ import { stripCitations } from '~/composables/useCitations'
 const { t } = useI18n()
 
 const props = defineProps<{ runId: string; backTo?: string; embedded?: boolean }>()
-const emit = defineEmits<{ (e: 'back'): void }>()
+const emit = defineEmits<{ (e: 'back'): void; (e: 'open-case', caseId: string): void }>()
 const runId = computed(() => String(props.runId || ''))
 
 

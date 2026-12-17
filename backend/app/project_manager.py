@@ -1561,6 +1561,11 @@ class ProjectManager:
             existing.title = f"{existing.title.split(' →')[0]} → {persisted_tool.tool_name}"
             if persisted_tool.status == 'success':
                 existing.status = 'completed'
+            elif persisted_tool.status == 'background':
+                # Detached (docs/design/background-tool-execution.md): the
+                # block's job of showing the call is done; the card renders
+                # the run's state from tool_execution.status.
+                existing.status = 'completed'
             elif persisted_tool.status == 'error':
                 existing.status = 'error'
             else:

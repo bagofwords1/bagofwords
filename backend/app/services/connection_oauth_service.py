@@ -6,6 +6,7 @@ Maps connection types to their OAuth provider configuration and manages token li
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -450,6 +451,69 @@ def get_oauth_params(connection: Connection) -> dict:
             # confidential client and rejects a body-carried secret.
             "token_endpoint_auth_method": "client_secret_basic",
             "provider_name": "priority_erp",
+        }
+
+    if conn_type == "workday":
+        # Per-tenant endpoints, ServiceNow-style: the token endpoint is the
+        # API host's /ccx/oauth2/<tenant>/token; the authorization endpoint is
+        # the one View API Clients shows for the sign-in client (often on the
+        # UI host), defaulting to <host>/<tenant>/authorize. The sign-in client
+        # is an API client registered with the Authorization Code grant — not
+        # the API Client for Integrations the connection itself uses.
+        from app.data_sources.clients.workday_client import WorkdayClient
+        cfg = _connection_config(connection)
+        try:
+            base_url, derived_tenant = WorkdayClient._normalize_host(cfg.get("host") or "")
+        except ValueError as exc:
+            raise ValueError(f"Connection {connection.id}: {exc}")
+        tenant = (cfg.get("tenant") or derived_tenant or "").strip().strip("/")
+        if not tenant:
+            raise ValueError(f"Connection {connection.id} missing tenant in config for Workday OAuth")
+        client_id = creds.get("oauth_client_id")
+        client_secret = creds.get("oauth_client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} missing the sign-in API client for Workday OAuth. Register an "
+                "API client with the Authorization Code grant and this server's redirect URL (Register API "
+                "Client), then save its client ID and secret on the connection."
+            )
+        authorize_url = (cfg.get("oauth_authorize_url") or "").strip() or f"{base_url}/{tenant}/authorize"
+        return {
+            "authorize_url": authorize_url,
+            "token_url": f"{base_url}/ccx/oauth2/{tenant}/token",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            # Access is decided by the API client's functional areas and the
+            # user's own security groups; Workday takes no scope parameter.
+            "scopes": "",
+            "token_endpoint_auth_method": "client_secret_basic",
+            "provider_name": "workday",
+            "verify_ssl": cfg.get("verify_ssl", True),
+        }
+
+    if conn_type == "sage_intacct":
+        # The REST API's own authorization server, next to the API base. The
+        # sign-in uses the REST API client the connection is configured with
+        # (or a separate one in oauth_client_id/secret).
+        from app.data_sources.clients.sage_intacct_client import DEFAULT_API_URL
+        cfg = _connection_config(connection)
+        api_url = (cfg.get("api_url") or DEFAULT_API_URL).strip().rstrip("/")
+        client_id = creds.get("oauth_client_id") or creds.get("client_id")
+        client_secret = creds.get("oauth_client_secret") or creds.get("client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} missing the REST API client for Sage Intacct OAuth. Create an "
+                "application in the Sage Intacct developer console with this server's redirect URL and save "
+                "its client ID and secret on the connection."
+            )
+        return {
+            "authorize_url": f"{api_url}/oauth2/authorize",
+            "token_url": f"{api_url}/oauth2/token",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "scopes": "offline_access",
+            "token_endpoint_auth_method": "client_secret_post",
+            "provider_name": "sage_intacct",
         }
 
     if conn_type == "snowflake":
@@ -1353,10 +1417,12 @@ async def maybe_refresh_oauth_credentials(
         if not _needs_refresh(creds):
             return creds
         refresh_token = creds.get("refresh_token") or refresh_token
+        saving = False
         try:
             oauth_params = get_oauth_params(connection)
             new_tokens = await refresh_access_token(oauth_params, refresh_token)
             # Update stored credentials
+            saving = True
             cred_row.encrypt_credentials(new_tokens)
             cred_row.expires_at = parse_expires_at(new_tokens.get("expires_at"))
             db.add(cred_row)
@@ -1366,17 +1432,34 @@ async def maybe_refresh_oauth_credentials(
             return new_tokens
         except Exception as e:
             logger.error(f"Failed to refresh OAuth token for connection {connection.id}: {e}")
+            if saving:
+                # The provider answered but storing its tokens failed: the
+                # session cannot go on without a rollback.
+                with contextlib.suppress(Exception):
+                    await db.rollback()
             # Another worker may have rotated the token meanwhile: its fresh
-            # tokens are in the row now, and the one we sent was revoked.
-            try:
-                await db.rollback()
-                await db.refresh(cred_row)
-                latest = cred_row.decrypt_credentials()
-                if latest.get("refresh_token") != refresh_token and not _needs_refresh(latest):
-                    return latest
-            except Exception:
-                pass
+            # tokens are in the row now, and the one we sent was revoked. Read
+            # the row in a session of our own: rolling back the caller's would
+            # expire everything it has loaded (a publish, an agent run), and
+            # its next attribute read would fail with MissingGreenlet.
+            latest = await _stored_credentials(str(cred_row.id))
+            if latest and latest.get("refresh_token") != refresh_token and not _needs_refresh(latest):
+                return latest
             return creds
+
+
+async def _stored_credentials(cred_row_id: str) -> dict | None:
+    """The credentials as stored now, read in a session of its own (None
+    when the row is gone or cannot be read)."""
+    from app.dependencies import async_session_maker
+
+    try:
+        async with async_session_maker() as session:
+            row = await session.get(UserConnectionCredentials, cred_row_id)
+            return row.decrypt_credentials() if row is not None else None
+    except Exception:
+        logger.warning("Could not re-read OAuth credentials %s after a failed refresh", cred_row_id, exc_info=True)
+        return None
 
 
 _REFRESH_LOCKS: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()

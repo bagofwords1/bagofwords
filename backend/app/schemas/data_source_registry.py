@@ -257,6 +257,15 @@ from app.schemas.data_sources.configs import (
     PriorityErpConfig,
     PriorityErpPatCredentials,
     PriorityErpBasicCredentials,
+    # Workday
+    WorkdayConfig,
+    WorkdayRefreshTokenCredentials,
+    WorkdayJwtCredentials,
+    WorkdayIsuBasicCredentials,
+    # Sage Intacct
+    SageIntacctConfig,
+    SageIntacctOAuthCredentials,
+    SageIntacctSenderCredentials,
     # Microsoft Configuration Manager (SCCM / MECM)
     MecmConfig,
     MecmNtlmCredentials,
@@ -1143,6 +1152,53 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.priority_erp_client.PriorityErpClient",
         # Priority catalogs *forms*, not database tables — say so in the copy.
         catalog_nouns=("form", "forms"),
+        version="beta",
+    ),
+    "workday": DataSourceRegistryEntry(
+        type="workday",
+        category="services",
+        title="Workday",
+        description="Workday HCM and Financials. Query workers, organizations, compensation, ledger and other "
+                    "data sources with WQL, plus your RaaS custom reports. Read-only.",
+        config_schema=WorkdayConfig,
+        credentials_auth=AuthOptions(default="oauth_refresh", by_auth={
+            # API Client for Integrations + non-expiring refresh token for an
+            # Integration System User: the standard Workday integration setup,
+            # and the only system mode that reaches WQL besides JWT.
+            "oauth_refresh": AuthVariant(title="API Client (Refresh Token)", schema=WorkdayRefreshTokenCredentials, scopes=["system"]),
+            # Same API client registered with an x509 certificate (JWT Bearer).
+            "jwt": AuthVariant(title="API Client (JWT Bearer, x509)", schema=WorkdayJwtCredentials, scopes=["system"]),
+            # Integration System User Basic auth: RaaS reports only.
+            "isu_basic": AuthVariant(title="Integration System User (RaaS only)", schema=WorkdayIsuBasicCredentials, scopes=["system"]),
+            # Per-user delegated OAuth (authorization code) against the
+            # tenant's /authorize and /ccx/oauth2/<tenant>/token: queries run
+            # under each member's own Workday security.
+            "oauth": AuthVariant(title="Sign in with Workday", schema=OAuthDelegatedCredentials, scopes=["user"]),
+        }),
+        client_path="app.data_sources.clients.workday_client.WorkdayClient",
+        catalog_nouns=("data source", "data sources"),
+        version="beta",
+    ),
+    "sage_intacct": DataSourceRegistryEntry(
+        type="sage_intacct",
+        category="services",
+        title="Sage Intacct",
+        description="Sage Intacct cloud financials. Query the general ledger, payables, receivables, vendors, "
+                    "customers and dimensions through the REST or XML Web Services API. Read-only.",
+        config_schema=SageIntacctConfig,
+        credentials_auth=AuthOptions(default="oauth_client", by_auth={
+            # REST API client (developer console) + Web Services user, via the
+            # client-credentials grant (username = user@company).
+            "oauth_client": AuthVariant(title="REST API Client (OAuth)", schema=SageIntacctOAuthCredentials, scopes=["system"]),
+            # XML gateway: Web Services sender ID (developer licence the
+            # company authorises) + a Web Services user's credentials.
+            "xml_sender": AuthVariant(title="Web Services Sender (XML API)", schema=SageIntacctSenderCredentials, scopes=["system"]),
+            # Per-user sign-in with the same REST API client (authorization
+            # code): queries run with each member's Intacct role.
+            "oauth": AuthVariant(title="Sign in with Sage Intacct", schema=OAuthDelegatedCredentials, scopes=["user"]),
+        }),
+        client_path="app.data_sources.clients.sage_intacct_client.SageIntacctClient",
+        catalog_nouns=("object", "objects"),
         version="beta",
     ),
     "mecm": DataSourceRegistryEntry(

@@ -390,6 +390,29 @@ class OrganizationSettingsService:
                         stored_value = stored.get('value') if isinstance(stored, dict) else None
                         normalized = await validate_routing_decision_update(db, organization, stored_value, incoming)
                         value_update = {'value': normalized}
+                    # Default decision model: empty, or an enabled decision model
+                    # of this organization.
+                    if key == 'default_decision_model_id':
+                        from app.ai.model_router import _load_decision_model
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if new_value in (None, ''):
+                            value_update = {'value': None}
+                        elif not isinstance(new_value, str) or await _load_decision_model(db, organization, new_value) is None:
+                            raise HTTPException(status_code=400,
+                                                detail="Choose an enabled decision model of this organization.")
+                        else:
+                            value_update = {'value': new_value}
+                    # LLM functions in code: whole numbers within their bounds.
+                    if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days'):
+                        bounds = {'sandbox_llm_max_values': (1, 50_000),
+                                  'sandbox_llm_max_values_background': (1, 2_000_000),
+                                  'sandbox_llm_cache_days': (0, 3650)}[key]
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if isinstance(new_value, bool) or not isinstance(new_value, int) \
+                                or not (bounds[0] <= new_value <= bounds[1]):
+                            raise HTTPException(status_code=400,
+                                                detail=f"{key} must be a whole number from {bounds[0]} to {bounds[1]}.")
+                        value_update = {'value': new_value}
                     # Context profile and per-tool overrides (app/ai/context_profiles.py).
                     if key in ('context_profile', 'context_tool_overrides'):
                         from app.services.context_profile_service import validate_settings_update as _validate_cp

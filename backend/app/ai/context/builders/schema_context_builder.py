@@ -1,6 +1,7 @@
 """
 Schema Context Builder - builds TablesSchemaContext object for schemas
 """
+import json
 from typing import List, Optional, Dict, Any
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -103,6 +104,31 @@ def _fixed_column_title(table_metadata, column_metadata):
         return None
     title = column_metadata.get("title")
     return title if isinstance(title, str) and title.strip() else None
+
+
+def _connection_runs_procedures(connection) -> bool:
+    """Whether an admin let this connection run its indexed procedures
+    (MssqlConfig.run_procedures; app.ai.code_execution.procedure_calls)."""
+    cfg = getattr(connection, "config", None)
+    if isinstance(cfg, str):
+        try:
+            cfg = json.loads(cfg)
+        except Exception:
+            return False
+    return isinstance(cfg, dict) and cfg.get("run_procedures") is True and cfg.get("index_routines") is True
+
+
+def _mark_runnable_procedure(metadata_json, connection):
+    """A copy of a procedure's metadata marked runnable when its connection
+    runs procedures; anything else unchanged. Whether the agent enabled it is
+    the table's own is_active, checked again at query time."""
+    from app.data_sources.routines import PROCEDURE, routine_kind, routine_meta
+
+    if connection is None or routine_kind(metadata_json) != PROCEDURE or not _connection_runs_procedures(connection):
+        return metadata_json
+    marked = dict(metadata_json)
+    marked["routine"] = {**routine_meta(metadata_json), "runnable": True}
+    return marked
 
 
 def _strip_client_only_metadata(metadata_json):
@@ -286,6 +312,45 @@ class SchemaContextBuilder:
         # does; without it the renderer falls back to inlining schemas, which is
         # the safe direction (a schema present twice, never absent).
         self.organization_settings = organization_settings
+
+    async def _warm_empty_overlay(self, ds, overlay_conn_ids, denied_conn_ids, overlay_cols) -> list:
+        """Populate this user's empty per-user overlay for `ds`, then re-read it.
+
+        Same per-connection warm the tables selector runs on first read
+        (`DataSourceService._warm_user_overlay_if_empty`), which is a no-op for a
+        connection already warm or recently attempted. Best-effort: on failure
+        the agent sees what it saw before — no tables — never the service catalog.
+        Table catalogs only: a file source's per-user index is a full walk the
+        member starts themselves (see `_FILE_SOURCE_TYPES`).
+        """
+        from app.services.connection_indexing_service import ConnectionIndexingService
+        from app.services.data_source_service import DataSourceService
+        indexing = ConnectionIndexingService()
+        targets = []
+        for conn in (ds.connections or []):
+            if str(conn.id) not in overlay_conn_ids or getattr(conn, "type", None) in self._FILE_SOURCE_TYPES:
+                continue
+            try:
+                if await indexing.get_active(self.db, str(conn.id), user_id=str(self.user.id)) is not None:
+                    continue
+            except Exception:
+                logger.debug("schema_context: per-user indexing lookup failed", exc_info=True)
+            targets.append(conn)
+        if not targets:
+            return []
+        try:
+            await DataSourceService()._warm_user_overlay_if_empty(self.db, ds, self.user, targets)
+        except Exception:
+            logger.warning("schema_context: overlay warm failed for data source %s", ds.id, exc_info=True)
+            return []
+        return (await self.db.execute(
+            select(*overlay_cols).where(
+                UserDataSourceTable.data_source_id == str(ds.id),
+                UserDataSourceTable.user_id == str(self.user.id),
+                UserDataSourceTable.is_accessible == True,
+                DataSourceService._overlay_connection_predicate(overlay_conn_ids, denied_conn_ids),
+            )
+        )).all()
 
     async def build(
         self,
@@ -472,6 +537,17 @@ class SchemaContextBuilder:
                                 UserDataSourceTable.is_accessible == True,
                             )
                         )).all()
+                    else:
+                        # A member who saved a token or login but whose catalog
+                        # was never indexed (credentials saved before sign-in
+                        # started a sync, or that sync failed) would otherwise
+                        # face an agent with zero tables until they press
+                        # Re-index. Warm their overlay now, exactly as the
+                        # tables selector does on first read. Connections with
+                        # a per-user run already in flight are left to it.
+                        overlay_tables = await self._warm_empty_overlay(
+                            ds, overlay_conn_ids, denied_conn_ids, _overlay_cols,
+                        )
                 # Every table this user can actually see. Relationships are read
                 # from the canonical row, which was indexed by a broader
                 # identity, so one can point at a table absent from this user's
@@ -728,6 +804,8 @@ class SchemaContextBuilder:
                     metadata_json = _strip_client_only_metadata(_redact_source_metadata(
                         getattr(base, 'metadata_json', None) if base is not None else None
                     ))
+                    metadata_json = _mark_runnable_procedure(metadata_json, getattr(
+                        getattr(base, 'connection_table', None), 'connection', None) if base is not None else None)
                     # Extract connection info from the base table
                     conn_id = None
                     conn_name = None
@@ -831,7 +909,9 @@ class SchemaContextBuilder:
                         "pks": filter_columns(getattr(t, 'pks', []) or [], excluded),
                         "fks": filter_fks(getattr(t, 'fks', []) or [], excluded),
                         "excluded_columns": excluded or None,
-                        "metadata_json": _strip_client_only_metadata(getattr(t, 'metadata_json', None)),
+                        "metadata_json": _mark_runnable_procedure(
+                            _strip_client_only_metadata(getattr(t, 'metadata_json', None)),
+                            getattr(getattr(t, 'connection_table', None), 'connection', None)),
                         "centrality_score": getattr(t, 'centrality_score', None),
                         "richness": getattr(t, 'richness', None),
                         "degree_in": getattr(t, 'degree_in', None),
