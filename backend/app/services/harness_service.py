@@ -37,7 +37,7 @@ from app.errors import AppError, ErrorCode
 from app.models.harness import Harness, harness_data_source_association
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAgentRef, HarnessAvailable, HarnessCreate, HarnessGrant,
-    HarnessOption, HarnessSchema, HarnessUpdate,
+    HarnessOption, HarnessPrincipal, HarnessSchema, HarnessUpdate,
 )
 
 logger = logging.getLogger(__name__)
@@ -327,6 +327,12 @@ class HarnessService:
         # The unique constraint on grants covers deleted rows, so remove them.
         await db.execute(sa_delete(ResourceGrant).where(
             ResourceGrant.resource_type == RESOURCE, ResourceGrant.resource_id == str(harness.id)))
+        # Conversations that picked it go back to Automatic.
+        from sqlalchemy import update as sa_update
+        from app.models.report import Report
+        await db.execute(sa_update(Report).where(
+            Report.organization_id == str(organization.id), Report.harness_id == str(harness.id),
+        ).values(harness_id=None).execution_options(synchronize_session=False))
         await db.commit()
 
     # ── access (who may pick or edit one harness) ────────────────────────
@@ -366,6 +372,29 @@ class HarnessService:
         ]
         out.sort(key=lambda g: (g.permission != MANAGE, g.principal_type, (g.name or "").lower()))
         return HarnessAccess(is_public=bool(harness.is_public), grants=out)
+
+    async def access_candidates(self, db: AsyncSession, organization) -> List[HarnessPrincipal]:
+        """The organization's people and groups, for the share picker. Only a
+        harness's managers read this (the route checks), so a harness owner
+        can share it without holding ``view_members``."""
+        from app.models.group import Group
+        from app.models.membership import Membership
+        from app.models.user import User
+        org_id = str(organization.id)
+        out: List[HarnessPrincipal] = []
+        users = await db.execute(
+            select(User.id, User.name, User.email)
+            .join(Membership, Membership.user_id == User.id)
+            .where(Membership.organization_id == org_id, Membership.deleted_at.is_(None))
+        )
+        for uid, name, email in users.all():
+            out.append(HarnessPrincipal(principal_type="user", principal_id=str(uid), name=name or email or str(uid)))
+        groups = await db.execute(
+            select(Group.id, Group.name).where(Group.organization_id == org_id, Group.deleted_at.is_(None)))
+        for gid, name in groups.all():
+            out.append(HarnessPrincipal(principal_type="group", principal_id=str(gid), name=name or str(gid)))
+        out.sort(key=lambda p: (p.principal_type != "group", p.name.lower()))
+        return out
 
     async def set_access(self, db: AsyncSession, organization, user, harness: Harness,
                          grants: Sequence[HarnessGrant]) -> HarnessAccess:
@@ -514,6 +543,10 @@ class HarnessService:
             if self._fits(h, agent_ids) and await self.can_pick(db, organization, user, h):
                 items.append(self._option(h))
         automatic = await self.automatic(db, organization, agent_ids)
+        # Named only to someone who could run with it: the harness of an agent
+        # the caller cannot use is not theirs to learn about.
+        if automatic is not None and not await self.can_pick(db, organization, user, automatic):
+            automatic = None
         return HarnessAvailable(items=items, automatic=self._option(automatic) if automatic else None)
 
     # ── at run time ──────────────────────────────────────────────────────

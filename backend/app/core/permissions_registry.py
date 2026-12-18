@@ -197,8 +197,8 @@ RESOURCE_PERMISSIONS = {
     # PUT /sandbox/environments/{id}/access.
     "sandbox_environment": ["use"],
     # `use` = pick this harness in the prompt box; `manage` = edit it and its
-    # access (implies use). Written only by PUT /harnesses/{id}/access and
-    # the creator's own grant; not exposed in the role editor.
+    # access (implies use). Written by PUT /harnesses/{id}/access and the
+    # creator's own grant; not exposed in the role editor.
     "harness": ["use", "manage"],
 }
 

@@ -11,7 +11,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAccessUpdate, HarnessAvailable, HarnessCatalog,
-    HarnessCreate, HarnessSchema, HarnessUpdate,
+    HarnessCreate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
 )
 from app.services.harness_service import harness_service
 
@@ -58,7 +58,7 @@ async def available_harnesses(
 ):
     """What the prompt box offers: the harnesses the caller may pick for a
     conversation with these agents, and the one that runs when none is picked."""
-    ids = [i for i in (data_source_ids or "").split(",") if i.strip()]
+    ids = [i.strip() for i in (data_source_ids or "").split(",") if i.strip()]
     return await harness_service.available(db, organization, current_user, ids)
 
 
@@ -143,6 +143,19 @@ async def get_harness_access(
     harness = await harness_service.require(db, organization, harness_id)
     await harness_service.require_manage(db, organization, current_user, harness)
     return await harness_service.get_access(db, organization, harness)
+
+
+@router.get("/harnesses/{harness_id}/access/candidates", response_model=List[HarnessPrincipal])
+@requires_permission("view_reports")
+async def get_harness_access_candidates(
+    harness_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    harness = await harness_service.require(db, organization, harness_id)
+    await harness_service.require_manage(db, organization, current_user, harness)
+    return await harness_service.access_candidates(db, organization)
 
 
 @router.put("/harnesses/{harness_id}/access", response_model=HarnessAccess)

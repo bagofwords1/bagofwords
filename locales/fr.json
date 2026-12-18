@@ -812,7 +812,8 @@
     "agent": "Agent",
     "agents": "Agents",
     "viewAllAgents": "Voir tous les agents →",
-    "apps": "Applications"
+    "apps": "Applications",
+    "harnesses": "Harnais"
   },
   "notifications": {
     "title": "Notifications",
@@ -2994,7 +2995,9 @@
       "access_api": "Utiliser BOW via l'API",
       "create_broadcasts": "Créer des diffusions",
       "send_broadcasts": "Envoyer des diffusions",
-      "manage_broadcasts": "Gérer les diffusions"
+      "manage_broadcasts": "Gérer les diffusions",
+      "create_harnesses": "Créer des harnais",
+      "manage_harnesses": "Gérer les harnais"
     },
     "delete": "Supprimer",
     "duplicate": "Dupliquer",
@@ -3016,7 +3019,8 @@
       "admin": "Administration",
       "other": "Autres",
       "workspace": "Espace de travail",
-      "broadcasts": "Diffusions"
+      "broadcasts": "Diffusions",
+      "harnesses": "Harnais"
     },
     "permissionHints": {
       "create_data_source": "Créer des agents sur les connexions accessibles",
@@ -3037,7 +3041,9 @@
       "access_api": "Utiliser BOW depuis une application avec une clé API ou un jeton OAuth, comme un membre. Dans le navigateur, ils ne voient toujours que les applications partagées avec eux.",
       "create_broadcasts": "Préparer des diffusions et leurs exemples à partir des rapports dont ils sont propriétaires",
       "send_broadcasts": "Approuver et envoyer les diffusions qu'ils peuvent modifier",
-      "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions"
+      "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions",
+      "create_harnesses": "Créer des harnais et gérer ceux qu'ils ont créés",
+      "manage_harnesses": "Modifier, partager et supprimer tout harnais, et définir le défaut de l'organisation"
     },
     "fullAdminHint": "Peut tout faire dans l'organisation",
     "fullAdminAccessTab": "L'accès administrateur complet inclut tous les agents, connexions et modèles.",
@@ -6091,7 +6097,14 @@
     "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter.",
     "broadcast.disabled": "Les diffusions sont désactivées pour cette organisation.",
     "broadcast.not_found": "Diffusion introuvable.",
-    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier."
+    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier.",
+    "harness.not_found": "Harnais introuvable",
+    "harness.forbidden": "Vous ne pouvez pas modifier ce harnais",
+    "harness.name_taken": "Un harnais portant ce nom existe déjà",
+    "harness.config_invalid": "Un paramètre du harnais n'est pas valide",
+    "harness.agent_forbidden": "Vous ne pouvez associer que les agents que vous gérez",
+    "harness.default_must_be_global": "Seul un harnais pour toutes les conversations peut être le défaut de l'organisation",
+    "harness.not_available": "Ce harnais n'est pas disponible pour cette conversation"
   },
   "email": {
     "dashboardShare": {
@@ -9910,5 +9923,115 @@
     "pushSkippedTitle": "{count} instruction n'a pas été poussée | {count} instructions n'ont pas été poussées",
     "pushSkippedDescription": "Elle ne s'applique à aucun agent ni dossier (par exemple, son agent a été supprimé ou elle a été retirée de son dossier) et n'a donc aucun effet : {names} | Elles ne s'appliquent à aucun agent ni dossier (par exemple, leur agent a été supprimé ou elles ont été retirées de leur dossier) et n'ont donc aucun effet : {names}",
     "instructionGone": "Cette instruction n'existe plus ou vous ne pouvez pas la consulter."
+  },
+  "harnesses": {
+    "title": "Harnais",
+    "subtitle": "Un harnais est un ensemble nommé de paramètres IA. Les conversations utilisent les paramètres de l'organisation, sauf si un harnais les modifie.",
+    "new": "Nouveau harnais",
+    "newTitle": "Nouveau harnais",
+    "untitled": "Harnais sans titre",
+    "create": "Créer le harnais",
+    "loadFailed": "Impossible de charger les harnais.",
+    "emptyTitle": "Aucun harnais pour le moment",
+    "emptyHint": "Créez-en un pour donner à certains agents ou à certaines personnes des limites, des paramètres de sécurité ou un comportement différents.",
+    "defaultBadge": "Par défaut",
+    "changedCount": "Aucun paramètre modifié | {n} paramètre modifié | {n} paramètres modifiés",
+    "appliesAgents": "Pour {names}",
+    "appliesDefault": "Toutes les conversations, sauf si un autre harnais s'applique",
+    "appliesPublic": "Tout le monde peut le choisir",
+    "appliesShared": "Seules les personnes avec qui il est partagé peuvent le choisir",
+    "notFound": "Ce harnais n'existe pas ou vous ne pouvez pas le modifier.",
+    "backToList": "Retour aux harnais",
+    "saved": "Harnais enregistré",
+    "saveFailed": "Impossible d'enregistrer le harnais",
+    "deleted": "Harnais supprimé",
+    "deleteFailed": "Impossible de supprimer le harnais",
+    "delete": "Supprimer le harnais",
+    "deleteConfirm": "Supprimer « {name} » ? Les conversations qui l'utilisent reviennent aux paramètres de l'organisation.",
+    "fields": {
+      "name": "Nom",
+      "namePlaceholder": "Par exemple : Réponses rapides",
+      "description": "Description",
+      "descriptionPlaceholder": "À quoi sert ce harnais"
+    },
+    "scope": {
+      "title": "Où il s'applique",
+      "description": "Un harnais vaut soit pour toutes les conversations, soit pour des agents précis.",
+      "global": "Toutes les conversations",
+      "globalHint": "Les utilisateurs le choisissent dans la zone de saisie, ou il s'applique comme défaut de l'organisation.",
+      "forAgents": "Agents précis",
+      "forAgentsHint": "Les conversations avec ces agents l'utilisent automatiquement.",
+      "public": "Tout le monde peut le choisir",
+      "publicHint": "Si cette option est désactivée, seuls les personnes et les groupes avec qui vous le partagez peuvent le choisir.",
+      "default": "Défaut de l'organisation",
+      "defaultHint": "Toute conversation sans autre harnais l'utilise.",
+      "defaultNeedsAdmin": "Seules les personnes qui gèrent tous les harnais peuvent définir le harnais par défaut.",
+      "agents": "Agents",
+      "agentsHint": "Vous pouvez associer les agents que vous gérez.",
+      "agentsPlaceholder": "Choisir des agents"
+    },
+    "settings": {
+      "title": "Paramètres",
+      "description": "Modifiez uniquement ce qui doit différer. Tout le reste suit les paramètres IA de l'organisation.",
+      "organizationValue": "Organisation : {value}",
+      "change": "Modifier",
+      "reset": "Utiliser la valeur de l'organisation",
+      "locked": "Verrouillé par votre organisation",
+      "on": "Activé",
+      "off": "Désactivé",
+      "noLimit": "Aucune limite",
+      "changedInGroup": "Modifiés : {n}"
+    },
+    "groups": {
+      "decisions": "Décisions",
+      "context": "Contexte",
+      "loop": "Boucle de l'agent",
+      "sub_agents": "Sous-agents",
+      "behaviour": "Comportement",
+      "safety": "Sécurité",
+      "limits": "Limites de débit"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Allégé",
+      "compact": "Compact",
+      "regular": "Normal",
+      "proactive": "Proactif",
+      "explicit": "Seulement sur demande",
+      "default": "Par défaut",
+      "yes": "Oui",
+      "no": "Non"
+    },
+    "access": {
+      "title": "Accès",
+      "descriptionPublic": "Tout le monde peut choisir ce harnais. Ajoutez les personnes ou les groupes qui peuvent aussi le modifier.",
+      "descriptionPrivate": "Seuls ces personnes et ces groupes peuvent choisir ce harnais.",
+      "descriptionAgents": "Toute personne qui utilise ces agents travaille avec ce harnais. Ajoutez les personnes ou les groupes qui peuvent le modifier.",
+      "owner": "Propriétaire",
+      "canUse": "Peut utiliser",
+      "canManage": "Peut gérer",
+      "levelFor": "Niveau d'accès de {name}",
+      "remove": "Retirer {name}",
+      "addPlaceholder": "Ajouter une personne ou un groupe",
+      "add": "Ajouter",
+      "saveFailed": "Impossible de mettre à jour l'accès"
+    },
+    "picker": {
+      "title": "Harnais",
+      "automatic": "Automatique",
+      "automaticUses": "Utilise {name}",
+      "automaticNone": "Utilise les paramètres de l'organisation",
+      "standard": "Standard",
+      "tooltip": "Harnais : {name}"
+    },
+    "groupHints": {
+      "decisions": "Choix rapides faits avant la première étape de l'agent",
+      "context": "Quantité de schéma, d'instructions et d'outils fournie au modèle",
+      "loop": "Étapes, nouvelles tentatives, appels parallèles et délai des requêtes",
+      "sub_agents": "Si l'agent délègue du travail, et comment",
+      "behaviour": "Relances, évaluation de la qualité et exécutions en arrière-plan",
+      "safety": "Accès web, isolation du sandbox et limites de lignes",
+      "limits": "Messages que chaque personne peut envoyer. 0 signifie aucune limite"
+    }
   }
 }

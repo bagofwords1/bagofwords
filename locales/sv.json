@@ -812,7 +812,8 @@
     "agent": "Agent",
     "agents": "Agenter",
     "viewAllAgents": "Visa alla agenter →",
-    "apps": "Appar"
+    "apps": "Appar",
+    "harnesses": "Selar"
   },
   "notifications": {
     "title": "Aviseringar",
@@ -2994,7 +2995,9 @@
       "access_api": "Använd BOW via API:t",
       "create_broadcasts": "Skapa utskick",
       "send_broadcasts": "Skicka utskick",
-      "manage_broadcasts": "Hantera utskick"
+      "manage_broadcasts": "Hantera utskick",
+      "create_harnesses": "Skapa selar",
+      "manage_harnesses": "Hantera selar"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -3016,7 +3019,8 @@
       "admin": "Administration",
       "other": "Övrigt",
       "workspace": "Arbetsyta",
-      "broadcasts": "Utskick"
+      "broadcasts": "Utskick",
+      "harnesses": "Selar"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -3037,7 +3041,9 @@
       "access_api": "Använd BOW från ett program med en API-nyckel eller OAuth-token, som en medlem. I webbläsaren ser de fortfarande bara apparna som delats med dem.",
       "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
-      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
+      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick",
+      "create_harnesses": "Skapa selar och hantera dem de själva har skapat",
+      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard"
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -6091,7 +6097,14 @@
     "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
     "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
     "broadcast.not_found": "Utskicket hittades inte.",
-    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp."
+    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp.",
+    "harness.not_found": "Selen hittades inte",
+    "harness.forbidden": "Du kan inte ändra den här selen",
+    "harness.name_taken": "Det finns redan en sele med det här namnet",
+    "harness.config_invalid": "En inställning i selen är ogiltig",
+    "harness.agent_forbidden": "Du kan bara koppla agenter som du hanterar",
+    "harness.default_must_be_global": "Bara en sele för alla konversationer kan vara organisationens standard",
+    "harness.not_available": "Den här selen är inte tillgänglig för den här konversationen"
   },
   "email": {
     "dashboardShare": {
@@ -9910,5 +9923,115 @@
     "pushSkippedTitle": "{count} instruktion pushades inte | {count} instruktioner pushades inte",
     "pushSkippedDescription": "Den gäller ingen agent eller mapp (till exempel har dess agent tagits bort eller den har tagits bort från sin mapp), så den har ingen effekt: {names} | De gäller ingen agent eller mapp (till exempel har deras agent tagits bort eller de har tagits bort från sin mapp), så de har ingen effekt: {names}",
     "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
+  },
+  "harnesses": {
+    "title": "Selar",
+    "subtitle": "En sele är en namngiven uppsättning AI-inställningar. Konversationer körs med organisationens inställningar om inte en sele ändrar dem.",
+    "new": "Ny sele",
+    "newTitle": "Ny sele",
+    "untitled": "Namnlös sele",
+    "create": "Skapa sele",
+    "loadFailed": "Selarna kunde inte läsas in.",
+    "emptyTitle": "Inga selar ännu",
+    "emptyHint": "Skapa en för att ge vissa agenter eller personer andra gränser, säkerhetsinställningar eller ett annat beteende.",
+    "defaultBadge": "Standard",
+    "changedCount": "Inga inställningar ändrade | {n} inställning ändrad | {n} inställningar ändrade",
+    "appliesAgents": "För {names}",
+    "appliesDefault": "Alla konversationer, om ingen annan sele gäller",
+    "appliesPublic": "Alla kan välja den",
+    "appliesShared": "Bara de som den delas med kan välja den",
+    "notFound": "Den här selen finns inte, eller så kan du inte redigera den.",
+    "backToList": "Tillbaka till selar",
+    "saved": "Selen har sparats",
+    "saveFailed": "Selen kunde inte sparas",
+    "deleted": "Selen har tagits bort",
+    "deleteFailed": "Selen kunde inte tas bort",
+    "delete": "Ta bort sele",
+    "deleteConfirm": "Ta bort ”{name}”? Konversationer som använder den går tillbaka till organisationens inställningar.",
+    "fields": {
+      "name": "Namn",
+      "namePlaceholder": "Till exempel: Snabba svar",
+      "description": "Beskrivning",
+      "descriptionPlaceholder": "Vad den här selen är till för"
+    },
+    "scope": {
+      "title": "Var den gäller",
+      "description": "En sele gäller antingen alla konversationer eller vissa agenter.",
+      "global": "Alla konversationer",
+      "globalHint": "Användare väljer den i inmatningsrutan, eller så gäller den som organisationens standard.",
+      "forAgents": "Vissa agenter",
+      "forAgentsHint": "Konversationer med de här agenterna körs med den automatiskt.",
+      "public": "Alla kan välja den",
+      "publicHint": "När det är av kan bara de personer och grupper du delar den med välja den.",
+      "default": "Organisationens standard",
+      "defaultHint": "Alla konversationer utan en annan sele körs med den.",
+      "defaultNeedsAdmin": "Bara de som hanterar alla selar kan ange standarden.",
+      "agents": "Agenter",
+      "agentsHint": "Du kan koppla de agenter du hanterar.",
+      "agentsPlaceholder": "Välj agenter"
+    },
+    "settings": {
+      "title": "Inställningar",
+      "description": "Ändra bara det som ska skilja sig. Allt annat följer organisationens AI-inställningar.",
+      "organizationValue": "Organisation: {value}",
+      "change": "Ändra",
+      "reset": "Använd organisationens värde",
+      "locked": "Låst av din organisation",
+      "on": "På",
+      "off": "Av",
+      "noLimit": "Ingen gräns",
+      "changedInGroup": "Ändrade: {n}"
+    },
+    "groups": {
+      "decisions": "Beslut",
+      "context": "Kontext",
+      "loop": "Agentloop",
+      "sub_agents": "Underagenter",
+      "behaviour": "Beteende",
+      "safety": "Säkerhet",
+      "limits": "Hastighetsgränser"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Slimmad",
+      "compact": "Kompakt",
+      "regular": "Normal",
+      "proactive": "Proaktiv",
+      "explicit": "Bara på begäran",
+      "default": "Standard",
+      "yes": "Ja",
+      "no": "Nej"
+    },
+    "access": {
+      "title": "Åtkomst",
+      "descriptionPublic": "Alla kan välja den här selen. Lägg till de personer eller grupper som också får redigera den.",
+      "descriptionPrivate": "Bara de här personerna och grupperna kan välja den här selen.",
+      "descriptionAgents": "Alla som använder de här agenterna kör med den här selen. Lägg till de personer eller grupper som får redigera den.",
+      "owner": "Ägare",
+      "canUse": "Kan använda",
+      "canManage": "Kan hantera",
+      "levelFor": "Åtkomstnivå för {name}",
+      "remove": "Ta bort {name}",
+      "addPlaceholder": "Lägg till en person eller grupp",
+      "add": "Lägg till",
+      "saveFailed": "Åtkomsten kunde inte uppdateras"
+    },
+    "picker": {
+      "title": "Sele",
+      "automatic": "Automatiskt",
+      "automaticUses": "Använder {name}",
+      "automaticNone": "Använder organisationens inställningar",
+      "standard": "Standard",
+      "tooltip": "Sele: {name}"
+    },
+    "groupHints": {
+      "decisions": "Snabba val som görs före agentens första steg",
+      "context": "Hur mycket schema, instruktioner och verktyg modellen får",
+      "loop": "Steg, nya försök, parallella anrop och tidsgräns för frågor",
+      "sub_agents": "Om och hur agenten delegerar arbete",
+      "behaviour": "Följdfrågor, kvalitetsbedömning och bakgrundskörningar",
+      "safety": "Webbåtkomst, sandlådeisolering och radgränser",
+      "limits": "Promptar som varje person får skicka. 0 betyder ingen gräns"
+    }
   }
 }

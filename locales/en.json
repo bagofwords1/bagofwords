@@ -936,7 +936,8 @@
     "backToApp": "Back to app",
     "notifications": "Notifications",
     "automations": "Automations",
-    "apps": "Apps"
+    "apps": "Apps",
+    "harnesses": "Harnesses"
   },
   "notifications": {
     "title": "Notifications",
@@ -3545,7 +3546,9 @@
       "access_api": "Use BOW through the API",
       "create_broadcasts": "Create broadcasts",
       "send_broadcasts": "Send broadcasts",
-      "manage_broadcasts": "Manage broadcasts"
+      "manage_broadcasts": "Manage broadcasts",
+      "create_harnesses": "Create harnesses",
+      "manage_harnesses": "Manage harnesses"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3567,7 +3570,8 @@
       "admin": "Administration",
       "other": "Other",
       "workspace": "Workspace",
-      "broadcasts": "Broadcasts"
+      "broadcasts": "Broadcasts",
+      "harnesses": "Harnesses"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3588,7 +3592,9 @@
       "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
       "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
-      "manage_broadcasts": "See, edit, approve and pause every broadcast"
+      "manage_broadcasts": "See, edit, approve and pause every broadcast",
+      "create_harnesses": "Create harnesses and manage the ones they created",
+      "manage_harnesses": "Edit, share and delete any harness, and set the organization default"
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -7895,7 +7901,14 @@
     "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Prompt limit reached",
     "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
-    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first.",
+    "harness.not_found": "Harness not found",
+    "harness.forbidden": "You cannot change this harness",
+    "harness.name_taken": "A harness with this name already exists",
+    "harness.config_invalid": "A harness setting is not valid",
+    "harness.agent_forbidden": "You can only attach agents you manage",
+    "harness.default_must_be_global": "Only a harness for all conversations can be the organization default",
+    "harness.not_available": "This harness is not available for this conversation"
   },
   "email": {
     "dashboardShare": {
@@ -12082,5 +12095,115 @@
     "timeoutDefault": "Organization default ({minutes} min)",
     "timeoutServerDefault": "Organization default",
     "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
+  },
+  "harnesses": {
+    "title": "Harnesses",
+    "subtitle": "A harness is a named set of AI settings. Conversations run with the organization's settings unless a harness changes them.",
+    "new": "New harness",
+    "newTitle": "New harness",
+    "untitled": "Untitled harness",
+    "create": "Create harness",
+    "loadFailed": "Harnesses could not be loaded.",
+    "emptyTitle": "No harnesses yet",
+    "emptyHint": "Create one to give some agents or people different limits, safety settings or behaviour.",
+    "defaultBadge": "Default",
+    "changedCount": "No settings changed | {n} setting changed | {n} settings changed",
+    "appliesAgents": "For {names}",
+    "appliesDefault": "Every conversation, unless another harness applies",
+    "appliesPublic": "Anyone can pick it",
+    "appliesShared": "Only people it is shared with can pick it",
+    "notFound": "This harness does not exist, or you cannot edit it.",
+    "backToList": "Back to harnesses",
+    "saved": "Harness saved",
+    "saveFailed": "The harness could not be saved",
+    "deleted": "Harness deleted",
+    "deleteFailed": "The harness could not be deleted",
+    "delete": "Delete harness",
+    "deleteConfirm": "Delete “{name}”? Conversations that use it go back to the organization's settings.",
+    "fields": {
+      "name": "Name",
+      "namePlaceholder": "For example: Fast answers",
+      "description": "Description",
+      "descriptionPlaceholder": "What this harness is for"
+    },
+    "scope": {
+      "title": "Where it applies",
+      "description": "A harness is either for all conversations or for specific agents.",
+      "global": "All conversations",
+      "globalHint": "People pick it in the prompt box, or it applies as the organization default.",
+      "forAgents": "Specific agents",
+      "forAgentsHint": "Conversations with these agents run with it automatically.",
+      "public": "Anyone can pick it",
+      "publicHint": "When off, only the people and groups you share it with can pick it.",
+      "default": "Organization default",
+      "defaultHint": "Every conversation without another harness runs with it.",
+      "defaultNeedsAdmin": "Only people who manage all harnesses can set the default.",
+      "agents": "Agents",
+      "agentsHint": "You can attach the agents you manage.",
+      "agentsPlaceholder": "Choose agents"
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Change only what should differ. Everything else follows the organization's AI settings.",
+      "organizationValue": "Organization: {value}",
+      "change": "Change",
+      "reset": "Use the organization's value",
+      "locked": "Locked by your organization",
+      "on": "On",
+      "off": "Off",
+      "noLimit": "No limit",
+      "changedInGroup": "{n} changed"
+    },
+    "groups": {
+      "decisions": "Decisions",
+      "context": "Context",
+      "loop": "Agent loop",
+      "sub_agents": "Sub-agents",
+      "behaviour": "Behaviour",
+      "safety": "Safety",
+      "limits": "Rate limits"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Slim",
+      "compact": "Compact",
+      "regular": "Regular",
+      "proactive": "Proactive",
+      "explicit": "Only when asked",
+      "default": "Default",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "access": {
+      "title": "Access",
+      "descriptionPublic": "Anyone can pick this harness. Add the people or groups who may also edit it.",
+      "descriptionPrivate": "Only these people and groups can pick this harness.",
+      "descriptionAgents": "Anyone who uses these agents runs with this harness. Add the people or groups who may edit it.",
+      "owner": "Owner",
+      "canUse": "Can use",
+      "canManage": "Can manage",
+      "levelFor": "Access level for {name}",
+      "remove": "Remove {name}",
+      "addPlaceholder": "Add a person or group",
+      "add": "Add",
+      "saveFailed": "Access could not be updated"
+    },
+    "picker": {
+      "title": "Harness",
+      "automatic": "Automatic",
+      "automaticUses": "Uses {name}",
+      "automaticNone": "Uses the organization's settings",
+      "standard": "Standard",
+      "tooltip": "Harness: {name}"
+    },
+    "groupHints": {
+      "decisions": "Fast choices made before the agent's first step",
+      "context": "How much schema, instructions and tools the model is given",
+      "loop": "Steps, retries, parallel calls and query timeout",
+      "sub_agents": "Whether and how the agent delegates work",
+      "behaviour": "Follow-ups, quality judging and background runs",
+      "safety": "Web access, sandbox isolation and row limits",
+      "limits": "Prompts each person may send. 0 means no limit"
+    }
   }
 }

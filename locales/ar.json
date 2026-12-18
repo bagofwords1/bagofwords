@@ -812,7 +812,8 @@
     "agent": "وكيل",
     "agents": "الوكلاء",
     "viewAllAgents": "عرض كل الوكلاء ←",
-    "apps": "التطبيقات"
+    "apps": "التطبيقات",
+    "harnesses": "Harness"
   },
   "notifications": {
     "title": "الإشعارات",
@@ -2994,7 +2995,9 @@
       "access_api": "استخدام BOW عبر واجهة API",
       "create_broadcasts": "إنشاء الرسائل الجماعية",
       "send_broadcasts": "إرسال الرسائل الجماعية",
-      "manage_broadcasts": "إدارة الرسائل الجماعية"
+      "manage_broadcasts": "إدارة الرسائل الجماعية",
+      "create_harnesses": "إنشاء Harness",
+      "manage_harnesses": "إدارة Harness"
     },
     "delete": "حذف",
     "duplicate": "تكرار",
@@ -3016,7 +3019,8 @@
       "admin": "الإدارة",
       "other": "أخرى",
       "workspace": "مساحة العمل",
-      "broadcasts": "الرسائل الجماعية"
+      "broadcasts": "الرسائل الجماعية",
+      "harnesses": "Harness"
     },
     "permissionHints": {
       "create_data_source": "إنشاء وكلاء على الاتصالات المتاحة لهم",
@@ -3037,7 +3041,9 @@
       "access_api": "استخدام BOW من تطبيق باستخدام مفتاح API أو رمز OAuth، كما يفعل العضو. في المتصفح يظلون يرون فقط التطبيقات التي تمت مشاركتها معهم.",
       "create_broadcasts": "تجهيز الرسائل الجماعية وعيّناتها من التقارير التي يملكونها",
       "send_broadcasts": "الموافقة على الرسائل الجماعية التي يمكنهم تعديلها وإرسالها",
-      "manage_broadcasts": "عرض كل رسالة جماعية وتعديلها والموافقة عليها وإيقافها مؤقتًا"
+      "manage_broadcasts": "عرض كل رسالة جماعية وتعديلها والموافقة عليها وإيقافها مؤقتًا",
+      "create_harnesses": "إنشاء Harness وإدارة ما أنشأوه",
+      "manage_harnesses": "تعديل أي Harness ومشاركته وحذفه، وتعيين الافتراضي للمؤسسة"
     },
     "fullAdminHint": "يمكنه فعل كل شيء في المؤسسة",
     "fullAdminAccessTab": "يشمل الوصول الإداري الكامل جميع الوكلاء والاتصالات والنماذج.",
@@ -6091,7 +6097,14 @@
     "license.user_limit": "تم بلوغ حد المستخدمين في ترخيصك ({limit}). تواصل مع المبيعات لزيادته.",
     "broadcast.disabled": "الرسائل الجماعية متوقفة في هذه المؤسسة.",
     "broadcast.not_found": "الرسالة الجماعية غير موجودة.",
-    "instruction.would_have_no_target": "لن تنطبق هذه التعليمة على أي وكيل أو مجلد. احذفها، أو أضفها أولاً إلى وكيل أو مجلد آخر."
+    "instruction.would_have_no_target": "لن تنطبق هذه التعليمة على أي وكيل أو مجلد. احذفها، أو أضفها أولاً إلى وكيل أو مجلد آخر.",
+    "harness.not_found": "لم يتم العثور على Harness",
+    "harness.forbidden": "لا يمكنك تغيير هذا الـ Harness",
+    "harness.name_taken": "يوجد Harness بهذا الاسم بالفعل",
+    "harness.config_invalid": "أحد إعدادات Harness غير صالح",
+    "harness.agent_forbidden": "يمكنك إرفاق الوكلاء الذين تديرهم فقط",
+    "harness.default_must_be_global": "يمكن فقط لـ Harness مخصص لكل المحادثات أن يكون الافتراضي للمؤسسة",
+    "harness.not_available": "هذا الـ Harness غير متاح لهذه المحادثة"
   },
   "email": {
     "dashboardShare": {
@@ -9910,5 +9923,115 @@
     "pushSkippedTitle": "لم يتم دفع تعليمة واحدة | لم يتم دفع {count} تعليمات",
     "pushSkippedDescription": "لا تنطبق على أي وكيل أو مجلد (مثلاً، حُذف وكيلها أو أُزيلت من مجلدها)، لذا لا تأثير لها: {names} | لا تنطبق على أي وكيل أو مجلد (مثلاً، حُذف وكيلها أو أُزيلت من مجلدها)، لذا لا تأثير لها: {names}",
     "instructionGone": "هذه التعليمات لم تعد موجودة أو لا يمكنك عرضها."
+  },
+  "harnesses": {
+    "title": "Harness",
+    "subtitle": "Harness هو مجموعة مسمّاة من إعدادات الذكاء الاصطناعي. تعمل المحادثات بإعدادات المؤسسة ما لم يغيّرها Harness.",
+    "new": "Harness جديد",
+    "newTitle": "Harness جديد",
+    "untitled": "Harness بلا عنوان",
+    "create": "إنشاء Harness",
+    "loadFailed": "تعذّر تحميل قائمة Harness.",
+    "emptyTitle": "لا يوجد Harness بعد",
+    "emptyHint": "أنشئ واحدًا لمنح بعض الوكلاء أو الأشخاص حدودًا أو إعدادات أمان أو سلوكًا مختلفًا.",
+    "defaultBadge": "افتراضي",
+    "changedCount": "لم يتغيّر أي إعداد | تغيّر {n} إعداد | عدد الإعدادات المتغيّرة: {n}",
+    "appliesAgents": "لـ {names}",
+    "appliesDefault": "كل محادثة، ما لم ينطبق Harness آخر",
+    "appliesPublic": "يمكن لأي شخص اختياره",
+    "appliesShared": "يمكن فقط لمن تمت مشاركته معهم اختياره",
+    "notFound": "هذا الـ Harness غير موجود، أو لا يمكنك تعديله.",
+    "backToList": "العودة إلى قائمة Harness",
+    "saved": "تم حفظ Harness",
+    "saveFailed": "تعذّر حفظ Harness",
+    "deleted": "تم حذف Harness",
+    "deleteFailed": "تعذّر حذف Harness",
+    "delete": "حذف Harness",
+    "deleteConfirm": "حذف \"{name}\"؟ المحادثات التي تستخدمه ستعود إلى إعدادات المؤسسة.",
+    "fields": {
+      "name": "الاسم",
+      "namePlaceholder": "مثال: إجابات سريعة",
+      "description": "الوصف",
+      "descriptionPlaceholder": "الغرض من هذا الـ Harness"
+    },
+    "scope": {
+      "title": "أين ينطبق",
+      "description": "يكون Harness إما لكل المحادثات أو لوكلاء محددين.",
+      "global": "كل المحادثات",
+      "globalHint": "يختاره الأشخاص في مربع الرسائل، أو ينطبق بصفته الافتراضي للمؤسسة.",
+      "forAgents": "وكلاء محددون",
+      "forAgentsHint": "المحادثات مع هؤلاء الوكلاء تعمل به تلقائيًا.",
+      "public": "يمكن لأي شخص اختياره",
+      "publicHint": "عند الإيقاف، يمكن فقط للأشخاص والمجموعات الذين تشاركه معهم اختياره.",
+      "default": "الافتراضي للمؤسسة",
+      "defaultHint": "كل محادثة ليس لها Harness آخر تعمل به.",
+      "defaultNeedsAdmin": "يمكن فقط لمن يديرون كل Harness تعيين الافتراضي.",
+      "agents": "الوكلاء",
+      "agentsHint": "يمكنك إرفاق الوكلاء الذين تديرهم.",
+      "agentsPlaceholder": "اختر وكلاء"
+    },
+    "settings": {
+      "title": "الإعدادات",
+      "description": "غيّر فقط ما يجب أن يختلف. كل ما عداه يتبع إعدادات الذكاء الاصطناعي للمؤسسة.",
+      "organizationValue": "المؤسسة: {value}",
+      "change": "تغيير",
+      "reset": "استخدام قيمة المؤسسة",
+      "locked": "مقفل من قِبل مؤسستك",
+      "on": "تشغيل",
+      "off": "إيقاف",
+      "noLimit": "بلا حد",
+      "changedInGroup": "تم تغيير: {n}"
+    },
+    "groups": {
+      "decisions": "القرارات",
+      "context": "السياق",
+      "loop": "حلقة الوكيل",
+      "sub_agents": "الوكلاء الفرعيون",
+      "behaviour": "السلوك",
+      "safety": "الأمان",
+      "limits": "حدود المعدل"
+    },
+    "choices": {
+      "auto": "تلقائي",
+      "slim": "مخفّف",
+      "compact": "مضغوط",
+      "regular": "عادي",
+      "proactive": "استباقي",
+      "explicit": "عند الطلب فقط",
+      "default": "افتراضي",
+      "yes": "نعم",
+      "no": "لا"
+    },
+    "access": {
+      "title": "الوصول",
+      "descriptionPublic": "يمكن لأي شخص اختيار هذا الـ Harness. أضف الأشخاص أو المجموعات الذين يمكنهم تعديله أيضًا.",
+      "descriptionPrivate": "يمكن فقط لهؤلاء الأشخاص والمجموعات اختيار هذا الـ Harness.",
+      "descriptionAgents": "كل من يستخدم هؤلاء الوكلاء يعمل بهذا الـ Harness. أضف الأشخاص أو المجموعات الذين يمكنهم تعديله.",
+      "owner": "المالك",
+      "canUse": "يمكنه الاستخدام",
+      "canManage": "يمكنه الإدارة",
+      "levelFor": "مستوى الوصول لـ {name}",
+      "remove": "إزالة {name}",
+      "addPlaceholder": "أضف شخصًا أو مجموعة",
+      "add": "إضافة",
+      "saveFailed": "تعذّر تحديث الوصول"
+    },
+    "picker": {
+      "title": "Harness",
+      "automatic": "تلقائي",
+      "automaticUses": "يستخدم {name}",
+      "automaticNone": "يستخدم إعدادات المؤسسة",
+      "standard": "قياسي",
+      "tooltip": "Harness: {name}"
+    },
+    "groupHints": {
+      "decisions": "اختيارات سريعة تُتخذ قبل الخطوة الأولى للوكيل",
+      "context": "مقدار ما يُعطى للنموذج من المخطط والتعليمات والأدوات",
+      "loop": "الخطوات وإعادة المحاولات والاستدعاءات المتوازية ومهلة الاستعلام",
+      "sub_agents": "هل يفوّض الوكيل العمل وكيف",
+      "behaviour": "أسئلة المتابعة وتقييم الجودة والتشغيل في الخلفية",
+      "safety": "الوصول إلى الويب وعزل بيئة الحماية وحدود الصفوف",
+      "limits": "الرسائل التي يمكن لكل شخص إرسالها. 0 يعني بلا حد"
+    }
   }
 }

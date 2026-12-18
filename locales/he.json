@@ -904,7 +904,8 @@
     "backToApp": "חזרה לאפליקציה",
     "notifications": "התראות",
     "automations": "אוטומציות",
-    "apps": "אפליקציות"
+    "apps": "אפליקציות",
+    "harnesses": "Harness"
   },
   "notifications": {
     "title": "התראות",
@@ -3504,7 +3505,9 @@
       "access_api": "שימוש ב-BOW דרך ה-API",
       "create_broadcasts": "יצירת שידורים",
       "send_broadcasts": "שליחת שידורים",
-      "manage_broadcasts": "ניהול שידורים"
+      "manage_broadcasts": "ניהול שידורים",
+      "create_harnesses": "יצירת Harness",
+      "manage_harnesses": "ניהול Harness"
     },
     "delete": "מחיקה",
     "duplicate": "שכפול",
@@ -3526,7 +3529,8 @@
       "admin": "ניהול",
       "other": "אחר",
       "workspace": "סביבת עבודה",
-      "broadcasts": "שידורים"
+      "broadcasts": "שידורים",
+      "harnesses": "Harness"
     },
     "permissionHints": {
       "create_data_source": "ליצור סוכנים על חיבורים שיש להם גישה אליהם",
@@ -3547,7 +3551,9 @@
       "access_api": "שימוש ב-BOW מאפליקציה, עם מפתח API או טוקן OAuth, כמו member. בדפדפן הם עדיין רואים רק את האפליקציות ששותפו איתם.",
       "create_broadcasts": "הכנת שידורים ודוגמאות שלהם מדוחות שבבעלותם",
       "send_broadcasts": "אישור ושליחה של שידורים שהם יכולים לערוך",
-      "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור"
+      "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור",
+      "create_harnesses": "ליצור Harness ולנהל את אלה שיצרו",
+      "manage_harnesses": "לערוך, לשתף ולמחוק כל Harness, ולקבוע את ברירת המחדל של הארגון"
     },
     "fullAdminHint": "יכול לעשות הכול בארגון",
     "fullAdminAccessTab": "גישת אדמין מלאה כוללת את כל הסוכנים, החיבורים והמודלים.",
@@ -7820,7 +7826,14 @@
     "prompt.rate_limited": "הגעת למגבלת הפרומפטים של הארגון ({limit}). אפשר לנסות שוב בעוד {retry_after_minutes} דק׳.",
     "promptRateLimitedTitle": "הגעת למגבלת הפרומפטים",
     "promptRateLimitedGeneric": "הגעת למגבלת הפרומפטים שהארגון קבע. אפשר לנסות שוב מאוחר יותר.",
-    "instruction.would_have_no_target": "ההנחיה לא תחול על אף סוכן או תיקייה. מחקו אותה, או הוסיפו אותה קודם לסוכן או לתיקייה אחרים."
+    "instruction.would_have_no_target": "ההנחיה לא תחול על אף סוכן או תיקייה. מחקו אותה, או הוסיפו אותה קודם לסוכן או לתיקייה אחרים.",
+    "harness.not_found": "ה-Harness לא נמצא",
+    "harness.forbidden": "אין לכם אפשרות לשנות את ה-Harness הזה",
+    "harness.name_taken": "כבר קיים Harness בשם הזה",
+    "harness.config_invalid": "אחת מהגדרות ה-Harness אינה תקינה",
+    "harness.agent_forbidden": "אפשר לצרף רק סוכנים שאתם מנהלים",
+    "harness.default_must_be_global": "רק Harness לכל השיחות יכול להיות ברירת המחדל של הארגון",
+    "harness.not_available": "ה-Harness הזה אינו זמין לשיחה הזו"
   },
   "email": {
     "dashboardShare": {
@@ -12073,5 +12086,115 @@
     "timeoutDefault": "ברירת המחדל של הארגון ({minutes} דק׳)",
     "timeoutServerDefault": "ברירת המחדל של הארגון",
     "timeoutHint": "השאירו ריק כדי להשתמש בברירת המחדל מהגדרות AI. 1 עד 1,440 דקות. רענון שנעצר שומר את הנתונים הקודמים."
+  },
+  "harnesses": {
+    "title": "Harness",
+    "subtitle": "Harness הוא אוסף הגדרות AI בעל שם. שיחות פועלות עם הגדרות הארגון, אלא אם Harness משנה אותן.",
+    "new": "Harness חדש",
+    "newTitle": "Harness חדש",
+    "untitled": "Harness ללא שם",
+    "create": "יצירת Harness",
+    "loadFailed": "לא ניתן היה לטעון את רשימת ה-Harness.",
+    "emptyTitle": "עדיין אין Harness",
+    "emptyHint": "צרו אחד כדי לתת לחלק מהסוכנים או האנשים מגבלות, הגדרות בטיחות או התנהגות שונות.",
+    "defaultBadge": "ברירת מחדל",
+    "changedCount": "לא שונו הגדרות | הגדרה {n} שונתה | {n} הגדרות שונו",
+    "appliesAgents": "עבור {names}",
+    "appliesDefault": "כל שיחה, אלא אם חל Harness אחר",
+    "appliesPublic": "כל אחד יכול לבחור בו",
+    "appliesShared": "רק מי ששיתפו איתו יכול לבחור בו",
+    "notFound": "ה-Harness הזה לא קיים, או שאין לכם אפשרות לערוך אותו.",
+    "backToList": "חזרה לרשימת ה-Harness",
+    "saved": "ה-Harness נשמר",
+    "saveFailed": "לא ניתן היה לשמור את ה-Harness",
+    "deleted": "ה-Harness נמחק",
+    "deleteFailed": "לא ניתן היה למחוק את ה-Harness",
+    "delete": "מחיקת Harness",
+    "deleteConfirm": "למחוק את \"{name}\"? שיחות שמשתמשות בו יחזרו להגדרות הארגון.",
+    "fields": {
+      "name": "שם",
+      "namePlaceholder": "לדוגמה: תשובות מהירות",
+      "description": "תיאור",
+      "descriptionPlaceholder": "למה ה-Harness הזה מיועד"
+    },
+    "scope": {
+      "title": "היכן הוא חל",
+      "description": "Harness מיועד לכל השיחות או לסוכנים מסוימים.",
+      "global": "כל השיחות",
+      "globalHint": "אנשים בוחרים בו בתיבת ההודעה, או שהוא חל כברירת המחדל של הארגון.",
+      "forAgents": "סוכנים מסוימים",
+      "forAgentsHint": "שיחות עם הסוכנים האלה פועלות איתו אוטומטית.",
+      "public": "כל אחד יכול לבחור בו",
+      "publicHint": "כשהאפשרות כבויה, רק האנשים והקבוצות ששיתפתם איתם יכולים לבחור בו.",
+      "default": "ברירת המחדל של הארגון",
+      "defaultHint": "כל שיחה ללא Harness אחר פועלת איתו.",
+      "defaultNeedsAdmin": "רק מי שמנהל את כל ה-Harness יכול לקבוע את ברירת המחדל.",
+      "agents": "סוכנים",
+      "agentsHint": "אפשר לצרף את הסוכנים שאתם מנהלים.",
+      "agentsPlaceholder": "בחירת סוכנים"
+    },
+    "settings": {
+      "title": "הגדרות",
+      "description": "שנו רק את מה שצריך להיות שונה. כל השאר נקבע לפי הגדרות ה-AI של הארגון.",
+      "organizationValue": "ארגון: {value}",
+      "change": "שינוי",
+      "reset": "שימוש בערך של הארגון",
+      "locked": "ננעל על ידי הארגון שלכם",
+      "on": "פעיל",
+      "off": "כבוי",
+      "noLimit": "ללא מגבלה",
+      "changedInGroup": "שונו: {n}"
+    },
+    "groups": {
+      "decisions": "החלטות",
+      "context": "הקשר",
+      "loop": "לולאת הסוכן",
+      "sub_agents": "סוכני משנה",
+      "behaviour": "התנהגות",
+      "safety": "בטיחות",
+      "limits": "מגבלות קצב"
+    },
+    "choices": {
+      "auto": "אוטומטי",
+      "slim": "מצומצם",
+      "compact": "קומפקטי",
+      "regular": "רגיל",
+      "proactive": "יזום",
+      "explicit": "רק לפי בקשה",
+      "default": "ברירת מחדל",
+      "yes": "כן",
+      "no": "לא"
+    },
+    "access": {
+      "title": "גישה",
+      "descriptionPublic": "כל אחד יכול לבחור ב-Harness הזה. הוסיפו את האנשים או הקבוצות שיכולים גם לערוך אותו.",
+      "descriptionPrivate": "רק האנשים והקבוצות האלה יכולים לבחור ב-Harness הזה.",
+      "descriptionAgents": "כל מי שמשתמש בסוכנים האלה פועל עם ה-Harness הזה. הוסיפו את האנשים או הקבוצות שיכולים לערוך אותו.",
+      "owner": "בעלים",
+      "canUse": "שימוש",
+      "canManage": "ניהול",
+      "levelFor": "רמת הגישה של {name}",
+      "remove": "הסרת {name}",
+      "addPlaceholder": "הוספת אדם או קבוצה",
+      "add": "הוספה",
+      "saveFailed": "לא ניתן היה לעדכן את הגישה"
+    },
+    "picker": {
+      "title": "Harness",
+      "automatic": "אוטומטי",
+      "automaticUses": "משתמש ב-{name}",
+      "automaticNone": "משתמש בהגדרות הארגון",
+      "standard": "רגיל",
+      "tooltip": "Harness: {name}"
+    },
+    "groupHints": {
+      "decisions": "בחירות מהירות שנעשות לפני הצעד הראשון של הסוכן",
+      "context": "כמה סכמה, הנחיות וכלים המודל מקבל",
+      "loop": "צעדים, ניסיונות חוזרים, קריאות מקבילות וזמן קצוב לשאילתות",
+      "sub_agents": "האם הסוכן מאציל עבודה, וכיצד",
+      "behaviour": "שאלות המשך, הערכת איכות והרצות ברקע",
+      "safety": "גישה לאינטרנט, בידוד ארגז החול ומגבלות שורות",
+      "limits": "הודעות שכל אדם רשאי לשלוח. 0 פירושו ללא מגבלה"
+    }
   }
 }

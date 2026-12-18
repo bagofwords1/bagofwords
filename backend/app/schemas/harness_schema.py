@@ -108,3 +108,10 @@ class HarnessAccessUpdate(BaseModel):
 class HarnessAccess(BaseModel):
     is_public: bool = False
     grants: List[HarnessGrant] = Field(default_factory=list)
+
+
+class HarnessPrincipal(BaseModel):
+    """A person or group a harness can be shared with."""
+    principal_type: Literal["user", "group"]
+    principal_id: str
+    name: str

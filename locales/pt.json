@@ -812,7 +812,8 @@
     "agent": "Agente",
     "agents": "Agentes",
     "viewAllAgents": "Ver todos os agentes →",
-    "apps": "Aplicativos"
+    "apps": "Aplicativos",
+    "harnesses": "Harnesses"
   },
   "notifications": {
     "title": "Notificações",
@@ -2994,7 +2995,9 @@
       "access_api": "Usar o BOW pela API",
       "create_broadcasts": "Criar comunicados",
       "send_broadcasts": "Enviar comunicados",
-      "manage_broadcasts": "Gerenciar comunicados"
+      "manage_broadcasts": "Gerenciar comunicados",
+      "create_harnesses": "Criar harnesses",
+      "manage_harnesses": "Gerenciar harnesses"
     },
     "delete": "Excluir",
     "duplicate": "Duplicar",
@@ -3016,7 +3019,8 @@
       "admin": "Administração",
       "other": "Outros",
       "workspace": "Espaço de trabalho",
-      "broadcasts": "Comunicados"
+      "broadcasts": "Comunicados",
+      "harnesses": "Harnesses"
     },
     "permissionHints": {
       "create_data_source": "Criar agentes nas conexões que podem usar",
@@ -3037,7 +3041,9 @@
       "access_api": "Usar o BOW a partir de uma aplicação com uma chave de API ou um token OAuth, como um membro. No navegador continuam a ver apenas as apps partilhadas com eles.",
       "create_broadcasts": "Preparar comunicados e suas amostras a partir de relatórios próprios",
       "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
-      "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados"
+      "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados",
+      "create_harnesses": "Criar harnesses e gerenciar os que criaram",
+      "manage_harnesses": "Editar, compartilhar e excluir qualquer harness e definir o padrão da organização"
     },
     "fullAdminHint": "Pode fazer tudo na organização",
     "fullAdminAccessTab": "O acesso total de administrador inclui todos os agentes, conexões e modelos.",
@@ -6091,7 +6097,14 @@
     "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo.",
     "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
     "broadcast.not_found": "Comunicado não encontrado.",
-    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta."
+    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta.",
+    "harness.not_found": "Harness não encontrado",
+    "harness.forbidden": "Você não pode alterar este harness",
+    "harness.name_taken": "Já existe um harness com este nome",
+    "harness.config_invalid": "Uma configuração do harness não é válida",
+    "harness.agent_forbidden": "Você só pode associar agentes que gerencia",
+    "harness.default_must_be_global": "Só um harness para todas as conversas pode ser o padrão da organização",
+    "harness.not_available": "Este harness não está disponível para esta conversa"
   },
   "email": {
     "dashboardShare": {
@@ -9910,5 +9923,115 @@
     "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
     "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}",
     "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
+  },
+  "harnesses": {
+    "title": "Harnesses",
+    "subtitle": "Um harness é um conjunto nomeado de configurações de IA. As conversas usam as configurações da organização, a menos que um harness as altere.",
+    "new": "Novo harness",
+    "newTitle": "Novo harness",
+    "untitled": "Harness sem título",
+    "create": "Criar harness",
+    "loadFailed": "Não foi possível carregar os harnesses.",
+    "emptyTitle": "Ainda não há harnesses",
+    "emptyHint": "Crie um para dar a alguns agentes ou pessoas limites, configurações de segurança ou comportamento diferentes.",
+    "defaultBadge": "Padrão",
+    "changedCount": "Nenhuma configuração alterada | {n} configuração alterada | {n} configurações alteradas",
+    "appliesAgents": "Para {names}",
+    "appliesDefault": "Todas as conversas, a menos que outro harness se aplique",
+    "appliesPublic": "Qualquer pessoa pode escolher",
+    "appliesShared": "Só as pessoas com quem ele foi compartilhado podem escolher",
+    "notFound": "Este harness não existe ou você não pode editá-lo.",
+    "backToList": "Voltar aos harnesses",
+    "saved": "Harness salvo",
+    "saveFailed": "Não foi possível salvar o harness",
+    "deleted": "Harness excluído",
+    "deleteFailed": "Não foi possível excluir o harness",
+    "delete": "Excluir harness",
+    "deleteConfirm": "Excluir “{name}”? As conversas que o usam voltam às configurações da organização.",
+    "fields": {
+      "name": "Nome",
+      "namePlaceholder": "Por exemplo: Respostas rápidas",
+      "description": "Descrição",
+      "descriptionPlaceholder": "Para que serve este harness"
+    },
+    "scope": {
+      "title": "Onde se aplica",
+      "description": "Um harness vale para todas as conversas ou para agentes específicos.",
+      "global": "Todas as conversas",
+      "globalHint": "As pessoas o escolhem na caixa de mensagem, ou ele se aplica como padrão da organização.",
+      "forAgents": "Agentes específicos",
+      "forAgentsHint": "As conversas com estes agentes o usam automaticamente.",
+      "public": "Qualquer pessoa pode escolher",
+      "publicHint": "Quando desativado, só as pessoas e os grupos com quem você o compartilha podem escolher.",
+      "default": "Padrão da organização",
+      "defaultHint": "Toda conversa sem outro harness o usa.",
+      "defaultNeedsAdmin": "Só quem gerencia todos os harnesses pode definir o padrão.",
+      "agents": "Agentes",
+      "agentsHint": "Você pode associar os agentes que gerencia.",
+      "agentsPlaceholder": "Escolher agentes"
+    },
+    "settings": {
+      "title": "Configurações",
+      "description": "Altere só o que deve ser diferente. Todo o resto segue as configurações de IA da organização.",
+      "organizationValue": "Organização: {value}",
+      "change": "Alterar",
+      "reset": "Usar o valor da organização",
+      "locked": "Bloqueado pela sua organização",
+      "on": "Ativado",
+      "off": "Desativado",
+      "noLimit": "Sem limite",
+      "changedInGroup": "Alteradas: {n}"
+    },
+    "groups": {
+      "decisions": "Decisões",
+      "context": "Contexto",
+      "loop": "Loop do agente",
+      "sub_agents": "Subagentes",
+      "behaviour": "Comportamento",
+      "safety": "Segurança",
+      "limits": "Limites de uso"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Enxuto",
+      "compact": "Compacto",
+      "regular": "Normal",
+      "proactive": "Proativo",
+      "explicit": "Só quando solicitado",
+      "default": "Padrão",
+      "yes": "Sim",
+      "no": "Não"
+    },
+    "access": {
+      "title": "Acesso",
+      "descriptionPublic": "Qualquer pessoa pode escolher este harness. Adicione as pessoas ou os grupos que também podem editá-lo.",
+      "descriptionPrivate": "Só estas pessoas e estes grupos podem escolher este harness.",
+      "descriptionAgents": "Quem usa estes agentes trabalha com este harness. Adicione as pessoas ou os grupos que podem editá-lo.",
+      "owner": "Proprietário",
+      "canUse": "Pode usar",
+      "canManage": "Pode gerenciar",
+      "levelFor": "Nível de acesso de {name}",
+      "remove": "Remover {name}",
+      "addPlaceholder": "Adicionar uma pessoa ou um grupo",
+      "add": "Adicionar",
+      "saveFailed": "Não foi possível atualizar o acesso"
+    },
+    "picker": {
+      "title": "Harness",
+      "automatic": "Automático",
+      "automaticUses": "Usa {name}",
+      "automaticNone": "Usa as configurações da organização",
+      "standard": "Padrão",
+      "tooltip": "Harness: {name}"
+    },
+    "groupHints": {
+      "decisions": "Escolhas rápidas feitas antes do primeiro passo do agente",
+      "context": "Quanto de esquema, instruções e ferramentas o modelo recebe",
+      "loop": "Passos, novas tentativas, chamadas paralelas e tempo limite das consultas",
+      "sub_agents": "Se e como o agente delega trabalho",
+      "behaviour": "Acompanhamentos, avaliação de qualidade e execuções em segundo plano",
+      "safety": "Acesso à web, isolamento do sandbox e limites de linhas",
+      "limits": "Prompts que cada pessoa pode enviar. 0 significa sem limite"
+    }
   }
 }
