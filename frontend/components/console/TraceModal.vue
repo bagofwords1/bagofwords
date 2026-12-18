@@ -1410,6 +1410,8 @@ const chatBlocks = (turn: ConversationTurn) =>
 const chatBlockTitle = (block: any) => {
     if (block.tool_execution) {
         const te = block.tool_execution
+        // A decision model's choice is named by its block ("Agents", "Saved query").
+        if (te.kind === 'decision' && block.title) return t('traceModal.decision', { name: block.title })
         return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
     }
     return block.title || 'Step'
