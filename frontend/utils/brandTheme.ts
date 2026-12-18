@@ -42,6 +42,8 @@ export interface BrandTheme {
   heading_font: string | null
   radius: BrandRadius
   tagline: string | null
+  // The organization's name beside its logo in the sidebar.
+  show_org_name: boolean
   home: BrandThemeHome
 }
 
@@ -53,6 +55,7 @@ export const DEFAULT_BRAND_THEME: BrandTheme = Object.freeze({
   heading_font: null,
   radius: 'default',
   tagline: null,
+  show_org_name: true,
   home: Object.freeze({
     background_key: null,
     background_url: null,
@@ -352,7 +355,7 @@ export function isDefaultBrandTheme(theme: BrandTheme | null | undefined): boole
   const home = theme.home || DEFAULT_BRAND_THEME.home
   const empty = (o: Record<string, unknown> | undefined) => !o || Object.keys(o).length === 0
   return theme.mode === 'system' && !theme.accent && !theme.background && !theme.font && !theme.heading_font
-    && theme.radius === 'default' && !theme.tagline && !home.background_url
+    && theme.radius === 'default' && !theme.tagline && theme.show_org_name !== false && !home.background_url
     && home.background_focus === 'center' && !home.background_mirror_rtl
     && empty(home.greeting) && empty(home.subtitle) && empty(home.footer)
 }

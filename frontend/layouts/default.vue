@@ -122,14 +122,14 @@
                 <UIcon v-if="item.isCurrent" name="i-heroicons-check" class="w-4 h-4 shrink-0 ms-auto text-ink-muted" />
               </template>
               <button :class="workspaceButtonClass" :aria-label="$t('nav.switchOrganization')">
-                <img :src="workspaceIconUrl || '/assets/logo-128.png'" alt="BOW" :class="isCollapsed ? 'w-8 object-contain' : 'max-h-6 max-w-[84px] object-contain shrink-0'" />
-                <span v-if="showText && organization?.name" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
+                <img :src="workspaceIconUrl || '/assets/logo-128.png'" :alt="logoAlt" :title="hideOrgName ? organization?.name : undefined" :class="isCollapsed ? 'w-8 object-contain' : workspaceLogoClass" />
+                <span v-if="showText && organization?.name && !hideOrgName" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
                 <UIcon v-if="showText" name="i-heroicons-chevron-up-down" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
               </button>
             </UDropdown>
             <button v-else @click="router.push('/')" :class="workspaceButtonClass">
-              <img :src="workspaceIconUrl || '/assets/logo-128.png'" alt="BOW" :class="isCollapsed ? 'w-8 object-contain' : 'max-h-6 max-w-[84px] object-contain shrink-0'" />
-              <span v-if="showText && organization?.name" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
+              <img :src="workspaceIconUrl || '/assets/logo-128.png'" :alt="logoAlt" :title="hideOrgName ? organization?.name : undefined" :class="isCollapsed ? 'w-8 object-contain' : workspaceLogoClass" />
+              <span v-if="showText && organization?.name && !hideOrgName" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
             </button>
             <div class="flex items-center gap-0.5" :class="isCollapsed ? 'flex-col' : ''">
               <!-- Search (opens the ⌘K command palette) -->
@@ -1019,13 +1019,25 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
 
   // The organization's branding is painted by plugins/brand-theme.client.ts;
   // the layout only needs the one piece that is text.
-  const { tagline: brandTagline } = useBrandTheme()
+  const { tagline: brandTagline, showOrgName: brandShowOrgName } = useBrandTheme()
   const workspaceIconUrl = computed<string | null>(() => {
     const orgId = organization.value?.id
     const orgs = (currentUser.value as any)?.organizations || []
     const org = orgs.find((o: any) => o.id === orgId) || orgs[0]
     return org?.icon_url || null
   })
+  /*
+   * A logo that already spells the organization's name does not need the name
+   * printed beside it (Settings → Branding, "Show organization name"). The
+   * option only bites when there IS a logo: with the stock mark, the name is
+   * the one thing that says whose workspace this is. The logo then takes the
+   * room the name gave up, and carries the name as its alt text and tooltip.
+   */
+  const hideOrgName = computed(() => !brandShowOrgName.value && !!workspaceIconUrl.value)
+  const workspaceLogoClass = computed(() => hideOrgName.value
+    ? 'max-h-12 max-w-[156px] object-contain shrink-0'
+    : 'max-h-6 max-w-[84px] object-contain shrink-0')
+  const logoAlt = computed(() => (hideOrgName.value && organization.value?.name) || 'BOW')
 
   // Shared by both workspace-header variants (plain home link vs. org-switcher
   // trigger) so their styling can't drift apart.

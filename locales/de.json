@@ -10007,6 +10007,22 @@
       "title": "Branding zurücksetzen?",
       "body": "Farben, Schriften, der Text der Startseite und das Hintergrundbild kehren für alle Mitglieder zum Standard zurück.",
       "confirm": "Zurücksetzen"
+    },
+    "presets": {
+      "title": "Mit einem Design beginnen",
+      "hint": "Wählen Sie eines, um das Erscheinungsbild unten auszufüllen, und passen Sie es dann an. Für Mitglieder ändert sich erst beim Speichern etwas.",
+      "default": "Standard",
+      "midnight": "Mitternacht",
+      "graphite": "Graphit",
+      "forest": "Wald",
+      "ocean": "Ozean",
+      "ember": "Glut",
+      "plum": "Pflaume"
+    },
+    "orgName": {
+      "label": "Namen der Organisation anzeigen",
+      "description": "Neben dem Logo. Schalten Sie es aus, wenn Ihr Logo den Namen bereits enthält.",
+      "needsLogo": "Laden Sie unter Allgemein ein Organisationssymbol hoch, um den Namen auszublenden."
     }
   }
 }

@@ -147,6 +147,7 @@ def normalize_theme(update: OrgThemeUpdate, stored: OrgTheme) -> OrgTheme:
         heading_font=_font(update.heading_font, "heading_font"),
         radius=update.radius,
         tagline=tagline,
+        show_org_name=update.show_org_name,
         home=OrgThemeHome(
             background_key=stored.home.background_key,
             background_url=stored.home.background_url,
@@ -253,6 +254,7 @@ async def update_theme(db: AsyncSession, organization: Organization, current_use
             "font": theme.font,
             "heading_font": theme.heading_font,
             "radius": theme.radius,
+            "show_org_name": theme.show_org_name,
         })
     return _response(theme)
 

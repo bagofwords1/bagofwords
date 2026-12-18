@@ -17,6 +17,39 @@
                 <span>{{ $t('branding.previewNote') }}</span>
             </div>
 
+            <!-- Starter themes: one click fills the look below, which the admin
+                 then edits. Nothing is saved until Save, and the tagline, the
+                 home page and the logo option are left as they are. -->
+            <SettingsSection :title="$t('branding.presets.title')" :description="$t('branding.presets.hint')">
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" :aria-label="$t('branding.presets.title')">
+                    <button
+                        v-for="preset in presets"
+                        :key="preset.key"
+                        type="button"
+                        :aria-pressed="activePreset === preset.key"
+                        :data-testid="`branding-preset-${preset.key}`"
+                        class="no-press group flex flex-col overflow-hidden rounded-lg border text-start transition-colors"
+                        :class="activePreset === preset.key ? 'border-blue-500 ring-1 ring-blue-500' : 'border-line hover:border-line-strong'"
+                        @click="usePreset(preset)"
+                    >
+                        <!-- A sketch of the theme, in the theme's own colours:
+                             inline styles on purpose, so a card shows its preset
+                             whatever theme the page itself is wearing.
+                             `data-bow-stock` tells tools/agent/branding_leaks.mjs
+                             these literals are meant. -->
+                        <span class="flex h-14 items-end gap-1.5 px-3 pb-2.5" :style="{ backgroundColor: preset.page }" aria-hidden="true" data-bow-stock>
+                            <span class="h-2 w-10" :style="{ backgroundColor: preset.ink, borderRadius: preset.corner }"></span>
+                            <span class="h-2 w-5 opacity-50" :style="{ backgroundColor: preset.ink, borderRadius: preset.corner }"></span>
+                            <span class="ms-auto h-5 w-9" :style="{ backgroundColor: preset.accent, borderRadius: preset.corner }"></span>
+                        </span>
+                        <span class="flex items-center justify-between gap-2 border-t border-line bg-surface px-3 py-2">
+                            <span class="truncate text-sm font-medium text-ink">{{ $t(preset.label) }}</span>
+                            <UIcon v-if="activePreset === preset.key" name="i-heroicons-check" class="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                        </span>
+                    </button>
+                </div>
+            </SettingsSection>
+
             <SettingsSection :title="$t('branding.sections.appearance')" :description="$t('branding.sections.appearanceHint')">
                 <SettingsRow :label="$t('branding.mode.label')" :description="$t('branding.mode.description')" stacked>
                     <div class="inline-flex rounded-md border border-line-strong p-0.5 bg-surface" role="radiogroup" :aria-label="$t('branding.mode.label')">
@@ -102,6 +135,17 @@
                     <UButton to="/settings/general" color="gray" size="sm" trailing-icon="i-heroicons-arrow-right" :ui="{ icon: { base: 'rtl-flip' } }">
                         {{ $t('branding.logo.link') }}
                     </UButton>
+                </SettingsRow>
+                <SettingsRow
+                    :label="$t('branding.orgName.label')"
+                    :description="hasLogo ? $t('branding.orgName.description') : $t('branding.orgName.needsLogo')"
+                >
+                    <UToggle
+                        v-model="draft.show_org_name"
+                        :disabled="!hasLogo"
+                        :aria-label="$t('branding.orgName.label')"
+                        data-testid="branding-show-org-name"
+                    />
                 </SettingsRow>
                 <SettingsRow :label="$t('branding.tagline.label')" :description="$t('branding.tagline.description')" stacked optional for-id="branding-tagline">
                     <UInput
@@ -258,6 +302,7 @@ import {
     type BrandRadius,
     type BrandTheme,
 } from '~/utils/brandTheme'
+import { BRAND_PRESETS, applyBrandPreset, matchingBrandPreset, type BrandPreset } from '~/utils/brandPresets'
 import { cloneBrandTheme } from '~/composables/useBrandTheme'
 
 definePageMeta({ auth: true, permissions: ['manage_settings'] })
@@ -267,6 +312,15 @@ const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
 const brand = useBrandTheme()
 const { organization } = useOrganization()
+const { data: currentUser } = useAuth()
+
+// The name beside the logo can only be hidden when there is a logo: the
+// same source the sidebar reads (layouts/default.vue).
+const hasLogo = computed(() => {
+    const orgs = (currentUser.value as any)?.organizations || []
+    const org = orgs.find((o: any) => o.id === organization.value?.id) || orgs[0]
+    return !!org?.icon_url
+})
 
 // Written literally into a greeting; passed to the catalogue as a parameter
 // because braces are interpolation syntax there.
@@ -292,6 +346,22 @@ const fileInput = ref<HTMLInputElement | null>(null)
 // The draft is the preview: assigning it to `brand.preview` makes the plugin
 // paint it, and because it is the same reactive object every edit repaints.
 const draft = ref<BrandTheme>(cloneBrandTheme(brand.saved.value))
+
+// Each card sketches its preset in the preset's own colours. A preset with
+// no page colour shows the stock page of its appearance (white, or the
+// stock dark page); one with no accent shows the stock blue.
+const presets = BRAND_PRESETS.map((preset) => {
+    const dark = preset.look.mode === 'dark'
+    return {
+        ...preset,
+        page: preset.look.background || (dark ? '#111827' : '#ffffff'),
+        ink: dark ? '#f9fafb' : '#111827',
+        accent: preset.look.accent || '#2563eb',
+        corner: preset.look.radius === 'sharp' ? '1px' : preset.look.radius === 'round' ? '9999px' : '4px',
+    }
+})
+const activePreset = computed(() => matchingBrandPreset(draft.value)?.key || null)
+const usePreset = (preset: BrandPreset) => applyBrandPreset(draft.value, preset)
 
 const modeOptions = computed(() => [
     { value: 'system' as BrandMode, label: t('branding.mode.system'), icon: 'i-heroicons-user' },
@@ -366,6 +436,7 @@ const payloadOf = (theme: BrandTheme) => {
         heading_font: theme.heading_font || null,
         radius: theme.radius,
         tagline: (theme.tagline || '').trim().replace(/\s+/g, ' ') || null,
+        show_org_name: theme.show_org_name !== false,
         home: {
             background_focus: theme.home.background_focus,
             background_mirror_rtl: theme.home.background_mirror_rtl,

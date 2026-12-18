@@ -10007,6 +10007,22 @@
       "title": "Återställa varumärket?",
       "body": "Färger, typsnitt, startsidans text och bakgrundsbilden återgår till standardutseendet för alla medlemmar.",
       "confirm": "Återställ"
+    },
+    "presets": {
+      "title": "Börja med ett tema",
+      "hint": "Välj ett för att fylla i utseendet nedan och justera sedan. Inget ändras för medlemmarna förrän du sparar.",
+      "default": "Standard",
+      "midnight": "Midnatt",
+      "graphite": "Grafit",
+      "forest": "Skog",
+      "ocean": "Hav",
+      "ember": "Glöd",
+      "plum": "Plommon"
+    },
+    "orgName": {
+      "label": "Visa organisationens namn",
+      "description": "Bredvid logotypen. Stäng av när logotypen redan innehåller namnet.",
+      "needsLogo": "Ladda upp en organisationsikon under Allmänt för att dölja namnet."
     }
   }
 }

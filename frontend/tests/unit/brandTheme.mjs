@@ -25,6 +25,8 @@ import {
   rgbToHex,
   safeBackgroundUrl,
 } from '../../utils/brandTheme.ts'
+import { BRAND_PRESETS, applyBrandPreset, matchingBrandPreset } from '../../utils/brandPresets.ts'
+import { BRAND_FONTS } from '../../utils/brandFonts.ts'
 
 const WHITE = [255, 255, 255]
 const FONTS = [
@@ -127,7 +129,7 @@ test('the default theme produces no stylesheet at all', () => {
   assert.deepEqual(buildBrandTheme(null, FONTS), { css: '', forcedMode: null, fonts: [], headingFont: false })
   assert.ok(isDefaultBrandTheme(DEFAULT_BRAND_THEME))
   assert.ok(isDefaultBrandTheme(null))
-  for (const over of [{ mode: 'dark' }, { accent: '#c9a46b' }, { radius: 'round' }, { tagline: 'x' }, { font: 'heebo' },
+  for (const over of [{ mode: 'dark' }, { accent: '#c9a46b' }, { radius: 'round' }, { tagline: 'x' }, { font: 'heebo' }, { show_org_name: false },
     { home: { greeting: { en: 'hi' } } }, { home: { background_url: '/api/general/background/a.jpg' } }, { home: { background_mirror_rtl: true } }]) {
     assert.ok(!isDefaultBrandTheme(theme(over)), JSON.stringify(over))
   }
@@ -226,4 +228,65 @@ test('home page text falls back from the reader\'s language to English, then to 
   assert.equal(localized({}, 'en'), null)
   assert.equal(localized(undefined, 'en'), null)
   assert.equal(localized({ en: '  ' }, 'en'), null)
+})
+
+// --- starter themes ----------------------------------------------------------
+
+test('every starter theme is a theme the server would accept', () => {
+  const fontKeys = BRAND_FONTS.map(f => f.key)
+  const keys = new Set()
+  for (const preset of BRAND_PRESETS) {
+    const { look } = preset
+    assert.ok(!keys.has(preset.key), `duplicate preset ${preset.key}`)
+    keys.add(preset.key)
+    assert.ok(['system', 'light', 'dark'].includes(look.mode), preset.key)
+    assert.ok(['sharp', 'default', 'round'].includes(look.radius), preset.key)
+    if (look.accent) assert.ok(isHexColor(look.accent) && look.accent === look.accent.toLowerCase(), `${preset.key}: accent`)
+    if (look.background) {
+      assert.ok(isHexColor(look.background), `${preset.key}: background`)
+      assert.equal(look.mode, 'dark', `${preset.key}: a page colour needs the dark appearance`)
+      assert.ok(contrast(hexToRgb(look.background), WHITE) >= BACKGROUND_MIN_CONTRAST, `${preset.key}: page too light`)
+    }
+    for (const font of [look.font, look.heading_font]) if (font) assert.ok(fontKeys.includes(font), `${preset.key}: font ${font}`)
+  }
+  assert.ok(BRAND_PRESETS.length >= 4)
+})
+
+test('the Default starter theme is the stock look', () => {
+  const draft = theme({ mode: 'dark', accent: '#c9a46b', background: '#0b0b0d', font: 'heebo', heading_font: 'frank-ruhl-libre', radius: 'round' })
+  applyBrandPreset(draft, BRAND_PRESETS.find(p => p.key === 'default'))
+  assert.ok(isDefaultBrandTheme(draft))
+  assert.deepEqual(buildBrandTheme(draft, BRAND_FONTS), { css: '', forcedMode: null, fonts: [], headingFont: false })
+})
+
+test('a starter theme changes the look and nothing else', () => {
+  for (const preset of BRAND_PRESETS) {
+    const draft = theme({
+      tagline: 'Acme', show_org_name: false,
+      home: { greeting: { en: 'Hello, {name}' }, background_url: '/api/general/background/a.jpg', background_focus: 'right', background_mirror_rtl: true },
+    })
+    applyBrandPreset(draft, preset)
+    for (const field of ['mode', 'accent', 'background', 'font', 'heading_font', 'radius']) assert.equal(draft[field], preset.look[field], `${preset.key}.${field}`)
+    assert.equal(draft.tagline, 'Acme')
+    assert.equal(draft.show_org_name, false)
+    assert.deepEqual(draft.home.greeting, { en: 'Hello, {name}' })
+    assert.equal(draft.home.background_url, '/api/general/background/a.jpg')
+    assert.equal(draft.home.background_focus, 'right')
+    assert.equal(draft.home.background_mirror_rtl, true)
+    // And the page can tell which one is in effect.
+    assert.equal(matchingBrandPreset(draft)?.key, preset.key)
+    // Each one paints without a readability failure of its own.
+    const built = buildBrandTheme(draft, BRAND_FONTS)
+    assert.equal(built.forcedMode, preset.look.mode === 'system' ? null : preset.look.mode)
+  }
+})
+
+test('an edited starter theme is no longer that starter theme', () => {
+  const draft = theme()
+  applyBrandPreset(draft, BRAND_PRESETS.find(p => p.key === 'midnight'))
+  draft.accent = '#123456'
+  assert.equal(matchingBrandPreset(draft), null)
+  // A page colour left in the form under another appearance is not in effect,
+  // so it does not stop the stock look from reading as Default.
+  assert.equal(matchingBrandPreset(theme({ mode: 'system', background: '#0b0b0d' }))?.key, 'default')
 })

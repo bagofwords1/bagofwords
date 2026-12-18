@@ -44,6 +44,7 @@ export function cloneBrandTheme(theme: BrandTheme | null | undefined): BrandThem
     heading_font: source.heading_font || null,
     radius: source.radius || 'default',
     tagline: source.tagline || null,
+    show_org_name: source.show_org_name !== false,
     home: {
       background_key: home.background_key || null,
       background_url: home.background_url || null,
@@ -99,6 +100,9 @@ export const useBrandTheme = () => {
   const customized = computed(() => !isDefaultBrandTheme(theme.value))
 
   const tagline = computed(() => theme.value.tagline || '')
+  // False only when an admin turned the name off; the layout still shows it
+  // for an organization with no logo of its own.
+  const showOrgName = computed(() => theme.value.show_org_name !== false)
   const backgroundUrl = computed(() => safeBackgroundUrl(theme.value.home?.background_url))
 
   const accept = (response: ThemeResponse | null | undefined, org: string | null) => {
@@ -160,7 +164,7 @@ export const useBrandTheme = () => {
 
   return {
     theme, saved, preview, active, built, forcedMode, fonts, customized,
-    tagline, backgroundUrl, loadedFor,
+    tagline, showOrgName, backgroundUrl, loadedFor,
     accept, hydrate, refresh, deactivate,
     greeting, subtitle, footer,
   }

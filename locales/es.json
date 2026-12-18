@@ -12148,6 +12148,22 @@
       "title": "¿Restablecer la marca?",
       "body": "Los colores, las fuentes, el texto de la página de inicio y la imagen de fondo vuelven al aspecto predeterminado para todos los miembros.",
       "confirm": "Restablecer"
+    },
+    "presets": {
+      "title": "Empezar con un tema",
+      "hint": "Elige uno para rellenar el aspecto de abajo y luego ajústalo. Nada cambia para los miembros hasta que guardes.",
+      "default": "Predeterminado",
+      "midnight": "Medianoche",
+      "graphite": "Grafito",
+      "forest": "Bosque",
+      "ocean": "Océano",
+      "ember": "Brasa",
+      "plum": "Ciruela"
+    },
+    "orgName": {
+      "label": "Mostrar el nombre de la organización",
+      "description": "Junto al logotipo. Desactívalo si tu logotipo ya incluye el nombre.",
+      "needsLogo": "Sube un icono de la organización en General para ocultar el nombre."
     }
   }
 }

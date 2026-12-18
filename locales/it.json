@@ -10007,6 +10007,22 @@
       "title": "Ripristinare il brand?",
       "body": "Colori, caratteri, testo della home page e immagine di sfondo tornano all'aspetto predefinito per tutti i membri.",
       "confirm": "Ripristina"
+    },
+    "presets": {
+      "title": "Parti da un tema",
+      "hint": "Scegline uno per compilare l'aspetto qui sotto, poi modificalo. Per i membri non cambia nulla finché non salvi.",
+      "default": "Predefinito",
+      "midnight": "Mezzanotte",
+      "graphite": "Grafite",
+      "forest": "Foresta",
+      "ocean": "Oceano",
+      "ember": "Brace",
+      "plum": "Prugna"
+    },
+    "orgName": {
+      "label": "Mostra il nome dell'organizzazione",
+      "description": "Accanto al logo. Disattivalo se il logo include già il nome.",
+      "needsLogo": "Carica un'icona dell'organizzazione in Generale per nascondere il nome."
     }
   }
 }

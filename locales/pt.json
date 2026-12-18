@@ -10007,6 +10007,22 @@
       "title": "Redefinir a marca?",
       "body": "Cores, fontes, o texto da página inicial e a imagem de fundo voltam à aparência padrão para todos os membros.",
       "confirm": "Redefinir"
+    },
+    "presets": {
+      "title": "Começar com um tema",
+      "hint": "Escolha um para preencher a aparência abaixo e depois ajuste. Nada muda para os membros até você salvar.",
+      "default": "Padrão",
+      "midnight": "Meia-noite",
+      "graphite": "Grafite",
+      "forest": "Floresta",
+      "ocean": "Oceano",
+      "ember": "Brasa",
+      "plum": "Ameixa"
+    },
+    "orgName": {
+      "label": "Mostrar o nome da organização",
+      "description": "Ao lado do logotipo. Desative quando o logotipo já inclui o nome.",
+      "needsLogo": "Envie um ícone da organização em Geral para ocultar o nome."
     }
   }
 }

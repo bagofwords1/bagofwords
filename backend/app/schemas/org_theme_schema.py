@@ -81,6 +81,11 @@ class OrgTheme(BaseModel):
     radius: Literal["sharp", "default", "round"] = "default"
     # A short line under the logo in the sidebar.
     tagline: Optional[str] = None
+    # The organization's name next to its logo in the sidebar. Off is for a
+    # logo that already spells the name; the client then gives the logo the
+    # room. It only takes effect when the organization has a logo: without
+    # one the name is the only thing identifying the workspace.
+    show_org_name: bool = True
     home: OrgThemeHome = Field(default_factory=OrgThemeHome)
 
     # A field a newer version stored must not make the whole theme unreadable.
@@ -126,6 +131,7 @@ class OrgThemeUpdate(BaseModel):
     heading_font: Optional[str] = None
     radius: Literal["sharp", "default", "round"] = "default"
     tagline: Optional[str] = None
+    show_org_name: bool = True
     home: OrgThemeHomeUpdate = Field(default_factory=OrgThemeHomeUpdate)
 
     model_config = {"extra": "ignore"}

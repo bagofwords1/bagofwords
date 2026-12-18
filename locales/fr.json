@@ -10007,6 +10007,22 @@
       "title": "Réinitialiser l'image de marque ?",
       "body": "Les couleurs, les polices, le texte de la page d'accueil et l'image d'arrière-plan reviennent à l'apparence par défaut pour tous les membres.",
       "confirm": "Réinitialiser"
+    },
+    "presets": {
+      "title": "Partir d'un thème",
+      "hint": "Choisissez-en un pour remplir l'apparence ci-dessous, puis ajustez-la. Rien ne change pour les membres tant que vous n'avez pas enregistré.",
+      "default": "Par défaut",
+      "midnight": "Minuit",
+      "graphite": "Graphite",
+      "forest": "Forêt",
+      "ocean": "Océan",
+      "ember": "Braise",
+      "plum": "Prune"
+    },
+    "orgName": {
+      "label": "Afficher le nom de l'organisation",
+      "description": "À côté du logo. Désactivez-le si votre logo contient déjà le nom.",
+      "needsLogo": "Importez une icône d'organisation dans Général pour masquer le nom."
     }
   }
 }

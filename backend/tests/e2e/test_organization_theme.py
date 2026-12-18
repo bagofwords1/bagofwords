@@ -63,6 +63,8 @@ def test_an_organization_that_set_nothing_has_no_branding(test_client, org):
     assert theme["font"] is None and theme["heading_font"] is None
     assert theme["home"]["background_url"] is None
     assert theme["home"]["greeting"] == {} and theme["home"]["footer"] == {}
+    # The name beside the logo is on unless an admin turns it off.
+    assert theme["show_org_name"] is True
     # The fonts the page offers come from the server, so the two cannot drift.
     assert len(body["fonts"]) > 0
 
@@ -78,6 +80,7 @@ def test_a_saved_theme_reads_back_as_saved(test_client, org):
         "heading_font": fonts[-1],
         "radius": "round",
         "tagline": "  Goji ·  AI   Technology ",
+        "show_org_name": False,
         "home": {
             "background_focus": "right",
             "background_mirror_rtl": True,
@@ -97,6 +100,7 @@ def test_a_saved_theme_reads_back_as_saved(test_client, org):
     assert theme["font"] == fonts[0] and theme["heading_font"] == fonts[-1]
     # Text is stored as one clean line.
     assert theme["tagline"] == "Goji · AI Technology"
+    assert theme["show_org_name"] is False
     assert theme["home"]["background_focus"] == "right"
     assert theme["home"]["background_mirror_rtl"] is True
     assert theme["home"]["greeting"] == {"en": "Good morning, {name}", "he": "בוקר טוב, {name}"}
@@ -113,6 +117,17 @@ def test_saving_the_defaults_clears_the_branding(test_client, org):
     assert r.status_code == 200, r.text
     assert r.json()["customized"] is False
     assert test_client.get(THEME, headers=org["admin"]).json()["theme"]["accent"] is None
+
+
+@pytest.mark.e2e
+def test_hiding_the_name_beside_the_logo_is_branding_on_its_own(test_client, org):
+    r = test_client.put(THEME, json={"show_org_name": False}, headers=org["admin"])
+    assert r.status_code == 200, r.text
+    assert r.json()["customized"] is True
+    assert test_client.get(THEME, headers=org["admin"]).json()["theme"]["show_org_name"] is False
+    # Leaving the field out of a later save puts the name back.
+    r = test_client.put(THEME, json={"accent": "#224466"}, headers=org["admin"])
+    assert r.json()["theme"]["show_org_name"] is True
 
 
 @pytest.mark.e2e
@@ -161,6 +176,7 @@ def test_dark_backgrounds_are_accepted(test_client, org, background):
     {"home": {"footer": {"en": "x" * 500}}},
     {"home": {"subtitle": {"zz": "hello"}}},
     {"home": {"background_focus": "top"}},
+    {"show_org_name": "sometimes"},
 ])
 def test_values_the_page_cannot_produce_are_refused(test_client, org, payload):
     r = test_client.put(THEME, json=payload, headers=org["admin"])

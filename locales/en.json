@@ -12177,6 +12177,22 @@
       "title": "Reset branding?",
       "body": "Colours, fonts, home page text and the background picture go back to the default look for every member.",
       "confirm": "Reset"
+    },
+    "presets": {
+      "title": "Start from a theme",
+      "hint": "Pick one to fill in the look below, then adjust it. Nothing changes for members until you save.",
+      "default": "Default",
+      "midnight": "Midnight",
+      "graphite": "Graphite",
+      "forest": "Forest",
+      "ocean": "Ocean",
+      "ember": "Ember",
+      "plum": "Plum"
+    },
+    "orgName": {
+      "label": "Show organization name",
+      "description": "Next to the logo. Turn it off when your logo already includes the name.",
+      "needsLogo": "Upload an organization icon in General to hide the name."
     }
   }
 }
