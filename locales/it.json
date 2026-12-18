@@ -9970,6 +9970,25 @@
     "version": "Dataset",
     "coverage": "Copertura",
     "computeOnly": "Stima del calcolo attivo senza tempi di inattività",
-    "labelMatch": "Accordo con le etichette"
+    "labelMatch": "Accordo con le etichette",
+    "check": "Verifica di riferimento",
+    "thisModel": "Questo modello",
+    "wordsBaseline": "Modello semplice a parole",
+    "baseModel": "Modello base non ottimizzato",
+    "metric_accuracy": "Accuratezza",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "convalida incrociata su {n} casi",
+    "heldOut": "{n} casi riservati",
+    "gatePassed": "Idoneo alla distribuzione",
+    "gateBlocked": "Non idoneo alla distribuzione",
+    "gate_beats_baselines": "Supera la soglia minima di più del suo margine di errore e non è inferiore al modello semplice a parole.",
+    "gate_matches_simple_baseline": "Supera la soglia minima, e il modello semplice a parole rende altrettanto. Valuta di addestrare quel motore: non richiede alcun transformer.",
+    "gate_below_simple_baseline": "Il modello semplice a parole ottiene un punteggio migliore. Addestra quel motore.",
+    "gate_not_above_floor": "Non distinguibile dalla soglia minima con questa dimensione del campione.",
+    "gate_too_few_cases": "Troppo pochi casi valutati per giudicare. Aggiungi esempi.",
+    "gate_not_evaluated": "Nessun confronto su casi riservati disponibile per questa esecuzione.",
+    "overridden": "Distribuito in deroga",
+    "interval": "Intervallo al 95%",
+    "cvScore": "Convalida incrociata"
   }
 }

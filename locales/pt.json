@@ -9970,6 +9970,25 @@
     "version": "Conjunto de dados",
     "coverage": "Cobertura",
     "computeOnly": "Estimativa de computação ativa sem tempo ocioso",
-    "labelMatch": "Concordância com rótulos"
+    "labelMatch": "Concordância com rótulos",
+    "check": "Verificação de referência",
+    "thisModel": "Este modelo",
+    "wordsBaseline": "Modelo simples de palavras",
+    "baseModel": "Modelo base sem ajuste",
+    "metric_accuracy": "Exatidão",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "validação cruzada com {n} casos",
+    "heldOut": "{n} casos reservados",
+    "gatePassed": "Apto para implantação",
+    "gateBlocked": "Não apto para implantação",
+    "gate_beats_baselines": "Supera o piso por mais do que a sua margem de erro e não fica abaixo do modelo simples de palavras.",
+    "gate_matches_simple_baseline": "Supera o piso, e o modelo simples de palavras tem o mesmo desempenho. Considere treinar esse motor: ele não precisa de transformer.",
+    "gate_below_simple_baseline": "O modelo simples de palavras obtém resultado melhor. Treine esse motor.",
+    "gate_not_above_floor": "Não se distingue do piso com este tamanho de amostra.",
+    "gate_too_few_cases": "Poucos casos avaliados para julgar. Adicione exemplos.",
+    "gate_not_evaluated": "Não há comparação com casos reservados para esta execução.",
+    "overridden": "Implantado por exceção",
+    "interval": "Intervalo de 95%",
+    "cvScore": "Validação cruzada"
   }
 }

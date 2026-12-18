@@ -12104,6 +12104,25 @@
     "version": "Conjunto de datos",
     "coverage": "Cobertura",
     "computeOnly": "Estimación de cómputo activo sin capacidad ociosa",
-    "labelMatch": "Coincidencia con etiquetas"
+    "labelMatch": "Coincidencia con etiquetas",
+    "check": "Comprobación de referencia",
+    "thisModel": "Este modelo",
+    "wordsBaseline": "Modelo simple de palabras",
+    "baseModel": "Modelo base sin ajustar",
+    "metric_accuracy": "Exactitud",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "validación cruzada con {n} casos",
+    "heldOut": "{n} casos reservados",
+    "gatePassed": "Apto para desplegar",
+    "gateBlocked": "No apto para desplegar",
+    "gate_beats_baselines": "Supera el mínimo por más de su margen de error y no queda por debajo del modelo simple de palabras.",
+    "gate_matches_simple_baseline": "Supera el mínimo, y el modelo simple de palabras rinde igual. Considera entrenar ese motor: no necesita transformer.",
+    "gate_below_simple_baseline": "El modelo simple de palabras obtiene mejor resultado. Entrena ese motor.",
+    "gate_not_above_floor": "No se distingue del mínimo con este tamaño de muestra.",
+    "gate_too_few_cases": "Muy pocos casos evaluados para juzgar. Añade ejemplos.",
+    "gate_not_evaluated": "No hay comparación con casos reservados para esta ejecución.",
+    "overridden": "Desplegado por excepción",
+    "interval": "Intervalo del 95 %",
+    "cvScore": "Validación cruzada"
   }
 }

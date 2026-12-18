@@ -51,7 +51,7 @@ class DatasetTool(Tool):
                 "Create a versioned training draft from step_id (the saved result of create_data or read_query). "
                 "The draft returns metrics.baselines (majority class and a hashed-words regression scored on the frozen "
                 "split) and primary_metric. Show them with the question, labels, inputs and split counts, and get a yes "
-                "before training. If the words baseline is already good enough, offer engine=words: it needs no transformer. "
+                "before training. If the words baseline is already good enough, or metrics.engine_ready is false, use engine=words: it needs no transformer. "
                 "Only on request, compare_models schedules baselines on frozen test inputs after decision training. "
                 "For decision classification set model_type=decision, input_columns, target_column and question (exact llm.decide q). "
                 "Set label_source=teacher for model-generated targets, reviewed for human-reviewed targets, outcome for objective ground truth. "

@@ -9970,6 +9970,25 @@
     "version": "Datensatz",
     "coverage": "Abdeckung",
     "computeOnly": "Geschätzte Rechenkosten ohne Leerlauf",
-    "labelMatch": "Übereinstimmung mit Labels"
+    "labelMatch": "Übereinstimmung mit Labels",
+    "check": "Baseline-Prüfung",
+    "thisModel": "Dieses Modell",
+    "wordsBaseline": "Einfaches Wortmodell",
+    "baseModel": "Basismodell ohne Anpassung",
+    "metric_accuracy": "Genauigkeit",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "kreuzvalidiert mit {n} Fällen",
+    "heldOut": "{n} zurückgehaltene Fälle",
+    "gatePassed": "Für die Bereitstellung freigegeben",
+    "gateBlocked": "Nicht für die Bereitstellung freigegeben",
+    "gate_beats_baselines": "Liegt um mehr als seine Fehlermarge über der Untergrenze und nicht unter dem einfachen Wortmodell.",
+    "gate_matches_simple_baseline": "Liegt über der Untergrenze, und das einfache Wortmodell ist genauso gut. Erwägen Sie, stattdessen diese Engine zu trainieren: Sie benötigt keinen Transformer.",
+    "gate_below_simple_baseline": "Das einfache Wortmodell schneidet besser ab. Trainieren Sie stattdessen diese Engine.",
+    "gate_not_above_floor": "Bei dieser Stichprobengröße nicht von der Untergrenze zu unterscheiden.",
+    "gate_too_few_cases": "Zu wenige bewertete Fälle für ein Urteil. Fügen Sie Beispiele hinzu.",
+    "gate_not_evaluated": "Für diesen Lauf liegt kein Vergleich mit zurückgehaltenen Fällen vor.",
+    "overridden": "Per Ausnahme bereitgestellt",
+    "interval": "95-%-Intervall",
+    "cvScore": "Kreuzvalidiert"
   }
 }

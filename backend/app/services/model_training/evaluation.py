@@ -26,8 +26,11 @@ def case(messages):
     measure a different task than the one the model was trained on.
     """
     last = next(
-        (i for i in range(len(messages) - 1, -1, -1)
-         if messages[i]["role"] == "assistant" and messages[i].get("train", True)),
+        (
+            i
+            for i in range(len(messages) - 1, -1, -1)
+            if messages[i]["role"] == "assistant" and messages[i].get("train", True)
+        ),
         None,
     )
     if last is None or not messages[last].get("content") or messages[last].get("tool_calls"):

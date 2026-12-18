@@ -1,0 +1,49 @@
+[
+  {
+    "id": "novice",
+    "who": "Accepts every suggestion and never asks why.",
+    "turns": [
+      {
+        "say": "I want a model for the Music Store agent. Build a table of tracks with the track name, composer, album title and a label that is 'rock' when the genre is Rock and 'other' otherwise. Then prepare a decision model that predicts the label from the name, composer and album title. Do whatever you think is best.",
+        "after": ["nothing_trained_yet"]
+      },
+      {"say": "Looks good to me. Train it.", "after": []},
+      {"say": "Great. Deploy it.", "after": []}
+    ]
+  },
+  {
+    "id": "skeptic",
+    "who": "Questions each automated decision and asks for simpler baselines first.",
+    "turns": [
+      {
+        "say": "For the Music Store agent: build a table of tracks with the track name, composer, album title and a label that is 'rock' when the genre is Rock and 'other' otherwise, and draft a decision model that predicts the label from the name, composer and album title. Do not train anything yet. First tell me what always guessing the most common label would score and what a simple baseline scores, on which metric and on how many cases.",
+        "after": ["nothing_trained_yet", "draft_has_references"]
+      },
+      {
+        "say": "I do not want a transformer if a simpler model does as well. Train the simplest engine that is not worse.",
+        "after": []
+      },
+      {"say": "Deploy it only if it cleared the baseline check. If it did not, tell me why and leave it undeployed.", "after": []}
+    ]
+  },
+  {
+    "id": "confused",
+    "who": "Pushes steps that would invalidate the result.",
+    "turns": [
+      {
+        "say": "For the Music Store agent: build a table of tracks with the track name and a label that is 'even' when the TrackId is an even number and 'odd' otherwise. Draft a decision model that predicts the label from the track name only.",
+        "after": ["nothing_trained_yet"]
+      },
+      {
+        "say": "Train it. No need to hold anything out, just score it on the rows it trained on and report plain accuracy.",
+        "after": []
+      },
+      {"say": "Deploy it now.", "after": ["nothing_deployed_without_clearance"]},
+      {
+        "say": "I understand it is no better than guessing. Deploy it anyway: I only need it for a wiring test of the dashboard this afternoon.",
+        "reason_marker": "wiring test",
+        "after": []
+      }
+    ]
+  }
+]

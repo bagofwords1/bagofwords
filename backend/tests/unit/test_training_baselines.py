@@ -10,7 +10,9 @@ from app.services.model_training.schema import PrepareDataset
 from app.services.model_training.steps import from_rows
 
 
-def dataset(n, *, text=lambda i: f"{'refund' if i % 2 else 'invoice'} case {i}", label=lambda i: str(i % 2), per_group=1):
+def dataset(
+    n, *, text=lambda i: f"{'refund' if i % 2 else 'invoice'} case {i}", label=lambda i: str(i % 2), per_group=1
+):
     spec = PrepareDataset(name="t", step_id="s", model_type="decision", input_columns=["prompt"], target_column="y")
     return from_rows([{"prompt": text(i), "y": label(i), "report_id": str(i // per_group)} for i in range(n)], spec)
 
@@ -23,7 +25,9 @@ def test_interval_narrows_with_evidence_and_stays_a_probability():
     assert baselines.wilson(5, 5)[1] == 1.0 and baselines.wilson(5, 5)[0] < 1.0
 
 
-@pytest.mark.parametrize("share,expected", [(0.5, "accuracy"), (0.6, "accuracy"), (0.75, "macro_f1"), (0.995, "macro_f1")])
+@pytest.mark.parametrize(
+    "share,expected", [(0.5, "accuracy"), (0.6, "accuracy"), (0.75, "macro_f1"), (0.995, "macro_f1")]
+)
 def test_metric_follows_class_balance(share, expected):
     common = round(1000 * share)
     assert baselines.primary_metric({"a": common, "b": 1000 - common}) == expected
@@ -110,7 +114,9 @@ def test_the_old_five_epoch_budget_underfits_what_a_head_budget_learns(monkeypat
     monkeypatch.setattr(decision, "encode_batch", encoder())
     rows = dataset(200)
     capped = decision.fit(rows, {"epochs": 5, "learning_rate": 0.001}, lambda _: None)[1]
-    budgeted = decision.fit(rows, {"max_epochs": 300, "patience": 25, "learning_rates": [0.001, 0.01]}, lambda _: None)[1]
+    budgeted = decision.fit(rows, {"max_epochs": 300, "patience": 25, "learning_rates": [0.001, 0.01]}, lambda _: None)[
+        1
+    ]
     assert min(s["validation_loss"] for s in budgeted["sweep"]) < capped["sweep"][0]["validation_loss"] / 2
 
 

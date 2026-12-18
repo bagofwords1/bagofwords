@@ -18,6 +18,17 @@ _device_lock = threading.Lock()
 
 
 LIMIT = 2048
+UNAVAILABLE = (
+    "The Qwen head needs the decision-training extra on the backend. "
+    "Draft again with engine=words to train without a transformer."
+)
+
+
+def available():
+    """Whether this backend can run the transformer at all. The words engine never needs it."""
+    from importlib.util import find_spec
+
+    return all(find_spec(name) for name in ("torch", "transformers"))
 
 
 @lru_cache(maxsize=1)
@@ -25,7 +36,7 @@ def _tokenizer():
     try:
         from transformers import AutoTokenizer
     except ImportError as exc:
-        raise ValueError("Enable the decision-training extra on the backend") from exc
+        raise ValueError(UNAVAILABLE) from exc
     return AutoTokenizer.from_pretrained(BASE_MODEL, revision=REVISION, padding_side="left")
 
 
@@ -36,7 +47,7 @@ def backbone():
         import torch
         from transformers import AutoModel
     except ImportError as exc:
-        raise ValueError("Enable the decision-training extra on the backend") from exc
+        raise ValueError(UNAVAILABLE) from exc
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     model = AutoModel.from_pretrained(
         BASE_MODEL,

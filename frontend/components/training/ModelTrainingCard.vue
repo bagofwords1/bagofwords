@@ -88,6 +88,39 @@
           </dd>
         </div>
       </dl>
+      <div v-if="check" class="space-y-2 rounded-md border border-line p-3" data-testid="baseline-check">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="text-xs font-medium text-ink">{{ t('modelTraining.check') }}</h4>
+          <span
+            v-if="check.verdict"
+            class="rounded-full border px-2 py-0.5 text-xs font-medium"
+            :class="check.verdict.passed
+              ? 'border-teal-600/40 text-teal-700 dark:text-teal-400'
+              : 'border-amber-600/40 text-amber-700 dark:text-amber-400'"
+            data-testid="baseline-verdict"
+          >{{ t(check.verdict.passed ? 'modelTraining.gatePassed' : 'modelTraining.gateBlocked') }}</span>
+        </div>
+        <table v-if="check.rows.length" class="w-full text-xs">
+          <tbody>
+            <tr v-for="row in check.rows" :key="row.key">
+              <th scope="row" class="py-0.5 text-start font-normal" :class="row.model ? 'font-medium text-ink' : 'text-ink-2'">
+                {{ t('modelTraining.' + row.key) }}
+              </th>
+              <td class="py-0.5 text-end tabular-nums" :class="row.model ? 'font-semibold text-ink' : 'text-ink-2'">
+                <bdi>{{ row.value }}</bdi>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="check.metric" class="text-xs text-ink-muted">
+          {{ t('modelTraining.metric_' + check.metric) }} ·
+          {{ t(check.basis === 'cv' ? 'modelTraining.crossValidated' : 'modelTraining.heldOut', { n: num(check.total) }) }}
+        </p>
+        <p v-if="check.verdict" class="text-xs text-ink-2">{{ t('modelTraining.gate_' + check.verdict.reason) }}</p>
+        <p v-if="check.verdict?.override" class="text-xs text-amber-700 dark:text-amber-400">
+          {{ t('modelTraining.overridden') }} · <bdi v-text-dir>{{ check.verdict.override.reason }}</bdi>
+        </p>
+      </div>
       <div v-if="curve.length" class="rounded-md border border-line bg-surface-subtle p-3">
         <div class="flex justify-between gap-3 text-xs text-ink-2">
           <span>{{ t('modelTraining.loss') }}</span
@@ -187,6 +220,30 @@ const money = (v: number) =>
     currency: 'USD',
     maximumFractionDigits: Math.abs(v) < 0.01 ? 5 : 3,
   }).format(v)
+const percent = (value: number) =>
+  new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 }).format(value)
+const referenceKeys: Record<string, string> = { majority: 'majority', words: 'wordsBaseline', base: 'baseModel' }
+// What the run has to beat. A draft shows the references alone; a finished run
+// adds its own score and the verdict that deploy and enable enforce.
+const check = computed(() => {
+  const gate = run.value?.gate
+  const reference = (scores: Record<string, number>) =>
+    Object.entries(scores).map(([name, value]) => ({ key: referenceKeys[name] || name, value: percent(value), model: false }))
+  if (gate?.baselines)
+    return {
+      rows: [{ key: 'thisModel', value: percent(gate.model), model: true }, ...reference(gate.baselines)],
+      metric: gate.metric, basis: gate.basis, total: gate.total, verdict: gate,
+    }
+  if (gate) return { rows: [], metric: '', basis: '', total: 0, verdict: gate }
+  const drafted = m.value.baselines
+  if (!drafted?.majority) return null
+  const basis = drafted.majority.cv ? 'cv' : 'test'
+  const metric = run.value?.recipe?.primary_metric || 'accuracy'
+  return {
+    rows: reference(Object.fromEntries(Object.entries<any>(drafted).map(([name, row]) => [name, row[basis][metric]]))),
+    metric, basis, total: drafted.majority[basis].total, verdict: null,
+  }
+})
 const metrics = computed(() => {
   const samples = m.value.samples || {}
   const data: {key: string; value: string; coverage?: string}[] = [
@@ -205,14 +262,13 @@ const metrics = computed(() => {
     data.push({ key: 'maxCost', value: money(m.value.max_training_usd) })
   if (run.value?.recipe?.model_type === 'decision' && m.value.evaluation?.total) {
     const evaluation = m.value.evaluation
-    const percent = (value: number) => new Intl.NumberFormat(locale.value, {
-      style: 'percent', maximumFractionDigits: 1,
-    }).format(value)
     data.push({ key: 'majority', value: percent(evaluation.base.correct / evaluation.base.total) })
     if (evaluation.auc != null) data.push({ key: 'auc', value: num(evaluation.auc) })
     const origin = run.value.recipe.label_source
     const key = origin === 'teacher' ? 'agreement' : ['outcome','reviewed'].includes(origin) ? 'accuracyPct' : 'labelMatch'
     data.push({ key, value: percent(evaluation.correct / evaluation.total) + ' · ' + evaluation.correct + '/' + evaluation.total })
+    if (evaluation.interval) data.push({key:'interval',value:percent(evaluation.interval[0])+' – '+percent(evaluation.interval[1])})
+    if (evaluation.cv) data.push({key:'cvScore',value:percent(evaluation.cv.correct / evaluation.cv.total)+' · '+num(evaluation.cv.correct)+'/'+num(evaluation.cv.total)})
     if (evaluation.macro_f1 != null) data.push({key:'F1',value:percent(evaluation.macro_f1)})
     if (evaluation.latency_ms != null) data.push({key:'latency',value:num(evaluation.latency_ms)+' ms'})
     if (m.value.cost_per_1000_usd != null) data.push({key:'perThousand',value:money(m.value.cost_per_1000_usd)})

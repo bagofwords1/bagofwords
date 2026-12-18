@@ -12133,6 +12133,25 @@
     "version": "Dataset",
     "coverage": "Coverage",
     "computeOnly": "Active compute estimate · excludes idle capacity",
-    "labelMatch": "Label agreement"
+    "labelMatch": "Label agreement",
+    "check": "Baseline check",
+    "thisModel": "This model",
+    "wordsBaseline": "Simple words model",
+    "baseModel": "Untuned base model",
+    "metric_accuracy": "Accuracy",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "cross-validated on {n} cases",
+    "heldOut": "{n} held-out cases",
+    "gatePassed": "Cleared to deploy",
+    "gateBlocked": "Not cleared to deploy",
+    "gate_beats_baselines": "Clears the floor by more than its margin of error and is not below the simple words model.",
+    "gate_matches_simple_baseline": "Clears the floor, and the simple words model does as well. Consider training that engine instead: it needs no transformer.",
+    "gate_below_simple_baseline": "The simple words model scores higher. Train that engine instead.",
+    "gate_not_above_floor": "Not distinguishable from the floor at this sample size.",
+    "gate_too_few_cases": "Too few evaluated cases to judge. Add examples.",
+    "gate_not_evaluated": "No held-out comparison is available for this run.",
+    "overridden": "Deployed by override",
+    "interval": "95% interval",
+    "cvScore": "Cross-validated"
   }
 }

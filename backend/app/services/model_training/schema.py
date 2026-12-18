@@ -31,8 +31,18 @@ class Recipe(BaseModel):
     model_config = ConfigDict(extra="forbid")
     epochs: int = Field(default=2, ge=1, le=5)
     rank: Literal[4, 8, 16] = 8
-    learning_rate: float = Field(default=0.0001, ge=0.00001, le=0.001)
+    learning_rate: float = Field(default=0.0002, ge=0.00001, le=0.001)
     max_seconds: int = Field(default=1800, ge=120, le=3600)
+    # Defaults follow common open-source LoRA practice (benchmarked against
+    # Axolotl's reference configs): adapt every linear layer, warm up then
+    # decay the rate, validate several times an epoch and keep the best step.
+    target_modules: Literal["all-linear", "attention"] = "all-linear"
+    lora_dropout: float = Field(default=0.05, ge=0, le=0.3)
+    warmup_ratio: float = Field(default=0.1, ge=0, le=0.5)
+    gradient_accumulation_steps: int = Field(default=2, ge=1, le=16)
+    max_grad_norm: float = Field(default=1.0, gt=0, le=10)
+    evals_per_epoch: int = Field(default=4, ge=1, le=20)
+    patience: int = Field(default=3, ge=1, le=20, description="Validation checks without improvement before stopping")
 
 
 class Example(BaseModel):

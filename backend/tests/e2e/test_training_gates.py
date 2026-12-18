@@ -83,8 +83,13 @@ def test_training_gates(
                 }
 
             learnable = await save(
-                [{"prompt": f"{'refund' if i % 2 else 'shipping'} ticket {i}", "topic": "billing" if i % 2 else "delivery"}
-                 for i in range(120)]
+                [
+                    {
+                        "prompt": f"{'refund' if i % 2 else 'shipping'} ticket {i}",
+                        "topic": "billing" if i % 2 else "delivery",
+                    }
+                    for i in range(120)
+                ]
             )
 
             # 1. The simple engine trains, ships and answers with no transformer at all.
@@ -109,9 +114,7 @@ def test_training_gates(
                     "values": [{"prompt": "refund for order"}, {"prompt": "shipping delay"}],
                     "model": ready["output_model_id"],
                     "spec": {
-                        "questions": {
-                            "topic": {"q": "Topic?", "type": "choice", "choices": ["billing", "delivery"]}
-                        }
+                        "questions": {"topic": {"q": "Topic?", "type": "choice", "choices": ["billing", "delivery"]}}
                     },
                 },
             )
@@ -120,7 +123,10 @@ def test_training_gates(
             # 2. A model that learned nothing is not deployable on the planner's say-so.
             monkeypatch.setattr(decision, "encode_batch", lambda rows: (np.ones((len(rows), 2)), len(rows)))
             noise = await save(
-                [{"prompt": f"ticket {i}", "topic": "billing" if (i * 7919) % 13 < 6 else "delivery"} for i in range(120)]
+                [
+                    {"prompt": f"ticket {i}", "topic": "billing" if (i * 7919) % 13 < 6 else "delivery"}
+                    for i in range(120)
+                ]
             )
             monkeypatch.setattr(decision, "token_counts", lambda records: [12] * len(records))
             weak = await ok(DatasetTool(), name="Guess", **draft(noise))
@@ -165,8 +171,11 @@ def test_training_gates(
             assert "run_id or report_id" in await refused(DatasetTool(), name="Blind", **draft(learnable))
             traced = await save(
                 [
-                    {"prompt": f"{'refund' if i % 2 else 'shipping'} ticket {i}",
-                     "topic": "billing" if i % 2 else "delivery", "report_id": f"conversation-{i // 2}"}
+                    {
+                        "prompt": f"{'refund' if i % 2 else 'shipping'} ticket {i}",
+                        "topic": "billing" if i % 2 else "delivery",
+                        "report_id": f"conversation-{i // 2}",
+                    }
                     for i in range(120)
                 ]
             )

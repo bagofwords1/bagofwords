@@ -25,7 +25,6 @@ from app.models.plan_decision import PlanDecision
 from app.services.connected_application_service import agent_ceiling
 from app.services.model_training import aws, baselines, comparisons, decision, jobs, registry, steps
 
-
 HEAD_EPOCHS, HEAD_PATIENCE, HEAD_RATES = 300, 25, [0.001, 0.003, 0.01]
 
 
@@ -254,6 +253,8 @@ async def prepare(db, org, user, report, spec):
                 )
                 recipe["primary_metric"] = baselines.primary_metric(labels)
                 if spec.engine == "qwen":
+                    # Said at the draft, so nobody waits on a job that cannot start.
+                    quality["engine_ready"] = decision.available()
                     counts = await asyncio.to_thread(decision.token_counts, [r["inputs"] for r in dataset])
                     if counts is None:
                         quality["length_check"] = "unavailable"

@@ -9970,6 +9970,25 @@
     "version": "Datamängd",
     "coverage": "Täckning",
     "computeOnly": "Beräkningskostnad exklusive tomgång",
-    "labelMatch": "Överensstämmelse med etiketter"
+    "labelMatch": "Överensstämmelse med etiketter",
+    "check": "Baslinjekontroll",
+    "thisModel": "Den här modellen",
+    "wordsBaseline": "Enkel ordmodell",
+    "baseModel": "Ojusterad basmodell",
+    "metric_accuracy": "Träffsäkerhet",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "korsvaliderad på {n} fall",
+    "heldOut": "{n} undanhållna fall",
+    "gatePassed": "Godkänd för driftsättning",
+    "gateBlocked": "Inte godkänd för driftsättning",
+    "gate_beats_baselines": "Klarar golvet med mer än sin felmarginal och ligger inte under den enkla ordmodellen.",
+    "gate_matches_simple_baseline": "Klarar golvet, och den enkla ordmodellen är lika bra. Överväg att träna den motorn i stället: den behöver ingen transformer.",
+    "gate_below_simple_baseline": "Den enkla ordmodellen får högre resultat. Träna den motorn i stället.",
+    "gate_not_above_floor": "Går inte att skilja från golvet med den här urvalsstorleken.",
+    "gate_too_few_cases": "För få utvärderade fall för att bedöma. Lägg till exempel.",
+    "gate_not_evaluated": "Ingen jämförelse på undanhållna fall finns för den här körningen.",
+    "overridden": "Driftsatt med undantag",
+    "interval": "95 % intervall",
+    "cvScore": "Korsvaliderad"
   }
 }

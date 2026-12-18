@@ -9970,6 +9970,25 @@
     "version": "Jeu de données",
     "coverage": "Couverture",
     "computeOnly": "Estimation du calcul actif hors temps inactif",
-    "labelMatch": "Accord avec les étiquettes"
+    "labelMatch": "Accord avec les étiquettes",
+    "check": "Vérification de référence",
+    "thisModel": "Ce modèle",
+    "wordsBaseline": "Modèle simple par mots",
+    "baseModel": "Modèle de base non ajusté",
+    "metric_accuracy": "Exactitude",
+    "metric_macro_f1": "Macro F1",
+    "crossValidated": "validation croisée sur {n} cas",
+    "heldOut": "{n} cas réservés",
+    "gatePassed": "Prêt à déployer",
+    "gateBlocked": "Non prêt à déployer",
+    "gate_beats_baselines": "Dépasse le plancher de plus que sa marge d’erreur et n’est pas en dessous du modèle simple par mots.",
+    "gate_matches_simple_baseline": "Dépasse le plancher, et le modèle simple par mots fait aussi bien. Envisagez d’entraîner ce moteur : il ne nécessite aucun transformer.",
+    "gate_below_simple_baseline": "Le modèle simple par mots obtient un meilleur score. Entraînez plutôt ce moteur.",
+    "gate_not_above_floor": "Indiscernable du plancher avec cette taille d’échantillon.",
+    "gate_too_few_cases": "Trop peu de cas évalués pour juger. Ajoutez des exemples.",
+    "gate_not_evaluated": "Aucune comparaison sur des cas réservés n’est disponible pour cette exécution.",
+    "overridden": "Déployé par dérogation",
+    "interval": "Intervalle à 95 %",
+    "cvScore": "Validation croisée"
   }
 }
