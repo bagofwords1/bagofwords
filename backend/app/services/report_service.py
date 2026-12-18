@@ -913,6 +913,7 @@ class ReportService:
             # Report-level LLM override (null = user/org default resolves at run time)
             model_id=getattr(report, "model_id", None),
             reasoning_effort=getattr(report, "reasoning_effort", None),
+            harness_id=getattr(report, "harness_id", None),
             permission_mode=getattr(report, "permission_mode", None),
             follow_ups=getattr(report, "follow_ups", None),
             suggest_instructions=getattr(report, "suggest_instructions", None),
@@ -1142,6 +1143,8 @@ class ReportService:
         del report_data.model_id
         requested_reasoning_effort = report_data.reasoning_effort
         del report_data.reasoning_effort
+        requested_harness_id = report_data.harness_id
+        del report_data.harness_id
         requested_permission_mode = report_data.permission_mode
         del report_data.permission_mode
 
@@ -1188,6 +1191,13 @@ class ReportService:
             )
             report.model_id = requested_model_id
         report.reasoning_effort = requested_reasoning_effort
+        # Same gate as the update path: a harness this person could not run
+        # with is refused here, not silently ignored at the first message.
+        if requested_harness_id:
+            from app.services.harness_service import harness_service
+            await harness_service.require_pickable(
+                db, organization, current_user, requested_harness_id, data_source_ids)
+            report.harness_id = requested_harness_id
         if requested_permission_mode:
             await self._assert_permission_mode_allowed(db, organization, requested_permission_mode)
             report.permission_mode = requested_permission_mode
@@ -1370,6 +1380,17 @@ class ReportService:
         #   <model id>    -> set, after strict validation (the user setting it
         #                    must be able to use that model, mirroring the
         #                    per-user default write path)
+        # Harness override, sentinel-aware like model_id.
+        if getattr(report_data, 'harness_id', None) is not None:
+            if report_data.harness_id == "":
+                report.harness_id = None
+            else:
+                from app.services.harness_service import harness_service
+                await harness_service.require_pickable(
+                    db, organization, current_user, report_data.harness_id,
+                    [str(d.id) for d in (report.data_sources or [])])
+                report.harness_id = report_data.harness_id
+
         if hasattr(report_data, 'model_id') and report_data.model_id is not None:
             _old_model_id = report.model_id
             if report_data.model_id == "":

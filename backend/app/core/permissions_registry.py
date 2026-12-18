@@ -94,6 +94,14 @@ PERMISSION_CATEGORIES = {
         "send_broadcasts",
         "manage_broadcasts",
     ],
+    # Harnesses: named sets of AI-setting overrides for agent runs
+    # (app/models/harness.py). Off by default. create = make harnesses and
+    # manage the ones you made; manage = edit every harness in the
+    # organization and choose the default one (implies create).
+    "Harnesses": [
+        "create_harnesses",
+        "manage_harnesses",
+    ],
     "Enterprise": [
         "view_audit_logs",
         "manage_identity_providers",
@@ -188,6 +196,10 @@ RESOURCE_PERMISSIONS = {
     # roles, groups or users granted it. Written only by
     # PUT /sandbox/environments/{id}/access.
     "sandbox_environment": ["use"],
+    # `use` = pick this harness in the prompt box; `manage` = edit it and its
+    # access (implies use). Written only by PUT /harnesses/{id}/access and
+    # the creator's own grant; not exposed in the role editor.
+    "harness": ["use", "manage"],
 }
 
 # ── Merged categories for the role editor UI ─────────────────────────────
@@ -197,7 +209,7 @@ MERGED_CATEGORIES = {
     "Data & Knowledge": ["Data & Connections", "Instructions", "Entities", "Evals", "Code"],
     "Members & Access": ["Members"],
     "Broadcasts": ["Broadcasts"],
-    "Settings & Admin": ["Settings", "Enterprise"],
+    "Settings & Admin": ["Settings", "Harnesses", "Enterprise"],
 }
 
 # Resource-scoped permission groups — shown per-resource in the role editor.

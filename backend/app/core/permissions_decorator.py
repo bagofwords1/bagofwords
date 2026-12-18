@@ -319,6 +319,7 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
 _RESOURCE_PARAM_MAP = {
     "data_source": "data_source_id",
     "connection": "connection_id",
+    "harness": "harness_id",
 }
 
 
@@ -333,6 +334,9 @@ def _resource_model(resource_type: str):
     if resource_type == "folder":
         from app.models.folder import Folder
         return Folder
+    if resource_type == "harness":
+        from app.models.harness import Harness
+        return Harness
     return None
 
 

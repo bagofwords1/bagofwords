@@ -124,6 +124,7 @@ from app.routes import (
     shared_scheduled_task,
     trigger_sharing,
     prompt as prompt_routes,
+    harness as harness_routes,
     excel,
     agent_yaml,
     agent_bundle_import,
@@ -348,6 +349,7 @@ app.include_router(trigger_sharing.router, prefix="/api")
 from app.routes import broadcast as _broadcast_routes  # noqa: E402
 app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
+app.include_router(harness_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
 from app.routes import query_run as _query_run_routes  # noqa: E402
