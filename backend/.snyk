@@ -345,3 +345,44 @@ ignore:
           affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
           drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-152871 — Improper Verification of Cryptographic Signature in
+  # python3-saml (Critical, CVSS 9.1, CWE-347), disclosed 2026-12-15. The flaw
+  # is in OneLogin_Saml2_Utils.validate_metadata_sign(): it does not verify that
+  # the XML signature's Reference URI targets the trusted root element, so an
+  # attacker who can SUPPLY OR ALTER SAML metadata can nest a genuinely-signed
+  # descriptor inside a forged root EntityDescriptor (attacker-chosen entityID,
+  # SSO URL and certificate) to impersonate the IdP and authenticate as any user.
+  # NOT REACHABLE in this backend on two independent grounds:
+  #   1. validate_metadata_sign() is never called. The only onelogin APIs used
+  #      (app/services/saml_service.py, grep-verified) are IdPMetadataParser.parse,
+  #      OneLogin_Saml2_Settings, OneLogin_Saml2_Auth and OneLogin_Saml2_Constants.
+  #      Response/assertion signatures are checked by Auth.process_response against
+  #      the operator-trusted IdP signing cert — a different code path from the
+  #      vulnerable metadata-signature routine.
+  #   2. IdP metadata is operator-controlled, never attacker-supplied. toolkit_
+  #      settings() loads it only from idp.metadata_file (an operator-configured
+  #      local file) or idp.metadata_url (an operator-configured HTTPS endpoint,
+  #      follow_redirects=False, response size-bounded to 2 MiB, with optional
+  #      entityID pinning). The advisory's precondition — an attacker who can
+  #      supply or alter the metadata — therefore does not hold.
+  # NO installable fix exists: the latest python3-saml (1.16.0) is the affected,
+  # pinned version (fixedIn []); the app pins python3-saml>=1.16.0,<2 (lock 1.16.0).
+  # Accepted as not-reachable and time-boxed with the Dec cohort; re-review on
+  # expiry — drop this entry and bump python3-saml the moment a fixed release ships,
+  # and re-check reachability if the backend ever validates signed SAML metadata or
+  # ingests metadata from an untrusted source.
+  SNYK-PYTHON-PYTHON3SAML-24534788:
+    - '*':
+        reason: >-
+          Improper Verification of Cryptographic Signature (CVE-2026-152871) in
+          python3-saml's OneLogin_Saml2_Utils.validate_metadata_sign(). Not
+          reachable here: that function is never called (saml_service.py uses only
+          IdPMetadataParser.parse, Settings, Auth, Constants; assertion signatures
+          are verified by Auth.process_response against the operator-trusted IdP
+          cert), and IdP metadata is operator-controlled — loaded only from an
+          operator-configured file or HTTPS URL (no redirects, 2 MiB cap, entityID
+          pinning), never attacker-supplied, so the CVE's precondition does not
+          hold. No installable fix (latest 1.16.0 is affected, fixedIn []). Pinned
+          python3-saml>=1.16.0,<2. Re-review on expiry; drop and bump once a fixed
+          release ships.
+        expires: 2026-12-21T00:00:00.000Z
