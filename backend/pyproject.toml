@@ -16,7 +16,12 @@ dependencies = [
     "starlette>=1.3.1,<1.4",
     "pydantic>=2.13.4,<2.14",
     "pydantic-settings>=2.14.2,<2.15",
-    "python-multipart>=0.0.32,<0.1",
+    # python-multipart < 0.0.36 is affected by SNYK-PYTHON-PYTHONMULTIPART-24526747
+    # / CVE-2026-154999 (High, CVSS 8.8, Directory Traversal), fixed in 0.0.36.
+    # It is reachable: FastAPI uses python-multipart to parse every multipart/
+    # form-data request body (file uploads), i.e. attacker-controlled input. The
+    # floor was bumped to the fix; 0.0.36 stays within the <0.1 cap.
+    "python-multipart>=0.0.36,<0.1",
     # Payload (de)serialization for encrypted analytical columns. Several times
     # faster than the stdlib json module, which is what keeps app.ee.encryption
     # off the critical path — see app/ee/encryption/types.py.
