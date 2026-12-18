@@ -5028,6 +5028,10 @@
       "label": "Email sulle modifiche dello schema delle dashboard",
       "description": "Invia un'email ai proprietari delle dashboard e ai gestori degli agenti quando una modifica dello schema rompe o cambia una dashboard pubblicata. Le notifiche nell'app sono sempre attive.",
       "saveError": "Impossibile salvare l'impostazione degli avvisi delle dashboard."
+    },
+    "brandingTab": "Brand",
+    "adminPages": {
+      "branding": "Dai all'area di lavoro i colori, il carattere e la home page della tua organizzazione. Vale per tutti i membri."
     }
   },
   "data": {
@@ -6070,7 +6074,13 @@
     "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo.",
     "broadcast.disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
     "broadcast.not_found": "Comunicazione non trovata.",
-    "instruction.would_have_no_target": "Questa istruzione non si applicherebbe ad alcun agente o cartella. Eliminala oppure aggiungila prima a un altro agente o cartella."
+    "instruction.would_have_no_target": "Questa istruzione non si applicherebbe ad alcun agente o cartella. Eliminala oppure aggiungila prima a un altro agente o cartella.",
+    "theme.color_invalid": "Non è un colore valido. Usa un codice esadecimale come #1A2B3C.",
+    "theme.background_needs_dark": "Un colore di sfondo personalizzato richiede l'aspetto scuro.",
+    "theme.background_too_light": "Questo sfondo è troppo chiaro per un testo leggibile. Scegli un colore più scuro.",
+    "theme.image_unsupported": "Usa un'immagine PNG, JPEG o WebP.",
+    "theme.image_too_large": "L'immagine è troppo grande. Usane una sotto i 5 MB.",
+    "theme.image_invalid": "Questo file non è un'immagine valida."
   },
   "email": {
     "dashboardShare": {
@@ -7478,7 +7488,8 @@
       "dark": "Scuro",
       "system": "Sistema",
       "language": "Lingua",
-      "languageDescription": "Sostituisce la lingua predefinita dell'organizzazione solo per il tuo account."
+      "languageDescription": "Sostituisce la lingua predefinita dell'organizzazione solo per il tuo account.",
+      "fixedByOrg": "La tua organizzazione ha impostato l'aspetto per tutti."
     },
     "apiKeys": {
       "title": "Chiavi API",
@@ -9889,5 +9900,113 @@
     "pushSkippedTitle": "{count} istruzione non è stata inviata | {count} istruzioni non sono state inviate",
     "pushSkippedDescription": "Non si applica ad alcun agente o cartella (ad esempio, il suo agente è stato eliminato o è stata rimossa dalla cartella), quindi non ha effetto: {names} | Non si applicano ad alcun agente o cartella (ad esempio, il loro agente è stato eliminato o sono state rimosse dalla cartella), quindi non hanno effetto: {names}",
     "instructionGone": "Questa istruzione non esiste più o non puoi visualizzarla."
+  },
+  "branding": {
+    "previewNote": "Stai vedendo un'anteprima di modifiche non salvate. Le vedi solo tu finché non salvi.",
+    "leaveConfirm": "Ci sono modifiche al brand non salvate. Uscire senza salvare?",
+    "useDefault": "Usa predefinito",
+    "invalidColor": "Inserisci un colore esadecimale come #1A2B3C.",
+    "saved": "Brand salvato",
+    "resetDone": "Brand ripristinato",
+    "saveFailed": "Impossibile salvare il brand.",
+    "loadFailed": "Impossibile caricare il brand.",
+    "sections": {
+      "appearance": "Aspetto",
+      "appearanceHint": "Colori e angoli in tutta l'area di lavoro.",
+      "typography": "Tipografia",
+      "typographyHint": "Questi caratteri sono inclusi nell'app e coprono testo ebraico e latino. Gli altri alfabeti mantengono il carattere di sistema.",
+      "sidebar": "Barra laterale",
+      "sidebarHint": "Ciò che compare in cima alla navigazione.",
+      "home": "Home page",
+      "homeHint": "Ciò che i membri vedono quando aprono l'area di lavoro."
+    },
+    "mode": {
+      "label": "Chiaro o scuro",
+      "description": "Impostane uno per tutti, oppure lascia che ogni membro scelga nel proprio profilo.",
+      "system": "Scelta del membro",
+      "light": "Chiaro",
+      "dark": "Scuro"
+    },
+    "accent": {
+      "label": "Colore di accento",
+      "description": "Pulsanti, link ed evidenziazioni. Le tonalità più chiare e più scure ne vengono derivate perché il testo resti leggibile."
+    },
+    "background": {
+      "label": "Colore di sfondo",
+      "description": "Il colore della pagina. Schede, bordi e testo ne vengono derivati.",
+      "needsDark": "Disponibile con l'aspetto scuro.",
+      "tooLight": "Troppo chiaro per un testo leggibile. Scegli un colore più scuro."
+    },
+    "radius": {
+      "label": "Angoli",
+      "sharp": "Squadrati",
+      "default": "Predefiniti",
+      "round": "Arrotondati"
+    },
+    "font": {
+      "label": "Carattere del testo",
+      "default": "Predefinito di sistema"
+    },
+    "headingFont": {
+      "label": "Carattere dei titoli",
+      "same": "Come il testo"
+    },
+    "logo": {
+      "label": "Logo",
+      "description": "La barra laterale e la home page mostrano l'icona della tua organizzazione.",
+      "link": "Modifica in Generale"
+    },
+    "tagline": {
+      "label": "Slogan",
+      "description": "Una breve riga sotto il logo.",
+      "placeholder": "Acme · Dati e IA"
+    },
+    "picture": {
+      "label": "Immagine di sfondo",
+      "description": "Corre lungo il fondo della home page e sfuma nel colore della pagina. PNG, JPEG o WebP, fino a 5 MB.",
+      "upload": "Carica immagine",
+      "replace": "Sostituisci",
+      "tooLarge": "L'immagine supera i 5 MB.",
+      "uploadFailed": "Impossibile caricare l'immagine."
+    },
+    "focus": {
+      "label": "Parte da tenere visibile",
+      "description": "La parte dell'immagine che resta visibile in una finestra stretta.",
+      "left": "Sinistra",
+      "center": "Centro",
+      "right": "Destra"
+    },
+    "mirror": {
+      "label": "Specchia nelle lingue da destra a sinistra",
+      "description": "Capovolge l'immagine per ebraico e arabo, così il soggetto resta sullo stesso lato del layout."
+    },
+    "textLanguage": {
+      "label": "Lingua del testo",
+      "description": "Scrivi il testo qui sotto una volta per lingua. I membri vedono la propria lingua, o l'inglese se la loro è vuota."
+    },
+    "greeting": {
+      "label": "Saluto",
+      "description": "Sostituisce il saluto integrato. {token} diventa il nome del membro.",
+      "placeholder": "Buongiorno, {token}"
+    },
+    "subtitle": {
+      "label": "Sottotitolo",
+      "placeholder": "Come possiamo aiutarti oggi?"
+    },
+    "footer": {
+      "label": "Nota a piè di pagina",
+      "description": "Una breve riga sotto il riquadro del prompt.",
+      "placeholder": "Portale interno della conoscenza"
+    },
+    "actions": {
+      "saving": "Salvataggio…",
+      "discard": "Annulla modifiche",
+      "reset": "Ripristina predefinito"
+    },
+    "reset": {
+      "title": "Ripristinare il brand?",
+      "body": "Colori, caratteri, testo della home page e immagine di sfondo tornano all'aspetto predefinito per tutti i membri.",
+      "confirm": "Ripristina"
+    }
   }
 }

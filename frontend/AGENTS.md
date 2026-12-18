@@ -159,6 +159,23 @@ columns stop shifting between rows.
 If you change a token's value, run `node scripts/check-contrast.mjs` — it
 recomputes every pairing the stylesheet asserts and fails on a regression.
 
+**Organization branding.** An organization can replace the accent, the dark
+page colour, the fonts and the corner radius (Settings → Branding;
+`docs/design/org-branding.md`). It does so by overriding variables at
+runtime, so a colour only follows the brand if it resolves through one:
+
+- `blue-*` and Nuxt UI `primary` read `--bow-accent-50…950`; `gray-*` reads
+  `--color-gray-50…950`; the semantic classes read the `--bow-*` tokens. All
+  of these are safe.
+- A literal is not: `#374151`, `rgb(17 24 39)`, `bg-[#111827]`, or a colour
+  built in script. In a `<style>` block write
+  `rgb(var(--color-gray-700, 55 65 81))` instead.
+- `node tools/agent/branding_leaks.mjs out.json` lists every element still on
+  a stock blue or dark grey while a brand is applied. Keep it at zero.
+
+The font stack starts with `var(--bow-font-sans, -apple-system)`; do not
+hard-code a `font-family` on app chrome.
+
 **Prefer `UButton`/`UInput`/`USelectMenu` over hand-rolled `<button>` and
 `<input>`.** Around 75% of the app's buttons and 89% of its inputs still
 bypass Nuxt UI, which is why control heights and focus states disagree

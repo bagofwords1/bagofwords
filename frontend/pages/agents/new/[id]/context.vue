@@ -484,7 +484,7 @@ onMounted(async () => {
   min-height: 360px;
   resize: vertical;
   background: transparent;
-  caret-color: #111827;
+  caret-color: rgb(var(--color-gray-900, 17 24 39));
   outline: none;
 }
 

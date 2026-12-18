@@ -786,6 +786,6 @@ const dataTooltip = computed<string>(() => {
     background-color: rgb(243 244 246);
 }
 .dark .agent-scope-panel :deep([data-kbd-active]) {
-    background-color: rgb(31 41 55);
+    background-color: rgb(var(--color-gray-800, 31 41 55));
 }
 </style>

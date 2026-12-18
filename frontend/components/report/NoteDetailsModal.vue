@@ -53,9 +53,9 @@ function formatTime(ts?: string): string {
 /* Compact, note-scale headings (MarkdownRender's defaults are far too large here) */
 .note-markdown :deep(h1) { font-size: 0.9375rem; font-weight: 600; margin: 0.9rem 0 0.35rem; }
 .note-markdown :deep(h2) { font-size: 0.875rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }
-.note-markdown :deep(h3) { font-size: 0.8125rem; font-weight: 600; margin: 0.7rem 0 0.25rem; color: rgb(75 85 99); }
+.note-markdown :deep(h3) { font-size: 0.8125rem; font-weight: 600; margin: 0.7rem 0 0.25rem; color: rgb(var(--color-gray-600, 75 85 99)); }
 .note-markdown :deep(h1:first-child), .note-markdown :deep(h2:first-child), .note-markdown :deep(h3:first-child) { margin-top: 0; }
 .dark .note-markdown :deep(h3) { color: rgb(156 163 175); }
 .note-markdown :deep(code) { font-size: 0.8125rem; background: rgb(243 244 246); border-radius: 0.25rem; padding: 0.05rem 0.3rem; }
-.dark .note-markdown :deep(code) { background: rgb(31 41 55); }
+.dark .note-markdown :deep(code) { background: rgb(var(--color-gray-800, 31 41 55)); }
 </style>

@@ -251,7 +251,7 @@ const docDir = computed(() => detectDocDir(props.markdown))
   padding: 3rem 1.5rem 5rem;
   font-size: 0.8125rem; /* 13px — compact document-scale body text */
   line-height: 1.65;
-  color: rgb(55 65 81); /* gray-700 */
+  color: rgb(var(--color-gray-700, 55 65 81)); /* gray-700 */
 }
 .bow-doc--compact { padding: 1.5rem 1rem 3rem; }
 @media screen { .dark .bow-doc { color: rgb(209 213 219); } /* gray-300 */ }
@@ -271,7 +271,7 @@ const docDir = computed(() => detectDocDir(props.markdown))
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: rgb(17 24 39);
+  color: rgb(var(--color-gray-900, 17 24 39));
   margin: 0 0 1.25rem;
 }
 .bow-doc-md :deep(h1:not(:first-child)) { margin-top: 2.5rem; }
@@ -280,7 +280,7 @@ const docDir = computed(() => detectDocDir(props.markdown))
   line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: rgb(17 24 39);
+  color: rgb(var(--color-gray-900, 17 24 39));
   margin: 2rem 0 0.625rem;
   padding-bottom: 0.375rem;
   border-bottom: 1px solid rgb(243 244 246);
@@ -288,18 +288,18 @@ const docDir = computed(() => detectDocDir(props.markdown))
 .bow-doc-md :deep(h3) {
   font-size: 1rem;
   font-weight: 600;
-  color: rgb(31 41 55);
+  color: rgb(var(--color-gray-800, 31 41 55));
   margin: 1.5rem 0 0.5rem;
 }
 .bow-doc-md :deep(h4) {
   font-size: 0.875rem;
   font-weight: 600;
-  color: rgb(31 41 55);
+  color: rgb(var(--color-gray-800, 31 41 55));
   margin: 1.5rem 0 0.375rem;
 }
 @media screen {
   .dark .bow-doc-md :deep(h1),
-  .dark .bow-doc-md :deep(h2) { color: rgb(243 244 246); border-color: rgb(31 41 55); }
+  .dark .bow-doc-md :deep(h2) { color: rgb(243 244 246); border-color: rgb(var(--color-gray-800, 31 41 55)); }
 }
 @media screen {
   .dark .bow-doc-md :deep(h3),
@@ -311,7 +311,7 @@ const docDir = computed(() => detectDocDir(props.markdown))
 .bow-doc-md :deep(a:hover) { border-color: rgb(37 99 235); }
 @media screen { .dark .bow-doc-md :deep(a) { color: rgb(96 165 250); border-color: rgb(30 58 138); } }
 
-.bow-doc-md :deep(strong) { font-weight: 600; color: rgb(17 24 39); }
+.bow-doc-md :deep(strong) { font-weight: 600; color: rgb(var(--color-gray-900, 17 24 39)); }
 @media screen { .dark .bow-doc-md :deep(strong) { color: rgb(243 244 246); } }
 
 .bow-doc-md :deep(ul), .bow-doc-md :deep(ol) { margin: 0.75rem 0; padding-inline-start: 1.5rem; }
@@ -329,21 +329,21 @@ const docDir = computed(() => detectDocDir(props.markdown))
   color: rgb(107 114 128);
   font-style: italic;
 }
-@media screen { .dark .bow-doc-md :deep(blockquote) { border-color: rgb(55 65 81); color: rgb(156 163 175); } }
+@media screen { .dark .bow-doc-md :deep(blockquote) { border-color: rgb(var(--color-gray-700, 55 65 81)); color: rgb(156 163 175); } }
 
 .bow-doc-md :deep(hr) { margin: 2.5rem auto; border: 0; border-top: 1px solid rgb(229 231 235); width: 100%; }
-@media screen { .dark .bow-doc-md :deep(hr) { border-color: rgb(55 65 81); } }
+@media screen { .dark .bow-doc-md :deep(hr) { border-color: rgb(var(--color-gray-700, 55 65 81)); } }
 
 /* Inline code */
 .bow-doc-md :deep(code) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8125rem;
   background: rgb(243 244 246);
-  color: rgb(31 41 55);
+  color: rgb(var(--color-gray-800, 31 41 55));
   border-radius: 0.25rem;
   padding: 0.125rem 0.375rem;
 }
-@media screen { .dark .bow-doc-md :deep(code) { background: rgb(31 41 55); color: rgb(229 231 235); } }
+@media screen { .dark .bow-doc-md :deep(code) { background: rgb(var(--color-gray-800, 31 41 55)); color: rgb(229 231 235); } }
 
 /* Code blocks */
 .bow-doc-md :deep(pre) {
@@ -355,7 +355,7 @@ const docDir = computed(() => detectDocDir(props.markdown))
   overflow-x: auto;
 }
 .bow-doc-md :deep(pre code) { background: transparent; padding: 0; font-size: 0.8125rem; line-height: 1.6; }
-@media screen { .dark .bow-doc-md :deep(pre) { background: rgb(17 24 39); border-color: rgb(31 41 55); } }
+@media screen { .dark .bow-doc-md :deep(pre) { background: rgb(var(--color-gray-900, 17 24 39)); border-color: rgb(var(--color-gray-800, 31 41 55)); } }
 /* The dark inline-code rule above outranks `pre code`; keep block code flat. */
 @media screen { .dark .bow-doc-md :deep(pre code) { background: transparent; } }
 
@@ -369,7 +369,7 @@ const docDir = computed(() => detectDocDir(props.markdown))
 .bow-doc-md :deep(th) {
   text-align: start;
   font-weight: 600;
-  color: rgb(55 65 81);
+  color: rgb(var(--color-gray-700, 55 65 81));
   padding: 0.5rem 0.75rem;
   border-bottom: 2px solid rgb(229 231 235);
   white-space: nowrap;
@@ -380,8 +380,8 @@ const docDir = computed(() => detectDocDir(props.markdown))
   vertical-align: top;
 }
 .bow-doc-md :deep(tr:last-child td) { border-bottom: none; }
-@media screen { .dark .bow-doc-md :deep(th) { color: rgb(209 213 219); border-color: rgb(55 65 81); } }
-@media screen { .dark .bow-doc-md :deep(td) { border-color: rgb(31 41 55); } }
+@media screen { .dark .bow-doc-md :deep(th) { color: rgb(209 213 219); border-color: rgb(var(--color-gray-700, 55 65 81)); } }
+@media screen { .dark .bow-doc-md :deep(td) { border-color: rgb(var(--color-gray-800, 31 41 55)); } }
 
 /* A plain Ctrl+P of whatever page is showing the document. The PDF export
    does not come through here — it renders pages/print/doc.vue, which is a

@@ -2195,7 +2195,7 @@ watch(isViewMode, (newVal) => {
     /* Inline code (single backticks) */
     code {
         @apply bg-gray-100 px-1.5 py-0.5 rounded font-mono text-xs;
-        color: #374151;
+        color: rgb(var(--color-gray-700, 55 65 81));
     }
     
     /* Regular links - but not inside headings */

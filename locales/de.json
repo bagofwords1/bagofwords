@@ -5028,6 +5028,10 @@
       "label": "E-Mails zu Schemaänderungen bei Dashboards",
       "description": "Dashboard-Eigentümer und Agent-Manager per E-Mail benachrichtigen, wenn eine Schemaänderung ein veröffentlichtes Dashboard beschädigt oder verändert. Benachrichtigungen in der App sind immer aktiv.",
       "saveError": "Die Einstellung für Dashboard-Benachrichtigungen konnte nicht gespeichert werden."
+    },
+    "brandingTab": "Branding",
+    "adminPages": {
+      "branding": "Geben Sie dem Arbeitsbereich die Farben, die Schrift und die Startseite Ihrer Organisation. Gilt für alle Mitglieder."
     }
   },
   "data": {
@@ -6070,7 +6074,13 @@
     "license.user_limit": "Benutzerlimit Ihrer Lizenz erreicht ({limit}). Wenden Sie sich an den Vertrieb, um es zu erhöhen.",
     "broadcast.disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
     "broadcast.not_found": "Rundsendung nicht gefunden.",
-    "instruction.would_have_no_target": "Diese Anweisung würde für keinen Agenten und keinen Ordner gelten. Löschen Sie sie oder fügen Sie sie zuerst einem anderen Agenten oder Ordner hinzu."
+    "instruction.would_have_no_target": "Diese Anweisung würde für keinen Agenten und keinen Ordner gelten. Löschen Sie sie oder fügen Sie sie zuerst einem anderen Agenten oder Ordner hinzu.",
+    "theme.color_invalid": "Das ist keine gültige Farbe. Verwenden Sie einen Hex-Code wie #1A2B3C.",
+    "theme.background_needs_dark": "Eine eigene Hintergrundfarbe setzt das dunkle Erscheinungsbild voraus.",
+    "theme.background_too_light": "Dieser Hintergrund ist zu hell für gut lesbaren Text. Wählen Sie eine dunklere Farbe.",
+    "theme.image_unsupported": "Verwenden Sie ein PNG-, JPEG- oder WebP-Bild.",
+    "theme.image_too_large": "Das Bild ist zu groß. Verwenden Sie eines unter 5 MB.",
+    "theme.image_invalid": "Diese Datei ist kein gültiges Bild."
   },
   "email": {
     "dashboardShare": {
@@ -7478,7 +7488,8 @@
       "dark": "Dunkel",
       "system": "System",
       "language": "Sprache",
-      "languageDescription": "Überschreibt die Standardsprache der Organisation nur für Ihr Konto."
+      "languageDescription": "Überschreibt die Standardsprache der Organisation nur für Ihr Konto.",
+      "fixedByOrg": "Ihre Organisation hat das Erscheinungsbild für alle festgelegt."
     },
     "apiKeys": {
       "title": "API-Schlüssel",
@@ -9889,5 +9900,113 @@
     "pushSkippedTitle": "{count} Anweisung wurde nicht gepusht | {count} Anweisungen wurden nicht gepusht",
     "pushSkippedDescription": "Sie gilt für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurde aus ihrem Ordner entfernt) und hat daher keine Wirkung: {names} | Sie gelten für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurden aus ihrem Ordner entfernt) und haben daher keine Wirkung: {names}",
     "instructionGone": "Diese Anweisung existiert nicht mehr oder Sie können sie nicht anzeigen."
+  },
+  "branding": {
+    "previewNote": "Sie sehen eine Vorschau ungespeicherter Änderungen. Bis zum Speichern sehen nur Sie sie.",
+    "leaveConfirm": "Es gibt ungespeicherte Branding-Änderungen. Ohne Speichern verlassen?",
+    "useDefault": "Standard verwenden",
+    "invalidColor": "Geben Sie eine Hex-Farbe wie #1A2B3C ein.",
+    "saved": "Branding gespeichert",
+    "resetDone": "Branding zurückgesetzt",
+    "saveFailed": "Das Branding konnte nicht gespeichert werden.",
+    "loadFailed": "Das Branding konnte nicht geladen werden.",
+    "sections": {
+      "appearance": "Erscheinungsbild",
+      "appearanceHint": "Farben und Ecken im gesamten Arbeitsbereich.",
+      "typography": "Typografie",
+      "typographyHint": "Diese Schriften werden mit der App ausgeliefert und decken hebräischen und lateinischen Text ab. Andere Schriftsysteme behalten die Systemschrift.",
+      "sidebar": "Seitenleiste",
+      "sidebarHint": "Was oben in der Navigation steht.",
+      "home": "Startseite",
+      "homeHint": "Was Mitglieder sehen, wenn sie den Arbeitsbereich öffnen."
+    },
+    "mode": {
+      "label": "Hell oder dunkel",
+      "description": "Legen Sie eines für alle fest oder lassen Sie jedes Mitglied im Profil wählen.",
+      "system": "Wahl des Mitglieds",
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "accent": {
+      "label": "Akzentfarbe",
+      "description": "Schaltflächen, Links und Hervorhebungen. Hellere und dunklere Töne werden daraus abgeleitet, damit Text lesbar bleibt."
+    },
+    "background": {
+      "label": "Hintergrundfarbe",
+      "description": "Die Farbe der Seite. Karten, Rahmen und Text werden daraus abgeleitet.",
+      "needsDark": "Mit dem dunklen Erscheinungsbild verfügbar.",
+      "tooLight": "Zu hell für gut lesbaren Text. Wählen Sie eine dunklere Farbe."
+    },
+    "radius": {
+      "label": "Ecken",
+      "sharp": "Eckig",
+      "default": "Standard",
+      "round": "Rund"
+    },
+    "font": {
+      "label": "Textschrift",
+      "default": "Systemstandard"
+    },
+    "headingFont": {
+      "label": "Überschriftenschrift",
+      "same": "Wie Text"
+    },
+    "logo": {
+      "label": "Logo",
+      "description": "Seitenleiste und Startseite zeigen das Symbol Ihrer Organisation.",
+      "link": "In Allgemein ändern"
+    },
+    "tagline": {
+      "label": "Claim",
+      "description": "Eine kurze Zeile unter dem Logo.",
+      "placeholder": "Acme · Daten & KI"
+    },
+    "picture": {
+      "label": "Hintergrundbild",
+      "description": "Verläuft am unteren Rand der Startseite und geht in die Seitenfarbe über. PNG, JPEG oder WebP, bis 5 MB.",
+      "upload": "Bild hochladen",
+      "replace": "Ersetzen",
+      "tooLarge": "Das Bild ist größer als 5 MB.",
+      "uploadFailed": "Das Bild konnte nicht hochgeladen werden."
+    },
+    "focus": {
+      "label": "Sichtbarer Bereich",
+      "description": "Der Teil des Bildes, der in einem schmalen Fenster sichtbar bleibt.",
+      "left": "Links",
+      "center": "Mitte",
+      "right": "Rechts"
+    },
+    "mirror": {
+      "label": "In Sprachen mit Schreibrichtung von rechts nach links spiegeln",
+      "description": "Spiegelt das Bild für Hebräisch und Arabisch, damit sein Motiv auf derselben Seite des Layouts bleibt."
+    },
+    "textLanguage": {
+      "label": "Sprache des Textes",
+      "description": "Schreiben Sie den Text unten einmal pro Sprache. Mitglieder sehen ihre Sprache oder Englisch, wenn ihre leer ist."
+    },
+    "greeting": {
+      "label": "Begrüßung",
+      "description": "Ersetzt die eingebaute Begrüßung. {token} wird zum Vornamen des Mitglieds.",
+      "placeholder": "Guten Morgen, {token}"
+    },
+    "subtitle": {
+      "label": "Untertitel",
+      "placeholder": "Wie können wir heute helfen?"
+    },
+    "footer": {
+      "label": "Fußzeile",
+      "description": "Eine kurze Zeile unter dem Eingabefeld.",
+      "placeholder": "Internes Wissensportal"
+    },
+    "actions": {
+      "saving": "Wird gespeichert…",
+      "discard": "Änderungen verwerfen",
+      "reset": "Auf Standard zurücksetzen"
+    },
+    "reset": {
+      "title": "Branding zurücksetzen?",
+      "body": "Farben, Schriften, der Text der Startseite und das Hintergrundbild kehren für alle Mitglieder zum Standard zurück.",
+      "confirm": "Zurücksetzen"
+    }
   }
 }

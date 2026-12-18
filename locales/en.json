@@ -6034,7 +6034,8 @@
       "sandboxSandboxes": "Every sandbox that exists right now: what it is running, what it uses, and the switches to stop it.",
       "sandboxComputes": "The places agent sandboxes run. Add a compute, test the connection, bootstrap it, then enable it.",
       "sandboxEnvironments": "Templates a sandbox starts from: image, resources, network policy and who may use it.",
-      "sandboxSettings": "Turn agent sandboxes on for this organization and set their limits and lifetimes."
+      "sandboxSettings": "Turn agent sandboxes on for this organization and set their limits and lifetimes.",
+      "branding": "Give the workspace your organization's colours, font and home page. Applies to every member."
     },
     "generalSections": {
       "workspace": "Workspace",
@@ -6134,7 +6135,8 @@
       "label": "Dashboard schema-change emails",
       "description": "Email dashboard owners and agent managers when a schema change breaks or changes a published dashboard. In-app notifications are always on.",
       "saveError": "Couldn't save the dashboard alert setting."
-    }
+    },
+    "brandingTab": "Branding"
   },
   "sandbox": {
     "stepStatus": {
@@ -7874,7 +7876,13 @@
     "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Prompt limit reached",
     "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
-    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first.",
+    "theme.color_invalid": "That isn't a valid colour. Use a hex code like #1A2B3C.",
+    "theme.background_needs_dark": "A custom background colour needs the dark appearance.",
+    "theme.background_too_light": "That background is too light for readable text. Choose a darker colour.",
+    "theme.image_unsupported": "Use a PNG, JPEG or WebP picture.",
+    "theme.image_too_large": "The picture is too large. Use one under 5 MB.",
+    "theme.image_invalid": "That file isn't a valid picture."
   },
   "email": {
     "dashboardShare": {
@@ -9397,7 +9405,8 @@
       "dark": "Dark",
       "system": "System",
       "language": "Language",
-      "languageDescription": "Overrides the organization's default language for your account only."
+      "languageDescription": "Overrides the organization's default language for your account only.",
+      "fixedByOrg": "Your organization has set the appearance for everyone."
     },
     "apiKeys": {
       "title": "API Keys",
@@ -12061,5 +12070,113 @@
     "timeoutDefault": "Organization default ({minutes} min)",
     "timeoutServerDefault": "Organization default",
     "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
+  },
+  "branding": {
+    "previewNote": "You are previewing unsaved changes. Only you see them until you save.",
+    "leaveConfirm": "You have unsaved branding changes. Leave without saving?",
+    "useDefault": "Use default",
+    "invalidColor": "Enter a hex colour like #1A2B3C.",
+    "saved": "Branding saved",
+    "resetDone": "Branding reset",
+    "saveFailed": "Couldn't save the branding.",
+    "loadFailed": "Couldn't load the branding.",
+    "sections": {
+      "appearance": "Appearance",
+      "appearanceHint": "Colours and corners across the whole workspace.",
+      "typography": "Typography",
+      "typographyHint": "These fonts ship with the app and cover Hebrew and Latin text. Other scripts keep the system font.",
+      "sidebar": "Sidebar",
+      "sidebarHint": "What sits at the top of the navigation.",
+      "home": "Home page",
+      "homeHint": "What members see when they open the workspace."
+    },
+    "mode": {
+      "label": "Light or dark",
+      "description": "Fix one for everyone, or let each member choose in their profile.",
+      "system": "Member's choice",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "accent": {
+      "label": "Accent colour",
+      "description": "Buttons, links and highlights. Lighter and darker shades are derived from it so text stays readable."
+    },
+    "background": {
+      "label": "Background colour",
+      "description": "The page colour. Cards, borders and text are derived from it.",
+      "needsDark": "Available with the dark appearance.",
+      "tooLight": "Too light for readable text. Choose a darker colour."
+    },
+    "radius": {
+      "label": "Corners",
+      "sharp": "Sharp",
+      "default": "Default",
+      "round": "Round"
+    },
+    "font": {
+      "label": "Text font",
+      "default": "System default"
+    },
+    "headingFont": {
+      "label": "Heading font",
+      "same": "Same as text"
+    },
+    "logo": {
+      "label": "Logo",
+      "description": "The sidebar and home page show your organization icon.",
+      "link": "Change in General"
+    },
+    "tagline": {
+      "label": "Tagline",
+      "description": "A short line under the logo.",
+      "placeholder": "Acme · Data & AI"
+    },
+    "picture": {
+      "label": "Background picture",
+      "description": "Runs along the bottom of the home page and fades into the page colour. PNG, JPEG or WebP, up to 5 MB.",
+      "upload": "Upload picture",
+      "replace": "Replace",
+      "tooLarge": "The picture is larger than 5 MB.",
+      "uploadFailed": "Couldn't upload the picture."
+    },
+    "focus": {
+      "label": "Keep in view",
+      "description": "The part of the picture that stays visible in a narrow window.",
+      "left": "Left",
+      "center": "Centre",
+      "right": "Right"
+    },
+    "mirror": {
+      "label": "Mirror in right-to-left languages",
+      "description": "Flips the picture for Hebrew and Arabic, so its subject stays on the same side of the layout."
+    },
+    "textLanguage": {
+      "label": "Text language",
+      "description": "Write the text below once per language. Members see their own language, or English when theirs is empty."
+    },
+    "greeting": {
+      "label": "Greeting",
+      "description": "Replaces the built-in greeting. {token} becomes the member's first name.",
+      "placeholder": "Good morning, {token}"
+    },
+    "subtitle": {
+      "label": "Subtitle",
+      "placeholder": "How can we help today?"
+    },
+    "footer": {
+      "label": "Footer note",
+      "description": "A short line under the prompt box.",
+      "placeholder": "Internal knowledge portal"
+    },
+    "actions": {
+      "saving": "Saving…",
+      "discard": "Discard changes",
+      "reset": "Reset to default"
+    },
+    "reset": {
+      "title": "Reset branding?",
+      "body": "Colours, fonts, home page text and the background picture go back to the default look for every member.",
+      "confirm": "Reset"
+    }
   }
 }

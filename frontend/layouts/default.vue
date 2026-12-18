@@ -154,6 +154,12 @@
               </UTooltip>
             </div>
         </li>
+        <!-- The organization's tagline (Settings → Branding), under its logo.
+             Only in the expanded sidebar: the collapsed rail has no room for
+             a line of text. Absent unless one is set. -->
+        <li v-if="brandTagline && showText" class="-mt-1.5 mb-3 px-1" data-testid="sidebar-tagline">
+          <p v-text-dir class="truncate text-2xs font-medium uppercase tracking-widest text-blue-600 dark:text-blue-400" :title="brandTagline">{{ brandTagline }}</p>
+        </li>
 
       </ul>
 
@@ -1011,6 +1017,9 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   const { fetchActivity, sortByActivity, openStream } = useReportActivity()
 
 
+  // The organization's branding is painted by plugins/brand-theme.client.ts;
+  // the layout only needs the one piece that is text.
+  const { tagline: brandTagline } = useBrandTheme()
   const workspaceIconUrl = computed<string | null>(() => {
     const orgId = organization.value?.id
     const orgs = (currentUser.value as any)?.organizations || []
@@ -1997,7 +2006,7 @@ const createNewReport = () => {
   scrollbar-color: rgb(209 213 219) transparent; /* gray-300 */
 }
 .dark .sidebar-scroll {
-  scrollbar-color: rgb(55 65 81) transparent; /* gray-700 */
+  scrollbar-color: rgb(var(--color-gray-700, 55 65 81)) transparent; /* gray-700 */
 }
 
 /* Reveal the report title when the server-generated one streams in over the
