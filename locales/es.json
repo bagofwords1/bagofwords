@@ -7136,12 +7136,21 @@
     "browserForm": {
       "allowDownloads": "Permitir descargas",
       "cancel": "Cancelar",
+      "identity": "Identidad del navegador",
+      "identityHelp": "Déjalo vacío para usar los valores predeterminados del navegador.",
+      "locale": "Configuración regional",
       "name": "Nombre",
       "namePlaceholder": "p. ej. Portal de proveedores",
       "save": "Crear",
+      "stealth": "Modo sigiloso",
+      "stealthHelp": "Se presenta como un Chrome de escritorio normal ante sitios que rechazan navegadores automatizados. Actívalo solo donde los términos del sitio lo permitan. No resuelve captchas ni evita inicios de sesión.",
       "test": "Validar URL",
+      "timezone": "Zona horaria",
       "urls": "URL permitidas",
-      "urlsHelp": "Un patrón por línea, p. ej. https://portal.vendor.com/**. El agente solo podrá visitar las URL que coincidan."
+      "urlsHelp": "Un patrón por línea, p. ej. https://portal.vendor.com/**. El agente solo podrá visitar las URL que coincidan.",
+      "userAgent": "Agente de usuario",
+      "userAgentHelp": "Se envía a estos sitios en lugar del predeterminado del navegador. Usa un valor identificable cuando un sitio necesite reconocer al agente.",
+      "viewport": "Tamaño de ventana (ancho × alto)"
     },
     "catPopular": "Populares",
     "catCustom": "Personalizado",

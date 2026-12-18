@@ -519,13 +519,17 @@ def normalize_connection_config(connection_type: str, config):
 
 
 def _validate_connection_config(connection_type: str, config) -> None:
-    if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab", "appdynamics") or not isinstance(config, dict):
+    if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab", "appdynamics", "browser") or not isinstance(config, dict):
         return
     from pydantic import ValidationError
     from app.schemas.data_sources.configs import (
-        AppDynamicsConfig, AWSAthenaConfig, GitLabConfig, PostgreSQLMultiConfig, QVDConfig,
+        AppDynamicsConfig, AWSAthenaConfig, BrowserConfig, GitLabConfig, PostgreSQLMultiConfig, QVDConfig,
     )
     config_class = {
+        # The identity fields go straight to the browser (a user agent becomes
+        # an HTTP header, a time zone a launch option): an unknown time zone
+        # would make every browser session of the connection fail to open.
+        "browser": BrowserConfig,
         # Analytics turned on without its address or account name: say which
         # field, before anything is tested or stored.
         "appdynamics": AppDynamicsConfig,
