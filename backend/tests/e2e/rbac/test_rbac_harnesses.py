@@ -870,3 +870,25 @@ def test_deleting_a_harness_returns_its_conversations_to_automatic(world):
 
     assert api.report_harness(world["plain"], r.json()["id"]) is None
     assert api.report_harness(world["plain"], other.json()["id"]) == kept["id"], "only the deleted pick is cleared"
+
+
+@pytest.mark.e2e
+def test_deleting_an_agent_detaches_its_harness_without_opening_it_up(world, test_client, sqlite_data_source):
+    """The harness outlives the agent, but must not become something everyone
+    runs with or can pick: it is left private, for its managers to deal with."""
+    api = world["api"]
+    admin = world["admin"]
+    agent_id = sqlite_data_source(name=_name("doomed"), user_token=admin["token"],
+                                  org_id=world["org_id"], is_public=True)["id"]
+    attached = api.created(admin, data_source_ids=[agent_id])
+
+    r = test_client.delete(f"/api/data_sources/{agent_id}", headers=_hdr(admin, world["org_id"]))
+    assert r.status_code in (200, 204), r.text
+
+    after = api.get(admin, attached["id"])
+    assert after.status_code == 200, after.text
+    body = after.json()
+    assert body["agents"] == [] and body["scope"] == "global"
+    assert body["is_public"] is False and body["is_default"] is False
+    assert attached["id"] not in api.pickable_ids(world["plain"])
+    assert api.automatic_id(world["plain"]) is None
