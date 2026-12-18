@@ -1359,6 +1359,7 @@ class ProjectManager:
                 action_index=index,
                 tool_name=(intent.get("name") if isinstance(intent, dict) else "unknown_tool"),
                 tool_action=(intent.get("type") if isinstance(intent, dict) else "tool_call"),
+                trigger=(intent.get("trigger") if isinstance(intent, dict) else None),
                 arguments_json=arguments if isinstance(arguments, dict) else {},
                 status="in_progress",
                 started_at=datetime.datetime.utcnow(),

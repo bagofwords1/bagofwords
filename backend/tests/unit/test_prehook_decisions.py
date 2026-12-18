@@ -1,0 +1,235 @@
+"""Pre-hook decisions (app.ai.prehook): what a decision model is asked before
+the planner's first step, and how its answers become choices.
+
+The promise under test: a choice is made only when the model is sure enough,
+and anything unreadable, refused or borderline leaves the run as it was.
+"""
+import pytest
+
+from app.ai import prehook
+from app.ai.prehook import AgentCandidate, ResultCandidate, SavedQueryCandidate
+
+
+def _yes(name, p):
+    return {"type": "predicate", "name": name, "probability": p}
+
+
+def _agents(n):
+    return [AgentCandidate(id=f"id-{i}", name=f"Agent {i}", description=f"covers topic {i}") for i in range(n)]
+
+
+# ── state ────────────────────────────────────────────────────────────────
+
+def test_state_holds_the_request_and_earlier_messages():
+    state = prehook.build_state("now by country", ["show revenue by month", "hello"])
+    assert "now by country" in state
+    assert "show revenue by month" in state
+    # The request comes first: it is what every question is about.
+    assert state.index("now by country") < state.index("show revenue by month")
+
+
+def test_state_is_bounded_for_a_very_long_request():
+    assert len(prehook.build_state("x" * 50_000)) <= 6000
+
+
+# ── agents ───────────────────────────────────────────────────────────────
+
+def test_one_question_per_agent_naming_it():
+    agents = _agents(3)
+    questions = prehook.agent_questions(agents)
+    assert len(questions) == len(agents)
+    assert len({q["name"] for q in questions}) == len(agents)
+    for agent, q in zip(agents, questions):
+        assert q["type"] == "predicate"
+        assert agent.name in q["instructions"]
+
+
+@pytest.mark.parametrize("probabilities,expected", [
+    ([0.9, 0.1, 0.2], ["id-0"]),
+    ([0.1, 0.95, 0.7], ["id-1", "id-2"]),      # most likely first
+    ([0.2, 0.3, 0.1], []),                      # sure of none: no focus
+])
+def test_agents_are_picked_only_when_the_model_is_sure(probabilities, expected):
+    agents = _agents(len(probabilities))
+    answers = {f"agent_{i}": _yes(f"agent_{i}", p) for i, p in enumerate(probabilities)}
+    picked, scored = prehook.select_agents(agents, answers)
+    assert [c.id for c, _ in picked] == expected
+    assert len(scored) == len(agents)
+
+
+def test_picking_every_agent_is_no_pick():
+    """Focusing all of them narrows nothing, so the run is left alone."""
+    agents = _agents(3)
+    answers = {f"agent_{i}": _yes(f"agent_{i}", 0.9) for i in range(3)}
+    picked, _ = prehook.select_agents(agents, answers)
+    assert picked == []
+
+
+def test_no_more_agents_are_focused_than_the_cap():
+    agents = _agents(prehook.MAX_FOCUSED_AGENTS + 4)
+    # All but one are wanted: more than the cap, fewer than all.
+    answers = {f"agent_{i}": _yes(f"agent_{i}", 0.9 - i * 0.01) for i in range(len(agents) - 1)}
+    picked, _ = prehook.select_agents(agents, answers)
+    assert len(picked) == prehook.MAX_FOCUSED_AGENTS
+    probs = [p for _, p in picked]
+    assert probs == sorted(probs, reverse=True)
+
+
+@pytest.mark.parametrize("answer", [
+    None,
+    {"type": "refusal", "name": "agent_0"},
+    {"type": "predicate", "name": "agent_0", "probability": None},
+    {"type": "predicate", "name": "agent_0", "probability": "not a number"},
+])
+def test_an_unreadable_agent_answer_picks_nothing(answer):
+    agents = _agents(2)
+    answers = {"agent_0": answer} if answer is not None else {}
+    picked, scored = prehook.select_agents(agents, answers)
+    assert picked == []
+    assert all(p is None for _, p in scored)
+
+
+# ── context ──────────────────────────────────────────────────────────────
+
+def _results(n):
+    return [ResultCandidate(key=f"call-{i}", tool_name="create_data", title=f"result {i}", tokens=900) for i in range(n)]
+
+
+def test_an_earlier_result_is_kept_summarized_or_hidden_by_how_likely_it_is_needed():
+    results = _results(3)
+    answers = {
+        "ctx_0": _yes("ctx_0", prehook.CONTEXT_KEEP_AT + 0.2),
+        "ctx_1": _yes("ctx_1", (prehook.CONTEXT_KEEP_AT + prehook.CONTEXT_HIDE_AT) / 2),
+        "ctx_2": _yes("ctx_2", prehook.CONTEXT_HIDE_AT / 2),
+    }
+    levels = [level for _, _, level in prehook.classify_results(results, answers)]
+    assert levels == [prehook.LEVEL_FULL, prehook.LEVEL_SUMMARY, prehook.LEVEL_HIDDEN]
+
+
+def test_an_unanswered_context_question_keeps_the_result_in_full():
+    """Hiding is the risky direction: with no answer, nothing is hidden."""
+    results = _results(2)
+    classified = prehook.classify_results(results, {"ctx_0": {"type": "refusal", "name": "ctx_0"}})
+    assert [level for _, _, level in classified] == [prehook.LEVEL_FULL, prehook.LEVEL_FULL]
+
+
+def test_thresholds_are_ordered_so_a_result_has_exactly_one_level():
+    assert 0 < prehook.CONTEXT_HIDE_AT < prehook.CONTEXT_KEEP_AT < 1
+    for p in (0.0, prehook.CONTEXT_HIDE_AT, prehook.CONTEXT_KEEP_AT, 1.0):
+        assert prehook.level_for(p) in (prehook.LEVEL_FULL, prehook.LEVEL_SUMMARY, prehook.LEVEL_HIDDEN)
+    assert prehook.level_for(prehook.CONTEXT_KEEP_AT) == prehook.LEVEL_FULL
+    assert prehook.level_for(prehook.CONTEXT_HIDE_AT) == prehook.LEVEL_SUMMARY
+
+
+# ── saved query ──────────────────────────────────────────────────────────
+
+def _queries(n):
+    return [SavedQueryCandidate(id=f"e-{i}", title=f"Query {i}", description=f"returns thing {i}",
+                                columns=["a", "b"]) for i in range(n)]
+
+
+def _choice(value, probs):
+    return {"type": "choice", "name": "saved_query", "choice": value,
+            "probabilities": [{"value": k, "probability": v} for k, v in probs.items()]}
+
+
+def test_the_saved_query_question_always_offers_none():
+    q = prehook.saved_query_question(_queries(3))
+    values = [c["value"] for c in q["choices"]]
+    assert prehook.NONE_VALUE in values
+    assert len(values) == 4 and len(set(values)) == 4
+
+
+def test_a_confident_saved_query_pick_is_returned():
+    queries = _queries(3)
+    pick, prob, options = prehook.select_saved_query(
+        queries, _choice("q1", {"q0": 0.03, "q1": 0.92, "q2": 0.01, "none": 0.04}))
+    assert pick is queries[1]
+    assert prob == pytest.approx(0.92)
+    # Options are reported by title, most likely first, for the trace.
+    assert options[0]["value"] == queries[1].title
+    assert [o["probability"] for o in options] == sorted((o["probability"] for o in options), reverse=True)
+
+
+@pytest.mark.parametrize("answer", [
+    _choice("none", {"q0": 0.1, "none": 0.9}),                    # model says none
+    _choice("q0", {"q0": 0.55, "q1": 0.4, "none": 0.05}),         # not sure enough
+    _choice("q9", {"q9": 0.99}),                                  # not one of the options
+    {"type": "refusal", "name": "saved_query"},
+    None,
+])
+def test_no_saved_query_runs_without_a_confident_known_pick(answer):
+    pick, _, _ = prehook.select_saved_query(_queries(2), answer)
+    assert pick is None
+
+
+def test_the_check_must_itself_be_confident():
+    ok, p = prehook.check_passes(_yes("saved_query_check", prehook.SAVED_QUERY_CHECK_AT + 0.1))
+    assert ok and p is not None
+    ok, _ = prehook.check_passes(_yes("saved_query_check", prehook.SAVED_QUERY_CHECK_AT - 0.2))
+    assert not ok
+    ok, p = prehook.check_passes({"type": "refusal", "name": "saved_query_check"})
+    assert not ok and p is None
+
+
+# ── switch ───────────────────────────────────────────────────────────────
+
+class _Settings:
+    def __init__(self, value=None, missing=False, boom=False):
+        self._value, self._missing, self._boom = value, missing, boom
+
+    def get_config(self, key):
+        if self._boom:
+            raise RuntimeError("settings unreadable")
+        if self._missing:
+            return None
+        return type("Cfg", (), {"value": self._value})()
+
+
+def test_the_switch_is_on_unless_an_admin_turned_it_off():
+    assert prehook.prehook_enabled(_Settings(missing=True)) is True      # organizations created before the setting
+    assert prehook.prehook_enabled(_Settings(value=True)) is True
+    assert prehook.prehook_enabled(_Settings(value=False)) is False
+
+
+def test_unreadable_settings_turn_the_prehook_off():
+    assert prehook.prehook_enabled(_Settings(boom=True)) is False
+
+
+# ── instructions ─────────────────────────────────────────────────────────
+
+def _instructions(n):
+    return [prehook.InstructionCandidate(id=f"i-{i}", title=f"Rule {i}", description=f"how to do thing {i}",
+                                         tables=["Invoice"]) for i in range(n)]
+
+
+def test_one_question_per_advertised_instruction():
+    cands = _instructions(4)
+    questions = prehook.instruction_questions(cands)
+    assert len({q["name"] for q in questions}) == len(cands)
+    for cand, q in zip(cands, questions):
+        assert q["type"] == "predicate"
+        assert cand.title in q["instructions"]
+
+
+def test_only_instructions_the_model_is_sure_about_are_loaded():
+    cands = _instructions(4)
+    answers = {"instr_0": _yes("instr_0", 0.2), "instr_1": _yes("instr_1", 0.75),
+               "instr_2": _yes("instr_2", 0.95), "instr_3": {"type": "refusal", "name": "instr_3"}}
+    picked, scored = prehook.select_instructions(cands, answers)
+    assert [c.id for c, _ in picked] == ["i-2", "i-1"]        # most likely first
+    assert len(scored) == len(cands)
+    assert dict((c.id, p) for c, p in scored)["i-3"] is None    # unanswered: not loaded, still listed
+
+
+def test_a_broad_request_cannot_load_the_whole_catalog():
+    cands = _instructions(prehook.MAX_LOADED_INSTRUCTIONS + 5)
+    answers = {f"instr_{i}": _yes(f"instr_{i}", 0.9) for i in range(len(cands))}
+    picked, _ = prehook.select_instructions(cands, answers)
+    assert len(picked) == prehook.MAX_LOADED_INSTRUCTIONS
+
+
+def test_no_instruction_is_loaded_when_none_applies():
+    cands = _instructions(3)
+    picked, _ = prehook.select_instructions(cands, {f"instr_{i}": _yes(f"instr_{i}", 0.1) for i in range(3)})
+    assert picked == []

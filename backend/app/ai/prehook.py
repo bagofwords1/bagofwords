@@ -8,6 +8,11 @@ tenth of a second, so the choices below cost far less than a planner step:
 - **context**: which earlier tool results the new request still needs. The
   rest are shown at a lighter transcript tier (their digest, or an "elided,
   re-read if needed" stub); nothing is deleted.
+- **instructions**: which smart instructions (load mode "intelligent") the
+  request needs. They are advertised by title and the planner reads the ones
+  it wants with ``read_instruction``, one step each; the ones the model is
+  sure apply are loaded in full before the first step instead. Asked after
+  the agents are chosen, since instructions are scoped to the agents in play.
 - **saved query**: whether one of the focused agents' saved queries (catalog
   entities) answers the request. A confident, confirmed match is run as the
   run's first tool call, ``describe_entity(should_create=True)``, through the
@@ -40,6 +45,7 @@ TOOL_NAME = "decision"
 DECISION_AGENTS = "pick_agents"
 DECISION_CONTEXT = "trim_context"
 DECISION_SAVED_QUERY = "saved_query"
+DECISION_INSTRUCTIONS = "pick_instructions"
 
 # Agents: an agent is focused when the model is at least this sure it is
 # needed. At most MAX_FOCUSED_AGENTS are focused; more candidates than
@@ -55,6 +61,14 @@ CONTEXT_HIDE_AT = 0.2
 MAX_CONTEXT_RESULTS = 24
 # Results shorter than this are not worth a question: hiding them saves nothing.
 MIN_RESULT_TOKENS = 150
+
+# Instructions: an advertised smart instruction is loaded in full when the
+# model is at least this sure it applies. Loading only adds context, so the
+# bar is the same as for agents; the cap keeps a broad request from loading
+# the whole catalog.
+INSTRUCTION_KEEP_AT = 0.6
+MAX_LOADED_INSTRUCTIONS = 6
+MAX_INSTRUCTION_CANDIDATES = 30
 
 # Saved query: the pick must be at least SAVED_QUERY_ACT_AT, and a separate
 # yes/no check that it answers the request at least SAVED_QUERY_CHECK_AT.
@@ -86,6 +100,14 @@ class ResultCandidate:
     title: str
     tokens: int = 0
     part: Any = field(default=None, repr=False)
+
+
+@dataclass
+class InstructionCandidate:
+    id: str
+    title: str
+    description: str = ""
+    tables: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -191,6 +213,39 @@ def classify_results(
         p = _probability(answers.get(f"ctx_{i}"))
         out.append((c, p, level_for(p)))
     return out
+
+
+# ── instructions ─────────────────────────────────────────────────────────
+
+def instruction_questions(candidates: List[InstructionCandidate]) -> List[dict]:
+    out = []
+    for i, c in enumerate(candidates[:MAX_INSTRUCTION_CANDIDATES]):
+        about = c.title or "(untitled)"
+        if c.description:
+            about += f": {_clip(c.description)}"
+        if c.tables:
+            about += f" Applies to tables: {', '.join(c.tables[:6])}."
+        out.append({
+            "type": "predicate",
+            "name": f"instr_{i}",
+            "instructions": f"Does answering the user request need this instruction? {about}",
+        })
+    return out
+
+
+def select_instructions(
+    candidates: List[InstructionCandidate], answers: Dict[str, dict],
+    *, keep_at: float = INSTRUCTION_KEEP_AT, max_loaded: int = MAX_LOADED_INSTRUCTIONS,
+) -> Tuple[List[Tuple[InstructionCandidate, float]], List[Tuple[InstructionCandidate, Optional[float]]]]:
+    """``(picked, scored)``: the instructions to load in full, most likely
+    first and at most ``max_loaded``, and every asked candidate with its
+    probability. The ones not picked stay advertised, so the planner can still
+    read them itself."""
+    scored = [(c, _probability(answers.get(f"instr_{i}")))
+              for i, c in enumerate(candidates[:MAX_INSTRUCTION_CANDIDATES])]
+    picked = sorted(((c, p) for c, p in scored if p is not None and p >= keep_at),
+                    key=lambda cp: cp[1], reverse=True)[:max_loaded]
+    return picked, scored
 
 
 # ── saved query ──────────────────────────────────────────────────────────

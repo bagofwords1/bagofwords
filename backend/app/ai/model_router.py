@@ -435,12 +435,17 @@ async def decide_starting_model(
     context_text: Optional[str] = None,
     usage_context: Any = None,
     user: Any = None,
+    force: bool = False,
 ) -> DecisionOutcome:
     """Ask the configured decision model which candidate a run should start
     on. Never raises: any problem returns ``DecisionOutcome(model=None,
-    reason=...)`` and the caller keeps today's routing."""
+    reason=...)`` and the caller keeps today's routing.
+
+    ``force`` asks even when the org's method is the small model: the pre-hook
+    (app.ai.prehook) routes with the default decision model whenever one
+    exists."""
     cfg = routing_decision_settings(settings)
-    if cfg["method"] != "decision":
+    if cfg["method"] != "decision" and not force:
         return DecisionOutcome(reason="method_small_model")
     if not candidates:
         return DecisionOutcome(reason="no_candidates")

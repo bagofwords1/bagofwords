@@ -1,0 +1,128 @@
+<template>
+  <!-- A choice a decision model made before the agent's first step
+       (backend app/ai/prehook.py). Same one-line shape as every tool step. -->
+  <div v-if="shown" class="min-w-0" :data-testid="`decision-${decision}`">
+    <ToolCallHeader :tool-execution="toolExecution" :icon="icon" :expanded="expanded" @toggle="expanded = !expanded">
+      <template #label>{{ label }}<template v-if="subject">{{ ' ' }}<span class="font-medium">{{ subject }}</span></template></template>
+    </ToolCallHeader>
+    <div v-show="expanded" class="tool-call-details w-full min-w-0 mt-2 ms-1 space-y-1 text-chat-3 text-ink-muted">
+      <ul v-if="rows.length" class="space-y-0.5">
+        <li v-for="(row, i) in rows" :key="i" class="flex items-baseline gap-2 min-w-0">
+          <span class="w-10 flex-shrink-0 text-end font-mono tabular-nums">{{ row.pct }}</span>
+          <span class="truncate" :class="{ 'text-ink-2': row.strong }">{{ row.text }}</span>
+          <span v-if="row.tag" class="flex-shrink-0 px-1 rounded-sm bg-surface-muted">{{ row.tag }}</span>
+        </li>
+      </ul>
+      <div data-testid="decision-meta">{{ meta }}</div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
+import { useResponseI18n } from '~/composables/useResponseI18n'
+
+const { t } = useResponseI18n()
+
+const props = defineProps<{
+  toolExecution: {
+    id?: string
+    tool_name?: string
+    tool_action?: string
+    status: string
+    result_summary?: string
+    result_json?: any
+  }
+  // The report hides a decision that changed nothing; the trace shows it,
+  // because "why didn't it match?" is what a trace is for.
+  showUnchanged?: boolean
+}>()
+
+const expanded = ref(false)
+const rj = computed<any>(() => props.toolExecution?.result_json || {})
+const decision = computed<string>(() => rj.value.decision || props.toolExecution?.tool_action || '')
+const running = computed(() => ['running', 'in_progress', 'pending', 'queued'].includes(props.toolExecution?.status || ''))
+const changed = computed<boolean>(() => !!rj.value.changed)
+const shown = computed(() => changed.value || running.value || !!props.showUnchanged)
+
+const icon = computed(() => {
+  if (decision.value === 'pick_agents') return 'heroicons-user-group'
+  if (decision.value === 'trim_context') return 'heroicons-scissors'
+  if (decision.value === 'saved_query') return 'heroicons-bookmark'
+  if (decision.value === 'pick_instructions') return 'heroicons-book-open'
+  return 'heroicons-bolt'
+})
+
+const pct = (p: any): string => (typeof p === 'number' ? `${Math.round(p * 100)}%` : '')
+
+const label = computed<string>(() => {
+  if (running.value) return t('tools.decision.deciding')
+  const r = rj.value
+  if (decision.value === 'pick_agents') {
+    return changed.value ? t('tools.decision.focusedOn') : t('tools.decision.keptAgents')
+  }
+  if (decision.value === 'trim_context') {
+    const total = Array.isArray(r.items) ? r.items.length : (r.hidden || 0) + (r.summarized || 0) + (r.kept || 0)
+    const vars = { hidden: r.hidden || 0, summarized: r.summarized || 0, total }
+    if (r.hidden && r.summarized) return t('tools.decision.hidAndSummarized', vars)
+    if (r.hidden) return t('tools.decision.hid', vars)
+    if (r.summarized) return t('tools.decision.summarized', vars)
+    return t('tools.decision.keptResults', vars)
+  }
+  if (decision.value === 'saved_query') {
+    return changed.value ? t('tools.decision.matchedSavedQuery') : t('tools.decision.noSavedQuery')
+  }
+  if (decision.value === 'pick_instructions') {
+    return changed.value ? t('tools.decision.loadedInstructions') : t('tools.decision.noInstructions')
+  }
+  return props.toolExecution?.result_summary || t('tools.decision.deciding')
+})
+
+// The thing that was chosen, set in a heavier weight after the verb.
+const subject = computed<string>(() => {
+  if (running.value || !changed.value) return ''
+  const r = rj.value
+  if (decision.value === 'pick_agents' || decision.value === 'pick_instructions') {
+    return (r.picked || []).map((p: any) => p.name).filter(Boolean).join(', ')
+  }
+  if (decision.value === 'saved_query') return r.picked?.name || ''
+  return ''
+})
+
+interface Row { pct: string; text: string; strong?: boolean; tag?: string }
+
+const rows = computed<Row[]>(() => {
+  const r = rj.value
+  if (decision.value === 'trim_context') {
+    return (r.items || []).slice(0, 12).map((it: any) => ({
+      pct: pct(it.probability),
+      text: it.title || it.tool || '',
+      strong: it.level === 'full',
+      tag: it.level === 'hidden' ? t('tools.decision.levelHidden')
+        : it.level === 'summary' ? t('tools.decision.levelSummary') : t('tools.decision.levelFull'),
+    }))
+  }
+  const pickedNames = new Set<string>(
+    (decision.value === 'pick_agents' || decision.value === 'pick_instructions')
+      ? (changed.value ? (r.picked || []).map((p: any) => p.name) : [])
+      : (changed.value && r.picked?.name ? [r.picked.name] : []),
+  )
+  return (r.options || []).slice(0, 8).map((o: any) => ({
+    pct: pct(o.probability),
+    text: String(o.value ?? ''),
+    strong: pickedNames.has(String(o.value ?? '')),
+  }))
+})
+
+const meta = computed<string>(() => {
+  const r = rj.value
+  const parts: string[] = []
+  if (typeof r.threshold === 'number') parts.push(t('tools.decision.needs', { pct: Math.round(r.threshold * 100) }))
+  if (typeof r.check === 'number') parts.push(t('tools.decision.check', { pct: Math.round(r.check * 100) }))
+  if (r.tokens_saved) parts.push(t('tools.decision.tokensSaved', { count: Number(r.tokens_saved).toLocaleString() }))
+  if (r.decision_model) parts.push(t('tools.decision.decidedBy', { model: r.decision_model }))
+  if (typeof r.latency_ms === 'number' && r.latency_ms > 0) parts.push(`${r.latency_ms} ms`)
+  return parts.join(' · ')
+})
+</script>
