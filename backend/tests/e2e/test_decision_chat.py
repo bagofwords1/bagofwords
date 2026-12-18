@@ -32,7 +32,9 @@ def test_chat_can_draft_from_bow_history(
     kw = {"user_token": env["token"], "org_id": env["org_id"]}
     agent = create_data_source(name="Invoices", type="sqlite", **kw)["id"]
     me = client.get("/api/users/whoami", headers=h).json()["id"]
-    for i in range(8):
+    # Enough conversations for the pooled cross-validation to clear the deployment gate.
+    conversations = 20
+    for i in range(conversations):
         report = create_report(title=f"Invoices {i}", data_sources=[agent], **kw)
         seed_agent_executions(
             env["org_id"],
@@ -121,7 +123,7 @@ def test_chat_can_draft_from_bow_history(
 """
     ask("Show run history", ("set_report_agents", {"agent_ids": [agent]}), table("Run history"))
     step = saved("Run history")
-    assert len(step["data"]["rows"]) == 16
+    assert len(step["data"]["rows"]) == 2 * conversations
     runs = ask(
         "Prepare a decision model from the runs table and compare it with GPT-6.2 Sol.",
         (
@@ -140,7 +142,12 @@ def test_chat_can_draft_from_bow_history(
         ),
     )
     assert len(runs) == 1 and runs[0]["status"] == "draft", runs
-    assert sum(runs[0]["metrics"]["samples"].values()) == 16
+    assert sum(runs[0]["metrics"]["samples"].values()) == 2 * conversations
+    # The draft already says what a model has to beat, before anything is trained.
+    references = runs[0]["metrics"]["baselines"]
+    assert references["majority"]["cv"]["total"] == references["words"]["cv"]["total"] == 2 * conversations
+    assert references["words"]["cv"]["correct"] > references["majority"]["cv"]["correct"]
+    assert runs[0]["gate"] is None
     monkeypatch.setattr(
         decision,
         "encode_batch",
@@ -160,6 +167,8 @@ def test_chat_can_draft_from_bow_history(
             break
         run = action("status")
     assert run["status"] == "trained", run
+    assert run["gate"]["passed"] and run["gate"]["basis"] == "cv", run["gate"]
+    assert run["metrics"]["evaluation"]["cv"]["total"] == 2 * conversations
     url = "/api/model-training/runs/" + run["id"]
     available = client.get(url + "/comparison-models", headers=h).json()
     first, second = [
@@ -204,7 +213,7 @@ def test_chat_can_draft_from_bow_history(
 """
     ask("Score the runs", table("Score outcomes"))
     scores = saved("Score outcomes")["data"]["rows"]
-    assert len(scores) == 16
+    assert len(scores) == 2 * conversations
     assert {r["outcome"] for r in scores} == {"success", "error"}
     assert all(0.5 <= r["outcome_p"] <= 1 for r in scores)
     assert action("undeploy")["status"] == "retired"

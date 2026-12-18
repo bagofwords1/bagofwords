@@ -526,7 +526,7 @@ async def trained_router_pick(db, organization, user, report, candidates, prompt
     """A deployed Qwen head can select only from the caller's eligible models."""
     from sqlalchemy.orm import defer
     from app.models.model_training import ModelTrainingRun
-    from app.services.model_training.decision import REVISION, probabilities as infer
+    from app.services.model_training.decision import compatible, probabilities as infer
     import asyncio
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
 
@@ -542,13 +542,13 @@ async def trained_router_pick(db, organization, user, report, candidates, prompt
     if not run or run.agent_ids != [agent.id] or run.recipe.get("input_columns") != ["prompt"]:
         return None
     head = run.decision_head
-    if not head or head.get("revision") != REVISION or not run.output_model_id:
+    if not compatible(head) or not run.output_model_id:
         return None
-    model = await db.scalar(select(LLMModel).join(LLMModel.provider).where(
+    published = await db.scalar(select(LLMModel).join(LLMModel.provider).where(
         LLMModel.id == run.output_model_id, LLMModel.organization_id == organization.id,
         LLMProvider.organization_id == organization.id, LLMModel.is_enabled.is_(True), LLMModel.deleted_at.is_(None),
         LLMProvider.is_enabled.is_(True), LLMProvider.deleted_at.is_(None)))
-    if not model:
+    if not published:
         return None
     try:
         probs = await asyncio.to_thread(infer, head, [{"prompt": prompt}])
@@ -565,7 +565,7 @@ async def trained_router_pick(db, organization, user, report, candidates, prompt
         ({"value": label, "probability": scores[label]}
          for label in head["classes"] if label in eligible), key=lambda item: -item["probability"])
     return DecisionOutcome(model=eligible[picked], confidence=confidence, probabilities=probabilities,
-                           decision_model=run)
+                           decision_model=published)
 
 
 async def assigned_agent_model(db, organization, user, report):

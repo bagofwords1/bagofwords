@@ -44,7 +44,7 @@ async def catalog(db, org, user, run):
     if (
         run.created_by != user.id
         or run.recipe.get("model_type") != "decision"
-        or run.recipe.get("revision") != decision.REVISION
+        or not decision.compatible(run.recipe)
     ):
         raise ValueError("Only the decision training author can request a comparison")
     await authorize(db, org, user, run.agent_ids)
@@ -157,8 +157,8 @@ def expire(metrics):
 
 
 async def request(db, org, user, run, names):
-    if run.status not in ("trained", "ready", "retired") or run.recipe.get("revision") != decision.REVISION:
-        raise ValueError("Compare a completed Qwen decision model")
+    if run.status not in ("trained", "ready", "retired") or not decision.compatible(run.recipe):
+        raise ValueError("Compare a completed decision model")
     _, models = await catalog(db, org, user, run)
     selected = resolve(models, names)
     metrics = expire(run.metrics)

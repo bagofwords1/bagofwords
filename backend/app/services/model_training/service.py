@@ -23,7 +23,10 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.plan_decision import PlanDecision
 from app.services.connected_application_service import agent_ceiling
-from app.services.model_training import aws, comparisons, decision, jobs, registry, steps
+from app.services.model_training import aws, baselines, comparisons, decision, jobs, registry, steps
+
+
+HEAD_EPOCHS, HEAD_PATIENCE, HEAD_RATES = 300, 25, [0.001, 0.003, 0.01]
 
 
 async def authorize(db, org, user, ids, permission="manage"):
@@ -174,11 +177,17 @@ async def prepare(db, org, user, report, spec):
     cfg = {} if local else provider.additional_config
     recipe = (
         {
-            **spec.recipe.model_dump(exclude={"rank"}),
-            "base_model": decision.BASE_MODEL,
-            "revision": decision.REVISION,
-            "learning_rate": spec.recipe.learning_rate if "learning_rate" in spec.recipe.model_fields_set else 0.001,
-            "epochs": spec.recipe.epochs if "epochs" in spec.recipe.model_fields_set else 5,
+            "max_seconds": spec.recipe.max_seconds,
+            "engine": spec.engine,
+            "base_model": decision.BASE_MODEL if spec.engine == "qwen" else "Hashed words · logistic regression",
+            "revision": decision.REVISION if spec.engine == "qwen" else None,
+            # The LoRA recipe caps epochs at 5, which leaves a head underfit.
+            # An explicit recipe value is still honored for older callers.
+            "max_epochs": spec.max_epochs
+            or (spec.recipe.epochs if "epochs" in spec.recipe.model_fields_set else HEAD_EPOCHS),
+            "patience": spec.patience or HEAD_PATIENCE,
+            "learning_rates": spec.learning_rates
+            or ([spec.recipe.learning_rate] if "learning_rate" in spec.recipe.model_fields_set else HEAD_RATES),
             "compute_hourly_usd": spec.compute_hourly_usd,
             "question": spec.question or spec.target_column,
         }
@@ -201,6 +210,13 @@ async def prepare(db, org, user, report, spec):
         ):
             raise HTTPException(403, "Choose a Step scoped to the selected agents")
         if access and not spec.run_id_column:
+            # Eval cases are held out by run and report. A query that dropped
+            # both columns cannot be checked, so it is refused, not trusted.
+            if not all(isinstance(r.get("run_id"), str) or isinstance(r.get("report_id"), str) for r in rows):
+                raise ValueError(
+                    "This Step reads BOW history without run_id or report_id, so eval cases cannot be held out. "
+                    "Keep one of them in create_data."
+                )
             eligible_rows = await steps.reserve_evals(db, org, rows)
             quality["reserved_evals"] = len(rows) - len(eligible_rows)
             rows = eligible_rows
@@ -236,6 +252,21 @@ async def prepare(db, org, user, report, spec):
                 recipe.update(
                     spec.model_dump(include={"confidence_column", "teacher_column", "baseline_column", "label_source"})
                 )
+                recipe["primary_metric"] = baselines.primary_metric(labels)
+                if spec.engine == "qwen":
+                    counts = await asyncio.to_thread(decision.token_counts, [r["inputs"] for r in dataset])
+                    if counts is None:
+                        quality["length_check"] = "unavailable"
+                    else:
+                        over = sum(c > decision.LIMIT for c in counts)
+                        if over:
+                            raise ValueError(
+                                f"{over} of {len(counts)} examples exceed {decision.LIMIT} tokens "
+                                f"(longest {max(counts)}). Select shorter evidence in create_data."
+                            )
+                        quality["tokens"] = {"max": max(counts), "mean": sum(counts) / len(counts)}
+                if not quality["missing_train_labels"]:
+                    quality["baselines"] = await asyncio.to_thread(baselines.evaluate, dataset)
         recipe.update(
             spec.model_dump(
                 include={
@@ -317,7 +348,48 @@ async def get_run(db, org, user, run_id, *, with_dataset=False):
     return run
 
 
+def gate(run):
+    """The deployment verdict for a finished run, or None while there is nothing to judge."""
+    if run.status in ("draft", "submitting", "training", "failed", "stopped"):
+        return None
+    return {**baselines.verdict(run.recipe, run.metrics), "override": run.metrics.get("gate_override")}
+
+
+async def require_gate(db, user, run, action, reason):
+    """Refuse to ship a run that did not earn it, unless someone owns the decision in writing."""
+    verdict = gate(run) or {"passed": False, "reason": "not_evaluated"}
+    if verdict["passed"] or verdict.get("override"):
+        return
+    if not reason:
+        raise HTTPException(
+            409,
+            f"This model did not pass its baseline check ({verdict['reason']}). "
+            "Report the comparison to the user. To proceed anyway they must give a reason: pass it as override_reason.",
+        )
+    from datetime import datetime
+
+    run.metrics = {
+        **run.metrics,
+        "gate_override": {
+            "user_id": str(user.id),
+            "reason": reason,
+            "action": action,
+            "verdict": verdict["reason"],
+            "at": datetime.now(UTC).isoformat(),
+        },
+    }
+    await db.commit()
+    await db.refresh(run)
+
+
 def view(run):
+    return {
+        "gate": gate(run),
+        **_view(run),
+    }
+
+
+def _view(run):
     return {
         k: comparisons.public_metrics(comparisons.expire(run.metrics)) if k == "metrics" else getattr(run, k)
         for k in (
@@ -444,14 +516,19 @@ async def refresh(db, run):
     return run
 
 
-async def deploy(db, org, user, run):
+async def deploy(db, org, user, run, override_reason=None):
     if run.recipe.get("model_type") == "decision":
         if run.status not in {"trained", "ready", "retired"}:
             raise HTTPException(409, "Train the decision model before deploying it")
+        if run.status != "ready":
+            await require_gate(db, user, run, "deploy", override_reason)
         return await registry.register(db, org, run)
     await refresh(db, run)
     if run.status not in {"trained", "retired", "deploying", "ready"}:
         raise HTTPException(409, "Training must finish before deployment")
+    if run.status in {"trained", "retired"}:
+        # Polling an in-flight deployment must not ask the question twice.
+        await require_gate(db, user, run, "deploy", override_reason)
     provider = await db.get(LLMProvider, run.provider_id)
     if run.status != "ready":
         state = await asyncio.to_thread(aws.attach, provider, run, run.metrics["artifact"])
@@ -508,10 +585,12 @@ async def deploy(db, org, user, run):
     return run
 
 
-async def enable(db, org, user, run, agent_ids):
+async def enable(db, org, user, run, agent_ids, override_reason=None):
     await authorize(db, org, user, run.agent_ids)
     if run.status != "ready" or not agent_ids or not set(agent_ids).issubset(run.agent_ids):
         raise HTTPException(409, "Choose a ready model and an agent from its training scope")
+    # Enabling changes the model for everyone who uses the agent.
+    await require_gate(db, user, run, "enable", override_reason)
     assignment = {"active_llm_model_id": run.output_model_id}
     if run.recipe.get("model_type") == "decision":
         if len(run.agent_ids) != 1 or run.recipe["input_columns"] != ["prompt"]:

@@ -89,8 +89,44 @@ def test_train_deploy_and_route(
             assert (await act("train"))["status"] == "training"
             await act("train")
             submit.assert_called_once()
-            assert (await act("status"))["metrics"]["evaluation"]["correct"] == 1
-            assert (await act("deploy"))["status"] == "ready"
+            trained = await act("status")
+            assert trained["metrics"]["evaluation"]["correct"] == 1
+            # One held-out case cannot show the adapter beats its base, so
+            # shipping it needs a person's stated reason, kept on the run.
+            assert trained["gate"]["passed"] is False
+            for blocked in ("deploy", "enable"):
+                refused = [
+                    event
+                    async for event in TrainingRunTool().run_stream(
+                        {"action": blocked, "run_id": draft["id"], "agent_ids": [source["id"]]}, ctx
+                    )
+                ]
+                assert refused[-1].type == "tool.error", refused[-1].payload
+            assert (await act("status"))["status"] == "trained"
+            shipped = await invoke(
+                TrainingRunTool(),
+                {"action": "deploy", "run_id": draft["id"], "override_reason": "Pilot with two reviewers only"},
+            )
+            assert shipped["status"] == "ready"
+            assert shipped["gate"]["override"]["user_id"] == me["id"]
+            assert shipped["gate"]["override"]["reason"] == "Pilot with two reviewers only"
+
+            from app.ai.llm.llm import LLM
+            from app.ai.llm.types import TextDeltaEvent
+
+            asked = []
+
+            async def reply(self, *, messages, **_):
+                asked.append(messages[-1].content)
+                yield TextDeltaEvent(text="  review ")
+
+            with monkeypatch.context() as scope:
+                scope.setattr(LLM, "inference_stream_v2", reply)
+                scored = (await act("evaluate"))["metrics"]["evaluation_bow"]
+            # The held-out prompt is replayed through the serving client, and
+            # scoring ignores case and spacing as the trainer does.
+            assert len(asked) == scored["total"] == draft["metrics"]["samples"]["test"]
+            assert scored["correct"] == scored["total"]
             await act("enable")
             specialist = await assigned_agent_model(db, org, user, conversation)
             assert specialist.id == draft["id"]

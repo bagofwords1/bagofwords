@@ -60,6 +60,16 @@ class PrepareDataset(BaseModel):
     baseline_column: str | None = None
     teacher_column: str | None = None
     compute_hourly_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    engine: Literal["qwen", "words"] = Field(
+        default="qwen",
+        description="Decision models only. words is a hashed-words regression with no transformer. "
+        "Choose it when the draft's baselines show it matches the Qwen head.",
+    )
+    # A head trains in seconds on cached states, so its budget is its own and
+    # not the LoRA recipe's. Validation picks the rate and the stopping epoch.
+    max_epochs: int | None = Field(default=None, ge=1, le=2000)
+    patience: int | None = Field(default=None, ge=1, le=500)
+    learning_rates: list[float] = Field(default_factory=list, max_length=6)
     monthly_cases: int | None = Field(default=None, gt=0, le=1000000000)
     baseline_cost_per_case_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     name: str = Field(min_length=1, max_length=100)
@@ -72,6 +82,12 @@ class PrepareDataset(BaseModel):
     def validate_source(self):
         if self.compare_models and self.model_type != "decision":
             raise ValueError("Only decision models support holdout comparisons")
+        if self.model_type != "decision" and (
+            self.engine != "qwen" or self.max_epochs or self.patience or self.learning_rates
+        ):
+            raise ValueError("engine, max_epochs, patience and learning_rates apply to decision models only")
+        if any(not 0.00001 <= rate <= 0.1 for rate in self.learning_rates):
+            raise ValueError("Learning rates must be between 0.00001 and 0.1")
         if self.model_type == "decision":
             if self.target_column in {self.teacher_column, self.baseline_column} and self.target_column:
                 raise ValueError("Separate comparison predictions from the training label")

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, update
 
 from app.models.model_training import ModelTrainingRun as Run
-from app.services.model_training import comparisons, decision
+from app.services.model_training import baselines, comparisons, decision
 
 logger = logging.getLogger(__name__)
 _tasks = set()
@@ -21,8 +21,8 @@ class Stopped(Exception):
 
 
 async def start(db, run):
-    if run.recipe.get("revision") != decision.REVISION:
-        raise ValueError("Create a fresh Qwen training draft")
+    if not decision.compatible(run.recipe):
+        raise ValueError("Create a fresh training draft")
     claim = await db.execute(
         update(Run).where(Run.id == run.id, Run.status == "draft").values(status="training", failure=None)
     )
@@ -66,7 +66,8 @@ async def _work(run_id, recipe, metrics):
     try:
         async with async_session_maker() as db:
             rows = await db.scalar(select(Run.dataset).where(Run.id == run_id))
-        head, evaluation = await asyncio.to_thread(decision.fit, rows, recipe, progress)
+        fit = baselines.fit if recipe.get("engine") == baselines.ENGINE else decision.fit
+        head, evaluation = await asyncio.to_thread(fit, rows, recipe, progress)
         metrics["_predictions"] = {"student": evaluation.pop("predictions")}
         metrics.update(evaluation=evaluation, eta_seconds=0)
         hourly = recipe.get("compute_hourly_usd")

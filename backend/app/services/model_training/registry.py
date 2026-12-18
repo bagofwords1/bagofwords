@@ -13,8 +13,8 @@ from app.services.model_training import decision
 
 
 async def register(db, org, run):
-    if not run.decision_head or run.decision_head.get("revision") != decision.REVISION:
-        raise ValueError("Create a fresh Qwen training draft")
+    if not decision.compatible(run.decision_head):
+        raise ValueError("Create a fresh training draft")
     provider_query = select(LLMProvider).where(
         LLMProvider.organization_id == org.id,
         LLMProvider.provider_type == decision.PROVIDER,
@@ -27,7 +27,7 @@ async def register(db, org, run):
                 provider = LLMProvider(
                     organization_id=org.id,
                     provider_type=decision.PROVIDER,
-                    name="BOW · Qwen",
+                    name="BOW · Decision",
                     is_enabled=True,
                     use_preset_credentials=False,
                 )

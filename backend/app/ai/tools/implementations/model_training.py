@@ -7,13 +7,20 @@ from pydantic import BaseModel, Field, model_validator
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.events import ToolEndEvent, ToolErrorEvent, ToolStartEvent
-from app.services.model_training import comparisons, service
+from app.services.model_training import comparisons, evaluation, service
 from app.services.model_training.schema import PrepareDataset
 
 
 class RunAction(BaseModel):
     run_id: str
-    action: Literal["train", "cancel", "status", "deploy", "enable", "undeploy", "compare"]
+    action: Literal["train", "cancel", "status", "deploy", "enable", "undeploy", "compare", "evaluate"]
+    override_reason: str | None = Field(
+        default=None,
+        min_length=10,
+        max_length=500,
+        description="Only for deploy or enable, and only after that action was refused for failing the baseline check "
+        "and the user, shown the comparison, gave a reason to proceed. Use their words. Recorded on the run.",
+    )
     compare_models: list[str] = Field(
         default_factory=list,
         max_length=8,
@@ -26,6 +33,8 @@ class RunAction(BaseModel):
     def comparison_names(self):
         if (self.action == "compare") != bool(self.compare_models):
             raise ValueError("Specify compare_models only for the compare action")
+        if self.override_reason and self.action not in ("deploy", "enable"):
+            raise ValueError("override_reason applies to deploy and enable only")
         return self
 
 
@@ -40,6 +49,9 @@ class DatasetTool(Tool):
             name="train_model",
             description=(
                 "Create a versioned training draft from step_id (the saved result of create_data or read_query). "
+                "The draft returns metrics.baselines (majority class and a hashed-words regression scored on the frozen "
+                "split) and primary_metric. Show them with the question, labels, inputs and split counts, and get a yes "
+                "before training. If the words baseline is already good enough, offer engine=words: it needs no transformer. "
                 "Only on request, compare_models schedules baselines on frozen test inputs after decision training. "
                 "For decision classification set model_type=decision, input_columns, target_column and question (exact llm.decide q). "
                 "Set label_source=teacher for model-generated targets, reviewed for human-reviewed targets, outcome for objective ground truth. "
@@ -77,6 +89,9 @@ class TrainingRunTool(Tool):
         return ToolMetadata(
             name="model_training_run",
             description=(
+                "deploy and enable are refused when gate.passed is false: the model did not beat the majority class "
+                "or lost to the simple words baseline on held-out cases. Report gate to the user. Never invent an override_reason. "
+                "After deploying a LoRA run, action=evaluate scores its held-out replies through the serving client. "
                 "Use action=compare with compare_models on a completed decision run only when requested. "
                 "Sends held-out inputs to selected providers. No retraining. Use status for comparison progress. "
                 "Manage a focused decision model or LoRA run. Use cancel to stop a draft or GPU job. For decision models enable assigns a prompt classifier with model-ID labels as the agent router. train submits a reviewed draft and incurs compute charges; "
@@ -127,11 +142,13 @@ async def training_events(args, ctx, prepare):
             elif action.action == "cancel":
                 run = await service.cancel(db, run)
             elif action.action == "deploy" or (action.action == "status" and run.status == "deploying"):
-                run = await service.deploy(db, org, user, run)
+                run = await service.deploy(db, org, user, run, action.override_reason)
             elif action.action == "undeploy" or (action.action == "status" and run.status == "retiring"):
                 run = await service.undeploy(db, run)
             elif action.action == "enable":
-                run = await service.enable(db, org, user, run, action.agent_ids)
+                run = await service.enable(db, org, user, run, action.agent_ids, action.override_reason)
+            elif action.action == "evaluate":
+                run = await evaluation.score(db, org, user, run)
             else:
                 run = await service.refresh(db, run)
         output = {
@@ -144,6 +161,9 @@ async def training_events(args, ctx, prepare):
             "input_columns": run.recipe.get("input_columns"),
             "status": run.status,
             "model_type": run.recipe.get("model_type", "generative"),
+            "engine": run.recipe.get("engine"),
+            "primary_metric": run.recipe.get("primary_metric"),
+            "gate": service.gate(run),
             "metrics": {
                 k: v for k, v in comparisons.public_metrics(comparisons.expire(run.metrics)).items() if k != "artifact"
             },
