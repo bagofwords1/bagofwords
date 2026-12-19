@@ -20,6 +20,7 @@ The fake below stands in for api.powerbi.com only; all client logic runs real.
 from __future__ import annotations
 
 import json
+import time
 from unittest.mock import MagicMock
 
 import pytest
@@ -844,12 +845,9 @@ def test_capped_probe_checks_every_known_model_over_repeated_refreshes(monkeypat
     assert probed == set(range(known))
 
 
-def test_listed_reads_and_paced_probe_share_one_budget(monkeypatch):
-    """A user with models both in their workspaces (listed, read live) and
-    shared item-level (probed): the listed reads come first and must count
-    against the same per-user budget, so the paced probe after them waits
-    instead of stacking a fresh burst on top (Microsoft: 120/min/user)."""
-    listed, shared = 40, 70
+def _mixed_tenant(monkeypatch, listed):
+    """Models in the user's own workspace (listed, read live: 2 requests
+    each) plus item-shared ones (probed). Records each executeQueries time."""
     t = _Tenant()
     clock = _FakeClock()
     monkeypatch.setattr(PowerBIClient, "_probe_clock", staticmethod(clock.monotonic))
@@ -876,13 +874,44 @@ def test_listed_reads_and_paced_probe_share_one_budget(monkeypatch):
         return _live_columns("id"), [], None
 
     monkeypatch.setattr(PowerBIClient, "get_dataset_tables_with_reason", read)
-    c = _client(t)
+    return t, clock, sent_at
+
+
+@pytest.mark.parametrize("listed", [40, 130, 250])
+def test_background_run_stays_within_the_rate_limit_however_many_models_are_listed(
+    monkeypatch, listed,
+):
+    """A background run's listed-model reads and its paced probe draw on the
+    one per-user budget (Microsoft: 120/min/user): in no minute of the run,
+    whatever the catalog's shape, do they exceed it."""
+    shared = 70
+    t, clock, sent_at = _mixed_tenant(monkeypatch, listed)
+    c = _client(t, token=_jwt(time.time() + 6 * 3600))
     published = c.get_schemas(prior_tables=_unlisted_prior(shared), unit_sink=_Run())
 
     assert len(published) == listed + shared
     assert len(sent_at) == 2 * listed + shared
+    _assert_within_rate(sent_at)
     busiest = max(sum(1 for b in sent_at if a <= b < a + 60) for a in sent_at)
     assert busiest <= 120
+
+
+def test_pacing_never_waits_past_the_token_deadline(monkeypatch):
+    """With little token left, a paced run must not sit waiting for turns it
+    can no longer use: no request waits past its deadline, nothing is sent
+    after it, and the shared models it never reached are kept as unprobed."""
+    listed, shared = 250, 70
+    t, clock, sent_at = _mixed_tenant(monkeypatch, listed)
+    base = 1_700_000_000.0
+    monkeypatch.setattr(PowerBIClient, "_probe_wallclock", staticmethod(lambda: base + clock.now))
+    expires = base + PowerBIClient.PROBE_TOKEN_MARGIN_S + 10
+    c = _client(t, token=_jwt(expires))
+    c.get_schemas(prior_tables=_unlisted_prior(shared), unit_sink=_Run())
+
+    last_useful = expires - PowerBIClient.EXPIRY_SKEW_S - base
+    assert sent_at and max(sent_at) < last_useful
+    assert clock.now <= last_useful
+    assert len(c.unprobed_dataset_ids()) == shared
 
 
 def test_forced_refresh_keeps_a_confirmed_model_whose_live_read_fails(monkeypatch):

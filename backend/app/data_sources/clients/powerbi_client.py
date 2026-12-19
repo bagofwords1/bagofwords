@@ -1632,9 +1632,10 @@ UNION(
         paced_reached: set = set()
         reached_read_live = 0
         # A background run's whole executeQueries budget: the listed models'
-        # reads below are counted against it (without waiting, so they keep
-        # their speed), and the paced probe after them waits until what they
-        # used has refilled. One bucket for the run, so the phases add up.
+        # reads below and the paced probe after them all wait for it, so the
+        # run as a whole stays under the per-user limit however large the
+        # catalog. Nobody waits on a background run; a refresh someone does
+        # wait on has no bucket and keeps today's speed.
         run_bucket = self._new_query_bucket() if paced_probe else None
         if not paced_probe:
             # Capped and unpaced, as before; but no probe goes out once the
@@ -1679,10 +1680,10 @@ UNION(
 
         # Listed models are read live with the token as it is: no read goes
         # out once it is about to expire, and in a background run every read
-        # is counted against the run's budget (see `run_bucket`). A read the
-        # gate refuses fails like any other, and the model keeps its last
-        # indexed definition below.
-        with self._query_gate_for(self._expiry_deadline(), bucket=run_bucket, record_only=True):
+        # is paced by the run's budget (see `run_bucket`). A read the gate
+        # refuses fails without saying anything about access, and a known
+        # model keeps its last indexed definition below.
+        with self._query_gate_for(self._expiry_deadline(), bucket=run_bucket):
             # Phase 2: Try batch admin scan (tables + relationships in bulk), only
             # for workspaces that still have datasets needing introspection.
             ws_ids = sorted({ws_id for _, _, ws_id in introspect_tasks})
@@ -2054,18 +2055,13 @@ UNION(
                 "lock": threading.Lock()}
 
     @contextlib.contextmanager
-    def _query_gate_for(self, deadline: Optional[float], *, bucket: Optional[Dict] = None,
-                        record_only: bool = False):
+    def _query_gate_for(self, deadline: Optional[float], *, bucket: Optional[Dict] = None):
         """Gate every executeQueries attempt `_request` makes inside the block:
         refused once `deadline` passes, and drawn from `bucket` (shared by all
         threads, and by every phase of the run given the same bucket).
         Enforced per HTTP attempt, so retries of a throttled request count
-        and are cut off like first attempts.
-
-        `record_only`: requests are counted against the bucket (it may go
-        negative) but never wait, so a phase keeps its speed while a later
-        paced phase waits until the budget it used has refilled."""
-        gate = {"deadline": deadline, "bucket": bucket, "record_only": record_only}
+        and are cut off like first attempts."""
+        gate = {"deadline": deadline, "bucket": bucket}
         previous, self._query_gate = self._query_gate, gate
         try:
             yield gate
@@ -2083,11 +2079,7 @@ UNION(
         bucket = gate["bucket"]
         if bucket is not None:
             with bucket["lock"]:
-                if gate["record_only"]:
-                    self._refill(bucket)
-                    bucket["tokens"] -= 1.0
-                else:
-                    self._take_probe_token(bucket)
+                self._take_probe_token(bucket, deadline=gate["deadline"])
             if gate["deadline"] is not None and self._probe_wallclock() >= gate["deadline"]:
                 raise QueryDeadlineReached("access token expires before this request could be sent")
 
@@ -2112,9 +2104,13 @@ UNION(
         )
         bucket["at"] = now
 
-    def _take_probe_token(self, bucket: Dict, cost: float = 1.0) -> None:
+    def _take_probe_token(self, bucket: Dict, cost: float = 1.0,
+                          deadline: Optional[float] = None) -> None:
         """Wait until `cost` more executeQueries may go (token bucket).
-        Callers sharing a bucket across threads hold its lock."""
+        Callers sharing a bucket across threads hold its lock.
+
+        Raises `QueryDeadlineReached` instead of waiting when the turn would
+        come only at or past `deadline`: no wait outlasts the token."""
         from app.data_sources.clients.progress import discovery_heartbeat
 
         while True:
@@ -2122,7 +2118,10 @@ UNION(
             if bucket["tokens"] >= cost:
                 bucket["tokens"] -= cost
                 return
-            self._probe_sleep(min(1.0, (cost - bucket["tokens"]) / self.PROBE_RATE_PER_S))
+            wait_s = (cost - bucket["tokens"]) / self.PROBE_RATE_PER_S
+            if deadline is not None and self._probe_wallclock() + wait_s >= deadline:
+                raise QueryDeadlineReached("access token expires before this request's turn")
+            self._probe_sleep(min(1.0, wait_s))
             # Bounded wait: lets a stop request through and tells the run's
             # idle watchdog this is pacing, not a hang.
             discovery_heartbeat()
