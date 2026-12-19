@@ -6886,7 +6886,16 @@
       "allowDownloads": "Allow downloads",
       "test": "Validate URLs",
       "cancel": "Cancel",
-      "save": "Create"
+      "save": "Create",
+      "userAgent": "User agent",
+      "userAgentHelp": "Sent to these sites instead of the browser's default. Use an identifiable value when a site needs to recognise the agent.",
+      "locale": "Locale",
+      "timezone": "Time zone",
+      "viewport": "Window size (width × height)",
+      "identityHelp": "Leave empty to use the browser's defaults.",
+      "stealth": "Stealth mode",
+      "stealthHelp": "Look like a regular desktop Chrome for sites that refuse automated browsers. Enable only where the site's terms allow it. Does not solve captchas or bypass logins.",
+      "identity": "Browser identity"
     },
     "status": "Status",
     "connected": "Connected",

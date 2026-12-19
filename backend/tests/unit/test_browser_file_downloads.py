@@ -117,7 +117,7 @@ def browser(site, monkeypatch):
         return f"file-{len(saved)}"
 
     monkeypatch.setattr(bc, "save_download", fake_save)
-    monkeypatch.setattr(nav_mod, "get_browser_connection", lambda ctx: ([site + "/**"], True))
+    monkeypatch.setattr(nav_mod, "browser_connections", lambda ctx: [bc.BrowserConnection(id="conn", patterns=(site + "/**",))])
     report_id = f"rep-{id(saved)}"
     ctx = {"report": SimpleNamespace(id=report_id)}
 

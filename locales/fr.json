@@ -5444,12 +5444,21 @@
     "browserForm": {
       "allowDownloads": "Autoriser les téléchargements",
       "cancel": "Annuler",
+      "identity": "Identité du navigateur",
+      "identityHelp": "Laissez vide pour utiliser les valeurs par défaut du navigateur.",
+      "locale": "Langue et région",
       "name": "Nom",
       "namePlaceholder": "p. ex. Portail fournisseurs",
       "save": "Créer",
+      "stealth": "Mode furtif",
+      "stealthHelp": "Se présente comme un Chrome de bureau ordinaire pour les sites qui refusent les navigateurs automatisés. À activer uniquement si les conditions du site l'autorisent. Ne résout pas les captchas et ne contourne pas les connexions.",
       "test": "Valider les URL",
+      "timezone": "Fuseau horaire",
       "urls": "URL autorisées",
-      "urlsHelp": "Un motif par ligne, p. ex. https://portal.vendor.com/**. L'agent ne pourra visiter que les URL correspondantes."
+      "urlsHelp": "Un motif par ligne, p. ex. https://portal.vendor.com/**. L'agent ne pourra visiter que les URL correspondantes.",
+      "userAgent": "Agent utilisateur",
+      "userAgentHelp": "Envoyé à ces sites à la place de celui du navigateur. Utilisez une valeur identifiable lorsqu'un site doit reconnaître l'agent.",
+      "viewport": "Taille de la fenêtre (largeur × hauteur)"
     },
     "catAll": "Tout",
     "catBi": "BI et analytique",

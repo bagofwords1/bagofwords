@@ -126,6 +126,79 @@ class BrowserConfig(BaseModel):
 Icon: `frontend/public/data_sources_icons/browser.png` (resolved by `DataSourceIcon` via
 the normalized type token — no component change needed).
 
+### Browser identity
+
+How the browser presents itself is part of the connection, next to the allowlist:
+
+| Field | Effect | Empty means |
+| --- | --- | --- |
+| `user_agent` | `User-Agent` header and `navigator.userAgent` | the browser's own |
+| `locale` | `Accept-Language`, `navigator.language`, number/date formatting | browser default |
+| `timezone_id` | the time zone pages see (IANA name) | the server's |
+| `viewport_width` / `viewport_height` | window size, 320-1920, set as a pair | 1280 x 900 |
+| `stealth` | look like a regular desktop Chrome (below) | off |
+
+**It lives on the connection and is never a model-supplied tool parameter**, for
+three reasons:
+
+- *Playwright fixes it per context.* User agent, locale and time zone are set when
+  the browser context is created, and one context is reused across the turns of a
+  report. A per-call value would mean rebuilding the context and losing its cookies.
+- *The model must not choose identity.* The allowlist is the security boundary and
+  an admin may point it at internal sites. A user agent the model fills in is one a
+  prompt-injected page can steer; the page being read must not be able to change
+  the identity it is read with.
+- *It is a decision about a target.* "Vendor Portal" and "Internal Wiki" are
+  separate connections precisely so each can have its own rules; how we announce
+  ourselves to each is one of those rules.
+
+Hermes Agent and OpenClaw draw the same line: launch-time identity is operator
+config, and neither exposes a user-agent parameter to the model.
+
+Consequences that follow from "identity belongs to the connection":
+
+- **A URL is opened by the connection that allows it** (`connection_for_url`), with
+  that connection's identity — the first match when several allow it. Before this,
+  only the *first* browser connection attached to a report was ever used.
+- **One browser per connection.** A report's scope keeps a session per connection,
+  so cookies and identity never cross from one target to another. `browser_navigate`
+  returns the `session_id` of the connection it used; navigating to another
+  connection's URL returns that connection's session.
+- **An edit applies on the next open.** Changing a connection's identity retires
+  its open browser (an identity cannot be patched into a live context).
+- **Validated where a config enters** (create, update, test: `_validate_connection_config`)
+  and read leniently at run time (`identity_from_config`): a stored value the form
+  would refuse today is dropped on its own rather than sent to a site or allowed to
+  break the launch.
+
+#### Stealth
+
+Off by default, per connection. When on:
+
+- a full Chromium build is launched in preference to the headless shell when one is
+  installed, with
+  `--disable-blink-features=AutomationControlled` (otherwise Chromium itself sets
+  `navigator.webdriver`);
+- the user agent, unless the admin set one, is the one a desktop Chrome of the
+  *same build* sends — the real version, the real platform (Linux). Claiming a
+  platform that fonts, GPU and client hints contradict is itself a bot signal;
+- `playwright-stealth` patches the script-visible tells (plugins, `window.chrome`,
+  WebGL vendor, languages);
+- the locale defaults to `en-US`, and `Accept-Language` is sent the way Chrome
+  sends it (`fr-FR,fr;q=0.9`) so it agrees with `navigator.languages`.
+
+Stealth changes how the browser *looks*, not what it may *reach* or *do*: the
+allowlist interceptor and the egress proxy are untouched, and a captcha or login
+wall is still detected and reported as blocked. It is for sites that refuse
+automated browsers outright where automated access is permitted; it is not a
+captcha solver.
+
+Not included, deliberately: a per-connection **proxy**. When no deployment proxy is
+set, the local egress proxy is what enforces the allowlist on redirect hops; an
+upstream proxy has to chain through that guard rather than replace it, and needs
+its own design. **Extra HTTP headers** are effectively credentials and belong with
+phase 2.
+
 ### Granularity
 
 One connection per logical target — "Vendor Portal", "Internal Wiki" — each with its own
@@ -138,14 +211,29 @@ Five, chosen so each is a distinct policy posture:
 
 | Tool | Input | Returns | Default policy |
 | --- | --- | --- | --- |
-| `browser_navigate` | `url`, `session_id?` | url, title, compact snapshot | allow |
+| `browser_navigate` | `url`, `viewport?`, `session_id?` | url, title, compact snapshot | allow |
 | `browser_snapshot` | `session_id`, `full?`, `max_chars?` | a11y tree with refs | allow |
-| `browser_extract` | `session_id`, `query?` | bounded readable text | allow |
+| `browser_extract` | `session_id`, `query?`, `max_chars?` | bounded readable text | allow |
 | `browser_act` | `session_id`, `ref`, `action`, `text?` | result + fresh snapshot | **confirm** |
 | `browser_vision` | `session_id` | `file_id` + optional vision block | allow (separately deniable) |
 
 `browser_act`'s `action` enum folds click / type / press / scroll / hover / select /
 dialog into one tool, so the write posture is a single toggle rather than six.
+
+**What is a tool parameter and what is not.** The connection says *who we are and
+where we may go*; a tool parameter says *what to do on this page*. Anything the
+model fills in can be steered by the page it is reading, so identity and policy
+stay off the tools. Two task-shaped parameters exist:
+
+- `browser_navigate.viewport` — `{width, height}`, 320-1920. Lets the agent ask for
+  a page's mobile or wide layout. It is a window size, not a device preset: a
+  preset would change the user agent. It wins over the connection's size and stays
+  for the session until another is passed.
+- `browser_extract.query` — on a page longer than `max_chars`, the inline text is
+  the passages that mention the query's words (best matches first, in page order,
+  with a line of context) instead of the top of the page, which is usually
+  navigation. The full text is still saved to a file. A page that fits is returned
+  whole, and a query that matches nothing falls back to the top of the page.
 
 **Deliberately excluded:**
 
@@ -437,6 +525,10 @@ What shipped, and where it differs from the proposal above:
   line that expands on click; `BrowserVisionTool.vue` shows the screenshot inline. The
   four low-signal tools are in `GROUPABLE_TOOLS`; `browser_vision` is not, so a run
   collapses to one ticker line plus the screenshot card.
+
+- **Identity and stealth** are per connection (see [Browser identity](#browser-identity));
+  `tools/agent/browser_identity_probe.py` prints what a site observes for each
+  setting, and `docs/feedback-loops/browser-connection-identity.md` is the loop.
 
 Deferred within phase 1 (not blockers, called out honestly):
 

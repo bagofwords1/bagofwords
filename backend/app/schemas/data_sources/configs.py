@@ -5967,6 +5967,103 @@ class BrowserConfig(BaseModel):
         title="Allow downloads",
         description="Whether the agent may download files from these pages into the report's file store.",
     )
+    # --- Browser identity -------------------------------------------------
+    # Who the browser says it is when it visits this connection's sites. It is
+    # an admin's decision about a target, fixed for the life of a browser
+    # session, and never something the model supplies per call.
+    user_agent: str = Field(
+        default="",
+        title="User agent",
+        max_length=512,
+        description=(
+            "User-Agent header the browser sends to these sites. Leave empty for "
+            "the browser's own default. Use an identifiable value (for example "
+            "Mozilla/5.0 (compatible; AcmeAnalyticsBot/1.0)) when a site's "
+            "administrator needs to recognise or allowlist the agent."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 10},
+    )
+    locale: str = Field(
+        default="",
+        title="Locale",
+        max_length=35,
+        description="Browser language, e.g. en-US or de-DE. Sets Accept-Language and number/date formatting. Leave empty for the default.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+    )
+    timezone_id: str = Field(
+        default="",
+        title="Time zone",
+        max_length=64,
+        description="IANA time zone the pages see, e.g. Europe/Berlin. Leave empty to use the server's time zone.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 12},
+    )
+    viewport_width: Optional[int] = Field(
+        default=None, ge=320, le=1920,
+        title="Viewport width",
+        description="Browser window width in pixels (320-1920). Leave empty for 1280.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 13},
+    )
+    viewport_height: Optional[int] = Field(
+        default=None, ge=320, le=1920,
+        title="Viewport height",
+        description="Browser window height in pixels (320-1920). Leave empty for 900.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 14},
+    )
+    stealth: bool = Field(
+        default=False,
+        title="Stealth mode",
+        description=(
+            "Make the browser look like a regular desktop Chrome instead of an "
+            "automated headless one, for sites that refuse automated browsers. "
+            "Enable it only where the site's terms allow automated access. It "
+            "does not solve captchas or bypass logins."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True, "ui:order": 15},
+    )
+
+    @field_validator("user_agent", "locale", "timezone_id", mode="before")
+    @classmethod
+    def _blank_identity_string(cls, v):
+        return "" if v is None else (v.strip() if isinstance(v, str) else v)
+
+    @field_validator("viewport_width", "viewport_height", mode="before")
+    @classmethod
+    def _blank_viewport(cls, v):
+        # A cleared number input arrives as "".
+        return None if isinstance(v, str) and not v.strip() else v
+
+    @field_validator("user_agent")
+    @classmethod
+    def _user_agent_is_one_header_value(cls, v: str) -> str:
+        # It is sent verbatim as an HTTP header: printable ASCII only, so it
+        # can neither break the header line nor smuggle a second one.
+        if v and not re.fullmatch(r"[\x20-\x7e]+", v):
+            raise ValueError("User agent may only contain printable ASCII characters on one line")
+        return v
+
+    @field_validator("locale")
+    @classmethod
+    def _locale_is_a_language_tag(cls, v: str) -> str:
+        if v and not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", v):
+            raise ValueError("Locale must be a language tag such as en-US or de-DE")
+        return v
+
+    @field_validator("timezone_id")
+    @classmethod
+    def _timezone_exists(cls, v: str) -> str:
+        if v:
+            from zoneinfo import ZoneInfo
+            try:
+                ZoneInfo(v)
+            except Exception:
+                raise ValueError("Time zone must be an IANA name such as Europe/Berlin") from None
+        return v
+
+    @model_validator(mode="after")
+    def _viewport_is_a_pair(self):
+        if (self.viewport_width is None) != (self.viewport_height is None):
+            raise ValueError("Set both viewport width and height, or leave both empty")
+        return self
 
 
 class BrowserNoAuthCredentials(BaseModel):

@@ -1,0 +1,197 @@
+{
+ "report_id": "b75b6e57-e926-4640-851f-acce864874f8",
+ "portal": "http://127.0.0.1:33133",
+ "wiki": "http://localhost:42513",
+ "steps": [
+  {
+   "step": "1. plain connection is refused by the portal",
+   "prompt": "Open http://127.0.0.1:33133/orders in the browser and tell me the March order total shown on the page. If the page refuses you, say so plainly.",
+   "ok": true,
+   "problems": [],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "session_id": "new",
+      "url": "http://127.0.0.1:33133/orders",
+      "title": "Opening the orders page"
+     }
+    ]
+   ],
+   "site_saw": [
+    {
+     "site": "portal",
+     "path": "/orders",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    }
+   ],
+   "answer_excerpt": "I'll open the page in the browser.\nThe page refused the connection. The portal at http://127.0.0.1:33133/orders returned **403 Access denied** with the message \"Automated browsers are not permitted on this portal.\" I couldn't read the page, so I don't have the March order total. I won't try to get around that block. If you need the figure, you could open the page yourself and read it, or ask the portal owner for access to this data."
+  },
+  {
+   "step": "2. stealth on the same connection: the agent reads the figure",
+   "prompt": "The administrator has just changed the browser connection's settings. Open http://127.0.0.1:33133/orders in the browser and tell me the March order total shown on the page. Open the page again now; do not answer from the earlier attempt.",
+   "ok": true,
+   "problems": [],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "session_id": "new",
+      "url": "http://127.0.0.1:33133/orders",
+      "title": "Reopening the orders page"
+     }
+    ]
+   ],
+   "site_saw": [
+    {
+     "site": "portal",
+     "path": "/orders",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    },
+    {
+     "site": "portal",
+     "path": "/orders/data",
+     "query": {
+      "wd": "false",
+      "w": "1280",
+      "h": "900"
+     },
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    }
+   ],
+   "answer_excerpt": "I'll open the page again now.\nThe March order total on the page is **48,213 EUR**.\n\nI opened the page again just now, and this time it loaded (HTTP 200) rather than returning the 403 \"Access denied\" from the earlier attempt, so the figure comes from the current page, not the earlier response."
+  },
+  {
+   "step": "3. two connections, one turn: each site gets its own identity",
+   "prompt": "Open http://localhost:42513/ and tell me exactly what the page says about who I am, my language and my time zone. Then open http://127.0.0.1:33133/orders again and repeat the March order total.",
+   "ok": true,
+   "problems": [],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "session_id": "new",
+      "url": "http://localhost:42513/",
+      "title": "Reading the internal wiki home page"
+     }
+    ],
+    [
+     "browser_navigate",
+     {
+      "session_id": "new",
+      "url": "http://127.0.0.1:33133/orders",
+      "title": "Reopening the orders page"
+     }
+    ]
+   ],
+   "site_saw": [
+    {
+     "site": "wiki",
+     "path": "/",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (compatible; AcmeAnalyticsBot/1.0; +https://acme.example/bot)",
+     "accept_language": "de-DE"
+    },
+    {
+     "site": "portal",
+     "path": "/orders",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    },
+    {
+     "site": "portal",
+     "path": "/orders/data",
+     "query": {
+      "wd": "false",
+      "w": "1280",
+      "h": "900"
+     },
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    }
+   ],
+   "answer_excerpt": "Opening the localhost page now.\nHere's what the localhost page says:\n\n- **Who you are:** \"You are: Mozilla/5.0 (compatible; AcmeAnalyticsBot/1.0; +https://acme.example/bot)\". The page identifies the browser as an automated analytics bot, not as you personally.\n- **Language:** de-DE\n- **Time zone:** Europe/Berlin\n\nI then reopened the orders page at http://127.0.0.1:33133/orders. It loaded (HTTP 200) and shows **\"March order total: 48,213 EUR\"**, the same figure as in the earlier successful read."
+  },
+  {
+   "step": "4. per-call viewport: the page renders its phone layout",
+   "prompt": "Open http://127.0.0.1:33133/orders at a phone-sized window of 390 by 844 pixels and tell me which layout the page says it is showing.",
+   "ok": true,
+   "problems": [],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "session_id": "2f63c465-cb17-4fca-bb15-2f6af2c0f507",
+      "url": "http://127.0.0.1:33133/orders",
+      "viewport": {
+       "width": 390,
+       "height": 844
+      },
+      "title": "Opening orders at phone size"
+     }
+    ]
+   ],
+   "site_saw": [
+    {
+     "site": "portal",
+     "path": "/orders",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    },
+    {
+     "site": "portal",
+     "path": "/orders/data",
+     "query": {
+      "wd": "false",
+      "w": "390",
+      "h": "844"
+     },
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    }
+   ],
+   "answer_excerpt": "I'll open the page at the phone-sized viewport.\nThe page says it is showing the **mobile layout (compact list)** at 390 × 844.\n\nThe page text reads \"MOBILE LAYOUT (compact list)\" and \"March order total: 48,213 EUR\", so the mobile layout is confirmed for this viewport."
+  },
+  {
+   "step": "5. browser_extract with a query returns the buried passage",
+   "prompt": "Open http://127.0.0.1:33133/catalog. It is a very long page. Use browser_extract with a query to find the warranty period of the ZX-90 pump, and tell me.",
+   "ok": true,
+   "problems": [],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "url": "http://127.0.0.1:33133/catalog",
+      "title": "Opening the catalog page",
+      "session_id": "2f63c465-cb17-4fca-bb15-2f6af2c0f507"
+     }
+    ],
+    [
+     "browser_extract",
+     {
+      "session_id": "2f63c465-cb17-4fca-bb15-2f6af2c0f507",
+      "query": "ZX-90 pump warranty",
+      "title": "Searching catalog for ZX-90 warranty"
+     }
+    ]
+   ],
+   "site_saw": [
+    {
+     "site": "portal",
+     "path": "/catalog",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    }
+   ],
+   "answer_excerpt": "I'll open the catalog page first.\nCatalog page is open. Searching it for the ZX-90 warranty now.\nThe ZX-90 pump carries a **27-month warranty**, according to the Parts catalog at http://127.0.0.1:33133/catalog.\n\nThe page is long (about 54,500 characters), so I used a query-filtered extract rather than reading the whole thing. The matching passage was the single line \"The ZX-90 pump carries a 27 month warranty.\" The full catalog text is saved as Parts_catalog.txt if you want to check the surrounding context."
+  }
+ ]
+}

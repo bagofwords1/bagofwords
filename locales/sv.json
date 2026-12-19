@@ -5444,12 +5444,21 @@
     "browserForm": {
       "allowDownloads": "Tillåt nedladdningar",
       "cancel": "Avbryt",
+      "identity": "Webbläsarens identitet",
+      "identityHelp": "Lämna tomt för att använda webbläsarens standardvärden.",
+      "locale": "Språk och region",
       "name": "Namn",
       "namePlaceholder": "t.ex. Leverantörsportal",
       "save": "Skapa",
+      "stealth": "Smygläge",
+      "stealthHelp": "Ser ut som en vanlig Chrome på datorn för webbplatser som nekar automatiserade webbläsare. Aktivera bara där webbplatsens villkor tillåter det. Löser inte captcha och kringgår inte inloggningar.",
       "test": "Validera URL:er",
+      "timezone": "Tidszon",
       "urls": "Tillåtna URL:er",
-      "urlsHelp": "Ett mönster per rad, t.ex. https://portal.vendor.com/**. Agenten får bara besöka URL:er som matchar."
+      "urlsHelp": "Ett mönster per rad, t.ex. https://portal.vendor.com/**. Agenten får bara besöka URL:er som matchar.",
+      "userAgent": "Användaragent",
+      "userAgentHelp": "Skickas till dessa webbplatser i stället för webbläsarens standardvärde. Använd ett identifierbart värde när en webbplats behöver känna igen agenten.",
+      "viewport": "Fönsterstorlek (bredd × höjd)"
     },
     "catAll": "Alla",
     "catBi": "BI och analys",

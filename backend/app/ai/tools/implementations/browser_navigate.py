@@ -15,11 +15,11 @@ from app.ai.tools.implementations._browser_common import (
     collect_downloads,
     detect_block,
     downloads_hint,
-    get_browser_connection,
+    browser_connections,
+    connection_for_url,
     is_download_navigation_error,
     session_manager,
     settle_downloads,
-    url_matches_patterns,
 )
 
 
@@ -96,11 +96,10 @@ class BrowserNavigateTool(Tool):
                 yield self._fail("This session cannot be used for URL navigation", "session_scope_mismatch")
                 return
 
-        conn = get_browser_connection(runtime_ctx)
-        if conn is None:
+        connections = browser_connections(runtime_ctx)
+        if not connections:
             yield self._fail("No browser connection is attached to this report.", "no_connection")
             return
-        patterns, allow_downloads = conn
 
         if data.url and data.url.strip().lower().startswith(("blob:", "data:")):
             # A blob: URL names an object held in memory by the tab that made
@@ -116,7 +115,11 @@ class BrowserNavigateTool(Tool):
             )
             return
 
-        if not url_matches_patterns(data.url, patterns):
+        # Each connection is its own target: the URL is opened by the
+        # connection that allows it, with that connection's identity.
+        conn = connection_for_url(connections, data.url)
+        if conn is None:
+            patterns = [p for c in connections for p in c.patterns]
             allowed = "; ".join(patterns[:15]) if patterns else "(none configured)"
             yield self._fail(
                 f"{data.url} is outside this browser connection's allowed URLs. "
@@ -129,7 +132,10 @@ class BrowserNavigateTool(Tool):
 
         yield ToolProgressEvent(type="tool.progress", payload={"stage": "launching"})
         try:
-            s = await session_manager.open(str(runtime_ctx["report"].id), patterns, allow_downloads, runtime_ctx=runtime_ctx)
+            s = await session_manager.open(
+                str(runtime_ctx["report"].id), list(conn.patterns), conn.allow_downloads,
+                runtime_ctx=runtime_ctx, connection=conn, viewport=data.viewport,
+            )
             await session_manager.track_downloads(s, runtime_ctx)
         except Exception as e:
             yield self._fail(f"Could not start the browser: {e}", "launch_failed")

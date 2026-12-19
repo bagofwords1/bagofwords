@@ -5444,12 +5444,21 @@
     "browserForm": {
       "allowDownloads": "Downloads erlauben",
       "cancel": "Abbrechen",
+      "identity": "Browser-Identität",
+      "identityHelp": "Leer lassen, um die Standardwerte des Browsers zu verwenden.",
+      "locale": "Sprache und Region",
       "name": "Name",
       "namePlaceholder": "z. B. Lieferantenportal",
       "save": "Erstellen",
+      "stealth": "Stealth-Modus",
+      "stealthHelp": "Der Browser erscheint als normaler Desktop-Chrome für Websites, die automatisierte Browser ablehnen. Nur aktivieren, wenn die Nutzungsbedingungen der Website dies erlauben. Löst keine Captchas und umgeht keine Anmeldungen.",
       "test": "URLs prüfen",
+      "timezone": "Zeitzone",
       "urls": "Erlaubte URLs",
-      "urlsHelp": "Ein Muster pro Zeile, z. B. https://portal.vendor.com/**. Der Agent darf nur passende URLs aufrufen."
+      "urlsHelp": "Ein Muster pro Zeile, z. B. https://portal.vendor.com/**. Der Agent darf nur passende URLs aufrufen.",
+      "userAgent": "User-Agent",
+      "userAgentHelp": "Wird an diese Websites anstelle des Browser-Standards gesendet. Verwenden Sie einen erkennbaren Wert, wenn eine Website den Agenten erkennen muss.",
+      "viewport": "Fenstergröße (Breite × Höhe)"
     },
     "catAll": "Alle",
     "catBi": "BI & Analytics",
