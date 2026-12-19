@@ -842,3 +842,74 @@ def test_capped_probe_checks_every_known_model_over_repeated_refreshes(monkeypat
 
     probed = {i for i in range(known) if t.attempted("POST", f"/v1.0/myorg/datasets/ds{i}/")}
     assert probed == set(range(known))
+
+
+def test_listed_reads_and_paced_probe_share_one_budget(monkeypatch):
+    """A user with models both in their workspaces (listed, read live) and
+    shared item-level (probed): the listed reads come first and must count
+    against the same per-user budget, so the paced probe after them waits
+    instead of stacking a fresh burst on top (Microsoft: 120/min/user)."""
+    listed, shared = 40, 70
+    t = _Tenant()
+    clock = _FakeClock()
+    monkeypatch.setattr(PowerBIClient, "_probe_clock", staticmethod(clock.monotonic))
+    monkeypatch.setattr(PowerBIClient, "_probe_sleep", staticmethod(clock.sleep))
+    monkeypatch.setattr(PowerBIClient, "PROBE_WORKERS", 1)
+    t.route("GET", "/groups", _resp(200, {"value": [{"id": "ws-l", "name": "listed"}]}))
+    t.route("GET", "/groups/ws-l/datasets",
+            _resp(200, {"value": [{"id": f"l{i}", "name": f"L{i}"} for i in range(listed)]}))
+    t.route("GET", "/groups/ws-l/reports", _resp(200, {"value": []}))
+    t.route("POST", "/executeQueries", ROW_OK)
+    sent_at = []
+    original = t._dispatch
+
+    def dispatch(method, url):
+        if url.endswith("/executeQueries"):
+            sent_at.append(clock.now)
+        return original(method, url)
+
+    t._dispatch = dispatch
+
+    def read(self, ws_id, ds_id):
+        for _ in range(2):   # DAX INFO + relationships
+            self._request("POST", f"{self.BASE_URL}/groups/{ws_id}/datasets/{ds_id}/executeQueries")
+        return _live_columns("id"), [], None
+
+    monkeypatch.setattr(PowerBIClient, "get_dataset_tables_with_reason", read)
+    c = _client(t)
+    published = c.get_schemas(prior_tables=_unlisted_prior(shared), unit_sink=_Run())
+
+    assert len(published) == listed + shared
+    assert len(sent_at) == 2 * listed + shared
+    busiest = max(sum(1 for b in sent_at if a <= b < a + 60) for a in sent_at)
+    assert busiest <= 120
+
+
+def test_forced_refresh_keeps_a_confirmed_model_whose_live_read_fails(monkeypatch):
+    """A refresh someone waits on, forced: both item-shared models pass their
+    probe, then the token runs out while the second is read live. A model
+    whose access was just confirmed is not dropped (a personal catalog would
+    revoke it): it keeps its last indexed definition, and the failed read is
+    reported."""
+    t = _Tenant()
+    _no_listing(t)
+    for i in range(2):
+        t.route("POST", f"/v1.0/myorg/datasets/ds{i}/executeQueries", ROW_OK)
+    base = 1_700_000_000.0
+    expires = base + 3600
+    now = {"t": base}
+    monkeypatch.setattr(PowerBIClient, "_probe_wallclock", staticmethod(lambda: now["t"]))
+
+    def read(self, ws_id, ds_id):
+        if ds_id == "ds1":
+            now["t"] = expires                # the token runs out during this read
+            self._request("POST", f"{self.BASE_URL}/groups/{ws_id}/datasets/{ds_id}/executeQueries")
+        return _live_columns("id", "discount"), [], None
+
+    monkeypatch.setattr(PowerBIClient, "get_dataset_tables_with_reason", read)
+    c = _client(t, token=_jwt(expires))
+    published = c.get_schemas(prior_tables=_unlisted_prior(2), force_refresh=True)
+
+    by_name = {x.name: [col.name for col in x.columns] for x in published}
+    assert by_name == {"m0/T": ["id", "discount"], "m1/T": ["id"]}
+    assert [d["datasetId"] for d in c.discovery_diagnostics] == ["ds1"]
