@@ -2606,6 +2606,8 @@
       "dataProfile": "Perfil de datos"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Editar una copia",
+      "openAsNewQueryTitle": "Abre este código como una nueva consulta guardada tuya. Se ejecuta con tu acceso; el original no cambia.",
       "editQueryCode": "Editar código de consulta",
       "saveAsCachedTable": "Guardar como tabla en caché",
       "saveAsCachedTableTooltip": "Guarda esta consulta en caché en la conexión para que los agentes respondan desde una copia local",
@@ -10923,7 +10925,8 @@
     "stopping": "Deteniendo…",
     "stopTitle": "Detener esta consulta. Se cancela en el origen.",
     "stopped": "Detenida. La consulta se canceló.",
-    "noPreview": "Todavía no hay vista previa."
+    "noPreview": "Todavía no hay vista previa.",
+    "previewOnlyNotice": "Los cambios aquí no se guardan. Edita y ejecuta para depurar."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos los espacios que esta identidad puede ver"

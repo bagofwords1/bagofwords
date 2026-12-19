@@ -2606,6 +2606,8 @@
       "dataProfile": "פרופיל נתונים"
     },
     "widgetPreview": {
+      "openAsNewQuery": "ערוך עותק",
+      "openAsNewQueryTitle": "פתיחת הקוד כשאילתה שמורה חדשה משלך. רץ עם ההרשאות שלך; המקור לא משתנה.",
       "editQueryCode": "ערוך קוד שאילתה",
       "saveAsCachedTable": "שמור כטבלה במטמון",
       "saveAsCachedTableTooltip": "שמור את השאילתה הזו במטמון על החיבור, כך שהסוכנים יענו מעותק מקומי",
@@ -10943,7 +10945,8 @@
     "stopping": "עוצר…",
     "stopTitle": "עצירת השאילתה. היא מבוטלת במקור הנתונים.",
     "stopped": "נעצר. השאילתה בוטלה.",
-    "noPreview": "עדיין אין תצוגה מקדימה."
+    "noPreview": "עדיין אין תצוגה מקדימה.",
+    "previewOnlyNotice": "שינויים כאן לא נשמרים. אפשר לערוך ולהריץ כדי לדבג."
   },
   "confluenceFileScope": {
     "allSpaces": "כל המרחבים שהזהות הזו יכולה לראות"

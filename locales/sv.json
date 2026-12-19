@@ -2323,6 +2323,8 @@
       "dataProfile": "Dataprofil"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Redigera en kopia",
+      "openAsNewQueryTitle": "Öppna koden som en ny egen sparad fråga. Körs med din åtkomst; originalet ändras inte.",
       "editQueryCode": "Redigera frågekod",
       "saveAsCachedTable": "Spara som cachad tabell",
       "saveAsCachedTableTooltip": "Cachelagra den här frågan på anslutningen så att agenter svarar från en lokal kopia",
@@ -8883,6 +8885,9 @@
     "subtitle": "Exempelrader från {connection}, lästa direkt från källan.",
     "close": "Stäng",
     "button": "Förhandsgranska"
+  },
+  "queryRun": {
+    "previewOnlyNotice": "Ändringar här sparas inte. Redigera och kör för att felsöka."
   },
   "confluenceFileScope": {
     "allSpaces": "Alla utrymmen som den här identiteten kan se"

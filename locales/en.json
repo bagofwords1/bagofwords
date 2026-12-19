@@ -2748,6 +2748,8 @@
       "dataProfile": "Data Profile"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Edit a copy",
+      "openAsNewQueryTitle": "Open this code as a new saved query of your own. Runs with your access; the original is not changed.",
       "editQueryCode": "Edit query code",
       "saveAsCachedTable": "Save as cached table",
       "saveAsCachedTableTooltip": "Cache this query on the connection so agents answer from a local copy",
@@ -10952,7 +10954,8 @@
     "stopping": "Stopping…",
     "stopTitle": "Stop this query. It is cancelled at the source.",
     "stopped": "Stopped. The query was cancelled.",
-    "noPreview": "No preview yet."
+    "noPreview": "No preview yet.",
+    "previewOnlyNotice": "Changes here are not saved. Edit and run to debug."
   },
   "confluenceFileScope": {
     "allSpaces": "Every space this identity can see"

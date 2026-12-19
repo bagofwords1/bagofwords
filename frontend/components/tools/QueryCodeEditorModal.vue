@@ -16,6 +16,7 @@
             @click="activeTab = 'code'"
           >Query</button>
           <button
+            v-if="!previewOnly"
             class="py-2 text-xs transition-colors border-b-2 -mb-px"
             :class="activeTab === 'visuals' ? 'text-blue-600 border-blue-600 font-medium' : 'text-gray-500 dark:text-gray-400 border-transparent hover:text-gray-700 dark:hover:text-gray-300'"
             @click="activeTab = 'visuals'"
@@ -51,6 +52,11 @@
               </ClientOnly>
               <div v-if="errorMsg" class="mt-2 text-xs text-red-600">{{ errorMsg }}</div>
               <div v-if="canRunCustomCode" class="mt-3 flex items-center justify-end gap-2">
+                <!-- Run-only: the code can be tried but not saved. -->
+                <div v-if="previewOnly" class="me-auto flex items-center gap-1.5 text-xs text-ink-muted" data-testid="query-editor-preview-only">
+                  <UIcon name="i-heroicons-information-circle" class="w-3.5 h-3.5 shrink-0" />
+                  {{ t('queryRun.previewOnlyNotice') }}
+                </div>
                 <!-- In the button row: directly under the editor, Monaco's
                      layers paint over a line of text. -->
                 <div v-if="run.stopped.value && !running && !errorMsg" class="me-auto flex items-center gap-1.5 text-xs text-ink-muted" data-testid="query-editor-stopped">
@@ -72,7 +78,7 @@
                 >
                   {{ run.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
                 </UButton>
-                <button class="px-3 py-1.5 text-xs rounded bg-gray-800 text-white hover:bg-gray-700" :disabled="running" data-testid="query-editor-save" @click="runNewStep">
+                <button v-if="!previewOnly" class="px-3 py-1.5 text-xs rounded bg-gray-800 text-white hover:bg-gray-700" :disabled="running" data-testid="query-editor-save" @click="runNewStep">
                   <span v-if="running && runMode === 'save'">{{ t('queryRun.saving') }}</span>
                   <span v-else>{{ t('queryRun.save') }}</span>
                 </button>
@@ -126,7 +132,7 @@
              :running="running"
              :run-mode="runMode"
              :error-msg="errorMsg"
-             show-save
+             :show-save="!previewOnly"
              @run="previewRun"
              @save="runNewStep"
            />
@@ -249,6 +255,9 @@ interface Props {
   title: string
   stepId?: string | null
   toolExecutionId?: string | null
+  // Run without Save (and without the Visuals tab, which saves too): for
+  // debugging a query where it must not change, e.g. in a run's trace.
+  previewOnly?: boolean
 }
 
 const props = defineProps<Props>()
@@ -648,6 +657,7 @@ async function previewRun() {
 }
 
 async function runNewStep() {
+  if (props.previewOnly) return
   running.value = true
   runMode.value = 'save'
   errorMsg.value = ''

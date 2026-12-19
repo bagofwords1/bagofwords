@@ -16,13 +16,14 @@
             {{ t('tools.createData.bowSource') }}
           </span>
           <button
-            v-if="queryId && canRunCustomCode && (canEdit || !readonly) && !compact"
+            v-if="queryId && canRunCustomCode && !editHidden && (canEdit || !readonly) && !compact"
             @click.stop="onEditClick"
-            class="text-xs px-2 py-0.5 text-ink-muted rounded transition-colors flex items-center"
-            :title="t('tools.widgetPreview.editQueryCode')"
+            class="text-xs px-2 py-0.5 text-ink-muted rounded transition-colors flex items-center shrink-0 whitespace-nowrap"
+            :title="editAsCopy ? t('tools.widgetPreview.openAsNewQueryTitle') : t('tools.widgetPreview.editQueryCode')"
+            data-testid="widget-edit-query"
           >
-            <Icon name="heroicons-pencil-square" class="w-3.5 h-3.5 me-1" />
-            {{ t('tools.widgetPreview.edit') }}
+            <Icon :name="editAsCopy ? 'heroicons-document-duplicate' : 'heroicons-pencil-square'" class="w-3.5 h-3.5 me-1" />
+            {{ editAsCopy ? t('tools.widgetPreview.openAsNewQuery') : t('tools.widgetPreview.edit') }}
           </button>
         </div>
         <div class="flex items-center gap-3">
@@ -299,13 +300,14 @@
 
                     <!-- Edit button -->
                     <button
-                      v-if="queryId && canRunCustomCode && (canEdit || !readonly)"
+                      v-if="queryId && canRunCustomCode && !editHidden && (canEdit || !readonly)"
                       @click="onEditClick"
                       class="text-xs px-2 py-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors flex items-center"
-                      :title="t('tools.widgetPreview.editCode')"
+                      :title="editAsCopy ? t('tools.widgetPreview.openAsNewQueryTitle') : t('tools.widgetPreview.editCode')"
+                      data-testid="widget-edit-code"
                     >
-                      <Icon name="heroicons-pencil-square" class="w-3 h-3 me-1" />
-                      {{ t('tools.widgetPreview.edit') }}
+                      <Icon :name="editAsCopy ? 'heroicons-document-duplicate' : 'heroicons-pencil-square'" class="w-3 h-3 me-1" />
+                      {{ editAsCopy ? t('tools.widgetPreview.openAsNewQuery') : t('tools.widgetPreview.edit') }}
                     </button>
                   </div>
 
@@ -488,6 +490,7 @@ import { copyText } from '~/utils/clipboard'
 import { computed, ref, watch, nextTick, defineAsyncComponent, inject, provide, onMounted, onUnmounted, unref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMyFetch } from '~/composables/useMyFetch'
+import { QUERY_EDIT_MODE } from '~/composables/usePermissions'
 import { dateInputValue, withDateRangeBound, dateRangeToSend, dateRangeRunValue, dateRangeReversed } from '~/composables/useQueryParams'
 import { cardHydrationRequest, deriveViewerRun } from '~/utils/viewerRunHydration'
 import {
@@ -552,6 +555,9 @@ const emit = defineEmits(['toggleSplitScreen', 'editQuery', 'openDataPanel'])
 // the right to change it (`run_custom_code`, enforced on the run route).
 const canRunCustomCode = useCanRunCustomCode()
 const canViewCode = useCanViewCode()
+const queryEditModeRef = inject(QUERY_EDIT_MODE, null)
+const editAsCopy = computed(() => queryEditModeRef?.value === 'copy')
+const editHidden = computed(() => queryEditModeRef?.value === 'none')
 const { isExcel } = useExcel()
 const { t } = useResponseI18n()
 // The parameter re-run can be stopped while it runs.
@@ -1826,7 +1832,9 @@ function onEditClick() {
     queryId: queryId.value,
     stepId: step.value?.id || null,
     initialCode: step.value?.code || '',
-    title: widgetTitle.value
+    title: widgetTitle.value,
+    // The agents the code ran on, for a host that opens it as a new query.
+    dataSourceIds: ((props.toolExecution as any)?.data_sources || []).map((d: any) => String(d.id)).filter(Boolean),
   })
 }
 

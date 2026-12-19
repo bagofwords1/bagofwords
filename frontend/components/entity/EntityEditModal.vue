@@ -216,6 +216,11 @@ const props = defineProps<{
   editorLang?: string
   // create mode: the agent whose Queries panel opened the form
   dsId?: string | null
+  // create mode, prefilled from elsewhere (a run's trace): the code, its
+  // title and the agents it ran on, in place of the template and `dsId`.
+  initialCode?: string | null
+  initialTitle?: string | null
+  dsIds?: string[] | null
 }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', v: boolean): void
@@ -331,13 +336,14 @@ async function reset() {
     return
   }
   form.value = {
-    type: 'model', title: '', description: null, status: 'published',
-    data_source_ids: props.dsId ? [props.dsId] : [], global_status: null,
+    type: 'model', title: props.initialTitle || '', description: null, status: 'published',
+    data_source_ids: props.dsIds?.length ? [...props.dsIds] : (props.dsId ? [props.dsId] : []), global_status: null,
     auto_refresh_enabled: false, auto_refresh_interval: null, auto_refresh_interval_unit: null,
   }
   savedCode.value = ''
   paramSpecs.value = []
   paramsOpen.value = false
+  if (props.initialCode) { code.value = props.initialCode; return }
   code.value = template()
   if (!props.dsId) return
   try {

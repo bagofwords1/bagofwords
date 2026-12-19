@@ -2323,6 +2323,8 @@
       "dataProfile": "Datenprofil"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Kopie bearbeiten",
+      "openAsNewQueryTitle": "Diesen Code als eigene neue gespeicherte Abfrage öffnen. Läuft mit Ihrem Zugriff; das Original bleibt unverändert.",
       "editQueryCode": "Abfragecode bearbeiten",
       "saveAsCachedTable": "Als zwischengespeicherte Tabelle speichern",
       "saveAsCachedTableTooltip": "Diese Abfrage auf der Verbindung zwischenspeichern, damit Agenten aus einer lokalen Kopie antworten",
@@ -8883,6 +8885,9 @@
     "subtitle": "Beispielzeilen aus {connection}, live aus der Quelle gelesen.",
     "close": "Schließen",
     "button": "Vorschau"
+  },
+  "queryRun": {
+    "previewOnlyNotice": "Änderungen hier werden nicht gespeichert. Bearbeiten und ausführen, um Fehler zu suchen."
   },
   "confluenceFileScope": {
     "allSpaces": "Alle Bereiche, die diese Identität sehen kann"
