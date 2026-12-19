@@ -952,6 +952,24 @@
       "automation_transfer_declined": {
         "title": "{actor} a refusé \"{name}\"",
         "body": "Rien n'a changé."
+      },
+      "dashboard_entity_changed": {
+        "title": "« {dashboard} » lit une requête enregistrée qui a changé",
+        "body": "La requête enregistrée « {entity} » que lit ce dashboard a changé.",
+        "title_entity_changed": "« {dashboard} » peut afficher des résultats différents",
+        "body_entity_changed": "La requête enregistrée « {entity} » a changé, et la forme de son résultat aussi.",
+        "title_entity_fails": "« {dashboard} » lit une requête enregistrée qui ne s'exécute plus",
+        "body_entity_fails": "La requête enregistrée « {entity} » a été modifiée et échoue maintenant. La prochaine actualisation du dashboard échouera.",
+        "title_entity_unavailable": "« {dashboard} » lit une requête enregistrée qui n'est plus publiée",
+        "body_entity_unavailable": "La requête enregistrée « {entity} » n'est plus publiée. La prochaine actualisation du dashboard échouera.",
+        "title_entity_deleted": "« {dashboard} » lit une requête enregistrée qui a été supprimée",
+        "body_entity_deleted": "La requête enregistrée « {entity} » a été supprimée. La prochaine actualisation du dashboard échouera.",
+        "title_entity_stale": "« {dashboard} » ne se mettra plus à jour",
+        "body_entity_stale": "La requête enregistrée « {entity} » a été modifiée et ne s'exécute plus. Le dashboard affiche son dernier résultat jusqu'à sa correction.",
+        "title_entity_several": "« {dashboard} » lit des requêtes enregistrées qui ont changé",
+        "body_entity_several": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Le détail les liste une par une.",
+        "title_entity_several_fail": "« {dashboard} » lit des requêtes enregistrées qui ont changé : sa prochaine actualisation échouera",
+        "body_entity_several_fail": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Sa prochaine actualisation échouera ; le détail les liste une par une."
       }
     },
     "checkin": {
@@ -1051,7 +1069,40 @@
       "nothingAdded": "Rien n'a été ajouté par le même changement",
       "renamedTo": "Probablement renommé en {name}",
       "renamedToInactive": "Probablement renommé en {name} (pas encore activé pour l'agent)",
-      "usedColumnsMany": "Colonnes lues : {columns}"
+      "usedColumnsMany": "Colonnes lues : {columns}",
+      "entity": {
+        "changed": "{query} : le résultat de la requête enregistrée {entity} a changé",
+        "fails": "{query} : la requête enregistrée {entity} ne s'exécute plus",
+        "unpublished": "{query} : la requête enregistrée {entity} a été dépubliée",
+        "suggested": "{query} : la requête enregistrée {entity} a été envoyée pour approbation et n'est pas publiée avant d'être approuvée",
+        "deleted": "{query} : la requête enregistrée {entity} a été supprimée",
+        "stale": "{query} : la requête enregistrée {entity} ne s'exécute plus ; le dashboard garde son dernier résultat"
+      },
+      "entityPrompt": {
+        "intro": "Dans le dashboard « {dashboard} », la requête {queries} lit la requête enregistrée « {entity} ». | Dans le dashboard « {dashboard} », les requêtes {queries} lisent la requête enregistrée « {entity} ».",
+        "what": {
+          "changed": "Son code a été modifié ({when}) et son résultat a changé :",
+          "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus. Elle est en direct (exécutée à chaque lecture) : le dashboard échoue à sa prochaine actualisation jusqu'à sa correction.",
+          "unpublished": "Elle a été dépubliée ({when}) : le dashboard ne peut plus la lire. La prochaine actualisation du dashboard échouera.",
+          "suggested": "Elle a été envoyée pour approbation ({when}) et n'est pas publiée avant d'être approuvée. La prochaine actualisation du dashboard échouera.",
+          "deleted": "Elle a été supprimée ({when}). La prochaine actualisation du dashboard échouera.",
+          "stale": "Son code a été modifié ({when}) et elle ne s'exécute plus. Le dashboard affiche son dernier résultat, mais ne se mettra pas à jour avant sa correction."
+        },
+        "failure": "Son erreur : {reason}",
+        "definition": "Sa définition avant sa suppression (« {entity} ») :",
+        "columns": "Son résultat avait les colonnes : {columns}",
+        "stepAdapt": "#. Adapte les requêtes au nouveau résultat de la requête enregistrée.",
+        "stepWait": "#. Si elle est sur le point d'être approuvée, attendre peut suffire : vérifie d'abord avec son propriétaire.",
+        "stepEquivalent": "#. Cherche dans le catalogue une requête enregistrée équivalente. Montre-moi en quoi elle diffère et ne l'utilise pas avant mon accord.",
+        "stepInline": "#. S'il n'y en a pas, intègre son SQL directement dans l'étape.",
+        "stepFixQuery": "#. La requête enregistrée elle-même est cassée : la meilleure correction est en elle. Dis-moi si tu peux la corriger, ou demande à son propriétaire. Sinon :",
+        "shown": "Aujourd'hui, la requête « {query} » du dashboard affiche les colonnes : {columns}.",
+        "willLose": "Après la prochaine actualisation, il manquera à « {query} » : {columns}.",
+        "stepLost": "#. Une colonne que le dashboard affiche aujourd'hui va manquer. Demande-moi s'il faut la retirer du dashboard ou la calculer autrement ; ne décide pas seul.",
+        "currentCode": "Son code actuel (« {entity} ») :",
+        "stepDraft": "#. Tes modifications dans cette conversation restent un brouillon : le dashboard publié ne change pas tant que personne ne le publie. Ne publie pas."
+      },
+      "notUpdating": "Ne se met plus à jour"
     },
     "filterBroadcasts": "Diffusions"
   },
@@ -10038,5 +10089,24 @@
       "description": "À côté du logo. Désactivez-le si votre logo contient déjà le nom.",
       "needsLogo": "Importez une icône d'organisation dans Général pour masquer le nom."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Enregistrer les modifications de cette requête enregistrée ?",
+      "unpublish": "Dépublier cette requête enregistrée ?",
+      "suggest": "Envoyer cette requête enregistrée pour approbation ?",
+      "delete": "Supprimer cette requête enregistrée ?"
+    },
+    "usedBy": "Utilisée par {n} dashboards publiés.",
+    "hidden": "Et {n} autres auxquels vous n'avez pas accès",
+    "ownersTold": "Leurs propriétaires seront prévenus et pourront les corriger avec l'agent.",
+    "cancel": "Annuler",
+    "confirm": {
+      "edit": "Enregistrer quand même",
+      "unpublish": "Dépublier quand même",
+      "suggest": "Envoyer quand même",
+      "delete": "Supprimer"
+    },
+    "agentDelete": "{n} dashboards publiés lisent une requête enregistrée qui sera supprimée."
   }
 }

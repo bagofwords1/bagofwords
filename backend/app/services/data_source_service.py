@@ -2698,21 +2698,9 @@ class DataSourceService:
 
         data_source_id = str(data_source.id)
 
-        attached_elsewhere = (
-            select(assoc.c.entity_id)
-            .where(assoc.c.data_source_id != data_source_id)
-        )
-        only_here_q = await db.execute(
-            select(Entity.id)
-            .join(assoc, assoc.c.entity_id == Entity.id)
-            .where(
-                assoc.c.data_source_id == data_source_id,
-                Entity.organization_id == str(organization.id),
-                Entity.deleted_at.is_(None),
-                ~Entity.id.in_(attached_elsewhere),
-            )
-        )
-        only_here = [str(row[0]) for row in only_here_q.fetchall()]
+        # The same list the delete warning shows (entity_dependencies).
+        from app.services.entity_dependencies import agent_scoped_entity_ids
+        only_here = await agent_scoped_entity_ids(db, str(organization.id), data_source_id)
 
         entity_service = EntityService()
         for entity_id in only_here:

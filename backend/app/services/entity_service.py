@@ -906,6 +906,16 @@ class EntityService:
 
         chosen_view = await self._step_saved_view(db, step)
         previous_step_id = entity.source_step_id
+        # The result readers had and the definition that produced it: the
+        # dashboards that read this query are told when the overwrite changes
+        # what they show (entity_dependencies), as after an edit and a run.
+        import copy as _copy
+        from app.services.entity_dependencies import (
+            definition_fingerprint, stamp_fingerprint, stored_fingerprint,
+        )
+        previous_data = _copy.deepcopy(entity.data) if isinstance(entity.data, dict) else None
+        if previous_data and stored_fingerprint(previous_data) is None:
+            previous_data = stamp_fingerprint(previous_data, definition_fingerprint(entity))
 
         entity.title = new_title
         if description_override is not None:
@@ -938,6 +948,8 @@ class EntityService:
             entity.applied_params = None
         else:
             entity.data = resolution.data or {}
+            if entity.data:
+                entity.data = stamp_fingerprint(entity.data, definition_fingerprint(entity))
             entity.applied_params = getattr(step, "applied_params", None)
         entity.original_data_model = step.data_model or {}
         entity.view = chosen_view or getattr(step, "view", None) or {"type": "table"}
@@ -958,6 +970,10 @@ class EntityService:
         await db.flush()
         await db.commit()
         await db.refresh(entity)
+        if entity.data:
+            # Withheld (each reader runs it): no shared result to compare.
+            await self._tell_dashboards_after_edit(db, entity, organization, current_user,
+                                                   previous_data=previous_data, code=entity.code or "")
 
         try:
             await telemetry.capture(
@@ -1448,6 +1464,18 @@ class EntityService:
         if not user_permissions:
             raise HTTPException(status_code=403, detail="Permission denied: not an organization member")
 
+        # A result stored before definitions were fingerprinted came from the
+        # definition as it is now, before this edit: stamp that, so the run
+        # after the edit can tell the dashboards that read it what changed.
+        from app.services.entity_dependencies import (
+            definition_fingerprint, stamp_fingerprint, stored_fingerprint,
+        )
+        # Only when the definition changes: a rename leaves the result alone.
+        if (payload.model_fields_set & {"code", "parameters", "data_source_ids"}
+                and isinstance(entity.data, dict) and entity.data
+                and stored_fingerprint(entity.data) is None):
+            entity.data = stamp_fingerprint(entity.data, definition_fingerprint(entity))
+
         # Determine what type of update this is and check permissions
         update_type = self._determine_update_type(
             entity, payload, current_user, user_permissions,
@@ -1528,11 +1556,20 @@ class EntityService:
         entity_title = entity.title
         agent_ids = sorted(str(ds.id) for ds in (entity.data_sources or []))
 
+        # The dashboards that read it, found while it still resolves (also
+        # when an agent's delete removes it), told once it is gone.
+        from app.services.entity_dependencies import DELETED, dashboards_reading, tell_owners
+        readers = await dashboards_reading(db, str(organization.id), str(entity_id)) \
+            if entity.status == "published" else []
+
         # Soft delete: the row, its code and its agents stay, hidden from every
         # read (app.models.entity), so a deletion (by a person, or with the
         # agent it was saved on) can be undone with restore_entity.
         entity.deleted_at = datetime.utcnow()
         await db.commit()
+        if readers:
+            await tell_owners(db, str(organization.id), entity, readers, kind=DELETED,
+                              actor_id=str(current_user.id) if current_user else None)
 
         # Audit log
         try:
@@ -1616,6 +1653,48 @@ class EntityService:
             pass
         return await self.get_entity(db, str(entity.id), organization, current_user) or entity
 
+    async def _tell_dashboards_after_edit(self, db, entity, organization, current_user, *,
+                                          previous_data, code: str, failure: str | None = None) -> None:
+        """After a run of an edited saved query (its definition fingerprint
+        differs from the one that produced the stored result), tell the
+        owners of the published dashboards that read it: when it no longer
+        runs, or when its result's shape changed (a column gone or retyped,
+        empty values, order lost). A run of an unchanged definition, or of a
+        result stored before fingerprints, says nothing. Best-effort."""
+        try:
+            from app.services.dashboard_type_check import _columns, compare_shape, sort_keys
+            from app.services.entity_dependencies import (
+                CHANGED, FAILS, dashboards_reading, definition_fingerprint, stored_fingerprint, tell_owners,
+            )
+
+            before = stored_fingerprint(previous_data)
+            if not before or before == definition_fingerprint(entity, code) or entity.status != "published":
+                return
+            issues = None
+            if failure is None:
+                issues = compare_shape(previous_data, entity.data,
+                                       sort_by=sort_keys([code], _columns(previous_data or {})))
+                if not issues:
+                    return
+            dashboards = await dashboards_reading(db, str(organization.id), str(entity.id))
+            if failure is None:
+                # Only the dashboards a reader would see the change in: a
+                # query shows a touched column, or its code uses it.
+                from app.services.entity_dependencies import dashboards_using_columns
+                dashboards = await dashboards_using_columns(db, dashboards, issues)
+                if not dashboards:
+                    return
+            # A failed run keeps the stored result: only a live saved query
+            # (run on every read) breaks the dashboards; others go stale.
+            from app.services.entity_live import is_live
+            reason = ("live" if is_live(entity) else "stale") if failure is not None else None
+            await tell_owners(db, str(organization.id), entity, dashboards, reason=reason,
+                              kind=FAILS if failure is not None else CHANGED, issues=issues, failure=failure,
+                              actor_id=str(current_user.id) if current_user is not None else None)
+        except Exception:
+            logger.warning("Entity %s: dashboards not told after an edit", getattr(entity, "id", None),
+                           exc_info=True)
+
     async def run_entity_with_update(
         self,
         db: AsyncSession,
@@ -1675,6 +1754,9 @@ class EntityService:
 
         # Determine code to run (payload override or stored)
         code_to_run = (payload.code if (payload and getattr(payload, "code", None) is not None) else entity.code) or ""
+        # The stored result before this run: after an edit, what readers had.
+        import copy as _copy
+        previous_data = _copy.deepcopy(entity.data) if isinstance(entity.data, dict) else None
 
         # Resolve report/data sources context via any linked data sources on the entity
         # When entities are not tied to a report, we execute with all entity data sources
@@ -1746,6 +1828,15 @@ class EntityService:
                 # from an earlier run look freshly refreshed, which expired
                 # every reader's cached slice and fooled a live query's max
                 # age, app.services.entity_live.)
+                # After an edit, a saved query that no longer runs breaks
+                # the dashboards that read it at their next refresh. Only its
+                # saved definition, run for the shared result: code sent with
+                # the run is not saved when it fails, and a personal run's
+                # failure is the runner's own.
+                if persist_data and code_to_run == (entity.code or ""):
+                    await self._tell_dashboards_after_edit(db, entity, organization, current_user,
+                                                           previous_data=previous_data, code=code_to_run,
+                                                           failure=str(e))
                 # Re-raise as ValueError for the route to map; the cause is kept
                 # so a refusal (guard, quota) still maps to its own status.
                 raise ValueError(str(e)) from e
@@ -1777,9 +1868,17 @@ class EntityService:
                 entity.data = {}
                 entity.applied_params = None
             else:
-                entity.data = df
+                from app.services.entity_dependencies import definition_fingerprint, stamp_fingerprint
+                entity.data = stamp_fingerprint(df, definition_fingerprint(entity, code_to_run))
                 entity.applied_params = dict(resolved_params) if resolved_params else None
             entity.last_refreshed_at = datetime.utcnow()
+
+            # A run that takes it out of "published" (as an update can): the
+            # dashboards that read it, found while it still resolves.
+            from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
+            leaving = (entity.status == "published" and payload is not None
+                       and getattr(payload, "status", None) not in (None, "published"))
+            leaving_readers = await dashboards_reading(db, str(organization.id), str(entity_id)) if leaving else []
 
             # Apply optional payload updates
             if payload:
@@ -1813,6 +1912,10 @@ class EntityService:
                              entity_id, describe_for_log(err))
                 raise AppError(ErrorCode.INTERNAL, "The run's result was saved but could not be read back.",
                                status_code=500) from None
+            if leaving_readers and entity.status != "published":
+                await tell_owners(db, str(organization.id), entity, leaving_readers, kind=UNAVAILABLE,
+                                  reason="unpublished",
+                                  actor_id=str(current_user.id) if current_user is not None else None)
             if reads_bow:
                 # The definition was saved; the rows go back to this runner
                 # only, on a detached copy that is never flushed.
@@ -1821,6 +1924,8 @@ class EntityService:
                 entity.applied_params = dict(resolved_params) if resolved_params else None
                 entity.run_scope = "personal"
                 return entity
+            await self._tell_dashboards_after_edit(db, entity, organization, current_user,
+                                                   previous_data=previous_data, code=code_to_run)
             entity.run_scope = "shared"
             return entity
         finally:

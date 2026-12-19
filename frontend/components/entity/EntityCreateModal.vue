@@ -158,6 +158,7 @@
         </section>
       </div>
     </div>
+    <EntityDashboardsWarning ref="dashWarning" />
   </UModal>
 
 </template>
@@ -168,9 +169,11 @@ import { useI18n } from 'vue-i18n'
 import { useMyFetch } from '~/composables/useMyFetch'
 import { useCanAll, useCanAny } from '~/composables/usePermissions'
 import EntityForm from './EntityForm.vue'
+import EntityDashboardsWarning from './EntityDashboardsWarning.vue'
 
 const { t } = useI18n()
 const toast = useToast()
+const dashWarning = ref<InstanceType<typeof EntityDashboardsWarning> | null>(null)
 
 interface Props {
   visible: boolean
@@ -487,6 +490,8 @@ async function onUpdate() {
   }
   // No agents picked leaves the query on the agents it already has.
   if (ids.length) body.data_source_ids = ids
+  // Its code and result are replaced: list the published dashboards that read it.
+  if (dashWarning.value && !(await dashWarning.value.ask(String(entityId), 'edit'))) return
   const { data, error } = await useMyFetch(`/api/entities/${entityId}/from_step/${stepId}`, { method: 'PUT', body })
   if (error.value) throw error.value
   toast.add({ title: t('entityCreate.updatedToast'), color: 'green' })

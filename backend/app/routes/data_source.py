@@ -231,6 +231,25 @@ async def delete_data_source(
 ):
     return await data_source_service.delete_data_source(db, data_source_id, organization, current_user)
 
+@router.get("/data_sources/{data_source_id}/entity-dashboards")
+@requires_resource_permission('data_source', 'manage')
+async def get_data_source_entity_dashboards(
+    data_source_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization)
+):
+    """For the warning before an agent is deleted: the published dashboards
+    that read a saved query the delete removes (one attached to this agent
+    only). Names only of dashboards the caller may open."""
+    from app.services.entity_dependencies import (
+        agent_scoped_entity_ids, dashboards_reading_any, visible_to,
+    )
+
+    ids = await agent_scoped_entity_ids(db, str(organization.id), data_source_id)
+    result = await visible_to(db, await dashboards_reading_any(db, str(organization.id), ids), current_user)
+    return {**result, "saved_queries": len(ids)}
+
 @router.get("/data_sources/{data_source_id}/test_connection", response_model=dict)
 @requires_resource_permission('data_source', 'view')
 async def test_data_source_connection(

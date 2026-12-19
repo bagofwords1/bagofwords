@@ -952,6 +952,24 @@
       "automation_transfer_declined": {
         "title": "{actor} recusou \"{name}\"",
         "body": "Nada mudou."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lê uma consulta salva que mudou",
+        "body": "A consulta salva \"{entity}\" que este dashboard lê mudou.",
+        "title_entity_changed": "\"{dashboard}\" pode mostrar resultados diferentes",
+        "body_entity_changed": "A consulta salva \"{entity}\" mudou, e a forma do seu resultado também.",
+        "title_entity_fails": "\"{dashboard}\" lê uma consulta salva que não é mais executada",
+        "body_entity_fails": "A consulta salva \"{entity}\" foi editada e agora falha. A próxima atualização do dashboard vai falhar.",
+        "title_entity_unavailable": "\"{dashboard}\" lê uma consulta salva que não está mais publicada",
+        "body_entity_unavailable": "A consulta salva \"{entity}\" não está mais publicada. A próxima atualização do dashboard vai falhar.",
+        "title_entity_deleted": "\"{dashboard}\" lê uma consulta salva que foi excluída",
+        "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar.",
+        "title_entity_stale": "\"{dashboard}\" vai parar de atualizar",
+        "body_entity_stale": "A consulta salva \"{entity}\" foi editada e não é mais executada. O dashboard continua mostrando o último resultado dela até ser corrigida.",
+        "title_entity_several": "\"{dashboard}\" lê consultas salvas que mudaram",
+        "body_entity_several": "As consultas salvas {entity} que este dashboard lê mudaram. Os detalhes listam cada uma.",
+        "title_entity_several_fail": "\"{dashboard}\" lê consultas salvas que mudaram: a próxima atualização vai falhar",
+        "body_entity_several_fail": "As consultas salvas {entity} que este dashboard lê mudaram. A próxima atualização vai falhar; os detalhes listam cada uma."
       }
     },
     "checkin": {
@@ -1051,7 +1069,40 @@
       "nothingAdded": "Nada foi adicionado na mesma alteração",
       "renamedTo": "Provavelmente renomeado para {name}",
       "renamedToInactive": "Provavelmente renomeado para {name} (ainda não ativado para o agente)",
-      "usedColumnsMany": "Colunas que liam: {columns}"
+      "usedColumnsMany": "Colunas que liam: {columns}",
+      "entity": {
+        "changed": "{query}: o resultado da consulta salva {entity} mudou",
+        "fails": "{query}: a consulta salva {entity} não é mais executada",
+        "unpublished": "{query}: a consulta salva {entity} foi despublicada",
+        "suggested": "{query}: a consulta salva {entity} foi enviada para aprovação e não está publicada até ser aprovada",
+        "deleted": "{query}: a consulta salva {entity} foi excluída",
+        "stale": "{query}: a consulta salva {entity} não é mais executada; o dashboard mantém o último resultado"
+      },
+      "entityPrompt": {
+        "intro": "No dashboard \"{dashboard}\", a consulta {queries} lê a consulta salva \"{entity}\". | No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
+        "what": {
+          "changed": "O código dela foi editado ({when}) e o resultado mudou:",
+          "fails": "O código dela foi editado ({when}) e ela não é mais executada. Ela é ao vivo (executada a cada leitura), então o dashboard falha na próxima atualização até ser corrigida.",
+          "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la. A próxima atualização do dashboard vai falhar.",
+          "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada. A próxima atualização do dashboard vai falhar.",
+          "deleted": "Ela foi excluída ({when}). A próxima atualização do dashboard vai falhar.",
+          "stale": "O código dela foi editado ({when}) e ela não é mais executada. O dashboard continua mostrando o último resultado dela, mas não vai atualizar até ser corrigida."
+        },
+        "failure": "O erro dela: {reason}",
+        "definition": "A definição dela antes de ser excluída (\"{entity}\"):",
+        "columns": "O resultado dela tinha as colunas: {columns}",
+        "stepAdapt": "#. Adapte as consultas ao novo resultado da consulta salva.",
+        "stepWait": "#. Se ela estiver prestes a ser aprovada, talvez baste esperar: confirme antes com o proprietário.",
+        "stepEquivalent": "#. Procure no catálogo uma consulta salva equivalente. Mostre-me como ela difere e não a use antes da minha aprovação.",
+        "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo.",
+        "stepFixQuery": "#. A própria consulta salva está quebrada: a melhor correção está nela. Diga se você consegue corrigi-la ou peça ao proprietário. Caso contrário:",
+        "shown": "Hoje a consulta \"{query}\" do dashboard mostra as colunas: {columns}.",
+        "willLose": "Após a próxima atualização, faltará em \"{query}\": {columns}.",
+        "stepLost": "#. Vai faltar uma coluna que o dashboard mostra hoje. Pergunte-me se devo removê-la do dashboard ou calculá-la de outra forma; não decida sozinho.",
+        "currentCode": "O código atual dela (\"{entity}\"):",
+        "stepDraft": "#. Suas alterações nesta conversa ficam como rascunho: o dashboard publicado não muda até alguém publicá-lo. Não publique."
+      },
+      "notUpdating": "Não atualiza"
     },
     "filterBroadcasts": "Comunicados"
   },
@@ -10038,5 +10089,24 @@
       "description": "Ao lado do logotipo. Desative quando o logotipo já inclui o nome.",
       "needsLogo": "Envie um ícone da organização em Geral para ocultar o nome."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Salvar as alterações desta consulta salva?",
+      "unpublish": "Despublicar esta consulta salva?",
+      "suggest": "Enviar esta consulta salva para aprovação?",
+      "delete": "Excluir esta consulta salva?"
+    },
+    "usedBy": "Usada por {n} dashboards publicados.",
+    "hidden": "E mais {n} aos quais você não tem acesso",
+    "ownersTold": "Os proprietários serão avisados e poderão corrigi-los com o agente.",
+    "cancel": "Cancelar",
+    "confirm": {
+      "edit": "Salvar mesmo assim",
+      "unpublish": "Despublicar mesmo assim",
+      "suggest": "Enviar mesmo assim",
+      "delete": "Excluir"
+    },
+    "agentDelete": "{n} dashboards publicados leem uma consulta salva que será excluída."
   }
 }
