@@ -12,7 +12,7 @@ Pipeline (per question):
 
 Assumptions:
   - Each Spider db_id is already registered as a BoW data source whose `name` == db_id.
-  - Email/password auth (mirrors backend/bow-eval.py).
+  - Email/password auth.
   - Default = report-per-question for clean-room eval (no context bleed, no
     in-report instruction accumulation). Use --report-per-db to share reports.
 
@@ -37,7 +37,6 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any
 
 import requests
 

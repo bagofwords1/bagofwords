@@ -1,6 +1,5 @@
 from pydantic import BaseModel
 from typing import Optional, List
-from datetime import datetime
 from .widget_schema import WidgetSchema
 from .step_schema import StepSchema
 from app.schemas.base import OptionalUTCDatetime, UTCDatetime

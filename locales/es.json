@@ -1044,6 +1044,24 @@
       "automation_transfer_declined": {
         "title": "{actor} rechazó \"{name}\"",
         "body": "No cambió nada."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lee una consulta guardada que cambió",
+        "body": "La consulta guardada \"{entity}\" que lee este dashboard cambió.",
+        "title_entity_changed": "\"{dashboard}\" puede mostrar resultados distintos",
+        "body_entity_changed": "La consulta guardada \"{entity}\" cambió y la forma de su resultado también.",
+        "title_entity_fails": "\"{dashboard}\" lee una consulta guardada que ya no se ejecuta",
+        "body_entity_fails": "La consulta guardada \"{entity}\" se editó y ahora falla. La próxima actualización del dashboard fallará.",
+        "title_entity_unavailable": "\"{dashboard}\" lee una consulta guardada que ya no está publicada",
+        "body_entity_unavailable": "La consulta guardada \"{entity}\" ya no está publicada. La próxima actualización del dashboard fallará.",
+        "title_entity_deleted": "\"{dashboard}\" lee una consulta guardada que se eliminó",
+        "body_entity_deleted": "La consulta guardada \"{entity}\" se eliminó. La próxima actualización del dashboard fallará.",
+        "title_entity_stale": "\"{dashboard}\" dejará de actualizarse",
+        "body_entity_stale": "La consulta guardada \"{entity}\" se editó y ya no se ejecuta. El dashboard sigue mostrando su último resultado hasta que se corrija.",
+        "title_entity_several": "\"{dashboard}\" lee consultas guardadas que cambiaron",
+        "body_entity_several": "Las consultas guardadas {entity} que lee este dashboard cambiaron. Los detalles muestran cada una.",
+        "title_entity_several_fail": "\"{dashboard}\" lee consultas guardadas que cambiaron: su próxima actualización fallará",
+        "body_entity_several_fail": "Las consultas guardadas {entity} que lee este dashboard cambiaron. Su próxima actualización fallará; los detalles muestran cada una."
       }
     },
     "checkin": {
@@ -1143,7 +1161,40 @@
       "nothingAdded": "No se añadió nada en el mismo cambio",
       "renamedTo": "Probablemente renombrado a {name}",
       "renamedToInactive": "Probablemente renombrado a {name} (aún no activado para el agente)",
-      "usedColumnsMany": "Columnas que leían: {columns}"
+      "usedColumnsMany": "Columnas que leían: {columns}",
+      "entity": {
+        "changed": "{query}: el resultado de la consulta guardada {entity} cambió",
+        "fails": "{query}: la consulta guardada {entity} ya no se ejecuta",
+        "unpublished": "{query}: la consulta guardada {entity} se despublicó",
+        "suggested": "{query}: la consulta guardada {entity} se envió para aprobación y no está publicada hasta que se apruebe",
+        "deleted": "{query}: la consulta guardada {entity} se eliminó",
+        "stale": "{query}: la consulta guardada {entity} ya no se ejecuta; el dashboard conserva su último resultado"
+      },
+      "entityPrompt": {
+        "intro": "En el dashboard \"{dashboard}\", la consulta {queries} lee la consulta guardada \"{entity}\". | En el dashboard \"{dashboard}\", las consultas {queries} leen la consulta guardada \"{entity}\".",
+        "what": {
+          "changed": "Su código se editó ({when}) y su resultado cambió:",
+          "fails": "Su código se editó ({when}) y ya no se ejecuta. Es en vivo (se ejecuta en cada lectura), así que el dashboard falla en su próxima actualización hasta que se corrija.",
+          "unpublished": "Se despublicó ({when}), así que el dashboard ya no puede leerla. La próxima actualización del dashboard fallará.",
+          "suggested": "Se envió para aprobación ({when}) y no está publicada hasta que se apruebe. La próxima actualización del dashboard fallará.",
+          "deleted": "Se eliminó ({when}). La próxima actualización del dashboard fallará.",
+          "stale": "Su código se editó ({when}) y ya no se ejecuta. El dashboard sigue mostrando su último resultado, pero no se actualizará hasta que se corrija."
+        },
+        "failure": "Su error: {reason}",
+        "definition": "Su definición antes de eliminarse (\"{entity}\"):",
+        "columns": "Su resultado tenía las columnas: {columns}",
+        "stepAdapt": "#. Adapta las consultas al nuevo resultado de la consulta guardada.",
+        "stepWait": "#. Si está a punto de aprobarse, quizá baste con esperar: consúltalo antes con su propietario.",
+        "stepEquivalent": "#. Busca en el catálogo una consulta guardada equivalente. Muéstrame en qué se diferencia y no la uses hasta que lo apruebe.",
+        "stepInline": "#. Si no hay ninguna, construye su SQL directamente en el paso.",
+        "stepFixQuery": "#. La propia consulta guardada está rota: la mejor solución está en ella. Dime si puedes corregirla o pídeselo a su propietario. Si no:",
+        "shown": "Hoy la consulta \"{query}\" del dashboard muestra las columnas: {columns}.",
+        "willLose": "Tras la próxima actualización, a \"{query}\" le faltará: {columns}.",
+        "stepLost": "#. Faltará una columna que el dashboard muestra hoy. Pregúntame si quitarla del dashboard o calcularla de otra forma; no lo decidas solo.",
+        "currentCode": "Su código actual (\"{entity}\"):",
+        "stepDraft": "#. Tus cambios en esta conversación quedan como borrador: el dashboard publicado no cambia hasta que alguien lo publique. No publiques."
+      },
+      "notUpdating": "No se actualiza"
     },
     "filterBroadcasts": "Comunicados"
   },
@@ -2606,6 +2657,8 @@
       "dataProfile": "Perfil de datos"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Editar una copia",
+      "openAsNewQueryTitle": "Abre este código como una nueva consulta guardada tuya. Se ejecuta con tu acceso; el original no cambia.",
       "editQueryCode": "Editar código de consulta",
       "saveAsCachedTable": "Guardar como tabla en caché",
       "saveAsCachedTableTooltip": "Guarda esta consulta en caché en la conexión para que los agentes respondan desde una copia local",
@@ -4374,7 +4427,10 @@
       "inviteSendingProgress": "Enviando {done} de {total}…",
       "inviteInvalidEmail": "No es una dirección de correo válida",
       "inviteAlreadyMember": "Ya es miembro de esta organización",
-      "inviteNeedsFix": "No se puede invitar a {count} dirección. | No se puede invitar a {count} direcciones.",
+      "inviteBlockedMember": "{email} ya es miembro de esta organización. | {count} direcciones ya son miembros de esta organización.",
+      "inviteBlockedInvalid": "{email} no es una dirección de correo válida. | {count} direcciones no son direcciones de correo válidas.",
+      "inviteBlockedFailedOne": "{email}: {reason}",
+      "inviteBlockedFailedMany": "No se pudieron enviar {count} invitaciones. Pasa el cursor sobre una dirección para ver el motivo.",
       "inviteRemoveBlocked": "Quitar",
       "inviteRemoveEmail": "Quitar {email}",
       "inviteTooMany": "Hasta {max} direcciones a la vez.",
@@ -6736,6 +6792,7 @@
       "listing_workspaces": "Enumerando: espacios de trabajo",
       "workspace_models": "Enumerando: modelos",
       "workspace_reports": "Enumerando: informes",
+      "checking_shared_models": "Comprobando: acceso a modelos compartidos",
       "model_metadata": "Leyendo: modelos",
       "model_introspection": "Procesando: modelos",
       "assembling_models": "Preparando: modelos",
@@ -7163,12 +7220,21 @@
     "browserForm": {
       "allowDownloads": "Permitir descargas",
       "cancel": "Cancelar",
+      "identity": "Identidad del navegador",
+      "identityHelp": "Déjalo vacío para usar los valores predeterminados del navegador.",
+      "locale": "Configuración regional",
       "name": "Nombre",
       "namePlaceholder": "p. ej. Portal de proveedores",
       "save": "Crear",
+      "stealth": "Modo sigiloso",
+      "stealthHelp": "Se presenta como un Chrome de escritorio normal ante sitios que rechazan navegadores automatizados. Actívalo solo donde los términos del sitio lo permitan. No resuelve captchas ni evita inicios de sesión.",
       "test": "Validar URL",
+      "timezone": "Zona horaria",
       "urls": "URL permitidas",
-      "urlsHelp": "Un patrón por línea, p. ej. https://portal.vendor.com/**. El agente solo podrá visitar las URL que coincidan."
+      "urlsHelp": "Un patrón por línea, p. ej. https://portal.vendor.com/**. El agente solo podrá visitar las URL que coincidan.",
+      "userAgent": "Agente de usuario",
+      "userAgentHelp": "Se envía a estos sitios en lugar del predeterminado del navegador. Usa un valor identificable cuando un sitio necesite reconocer al agente.",
+      "viewport": "Tamaño de ventana (ancho × alto)"
     },
     "catPopular": "Populares",
     "catCustom": "Personalizado",
@@ -10936,7 +11002,8 @@
     "stopping": "Deteniendo…",
     "stopTitle": "Detener esta consulta. Se cancela en el origen.",
     "stopped": "Detenida. La consulta se canceló.",
-    "noPreview": "Todavía no hay vista previa."
+    "noPreview": "Todavía no hay vista previa.",
+    "previewOnlyNotice": "Los cambios aquí no se guardan. Edita y ejecuta para depurar."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos los espacios que esta identidad puede ver"
@@ -12196,5 +12263,24 @@
       "label": "Usar esta marca en los paneles",
       "description": "Los paneles nuevos empiezan con tu color de acento (que también encabeza los colores de los gráficos), apariencia, esquinas, fuentes y logotipo. Los paneles que ya existen conservan su aspecto, y cualquiera puede pedir otro estilo."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "¿Guardar los cambios de esta consulta guardada?",
+      "unpublish": "¿Despublicar esta consulta guardada?",
+      "suggest": "¿Enviar esta consulta guardada para aprobación?",
+      "delete": "¿Eliminar esta consulta guardada?"
+    },
+    "usedBy": "La usan {n} dashboards publicados.",
+    "hidden": "Y {n} más a los que no tienes acceso",
+    "ownersTold": "Sus propietarios recibirán un aviso y podrán arreglarlos con el agente.",
+    "cancel": "Cancelar",
+    "confirm": {
+      "edit": "Guardar igualmente",
+      "unpublish": "Despublicar igualmente",
+      "suggest": "Enviar igualmente",
+      "delete": "Eliminar"
+    },
+    "agentDelete": "{n} dashboards publicados leen una consulta guardada que se eliminará."
   }
 }

@@ -19,7 +19,6 @@ Run: cd backend && uv run pytest tests/e2e/test_sub_agents.py -q --db=sqlite
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import time
 import uuid

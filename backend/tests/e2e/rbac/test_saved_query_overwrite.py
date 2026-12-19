@@ -457,5 +457,8 @@ def test_someone_elses_rows_do_not_become_the_owners_result(test_client, user_sc
         _create_report(test_client, w["admin"]["token"], w["org_id"], [agent]), data=mine))
     assert test_client.put(f"/api/entities/{entity_id}/from_step/{admin_step}", json={},
                            headers=admin).status_code == 200
-    assert test_client.get(f"/api/entities/{entity_id}", headers=admin).json()["data"] == mine
+    stored = test_client.get(f"/api/entities/{entity_id}", headers=admin).json()["data"]
+    # Stamped with the definition it came from, as a run's result is (that is
+    # how a later edit to the query is noticed): the rows are the owner's.
+    assert {k: v for k, v in stored.items() if k != "info"} == mine
     assert test_client.get(f"/api/entities/{entity_id}", headers=manager).json()["data"] in ({}, None)

@@ -952,6 +952,24 @@
       "automation_transfer_declined": {
         "title": "{actor} ha rifiutato \"{name}\"",
         "body": "Non è cambiato nulla."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" legge una query salvata che è cambiata",
+        "body": "La query salvata \"{entity}\" letta da questa dashboard è cambiata.",
+        "title_entity_changed": "\"{dashboard}\" potrebbe mostrare risultati diversi",
+        "body_entity_changed": "La query salvata \"{entity}\" è cambiata, e la forma del suo risultato anche.",
+        "title_entity_fails": "\"{dashboard}\" legge una query salvata che non viene più eseguita",
+        "body_entity_fails": "La query salvata \"{entity}\" è stata modificata e ora fallisce. Il prossimo aggiornamento della dashboard fallirà.",
+        "title_entity_unavailable": "\"{dashboard}\" legge una query salvata non più pubblicata",
+        "body_entity_unavailable": "La query salvata \"{entity}\" non è più pubblicata. Il prossimo aggiornamento della dashboard fallirà.",
+        "title_entity_deleted": "\"{dashboard}\" legge una query salvata che è stata eliminata",
+        "body_entity_deleted": "La query salvata \"{entity}\" è stata eliminata. Il prossimo aggiornamento della dashboard fallirà.",
+        "title_entity_stale": "\"{dashboard}\" smetterà di aggiornarsi",
+        "body_entity_stale": "La query salvata \"{entity}\" è stata modificata e non viene più eseguita. La dashboard mostra il suo ultimo risultato finché non viene corretta.",
+        "title_entity_several": "\"{dashboard}\" legge query salvate che sono cambiate",
+        "body_entity_several": "Le query salvate {entity} lette da questa dashboard sono cambiate. I dettagli le elencano una per una.",
+        "title_entity_several_fail": "\"{dashboard}\" legge query salvate che sono cambiate: il prossimo aggiornamento non riuscirà",
+        "body_entity_several_fail": "Le query salvate {entity} lette da questa dashboard sono cambiate. Il prossimo aggiornamento non riuscirà; i dettagli le elencano una per una."
       }
     },
     "checkin": {
@@ -1051,7 +1069,40 @@
       "nothingAdded": "Nella stessa modifica non è stato aggiunto nulla",
       "renamedTo": "Probabilmente rinominato in {name}",
       "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)",
-      "usedColumnsMany": "Colonne lette: {columns}"
+      "usedColumnsMany": "Colonne lette: {columns}",
+      "entity": {
+        "changed": "{query}: il risultato della query salvata {entity} è cambiato",
+        "fails": "{query}: la query salvata {entity} non viene più eseguita",
+        "unpublished": "{query}: la pubblicazione della query salvata {entity} è stata annullata",
+        "suggested": "{query}: la query salvata {entity} è stata inviata per l'approvazione e non è pubblicata finché non viene approvata",
+        "deleted": "{query}: la query salvata {entity} è stata eliminata",
+        "stale": "{query}: la query salvata {entity} non viene più eseguita; la dashboard mantiene il suo ultimo risultato"
+      },
+      "entityPrompt": {
+        "intro": "Nella dashboard \"{dashboard}\" la query {queries} legge la query salvata \"{entity}\". | Nella dashboard \"{dashboard}\" le query {queries} leggono la query salvata \"{entity}\".",
+        "what": {
+          "changed": "Il suo codice è stato modificato ({when}) e il suo risultato è cambiato:",
+          "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita. È live (eseguita a ogni lettura), quindi la dashboard fallisce al prossimo aggiornamento finché non viene corretta.",
+          "unpublished": "La sua pubblicazione è stata annullata ({when}), quindi la dashboard non può più leggerla. Il prossimo aggiornamento della dashboard fallirà.",
+          "suggested": "È stata inviata per l'approvazione ({when}) e non è pubblicata finché non viene approvata. Il prossimo aggiornamento della dashboard fallirà.",
+          "deleted": "È stata eliminata ({when}). Il prossimo aggiornamento della dashboard fallirà.",
+          "stale": "Il suo codice è stato modificato ({when}) e non viene più eseguita. La dashboard continua a mostrare il suo ultimo risultato, ma non si aggiornerà finché non viene corretta."
+        },
+        "failure": "Il suo errore: {reason}",
+        "definition": "La sua definizione prima dell'eliminazione (\"{entity}\"):",
+        "columns": "Il suo risultato aveva le colonne: {columns}",
+        "stepAdapt": "#. Adatta le query al nuovo risultato della query salvata.",
+        "stepWait": "#. Se sta per essere approvata, potrebbe bastare aspettare: verifica prima con il suo proprietario.",
+        "stepEquivalent": "#. Cerca nel catalogo una query salvata equivalente. Mostrami in cosa differisce e non usarla prima che io la approvi.",
+        "stepInline": "#. Se non c'è, costruisci il suo SQL direttamente nello step.",
+        "stepFixQuery": "#. È la query salvata stessa a essere rotta: la correzione migliore è lì. Dimmi se puoi correggerla, o chiedi al suo proprietario. Altrimenti:",
+        "shown": "Oggi la query \"{query}\" della dashboard mostra le colonne: {columns}.",
+        "willLose": "Dopo il prossimo aggiornamento, in \"{query}\" mancherà: {columns}.",
+        "stepLost": "#. Mancherà una colonna che la dashboard mostra oggi. Chiedimi se toglierla dalla dashboard o calcolarla in altro modo; non decidere da solo.",
+        "currentCode": "Il suo codice attuale (\"{entity}\"):",
+        "stepDraft": "#. Le tue modifiche in questa conversazione restano una bozza: la dashboard pubblicata non cambia finché qualcuno non la pubblica. Non pubblicare."
+      },
+      "notUpdating": "Non si aggiorna"
     },
     "filterBroadcasts": "Comunicazioni"
   },
@@ -2323,6 +2374,8 @@
       "dataProfile": "Profilo dei dati"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Modifica una copia",
+      "openAsNewQueryTitle": "Apri questo codice come una nuova query salvata tua. Viene eseguito con i tuoi accessi; l'originale non cambia.",
       "editQueryCode": "Modifica codice della query",
       "saveAsCachedTable": "Salva come tabella in cache",
       "saveAsCachedTableTooltip": "Memorizza questa query nella cache della connessione, così gli agenti rispondono da una copia locale",
@@ -5109,6 +5162,7 @@
       "listing_workspaces": "Elenco: aree di lavoro",
       "workspace_models": "Elenco: modelli",
       "workspace_reports": "Elenco: report",
+      "checking_shared_models": "Verifica: accesso ai modelli condivisi",
       "model_metadata": "Lettura: modelli",
       "model_introspection": "Elaborazione: modelli",
       "assembling_models": "Composizione: modelli",
@@ -5469,12 +5523,21 @@
     "browserForm": {
       "allowDownloads": "Consenti i download",
       "cancel": "Annulla",
+      "identity": "Identità del browser",
+      "identityHelp": "Lascia vuoto per usare i valori predefiniti del browser.",
+      "locale": "Lingua e area geografica",
       "name": "Nome",
       "namePlaceholder": "es. Portale fornitori",
       "save": "Crea",
+      "stealth": "Modalità stealth",
+      "stealthHelp": "Si presenta come un normale Chrome desktop per i siti che rifiutano i browser automatizzati. Attivala solo dove i termini del sito lo consentono. Non risolve captcha e non aggira i login.",
       "test": "Convalida URL",
+      "timezone": "Fuso orario",
       "urls": "URL consentiti",
-      "urlsHelp": "Un pattern per riga, es. https://portal.vendor.com/**. L'agente potrà visitare solo gli URL corrispondenti."
+      "urlsHelp": "Un pattern per riga, es. https://portal.vendor.com/**. L'agente potrà visitare solo gli URL corrispondenti.",
+      "userAgent": "User agent",
+      "userAgentHelp": "Inviato a questi siti al posto di quello predefinito del browser. Usa un valore identificabile quando un sito deve riconoscere l'agente.",
+      "viewport": "Dimensioni della finestra (larghezza × altezza)"
     },
     "catAll": "Tutti",
     "catBi": "BI e analytics",
@@ -8900,6 +8963,9 @@
     "close": "Chiudi",
     "button": "Anteprima"
   },
+  "queryRun": {
+    "previewOnlyNotice": "Le modifiche qui non vengono salvate. Modifica ed esegui per il debug."
+  },
   "confluenceFileScope": {
     "allSpaces": "Tutti gli spazi visibili a questa identità"
   },
@@ -10055,5 +10121,24 @@
       "label": "Usa questo brand nelle dashboard",
       "description": "Le nuove dashboard partono con il tuo colore di accento (che guida anche i colori dei grafici), l'aspetto, gli angoli, i caratteri e il logo. Le dashboard esistenti mantengono il loro aspetto, e chiunque può comunque chiedere uno stile diverso."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Salvare le modifiche a questa query salvata?",
+      "unpublish": "Annullare la pubblicazione di questa query salvata?",
+      "suggest": "Inviare questa query salvata per l'approvazione?",
+      "delete": "Eliminare questa query salvata?"
+    },
+    "usedBy": "Usata da {n} dashboard pubblicate.",
+    "hidden": "E altre {n} a cui non hai accesso",
+    "ownersTold": "I loro proprietari riceveranno una notifica e potranno correggerle con l'agente.",
+    "cancel": "Annulla",
+    "confirm": {
+      "edit": "Salva comunque",
+      "unpublish": "Annulla comunque",
+      "suggest": "Invia comunque",
+      "delete": "Elimina"
+    },
+    "agentDelete": "{n} dashboard pubblicate leggono una query salvata che verrà eliminata."
   }
 }

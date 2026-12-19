@@ -952,6 +952,24 @@
       "automation_transfer_declined": {
         "title": "{actor} hat \"{name}\" abgelehnt",
         "body": "Es hat sich nichts geändert."
+      },
+      "dashboard_entity_changed": {
+        "title": "„{dashboard}\" liest eine gespeicherte Abfrage, die sich geändert hat",
+        "body": "Die gespeicherte Abfrage „{entity}\", die dieses Dashboard liest, hat sich geändert.",
+        "title_entity_changed": "„{dashboard}\" zeigt möglicherweise andere Ergebnisse",
+        "body_entity_changed": "Die gespeicherte Abfrage „{entity}\" hat sich geändert, und die Form ihres Ergebnisses auch.",
+        "title_entity_fails": "„{dashboard}\" liest eine gespeicherte Abfrage, die nicht mehr läuft",
+        "body_entity_fails": "Die gespeicherte Abfrage „{entity}\" wurde bearbeitet und schlägt jetzt fehl. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+        "title_entity_unavailable": "„{dashboard}\" liest eine gespeicherte Abfrage, die nicht mehr veröffentlicht ist",
+        "body_entity_unavailable": "Die gespeicherte Abfrage „{entity}\" ist nicht mehr veröffentlicht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+        "title_entity_deleted": "„{dashboard}\" liest eine gespeicherte Abfrage, die gelöscht wurde",
+        "body_entity_deleted": "Die gespeicherte Abfrage „{entity}\" wurde gelöscht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+        "title_entity_stale": "„{dashboard}\" wird nicht mehr aktualisiert",
+        "body_entity_stale": "Die gespeicherte Abfrage „{entity}\" wurde bearbeitet und läuft nicht mehr. Das Dashboard zeigt bis zur Korrektur ihr letztes Ergebnis.",
+        "title_entity_several": "„{dashboard}\" liest gespeicherte Abfragen, die sich geändert haben",
+        "body_entity_several": "Die gespeicherten Abfragen {entity}, die dieses Dashboard liest, haben sich geändert. Die Details nennen jede einzeln.",
+        "title_entity_several_fail": "„{dashboard}\" liest gespeicherte Abfragen, die sich geändert haben: die nächste Aktualisierung schlägt fehl",
+        "body_entity_several_fail": "Die gespeicherten Abfragen {entity}, die dieses Dashboard liest, haben sich geändert. Die nächste Aktualisierung schlägt fehl; die Details nennen jede einzeln."
       }
     },
     "checkin": {
@@ -1051,7 +1069,40 @@
       "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt",
       "renamedTo": "Wahrscheinlich umbenannt in {name}",
       "renamedToInactive": "Wahrscheinlich umbenannt in {name} (für den Agenten noch nicht aktiviert)",
-      "usedColumnsMany": "Gelesene Spalten: {columns}"
+      "usedColumnsMany": "Gelesene Spalten: {columns}",
+      "entity": {
+        "changed": "{query}: das Ergebnis der gespeicherten Abfrage {entity} hat sich geändert",
+        "fails": "{query}: die gespeicherte Abfrage {entity} läuft nicht mehr",
+        "unpublished": "{query}: die Veröffentlichung der gespeicherten Abfrage {entity} wurde aufgehoben",
+        "suggested": "{query}: die gespeicherte Abfrage {entity} wurde zur Freigabe gesendet und ist bis zur Freigabe nicht veröffentlicht",
+        "deleted": "{query}: die gespeicherte Abfrage {entity} wurde gelöscht",
+        "stale": "{query}: die gespeicherte Abfrage {entity} läuft nicht mehr; das Dashboard behält ihr letztes Ergebnis"
+      },
+      "entityPrompt": {
+        "intro": "Im Dashboard „{dashboard}\" liest die Abfrage {queries} die gespeicherte Abfrage „{entity}\". | Im Dashboard „{dashboard}\" lesen die Abfragen {queries} die gespeicherte Abfrage „{entity}\".",
+        "what": {
+          "changed": "Ihr Code wurde bearbeitet ({when}) und ihr Ergebnis hat sich geändert:",
+          "fails": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Sie ist live (läuft bei jedem Lesen), daher schlägt das Dashboard bei der nächsten Aktualisierung fehl, bis sie korrigiert ist.",
+          "unpublished": "Ihre Veröffentlichung wurde aufgehoben ({when}), daher kann das Dashboard sie nicht mehr lesen. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+          "suggested": "Sie wurde zur Freigabe gesendet ({when}) und ist bis zur Freigabe nicht veröffentlicht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+          "deleted": "Sie wurde gelöscht ({when}). Die nächste Aktualisierung des Dashboards schlägt fehl.",
+          "stale": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Das Dashboard zeigt weiter ihr letztes Ergebnis, wird aber bis zur Korrektur nicht aktualisiert."
+        },
+        "failure": "Ihr Fehler: {reason}",
+        "definition": "Ihre Definition vor dem Löschen („{entity}\"):",
+        "columns": "Ihr Ergebnis hatte die Spalten: {columns}",
+        "stepAdapt": "#. Passe die Abfragen an das neue Ergebnis der gespeicherten Abfrage an.",
+        "stepWait": "#. Wenn sie bald freigegeben wird, reicht vielleicht Warten: kläre das zuerst mit ihrem Besitzer.",
+        "stepEquivalent": "#. Suche im Katalog eine gleichwertige gespeicherte Abfrage. Zeige mir die Unterschiede und verwende sie erst nach meiner Freigabe.",
+        "stepInline": "#. Gibt es keine, baue ihr SQL direkt in den Schritt ein.",
+        "stepFixQuery": "#. Die gespeicherte Abfrage selbst ist kaputt: die beste Lösung liegt in ihr. Sag mir, ob du sie korrigieren kannst, oder frag ihren Besitzer. Sonst:",
+        "shown": "Heute zeigt die Abfrage „{query}\" des Dashboards die Spalten: {columns}.",
+        "willLose": "Nach der nächsten Aktualisierung fehlt in „{query}\": {columns}.",
+        "stepLost": "#. Eine Spalte, die das Dashboard heute zeigt, wird fehlen. Frag mich, ob sie aus dem Dashboard entfernt oder anders berechnet werden soll; entscheide nicht allein.",
+        "currentCode": "Ihr aktueller Code („{entity}\"):",
+        "stepDraft": "#. Deine Änderungen in diesem Gespräch bleiben ein Entwurf: das veröffentlichte Dashboard ändert sich erst, wenn jemand es veröffentlicht. Nicht veröffentlichen."
+      },
+      "notUpdating": "Wird nicht aktualisiert"
     },
     "filterBroadcasts": "Rundsendungen"
   },
@@ -2323,6 +2374,8 @@
       "dataProfile": "Datenprofil"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Kopie bearbeiten",
+      "openAsNewQueryTitle": "Diesen Code als eigene neue gespeicherte Abfrage öffnen. Läuft mit Ihrem Zugriff; das Original bleibt unverändert.",
       "editQueryCode": "Abfragecode bearbeiten",
       "saveAsCachedTable": "Als zwischengespeicherte Tabelle speichern",
       "saveAsCachedTableTooltip": "Diese Abfrage auf der Verbindung zwischenspeichern, damit Agenten aus einer lokalen Kopie antworten",
@@ -5109,6 +5162,7 @@
       "listing_workspaces": "Auflistung: Arbeitsbereiche",
       "workspace_models": "Auflistung: Modelle",
       "workspace_reports": "Auflistung: Berichte",
+      "checking_shared_models": "Prüfung: Zugriff auf freigegebene Modelle",
       "model_metadata": "Lesen: Modelle",
       "model_introspection": "Verarbeitung: Modelle",
       "assembling_models": "Zusammenstellung: Modelle",
@@ -5469,12 +5523,21 @@
     "browserForm": {
       "allowDownloads": "Downloads erlauben",
       "cancel": "Abbrechen",
+      "identity": "Browser-Identität",
+      "identityHelp": "Leer lassen, um die Standardwerte des Browsers zu verwenden.",
+      "locale": "Sprache und Region",
       "name": "Name",
       "namePlaceholder": "z. B. Lieferantenportal",
       "save": "Erstellen",
+      "stealth": "Stealth-Modus",
+      "stealthHelp": "Der Browser erscheint als normaler Desktop-Chrome für Websites, die automatisierte Browser ablehnen. Nur aktivieren, wenn die Nutzungsbedingungen der Website dies erlauben. Löst keine Captchas und umgeht keine Anmeldungen.",
       "test": "URLs prüfen",
+      "timezone": "Zeitzone",
       "urls": "Erlaubte URLs",
-      "urlsHelp": "Ein Muster pro Zeile, z. B. https://portal.vendor.com/**. Der Agent darf nur passende URLs aufrufen."
+      "urlsHelp": "Ein Muster pro Zeile, z. B. https://portal.vendor.com/**. Der Agent darf nur passende URLs aufrufen.",
+      "userAgent": "User-Agent",
+      "userAgentHelp": "Wird an diese Websites anstelle des Browser-Standards gesendet. Verwenden Sie einen erkennbaren Wert, wenn eine Website den Agenten erkennen muss.",
+      "viewport": "Fenstergröße (Breite × Höhe)"
     },
     "catAll": "Alle",
     "catBi": "BI & Analytics",
@@ -8900,6 +8963,9 @@
     "close": "Schließen",
     "button": "Vorschau"
   },
+  "queryRun": {
+    "previewOnlyNotice": "Änderungen hier werden nicht gespeichert. Bearbeiten und ausführen, um Fehler zu suchen."
+  },
   "confluenceFileScope": {
     "allSpaces": "Alle Bereiche, die diese Identität sehen kann"
   },
@@ -10055,5 +10121,24 @@
       "label": "Dieses Branding in Dashboards verwenden",
       "description": "Neue Dashboards beginnen mit Ihrer Akzentfarbe (die auch die Diagrammfarben anführt), Ihrem Erscheinungsbild, Ihren Ecken, Schriften und Ihrem Logo. Bestehende Dashboards behalten ihr Aussehen, und jeder kann weiterhin einen anderen Stil verlangen."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Änderungen an dieser gespeicherten Abfrage speichern?",
+      "unpublish": "Veröffentlichung dieser gespeicherten Abfrage aufheben?",
+      "suggest": "Diese gespeicherte Abfrage zur Freigabe senden?",
+      "delete": "Diese gespeicherte Abfrage löschen?"
+    },
+    "usedBy": "Wird von {n} veröffentlichten Dashboards verwendet.",
+    "hidden": "Und {n} weitere, auf die du keinen Zugriff hast",
+    "ownersTold": "Ihre Besitzer werden benachrichtigt und können sie mit dem Agenten reparieren.",
+    "cancel": "Abbrechen",
+    "confirm": {
+      "edit": "Trotzdem speichern",
+      "unpublish": "Trotzdem aufheben",
+      "suggest": "Trotzdem senden",
+      "delete": "Löschen"
+    },
+    "agentDelete": "{n} veröffentlichte Dashboards lesen eine gespeicherte Abfrage, die gelöscht wird."
   }
 }

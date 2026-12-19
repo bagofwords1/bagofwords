@@ -16,7 +16,6 @@ from app.ai.data_preview import (
     DEFAULT_PREVIEW_BUDGET_BYTES,
     MAX_CELL_CHARS,
     build_data_preview,
-    clamp_scalar,
     clamp_stats,
     reclamp_block,
     reclamp_scalar,

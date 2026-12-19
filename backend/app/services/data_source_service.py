@@ -11,13 +11,12 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 from app.models.organization import Organization
 from app.models.data_source import DataSource
-from app.errors import AppError
+from app.errors import AppError, ErrorCode
 from app.errors.redact import redact_error
 from app.core.egress import acheck_connection_params as _acheck_connection_destination
 from app.schemas.data_source_registry import (
     list_available_data_sources,
     config_schema_for,
-    default_credentials_schema_for,
     resolve_client_class,
     tool_provider_types,
 )
@@ -82,6 +81,14 @@ def _ds_connector_key(d):
         if key:
             return key
     return None
+
+
+def _unprobed_model(metadata, unprobed_dataset_ids) -> bool:
+    """True when this overlay row's semantic model is one the crawl did not
+    settle this identity's access to (matched by dataset id, never by name)."""
+    pbi = (metadata or {}).get("powerbi") if isinstance(metadata, dict) else None
+    ds_id = pbi.get("datasetId") if isinstance(pbi, dict) else None
+    return bool(ds_id) and str(ds_id) in unprobed_dataset_ids
 from app.models.user_data_source_credentials import UserDataSourceCredentials
 from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER
 from app.models.metadata_resource import MetadataResource
@@ -99,9 +106,8 @@ class _UncommittedInSession(Exception):
     """
 from sqlalchemy.future import select
 from app.schemas.data_source_schema import (
-    DataSourceCreate, DataSourceBase, DataSourceSchema, DataSourceUpdate,
-    DataSourceMembershipSchema, DataSourceMembershipCreate, DataSourceUserStatus,
-    DataSourceListItemSchema, ConnectionEmbedded,
+    DataSourceCreate, DataSourceSchema, DataSourceUpdate,
+    DataSourceMembershipSchema, DataSourceMembershipCreate, DataSourceListItemSchema, ConnectionEmbedded,
 )
 from app.schemas.metadata_resource_schema import MetadataResourceSchema
 
@@ -110,11 +116,10 @@ from app.ai.agents.data_source.data_source import DataSourceAgent
 from fastapi import HTTPException
 
 import uuid
-from uuid import UUID
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import insert, delete, update, or_, and_, func, exists, false as sa_false
+from sqlalchemy import delete, update, or_, and_, func, exists, false as sa_false
 from sqlalchemy.exc import IntegrityError
 from app.schemas.datasource_table_schema import DataSourceTableSchema
 from app.models.datasource_table import DataSourceTable  # Add this import at the top of the file
@@ -2701,21 +2706,9 @@ class DataSourceService:
 
         data_source_id = str(data_source.id)
 
-        attached_elsewhere = (
-            select(assoc.c.entity_id)
-            .where(assoc.c.data_source_id != data_source_id)
-        )
-        only_here_q = await db.execute(
-            select(Entity.id)
-            .join(assoc, assoc.c.entity_id == Entity.id)
-            .where(
-                assoc.c.data_source_id == data_source_id,
-                Entity.organization_id == str(organization.id),
-                Entity.deleted_at.is_(None),
-                ~Entity.id.in_(attached_elsewhere),
-            )
-        )
-        only_here = [str(row[0]) for row in only_here_q.fetchall()]
+        # The same list the delete warning shows (entity_dependencies).
+        from app.services.entity_dependencies import agent_scoped_entity_ids
+        only_here = await agent_scoped_entity_ids(db, str(organization.id), data_source_id)
 
         entity_service = EntityService()
         for entity_id in only_here:
@@ -2842,7 +2835,6 @@ class DataSourceService:
     async def test_data_source_connection(self, db: AsyncSession, data_source_id: str, organization: Organization, current_user: User, persist: bool = True):
         """``persist=False`` (view-level callers) returns the probe result
         without writing connection status or the agent's ``is_active``."""
-        from datetime import datetime, timezone
         from sqlalchemy.orm import selectinload
         from app.services.connection_service import ConnectionService
 
@@ -4827,7 +4819,7 @@ class DataSourceService:
         from app.schemas.datasource_table_schema import PaginatedTablesResponse, DataSourceTableSchema, ConnectionInfo
         from app.models.connection_table import ConnectionTable
         from app.models.connection import Connection
-        from sqlalchemy import func, case, and_
+        from sqlalchemy import func, and_
         import math
         
         # Verify data source exists
@@ -5942,6 +5934,7 @@ class DataSourceService:
         try:
             from app.data_sources.clients.discovery import ValidatedDiscovery
             self._last_overlay_explicit_complete = False
+            self._last_overlay_unprobed = frozenset()
             for agent in agents:
                 result = await self._sync_user_overlay_for_connection(
                     db, agent, user, connection, prefetched_tables=tables,
@@ -5952,7 +5945,8 @@ class DataSourceService:
                     # Reuse the first discovery for the other agents, keeping
                     # whether it explicitly confirmed an empty catalog.
                     tables = ValidatedDiscovery(
-                        result, explicit_complete=self._last_overlay_explicit_complete)
+                        result, explicit_complete=self._last_overlay_explicit_complete,
+                        unprobed_dataset_ids=self._last_overlay_unprobed)
                 count += 1
             if progress_callback:
                 progress_callback("saving", None, None, None)
@@ -6108,7 +6102,18 @@ class DataSourceService:
                 kwargs["progress_callback"] = progress_callback
             if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
                 kwargs["unit_sink"] = unit_sink
-            fresh = await client.aget_schemas(**kwargs)
+            # This session already read the catalog above, so on Postgres it
+            # sits idle in a transaction for as long as the crawl takes (a
+            # paced Power BI probe can take minutes); keep it alive the way
+            # ConnectionService.refresh_schema does. Nothing else uses `db`
+            # until the crawl returns.
+            from app.services.connection_service import _SessionKeepalive
+            keepalive = _SessionKeepalive(db)
+            keepalive.start()
+            try:
+                fresh = await client.aget_schemas(**kwargs)
+            finally:
+                await keepalive.stop()
             # Record diagnostics first: an incomplete discovery raises below.
             self.last_discovery_diagnostics.extend(
                 getattr(client, "discovery_diagnostics", []) or []
@@ -6124,14 +6129,22 @@ class DataSourceService:
         if not fresh:
             from app.data_sources.clients.discovery import reject_unconfirmed_empty
             prior_overlay = (await db.execute(
-                select(UserOverlayTable.id).where(
+                select(UserOverlayTable.metadata_json).where(
                     UserOverlayTable.data_source_id == str(data_source.id),
                     UserOverlayTable.user_id == str(user.id),
                     UserOverlayTable.connection_id == str(connection.id),
                     UserOverlayTable.is_accessible.is_(True),
-                ).limit(1)
-            )).first()
-            reject_unconfirmed_empty(fresh, has_existing=prior_overlay is not None)
+                )
+            )).scalars().all()
+            # Models whose access this run did not settle (throttled, token
+            # running out, past the probe cap) keep their rows, so an empty
+            # snapshot that leaves any of them in place does not empty the
+            # catalog: it is a partial result, not an unconfirmed empty one.
+            unprobed_now = getattr(fresh, "unprobed_dataset_ids", None) or frozenset()
+            keeps_some = bool(unprobed_now) and any(
+                _unprobed_model(meta, unprobed_now) for meta in prior_overlay
+            )
+            reject_unconfirmed_empty(fresh, has_existing=bool(prior_overlay) and not keeps_some)
 
         # Normalize
         from app.schemas.datasource_table_schema import normalize_indexed_columns as normalize_columns
@@ -6159,12 +6172,16 @@ class DataSourceService:
                     "metadata_json": getattr(t, "metadata_json", None),
                 }
 
-        # Persist overlays
+        # Persist overlays. Models whose access the crawl did not settle
+        # (Power BI's probe cap or a throttled probe) keep their rows as they
+        # were: not checked is not revoked.
+        unprobed = getattr(fresh, "unprobed_dataset_ids", None) or frozenset()
+        self._last_overlay_unprobed = unprobed
         if write_state is not None:
             write_state.append(True)
         await self._upsert_user_overlay(
             db=db, data_source=data_source, user=user, normalized=normalized,
-            connection=connection, commit=commit,
+            connection=connection, commit=commit, unprobed_dataset_ids=unprobed,
         )
 
         # Build Table models compatible with prompt formatters
@@ -6197,6 +6214,7 @@ class DataSourceService:
         normalized: dict[str, dict],
         connection=None,
         commit: bool = True,
+        unprobed_dataset_ids=frozenset(),
     ):
         """Upsert per-user table/column overlay based on normalized schema.
 
@@ -6213,7 +6231,6 @@ class DataSourceService:
         tables — and the rows it wrote could not be attributed to a connection
         at read time.
         """
-        from app.models.connection_table import ConnectionTable
 
         now = datetime.now(timezone.utc)
         conn_id = str(connection.id) if connection is not None else None
@@ -6525,6 +6542,8 @@ class DataSourceService:
         for existing_name, t_row in prior_by_name.items():
             if existing_name in new_table_names:
                 continue
+            if unprobed_dataset_ids and _unprobed_model(t_row.metadata_json, unprobed_dataset_ids):
+                continue  # access not settled this run: keep what was recorded
             if not t_row.is_accessible and t_row.status == "revoked":
                 continue  # already revoked, no change
             t_row.is_accessible = False
@@ -6582,7 +6601,7 @@ class DataSourceService:
         - If should_set_active and > ONBOARDING_MAX_TABLES, auto-select top tables via SQL
         - If force_all_active=True, bypass smart selection and activate all tables (for demos)
         """
-        from sqlalchemy import text, update
+        from sqlalchemy import update
         import json as json_module
         
         try:
@@ -7436,7 +7455,6 @@ class DataSourceService:
         Maintains backward compatibility with existing create_data_source.
         """
         from app.services.connection_service import ConnectionService
-        from app.models.connection import Connection
         from app.models.domain_connection import domain_connection
         
         connection_service = ConnectionService()

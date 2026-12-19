@@ -2,7 +2,7 @@
 # Licensed under the BOW Enterprise License
 # See backend/app/ee/LICENSE for details
 
-from sqlalchemy import Column, String, DateTime, ForeignKey, Index
+from sqlalchemy import Column, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
 

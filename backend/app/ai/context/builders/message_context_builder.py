@@ -15,7 +15,6 @@ from sqlalchemy.orm import lazyload
 from app.models.completion import Completion
 from app.models.widget import Widget
 from app.models.step import Step
-from app.models.organization import Organization
 from app.ai.context.sections.messages_section import MessagesSection, MessageItem
 from app.models.entity import Entity
 from app.models.mention import Mention, MentionType

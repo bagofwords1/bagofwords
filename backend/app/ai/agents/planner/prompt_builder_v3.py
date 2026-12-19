@@ -16,8 +16,7 @@ import html
 import json
 import logging
 import re
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from app.ai.llm.pii.context import pii_context
 from app.ai.llm.types import Message, ToolSpec
@@ -28,7 +27,7 @@ from app.ai.tools.deferred_tools import CONDITIONAL, short_description
 
 from . import transcript_bridge
 from .transcript_bridge import transcript_budget_tokens
-from .prompt_builder import PromptBuilder
+from .prompt_parts import PromptParts
 from .prompt_blocks import NO_OVERFIT_BLOCK
 from .model_notes import model_notes_block
 
@@ -261,7 +260,7 @@ class PromptBuilderV3:
         # IS the record of what happened, so pointing at a named block would
         # send the model looking for something it cannot find.
         sc = planner_input.scheduled_context
-        preamble = PromptBuilder._format_user_prompt(planner_input) if sc else ""
+        preamble = PromptParts._format_user_prompt(planner_input) if sc else ""
         if sc:
             preamble = preamble.split("<original_user_prompt>")[0].split("<user_prompt>")[0]
         ask = f"{preamble}<user_prompt>{planner_input.user_message}</user_prompt>"
@@ -1240,7 +1239,7 @@ EXAMPLES
                 parts.append(block)
         parts.append("<context>")
         parts.append(f"  <platform>{planner_input.external_platform or 'default'}</platform>")
-        parts.append(f"  {pii_context(PromptBuilder._format_platform_context(planner_input))}")
+        parts.append(f"  {pii_context(PromptParts._format_platform_context(planner_input))}")
         for attr in (
             "project_context", "instructions", "agents_roster", "schemas_combined",
             "files_context", "resources_combined", "tools_context",
@@ -1264,7 +1263,7 @@ EXAMPLES
             parts.append(f"  {planner_input.broadcasts_context}")
         # <app_activity> is the editor's own use of the app (never a viewer's),
         # for fixing it: not part of an app conversation.
-        if getattr(planner_input, "app_activity_context", None) and not PromptBuilder._is_app_surface(planner_input):
+        if getattr(planner_input, "app_activity_context", None) and not PromptParts._is_app_surface(planner_input):
             parts.append(f"  {planner_input.app_activity_context}")
         disabled = PromptBuilderV3._format_disabled_tools(planner_input)
         if disabled:
@@ -1435,7 +1434,7 @@ EXAMPLES
         # it is said only while there is no dashboard yet to keep as it is.
         if planner_input.artifact_brand and not planner_input.active_artifact:
             parts.append(planner_input.artifact_brand)
-        parts.append(PromptBuilder._render_current_artifact(planner_input.active_artifact))
+        parts.append(PromptParts._render_current_artifact(planner_input.active_artifact))
         # Conversation history belongs here, not in the "static" block. It is
         # rebuilt every iteration and GROWS during a run — the agent's own
         # completion blocks land in it as it works — so keeping it up front made
@@ -1520,7 +1519,7 @@ EXAMPLES
         user_memory_block = PromptBuilderV3._format_user_memory(planner_input)
         if user_memory_block:
             parts.append(user_memory_block)
-        parts.append(PromptBuilder._format_user_prompt(planner_input))
+        parts.append(PromptParts._format_user_prompt(planner_input))
         hint = PromptBuilderV3._reuse_hint(planner_input)
         if hint:
             parts.append(hint)
@@ -1530,7 +1529,7 @@ EXAMPLES
             parts.append(images_context)
         parts.append("<context>")
         parts.append(f"  <platform>{platform}</platform>")
-        parts.append(f"  {pii_context(PromptBuilder._format_platform_context(planner_input))}")
+        parts.append(f"  {pii_context(PromptParts._format_platform_context(planner_input))}")
         # Project (folder) framing goes before org instructions so project-local
         # guidance and sibling awareness precede everything they should shape.
         if getattr(planner_input, "project_context", None):
@@ -1575,7 +1574,7 @@ EXAMPLES
             parts.append(f"  {planner_input.broadcasts_context}")
         # <app_activity> is the editor's own use of the app (never a viewer's),
         # for fixing it: not part of an app conversation.
-        if getattr(planner_input, "app_activity_context", None) and not PromptBuilder._is_app_surface(planner_input):
+        if getattr(planner_input, "app_activity_context", None) and not PromptParts._is_app_surface(planner_input):
             parts.append(f"  {planner_input.app_activity_context}")
         disabled = PromptBuilderV3._format_disabled_tools(planner_input)
         if disabled:
@@ -1588,7 +1587,7 @@ EXAMPLES
             parts.append(example)
         if planner_input.artifact_brand and not planner_input.active_artifact:
             parts.append(planner_input.artifact_brand)
-        parts.append(f"  {PromptBuilder._render_current_artifact(planner_input.active_artifact)}")
+        parts.append(f"  {PromptParts._render_current_artifact(planner_input.active_artifact)}")
         # Agent notes (per-report scratchpad) — placed late (near past_observations
         # / last_observation) so they stay in-attention. Framed as the agent's own
         # memory, NOT user instructions.
@@ -1628,7 +1627,7 @@ EXAMPLES
         _sandbox_guidance = _agent_sandbox_section(getattr(planner_input, "tool_catalog", None))
         if _sandbox_guidance:
             parts.append(f"  {_sandbox_guidance}")
-        compacted = PromptBuilder._compact_past_observations(planner_input.past_observations)
+        compacted = PromptParts._compact_past_observations(planner_input.past_observations)
         parts.append(f"  <past_observations>{json.dumps(compacted)}</past_observations>")
         last_obs = json.dumps(planner_input.last_observation) if planner_input.last_observation else "None"
         parts.append(f"  <last_observation>{last_obs}</last_observation>")
@@ -1835,7 +1834,7 @@ EXAMPLES
         parts.append(
             f"  {planner_input.messages_context if planner_input.messages_context else 'No detailed conversation history available'}"
         )
-        compacted = PromptBuilder._compact_past_observations(planner_input.past_observations)
+        compacted = PromptParts._compact_past_observations(planner_input.past_observations)
         parts.append(f"  <past_observations>{json.dumps(compacted)}</past_observations>")
         last_obs = json.dumps(planner_input.last_observation) if planner_input.last_observation else "None"
         parts.append(f"  <last_observation>{last_obs}</last_observation>")

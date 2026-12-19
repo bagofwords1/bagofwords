@@ -329,7 +329,6 @@ def test_an_environment_can_be_allowed_internal_address_ranges_and_says_what_tha
 
 
 def test_a_sandbox_carries_its_environments_internal_ranges_and_may_try_packages_from_a_mirror(world, test_client, admin, create_report):
-    from app.services.sandbox.drivers import fake as fake_driver
     from app.services.sandbox.service import RunRequest
 
     world.add_compute("srv", server="srv-net")

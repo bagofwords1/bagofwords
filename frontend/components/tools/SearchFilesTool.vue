@@ -80,7 +80,6 @@ const toolHeaderExpanded = activityRef(false)
 
 import { computed, ref } from 'vue'
 import ToolCallParams from '~/components/tools/ToolCallParams.vue'
-import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { useToolConnectionIcon, FILE_SOURCE_TYPES, fileToolNoun } from '~/composables/useToolConnectionIcon'
 import { toolErrorText } from '~/utils/toolError'
 

@@ -278,7 +278,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Spinner from '~/components/Spinner.vue'
-import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
 import ModelSelector from '~/components/prompt/ModelSelector.vue'
 import BroadcastRecipientList from '~/components/broadcast/BroadcastRecipientList.vue'
 import { sampleUsable, sampleFailReason } from '~/composables/useBroadcasts'

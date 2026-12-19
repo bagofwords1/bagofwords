@@ -1,15 +1,14 @@
 from typing import List, Optional, Set, Tuple, Dict
-import re
 
 from app.ai.context import keyword_match as _km
 from app.ai.utils.token_counter import count_tokens
 import logging
 
-from sqlalchemy import select, and_, or_, func, exists
+from sqlalchemy import select, and_, or_
 from sqlalchemy.orm import selectinload, lazyload, contains_eager
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.instruction import Instruction, instruction_data_source_association
+from app.models.instruction import Instruction
 from app.models.instruction_directory import InstructionDirectory, InstructionDirectoryPlacement
 from app.models.instruction_stats import InstructionStats
 from app.models.instruction_build import InstructionBuild
@@ -19,7 +18,6 @@ from app.models.instruction_reference import InstructionReference
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.connected_application import application_channel
-from app.models.user_data_source_overlay import UserDataSourceTable
 from app.core.main_build import resolve_main_build
 
 from app.ai.context.sections.instructions_section import InstructionsSection, InstructionItem, InstructionLabelItem, SkillCatalogItem

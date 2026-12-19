@@ -21,10 +21,7 @@ carry the whole feature, and each has a silent failure mode:
    DuckDB SQL becomes the remaining surface.
 """
 
-import base64
-import secrets
 
-import duckdb
 import pytest
 
 from app.ai.code_execution.code_execution import UnsafePythonError, validate_python_code

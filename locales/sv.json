@@ -952,6 +952,24 @@
       "automation_transfer_declined": {
         "title": "{actor} avböjde \"{name}\"",
         "body": "Ingenting ändrades."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" läser en sparad fråga som har ändrats",
+        "body": "Den sparade frågan \"{entity}\" som den här dashboarden läser har ändrats.",
+        "title_entity_changed": "\"{dashboard}\" kan visa andra resultat",
+        "body_entity_changed": "Den sparade frågan \"{entity}\" har ändrats, och formen på dess resultat också.",
+        "title_entity_fails": "\"{dashboard}\" läser en sparad fråga som inte längre körs",
+        "body_entity_fails": "Den sparade frågan \"{entity}\" har redigerats och misslyckas nu. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_unavailable": "\"{dashboard}\" läser en sparad fråga som inte längre är publicerad",
+        "body_entity_unavailable": "Den sparade frågan \"{entity}\" är inte längre publicerad. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_deleted": "\"{dashboard}\" läser en sparad fråga som har tagits bort",
+        "body_entity_deleted": "Den sparade frågan \"{entity}\" har tagits bort. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_stale": "\"{dashboard}\" slutar uppdateras",
+        "body_entity_stale": "Den sparade frågan \"{entity}\" har redigerats och körs inte längre. Dashboarden visar dess senaste resultat tills den rättas.",
+        "title_entity_several": "\"{dashboard}\" läser sparade frågor som har ändrats",
+        "body_entity_several": "De sparade frågorna {entity} som dashboarden läser har ändrats. Detaljerna visar var och en.",
+        "title_entity_several_fail": "\"{dashboard}\" läser sparade frågor som har ändrats: nästa uppdatering misslyckas",
+        "body_entity_several_fail": "De sparade frågorna {entity} som dashboarden läser har ändrats. Nästa uppdatering misslyckas; detaljerna visar var och en."
       }
     },
     "checkin": {
@@ -1051,7 +1069,40 @@
       "nothingAdded": "Inget lades till i samma ändring",
       "renamedTo": "Troligen omdöpt till {name}",
       "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)",
-      "usedColumnsMany": "Kolumner de läste: {columns}"
+      "usedColumnsMany": "Kolumner de läste: {columns}",
+      "entity": {
+        "changed": "{query}: resultatet av den sparade frågan {entity} har ändrats",
+        "fails": "{query}: den sparade frågan {entity} körs inte längre",
+        "unpublished": "{query}: den sparade frågan {entity} har avpublicerats",
+        "suggested": "{query}: den sparade frågan {entity} har skickats för godkännande och är inte publicerad förrän den godkänns",
+        "deleted": "{query}: den sparade frågan {entity} har tagits bort",
+        "stale": "{query}: den sparade frågan {entity} körs inte längre; dashboarden behåller dess senaste resultat"
+      },
+      "entityPrompt": {
+        "intro": "I dashboarden \"{dashboard}\" läser frågan {queries} den sparade frågan \"{entity}\". | I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
+        "what": {
+          "changed": "Dess kod redigerades ({when}) och dess resultat ändrades:",
+          "fails": "Dess kod redigerades ({when}) och den körs inte längre. Den är live (körs vid varje läsning), så dashboarden misslyckas vid nästa uppdatering tills den rättas.",
+          "unpublished": "Den avpublicerades ({when}), så dashboarden kan inte längre läsa den. Dashboardens nästa uppdatering misslyckas.",
+          "suggested": "Den skickades för godkännande ({when}) och är inte publicerad förrän den godkänns. Dashboardens nästa uppdatering misslyckas.",
+          "deleted": "Den togs bort ({when}). Dashboardens nästa uppdatering misslyckas.",
+          "stale": "Dess kod redigerades ({when}) och den körs inte längre. Dashboarden visar fortfarande dess senaste resultat men uppdateras inte förrän den rättas."
+        },
+        "failure": "Dess fel: {reason}",
+        "definition": "Dess definition innan den togs bort (\"{entity}\"):",
+        "columns": "Dess resultat hade kolumnerna: {columns}",
+        "stepAdapt": "#. Anpassa frågorna till den sparade frågans nya resultat.",
+        "stepWait": "#. Om den snart godkänns kan det räcka att vänta: kontrollera först med dess ägare.",
+        "stepEquivalent": "#. Leta i katalogen efter en likvärdig sparad fråga. Visa hur den skiljer sig och använd den inte innan jag godkänner.",
+        "stepInline": "#. Finns ingen, bygg in dess SQL direkt i steget.",
+        "stepFixQuery": "#. Det är den sparade frågan själv som är trasig: den bästa lösningen finns där. Säg om du kan rätta den, eller be dess ägare. Annars:",
+        "shown": "I dag visar dashboardens fråga \"{query}\" kolumnerna: {columns}.",
+        "willLose": "Efter nästa uppdatering saknas i \"{query}\": {columns}.",
+        "stepLost": "#. En kolumn som dashboarden visar i dag kommer att saknas. Fråga mig om den ska tas bort från dashboarden eller beräknas på annat sätt; bestäm inte själv.",
+        "currentCode": "Dess nuvarande kod (\"{entity}\"):",
+        "stepDraft": "#. Dina ändringar i den här konversationen förblir ett utkast: den publicerade dashboarden ändras inte förrän någon publicerar den. Publicera inte."
+      },
+      "notUpdating": "Uppdateras inte"
     },
     "filterBroadcasts": "Utskick"
   },
@@ -2323,6 +2374,8 @@
       "dataProfile": "Dataprofil"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Redigera en kopia",
+      "openAsNewQueryTitle": "Öppna koden som en ny egen sparad fråga. Körs med din åtkomst; originalet ändras inte.",
       "editQueryCode": "Redigera frågekod",
       "saveAsCachedTable": "Spara som cachad tabell",
       "saveAsCachedTableTooltip": "Cachelagra den här frågan på anslutningen så att agenter svarar från en lokal kopia",
@@ -5109,6 +5162,7 @@
       "listing_workspaces": "Listning: arbetsytor",
       "workspace_models": "Listning: modeller",
       "workspace_reports": "Listning: rapporter",
+      "checking_shared_models": "Kontroll: åtkomst till delade modeller",
       "model_metadata": "Läsning: modeller",
       "model_introspection": "Bearbetning: modeller",
       "assembling_models": "Sammanställning: modeller",
@@ -5469,12 +5523,21 @@
     "browserForm": {
       "allowDownloads": "Tillåt nedladdningar",
       "cancel": "Avbryt",
+      "identity": "Webbläsarens identitet",
+      "identityHelp": "Lämna tomt för att använda webbläsarens standardvärden.",
+      "locale": "Språk och region",
       "name": "Namn",
       "namePlaceholder": "t.ex. Leverantörsportal",
       "save": "Skapa",
+      "stealth": "Smygläge",
+      "stealthHelp": "Ser ut som en vanlig Chrome på datorn för webbplatser som nekar automatiserade webbläsare. Aktivera bara där webbplatsens villkor tillåter det. Löser inte captcha och kringgår inte inloggningar.",
       "test": "Validera URL:er",
+      "timezone": "Tidszon",
       "urls": "Tillåtna URL:er",
-      "urlsHelp": "Ett mönster per rad, t.ex. https://portal.vendor.com/**. Agenten får bara besöka URL:er som matchar."
+      "urlsHelp": "Ett mönster per rad, t.ex. https://portal.vendor.com/**. Agenten får bara besöka URL:er som matchar.",
+      "userAgent": "Användaragent",
+      "userAgentHelp": "Skickas till dessa webbplatser i stället för webbläsarens standardvärde. Använd ett identifierbart värde när en webbplats behöver känna igen agenten.",
+      "viewport": "Fönsterstorlek (bredd × höjd)"
     },
     "catAll": "Alla",
     "catBi": "BI och analys",
@@ -8900,6 +8963,9 @@
     "close": "Stäng",
     "button": "Förhandsgranska"
   },
+  "queryRun": {
+    "previewOnlyNotice": "Ändringar här sparas inte. Redigera och kör för att felsöka."
+  },
   "confluenceFileScope": {
     "allSpaces": "Alla utrymmen som den här identiteten kan se"
   },
@@ -10055,5 +10121,24 @@
       "label": "Använd varumärket i instrumentpaneler",
       "description": "Nya instrumentpaneler börjar med er accentfärg (som också leder diagramfärgerna), ert utseende, era hörn, typsnitt och er logotyp. Befintliga instrumentpaneler behåller sitt utseende, och vem som helst kan fortfarande be om en annan stil."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Spara ändringarna i den sparade frågan?",
+      "unpublish": "Avpublicera den sparade frågan?",
+      "suggest": "Skicka den sparade frågan för godkännande?",
+      "delete": "Ta bort den sparade frågan?"
+    },
+    "usedBy": "Används av {n} publicerade dashboards.",
+    "hidden": "Och {n} till som du inte har åtkomst till",
+    "ownersTold": "Deras ägare meddelas och kan åtgärda dem med agenten.",
+    "cancel": "Avbryt",
+    "confirm": {
+      "edit": "Spara ändå",
+      "unpublish": "Avpublicera ändå",
+      "suggest": "Skicka ändå",
+      "delete": "Ta bort"
+    },
+    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort."
   }
 }

@@ -17,7 +17,6 @@ from app.core.auth import current_user
 from app.dependencies import get_async_db, get_current_organization, release_request_db
 from app.schemas.user_profile_schema import UserProfileSchema
 from app.schemas.organization_schema import (
-    OrganizationAndRoleSchema,
     MEMBERSHIP_NOTE_MAX_LENGTH,
 )
 from app.services.organization_service import OrganizationService

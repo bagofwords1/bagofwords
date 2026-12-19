@@ -27,7 +27,7 @@ import pytest
 from PIL import Image
 
 from app.ai.agent_v2 import AgentV2
-from app.ai.agents.planner import PlannerV2, PlannerV3
+from app.ai.agents.planner import PlannerV3
 from app.ai.context.parts import (
     ToolCallPart,
     ToolResultPart,
@@ -336,7 +336,6 @@ def test_transcript_path_sends_tool_images_once_and_keeps_uploads(transcript_on)
 
 
 @pytest.mark.parametrize("planner_cls,mode,flag", [
-    (PlannerV2, "chat", None),          # legacy planner: no transcript
     (PlannerV3, "knowledge", None),     # knowledge harness: no transcript
     (PlannerV3, "chat", "0"),           # transcript path switched off
 ])

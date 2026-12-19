@@ -1,4 +1,4 @@
-import { ref, readonly, onMounted, onBeforeUnmount } from 'vue'
+import { ref, readonly, onMounted } from 'vue'
 
 const MOBILE_BREAKPOINT_PX = 768
 

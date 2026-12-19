@@ -10,19 +10,22 @@ from app.models.user import User
 from app.settings.config import settings
 from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROVIDER_TYPES
 from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
-from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, LLMModelSchema, LLMProviderCreate, LLMProviderTestConnection
+from app.schemas.llm_schema import LLMModelSchema, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
 from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
 from app.ai.llm.header_injection import validate_header_config
 from app.dependencies import async_session_maker
 from datetime import datetime
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 import json
 from app.core.telemetry import telemetry
 from app.core.url_safety import UnsafeURLError, check_admin_url
 from app.ee.audit.service import audit_service
 from app.errors import AppError, ErrorCode
 from app.settings.logging_config import get_logger
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.schemas.llm_schema import ModelReasoningUpdate
 
 logger = get_logger(__name__)
 

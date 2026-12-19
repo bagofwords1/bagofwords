@@ -462,6 +462,16 @@
                 <div class="text-sm font-medium text-gray-900 dark:text-white">Remove agent?</div>
                 <div class="text-xs text-gray-500 dark:text-gray-400 mt-2">This will remove the agent and disconnect it from the data source. You can reconnect later.</div>
                 <div class="text-xs text-gray-500 dark:text-gray-400 mt-2">Instructions, saved queries and eval cases that exist only on this agent are deleted with it, along with its instruction folders. Anything shared with other agents is kept on those agents.</div>
+                <div v-if="deleteDashboards.total" class="mt-3 flex flex-col gap-1 text-xs" data-testid="agent-delete-dashboards">
+                    <p class="text-amber-700 dark:text-amber-300">{{ $t('entityDashboards.agentDelete', { n: deleteDashboards.total }) }}</p>
+                    <ul v-if="deleteDashboards.dashboards.length" class="flex flex-col gap-0.5">
+                        <li v-for="d in deleteDashboards.dashboards" :key="d.id">
+                            <a :href="d.link" target="_blank" class="font-medium text-gray-800 dark:text-gray-200 hover:underline" dir="auto">{{ d.title }}</a>
+                        </li>
+                    </ul>
+                    <p v-if="deleteDashboards.hidden" class="text-2xs text-ink-muted">{{ $t('entityDashboards.hidden', { n: deleteDashboards.hidden }) }}</p>
+                    <p class="text-2xs text-gray-500 dark:text-gray-400">{{ $t('entityDashboards.ownersTold') }}</p>
+                </div>
                 <div class="flex justify-end gap-2 mt-5">
                     <button @click="showDelete = false" class="h-8 px-3 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50">Cancel</button>
                     <button @click="confirmDelete" :disabled="deleting" class="h-8 px-3 rounded-lg bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-50">
@@ -562,6 +572,19 @@ async function onToggleChannel(key: string, enabled: boolean) {
 const deleting = ref(false)
 const ready = computed(() => !loading.value && !!integration.value)
 const showDelete = ref(false)
+// The published dashboards that read a saved query the delete removes.
+const deleteDashboards = ref<{ dashboards: { id: string; title: string; link: string }[]; hidden: number; total: number }>(
+  { dashboards: [], hidden: 0, total: 0 })
+watch(showDelete, async (shown) => {
+  deleteDashboards.value = { dashboards: [], hidden: 0, total: 0 }
+  if (!shown) return
+  const id = props.agentId
+  if (!id) return
+  try {
+    const { data } = await useMyFetch<any>(`/data_sources/${id}/entity-dashboards`)
+    if (data.value) deleteDashboards.value = data.value
+  } catch { /* no list: the delete still goes ahead */ }
+})
 const adding = ref(false)
 // Per-DS gates. The panel renders for any user with `view` access to the DS,
 // but write controls require explicit per-DS grants.

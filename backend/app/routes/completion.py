@@ -1,23 +1,15 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 from typing import Optional
-from app.dependencies import get_db
 from app.services.completion_service import CompletionService
 from app.schemas.completion_v2_schema import CompletionCreate, CompletionV2Schema, CompletionContextEstimateSchema, CompactContextRequest, CompletionSearchHit
-from app.schemas.sse_schema import SSEEvent, format_sse_event
-from app.streaming.completion_stream import CompletionEventQueue
-from app.streaming.completion_event_bus import websocket_manager
 from app.models.user import User
 from app.core.auth import current_user
-from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db
-import json
 import asyncio
 from fastapi import Request
 from fastapi.responses import StreamingResponse
-import time
 from app.core.permissions_decorator import requires_permission
 from app.models.organization import Organization
 from app.dependencies import get_current_organization

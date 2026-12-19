@@ -2,7 +2,7 @@ from typing import Any, Dict, List, Optional
 import asyncio
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, update
+from sqlalchemy import select, func
 from fastapi import HTTPException
 
 from app.models.completion_feedback import CompletionFeedback
@@ -12,7 +12,6 @@ from app.models.organization import Organization
 from app.models.report import Report
 from app.schemas.completion_feedback_schema import (
     CompletionFeedbackCreate, 
-    CompletionFeedbackUpdate, 
     CompletionFeedbackSchema,
     CompletionFeedbackSummary
 )
@@ -911,8 +910,6 @@ class CompletionFeedbackService:
         user_id: str,
         organization_id: str,
     ) -> Optional[dict]:
-        from sqlalchemy import or_
-        import json as _json
         from app.ai.tools.implementations.create_eval import CreateEvalTool
         from app.ai.tools.schemas.create_eval import CreateEvalInput, CreateEvalPrompt
         from app.core.permission_resolver import resolve_permissions

@@ -1,5 +1,4 @@
 from sqlalchemy import Column, String, JSON, ForeignKey, UniqueConstraint
-from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
 
 

@@ -160,7 +160,6 @@ import { useCachedTableNames } from '~/composables/useFastTable'
 import { groupToolTables, type ToolTableGroup } from '~/composables/useToolTables'
 import { computed, ref, reactive } from 'vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
-import QueryCodeEditorModal from '~/components/tools/QueryCodeEditorModal.vue'
 import Spinner from '~/components/Spinner.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 

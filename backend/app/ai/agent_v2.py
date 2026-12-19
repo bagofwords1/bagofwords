@@ -9,7 +9,7 @@ import copy
 from collections import Counter
 from datetime import datetime
 from contextlib import asynccontextmanager, nullcontext
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import ValidationError
 from opentelemetry.trace import StatusCode
 from sqlalchemy.orm import lazyload, selectinload
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 from app.ai.llm.reasoning import (
-    THINKING_TRIGGERS, _detect_thinking_trigger, _effort_to_thinking_config,
+    _detect_thinking_trigger, _effort_to_thinking_config,
     _resolve_reasoning_effort, lower_effort, tool_effort,
 )
 
@@ -549,7 +549,7 @@ def resolve_created_step_id(tool_name: str, observation, current_step_id) -> Opt
 # first — the same rule the native transcript applies to its tool results (see
 # transcript.retained_prefix), so both paths keep the same pictures.
 from app.ai.context.transcript import (  # noqa: E402
-    MAX_RETAINED_IMAGES as _MAX_RETAINED_IMAGES,
+    MAX_RETAINED_IMAGES as _MAX_RETAINED_IMAGES,  # noqa: F401 - imported from here by tests/unit/test_vision_image_retention.py
     retained_prefix as _retained_prefix,
 )
 
@@ -771,7 +771,7 @@ def _shrunk_context_factor(current: float, provider_message: Optional[str]) -> f
 
 
 from app.ai.code_execution.code_execution import ml_training_settings
-from app.ai.agents.planner import PlannerV2, PlannerV3
+from app.ai.agents.planner import PlannerV3
 from app.ai.agents.notes_context import build_notes_context
 from app.ai.run_control import (
     ApproachFailureTracker,
@@ -780,21 +780,19 @@ from app.ai.run_control import (
     load_run_completion_checklist,
     should_reject_completion,
 )
-from app.ai.context import ContextHub, ContextBuildSpec
+from app.ai.context import ContextHub
 from app.ai.context.context_hub import DEFAULT_CONTEXT_LIMITS
-from app.ai.context.builders.observation_context_builder import ObservationContextBuilder
 from app.ai.context.parts import ToolCallPart
 from app.ai.context.result_parts import build_result_part
 from app.ai.context.transcript import Transcript
 from app.ai.context.context_budget import TokenAnchor, budget_for, estimate_planner_input_tokens, total_input_tokens
-from app.ai.registry import ToolRegistry, ToolCatalogFilter
+from app.ai.registry import ToolRegistry
 from app.schemas.ai.planner import PlannerInput, ToolDescriptor
 from app.schemas.sse_schema import SSEEvent
 from app.serializers.completion_v2 import serialize_block_v2
 from app.schemas.completion_v2_schema import ArtifactChangeSchema
 from app.schemas.report_api_settings import report_disabled_tools
 from app.streaming.text_streamer import PlanningTextStreamer
-from app.streaming.completion_stream import CompletionEventQueue
 from app.ai.viz_refinement import (
     VizRefinement,
     VizRefinementTracker,
@@ -1584,30 +1582,12 @@ class AgentV2:
         tool_catalog = [ToolDescriptor(**tool) for tool in unique_catalog
                         if not tool["name"].startswith("browser_") and tool["name"] not in _held]
         self._capability_pool_key = self._run_pool_key()
-        # BOW_PLANNER selects the planner implementation. Default v3 (native
-        # tool_use). Set BOW_PLANNER=v2 to fall back to the legacy JSON
-        # envelope planner. Other values fall back to v3 with a warning.
-        planner_version = os.environ.get("BOW_PLANNER", "v3").strip().lower()
-        if planner_version in ("v2", "2"):
-            logger.info("[agent] using planner_v2 (legacy JSON envelope)")
-            self.planner = PlannerV2(
-                model=self.model,
-                tool_catalog=tool_catalog,
-                usage_session_maker=async_session_maker,
-                usage_context=self.usage_limit_context,
-            )
-        else:
-            if planner_version not in ("v3", "3", ""):
-                logger.warning(
-                    "[agent] unknown BOW_PLANNER=%r, falling back to v3",
-                    planner_version,
-                )
-            self.planner = PlannerV3(
-                model=self.model,
-                tool_catalog=tool_catalog,
-                usage_session_maker=async_session_maker,
-                usage_context=self.usage_limit_context,
-            )
+        self.planner = PlannerV3(
+            model=self.model,
+            tool_catalog=tool_catalog,
+            usage_session_maker=async_session_maker,
+            usage_context=self.usage_limit_context,
+        )
         
         # Tool runner with enhanced policies
         self.tool_runner = ToolRunner(
@@ -3095,8 +3075,7 @@ class AgentV2:
         All instructions land in a draft AI build that is submitted for review
         (matches the existing _stream_suggestions_inline semantics).
         """
-        from app.ai.agents.planner import PlannerV2
-        from app.ai.agents.suggest_instructions.trigger import InstructionTriggerEvaluator, TriggerCondition
+        from app.ai.agents.suggest_instructions.trigger import TriggerCondition
 
         # Budget: 1 search + up to 2 verify (inspect_data/describe_tables) + up to
         # 2 create/edit + 1 exit. Deliberately tight: a session should yield a

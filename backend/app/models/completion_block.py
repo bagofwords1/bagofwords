@@ -1,5 +1,5 @@
-from sqlalchemy import Column, String, Integer, Boolean, JSON, ForeignKey, DateTime, Float, UniqueConstraint, event, select, or_
-from sqlalchemy.orm import relationship, selectinload
+from sqlalchemy import Column, String, Integer, ForeignKey, DateTime, Float, UniqueConstraint, event, select, or_
+from sqlalchemy.orm import selectinload
 from .base import BaseSchema
 import asyncio
 import time

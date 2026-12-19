@@ -22,7 +22,6 @@ from datetime import datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai.llm.pii import policy as pii_policy
 from app.ee.license import has_feature

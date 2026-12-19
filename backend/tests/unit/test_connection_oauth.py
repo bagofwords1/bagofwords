@@ -7,8 +7,8 @@ using httpx.MockTransport (no real OAuth providers needed).
 import json
 import time
 import urllib.parse
-from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock, AsyncMock, patch
+from datetime import datetime, timezone
+from unittest.mock import MagicMock, patch
 
 import pytest
 import httpx

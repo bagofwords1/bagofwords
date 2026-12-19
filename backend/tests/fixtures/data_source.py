@@ -1,4 +1,3 @@
-import time
 import tempfile
 import sqlite3
 import os

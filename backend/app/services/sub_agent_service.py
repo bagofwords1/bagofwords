@@ -25,9 +25,7 @@ scheduler claim table, never through process memory.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -419,7 +417,6 @@ class SubAgentService:
     async def _resolve_model(self, db, *, organization, user, profile, limits, override, parent_model, small_model):
         """(LLMModel|None, note). Precedence: validated override > org setting > profile pref."""
         from app.ai.sub_agent_profiles import get_profile
-        from app.models.llm_model import LLMModel
         note = None
         if override:
             if not limits["allow_model_override"]:

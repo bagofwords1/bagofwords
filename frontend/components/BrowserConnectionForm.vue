@@ -27,6 +27,96 @@
       {{ $t('data.browserForm.allowDownloads') }}
     </label>
 
+    <div class="border-t border-gray-200 dark:border-gray-800 pt-3">
+      <button
+        type="button"
+        data-testid="browser-identity-toggle"
+        :aria-expanded="identityOpen"
+        class="flex items-center gap-1 text-xs font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100"
+        @click="identityOpen = !identityOpen"
+      >
+        <UIcon :name="identityOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-3.5 h-3.5" />
+        {{ $t('data.browserForm.identity') }}
+      </button>
+
+      <div v-show="identityOpen" class="mt-3 space-y-3">
+        <p class="text-2xs text-gray-500 dark:text-gray-400">{{ $t('data.browserForm.identityHelp') }}</p>
+
+        <div>
+          <label for="browser-user-agent" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.browserForm.userAgent') }}</label>
+          <input
+            id="browser-user-agent"
+            v-model="form.user_agent"
+            type="text"
+            dir="ltr"
+            maxlength="512"
+            placeholder="Mozilla/5.0 (compatible; AcmeAnalyticsBot/1.0)"
+            class="w-full text-xs font-mono rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+          <p class="mt-1 text-2xs text-gray-500 dark:text-gray-400">{{ $t('data.browserForm.userAgentHelp') }}</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="browser-locale" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.browserForm.locale') }}</label>
+            <input
+              id="browser-locale"
+              v-model="form.locale"
+              type="text"
+              dir="ltr"
+              placeholder="en-US"
+              class="w-full text-xs font-mono rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label for="browser-timezone" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.browserForm.timezone') }}</label>
+            <input
+              id="browser-timezone"
+              v-model="form.timezone_id"
+              type="text"
+              dir="ltr"
+              placeholder="Europe/Berlin"
+              class="w-full text-xs font-mono rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="browser-viewport-width" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.browserForm.viewport') }}</label>
+          <div class="flex items-center gap-2" dir="ltr">
+            <input
+              id="browser-viewport-width"
+              v-model="form.viewport_width"
+              type="number"
+              min="320"
+              max="1920"
+              placeholder="1280"
+              class="w-24 text-xs font-mono rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            <span class="text-xs text-gray-400">×</span>
+            <input
+              id="browser-viewport-height"
+              v-model="form.viewport_height"
+              type="number"
+              min="320"
+              max="1920"
+              placeholder="900"
+              :aria-label="$t('data.browserForm.viewport')"
+              class="w-24 text-xs font-mono rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300">
+            <input v-model="form.stealth" type="checkbox" data-testid="browser-stealth" class="rounded border-line-strong" />
+            {{ $t('data.browserForm.stealth') }}
+          </label>
+          <p class="mt-1 text-2xs text-gray-500 dark:text-gray-400">{{ $t('data.browserForm.stealthHelp') }}</p>
+        </div>
+      </div>
+    </div>
+
     <div v-if="testResult" :class="['text-xs px-3 py-2 rounded', testResult.success ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300']">
       {{ testResult.message }}
     </div>
@@ -58,7 +148,17 @@ import Spinner from '~/components/Spinner.vue'
 
 const emit = defineEmits<{ (e: 'saved', ds: any): void; (e: 'cancel'): void }>()
 
-const form = reactive({ name: 'Browser', allow_downloads: true })
+const form = reactive({
+  name: 'Browser',
+  allow_downloads: true,
+  user_agent: '',
+  locale: '',
+  timezone_id: '',
+  viewport_width: '' as number | string,
+  viewport_height: '' as number | string,
+  stealth: false,
+})
+const identityOpen = ref(false)
 const urlText = ref('')
 const testing = ref(false)
 const submitting = ref(false)
@@ -70,7 +170,17 @@ const patterns = computed(() =>
 )
 
 function buildConfig() {
-  return { url_patterns: patterns.value, allow_downloads: form.allow_downloads }
+  const px = (v: number | string) => (v === '' || v === null ? null : Number(v))
+  return {
+    url_patterns: patterns.value,
+    allow_downloads: form.allow_downloads,
+    user_agent: form.user_agent.trim(),
+    locale: form.locale.trim(),
+    timezone_id: form.timezone_id.trim(),
+    viewport_width: px(form.viewport_width),
+    viewport_height: px(form.viewport_height),
+    stealth: form.stealth,
+  }
 }
 
 async function testConnection() {

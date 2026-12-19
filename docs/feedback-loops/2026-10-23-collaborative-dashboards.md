@@ -546,7 +546,7 @@ The PR is done when **every** box is ticked.
 - [x] Before/after screenshots (en + he) for Share, the toolbar, the summary
       card, History, the publish warning and attribution.
 - [ ] ui-audit pass, role by role, on the dashboard, Share and settings.
-- [ ] The PR description follows `.claude/templates/PR_DESCRIPTION_STANDARD.md`.
+- [ ] The PR description follows `.agents/templates/PR_DESCRIPTION_STANDARD.md`.
 - [x] `docs/design/dashboards-first-class.md` is updated.
 - [ ] `CHANGELOG.md` and `VERSION` are updated (release-notes skill).
 

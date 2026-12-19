@@ -1,8 +1,5 @@
-from typing import Any, Dict, List, Optional, Literal, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Literal
 from pydantic import BaseModel
-
-if TYPE_CHECKING:
-    from app.ai.llm.types import ImageInput
 
 
 class ToolDescriptor(BaseModel):

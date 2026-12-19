@@ -7,7 +7,6 @@ Add new demo databases here to make them available in the UI.
 
 from pydantic import BaseModel
 from typing import Dict, Any, Optional, List
-from datetime import datetime
 
 
 class DemoDataSourceDefinition(BaseModel):

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
 
@@ -7,7 +7,6 @@ from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission
 from app.models.user import User
 from app.models.organization import Organization
-from app.models.report import Report
 from app.services.completion_feedback_service import CompletionFeedbackService
 from app.schemas.completion_feedback_schema import (
     CompletionFeedbackCreate,

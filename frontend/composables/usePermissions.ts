@@ -1,3 +1,4 @@
+import type { InjectionKey, Ref } from 'vue'
 export const usePermissions = () => {
   return useState<string[]>('permissions', () => [])
 }
@@ -247,3 +248,11 @@ export const useCanViewCode = () => computed(() => useCan('view_code'))
 // Editing and executing caller-supplied code. Enforced server-side on the
 // query run/preview routes; `run_custom_code` implies `view_code`.
 export const useCanRunCustomCode = () => computed(() => useCan('run_custom_code'))
+
+// What a result card's Edit means, set by its host. 'edit' opens the query
+// itself. 'copy' offers to open its code as a new saved query instead: the
+// run trace shows runs of reports the viewer may not read (an agent manager
+// in monitoring), where the query routes 404. 'none' hides it (the host does
+// not know yet). Not provided = 'edit'.
+export type QueryEditMode = 'edit' | 'copy' | 'none'
+export const QUERY_EDIT_MODE: InjectionKey<Ref<QueryEditMode>> = Symbol('bowQueryEditMode')

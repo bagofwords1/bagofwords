@@ -1,7 +1,5 @@
 
-import os
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, UUID, JSON
+from sqlalchemy import Column, Integer, String, ForeignKey, JSON
 # from sqlalchemy.orm import relationship
 from .base import BaseSchema
 from sqlalchemy.orm import relationship

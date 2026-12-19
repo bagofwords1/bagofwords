@@ -58,8 +58,7 @@ from .context_specs import (
     ContextMetadata, ContextSnapshot, ContextBuildSpec,
     ContextObjectsSnapshot,
     SchemaContextConfig, MessageContextConfig, 
-    WidgetContextConfig, InstructionContextConfig, CodeContextConfig,
-    ResourceContextConfig
+    WidgetContextConfig, InstructionContextConfig
 )
 from .builders.schema_context_builder import SchemaContextBuilder
 from .builders.files_context_builder import FilesContextBuilder
@@ -71,11 +70,6 @@ from .builders.code_context_builder import CodeContextBuilder
 from .builders.resource_context_builder import ResourceContextBuilder
 from .builders.observation_context_builder import ObservationContextBuilder
 from .context_view import ContextView, StaticSections, WarmSections
-from .sections.messages_section import MessagesSection
-from .sections.widgets_section import WidgetsSection
-from .sections.observations_section import ObservationsSection
-from .sections.resources_section import ResourcesSection
-from .sections.code_section import CodeSection
 from .builders.mention_context_builder import MentionContextBuilder
 from .builders.entity_context_builder import EntityContextBuilder
 from app.models.report import report_folder_ids

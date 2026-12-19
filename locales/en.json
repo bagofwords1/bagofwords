@@ -1076,6 +1076,24 @@
       "automation_transfer_declined": {
         "title": "{actor} declined \"{name}\"",
         "body": "Nothing changed."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" reads a saved query that changed",
+        "body": "The saved query \"{entity}\" that this dashboard reads changed.",
+        "title_entity_changed": "\"{dashboard}\" may show different results",
+        "body_entity_changed": "The saved query \"{entity}\" changed, and its result changed shape.",
+        "title_entity_fails": "\"{dashboard}\" reads a saved query that no longer runs",
+        "body_entity_fails": "The saved query \"{entity}\" was edited and now fails. The dashboard's next refresh will fail.",
+        "title_entity_unavailable": "\"{dashboard}\" reads a saved query that is no longer published",
+        "body_entity_unavailable": "The saved query \"{entity}\" is no longer published. The dashboard's next refresh will fail.",
+        "title_entity_deleted": "\"{dashboard}\" reads a saved query that was deleted",
+        "body_entity_deleted": "The saved query \"{entity}\" was deleted. The dashboard's next refresh will fail.",
+        "title_entity_stale": "\"{dashboard}\" will stop updating",
+        "body_entity_stale": "The saved query \"{entity}\" was edited and no longer runs. The dashboard keeps showing its last result until it is fixed.",
+        "title_entity_several": "\"{dashboard}\" reads saved queries that changed",
+        "body_entity_several": "The saved queries {entity} that this dashboard reads changed. The details list each one.",
+        "title_entity_several_fail": "\"{dashboard}\" reads saved queries that changed: its next refresh will fail",
+        "body_entity_several_fail": "The saved queries {entity} that this dashboard reads changed. Its next refresh will fail; the details list each one."
       }
     },
     "checkin": {
@@ -1175,7 +1193,40 @@
       "nothingAdded": "Nothing was added in the same change",
       "renamedTo": "Probably renamed to {name}",
       "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
-      "usedColumnsMany": "Columns they read: {columns}"
+      "usedColumnsMany": "Columns they read: {columns}",
+      "entity": {
+        "changed": "{query}: the saved query {entity} changed its result",
+        "fails": "{query}: the saved query {entity} no longer runs",
+        "unpublished": "{query}: the saved query {entity} was unpublished",
+        "suggested": "{query}: the saved query {entity} was sent for approval and is not published until approved",
+        "deleted": "{query}: the saved query {entity} was deleted",
+        "stale": "{query}: the saved query {entity} no longer runs; the dashboard keeps its last result"
+      },
+      "entityPrompt": {
+        "intro": "In dashboard \"{dashboard}\", the query {queries} reads the saved query \"{entity}\". | In dashboard \"{dashboard}\", the queries {queries} read the saved query \"{entity}\".",
+        "what": {
+          "changed": "Its code was edited ({when}) and its result changed:",
+          "fails": "Its code was edited ({when}) and it no longer runs. It is live (run on every read), so the dashboard fails on its next refresh until it is fixed.",
+          "unpublished": "It was unpublished ({when}), so the dashboard can no longer read it. The dashboard's next refresh will fail.",
+          "suggested": "It was sent for approval ({when}) and is not published until it is approved. The dashboard's next refresh will fail.",
+          "deleted": "It was deleted ({when}). The dashboard's next refresh will fail.",
+          "stale": "Its code was edited ({when}) and it no longer runs. The dashboard keeps showing its last result, but will not update until it is fixed."
+        },
+        "failure": "Its error: {reason}",
+        "definition": "Its definition before it was deleted (\"{entity}\"):",
+        "columns": "Its result had the columns: {columns}",
+        "stepAdapt": "#. Adapt the queries to the saved query's new result.",
+        "stepWait": "#. If it is about to be approved, waiting may be enough: check with its owner first.",
+        "stepEquivalent": "#. Look in the catalog for an equivalent saved query. Show me how it differs and do not use it before I approve.",
+        "stepInline": "#. If there is none, build its SQL directly into the step.",
+        "stepFixQuery": "#. The saved query itself is broken: the best fix is in it. Tell me if you can fix it, or ask its owner. Otherwise:",
+        "shown": "Today the dashboard's query \"{query}\" shows the columns: {columns}.",
+        "willLose": "After its next refresh, \"{query}\" will be missing: {columns}.",
+        "stepLost": "#. A column the dashboard shows today will be missing. Ask me whether to drop it from the dashboard or compute it another way; do not decide alone.",
+        "currentCode": "Its code now (\"{entity}\"):",
+        "stepDraft": "#. Your changes in this conversation stay a draft: the published dashboard does not change until someone publishes it. Don't publish."
+      },
+      "notUpdating": "Not updating"
     },
     "filterBroadcasts": "Broadcasts"
   },
@@ -2748,6 +2799,8 @@
       "dataProfile": "Data Profile"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Edit a copy",
+      "openAsNewQueryTitle": "Open this code as a new saved query of your own. Runs with your access; the original is not changed.",
       "editQueryCode": "Edit query code",
       "saveAsCachedTable": "Save as cached table",
       "saveAsCachedTableTooltip": "Cache this query on the connection so agents answer from a local copy",
@@ -4452,7 +4505,10 @@
       "inviteSendingProgress": "Sending {done} of {total}…",
       "inviteInvalidEmail": "Not a valid email address",
       "inviteAlreadyMember": "Already a member of this organization",
-      "inviteNeedsFix": "{count} address can’t be invited. | {count} addresses can’t be invited.",
+      "inviteBlockedMember": "{email} is already a member of this organization. | {count} addresses are already members of this organization.",
+      "inviteBlockedInvalid": "{email} isn’t a valid email address. | {count} addresses aren’t valid email addresses.",
+      "inviteBlockedFailedOne": "{email}: {reason}",
+      "inviteBlockedFailedMany": "{count} invitations couldn’t be sent. Hover an address to see why.",
       "inviteRemoveBlocked": "Remove",
       "inviteRemoveEmail": "Remove {email}",
       "inviteTooMany": "Up to {max} addresses at a time.",
@@ -6813,6 +6869,7 @@
       "listing_workspaces": "Listing workspaces",
       "workspace_models": "Listing models",
       "workspace_reports": "Listing reports",
+      "checking_shared_models": "Checking access to shared models",
       "model_metadata": "Reading models",
       "model_introspection": "Processing models",
       "assembling_models": "Assembling models",
@@ -6908,7 +6965,16 @@
       "allowDownloads": "Allow downloads",
       "test": "Validate URLs",
       "cancel": "Cancel",
-      "save": "Create"
+      "save": "Create",
+      "userAgent": "User agent",
+      "userAgentHelp": "Sent to these sites instead of the browser's default. Use an identifiable value when a site needs to recognise the agent.",
+      "locale": "Locale",
+      "timezone": "Time zone",
+      "viewport": "Window size (width × height)",
+      "identityHelp": "Leave empty to use the browser's defaults.",
+      "stealth": "Stealth mode",
+      "stealthHelp": "Look like a regular desktop Chrome for sites that refuse automated browsers. Enable only where the site's terms allow it. Does not solve captchas or bypass logins.",
+      "identity": "Browser identity"
     },
     "status": "Status",
     "connected": "Connected",
@@ -10965,7 +11031,8 @@
     "stopping": "Stopping…",
     "stopTitle": "Stop this query. It is cancelled at the source.",
     "stopped": "Stopped. The query was cancelled.",
-    "noPreview": "No preview yet."
+    "noPreview": "No preview yet.",
+    "previewOnlyNotice": "Changes here are not saved. Edit and run to debug."
   },
   "confluenceFileScope": {
     "allSpaces": "Every space this identity can see"
@@ -12225,5 +12292,24 @@
       "label": "Use this branding in dashboards",
       "description": "New dashboards start with your accent (which also leads the chart colours), appearance, corners, fonts and logo. Dashboards that already exist keep their look, and anyone can still ask for a different style."
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Save changes to this saved query?",
+      "unpublish": "Unpublish this saved query?",
+      "suggest": "Send this saved query for approval?",
+      "delete": "Delete this saved query?"
+    },
+    "usedBy": "Used by {n} published dashboards.",
+    "hidden": "And {n} more you don't have access to",
+    "ownersTold": "Their owners will be notified and can fix them with the agent.",
+    "cancel": "Cancel",
+    "confirm": {
+      "edit": "Save anyway",
+      "unpublish": "Unpublish anyway",
+      "suggest": "Send anyway",
+      "delete": "Delete"
+    },
+    "agentDelete": "{n} published dashboards read a saved query this deletes."
   }
 }

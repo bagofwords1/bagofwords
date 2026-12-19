@@ -461,7 +461,7 @@ Examples:
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 import GitBranchIcon from '~/components/icons/GitBranchIcon.vue'
-import { useCan, useCanAny } from '~/composables/usePermissions'
+import { useCanAny } from '~/composables/usePermissions'
 import { useAgent } from '~/composables/useAgent'
 
 // Define interfaces

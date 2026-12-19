@@ -14,8 +14,6 @@ from app.schemas.test_expectations import TestCatalog, default_test_catalog
 from app.schemas.suite_yaml_schema import (
     SuiteYaml,
     CaseYaml,
-    PromptYaml,
-    TurnYaml,
     merge_tags,
 )
 from app.services.llm_service import LLMService

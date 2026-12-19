@@ -1,9 +1,163 @@
+"""Tableau client: published data sources through the REST API, the Metadata
+API and VizQL Data Service.
+
+Sign-in is one of:
+
+* ``pat`` — a personal access token. Tableau keeps ONE session per token: a new
+  sign-in ends the previous one, so the session is shared by every client of
+  this process (see ``_SESSIONS``) and replaced only when Tableau rejects it.
+* ``connected_app`` — a connected app with Direct Trust. BOW signs a short-lived
+  JWT with the app's secret; its ``sub`` names the Tableau user the session
+  belongs to, so Tableau applies that user's own permissions and row-level
+  security. The user is fixed (a service account) or, under "Require user
+  authentication", each member's admin-set attribute.
+
+``projects`` limits the connection to some Tableau projects (by name, path or
+id, sub-projects included by default). The limit holds for discovery and for
+every query: a data source outside it is refused even when its id is known.
+"""
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 from app.ai.prompt_formatters import Table, TableColumn, ServiceFormatter
-from typing import List, Dict, Optional
+from typing import Any, List, Dict, Optional
+from collections import OrderedDict
 from app.core.egress import pinned_session
+import hashlib
+import os
+import tempfile
+import threading
+import time
+import uuid
 import pandas as pd
+import requests
+
+
+AUTH_PAT = "pat"
+AUTH_CONNECTED_APP = "connected_app"
+AUTH_PASSWORD = "password"
+
+# What a Direct Trust session may do: read content (the data source listing
+# and the Metadata API) and query through VizQL Data Service. Nothing that
+# writes or administers.
+DEFAULT_CONNECTED_APP_SCOPES = ("tableau:content:read", "tableau:viz_data_service:read")
+
+# Tableau accepts a Direct Trust JWT for at most 10 minutes. It is used once,
+# straight away, so a short life only has to cover clock drift.
+_JWT_LIFETIME_SEC = 300
+
+# Signed-in sessions, shared by every client of this process that signs in as
+# the same identity. Clients are built per query, so without this each query
+# would sign in again — and with a personal access token each sign-in ends the
+# session a concurrent query is still using.
+_SESSION_MAX_AGE_SEC = 30 * 60
+_SESSION_CACHE_SIZE = 512
+_SESSIONS: "OrderedDict[str, tuple]" = OrderedDict()   # key -> (token, site_id, signed_in_at)
+_SESSIONS_LOCK = threading.Lock()
+_SIGNIN_LOCKS: Dict[str, threading.Lock] = {}
+
+# What a project limit resolves to, and which project a data source is in:
+# asked of Tableau once per identity, then reused for a few minutes so a query
+# does not pay for the project listing each time.
+_LOOKUP_MAX_AGE_SEC = 5 * 60
+_LOOKUP_CACHE_SIZE = 4096
+_LOOKUPS: "OrderedDict[tuple, tuple]" = OrderedDict()   # key -> (value, stored_at)
+
+
+def _flag(value: Any) -> bool:
+    """A form boolean: the connect form may send "false" / "0"."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
+def _text(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _scope_list(value: Any) -> List[str]:
+    """Scopes from the form (space / comma separated) or a list."""
+    if value is None:
+        return list(DEFAULT_CONNECTED_APP_SCOPES)
+    if isinstance(value, str):
+        items = value.replace(",", " ").split()
+    else:
+        items = [str(v).strip() for v in value]
+    items = [i for i in items if i]
+    return items or list(DEFAULT_CONNECTED_APP_SCOPES)
+
+
+def _write_ca_bundle(pem: str) -> str:
+    """Write a pasted CA certificate to a stable temp file and return its path."""
+    text = pem.strip()
+    if "-----BEGIN CERTIFICATE-----" not in text:
+        raise ValueError("Trusted CA certificate must be PEM text starting with -----BEGIN CERTIFICATE-----.")
+    digest = hashlib.sha256(text.encode()).hexdigest()[:16]
+    path = os.path.join(tempfile.gettempdir(), f"bow-tableau-ca-{digest}.pem")
+    if not os.path.exists(path):
+        fd, tmp = tempfile.mkstemp(prefix="bow-tableau-ca-", suffix=".pem")
+        with os.fdopen(fd, "w") as f:
+            f.write(text + "\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    return path
+
+
+def _tableau_error(resp) -> tuple:
+    """``(code, text)`` from a Tableau error body, ``(None, raw text)`` otherwise."""
+    try:
+        err = (resp.json() or {}).get("error") or {}
+    except Exception:
+        err = {}
+    if isinstance(err, dict) and err:
+        code = _text(err.get("code"))
+        parts = [_text(err.get("summary")), _text(err.get("detail"))]
+        return code, ": ".join(p for p in parts if p)
+    try:
+        body = resp.json() or {}
+    except Exception:
+        body = {}
+    if isinstance(body, dict) and (body.get("errorCode") or body.get("message")):
+        # VizQL Data Service: {"errorCode": "403157", "message": "..."}
+        return _text(body.get("errorCode")), _text(body.get("message")) or ""
+    return None, (getattr(resp, "text", "") or "")[:500]
+
+
+# VizQL Data Service says "this feature does not exist here" two ways: an
+# unknown endpoint (a server older than 2025.1) and a switched-off feature.
+_VDS_FEATURE_DISABLED = "403157"
+_VDS_NO_API_ACCESS = "403800"
+
+
+def _vds_unavailable(resp) -> bool:
+    if resp.status_code == 404:
+        return True
+    return resp.status_code == 403 and _tableau_error(resp)[0] == _VDS_FEATURE_DISABLED
+
+
+# What a refused Direct Trust sign-in means, by the code Tableau puts in the
+# error text. Each names the one thing to fix.
+_CONNECTED_APP_HINTS = (
+    (("10084",), "Tableau could not read the token: the clocks of the two servers differ, or the app's audience is wrong."),
+    (("10085", "127"), "The Secret ID is not a secret of this connected app."),
+    (("10089", "126"), "The Client ID is not a connected app on this site."),
+    (("10090",), "The connected app is disabled on this site."),
+    (("10096",), "The server allows a shorter token lifetime than BOW uses; raise the connected-app maximum expiration on the server."),
+    (("10097", "10099"), "The server refused the scopes; check the Scopes field."),
+    (("10092", "10105", "10106", "133"), "The connected app's domain allowlist blocks this sign-in; allow all domains for a server-side connection."),
+)
+
+
+def _connected_app_hint(text: str) -> Optional[str]:
+    import re
+
+    codes = set(re.findall(r"\b\d{2,5}\b", text or ""))
+    for wanted, hint in _CONNECTED_APP_HINTS:
+        if codes & set(wanted):
+            return hint
+    return None
 
 
 class TableauClient(DataSourceClient):
@@ -21,6 +175,15 @@ class TableauClient(DataSourceClient):
         default_project_id: Optional[str] = None,
         api_version: str = "3.21",
         include_datasource_ids: Optional[List[str]] = None,
+        auth_type: Optional[str] = None,
+        client_id: Optional[str] = None,
+        secret_id: Optional[str] = None,
+        secret_value: Optional[str] = None,
+        run_as_user: Optional[str] = None,
+        scopes: Any = None,
+        ca_certificate: Optional[str] = None,
+        projects: Optional[str] = None,
+        include_sub_projects: bool = True,
     ):
         self.server_url = server_url
         self.site_name = site_name
@@ -28,114 +191,366 @@ class TableauClient(DataSourceClient):
         self.password = password
         self.pat_name = pat_name
         self.pat_token = pat_token
-        self.verify_ssl = verify_ssl
+        self.client_id = _text(client_id)
+        self.secret_id = _text(secret_id)
+        self.secret_value = _text(secret_value)
+        self.run_as_user = _text(run_as_user)
+        self.scopes = _scope_list(scopes)
+        self.auth_type = _text(auth_type)
+        self.verify_ssl = _flag(verify_ssl)
         self.timeout_sec = timeout_sec
         self.default_project_id = default_project_id
         self.include_datasource_ids = include_datasource_ids or []
+        self.projects = projects
+        self.include_sub_projects = _flag(include_sub_projects)
+        # Project names, paths ("Finance/Sales") or ids this connection is
+        # limited to; empty = every project.
+        self._project_entries: List[str] = []
+        for entry in str(projects or "").split(","):
+            entry = entry.strip()
+            if entry and entry.lower() not in {e.lower() for e in self._project_entries}:
+                self._project_entries.append(entry)
+        # The older single-project setting adds exactly that project, as it
+        # always did: never its sub-projects.
+        self._exact_project_id = _text(default_project_id)
+
+        # What `verify=` takes on every request: off, the pasted CA, or the
+        # deployment trust store. Passed per request so REQUESTS_CA_BUNDLE in
+        # the environment cannot turn a switched-off check back on.
+        self._verify: Any = False
+        if self.verify_ssl:
+            self._verify = _write_ca_bundle(ca_certificate) if _text(ca_certificate) else True
 
         self._site_id = None
         self._auth_token = None
         self._http = None
-        self._api_version = api_version
+        self._api_version = _text(api_version) or "3.21"
+        self._auth_lock = threading.RLock()
+
+    # ----------------------------
+    # Sign-in
+    # ----------------------------
+
+    def _auth_mode(self) -> str:
+        """Which sign-in this connection uses. The connection's saved method
+        wins; without one (older connections) it follows the fields present."""
+        if self.auth_type in (AUTH_PAT, AUTH_CONNECTED_APP):
+            return self.auth_type
+        if self.client_id or self.secret_id or self.secret_value:
+            return AUTH_CONNECTED_APP
+        if self.pat_name and self.pat_token:
+            return AUTH_PAT
+        if self.username and self.password:
+            return AUTH_PASSWORD
+        return AUTH_PAT
+
+    def _build_jwt(self) -> str:
+        import jwt
+
+        now = int(time.time())
+        claims = {
+            "iss": self.client_id,
+            "sub": self.run_as_user,
+            "aud": "tableau",
+            "exp": now + _JWT_LIFETIME_SEC,
+            "jti": str(uuid.uuid4()),
+            "scp": list(self.scopes),
+        }
+        return jwt.encode(
+            claims,
+            self.secret_value,
+            algorithm="HS256",
+            headers={"kid": self.secret_id, "iss": self.client_id},
+        )
+
+    def _signin_credentials(self) -> Dict[str, Any]:
+        """The ``credentials`` object of the sign-in request."""
+        site = {"contentUrl": self.site_name or ""}
+        mode = self._auth_mode()
+        if mode == AUTH_CONNECTED_APP:
+            missing = [
+                label for label, value in (
+                    ("Client ID", self.client_id),
+                    ("Secret ID", self.secret_id),
+                    ("Secret value", self.secret_value),
+                ) if not value
+            ]
+            if missing:
+                raise RuntimeError(
+                    "Tableau connected app sign-in needs " + ", ".join(missing) + "."
+                )
+            if not self.run_as_user:
+                raise RuntimeError(
+                    "No Tableau user to run as: set \"Run queries as\" on the connection, "
+                    "or map it to a member attribute under \"Require user authentication\"."
+                )
+            return {"jwt": self._build_jwt(), "site": site}
+        if mode == AUTH_PAT:
+            if not (self.pat_name and self.pat_token):
+                raise RuntimeError("Tableau personal access token sign-in needs both the token name and the token secret.")
+            return {
+                "personalAccessTokenName": self.pat_name,
+                "personalAccessTokenSecret": self.pat_token,
+                "site": site,
+            }
+        return {"name": self.username, "password": self.password, "site": site}
+
+    def _session_key(self) -> str:
+        """Identity of a signed-in session: who signs in, where. The secret is
+        part of it (hashed) so a rotated secret never reuses an old session."""
+        mode = self._auth_mode()
+        if mode == AUTH_CONNECTED_APP:
+            who = (self.client_id, self.secret_id, self.run_as_user, " ".join(self.scopes), self.secret_value)
+        elif mode == AUTH_PAT:
+            who = (self.pat_name, self.pat_token)
+        else:
+            who = (self.username, self.password)
+        raw = "\x1f".join(str(v or "") for v in (
+            self.server_url.rstrip("/"), self.site_name, self._api_version, mode, *who,
+        ))
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    def _session(self) -> requests.Session:
+        if self._http is None:
+            self._http = pinned_session()
+        return self._http
+
+    def _send(self, method: str, url: str, **kwargs):
+        """One HTTP call with this connection's timeout and TLS settings."""
+        try:
+            return self._session().request(
+                method, url, timeout=self.timeout_sec, verify=self._verify, **kwargs
+            )
+        except requests.exceptions.SSLError as e:
+            raise RuntimeError(
+                "Could not verify the Tableau server's TLS certificate. If the server uses an "
+                "internal certificate authority, paste its certificate into \"Trusted CA "
+                "certificate\" (or add it to the deployment trust store); turning off "
+                f"\"Verify SSL\" skips the check. ({e.__class__.__name__})"
+            ) from e
+
+    def _sign_in(self) -> tuple:
+        signin_url = f"{self.server_url.rstrip('/')}/api/{self._api_version}/auth/signin"
+        payload = {"credentials": self._signin_credentials()}
+        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        resp = self._send("POST", signin_url, json=payload, headers=headers)
+        if resp.status_code >= 300:
+            raise RuntimeError(self._signin_failure(resp))
+        data = (resp.json() or {}).get("credentials") or {}
+        token = data.get("token")
+        site_id = (data.get("site") or {}).get("id")
+        if not token or not site_id:
+            raise RuntimeError("Sign-in did not return token or site id")
+        return token, site_id
+
+    def _signin_failure(self, resp) -> str:
+        code, text = _tableau_error(resp)
+        code_part = f" (Tableau error {code})" if code else ""
+        mode = self._auth_mode()
+        if resp.status_code == 404:
+            return (
+                f"Failed to sign in to Tableau: HTTP 404{code_part} {text}. Check the server URL, and that "
+                f"the server supports REST API version {self._api_version} (lower \"API Version\" for an "
+                "older Tableau Server)."
+            )
+        if mode == AUTH_CONNECTED_APP:
+            # The run-as user was refused (or the app is not trusted): the
+            # "<operation> failed: HTTP <status>" shape lets a member's failed
+            # run be shown as "no access" rather than a broken connection.
+            hint = _connected_app_hint(text) or (
+                "Check that this user exists on the site (the user name is case-sensitive), that the "
+                "connected app is enabled there, and that the secret is current."
+            )
+            return (
+                f"Tableau sign-in failed: HTTP {resp.status_code}{code_part} {text}. Signing in as "
+                f"'{self.run_as_user}' with the connected app was refused. {hint}"
+            )
+        hint = ""
+        if mode == AUTH_PAT and resp.status_code == 401:
+            hint = (
+                " Check the site name, and that the token has not expired or been revoked "
+                "(Tableau expires a token that goes unused)."
+            )
+        return f"Failed to sign in to Tableau: HTTP {resp.status_code}{code_part} {text}.{hint}"
 
     def connect(self):
         """
         Sign in to Tableau via REST API to obtain X-Tableau-Auth and site id.
-        Reuses a cached session if already authenticated.
+        Reuses this client's session, then a session another client of this
+        process already holds for the same identity.
         """
-        if self._http and self._auth_token and self._site_id:
+        if self._auth_token and self._site_id:
             return
 
         if not self.server_url:
             raise RuntimeError("server_url is required")
 
-        session = pinned_session()
+        with self._auth_lock:
+            if self._auth_token and self._site_id:
+                return
+            key = self._session_key()
+            with _SESSIONS_LOCK:
+                signin_lock = _SIGNIN_LOCKS.setdefault(key, threading.Lock())
+            # One sign-in at a time per identity: the others reuse its result.
+            with signin_lock:
+                cached = _cached_session(key)
+                if cached is None:
+                    token, site_id = self._sign_in()
+                    _store_session(key, token, site_id)
+                else:
+                    token, site_id = cached
+            self._session()
+            self._auth_token = token
+            self._site_id = site_id
 
-        signin_url = f"{self.server_url.rstrip('/')}/api/{self._api_version}/auth/signin"
-        if self.pat_name and self.pat_token:
-            payload = {
-                "credentials": {
-                    "personalAccessTokenName": self.pat_name,
-                    "personalAccessTokenSecret": self.pat_token,
-                    "site": {"contentUrl": self.site_name or ""},
+    def _reconnect(self, rejected_token: Optional[str]):
+        """Sign in again after Tableau rejected ``rejected_token``. A session
+        another thread already replaced is reused, not replaced again."""
+        with self._auth_lock:
+            if rejected_token and self._auth_token and self._auth_token != rejected_token:
+                return
+            _forget_session(self._session_key(), rejected_token)
+            self._auth_token = None
+            self._site_id = None
+            self.connect()
+
+    def _request(self, method: str, url: str, *, json: Any = None, extra_headers: Optional[Dict[str, str]] = None):
+        """An authenticated call. A session Tableau no longer accepts (expired,
+        or ended by another sign-in of the same token) is replaced once."""
+        self.connect()
+        for attempt in (0, 1):
+            token = self._auth_token
+            headers = self._build_headers()
+            if extra_headers:
+                headers.update(extra_headers)
+            kwargs = {"headers": headers}
+            if json is not None:
+                kwargs["json"] = json
+            resp = self._send(method, url, **kwargs)
+            if resp.status_code != 401 or attempt:
+                return resp
+            self._reconnect(token)
+        return resp
+
+    def server_info(self) -> Dict[str, Optional[str]]:
+        """Product and REST API version of the server (no sign-in needed).
+        Empty when the server does not answer; never raises."""
+        base = self.server_url.rstrip("/")
+        for version in (self._api_version, "2.4"):
+            try:
+                resp = self._send("GET", f"{base}/api/{version}/serverinfo", headers={"Accept": "application/json"})
+                if resp.status_code >= 300:
+                    continue
+                info = (resp.json() or {}).get("serverInfo") or {}
+                product = info.get("productVersion") or {}
+                return {
+                    "product_version": _text(product.get("value")) if isinstance(product, dict) else _text(product),
+                    "rest_api_version": _text(info.get("restApiVersion")),
                 }
-            }
-        elif self.username and self.password:
-            payload = {
-                "credentials": {
-                    "name": self.username,
-                    "password": self.password,
-                    "site": {"contentUrl": self.site_name or ""},
-                }
-            }
-        else:
-            raise RuntimeError("Either PAT (pat_name, pat_token) or username/password must be provided")
-
-        headers = {"Accept": "application/json", "Content-Type": "application/json"}
-        resp = session.post(signin_url, json=payload, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
-        if resp.status_code >= 300:
-            raise RuntimeError(f"Failed to sign in to Tableau: HTTP {resp.status_code} {resp.text}")
-        data = (resp.json() or {}).get("credentials") or {}
-        token = data.get("token")
-        site = data.get("site") or {}
-        site_id = site.get("id")
-        if not token or not site_id:
-            raise RuntimeError("Sign-in did not return token or site id")
-
-        self._auth_token = token
-        self._site_id = site_id
-        self._http = session
+            except Exception:
+                continue
+        return {}
 
     def test_connection(self):
         """
-        Validate sign-in, VizQL health, and probe query-datasource availability.
+        Validate sign-in and that the signed-in identity can actually query:
+        the listing answers, and VizQL Data Service reads a data source's
+        fields. A server without VizQL Data Service fails the test — nothing
+        could be queried through this connection.
         """
         try:
+            info = self.server_info()
             self.connect()
-            headers = self._build_headers()
             base_url = self.server_url.rstrip('/')
-            site_prefix = self._vizql_site_prefix()
+            details: Dict[str, Any] = {}
+            if info.get("product_version"):
+                details["server_version"] = info["product_version"]
+            if info.get("rest_api_version"):
+                details["rest_api_version"] = info["rest_api_version"]
+            version_note = f" (Tableau {info['product_version']})" if info.get("product_version") else ""
 
-            # VizQL health probe
-            health_url = f"{base_url}/api/v1/vizql-data-service/simple-request"
-            health_resp = self._http.get(health_url, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
-            health_status = health_resp.status_code
+            scope = self._project_scope()
+            if scope is not None:
+                # Limited to projects: a name that matches nothing is a
+                # mistake to fix now, not an empty catalog to find later.
+                allowed, unknown = scope
+                if unknown:
+                    return {
+                        "success": False,
+                        "message": (
+                            "Signed in, but no project on this site matches "
+                            + ", ".join(f"'{e}'" for e in unknown)
+                            + ". Use a project name, a path such as Finance/Sales, or a project ID "
+                            "that the signed-in user can see."
+                        ),
+                        **details,
+                    }
+                in_scope = self.list_published_datasources()
+                datasource_id = in_scope[0].get("id") if in_scope else None
+                details["projects"] = len(allowed)
+            else:
+                list_url = f"{base_url}/api/{self._api_version}/sites/{self._site_id}/datasources?pageNumber=1&pageSize=1&format=json"
+                resp = self._request("GET", list_url)
+                if resp.status_code >= 300:
+                    _, text = _tableau_error(resp)
+                    return {
+                        "success": False,
+                        "message": f"Signed in, but listing published data sources failed: HTTP {resp.status_code} {text}",
+                        **details,
+                    }
+                ds_items = ((resp.json() or {}).get("datasources") or {}).get("datasource") or []
+                datasource_id = ds_items[0].get("id") if ds_items else None
 
-            # Query-datasource probe (best-effort): fetch only the first page to get one datasource LUID
-            query_url = f"{base_url}/api/v1/vizql-data-service/query-datasource"
-            datasource_id = None
-            try:
-                url = f"{self.server_url.rstrip('/')}/api/{self._api_version}/sites/{self._site_id}/datasources?pageNumber=1&pageSize=1&format=json"
-                resp = self._http.get(url, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
-                if resp.status_code < 300:
-                    ds_items = ((resp.json() or {}).get("datasources") or {}).get("datasource") or []
-                    if ds_items:
-                        datasource_id = ds_items[0].get("id")
-            except Exception:
-                datasource_id = None
+            unavailable = (
+                f"Signed in, but VizQL Data Service is not available on this server{version_note}. "
+                "BOW queries Tableau through it: it needs Tableau Cloud or Tableau Server 2025.1 or later, "
+                "with the service left enabled by the server administrator."
+            )
 
-            query_status = None
-            if datasource_id:
-                probe_body = {
-                    "datasource": {"datasourceLuid": datasource_id},
-                    "query": {"fields": [], "filters": []},
-                    "options": {"returnFormat": "OBJECTS", "debug": False, "disaggregate": False},
+            if not datasource_id:
+                # Nothing to read fields from: the health endpoint still tells
+                # whether the service exists.
+                health = self._request("GET", f"{base_url}/api/v1/vizql-data-service/simple-request")
+                details["vizql_health"] = health.status_code
+                if _vds_unavailable(health):
+                    return {"success": False, "message": unavailable, **details}
+                who = f" '{self.run_as_user}'" if self._auth_mode() == AUTH_CONNECTED_APP else ""
+                where = "in the projects this connection is limited to" if scope is not None else "on this site"
+                return {
+                    "success": True,
+                    "message": (
+                        f"Connected to Tableau, but the signed-in user{who} sees no published data "
+                        f"sources {where}. Grant it access to the projects BOW should reach."
+                    ),
+                    **details,
                 }
-                query_resp = self._http.post(query_url, json=probe_body, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
-                query_status = query_resp.status_code
 
-            # Interpret results
-            details = {"vizql_health": health_status, "query_status": query_status}
-            if health_status < 300 and query_status == 404:
-                details["message"] = "VizQL reachable, but query endpoint returned 404 (likely feature/permission issue)."
-                return {"success": True, **details}
-            if health_status < 300 and (query_status is not None and query_status < 300):
-                details["message"] = "Connected; VizQL query endpoint enabled."
-                return {"success": True, **details}
-            if health_status < 300:
-                details["message"] = "Connected to Tableau; VizQL reachable."
-                return {"success": True, **details}
-            return {"success": True, "message": "Connected to Tableau", **details}
+            probe = self._request(
+                "POST",
+                f"{base_url}/api/v1/vizql-data-service/read-metadata",
+                json={"datasource": {"datasourceLuid": datasource_id}, "options": {"returnFormat": "OBJECTS", "debug": False}},
+            )
+            details["vizql_status"] = probe.status_code
+            if probe.status_code < 300:
+                return {"success": True, "message": "Connected; VizQL Data Service is answering.", **details}
+            if _vds_unavailable(probe):
+                return {"success": False, "message": unavailable, **details}
+            _, text = _tableau_error(probe)
+            if probe.status_code in (401, 403):
+                return {
+                    "success": True,
+                    "message": (
+                        "Connected to Tableau, but VizQL Data Service refused the first data source "
+                        f"(HTTP {probe.status_code}). The signed-in user needs the API Access capability "
+                        "on each data source BOW should query."
+                    ),
+                    **details,
+                }
+            return {
+                "success": False,
+                "message": f"Signed in, but VizQL Data Service answered HTTP {probe.status_code} {text}",
+                **details,
+            }
         except Exception as e:
             return {"success": False, "message": str(e)}
 
@@ -150,8 +565,7 @@ class TableauClient(DataSourceClient):
         page_number = 1
         while True:
             url = f"{self.server_url.rstrip('/')}/api/{self._api_version}/sites/{self._site_id}/datasources?pageNumber={page_number}&pageSize={page_size}&format=json"
-            headers = self._build_headers()
-            resp = self._http.get(url, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
+            resp = self._request("GET", url)
             if resp.status_code >= 300:
                 raise RuntimeError(f"Failed to list datasources: HTTP {resp.status_code} {resp.text}")
             payload = resp.json() or {}
@@ -173,9 +587,111 @@ class TableauClient(DataSourceClient):
 
         if self.include_datasource_ids:
             results = [r for r in results if r.get("id") in set(self.include_datasource_ids)]
-        if self.default_project_id:
-            results = [r for r in results if r.get("project_id") == self.default_project_id]
+        allowed = self._require_projects()
+        if allowed is not None:
+            results = [r for r in results if r.get("project_id") in allowed]
         return results
+
+    # ----------------------------
+    # Project limit
+    # ----------------------------
+
+    def list_projects(self) -> List[Dict]:
+        """Every project the signed-in user can see: id, name, parent id."""
+        self.connect()
+        results: List[Dict] = []
+        page_number = 1
+        while True:
+            url = (
+                f"{self.server_url.rstrip('/')}/api/{self._api_version}/sites/{self._site_id}/projects"
+                f"?pageNumber={page_number}&pageSize=1000&format=json"
+            )
+            resp = self._request("GET", url)
+            if resp.status_code >= 300:
+                raise RuntimeError(f"Listing projects failed: HTTP {resp.status_code} {resp.text}")
+            payload = resp.json() or {}
+            items = (payload.get("projects") or {}).get("project") or []
+            for p in items:
+                results.append({
+                    "id": p.get("id"),
+                    "name": p.get("name") or "",
+                    "parent_id": p.get("parentProjectId") or None,
+                })
+            total = int((payload.get("pagination") or {}).get("totalAvailable", len(results)))
+            if len(results) >= total or not items:
+                break
+            page_number += 1
+        return results
+
+    def _project_scope(self) -> Optional[tuple]:
+        """``(allowed project ids, entries that match no project)``, or None
+        when the connection is not limited to projects."""
+        if not self._project_entries and not self._exact_project_id:
+            return None
+        if not self._project_entries:
+            # Only the older setting: the listing already carries each data
+            # source's project id, so nothing has to be resolved.
+            return {self._exact_project_id}, []
+        key = ("scope", self._session_key(), "\x1f".join(e.lower() for e in self._project_entries),
+               self.include_sub_projects, self._exact_project_id)
+        cached = _cached_lookup(key)
+        if cached is not None:
+            return cached
+        allowed, unknown = _resolve_projects(self.list_projects(), self._project_entries, self.include_sub_projects)
+        if self._exact_project_id:
+            allowed = allowed | {self._exact_project_id}
+        scope = (allowed, unknown)
+        _store_lookup(key, scope)
+        return scope
+
+    def _require_projects(self) -> Optional[set]:
+        """The allowed project ids, raising when the limit names only projects
+        that are not on the site (as this user sees it). None = no limit."""
+        scope = self._project_scope()
+        if scope is None:
+            return None
+        allowed, unknown = scope
+        if not allowed:
+            raise RuntimeError(
+                "This connection is limited to the Tableau project(s) "
+                + ", ".join(f"'{e}'" for e in unknown)
+                + ", and the signed-in user sees none of them on this site. Check the names in "
+                "\"Projects\" and the user's permissions on those projects."
+            )
+        return allowed
+
+    def _datasource_project_id(self, datasource_luid: str) -> Optional[str]:
+        """The project a data source is in, as Tableau reports it for this user."""
+        key = ("ds-project", self._session_key(), str(datasource_luid))
+        cached = _cached_lookup(key)
+        if cached is not None:
+            return cached
+        from urllib.parse import quote
+
+        url = (
+            f"{self.server_url.rstrip('/')}/api/{self._api_version}/sites/{self._site_id}"
+            f"/datasources/{quote(str(datasource_luid), safe='')}?format=json"
+        )
+        resp = self._request("GET", url)
+        if resp.status_code >= 300:
+            raise RuntimeError(f"Data source lookup failed: HTTP {resp.status_code} {resp.text}")
+        project_id = (((resp.json() or {}).get("datasource") or {}).get("project") or {}).get("id")
+        if project_id:
+            _store_lookup(key, project_id)
+        return project_id
+
+    def _check_datasource_in_scope(self, datasource_luid: str) -> None:
+        """Refuse a data source outside the connection's project limit. The
+        limit is a boundary, not a listing filter: an id learned elsewhere
+        must not get around it."""
+        allowed = self._require_projects()
+        if allowed is None:
+            return
+        if self._datasource_project_id(datasource_luid) not in allowed:
+            raise RuntimeError(
+                f"Data source {datasource_luid} is outside the Tableau projects this connection is "
+                "limited to. Query only the data sources listed in the schema."
+            )
 
     @discovery_progress
     def get_schemas(self, prior_tables: Optional[Dict[str, Dict]] = None, progress_callback=None) -> List[Table]:
@@ -201,6 +717,14 @@ class TableauClient(DataSourceClient):
 
         datasources = self.list_published_datasources()
         tables: List[Table] = []
+        scope = self._project_scope()
+        if scope is not None and scope[1]:
+            # A listed project that no longer resolves (renamed, or hidden from
+            # this user) must not read as "its data sources were deleted".
+            self.mark_discovery_incomplete(
+                "tableau projects",
+                RuntimeError("No project matches " + ", ".join(f"'{e}'" for e in scope[1])),
+            )
 
         # datasourceLuid -> prior entry (entries without columns are ignored so
         # a previously-unreadable datasource still gets a real introspection).
@@ -385,8 +909,8 @@ class TableauClient(DataSourceClient):
         """
 
         self.connect()
+        self._check_datasource_in_scope(datasource_luid)
         url = f"{self.server_url.rstrip('/')}/api/v1/vizql-data-service/query-datasource"
-        headers = self._build_headers()
         body = {
             "datasource": {
                 "datasourceLuid": datasource_luid,
@@ -402,7 +926,15 @@ class TableauClient(DataSourceClient):
             },
         }
 
-        resp = self._http.post(url, json=body, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
+        resp = self._request("POST", url, json=body)
+        if _vds_unavailable(resp):
+            # Not "HTTP 403": a switched-off service is a server setting, not
+            # this user being refused the data.
+            raise RuntimeError(
+                "query-datasource could not run: VizQL Data Service is not available on this Tableau "
+                "server (it needs Tableau Cloud or Tableau Server 2025.1 or later, with the service "
+                f"enabled), or the data source no longer exists. {resp.text}"
+            )
         if resp.status_code >= 300:
             raise RuntimeError(f"query-datasource failed: HTTP {resp.status_code} {resp.text}")
         payload = resp.json() or {}
@@ -671,7 +1203,6 @@ Filter relative date periods:
         """
         self.connect()
         url = f"{self.server_url.rstrip('/')}/api/v1/vizql-data-service/read-metadata"
-        headers = self._build_headers()
         body = {
             "datasource": {
                 "datasourceLuid": datasource_luid,
@@ -681,8 +1212,8 @@ Filter relative date periods:
                 "debug": False,
             },
         }
-        resp = self._http.post(url, json=body, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
-        if resp.status_code == 404:
+        resp = self._request("POST", url, json=body)
+        if _vds_unavailable(resp):
             # Feature or endpoint may be unavailable; allow fallback to Metadata API
             return []
         if resp.status_code >= 300:
@@ -699,26 +1230,25 @@ Filter relative date periods:
         Returns (datasource_description, list of field dicts with enriched metadata).
         """
         self.connect()
-        query = (
-            f"""
-            query datasourceFieldInfo {{
-              publishedDatasources(filter: {{ luid: "{datasource_luid}" }}) {{
+        # The id travels as a GraphQL variable, never spliced into the query text.
+        query = """
+            query datasourceFieldInfo($luid: String!) {
+              publishedDatasources(filter: { luid: $luid }) {
                 name
                 description
-                fields {{
+                fields {
                   name
                   description
                   __typename
-                  ... on ColumnField {{ dataType role }}
-                  ... on CalculatedField {{ dataType role formula }}
-                  ... on BinField {{ dataType }}
-                  ... on GroupField {{ dataType role }}
-                }}
-              }}
-            }}
-            """
-        ).strip()
-        result = self._metadata_graphql_post(query)
+                  ... on ColumnField { dataType role }
+                  ... on CalculatedField { dataType role formula }
+                  ... on BinField { dataType }
+                  ... on GroupField { dataType role }
+                }
+              }
+            }
+            """.strip()
+        result = self._metadata_graphql_post(query, {"luid": str(datasource_luid)})
         if not isinstance(result, dict) or not result.get("data"):
             return None, []
         data = result.get("data") or {}
@@ -799,12 +1329,10 @@ Filter relative date periods:
         self.connect()
         base_url = self.server_url.rstrip('/')
         url = f"{base_url}/api/metadata/graphql"
-        headers = self._build_headers()
-        headers["X-Requested-With"] = "XMLHttpRequest"
         payload = {"query": query}
         if variables:
             payload["variables"] = variables
-        resp = self._http.post(url, json=payload, headers=headers, timeout=self.timeout_sec, verify=self.verify_ssl)
+        resp = self._request("POST", url, json=payload, extra_headers={"X-Requested-With": "XMLHttpRequest"})
         if resp.status_code >= 300:
             return {"errors": [{"message": f"HTTP {resp.status_code}", "raw": resp.text}]}
         try:
@@ -826,3 +1354,112 @@ Filter relative date periods:
         return ""
 
 
+def _cached_session(key: str) -> Optional[tuple]:
+    with _SESSIONS_LOCK:
+        entry = _SESSIONS.get(key)
+        if entry is None:
+            return None
+        token, site_id, signed_in_at = entry
+        if time.monotonic() - signed_in_at > _SESSION_MAX_AGE_SEC:
+            _SESSIONS.pop(key, None)
+            return None
+        _SESSIONS.move_to_end(key)
+        return token, site_id
+
+
+def _store_session(key: str, token: str, site_id: str) -> None:
+    with _SESSIONS_LOCK:
+        _SESSIONS[key] = (token, site_id, time.monotonic())
+        _SESSIONS.move_to_end(key)
+        while len(_SESSIONS) > _SESSION_CACHE_SIZE:
+            old, _ = _SESSIONS.popitem(last=False)
+            _SIGNIN_LOCKS.pop(old, None)
+
+
+def _cached_lookup(key: tuple):
+    with _SESSIONS_LOCK:
+        entry = _LOOKUPS.get(key)
+        if entry is None:
+            return None
+        value, stored_at = entry
+        if time.monotonic() - stored_at > _LOOKUP_MAX_AGE_SEC:
+            _LOOKUPS.pop(key, None)
+            return None
+        _LOOKUPS.move_to_end(key)
+        return value
+
+
+def _store_lookup(key: tuple, value) -> None:
+    with _SESSIONS_LOCK:
+        _LOOKUPS[key] = (value, time.monotonic())
+        _LOOKUPS.move_to_end(key)
+        while len(_LOOKUPS) > _LOOKUP_CACHE_SIZE:
+            _LOOKUPS.popitem(last=False)
+
+
+def reset_caches() -> None:
+    """Forget every shared session and lookup (tests; nothing in the app needs it)."""
+    with _SESSIONS_LOCK:
+        _SESSIONS.clear()
+        _SIGNIN_LOCKS.clear()
+        _LOOKUPS.clear()
+
+
+def _resolve_projects(projects: List[Dict], entries: List[str], include_sub_projects: bool) -> tuple:
+    """``(allowed ids, unmatched entries)`` for a project limit.
+
+    An entry is tried as a project id, then as a path from a top-level project
+    ("Finance/Sales"; a top-level project's path is its name), then as the
+    bare name of nested projects: every one of that name. Names compare
+    without case.
+    Tableau lets two projects share a name under different parents, which is
+    what the path form is for.
+    """
+    by_id = {p["id"]: p for p in projects if p.get("id")}
+    children: Dict[str, List[str]] = {}
+    for p in by_id.values():
+        parent = p.get("parent_id")
+        if parent in by_id:
+            children.setdefault(parent, []).append(p["id"])
+
+    def path_of(pid: str) -> str:
+        parts, seen = [], set()
+        while pid in by_id and pid not in seen:
+            seen.add(pid)
+            parts.append(by_id[pid]["name"].strip().lower())
+            pid = by_id[pid].get("parent_id")
+        return "/".join(reversed(parts))
+
+    paths = {pid: path_of(pid) for pid in by_id}
+    allowed: set = set()
+    unknown: List[str] = []
+    for entry in entries:
+        wanted = entry.strip().lower()
+        as_path = "/".join(part.strip() for part in wanted.split("/"))
+        matches = [pid for pid in by_id if pid.lower() == wanted]
+        if not matches:
+            matches = [pid for pid, path in paths.items() if path == as_path]
+        if not matches:
+            # No top-level project has this name (its path would have matched).
+            matches = [pid for pid, p in by_id.items() if p["name"].strip().lower() == wanted]
+        if not matches:
+            unknown.append(entry)
+            continue
+        stack = list(matches)
+        while stack:
+            pid = stack.pop()
+            if pid in allowed:
+                continue
+            allowed.add(pid)
+            if include_sub_projects:
+                stack.extend(children.get(pid, []))
+    return allowed, unknown
+
+
+def _forget_session(key: str, token: Optional[str] = None) -> None:
+    """Drop a shared session — only if it is still ``token`` when one is given,
+    so a session another thread just renewed survives."""
+    with _SESSIONS_LOCK:
+        entry = _SESSIONS.get(key)
+        if entry is not None and (token is None or entry[0] == token):
+            _SESSIONS.pop(key, None)

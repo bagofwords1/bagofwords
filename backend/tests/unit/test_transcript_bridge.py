@@ -4,7 +4,6 @@ Contract: same context and tools reach the model either way; only the message
 shape changes. Off by default.
 """
 import json
-import os
 import sys
 from pathlib import Path
 

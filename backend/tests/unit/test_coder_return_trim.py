@@ -7,7 +7,6 @@ the pre-aggregation frame shipped in place of the summary: a request for
 "total quantity per planner" rendered as several hundred raw rows, with no
 error anywhere.
 """
-import inspect
 
 from app.ai.agents.coder.coder import Coder, trim_after_final_df_return as _trim
 

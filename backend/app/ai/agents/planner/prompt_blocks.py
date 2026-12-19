@@ -1,10 +1,8 @@
-"""Shared prompt blocks used by multiple planner prompt builders.
+"""Shared prompt blocks used by more than one planner prompt.
 
-Kept in a standalone module so the active builder (prompt_builder_v3) and the
-deprecated v2 builder (which still serves the knowledge harness and the
-BOW_PLANNER=v2 fallback) state identical contracts. Update the text here, and
-every instruction-writing prompt (training mode, knowledge harness) picks it
-up.
+Kept in a standalone module so every instruction-writing prompt (training
+mode, knowledge harness) states the identical contract. Update the text here
+and both pick it up.
 """
 
 # The anti-overfit contract for every prompt that can call

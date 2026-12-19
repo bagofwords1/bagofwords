@@ -3,6 +3,7 @@ Connection Routes - Admin-only CRUD for database connections.
 Connections are the underlying database connections that Domains (DataSources) link to.
 """
 import asyncio
+import logging
 
 from datetime import datetime
 
@@ -1255,7 +1256,6 @@ async def reindex_connection(
     Idempotent by default — returns the in-flight row if one exists.
     Pass `?force=true` to cancel any stuck row and start fresh.
     """
-    from datetime import datetime
     connection = await connection_service.get_connection(db, connection_id, organization)
 
     # A per-user OAuth connector has no credentials of its own to crawl with —

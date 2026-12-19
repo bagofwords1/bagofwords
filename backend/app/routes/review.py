@@ -3,7 +3,7 @@
 Visibility and actions are gated to users with ``manage`` on the item's agent
 (full admins see everything). The service enforces this per item.
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel

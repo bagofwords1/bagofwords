@@ -874,7 +874,6 @@ class ForkService:
         #     system_only connections, so the user-scoped check alone misses
         #     them.
         from app.services import viewer_data_policy
-        from app.services.viewer_data_policy import redact_applied_params
 
         # Resolved once for both questions (as report_service.get_report does).
         run_source_ids = await viewer_data_policy.report_run_data_source_ids(db, str(original.id))

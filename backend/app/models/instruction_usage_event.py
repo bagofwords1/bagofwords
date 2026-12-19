@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Text, DateTime, JSON, ForeignKey, Index, Float
+from sqlalchemy import Column, String, DateTime, JSON, ForeignKey, Index, Float
 from sqlalchemy.orm import relationship
 from datetime import datetime
 

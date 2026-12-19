@@ -191,7 +191,7 @@ import Spinner from '@/components/Spinner.vue'
 import AgentFlyout from '~/components/AgentFlyout.vue'
 import AgentIcon from '~/components/icons/AgentIcon.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
-import { usePermissions, usePermissionsLoaded, useResourcePermissions } from '~/composables/usePermissions'
+import { usePermissionsLoaded } from '~/composables/usePermissions'
 import { deriveStage } from '~/composables/useDataSourcePublishStatus'
 import { splitRecent } from '~/utils/recentItems'
 

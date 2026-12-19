@@ -144,7 +144,6 @@ const { t } = useResponseI18n()
 
 import { computed, ref, watch } from 'vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
-import QueryCodeEditorModal from '~/components/tools/QueryCodeEditorModal.vue'
 import Spinner from '~/components/Spinner.vue'
 
 interface Props {

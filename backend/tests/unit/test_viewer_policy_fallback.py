@@ -6,7 +6,6 @@ evaluate that same fallback, filtered to the sources the step's code
 addresses by client key.
 """
 
-from datetime import datetime
 
 import pytest
 import pytest_asyncio

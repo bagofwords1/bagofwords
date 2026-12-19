@@ -93,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { FIELDS, cursorContext, resolveField, type CursorContext, type QueryError, type Token } from '~/utils/diagnosisQuery'
+import { FIELDS, cursorContext, type CursorContext, type QueryError, type Token } from '~/utils/diagnosisQuery'
 import type { Facet } from '~/composables/useDiagnosisQuery'
 
 interface Suggestion { label: string; insert: string; type?: string; help?: string; count?: number | null }

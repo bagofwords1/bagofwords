@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 
-from app.models.sandbox import Sandbox, SandboxCompute, SandboxEnvironment, SandboxEvent
+from app.models.sandbox import Sandbox, SandboxCompute, SandboxEnvironment, SandboxEvent  # noqa: F401 - registers SQLAlchemy models
 from app.services.sandbox import environments as environment_service
 from app.services.sandbox import errors, snapshots
 from app.services.sandbox.drivers import fake as fake_driver
