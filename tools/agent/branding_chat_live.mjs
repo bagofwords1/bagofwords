@@ -95,7 +95,6 @@ let quiet = 0;
 while (Date.now() - started < timeoutMs) {
   await page.waitForTimeout(1500);
   if (await confirm.count()) { asked = true; break; }
-  if (process.env.BOW_DEBUG_SHOTS && (Date.now() - started) % 12000 < 1600) await page.screenshot({ path: join(outDir, `${name}.debug-${Math.round((Date.now() - started) / 1000)}.png`) });
   quiet = (await running()) ? 0 : quiet + 1;
   if (quiet >= 4 && Date.now() - started > 15000) { asked = false; break; }
 }
