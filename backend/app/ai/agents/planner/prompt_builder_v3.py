@@ -1431,6 +1431,10 @@ EXAMPLES
         from app.ai.agents.planner.artifact_ui_reference import planner_example
         if example := planner_example(planner_input):
             parts.append(example)
+        # The organization's brand applies to dashboards made from here on, so
+        # it is said only while there is no dashboard yet to keep as it is.
+        if planner_input.artifact_brand and not planner_input.active_artifact:
+            parts.append(planner_input.artifact_brand)
         parts.append(PromptBuilder._render_current_artifact(planner_input.active_artifact))
         # Conversation history belongs here, not in the "static" block. It is
         # rebuilt every iteration and GROWS during a run — the agent's own
@@ -1582,6 +1586,8 @@ EXAMPLES
         from app.ai.agents.planner.artifact_ui_reference import planner_example
         if example := planner_example(planner_input):
             parts.append(example)
+        if planner_input.artifact_brand and not planner_input.active_artifact:
+            parts.append(planner_input.artifact_brand)
         parts.append(f"  {PromptBuilder._render_current_artifact(planner_input.active_artifact)}")
         # Agent notes (per-report scratchpad) — placed late (near past_observations
         # / last_observation) so they stay in-attention. Framed as the agent's own

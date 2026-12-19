@@ -86,6 +86,11 @@ class OrgTheme(BaseModel):
     # room. It only takes effect when the organization has a logo: without
     # one the name is the only thing identifying the workspace.
     show_org_name: bool = True
+    # Start NEW dashboards in this look (accent, appearance, page colour,
+    # corners, fonts, logo). Off by default: an organization that branded its
+    # workspace did not thereby ask for its dashboards to change. See
+    # app/services/artifact_brand.py.
+    apply_to_artifacts: bool = False
     home: OrgThemeHome = Field(default_factory=OrgThemeHome)
 
     # A field a newer version stored must not make the whole theme unreadable.
@@ -132,6 +137,7 @@ class OrgThemeUpdate(BaseModel):
     radius: Literal["sharp", "default", "round"] = "default"
     tagline: Optional[str] = None
     show_org_name: bool = True
+    apply_to_artifacts: bool = False
     home: OrgThemeHomeUpdate = Field(default_factory=OrgThemeHomeUpdate)
 
     model_config = {"extra": "ignore"}
