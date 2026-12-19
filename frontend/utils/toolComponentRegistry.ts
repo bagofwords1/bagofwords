@@ -25,6 +25,7 @@ import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
 import DelegateTool from '~/components/tools/DelegateTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
+import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
 import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import EditArtifactTool from '~/components/tools/EditArtifactTool.vue'
@@ -246,6 +247,8 @@ export function getToolComponent(toolName: string): any {
 			return ListSchemaTool
 		case 'delete_list_rows':
 			return DeleteListRowsTool
+		case 'update_branding':
+			return UpdateBrandingTool
 		case 'search_agents':
 			return SearchAgentsTool
 		case 'request_agent_signin':

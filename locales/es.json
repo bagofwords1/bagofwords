@@ -3356,6 +3356,31 @@
       "running": "Redactando borradores del comunicado…",
       "ready": "Borradores listos para nadie | Borradores listos para {n} persona, pendientes de aprobación | Borradores listos para {n} personas, pendientes de aprobación",
       "failed": "No se pudo ejecutar el comunicado"
+    },
+    "updateBranding": {
+      "preparing": "Preparando un cambio de marca…",
+      "confirm": "Confirma el cambio de marca",
+      "waiting": "Esperando confirmación",
+      "saving": "Guardando la marca…",
+      "updated": "Marca actualizada",
+      "resetDone": "Marca restablecida",
+      "unchanged": "La marca ya está como se pidió",
+      "cancelled": "Cancelado: la marca no cambió",
+      "timedOut": "No se confirmó a tiempo: la marca no cambió",
+      "denied": "Solo un administrador puede cambiar la marca",
+      "failed": "La marca no cambió",
+      "title": "Marca de la organización",
+      "preview": "Vista previa del nuevo aspecto",
+      "everyone": "Esto cambia el espacio de trabajo para todos los miembros.",
+      "resetWarning": "Esto elimina toda la marca para todos los miembros, incluida la imagen de la página de inicio.",
+      "cancel": "Cancelar",
+      "approve": "Aplicar a todos",
+      "approveReset": "Restablecer marca",
+      "appliedToAll": "Aplicado para todos los miembros",
+      "openSettings": "Abrir Marca",
+      "on": "Activado",
+      "off": "Desactivado",
+      "none": "Ninguno"
     }
   },
   "entityCreate": {

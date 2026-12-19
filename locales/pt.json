@@ -2850,6 +2850,31 @@
       "running": "Escrevendo rascunhos do comunicado…",
       "ready": "Rascunhos prontos para ninguém | Rascunhos prontos para {n} pessoa, aguardando aprovação | Rascunhos prontos para {n} pessoas, aguardando aprovação",
       "failed": "Não foi possível executar o comunicado"
+    },
+    "updateBranding": {
+      "preparing": "Preparando uma alteração de marca…",
+      "confirm": "Confirme a alteração de marca",
+      "waiting": "Aguardando confirmação",
+      "saving": "Salvando a marca…",
+      "updated": "Marca atualizada",
+      "resetDone": "Marca redefinida",
+      "unchanged": "A marca já está como solicitado",
+      "cancelled": "Cancelado — marca inalterada",
+      "timedOut": "Não confirmado a tempo — marca inalterada",
+      "denied": "Somente um administrador pode alterar a marca",
+      "failed": "Marca não alterada",
+      "title": "Marca da organização",
+      "preview": "Prévia do novo visual",
+      "everyone": "Isso altera o espaço de trabalho para todos os membros.",
+      "resetWarning": "Isso remove toda a marca para todos os membros, incluindo a imagem da página inicial.",
+      "cancel": "Cancelar",
+      "approve": "Aplicar a todos",
+      "approveReset": "Redefinir marca",
+      "appliedToAll": "Aplicado para todos os membros",
+      "openSettings": "Abrir Marca",
+      "on": "Ativado",
+      "off": "Desativado",
+      "none": "Nenhum"
     }
   },
   "entityCreate": {
