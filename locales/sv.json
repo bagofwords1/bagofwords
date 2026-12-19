@@ -5028,6 +5028,10 @@
       "label": "E-post om schemaändringar i instrumentpaneler",
       "description": "Skicka e-post till ägare av instrumentpaneler och agentansvariga när en schemaändring bryter eller ändrar en publicerad instrumentpanel. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för aviseringar om instrumentpaneler."
+    },
+    "brandingTab": "Varumärke",
+    "adminPages": {
+      "branding": "Ge arbetsytan organisationens färger, typsnitt och startsida. Gäller alla medlemmar."
     }
   },
   "data": {
@@ -6070,7 +6074,13 @@
     "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
     "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
     "broadcast.not_found": "Utskicket hittades inte.",
-    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp."
+    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp.",
+    "theme.color_invalid": "Det är ingen giltig färg. Använd en hexkod som #1A2B3C.",
+    "theme.background_needs_dark": "En egen bakgrundsfärg kräver det mörka utseendet.",
+    "theme.background_too_light": "Bakgrunden är för ljus för läsbar text. Välj en mörkare färg.",
+    "theme.image_unsupported": "Använd en bild i PNG, JPEG eller WebP.",
+    "theme.image_too_large": "Bilden är för stor. Använd en under 5 MB.",
+    "theme.image_invalid": "Filen är ingen giltig bild."
   },
   "email": {
     "dashboardShare": {
@@ -7478,7 +7488,8 @@
       "dark": "Mörkt",
       "system": "System",
       "language": "Språk",
-      "languageDescription": "Åsidosätter organisationens standardspråk endast för ditt konto."
+      "languageDescription": "Åsidosätter organisationens standardspråk endast för ditt konto.",
+      "fixedByOrg": "Din organisation har bestämt utseendet för alla."
     },
     "apiKeys": {
       "title": "API-nycklar",
@@ -9889,5 +9900,129 @@
     "pushSkippedTitle": "{count} instruktion pushades inte | {count} instruktioner pushades inte",
     "pushSkippedDescription": "Den gäller ingen agent eller mapp (till exempel har dess agent tagits bort eller den har tagits bort från sin mapp), så den har ingen effekt: {names} | De gäller ingen agent eller mapp (till exempel har deras agent tagits bort eller de har tagits bort från sin mapp), så de har ingen effekt: {names}",
     "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
+  },
+  "branding": {
+    "previewNote": "Du förhandsgranskar osparade ändringar. Bara du ser dem tills du sparar.",
+    "leaveConfirm": "Du har osparade varumärkesändringar. Lämna utan att spara?",
+    "useDefault": "Använd standard",
+    "invalidColor": "Ange en hexfärg som #1A2B3C.",
+    "saved": "Varumärket sparades",
+    "resetDone": "Varumärket återställdes",
+    "saveFailed": "Det gick inte att spara varumärket.",
+    "loadFailed": "Det gick inte att läsa in varumärket.",
+    "sections": {
+      "appearance": "Utseende",
+      "appearanceHint": "Färger och hörn i hela arbetsytan.",
+      "typography": "Typografi",
+      "typographyHint": "Typsnitten följer med appen och täcker hebreisk och latinsk text. Andra skriftsystem behåller systemets typsnitt.",
+      "sidebar": "Sidofält",
+      "sidebarHint": "Det som står överst i navigeringen.",
+      "home": "Startsida",
+      "homeHint": "Det medlemmarna ser när de öppnar arbetsytan."
+    },
+    "mode": {
+      "label": "Ljust eller mörkt",
+      "description": "Bestäm ett för alla, eller låt varje medlem välja i sin profil.",
+      "system": "Medlemmens val",
+      "light": "Ljust",
+      "dark": "Mörkt"
+    },
+    "accent": {
+      "label": "Accentfärg",
+      "description": "Knappar, länkar och markeringar. Ljusare och mörkare nyanser härleds från den så att texten förblir läsbar."
+    },
+    "background": {
+      "label": "Bakgrundsfärg",
+      "description": "Sidans färg. Kort, kantlinjer och text härleds från den.",
+      "needsDark": "Tillgänglig med det mörka utseendet.",
+      "tooLight": "För ljus för läsbar text. Välj en mörkare färg."
+    },
+    "radius": {
+      "label": "Hörn",
+      "sharp": "Skarpa",
+      "default": "Standard",
+      "round": "Rundade"
+    },
+    "font": {
+      "label": "Typsnitt för text",
+      "default": "Systemets standard"
+    },
+    "headingFont": {
+      "label": "Typsnitt för rubriker",
+      "same": "Samma som text"
+    },
+    "logo": {
+      "label": "Logotyp",
+      "description": "Sidofältet och startsidan visar organisationens ikon.",
+      "link": "Ändra i Allmänt"
+    },
+    "tagline": {
+      "label": "Tagline",
+      "description": "En kort rad under logotypen.",
+      "placeholder": "Acme · Data och AI"
+    },
+    "picture": {
+      "label": "Bakgrundsbild",
+      "description": "Löper längs startsidans nederkant och tonar över i sidans färg. PNG, JPEG eller WebP, upp till 5 MB.",
+      "upload": "Ladda upp bild",
+      "replace": "Byt ut",
+      "tooLarge": "Bilden är större än 5 MB.",
+      "uploadFailed": "Det gick inte att ladda upp bilden."
+    },
+    "focus": {
+      "label": "Håll synlig",
+      "description": "Den del av bilden som förblir synlig i ett smalt fönster.",
+      "left": "Vänster",
+      "center": "Mitten",
+      "right": "Höger"
+    },
+    "mirror": {
+      "label": "Spegelvänd i höger-till-vänster-språk",
+      "description": "Vänder bilden för hebreiska och arabiska så att motivet stannar på samma sida av layouten."
+    },
+    "textLanguage": {
+      "label": "Textens språk",
+      "description": "Skriv texten nedan en gång per språk. Medlemmarna ser sitt eget språk, eller engelska när deras är tomt."
+    },
+    "greeting": {
+      "label": "Hälsning",
+      "description": "Ersätter den inbyggda hälsningen. {token} blir medlemmens förnamn.",
+      "placeholder": "God morgon, {token}"
+    },
+    "subtitle": {
+      "label": "Underrubrik",
+      "placeholder": "Vad kan vi hjälpa till med i dag?"
+    },
+    "footer": {
+      "label": "Sidfotsrad",
+      "description": "En kort rad under promptrutan.",
+      "placeholder": "Intern kunskapsportal"
+    },
+    "actions": {
+      "saving": "Sparar…",
+      "discard": "Ångra ändringar",
+      "reset": "Återställ till standard"
+    },
+    "reset": {
+      "title": "Återställa varumärket?",
+      "body": "Färger, typsnitt, startsidans text och bakgrundsbilden återgår till standardutseendet för alla medlemmar.",
+      "confirm": "Återställ"
+    },
+    "presets": {
+      "title": "Börja med ett tema",
+      "hint": "Välj ett för att fylla i utseendet nedan och justera sedan. Inget ändras för medlemmarna förrän du sparar.",
+      "default": "Standard",
+      "midnight": "Midnatt",
+      "graphite": "Grafit",
+      "forest": "Skog",
+      "ocean": "Hav",
+      "ember": "Glöd",
+      "plum": "Plommon"
+    },
+    "orgName": {
+      "label": "Visa organisationens namn",
+      "description": "Bredvid logotypen. Stäng av när logotypen redan innehåller namnet.",
+      "needsLogo": "Ladda upp en organisationsikon under Allmänt för att dölja namnet."
+    }
   }
 }

@@ -5028,6 +5028,10 @@
       "label": "E-mails de alteração de esquema em painéis",
       "description": "Enviar e-mail aos proprietários de painéis e aos gestores de agentes quando uma alteração de esquema quebra ou altera um painel publicado. As notificações no app estão sempre ativas.",
       "saveError": "Não foi possível salvar a configuração de alertas de painéis."
+    },
+    "brandingTab": "Marca",
+    "adminPages": {
+      "branding": "Dê ao espaço de trabalho as cores, a fonte e a página inicial da sua organização. Vale para todos os membros."
     }
   },
   "data": {
@@ -6070,7 +6074,13 @@
     "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo.",
     "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
     "broadcast.not_found": "Comunicado não encontrado.",
-    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta."
+    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta.",
+    "theme.color_invalid": "Essa não é uma cor válida. Use um código hexadecimal como #1A2B3C.",
+    "theme.background_needs_dark": "Uma cor de fundo personalizada exige a aparência escura.",
+    "theme.background_too_light": "Esse fundo é claro demais para um texto legível. Escolha uma cor mais escura.",
+    "theme.image_unsupported": "Use uma imagem PNG, JPEG ou WebP.",
+    "theme.image_too_large": "A imagem é grande demais. Use uma com menos de 5 MB.",
+    "theme.image_invalid": "Esse arquivo não é uma imagem válida."
   },
   "email": {
     "dashboardShare": {
@@ -7478,7 +7488,8 @@
       "dark": "Escuro",
       "system": "Sistema",
       "language": "Idioma",
-      "languageDescription": "Substitui o idioma padrão da organização apenas para sua conta."
+      "languageDescription": "Substitui o idioma padrão da organização apenas para sua conta.",
+      "fixedByOrg": "Sua organização definiu a aparência para todos."
     },
     "apiKeys": {
       "title": "Chaves de API",
@@ -9889,5 +9900,129 @@
     "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
     "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}",
     "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
+  },
+  "branding": {
+    "previewNote": "Você está vendo uma prévia de alterações não salvas. Só você as vê até salvar.",
+    "leaveConfirm": "Há alterações de marca não salvas. Sair sem salvar?",
+    "useDefault": "Usar o padrão",
+    "invalidColor": "Digite uma cor hexadecimal como #1A2B3C.",
+    "saved": "Marca salva",
+    "resetDone": "Marca redefinida",
+    "saveFailed": "Não foi possível salvar a marca.",
+    "loadFailed": "Não foi possível carregar a marca.",
+    "sections": {
+      "appearance": "Aparência",
+      "appearanceHint": "Cores e cantos em todo o espaço de trabalho.",
+      "typography": "Tipografia",
+      "typographyHint": "Estas fontes acompanham o aplicativo e cobrem texto hebraico e latino. Outros alfabetos mantêm a fonte do sistema.",
+      "sidebar": "Barra lateral",
+      "sidebarHint": "O que fica no topo da navegação.",
+      "home": "Página inicial",
+      "homeHint": "O que os membros veem ao abrir o espaço de trabalho."
+    },
+    "mode": {
+      "label": "Claro ou escuro",
+      "description": "Defina um para todos ou deixe cada membro escolher no perfil.",
+      "system": "Escolha do membro",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "accent": {
+      "label": "Cor de destaque",
+      "description": "Botões, links e realces. Tons mais claros e mais escuros são derivados dela para que o texto continue legível."
+    },
+    "background": {
+      "label": "Cor de fundo",
+      "description": "A cor da página. Cartões, bordas e texto são derivados dela.",
+      "needsDark": "Disponível com a aparência escura.",
+      "tooLight": "Claro demais para um texto legível. Escolha uma cor mais escura."
+    },
+    "radius": {
+      "label": "Cantos",
+      "sharp": "Retos",
+      "default": "Padrão",
+      "round": "Arredondados"
+    },
+    "font": {
+      "label": "Fonte do texto",
+      "default": "Padrão do sistema"
+    },
+    "headingFont": {
+      "label": "Fonte dos títulos",
+      "same": "Igual ao texto"
+    },
+    "logo": {
+      "label": "Logotipo",
+      "description": "A barra lateral e a página inicial mostram o ícone da sua organização.",
+      "link": "Alterar em Geral"
+    },
+    "tagline": {
+      "label": "Slogan",
+      "description": "Uma linha curta abaixo do logotipo.",
+      "placeholder": "Acme · Dados e IA"
+    },
+    "picture": {
+      "label": "Imagem de fundo",
+      "description": "Percorre a parte inferior da página inicial e se funde à cor da página. PNG, JPEG ou WebP, até 5 MB.",
+      "upload": "Enviar imagem",
+      "replace": "Substituir",
+      "tooLarge": "A imagem tem mais de 5 MB.",
+      "uploadFailed": "Não foi possível enviar a imagem."
+    },
+    "focus": {
+      "label": "Manter visível",
+      "description": "A parte da imagem que continua visível em uma janela estreita.",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "mirror": {
+      "label": "Espelhar em idiomas da direita para a esquerda",
+      "description": "Inverte a imagem em hebraico e árabe, para que o motivo fique no mesmo lado do layout."
+    },
+    "textLanguage": {
+      "label": "Idioma do texto",
+      "description": "Escreva o texto abaixo uma vez por idioma. Os membros veem o próprio idioma, ou inglês quando o deles está vazio."
+    },
+    "greeting": {
+      "label": "Saudação",
+      "description": "Substitui a saudação padrão. {token} vira o primeiro nome do membro.",
+      "placeholder": "Bom dia, {token}"
+    },
+    "subtitle": {
+      "label": "Subtítulo",
+      "placeholder": "Como podemos ajudar hoje?"
+    },
+    "footer": {
+      "label": "Nota de rodapé",
+      "description": "Uma linha curta abaixo da caixa de prompt.",
+      "placeholder": "Portal interno de conhecimento"
+    },
+    "actions": {
+      "saving": "Salvando…",
+      "discard": "Descartar alterações",
+      "reset": "Redefinir para o padrão"
+    },
+    "reset": {
+      "title": "Redefinir a marca?",
+      "body": "Cores, fontes, o texto da página inicial e a imagem de fundo voltam à aparência padrão para todos os membros.",
+      "confirm": "Redefinir"
+    },
+    "presets": {
+      "title": "Começar com um tema",
+      "hint": "Escolha um para preencher a aparência abaixo e depois ajuste. Nada muda para os membros até você salvar.",
+      "default": "Padrão",
+      "midnight": "Meia-noite",
+      "graphite": "Grafite",
+      "forest": "Floresta",
+      "ocean": "Oceano",
+      "ember": "Brasa",
+      "plum": "Ameixa"
+    },
+    "orgName": {
+      "label": "Mostrar o nome da organização",
+      "description": "Ao lado do logotipo. Desative quando o logotipo já inclui o nome.",
+      "needsLogo": "Envie um ícone da organização em Geral para ocultar o nome."
+    }
   }
 }

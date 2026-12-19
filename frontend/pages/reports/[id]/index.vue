@@ -7499,7 +7499,7 @@ onMounted(async () => {
 }
 
 .thinking-header:hover {
-	color: #374151;
+	color: rgb(var(--color-gray-700, 55 65 81));
 }
 
 .thinking-content {
@@ -7617,7 +7617,7 @@ onMounted(async () => {
 	code {
 		@apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
 		font-size: var(--bow-chat-font-size-2);
-		color: #374151;
+		color: rgb(var(--color-gray-700, 55 65 81));
 		unicode-bidi: isolate;
 		direction: ltr;
 	}
@@ -7676,10 +7676,10 @@ onMounted(async () => {
    units — so a `.dark .markdown-content <el>` override would lose on
    specificity instead of winning by source order. */
 :global(.dark .markdown-wrapper .markdown-content pre) {
-	background-color: #1f2937;
+	background-color: rgb(var(--color-gray-800, 31 41 55));
 }
 :global(.dark .markdown-wrapper .markdown-content code) {
-	background-color: #374151;
+	background-color: rgb(var(--color-gray-700, 55 65 81));
 	color: #e5e7eb;
 }
 :global(.dark .markdown-wrapper .markdown-content pre code) {
@@ -7693,7 +7693,7 @@ onMounted(async () => {
 	color: #bfdbfe;
 }
 :global(.dark .markdown-wrapper .markdown-content blockquote) {
-	border-color: #4b5563;
+	border-color: rgb(var(--color-gray-600, 75 85 99));
 }
 
 

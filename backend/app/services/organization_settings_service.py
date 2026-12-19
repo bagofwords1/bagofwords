@@ -42,6 +42,9 @@ PROTECTED_CONFIG_KEYS = frozenset({
     "signup_policy", "default_member_role", "entra_profile_sync", "google_profile_sync", "smtp",
     # Settings → Sandbox: written only by the sandbox routes (manage_sandboxes).
     "agent_sandboxes",
+    # Settings → Branding: written only by org_theme_service, which validates
+    # colours and text and owns the background picture.
+    "theme",
 })
 
 

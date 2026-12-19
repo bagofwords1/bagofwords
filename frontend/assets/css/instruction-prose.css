@@ -26,8 +26,10 @@
 .tiptap-prose {
   font-size: 13px;
   line-height: 1.625;
-  color: #111827;
-  font-family: -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
+  color: rgb(var(--color-gray-900, 17 24 39));
+  /* Same head as the app's sans stack (tailwind.config.ts): an
+     organization's brand font when one is set, the system font otherwise. */
+  font-family: var(--bow-font-sans, -apple-system), BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
   /* `start` resolves against each block's own dir (set per block from its first
    * strong character), so RTL blocks right-align. */
   text-align: start;
@@ -40,15 +42,15 @@
  * Preflight resets ALL six to `font-size: inherit; font-weight: inherit`, so
  * any level left out here renders as plain body text. */
 .instruction-prose h1,
-.tiptap-prose h1 { font-size: 1.25em; font-weight: 600; margin: 0.75em 0 0.25em; color: #111827; }
+.tiptap-prose h1 { font-size: 1.25em; font-weight: 600; margin: 0.75em 0 0.25em; color: rgb(var(--color-gray-900, 17 24 39)); }
 .instruction-prose h2,
-.tiptap-prose h2 { font-size: 1.1em; font-weight: 600; margin: 0.6em 0 0.2em; color: #111827; }
+.tiptap-prose h2 { font-size: 1.1em; font-weight: 600; margin: 0.6em 0 0.2em; color: rgb(var(--color-gray-900, 17 24 39)); }
 .instruction-prose h3,
-.tiptap-prose h3 { font-size: 1em; font-weight: 600; margin: 0.5em 0 0.15em; color: #111827; }
+.tiptap-prose h3 { font-size: 1em; font-weight: 600; margin: 0.5em 0 0.15em; color: rgb(var(--color-gray-900, 17 24 39)); }
 .instruction-prose h4,
-.tiptap-prose h4 { font-size: 0.95em; font-weight: 600; margin: 0.5em 0 0.15em; color: #374151; }
+.tiptap-prose h4 { font-size: 0.95em; font-weight: 600; margin: 0.5em 0 0.15em; color: rgb(var(--color-gray-700, 55 65 81)); }
 .instruction-prose h5,
-.tiptap-prose h5 { font-size: 0.9em; font-weight: 600; margin: 0.5em 0 0.15em; color: #4b5563; }
+.tiptap-prose h5 { font-size: 0.9em; font-weight: 600; margin: 0.5em 0 0.15em; color: rgb(var(--color-gray-600, 75 85 99)); }
 .instruction-prose h6,
 .tiptap-prose h6 { font-size: 0.85em; font-weight: 600; margin: 0.5em 0 0.15em; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
 
@@ -81,7 +83,7 @@
   border-radius: 3px;
   font-family: ui-monospace, monospace;
   font-size: 0.9em;
-  color: #374151;
+  color: rgb(var(--color-gray-700, 55 65 81));
 }
 
 /* ── Code blocks — always LTR (SQL / identifiers read left-to-right) ────── */
@@ -185,7 +187,7 @@
   padding: 5px 9px;
   background: #f9fafb;
   font-weight: 600;
-  color: #374151;
+  color: rgb(var(--color-gray-700, 55 65 81));
   /* Browser default for <th> is `center`, which reads as a different column
    * alignment from the body cells below it. */
   text-align: start;
@@ -196,7 +198,7 @@
 .tiptap-prose td {
   border: 1px solid #e5e7eb;
   padding: 5px 9px;
-  color: #111827;
+  color: rgb(var(--color-gray-900, 17 24 39));
   text-align: start;
   vertical-align: top;
 }
@@ -232,14 +234,14 @@
 .dark .instruction-prose h5, .dark .tiptap-prose h5 { color: #9ca3af; }
 .dark .instruction-prose h6, .dark .tiptap-prose h6 { color: #9ca3af; }
 
-.dark .instruction-prose code, .dark .tiptap-prose code { background: #374151; color: #e5e7eb; }
-.dark .instruction-prose pre, .dark .tiptap-prose pre { background: #1f2937; }
-.dark .instruction-prose blockquote, .dark .tiptap-prose blockquote { border-inline-start-color: #374151; color: #9ca3af; }
+.dark .instruction-prose code, .dark .tiptap-prose code { background: rgb(var(--color-gray-700, 55 65 81)); color: #e5e7eb; }
+.dark .instruction-prose pre, .dark .tiptap-prose pre { background: rgb(var(--color-gray-800, 31 41 55)); }
+.dark .instruction-prose blockquote, .dark .tiptap-prose blockquote { border-inline-start-color: rgb(var(--color-gray-700, 55 65 81)); color: #9ca3af; }
 
 .dark .instruction-prose a, .dark .tiptap-prose a { color: #93c5fd; }
 .dark .instruction-prose a:hover, .dark .tiptap-prose a:hover { color: #bfdbfe; }
 
-.dark .instruction-prose hr, .dark .tiptap-prose hr { border-top-color: #374151; }
+.dark .instruction-prose hr, .dark .tiptap-prose hr { border-top-color: rgb(var(--color-gray-700, 55 65 81)); }
 
-.dark .instruction-prose th, .dark .tiptap-prose th { background: #1f2937; color: #d1d5db; border-color: #374151; }
-.dark .instruction-prose td, .dark .tiptap-prose td { color: #e5e7eb; border-color: #374151; }
+.dark .instruction-prose th, .dark .tiptap-prose th { background: rgb(var(--color-gray-800, 31 41 55)); color: #d1d5db; border-color: rgb(var(--color-gray-700, 55 65 81)); }
+.dark .instruction-prose td, .dark .tiptap-prose td { color: #e5e7eb; border-color: rgb(var(--color-gray-700, 55 65 81)); }

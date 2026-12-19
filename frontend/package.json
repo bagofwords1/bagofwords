@@ -11,6 +11,12 @@
     "postinstall": "patch-package --error-on-fail && nuxt prepare"
   },
   "dependencies": {
+    "@fontsource-variable/assistant": "5.3.1",
+    "@fontsource-variable/frank-ruhl-libre": "5.3.1",
+    "@fontsource-variable/heebo": "5.3.1",
+    "@fontsource-variable/noto-sans-hebrew": "5.3.1",
+    "@fontsource-variable/open-sans": "5.3.1",
+    "@fontsource-variable/rubik": "5.3.1",
     "@nuxt-alt/proxy": "^2.5.8",
     "@nuxt/ui": "^2.16.0",
     "@nuxtjs/mdc": "^0.22.1",

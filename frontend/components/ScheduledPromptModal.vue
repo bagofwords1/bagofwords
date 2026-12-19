@@ -1296,5 +1296,5 @@ fetchGroups()
 .prompt-markdown :deep(h3) { font-size: 0.8125rem; font-weight: 600; margin: 0.7rem 0 0.25rem; }
 .prompt-markdown :deep(h1:first-child), .prompt-markdown :deep(h2:first-child), .prompt-markdown :deep(h3:first-child) { margin-top: 0; }
 .prompt-markdown :deep(code) { font-size: 0.8125rem; background: rgb(243 244 246); border-radius: 0.25rem; padding: 0.05rem 0.3rem; }
-.dark .prompt-markdown :deep(code) { background: rgb(31 41 55); }
+.dark .prompt-markdown :deep(code) { background: rgb(var(--color-gray-800, 31 41 55)); }
 </style>

@@ -5028,6 +5028,10 @@
       "label": "E-mails de changement de schéma des tableaux de bord",
       "description": "Envoyer un e-mail aux propriétaires de tableaux de bord et aux gestionnaires d'agents quand un changement de schéma casse ou modifie un tableau de bord publié. Les notifications dans l'application sont toujours actives.",
       "saveError": "Impossible d'enregistrer le réglage des alertes de tableaux de bord."
+    },
+    "brandingTab": "Image de marque",
+    "adminPages": {
+      "branding": "Donnez à l'espace de travail les couleurs, la police et la page d'accueil de votre organisation. S'applique à tous les membres."
     }
   },
   "data": {
@@ -6070,7 +6074,13 @@
     "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter.",
     "broadcast.disabled": "Les diffusions sont désactivées pour cette organisation.",
     "broadcast.not_found": "Diffusion introuvable.",
-    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier."
+    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier.",
+    "theme.color_invalid": "Ce n'est pas une couleur valide. Utilisez un code hexadécimal comme #1A2B3C.",
+    "theme.background_needs_dark": "Une couleur d'arrière-plan personnalisée nécessite l'apparence sombre.",
+    "theme.background_too_light": "Cet arrière-plan est trop clair pour un texte lisible. Choisissez une couleur plus sombre.",
+    "theme.image_unsupported": "Utilisez une image PNG, JPEG ou WebP.",
+    "theme.image_too_large": "L'image est trop volumineuse. Utilisez-en une de moins de 5 Mo.",
+    "theme.image_invalid": "Ce fichier n'est pas une image valide."
   },
   "email": {
     "dashboardShare": {
@@ -7478,7 +7488,8 @@
       "dark": "Sombre",
       "system": "Système",
       "language": "Langue",
-      "languageDescription": "Remplace la langue par défaut de l'organisation pour votre compte uniquement."
+      "languageDescription": "Remplace la langue par défaut de l'organisation pour votre compte uniquement.",
+      "fixedByOrg": "Votre organisation a fixé l'apparence pour tout le monde."
     },
     "apiKeys": {
       "title": "Clés API",
@@ -9889,5 +9900,129 @@
     "pushSkippedTitle": "{count} instruction n'a pas été poussée | {count} instructions n'ont pas été poussées",
     "pushSkippedDescription": "Elle ne s'applique à aucun agent ni dossier (par exemple, son agent a été supprimé ou elle a été retirée de son dossier) et n'a donc aucun effet : {names} | Elles ne s'appliquent à aucun agent ni dossier (par exemple, leur agent a été supprimé ou elles ont été retirées de leur dossier) et n'ont donc aucun effet : {names}",
     "instructionGone": "Cette instruction n'existe plus ou vous ne pouvez pas la consulter."
+  },
+  "branding": {
+    "previewNote": "Vous prévisualisez des modifications non enregistrées. Vous seul les voyez tant que vous n'avez pas enregistré.",
+    "leaveConfirm": "Des modifications de l'image de marque ne sont pas enregistrées. Quitter sans enregistrer ?",
+    "useDefault": "Valeur par défaut",
+    "invalidColor": "Saisissez une couleur hexadécimale comme #1A2B3C.",
+    "saved": "Image de marque enregistrée",
+    "resetDone": "Image de marque réinitialisée",
+    "saveFailed": "Impossible d'enregistrer l'image de marque.",
+    "loadFailed": "Impossible de charger l'image de marque.",
+    "sections": {
+      "appearance": "Apparence",
+      "appearanceHint": "Couleurs et angles dans tout l'espace de travail.",
+      "typography": "Typographie",
+      "typographyHint": "Ces polices sont fournies avec l'application et couvrent l'hébreu et le latin. Les autres écritures gardent la police du système.",
+      "sidebar": "Barre latérale",
+      "sidebarHint": "Ce qui figure en haut de la navigation.",
+      "home": "Page d'accueil",
+      "homeHint": "Ce que voient les membres en ouvrant l'espace de travail."
+    },
+    "mode": {
+      "label": "Clair ou sombre",
+      "description": "Fixez-en un pour tout le monde, ou laissez chaque membre choisir dans son profil.",
+      "system": "Choix du membre",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "accent": {
+      "label": "Couleur d'accent",
+      "description": "Boutons, liens et mises en évidence. Des teintes plus claires et plus sombres en sont dérivées pour que le texte reste lisible."
+    },
+    "background": {
+      "label": "Couleur d'arrière-plan",
+      "description": "La couleur de la page. Les cartes, les bordures et le texte en sont dérivés.",
+      "needsDark": "Disponible avec l'apparence sombre.",
+      "tooLight": "Trop clair pour un texte lisible. Choisissez une couleur plus sombre."
+    },
+    "radius": {
+      "label": "Angles",
+      "sharp": "Vifs",
+      "default": "Par défaut",
+      "round": "Arrondis"
+    },
+    "font": {
+      "label": "Police du texte",
+      "default": "Police du système"
+    },
+    "headingFont": {
+      "label": "Police des titres",
+      "same": "Identique au texte"
+    },
+    "logo": {
+      "label": "Logo",
+      "description": "La barre latérale et la page d'accueil affichent l'icône de votre organisation.",
+      "link": "Modifier dans Général"
+    },
+    "tagline": {
+      "label": "Slogan",
+      "description": "Une courte ligne sous le logo.",
+      "placeholder": "Acme · Données et IA"
+    },
+    "picture": {
+      "label": "Image d'arrière-plan",
+      "description": "Longe le bas de la page d'accueil et se fond dans la couleur de la page. PNG, JPEG ou WebP, jusqu'à 5 Mo.",
+      "upload": "Importer une image",
+      "replace": "Remplacer",
+      "tooLarge": "L'image dépasse 5 Mo.",
+      "uploadFailed": "Impossible d'importer l'image."
+    },
+    "focus": {
+      "label": "Zone à garder visible",
+      "description": "La partie de l'image qui reste visible dans une fenêtre étroite.",
+      "left": "Gauche",
+      "center": "Centre",
+      "right": "Droite"
+    },
+    "mirror": {
+      "label": "Inverser dans les langues écrites de droite à gauche",
+      "description": "Retourne l'image en hébreu et en arabe pour que son sujet reste du même côté de la mise en page."
+    },
+    "textLanguage": {
+      "label": "Langue du texte",
+      "description": "Rédigez le texte ci-dessous une fois par langue. Les membres voient leur langue, ou l'anglais si la leur est vide."
+    },
+    "greeting": {
+      "label": "Message d'accueil",
+      "description": "Remplace le message d'accueil intégré. {token} devient le prénom du membre.",
+      "placeholder": "Bonjour, {token}"
+    },
+    "subtitle": {
+      "label": "Sous-titre",
+      "placeholder": "Comment pouvons-nous vous aider aujourd'hui ?"
+    },
+    "footer": {
+      "label": "Note de bas de page",
+      "description": "Une courte ligne sous la zone de saisie.",
+      "placeholder": "Portail de connaissances interne"
+    },
+    "actions": {
+      "saving": "Enregistrement…",
+      "discard": "Annuler les modifications",
+      "reset": "Réinitialiser"
+    },
+    "reset": {
+      "title": "Réinitialiser l'image de marque ?",
+      "body": "Les couleurs, les polices, le texte de la page d'accueil et l'image d'arrière-plan reviennent à l'apparence par défaut pour tous les membres.",
+      "confirm": "Réinitialiser"
+    },
+    "presets": {
+      "title": "Partir d'un thème",
+      "hint": "Choisissez-en un pour remplir l'apparence ci-dessous, puis ajustez-la. Rien ne change pour les membres tant que vous n'avez pas enregistré.",
+      "default": "Par défaut",
+      "midnight": "Minuit",
+      "graphite": "Graphite",
+      "forest": "Forêt",
+      "ocean": "Océan",
+      "ember": "Braise",
+      "plum": "Prune"
+    },
+    "orgName": {
+      "label": "Afficher le nom de l'organisation",
+      "description": "À côté du logo. Désactivez-le si votre logo contient déjà le nom.",
+      "needsLogo": "Importez une icône d'organisation dans Général pour masquer le nom."
+    }
   }
 }

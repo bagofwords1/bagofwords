@@ -30,6 +30,29 @@ async def get_general_icon(icon_key: str):
     return FileResponse(resolved)
 
 
+@router.get("/general/background/{background_key}")
+async def get_general_background(background_key: str):
+    """Serve an organization's home page background picture. Public, like the
+    icon: it is drawn as a CSS background, which cannot send auth headers. The
+    name is a content hash, so the response never changes for a given URL."""
+    if ".." in background_key or "/" in background_key or "\\" in background_key:
+        raise HTTPException(status_code=404, detail="Background not found")
+    if not _SAFE_NAME_RE.fullmatch(background_key) or not background_key.endswith(".jpg"):
+        raise HTTPException(status_code=404, detail="Background not found")
+
+    base_dir = os.path.realpath(os.path.join(os.getcwd(), "uploads", "branding"))
+    resolved = os.path.realpath(os.path.join(base_dir, background_key))
+    if not resolved.startswith(base_dir + os.sep):
+        raise HTTPException(status_code=404, detail="Background not found")
+    if not await storage.aensure_local(resolved, fresh=False):
+        raise HTTPException(status_code=404, detail="Background not found")
+    return FileResponse(
+        resolved,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.get("/users/avatar/{avatar_key}")
 async def get_user_avatar(avatar_key: str):
     """Serve an uploaded user avatar. Public (like the org icon): avatars are

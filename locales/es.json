@@ -5957,7 +5957,8 @@
       "sandboxSandboxes": "Todos los sandboxes que existen ahora mismo: qué ejecutan, cuánto consumen y los controles para detenerlos.",
       "sandboxComputes": "Los lugares donde se ejecutan los sandboxes de los agentes. Añade un servidor de cómputo, prueba la conexión, prepáralo y luego actívalo.",
       "sandboxEnvironments": "Plantillas desde las que arranca un sandbox: imagen, recursos, política de red y quién puede usarlas.",
-      "sandboxSettings": "Activa los sandboxes de agentes para esta organización y define sus límites y su duración."
+      "sandboxSettings": "Activa los sandboxes de agentes para esta organización y define sus límites y su duración.",
+      "branding": "Da al espacio de trabajo los colores, la tipografía y la página de inicio de tu organización. Se aplica a todos los miembros."
     },
     "generalSections": {
       "workspace": "Espacio de trabajo",
@@ -6057,7 +6058,8 @@
       "label": "Correos de cambios de esquema en paneles",
       "description": "Envía un correo a los propietarios de paneles y a los administradores de agentes cuando un cambio de esquema rompe o cambia un panel publicado. Las notificaciones en la app están siempre activas.",
       "saveError": "No se pudo guardar la configuración de alertas de paneles."
-    }
+    },
+    "brandingTab": "Marca"
   },
   "sandbox": {
     "stepStatus": {
@@ -7799,7 +7801,13 @@
     "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Límite de mensajes alcanzado",
     "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde.",
-    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta."
+    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta.",
+    "theme.color_invalid": "No es un color válido. Usa un código hexadecimal como #1A2B3C.",
+    "theme.background_needs_dark": "Un color de fondo personalizado requiere la apariencia oscura.",
+    "theme.background_too_light": "Ese fondo es demasiado claro para que el texto se lea. Elige un color más oscuro.",
+    "theme.image_unsupported": "Usa una imagen PNG, JPEG o WebP.",
+    "theme.image_too_large": "La imagen es demasiado grande. Usa una de menos de 5 MB.",
+    "theme.image_invalid": "Ese archivo no es una imagen válida."
   },
   "email": {
     "dashboardShare": {
@@ -9306,7 +9314,8 @@
       "dark": "Oscuro",
       "system": "Sistema",
       "language": "Idioma",
-      "languageDescription": "Anula el idioma predeterminado de la organización solo para tu cuenta."
+      "languageDescription": "Anula el idioma predeterminado de la organización solo para tu cuenta.",
+      "fixedByOrg": "Tu organización ha fijado la apariencia para todos."
     },
     "apiKeys": {
       "title": "Claves API",
@@ -12032,5 +12041,129 @@
     "timeoutDefault": "Valor de la organización ({minutes} min)",
     "timeoutServerDefault": "Valor de la organización",
     "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
+  },
+  "branding": {
+    "previewNote": "Estás viendo una vista previa de cambios sin guardar. Solo tú los ves hasta que guardes.",
+    "leaveConfirm": "Tienes cambios de marca sin guardar. ¿Salir sin guardar?",
+    "useDefault": "Usar el predeterminado",
+    "invalidColor": "Introduce un color hexadecimal como #1A2B3C.",
+    "saved": "Marca guardada",
+    "resetDone": "Marca restablecida",
+    "saveFailed": "No se pudo guardar la marca.",
+    "loadFailed": "No se pudo cargar la marca.",
+    "sections": {
+      "appearance": "Apariencia",
+      "appearanceHint": "Colores y esquinas en todo el espacio de trabajo.",
+      "typography": "Tipografía",
+      "typographyHint": "Estas fuentes vienen con la aplicación y cubren texto hebreo y latino. Otros alfabetos conservan la fuente del sistema.",
+      "sidebar": "Barra lateral",
+      "sidebarHint": "Lo que aparece en la parte superior de la navegación.",
+      "home": "Página de inicio",
+      "homeHint": "Lo que ven los miembros al abrir el espacio de trabajo."
+    },
+    "mode": {
+      "label": "Claro u oscuro",
+      "description": "Fija uno para todos o deja que cada miembro elija en su perfil.",
+      "system": "Elección del miembro",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "accent": {
+      "label": "Color de acento",
+      "description": "Botones, enlaces y resaltados. Los tonos más claros y más oscuros se derivan de él para que el texto se lea bien."
+    },
+    "background": {
+      "label": "Color de fondo",
+      "description": "El color de la página. Las tarjetas, los bordes y el texto se derivan de él.",
+      "needsDark": "Disponible con la apariencia oscura.",
+      "tooLight": "Demasiado claro para que el texto se lea. Elige un color más oscuro."
+    },
+    "radius": {
+      "label": "Esquinas",
+      "sharp": "Rectas",
+      "default": "Predeterminadas",
+      "round": "Redondeadas"
+    },
+    "font": {
+      "label": "Fuente del texto",
+      "default": "Predeterminada del sistema"
+    },
+    "headingFont": {
+      "label": "Fuente de los títulos",
+      "same": "Igual que el texto"
+    },
+    "logo": {
+      "label": "Logotipo",
+      "description": "La barra lateral y la página de inicio muestran el icono de tu organización.",
+      "link": "Cambiar en General"
+    },
+    "tagline": {
+      "label": "Lema",
+      "description": "Una línea breve bajo el logotipo.",
+      "placeholder": "Acme · Datos e IA"
+    },
+    "picture": {
+      "label": "Imagen de fondo",
+      "description": "Recorre la parte inferior de la página de inicio y se funde con el color de la página. PNG, JPEG o WebP, hasta 5 MB.",
+      "upload": "Subir imagen",
+      "replace": "Reemplazar",
+      "tooLarge": "La imagen supera los 5 MB.",
+      "uploadFailed": "No se pudo subir la imagen."
+    },
+    "focus": {
+      "label": "Mantener a la vista",
+      "description": "La parte de la imagen que sigue visible en una ventana estrecha.",
+      "left": "Izquierda",
+      "center": "Centro",
+      "right": "Derecha"
+    },
+    "mirror": {
+      "label": "Reflejar en idiomas de derecha a izquierda",
+      "description": "Voltea la imagen en hebreo y árabe para que su motivo quede en el mismo lado del diseño."
+    },
+    "textLanguage": {
+      "label": "Idioma del texto",
+      "description": "Escribe el texto de abajo una vez por idioma. Los miembros ven su idioma, o inglés si el suyo está vacío."
+    },
+    "greeting": {
+      "label": "Saludo",
+      "description": "Sustituye al saludo integrado. {token} se convierte en el nombre del miembro.",
+      "placeholder": "Buenos días, {token}"
+    },
+    "subtitle": {
+      "label": "Subtítulo",
+      "placeholder": "¿En qué podemos ayudarte hoy?"
+    },
+    "footer": {
+      "label": "Nota al pie",
+      "description": "Una línea breve bajo el cuadro de mensaje.",
+      "placeholder": "Portal interno de conocimiento"
+    },
+    "actions": {
+      "saving": "Guardando…",
+      "discard": "Descartar cambios",
+      "reset": "Restablecer"
+    },
+    "reset": {
+      "title": "¿Restablecer la marca?",
+      "body": "Los colores, las fuentes, el texto de la página de inicio y la imagen de fondo vuelven al aspecto predeterminado para todos los miembros.",
+      "confirm": "Restablecer"
+    },
+    "presets": {
+      "title": "Empezar con un tema",
+      "hint": "Elige uno para rellenar el aspecto de abajo y luego ajústalo. Nada cambia para los miembros hasta que guardes.",
+      "default": "Predeterminado",
+      "midnight": "Medianoche",
+      "graphite": "Grafito",
+      "forest": "Bosque",
+      "ocean": "Océano",
+      "ember": "Brasa",
+      "plum": "Ciruela"
+    },
+    "orgName": {
+      "label": "Mostrar el nombre de la organización",
+      "description": "Junto al logotipo. Desactívalo si tu logotipo ya incluye el nombre.",
+      "needsLogo": "Sube un icono de la organización en General para ocultar el nombre."
+    }
   }
 }

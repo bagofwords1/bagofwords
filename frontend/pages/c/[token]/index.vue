@@ -1439,7 +1439,7 @@ onUnmounted(() => {
     code {
         @apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
         font-size: var(--bow-chat-font-size-2);
-        color: #374151;
+        color: rgb(var(--color-gray-700, 55 65 81));
         unicode-bidi: isolate;
         direction: ltr;
     }
