@@ -262,6 +262,36 @@ def test_throttled_probe_keeps_the_model_instead_of_failing_the_run(test_client,
     assert asyncio.run(_accessible(cid, user_id)) == {"model0/Sales", "model1/Sales"}
 
 
+def test_fully_throttled_refresh_keeps_the_catalog_instead_of_failing(test_client, item_shared_user):
+    """Power BI throttles every probe this run: nothing is settled, so the
+    snapshot is empty but every model is accounted for as unprobed. That is
+    not an unconfirmed empty catalog: the refresh succeeds and keeps them all."""
+    cid, user_id, tenant, headers = item_shared_user(4)
+    _refresh(test_client, cid, headers)
+    everything = asyncio.run(_accessible(cid, user_id))
+    assert len(everything) == 4
+
+    tenant.throttled = {f"ds-{i}" for i in range(4)}
+    _refresh(test_client, cid, headers)
+
+    assert asyncio.run(_accessible(cid, user_id)) == everything
+
+
+def test_throttled_and_refused_with_nothing_granted_revokes_only_the_refused(
+    test_client, item_shared_user,
+):
+    """No model granted this run, one refused, the rest throttled: the
+    refused one is revoked and the throttled ones are kept."""
+    cid, user_id, tenant, headers = item_shared_user(3)
+    _refresh(test_client, cid, headers)
+
+    tenant.queryable = set()              # ds-0 refused
+    tenant.throttled = {"ds-1", "ds-2"}   # unknown this run
+    _refresh(test_client, cid, headers)
+
+    assert asyncio.run(_accessible(cid, user_id)) == {"model1/Sales", "model2/Sales"}
+
+
 class _FakeClock:
     def __init__(self):
         self.now = 0.0

@@ -6,8 +6,10 @@ from typing import List, Dict, Optional, Tuple
 import requests
 from app.core.egress import pinned_request, pinned_session
 import pandas as pd
+import contextlib
 import random
 import re
+import threading
 import time
 from urllib.parse import unquote
 
@@ -71,6 +73,11 @@ def _clean_table_display_name(table_name: str) -> str:
                 return last
 
     return table_name
+
+
+class QueryDeadlineReached(Exception):
+    """An executeQueries request was not sent: the delegated token would
+    expire first. Says nothing about the user's access to the model."""
 
 
 class PowerBIClient(DataSourceClient):
@@ -178,6 +185,10 @@ class PowerBIClient(DataSourceClient):
         # Power BI throttled/failed the probe): kept as they were, see
         # unprobed_dataset_ids().
         self._unprobed_dataset_ids: set = set()
+        # While set, every executeQueries attempt `_request` sends (retries
+        # included) first takes a rate token from `bucket` (if any) and is
+        # refused past `deadline` (see `_query_gate`).
+        self._query_gate: Optional[Dict] = None
         # Workspaces this identity has no role in, but whose datasets it can
         # still query item-level. Populated lazily on a 401/403 from the
         # workspace-scoped endpoint; makes the tenant-level URL sticky so the
@@ -1616,7 +1627,11 @@ UNION(
         paced_reached: set = set()
         reached_read_live = 0
         if not paced_probe:
-            all_ds_tasks.extend(self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks))
+            # Capped and unpaced, as before; but no probe goes out once the
+            # token itself is about to expire (EXPIRY_SKEW_S), where it would
+            # be refused like a model the user does not hold.
+            with self._query_gate_for(self._expiry_deadline(), paced=False):
+                all_ds_tasks.extend(self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks))
 
         # Routine discovery reuses known models. Explicit refresh still uses
         # prior metadata to locate models, but reads their columns live.
@@ -1733,14 +1748,17 @@ UNION(
                     ds_table_results[key] = (tbls, rels)
 
         if paced_probe:
-            reached = self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks, paced=True)
-            paced_reached = {str(ds.get("id")) for _, ds, _ in reached}
-            all_ds_tasks.extend(reached)
-            if force_refresh and reached:
-                reached_read_live = len(reached)
-                for key, (tbls, rels) in self._read_reached_models(reached, unit_sink, _stage_model).items():
-                    ds_table_results[key] = (tbls, rels)
-                    paced_reached.discard(key.split(":", 1)[1])
+            # One rate limit and one deadline for every executeQueries the
+            # probe and the live reads send, retries included.
+            with self._query_gate_for(self._probe_deadline(), paced=True):
+                reached = self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks, paced=True)
+                paced_reached = {str(ds.get("id")) for _, ds, _ in reached}
+                all_ds_tasks.extend(reached)
+                if force_refresh and reached:
+                    reached_read_live = len(reached)
+                    for key, (tbls, rels) in self._read_reached_models(reached, unit_sink, _stage_model).items():
+                        ds_table_results[key] = (tbls, rels)
+                        paced_reached.discard(key.split(":", 1)[1])
 
         # Phase 4: Assemble Table objects (CPU-only, no I/O)
         for ws, ds, ws_id in discovery_items(all_ds_tasks, 'assembling_models', label=lambda task: task[1].get('name')):
@@ -1959,9 +1977,9 @@ UNION(
     _probe_wallclock = staticmethod(time.time)
     # Picks which MAX_UNLISTED_PROBES a capped probe checks (rotates per run).
     _probe_rng = random.Random()
-    # executeQueries a live model read can send (DAX INFO, COLUMNSTATISTICS
-    # fallback, relationships): what one paced read takes from the bucket.
-    READ_QUERY_COST = 3
+    # A capped probe stops this long before the token's own expiry (clock
+    # skew plus one request's flight time).
+    EXPIRY_SKEW_S = 30
 
     def _token_expires_at(self) -> Optional[float]:
         """The access token's `exp` (epoch seconds), read from its JWT payload
@@ -1985,6 +2003,48 @@ UNION(
         expires_at = self._token_expires_at()
         return expires_at - self.PROBE_TOKEN_MARGIN_S if expires_at is not None else None
 
+    def _expiry_deadline(self) -> Optional[float]:
+        """When a delegated token is about to expire (EXPIRY_SKEW_S before
+        `exp`), or None for the org's own identity or an unreadable expiry."""
+        expires_at = self._token_expires_at() if self._delegated else None
+        return expires_at - self.EXPIRY_SKEW_S if expires_at is not None else None
+
+    def _token_expired(self) -> bool:
+        deadline = self._expiry_deadline()
+        return deadline is not None and self._probe_wallclock() >= deadline
+
+    @contextlib.contextmanager
+    def _query_gate_for(self, deadline: Optional[float], *, paced: bool):
+        """Gate every executeQueries attempt `_request` makes inside the block:
+        refused once `deadline` passes, and (paced) rate-limited by one token
+        bucket shared by all threads. Enforced per HTTP attempt, so retries of
+        a throttled request are paced and cut off like first attempts."""
+        gate = {
+            "deadline": deadline,
+            "bucket": ({"tokens": float(self.PROBE_BURST), "at": self._probe_clock()}
+                       if paced else None),
+            "lock": threading.Lock(),
+        }
+        previous, self._query_gate = self._query_gate, gate
+        try:
+            yield gate
+        finally:
+            self._query_gate = previous
+
+    def _pass_query_gate(self, url: str) -> None:
+        """Called by `_request` before each attempt. Raises
+        `QueryDeadlineReached` once the gate's deadline has passed."""
+        gate = self._query_gate
+        if gate is None or not url.endswith("/executeQueries"):
+            return
+        if gate["deadline"] is not None and self._probe_wallclock() >= gate["deadline"]:
+            raise QueryDeadlineReached("access token expires before this request could be sent")
+        if gate["bucket"] is not None:
+            with gate["lock"]:
+                self._take_probe_token(gate["bucket"])
+            if gate["deadline"] is not None and self._probe_wallclock() >= gate["deadline"]:
+                raise QueryDeadlineReached("access token expires before this request could be sent")
+
     def _mark_unprobed(self, ds_id, prior_entries) -> None:
         self._unprobed_dataset_ids.add(str(ds_id))
         # Also an unread part, so the shared catalog keeps its tables too.
@@ -1999,7 +2059,8 @@ UNION(
         return sorted(self._unprobed_dataset_ids)
 
     def _take_probe_token(self, bucket: Dict, cost: float = 1.0) -> None:
-        """Wait until `cost` more executeQueries may go (token bucket)."""
+        """Wait until `cost` more executeQueries may go (token bucket).
+        Callers sharing a bucket across threads hold its lock."""
         from app.data_sources.clients.progress import discovery_heartbeat
 
         while True:
@@ -2021,10 +2082,10 @@ UNION(
         """Read live the models a paced probe reached, as an explicit refresh
         reads every model, while the token lasts (PROBE_TOKEN_MARGIN_S).
 
-        Each read is paced through the probe's token bucket (READ_QUERY_COST
-        executeQueries per model), so probing and reading together stay under
-        the user's executeQueries budget, and a read is only started (never
-        queued) while the token has time left.
+        Runs inside the probe's query gate: every executeQueries a read sends
+        (retries included) is paced by the same bucket and refused past the
+        deadline, so probing and reading together stay under the user's
+        budget. A read is only started (never queued) while time is left.
 
         Returns {"ws_id:ds_id": (tables, relationships)} for the models read
         with tables. A model left out (no time left, a failed or empty read)
@@ -2036,10 +2097,6 @@ UNION(
         from app.data_sources.clients.progress import discovery_heartbeat
 
         deadline = self._probe_deadline()
-        bucket = getattr(self, "_probe_bucket", None) or {
-            "tokens": float(self.PROBE_BURST), "at": self._probe_clock(),
-        }
-        cost = float(min(self.READ_QUERY_COST, self.PROBE_BURST))
         results: Dict[str, tuple] = {}
         todo = []
         for _ws, ds, ws_id in reached:
@@ -2080,10 +2137,10 @@ UNION(
             try:
                 for n, (ws_id, ds_id, key) in enumerate(discovery_items(
                         todo, "model_introspection", label=lambda item: item[2], total=len(todo))):
-                    # Start a read only into a free worker, after its paced
-                    # turn, and only while the token still has time left.
+                    # Start a read only into a free worker, and only while the
+                    # token still has time left (its requests are paced and
+                    # cut off at the deadline by the query gate).
                     _drain(self.PROBE_WORKERS - 1)
-                    self._take_probe_token(bucket, cost)
                     if deadline is not None and self._probe_wallclock() >= deadline:
                         skipped = len(todo) - n
                         break
@@ -2217,10 +2274,6 @@ UNION(
                 ws_id,
             ))
 
-        bucket = {"tokens": float(self.PROBE_BURST), "at": self._probe_clock()}
-        # Shared with the live reads of the reached models that follow, so
-        # the two phases together stay under the executeQueries budget.
-        self._probe_bucket = bucket
         pending: set = set()
         futures_ds: Dict = {}
 
@@ -2242,12 +2295,10 @@ UNION(
                     # it is paced to, never later in a pile-up behind slow ones.
                     _drain(self.PROBE_WORKERS - 1)
                     if paced:
-                        self._take_probe_token(bucket)
-                        # No paced probe goes out past the token's deadline:
-                        # a probe refused for an expired token would read as
-                        # "no access" and revoke the model. (A token already
-                        # inside the margin when the run starts never gets
-                        # here: it probes early, capped, as before.)
+                        # Pacing and the per-request deadline live in the
+                        # query gate (`_request`); a probe it refuses comes
+                        # back "unknown" and is kept. This only stops the
+                        # loop once the deadline has passed.
                         if self._probe_wallclock() >= token_deadline:
                             rest = probed[n:]
                             for left in rest:
@@ -2301,16 +2352,23 @@ UNION(
     def _probe_access(self, dataset_id: str) -> Tuple[str, str]:
         """One tenant-level probe: ``("ok", "")``, ``("denied", named_cause)``
         or ``("unknown", "")`` when Power BI throttled (429) or failed (5xx)
-        it after `_request`'s retries, i.e. it said nothing about access."""
-        resp = self._request(
+        it after `_request`'s retries, or the token ran out (the query gate
+        refused to send it, or it came back refused after the token expired):
+        none of those says anything about access."""
+        try:
+            resp = self._request(
             "POST", f"{self.BASE_URL}/datasets/{dataset_id}/executeQueries",
-            json_body={"queries": [{"query": 'EVALUATE ROW("t",1)'}],
-                       "serializerSettings": {"includeNulls": True}},
-            timeout=30,
-        )
+                json_body={"queries": [{"query": 'EVALUATE ROW("t",1)'}],
+                           "serializerSettings": {"includeNulls": True}},
+                timeout=30,
+            )
+        except QueryDeadlineReached:
+            return "unknown", ""
         if resp.status_code < 300:
             return "ok", ""
         if resp.status_code == 429 or resp.status_code >= 500:
+            return "unknown", ""
+        if resp.status_code in (401, 403) and self._token_expired():
             return "unknown", ""
         return "denied", self._named_denial(resp)
 
@@ -2926,6 +2984,9 @@ latency directly; an unbounded scan of a large table can take minutes.
 
         resp = None
         for attempt in range(1, max_attempts + 1):
+            # Rate limit and token deadline apply to every attempt, retries
+            # included (no-op outside a gated discovery phase).
+            self._pass_query_gate(url)
             resp = self._http.request(
                 method, url, json=json_body, headers=self._build_headers(), timeout=timeout
             )
@@ -2939,7 +3000,7 @@ latency directly; an unbounded scan of a large table can take minutes.
                 delay = 0
             if delay <= 0:
                 delay = 2 ** attempt  # 2s, 4s
-            time.sleep(min(delay, 30))
+            self._probe_sleep(min(delay, 30))
         return resp
 
 

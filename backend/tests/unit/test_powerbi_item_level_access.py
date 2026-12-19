@@ -430,7 +430,7 @@ class _FakeClock:
         self.now += seconds
 
 
-def _paced_tenant(monkeypatch, known, queryable=None):
+def _paced_tenant(monkeypatch, known, queryable=None, throttled=()):
     t = _Tenant()
     _no_listing(t)
     clock = _FakeClock()
@@ -438,8 +438,11 @@ def _paced_tenant(monkeypatch, known, queryable=None):
     ok = queryable if queryable is not None else range(known)
 
     def probe_response(i):
-        resp = ROW_OK if i in ok else _resp(404, {"error": {"code": "PowerBIEntityNotFound"}})
-        return resp
+        if i in throttled:
+            resp = _resp(429, {})
+            resp.headers = {"Retry-After": "0"}
+            return resp
+        return ROW_OK if i in ok else _resp(404, {"error": {"code": "PowerBIEntityNotFound"}})
 
     original = t._dispatch
 
@@ -752,32 +755,73 @@ def test_deferred_probe_sends_nothing_once_the_token_deadline_has_passed(monkeyp
     assert len(published.unprobed_dataset_ids) == known
 
 
-@pytest.mark.parametrize("known", [45, 150])
-def test_live_reads_of_reached_models_share_the_probe_rate_limit(monkeypatch, known):
-    """After a paced probe, the reached models are read live (1-3
-    executeQueries each). Those reads draw on the same per-user budget, so
-    probes plus reads together must stay within the paced rate."""
-    t, clock, sent_at = _paced_tenant(monkeypatch, known)
-    monkeypatch.setattr(PowerBIClient, "PROBE_WORKERS", 1)
-    read_at = []
+def _assert_within_rate(sent_at):
+    burst, rate = PowerBIClient.PROBE_BURST, PowerBIClient.PROBE_RATE_PER_S
+    for n, at in enumerate(sorted(sent_at), start=1):
+        assert n <= burst + rate * at + 1e-9, (n, at)
+
+
+@pytest.mark.parametrize("known", [45, 70, 150])
+def test_every_executequeries_attempt_shares_the_rate_limit(monkeypatch, known):
+    """Probes, the live reads that follow them, and the retries Power BI's
+    429s trigger all draw on the user's one executeQueries budget: counted
+    per HTTP attempt, they must stay within the paced rate."""
+    # Every other probe is throttled, and so is every live read.
+    t, clock, sent_at = _paced_tenant(monkeypatch, known, throttled=range(0, known, 2))
+    throttled = _resp(429, {})
+    throttled.headers = {"Retry-After": "0"}
+    t.route("POST", "/executeQueries", throttled)
 
     def read(self, ws_id, ds_id):
-        read_at.append(clock.now)
-        return _live_columns("id", "discount"), [], None
+        for _ in range(3):   # DAX INFO, COLUMNSTATISTICS, relationships
+            self._request("POST", f"{self.BASE_URL}/groups/{ws_id}/datasets/{ds_id}/executeQueries")
+        return [], [], None
 
     monkeypatch.setattr(PowerBIClient, "get_dataset_tables_with_reason", read)
     c = _client(t)
     published = c.get_schemas(prior_tables=_unlisted_prior(known), unit_sink=_Run(),
                               force_refresh=True)
 
-    assert len(published) == known and len(read_at) == known
-    cost = PowerBIClient.READ_QUERY_COST
-    spent = sorted([(at, 1) for at in sent_at] + [(at, cost) for at in read_at])
-    burst, rate = PowerBIClient.PROBE_BURST, PowerBIClient.PROBE_RATE_PER_S
-    total = 0
-    for at, n in spent:
-        total += n
-        assert total <= burst + rate * at + 1e-9
+    reached = known // 2
+    # Every throttled request was retried (3 attempts), and every one counted.
+    assert len(sent_at) == 3 * (known - reached) + reached + reached * 3 * 3
+    _assert_within_rate(sent_at)
+    assert len(published) == reached
+    assert len(c.unprobed_dataset_ids()) == known - reached
+
+
+def test_capped_probe_never_reports_access_lost_when_the_token_runs_out(monkeypatch):
+    """A refresh someone waits on probes up to MAX_UNLISTED_PROBES with no
+    pacing. If the token expires part-way, a probe must not be sent past it,
+    and one Power BI refuses because the token has expired is not "no
+    access": those models are kept as unprobed, none is revoked."""
+    known = PowerBIClient.MAX_UNLISTED_PROBES
+    t = _Tenant()
+    _no_listing(t)
+    clock = _FakeClock()
+    base = 1_700_000_000.0
+    expires = base + PowerBIClient.EXPIRY_SKEW_S + 5
+    monkeypatch.setattr(PowerBIClient, "_probe_wallclock", staticmethod(lambda: base + clock.now))
+    monkeypatch.setattr(PowerBIClient, "PROBE_WORKERS", 1)
+    original = t._dispatch
+    sent = []
+
+    def slow_probe(method, url):
+        if url.endswith("/executeQueries"):
+            sent.append(base + clock.now)
+            clock.now += 1.0                         # each probe takes a second
+            if base + clock.now >= expires:
+                return _resp(401, {"error": {"code": "TokenExpired"}})
+            return ROW_OK
+        return original(method, url)
+
+    t._dispatch = slow_probe
+    c = _client(t, token=_jwt(expires))
+    published = c.get_schemas(prior_tables=_unlisted_prior(known))
+
+    assert sent and max(sent) < expires - PowerBIClient.EXPIRY_SKEW_S
+    assert len(published) + len(c.unprobed_dataset_ids()) == known
+    assert c.discovery_diagnostics == []
 
 
 def test_capped_probe_checks_every_known_model_over_repeated_refreshes(monkeypatch):
