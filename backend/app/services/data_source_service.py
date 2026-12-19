@@ -6129,14 +6129,22 @@ class DataSourceService:
         if not fresh:
             from app.data_sources.clients.discovery import reject_unconfirmed_empty
             prior_overlay = (await db.execute(
-                select(UserOverlayTable.id).where(
+                select(UserOverlayTable.metadata_json).where(
                     UserOverlayTable.data_source_id == str(data_source.id),
                     UserOverlayTable.user_id == str(user.id),
                     UserOverlayTable.connection_id == str(connection.id),
                     UserOverlayTable.is_accessible.is_(True),
-                ).limit(1)
-            )).first()
-            reject_unconfirmed_empty(fresh, has_existing=prior_overlay is not None)
+                )
+            )).scalars().all()
+            # Models whose access this run did not settle (throttled, token
+            # running out, past the probe cap) keep their rows, so an empty
+            # snapshot that leaves any of them in place does not empty the
+            # catalog: it is a partial result, not an unconfirmed empty one.
+            unprobed_now = getattr(fresh, "unprobed_dataset_ids", None) or frozenset()
+            keeps_some = bool(unprobed_now) and any(
+                _unprobed_model(meta, unprobed_now) for meta in prior_overlay
+            )
+            reject_unconfirmed_empty(fresh, has_existing=bool(prior_overlay) and not keeps_some)
 
         # Normalize
         from app.schemas.datasource_table_schema import normalize_indexed_columns as normalize_columns
