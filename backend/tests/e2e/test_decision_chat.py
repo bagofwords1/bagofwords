@@ -70,7 +70,12 @@ def test_chat_can_draft_from_bow_history(
 
     monkeypatch.setattr(LLM, "inference_stream_v2", emit)
     settings = client.put(
-        "/api/organization/settings", headers=h, json={"config": {"enable_sandbox_llm": {"value": True}}}
+        "/api/organization/settings",
+        headers=h,
+        # With background runs on, a train or compare call stays with its job
+        # until it settles. Without it the job would have to win a race with
+        # the end of the request that started it.
+        json={"config": {"enable_sandbox_llm": {"value": True}, "enable_background_tools": {"value": True}}},
     )
     assert settings.status_code == 200, settings.text
 
@@ -162,11 +167,12 @@ def test_chat_can_draft_from_bow_history(
 
     assert not any("predict" in names for names, _ in provider.offered)
     run = action("train")
-    for _ in range(20):
-        if run["status"] != "training":
-            break
-        run = action("status")
+    # One call: the step followed the job and the comparison scheduled after it.
     assert run["status"] == "trained", run
+    assert run["metrics"]["comparisons"]
+    assert all(row["status"] == "complete" for row in run["metrics"]["comparisons"].values()), run["metrics"][
+        "comparisons"
+    ]
     assert run["gate"]["passed"] and run["gate"]["basis"] == "cv", run["gate"]
     assert run["metrics"]["evaluation"]["cv"]["total"] == 2 * conversations
     url = "/api/model-training/runs/" + run["id"]

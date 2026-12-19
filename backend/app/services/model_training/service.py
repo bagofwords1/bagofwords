@@ -180,13 +180,12 @@ async def prepare(db, org, user, report, spec):
             "engine": spec.engine,
             "base_model": decision.BASE_MODEL if spec.engine == "qwen" else "Hashed words · logistic regression",
             "revision": decision.REVISION if spec.engine == "qwen" else None,
-            # The LoRA recipe caps epochs at 5, which leaves a head underfit.
-            # An explicit recipe value is still honored for older callers.
-            "max_epochs": spec.max_epochs
-            or (spec.recipe.epochs if "epochs" in spec.recipe.model_fields_set else HEAD_EPOCHS),
+            # A head has its own budget. The LoRA recipe's epochs and rate are
+            # not read here: a planner that fills them in out of habit would
+            # leave the head underfit (2 epochs at 2e-4 in the first live run).
+            "max_epochs": spec.max_epochs or HEAD_EPOCHS,
             "patience": spec.patience or HEAD_PATIENCE,
-            "learning_rates": spec.learning_rates
-            or ([spec.recipe.learning_rate] if "learning_rate" in spec.recipe.model_fields_set else HEAD_RATES),
+            "learning_rates": spec.learning_rates or HEAD_RATES,
             "compute_hourly_usd": spec.compute_hourly_usd,
             "question": spec.question or spec.target_column,
         }

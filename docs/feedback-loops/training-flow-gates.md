@@ -90,9 +90,38 @@ Observed on `HuggingFaceTB/SmolLM2-135M-Instruct` with 120 synthetic three-way t
 
 Both wrote `adapter_config.json` and `adapter_model.safetensors`.
 
+## Loop D — a job that outlives its turn
+
+Training used to return `training` and leave the conversation there: the card polled, but the planner learned the result only if the user wrote again or it called `status` in a loop. `model_training_run` is now a backgroundable tool (`docs/design/background-tool-execution.md`). With `enable_background_tools` on, `train` and `compare` stay with their job: a short one returns its scorecard in the same call, a long one detaches after the wait and the existing wake runs one turn when it settles. Stopping the step stops the job. With the setting off, in eval runs and in sub-agents the call returns at once, as before.
+
+```sh
+# on the stack from Loop B, with the decision-training extra installed in the backend environment
+curl -X PUT localhost:8000/api/organization/settings -H "Authorization: Bearer $TOKEN" \
+  -H "X-Organization-Id: $ORG" -H "Content-Type: application/json" \
+  -d '{"config": {"enable_background_tools": {"value": true}}}'
+```
+
+Then, in a Train conversation focused on the Music Store agent: ask for a rock/other decision model with the Qwen engine without training it, and send "Train it." Pin `BOW_ENCRYPTION_KEY` before booting: a backend reload with an ephemeral key leaves the stored planner credentials unreadable, and the wake turn then fails for that reason alone.
+
+Observed with a GLM-5.4 planner and the real Qwen2.5-0.5B checkpoint on CPU:
+
+| Moment | What was recorded |
+|---|---|
+| "Train it." | The turn ended after 7 s. The `model_training_run` step row had status `background`, reason `wait_elapsed`. The run was `training`. |
+| +270 s | 3,497 examples encoded (mean 34 tokens, longest 75). |
+| +302 s | Run `trained`. A turn with `trigger_source: tool_job` appeared on the report with the scorecard. It called no tools and deployed nothing. |
+
+The scorecard of that run, split by album so no album sits on both sides: macro F1 0.829 on 350 held-out tracks (293 correct, 95% interval 79.5%–87.2%), against 0.680 for the words model and 0.368 for the majority class. Cleared. Validation picked a rate of 0.001 and stopped at epoch 2 of 300.
+
+An earlier live run found a defect in the head budget from this same change: the planner added LoRA-style settings (2 epochs at 2e-4) and the head inherited them, scoring 0.814 against a words model at 0.991 on a split that leaked albums. A decision draft no longer reads the LoRA recipe's epochs and rate.
+
+`tests/e2e/test_training_follow.py` pins the mechanism without a planner: the call returns at once where it cannot be backgrounded; where it can, it reports progress, keeps working after the turn's session is taken away, ends with the scorecard, and a stop ends the job. `tests/e2e/test_decision_chat.py` now runs with background tools on, so the automatic comparison after training is followed by the call instead of racing the end of the request.
+
 ## Limits
 
-- The Qwen head was exercised with a substituted encoder only; no real checkpoint ran here.
+- The Qwen head ran on a real checkpoint once, on CPU, on one task. Tests substitute the encoder.
+- A LoRA job is followed by polling SageMaker every 20 s from the web process; that path ran only against the mocked AWS boundary.
+- A backend restart loses an in-process decision job. The stale sweep then wakes the conversation with the step marked interrupted, and the next status call marks the run failed.
 - No SageMaker job was launched. The trainer comparison is one small synthetic task on a 135M model on CPU.
 - In-app scoring covers text replies. Turns with tool calls are skipped because the dataset keeps the calls but not the tool schemas.
 - The margin uses the accuracy interval for both metrics, which is an approximation for macro F1.

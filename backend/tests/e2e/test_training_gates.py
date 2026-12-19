@@ -22,7 +22,7 @@ def test_training_gates(
     test_client, create_user, login_user, whoami, create_report, create_data_source, monkeypatch, invite_member
 ):
     from app.ai.code_execution.sandbox_llm import SandboxLLM
-    from app.services.model_training import decision, jobs
+    from app.services.model_training import decision, jobs, service
 
     identity = create_user()
     token = login_user(identity["email"], identity["password"])
@@ -129,7 +129,10 @@ def test_training_gates(
                 ]
             )
             monkeypatch.setattr(decision, "token_counts", lambda records: [12] * len(records))
-            weak = await ok(DatasetTool(), name="Guess", **draft(noise))
+            # LoRA-style settings a planner may add out of habit do not shrink the head's budget.
+            weak = await ok(DatasetTool(), name="Guess", recipe={"epochs": 2, "learning_rate": 0.0002}, **draft(noise))
+            stored = (await service.get_run(db, org, user, weak["id"])).recipe
+            assert stored["max_epochs"] > 5 and len(stored["learning_rates"]) > 1 and "epochs" not in stored
             assert weak["metrics"]["tokens"]["max"] == 12
             weak_trained = await train(weak["id"])
             assert weak_trained["status"] == "trained" and weak_trained["gate"]["passed"] is False, weak_trained["gate"]

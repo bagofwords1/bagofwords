@@ -6,9 +6,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
-from app.ai.tools.schemas.events import ToolEndEvent, ToolErrorEvent, ToolStartEvent
+from app.ai.tools.schemas.events import ToolEndEvent, ToolErrorEvent, ToolProgressEvent, ToolStartEvent
 from app.services.model_training import comparisons, evaluation, service
 from app.services.model_training.schema import PrepareDataset
+
+# A LoRA job may run for an hour and a comparison for fifteen minutes after it.
+WATCH_LIMIT_S = 3600 + 900 + 300
 
 
 class RunAction(BaseModel):
@@ -62,7 +65,8 @@ class DatasetTool(Tool):
                 "or run_id_column for verified BOW tool histories. Use group_column to keep related rows together. "
                 "Then call model_training_run action=train with this run_id when training was requested. "
                 "Use reviewed private traces and/or user-approved question/answer examples. "
-                "Select epochs, LoRA rank, learning rate and max runtime. Compare earlier run metrics to tune "
+                "For LoRA select epochs, rank, learning rate and max runtime in recipe. A decision model ignores those: "
+                "leave its budget at the defaults, or set max_epochs, patience and learning_rates. Compare earlier run metrics to tune "
                 "one parameter per experiment. Reserve held-out examples. Return split counts before training."
             ),
             digest_keys=["run_id", "output_model_id", "status", "dataset_version"],
@@ -92,6 +96,9 @@ class TrainingRunTool(Tool):
                 "deploy and enable are refused when gate.passed is false: the model did not beat the majority class "
                 "or lost to the simple words baseline on held-out cases. Report gate to the user. Never invent an override_reason. "
                 "After deploying a LoRA run, action=evaluate scores its held-out replies through the serving client. "
+                "train and compare follow the job: a short one returns its result in this call, a long one continues in the "
+                "background and you are woken with the scorecard. Do not poll status in a loop. When woken, report the "
+                "scorecard and gate; do not deploy, enable or compare unless the user already asked. "
                 "Use action=compare with compare_models on a completed decision run only when requested. "
                 "Sends held-out inputs to selected providers. No retraining. Use status for comparison progress. "
                 "Manage a focused decision model or LoRA run. Use cancel to stop a draft or GPU job. For decision models enable assigns a prompt classifier with model-ID labels as the agent router. train submits a reviewed draft and incurs compute charges; "
@@ -102,6 +109,13 @@ class TrainingRunTool(Tool):
             digest_keys=["run_id", "output_model_id", "status", "dataset_version"],
             category="action",
             allowed_modes=["training"],
+            # train and compare start work that outlives a turn. With background
+            # runs on, the call stays with the job: short jobs return their
+            # scorecard inline, long ones detach and wake the conversation.
+            backgroundable=True,
+            default_wait_s=20,
+            max_background_s=WATCH_LIMIT_S,
+            detach_after_setup=True,
             input_schema=RunAction.model_json_schema(),
             required_permissions=[],
             max_retries=0,
@@ -111,6 +125,107 @@ class TrainingRunTool(Tool):
     async def run_stream(self, tool_input, runtime_ctx):
         async for event in training_events(tool_input, runtime_ctx, False):
             yield event
+
+
+def describe(run):
+    return {
+        "id": run.id,
+        "output_model_id": run.output_model_id,
+        "failure": run.failure,
+        "dataset_version": run.recipe.get("dataset_version"),
+        "label_source": run.recipe.get("label_source"),
+        "question": run.recipe.get("question"),
+        "input_columns": run.recipe.get("input_columns"),
+        "status": run.status,
+        "model_type": run.recipe.get("model_type", "generative"),
+        "engine": run.recipe.get("engine"),
+        "primary_metric": run.recipe.get("primary_metric"),
+        "gate": service.gate(run),
+        "metrics": {
+            k: v for k, v in comparisons.public_metrics(comparisons.expire(run.metrics)).items() if k != "artifact"
+        },
+    }
+
+
+def unsettled(run):
+    return run.status in ("submitting", "training") or comparisons.active(comparisons.expire(run.metrics))
+
+
+def progress_of(run):
+    """What the step shows while it waits: a stage, and a count when the job reports one."""
+    metrics = run.metrics or {}
+    pending = [c for c in (metrics.get("comparisons") or {}).values() if c.get("status") in ("queued", "running")]
+    if run.status not in ("submitting", "training") and pending:
+        total = (metrics.get("samples") or {}).get("test") or 0
+        done = min(total, max((c.get("processed") or 0) for c in pending))
+        return {"stage": "comparing", "done": done, "total": total, "unit": "cases", "message": "Comparing models"}
+    curve = metrics.get("curve") or []
+    if curve:
+        last = curve[-1]
+        return {
+            "stage": "training",
+            "done": last.get("step") or 0,
+            "total": last.get("total_steps") or 0,
+            "unit": "steps",
+            "message": f"Training, loss {last.get('loss', 0):.3f}",
+        }
+    total = sum((metrics.get("samples") or {}).values())
+    if metrics.get("encoded"):
+        return {
+            "stage": "encoding",
+            "done": metrics["encoded"],
+            "total": total,
+            "unit": "examples",
+            "message": "Encoding examples",
+        }
+    return {"stage": metrics.get("phase") or run.status, "message": f"{run.name}: {run.status}"}
+
+
+async def follow(run_id, ctx):
+    """Stay with a started job until it settles, yielding progress, then its final state.
+
+    Reads and writes only through short sessions of its own: once the call is
+    moved to the background the turn's session is no longer this tool's to use.
+    Stopping the step stops the training job it was following.
+    """
+    import asyncio
+    import contextlib
+
+    from sqlalchemy import select
+    from sqlalchemy.orm import defer
+
+    from app.dependencies import async_session_maker
+    from app.models.model_training import ModelTrainingRun
+    from app.services.model_training import jobs
+
+    maker = ctx.get("session_maker") or async_session_maker
+    kill = ctx.get("sigkill_event")
+    while True:
+        async with maker() as db:
+            run = await db.scalar(
+                select(ModelTrainingRun)
+                .options(defer(ModelTrainingRun.dataset), defer(ModelTrainingRun.decision_head))
+                .where(ModelTrainingRun.id == run_id)
+            )
+            if run is None:
+                raise ValueError("Training run unavailable")
+            local = run.recipe.get("model_type") == "decision"
+            if run.status == "training":
+                # Polls the cloud job, or notices a local worker that went away.
+                run = await (jobs.status(db, run) if local else service.refresh(db, run))
+            if kill is not None and kill.is_set() and run.status in ("draft", "training"):
+                run = await service.cancel(db, run)
+            output, pending, progress = describe(run), unsettled(run), progress_of(run)
+        if not pending or (kill is not None and kill.is_set()):
+            yield "end", output
+            return
+        yield "progress", progress
+        pause = 2 if local else 20
+        if kill is None:
+            await asyncio.sleep(pause)
+        else:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(kill.wait(), timeout=pause)
 
 
 async def training_events(args, ctx, prepare):
@@ -126,6 +241,7 @@ async def training_events(args, ctx, prepare):
     db, org, user, report = (ctx[k] for k in ("db", "organization", "user", "report"))
     try:
         yield ToolStartEvent(type="tool.start", payload={})
+        watch = False
         if prepare:
             run = await service.prepare(db, org, user, report, PrepareDataset.model_validate(args))
         else:
@@ -137,8 +253,10 @@ async def training_events(args, ctx, prepare):
                 if run.recipe.get("compare_models") and run.created_by != user.id:
                     raise ValueError("Only the author can start a run with model comparisons")
                 run = await service.submit(db, run)
+                watch = True
             elif action.action == "compare":
                 run = await comparisons.request(db, org, user, run, action.compare_models)
+                watch = True
             elif action.action == "cancel":
                 run = await service.cancel(db, run)
             elif action.action == "deploy" or (action.action == "status" and run.status == "deploying"):
@@ -151,34 +269,25 @@ async def training_events(args, ctx, prepare):
                 run = await evaluation.score(db, org, user, run)
             else:
                 run = await service.refresh(db, run)
-        output = {
-            "id": run.id,
-            "output_model_id": run.output_model_id,
-            "failure": run.failure,
-            "dataset_version": run.recipe.get("dataset_version"),
-            "label_source": run.recipe.get("label_source"),
-            "question": run.recipe.get("question"),
-            "input_columns": run.recipe.get("input_columns"),
-            "status": run.status,
-            "model_type": run.recipe.get("model_type", "generative"),
-            "engine": run.recipe.get("engine"),
-            "primary_metric": run.recipe.get("primary_metric"),
-            "gate": service.gate(run),
-            "metrics": {
-                k: v for k, v in comparisons.public_metrics(comparisons.expire(run.metrics)).items() if k != "artifact"
-            },
-        }
-        yield ToolEndEvent(
-            type="tool.end",
-            payload={
-                "output": output,
-                "observation": {
-                    "summary": f"{run.name}: {run.status}",
-                    **output,
-                    "run_id": run.id,
-                },
-            },
-        )
+        output, name, run_id = describe(run), run.name, run.id
+        # Everything above ran on the turn's session; from here the call may leave it.
+        ready = ctx.get("_background_ready")
+        if ready is not None:
+            ready.set()
+        # Only where the harness lets a call outlive its turn. Elsewhere the
+        # call returns at once, as before, and status reads the job later.
+        if watch and ctx.get("_background_hard_timeout_s") and unsettled(run):
+            async for kind, payload in follow(run_id, ctx):
+                if kind == "progress":
+                    yield ToolProgressEvent(type="tool.progress", payload=payload)
+                else:
+                    output = payload
+        observation = {"summary": f"{name}: {output['status']}", **output, "run_id": run_id}
+        if watch and output["status"] in ("trained", "failed", "stopped"):
+            observation["guidance"] = (
+                "Report the scorecard and the gate verdict. Do not deploy, enable or compare unless the user already asked."
+            )
+        yield ToolEndEvent(type="tool.end", payload={"output": output, "observation": observation})
     except (HTTPException, ValueError, ClientError) as exc:
         # Validation and AWS errors occur outside ORM writes. A rollback here
         # would expire the report and user used by the next planner step.
