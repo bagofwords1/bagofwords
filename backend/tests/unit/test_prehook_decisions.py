@@ -128,48 +128,65 @@ def _queries(n):
                                 columns=["a", "b"]) for i in range(n)]
 
 
-def _choice(value, probs):
-    return {"type": "choice", "name": "saved_query", "choice": value,
-            "probabilities": [{"value": k, "probability": v} for k, v in probs.items()]}
+def _sq(*probabilities):
+    return {f"sq_{i}": _yes(f"sq_{i}", p) for i, p in enumerate(probabilities) if p is not None}
 
 
-def test_the_saved_query_question_always_offers_none():
-    q = prehook.saved_query_question(_queries(3))
-    values = [c["value"] for c in q["choices"]]
-    assert prehook.NONE_VALUE in values
-    assert len(values) == 4 and len(set(values)) == 4
-
-
-def test_a_confident_saved_query_pick_is_returned():
+def test_one_yes_no_per_saved_query():
     queries = _queries(3)
-    pick, prob, options = prehook.select_saved_query(
-        queries, _choice("q1", {"q0": 0.03, "q1": 0.92, "q2": 0.01, "none": 0.04}))
+    qs = prehook.saved_query_questions(queries)
+    assert [q["name"] for q in qs] == ["sq_0", "sq_1", "sq_2"]
+    assert all(q["type"] == "predicate" for q in qs)
+    assert all(c.title in q["instructions"] for c, q in zip(queries, qs))
+
+
+def test_a_confident_saved_query_clearly_ahead_is_picked():
+    queries = _queries(3)
+    pick, prob, options = prehook.pick_saved_query(queries, _sq(0.03, 0.92, 0.10))
     assert pick is queries[1]
     assert prob == pytest.approx(0.92)
     # Options are reported by title, most likely first, for the trace.
-    assert options[0]["value"] == queries[1].title
-    assert [o["probability"] for o in options] == sorted((o["probability"] for o in options), reverse=True)
+    assert [o["value"] for o in options] == [queries[1].title, queries[2].title, queries[0].title]
 
 
-@pytest.mark.parametrize("answer", [
-    _choice("none", {"q0": 0.1, "none": 0.9}),                    # model says none
-    _choice("q0", {"q0": 0.55, "q1": 0.4, "none": 0.05}),         # not sure enough
-    _choice("q9", {"q9": 0.99}),                                  # not one of the options
-    {"type": "refusal", "name": "saved_query"},
-    None,
+@pytest.mark.parametrize("probabilities", [
+    (0.1, 0.2),                                        # none answers the request
+    (prehook.SAVED_QUERY_ACT_AT - 0.01, 0.0),          # best is not sure enough
+    (0.95, 0.95 - prehook.SAVED_QUERY_MARGIN + 0.01),  # two similar queries both fit: neither runs
+    (None, None),                                      # no readable answer
 ])
-def test_no_saved_query_runs_without_a_confident_known_pick(answer):
-    pick, _, _ = prehook.select_saved_query(_queries(2), answer)
+def test_no_saved_query_runs_without_a_clear_confident_winner(probabilities):
+    pick, _, _ = prehook.pick_saved_query(_queries(2), _sq(*probabilities))
     assert pick is None
 
 
-def test_the_check_must_itself_be_confident():
-    ok, p = prehook.check_passes(_yes("saved_query_check", prehook.SAVED_QUERY_CHECK_AT + 0.1))
-    assert ok and p is not None
-    ok, _ = prehook.check_passes(_yes("saved_query_check", prehook.SAVED_QUERY_CHECK_AT - 0.2))
-    assert not ok
-    ok, p = prehook.check_passes({"type": "refusal", "name": "saved_query_check"})
-    assert not ok and p is None
+def test_a_lone_confident_saved_query_needs_no_runner_up():
+    queries = _queries(1)
+    assert prehook.pick_saved_query(queries, _sq(0.9))[0] is queries[0]
+
+
+def test_saved_queries_of_unpicked_agents_neither_win_nor_block():
+    mine, theirs = _queries(2)
+    mine.agent_ids, theirs.agent_ids = ["sales"], ["staff"]
+    answers = _sq(0.90, 0.93)
+    # Before the agents are known both are in the running, and too close to call.
+    assert prehook.pick_saved_query([mine, theirs], answers)[0] is None
+    # Once only Sales is in play, Staff's query is dropped before choosing.
+    pick, prob, options = prehook.pick_saved_query([mine, theirs], answers, agent_ids=["sales"])
+    assert pick is mine and prob == pytest.approx(0.90)
+    assert [o["value"] for o in options] == [mine.title]
+
+
+def test_answers_follow_a_candidate_to_another_list_by_id():
+    asked = _instructions(3)
+    by_id = prehook.answers_by_id(asked, {"instr_0": _yes("instr_0", 0.9), "instr_2": _yes("instr_2", 0.1)}, "instr")
+    assert by_id == {asked[0].id: 0.9, asked[2].id: 0.1}
+    # The agents were picked: only the third and first are still advertised, in that order.
+    now = [asked[2], asked[0]]
+    again = prehook.answers_for(now, by_id, "instr")
+    assert prehook._probability(again["instr_0"]) == 0.1 and prehook._probability(again["instr_1"]) == 0.9
+    picked, _ = prehook.select_instructions(now, again)
+    assert [c.id for c, _ in picked] == [asked[0].id]
 
 
 # ── switch ───────────────────────────────────────────────────────────────

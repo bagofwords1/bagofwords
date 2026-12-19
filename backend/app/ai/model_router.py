@@ -436,6 +436,8 @@ async def decide_starting_model(
     usage_context: Any = None,
     user: Any = None,
     force: bool = False,
+    answer: Optional[Dict[str, Any]] = None,
+    answer_latency_ms: int = 0,
 ) -> DecisionOutcome:
     """Ask the configured decision model which candidate a run should start
     on. Never raises: any problem returns ``DecisionOutcome(model=None,
@@ -443,7 +445,9 @@ async def decide_starting_model(
 
     ``force`` asks even when the org's method is the small model: the pre-hook
     (app.ai.prehook) routes with the default decision model whenever one
-    exists."""
+    exists. ``answer`` is the ``starting_model`` answer when the caller already
+    asked the question in a call of its own (the pre-hook asks it together
+    with its other questions); the decision model is then not called again."""
     cfg = routing_decision_settings(settings)
     if cfg["method"] != "decision" and not force:
         return DecisionOutcome(reason="method_small_model")
@@ -464,20 +468,22 @@ async def decide_starting_model(
     from app.ai.llm.decisions import top_choice
     from app.dependencies import async_session_maker
 
-    question = build_routing_question(candidates)
-    try:
-        llm = LLM(decision_model, usage_session_maker=async_session_maker, usage_context=usage_context)
-        result = await llm.decide(
-            _routing_state(prompt_text, context_text), [question],
-            usage_scope=DECISION_USAGE_SCOPE,
-        )
-    except Exception as exc:  # DecisionError, quota, network — never break the run
-        logger.warning("[routing] decision model call failed: %s", exc)
-        return DecisionOutcome(reason=f"decision_failed: {exc}"[:300], decision_model=decision_model)
-
-    answer = result.by_name().get("starting_model") or {}
+    latency_ms = int(answer_latency_ms or 0)
+    if answer is None:
+        question = build_routing_question(candidates)
+        try:
+            llm = LLM(decision_model, usage_session_maker=async_session_maker, usage_context=usage_context)
+            result = await llm.decide(
+                _routing_state(prompt_text, context_text), [question],
+                usage_scope=DECISION_USAGE_SCOPE,
+            )
+        except Exception as exc:  # DecisionError, quota, network — never break the run
+            logger.warning("[routing] decision model call failed: %s", exc)
+            return DecisionOutcome(reason=f"decision_failed: {exc}"[:300], decision_model=decision_model)
+        answer = result.by_name().get("starting_model") or {}
+        latency_ms = result.latency_ms
     if answer.get("type") != "choice":
-        return DecisionOutcome(reason="no_answer", decision_model=decision_model, latency_ms=result.latency_ms)
+        return DecisionOutcome(reason="no_answer", decision_model=decision_model, latency_ms=latency_ms)
     picked, confidence = top_choice(answer)
     probabilities = sorted(
         ({"value": str(p.get("value")), "probability": float(p.get("probability") or 0.0)}
@@ -485,7 +491,7 @@ async def decide_starting_model(
         key=lambda p: -p["probability"],
     )
     base = dict(confidence=confidence, probabilities=probabilities,
-                decision_model=decision_model, latency_ms=result.latency_ms)
+                decision_model=decision_model, latency_ms=latency_ms)
     target = next((m for m in candidates if m.model_id == picked), None)
     if target is None:
         return DecisionOutcome(reason="picked_unknown_model", **base)

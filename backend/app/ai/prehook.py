@@ -14,8 +14,8 @@ tenth of a second, so the choices below cost far less than a planner step:
   sure apply are loaded in full before the first step instead. Asked after
   the agents are chosen, since instructions are scoped to the agents in play.
 - **saved query**: whether one of the focused agents' saved queries (catalog
-  entities) answers the request. A confident, confirmed match is run as the
-  run's first tool call, ``describe_entity(should_create=True)``, through the
+  entities) answers the request. A confident match that is clearly ahead of
+  the next best is run as the run's first tool call, ``describe_entity(should_create=True)``, through the
   normal planner path, so it is recorded, rendered and replayed like any call.
 
 The model-routing decision already lives in app.ai.model_router; this module
@@ -121,12 +121,17 @@ INSTRUCTION_KEEP_AT = 0.6
 MAX_LOADED_INSTRUCTIONS = 6
 MAX_INSTRUCTION_CANDIDATES = 30
 
-# Saved query: the pick must be at least SAVED_QUERY_ACT_AT, and a separate
-# yes/no check that it answers the request at least SAVED_QUERY_CHECK_AT.
+# Saved query: one yes/no per query ("would its result, unchanged, fully
+# answer the request?"); the best must be at least SAVED_QUERY_ACT_AT.
 SAVED_QUERY_ACT_AT = 0.8
-SAVED_QUERY_CHECK_AT = 0.7
+# Asked as one yes/no per saved query, two similar queries can both score
+# high: the best must beat the runner-up by this much, or none is run.
+SAVED_QUERY_MARGIN = 0.15
+# A decision call takes 64 questions by default (app.ai.llm.decisions). When
+# everything a hook wants to ask fits under this, it is one call; otherwise
+# the questions that depend on the agent pick go in a second one.
+MAX_QUESTIONS_PER_CALL = 60
 MAX_SAVED_QUERIES = 20
-NONE_VALUE = "none"
 
 _MAX_STATE_CHARS = 6000
 _MAX_DESCRIPTION_CHARS = 400
@@ -168,6 +173,7 @@ class SavedQueryCandidate:
     description: str = ""
     agent_names: List[str] = field(default_factory=list)
     columns: List[str] = field(default_factory=list)
+    agent_ids: List[str] = field(default_factory=list)
 
 
 def _clip(text: Optional[str], limit: int = _MAX_DESCRIPTION_CHARS) -> str:
@@ -301,58 +307,71 @@ def select_instructions(
 
 # ── saved query ──────────────────────────────────────────────────────────
 
-def saved_query_question(candidates: List[SavedQueryCandidate]) -> dict:
-    choices = []
+def saved_query_questions(candidates: List[SavedQueryCandidate]) -> List[dict]:
+    """One yes/no per saved query: would its result, unchanged, fully answer
+    the request? Asked this way the saved queries need no second, confirming
+    call, and sit in the same call as every other question."""
+    out = []
     for i, c in enumerate(candidates[:MAX_SAVED_QUERIES]):
-        desc = c.title
-        if c.description:
-            desc += f": {_clip(c.description)}"
-        if c.columns:
-            desc += f" Columns: {', '.join(c.columns[:12])}."
-        choices.append({"value": f"q{i}", "description": desc})
-    choices.append({
-        "value": NONE_VALUE,
-        "description": "None of these saved queries answers the request as asked.",
-    })
+        question = saved_query_check_question(c)
+        question["name"] = f"sq_{i}"
+        out.append(question)
+    return out
+
+
+def pick_saved_query(
+    candidates: List[SavedQueryCandidate], answers: Dict[str, dict],
+    *, agent_ids: Optional[List[str]] = None,
+    act_at: float = SAVED_QUERY_ACT_AT, margin: float = SAVED_QUERY_MARGIN,
+) -> Tuple[Optional[SavedQueryCandidate], Optional[float], List[dict]]:
+    """``(pick, probability, options)`` from the per-query answers.
+
+    ``agent_ids``: the agents in play once the agent pick is known. A saved
+    query of none of them is dropped *before* choosing, so one that belongs to
+    an agent the request does not need can neither win nor block the winner.
+    ``pick`` is None unless the best is at least ``act_at`` and ahead of the
+    runner-up by ``margin``. ``options`` is every scored query, best first."""
+    allowed = set(agent_ids) if agent_ids else None
+    scored = []
+    for i, c in enumerate(candidates[:MAX_SAVED_QUERIES]):
+        if allowed is not None and c.agent_ids and not (allowed & set(c.agent_ids)):
+            continue
+        p = _probability(answers.get(f"sq_{i}"))
+        if p is not None:
+            scored.append((c, p))
+    scored.sort(key=lambda cp: cp[1], reverse=True)
+    options = [{"value": c.title, "probability": p} for c, p in scored]
+    if not scored:
+        return None, None, options
+    best, p = scored[0]
+    runner_up = scored[1][1] if len(scored) > 1 else 0.0
+    if p < act_at or (p - runner_up) < margin:
+        return None, p, options
+    return best, p, options
+
+
+def answers_by_id(candidates: List[Any], answers: Dict[str, dict], prefix: str) -> Dict[str, float]:
+    """{candidate id: probability} for answers named ``<prefix>_<index>``: how
+    answers asked over one candidate list are carried to another (the
+    instructions of every agent, re-read for the agents that were picked)."""
+    out: Dict[str, float] = {}
+    for i, c in enumerate(candidates):
+        p = _probability(answers.get(f"{prefix}_{i}"))
+        if p is not None:
+            out[str(c.id)] = p
+    return out
+
+
+def answers_for(candidates: List[Any], by_id: Dict[str, float], prefix: str) -> Dict[str, dict]:
+    """The inverse of answers_by_id, for a (possibly different) candidate list."""
     return {
-        "type": "choice",
-        "name": "saved_query",
-        "instructions": (
-            "Which saved query returns exactly what the user request asks for, with no "
-            "further filtering, grouping or calculation? Pick none when the request needs "
-            "anything a saved query does not already return."
-        ),
-        "choices": choices,
+        f"{prefix}_{i}": {"type": "predicate", "probability": by_id[str(c.id)]}
+        for i, c in enumerate(candidates) if str(c.id) in by_id
     }
 
 
-def select_saved_query(
-    candidates: List[SavedQueryCandidate], answer: Optional[dict],
-    *, act_at: float = SAVED_QUERY_ACT_AT,
-) -> Tuple[Optional[SavedQueryCandidate], float, List[dict]]:
-    """``(pick, probability, probabilities)``. ``pick`` is None for "none", a
-    refusal, an unknown value or a pick below ``act_at``. ``probabilities`` is
-    every option by title, most likely first, for the trace."""
-    from app.ai.llm.decisions import top_choice
-    value, prob = top_choice(answer or {})
-    by_value = {f"q{i}": c for i, c in enumerate(candidates[:MAX_SAVED_QUERIES])}
-    probabilities = []
-    for p in (answer or {}).get("probabilities") or []:
-        key = str(p.get("value"))
-        label = by_value[key].title if key in by_value else ("None" if key == NONE_VALUE else key)
-        try:
-            probabilities.append({"value": label, "probability": float(p.get("probability") or 0.0)})
-        except (TypeError, ValueError):
-            continue
-    probabilities.sort(key=lambda p: p["probability"], reverse=True)
-    pick = by_value.get(value or "")
-    if pick is None or prob < act_at:
-        return None, prob, probabilities
-    return pick, prob, probabilities
-
-
 def saved_query_check_question(candidate: SavedQueryCandidate) -> dict:
-    """The guard against a confident wrong match: one yes/no over the pick alone."""
+    """The yes/no asked of one saved query."""
     about = candidate.title
     if candidate.description:
         about += f": {_clip(candidate.description)}"
@@ -366,11 +385,6 @@ def saved_query_check_question(candidate: SavedQueryCandidate) -> dict:
             f"request? Saved query: {about}"
         ),
     }
-
-
-def check_passes(answer: Optional[dict], *, at: float = SAVED_QUERY_CHECK_AT) -> Tuple[bool, Optional[float]]:
-    p = _probability(answer)
-    return (p is not None and p >= at), p
 
 
 # ── guard: continue or stop ──────────────────────────────────────────────

@@ -5209,6 +5209,7 @@ class AgentV2:
             usage_context=self.usage_limit_context,
             user=getattr(self.head_completion, "user", None),
             force=via_prehook,
+            **self._prehook_stashed_routing_answer(),
         )
         if outcome.model is None:
             logger.info("[routing] upfront decision kept small model (%s)", outcome.reason)
@@ -5428,6 +5429,10 @@ class AgentV2:
             return
         from app.ai import prehook
         settings = self.organization_settings
+        # What later stages of the run start read instead of asking again:
+        # {"model": answer, "instructions": (candidates, answers),
+        #  "saved_query": (candidates, answers), "latency_ms": int}.
+        self._prehook_stash = {}
         try:
             agents = (await self._prehook_agent_candidates()
                       if prehook.runs_before_turn(settings, prehook.ACTION_AGENTS) else [])
@@ -5435,16 +5440,42 @@ class AgentV2:
                        if prehook.runs_before_turn(settings, prehook.ACTION_CONTEXT) else [])
             condition = (prehook.guard_condition(settings)
                          if prehook.runs_before_turn(settings, prehook.ACTION_GUARD) else "")
+            routing = (await self._prehook_routing_question()
+                       if prehook.runs_before_turn(settings, prehook.ACTION_MODEL) else None)
             questions = prehook.agent_questions(agents) + prehook.context_questions(results)
             if condition:
                 questions.append(prehook.guard_question(condition))
+            if routing:
+                questions.append(routing)
+            # Instructions and saved queries belong to the agents in play. With
+            # the agent pick still open they are asked for every candidate
+            # agent and the answers of unpicked agents are dropped afterwards,
+            # so the whole opening is one call when it fits in one.
+            instructions = saved = None
+            if prehook.runs_before_turn(settings, prehook.ACTION_INSTRUCTIONS):
+                instructions = (await self._prehook_pool_instruction_candidates() if agents
+                                else (self._prehook_instruction_candidates() or (None, None, []))[2])
+            if self._prehook_saved_query_wanted():
+                saved = await self._prehook_saved_query_candidates(every_agent=bool(agents))
+            extra = prehook.instruction_questions(instructions or []) + prehook.saved_query_questions(saved or [])
+            together = bool(extra) and len(questions) + len(extra) <= prehook.MAX_QUESTIONS_PER_CALL
+            if together:
+                questions += extra
             if not questions:
                 return
             result = await llm.decide(self._prehook_state(prompt_text), questions,
                                       usage_scope=prehook.USAGE_SCOPE)
             answers = result.by_name()
+            self._prehook_stash["latency_ms"] = int(result.latency_ms or 0)
+            if routing:
+                self._prehook_stash["model"] = answers.get("starting_model") or {}
+            if together:
+                if instructions:
+                    self._prehook_stash["instructions"] = prehook.answers_by_id(instructions, answers, "instr")
+                if saved:
+                    self._prehook_stash["saved_query"] = (saved, answers)
         except Exception as exc:
-            logger.warning("[prehook] agents/context decision failed: %s", exc)
+            logger.warning("[prehook] opening decision failed: %s", exc)
             return
         if condition and await self._apply_prehook_guard(condition, answers, result.latency_ms):
             return  # stopping: nothing else to prepare
@@ -5452,6 +5483,73 @@ class AgentV2:
             await self._apply_prehook_agents(agents, answers, result.latency_ms)
         if results:
             await self._apply_prehook_context(results, answers, result.latency_ms)
+
+    async def _prehook_routing_question(self):
+        """The starting-model question for the opening call, or None when the
+        choice is not a decision's: the user picked the model, the Auto router
+        is off, the run did not start on the small model, or the admin's own
+        decision method (with its own model) applies."""
+        try:
+            if self._user_picked_model() or not (getattr(self, "_routing_meta", None) or {}).get("routed"):
+                return None
+            cfg = self.organization_settings.get_config("model_routing") if self.organization_settings else None
+            if not bool(getattr(cfg, "value", False)):
+                return None
+            from app.ai.model_router import (
+                build_routing_question, resolve_routing_candidates, routing_decision_settings,
+            )
+            if routing_decision_settings(self.organization_settings)["method"] == "decision":
+                return None
+            user = getattr(self.head_completion, "user", None)
+            candidates = await resolve_routing_candidates(self.db, self.organization, user)
+            return build_routing_question(candidates) if candidates else None
+        except Exception:
+            logger.warning("[prehook] could not prepare the model question", exc_info=True)
+            return None
+
+    def _prehook_stashed_routing_answer(self) -> dict:
+        """Keyword arguments for decide_starting_model: the answer the opening
+        call already has, if it asked."""
+        stash = getattr(self, "_prehook_stash", None) or {}
+        if "model" not in stash:
+            return {}
+        return {"answer": stash["model"], "answer_latency_ms": int(stash.get("latency_ms") or 0)}
+
+    def _prehook_saved_query_wanted(self) -> bool:
+        """The saved-query action is on, and the planner itself could make the
+        call in this run (``describe_entity`` is in its catalog)."""
+        from app.ai import prehook
+        if not prehook.runs_before_turn(self.organization_settings, prehook.ACTION_SAVED_QUERY):
+            return False
+        return any(t.name == "describe_entity" for t in (self.planner.tool_catalog or []))
+
+    async def _prehook_pool_instruction_candidates(self) -> list:
+        """The smart instructions advertised across every agent the pick may
+        choose. Built for this question only: the run's own instruction
+        section is left as it is, and re-scoped after the pick as before."""
+        from app.ai import prehook
+        hub = self.context_hub
+        builder = getattr(hub, "instruction_builder", None)
+        if builder is None:
+            return []
+        scope = getattr(builder, "data_source_ids", None)
+        try:
+            builder.data_source_ids = [str(d.id) for d in self._prehook_agent_pool()]
+            async with hub._db_lock:
+                section = await builder.build(getattr(hub, "last_instruction_query", None),
+                                              build_id=getattr(hub, "build_id", None))
+        except Exception:
+            logger.warning("[prehook] could not list every agent's instructions", exc_info=True)
+            return []
+        finally:
+            builder.data_source_ids = scope
+        return [
+            prehook.InstructionCandidate(
+                id=str(e.id), title=str(e.title or ""), description=str(e.description or ""),
+                tables=list(e.table_refs or []),
+            )
+            for e in (getattr(section, "available_instructions", None) or [])
+        ][: prehook.MAX_INSTRUCTION_CANDIDATES]
 
     async def _apply_prehook_guard(self, condition: str, answers: dict, latency_ms: int,
                                    loop_index: int = 0) -> bool:
@@ -5700,17 +5798,36 @@ class AgentV2:
         llm = await self._prehook_decision_llm()
         if llm is None:
             return
+        stash = getattr(self, "_prehook_stash", None) or {}
         try:
             found = self._prehook_instruction_candidates()
-            if not found:
+            if "instructions" in stash:
+                # Already answered in the opening call, possibly over every
+                # agent's instructions: read the answers for the ones still
+                # advertised now that the agents are chosen.
+                if found:
+                    await self._apply_prehook_instructions(
+                        *found, prehook.answers_for(found[2], stash["instructions"], "instr"),
+                        int(stash.get("latency_ms") or 0))
                 return
-            result = await llm.decide(self._prehook_state(prompt_text),
-                                      prehook.instruction_questions(found[2]),
-                                      usage_scope=prehook.USAGE_SCOPE)
+            # The opening call had no room for them: one more call, shared
+            # with the saved queries (both follow the agent pick).
+            saved = (await self._prehook_saved_query_candidates()
+                     if "saved_query" not in stash and self._prehook_saved_query_wanted() else [])
+            questions = prehook.instruction_questions(found[2] if found else []) + prehook.saved_query_questions(saved)
+            if not questions:
+                return
+            result = await llm.decide(self._prehook_state(prompt_text), questions, usage_scope=prehook.USAGE_SCOPE)
+            answers = result.by_name()
+            latency_ms = int(result.latency_ms or 0)
+            if saved:
+                self._prehook_stash["saved_query"] = (saved, answers)
+                self._prehook_stash["latency_ms"] = latency_ms
         except Exception as exc:
             logger.warning("[prehook] instructions decision failed: %s", exc)
             return
-        await self._apply_prehook_instructions(*found, result.by_name(), int(result.latency_ms or 0))
+        if found:
+            await self._apply_prehook_instructions(*found, answers, latency_ms)
 
     async def _apply_prehook_instructions(self, section, catalog, candidates, answers: dict,
                                           latency_ms: int, loop_index: int = 0) -> None:
@@ -5841,11 +5958,12 @@ class AgentV2:
             latency_ms, loop_index=loop_index,
         )
 
-    async def _prehook_saved_query_candidates(self) -> list:
+    async def _prehook_saved_query_candidates(self, every_agent: bool = False) -> list:
         """Saved queries (catalog entities) of the agents in play that take no
-        parameters. The entity builder applies the catalog and access rules."""
+        parameters. The entity builder applies the catalog and access rules.
+        ``every_agent``: of every agent the pick may choose, while it is open."""
         from app.ai import prehook
-        focus = [str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])]
+        focus = [] if every_agent else [str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])]
         ids = focus or [str(d.id) for d in self._prehook_agent_pool()]
         if not ids:
             return []
@@ -5869,45 +5987,45 @@ class AgentV2:
                 description=str(getattr(e, "description", "") or ""),
                 agent_names=[str(d.name) for d in (getattr(e, "data_sources", None) or [])],
                 columns=columns,
+                agent_ids=[str(d.id) for d in (getattr(e, "data_sources", None) or [])],
             ))
         return out[: prehook.MAX_SAVED_QUERIES]
 
     async def _run_prehook_saved_query(self, prompt_text: str) -> None:
-        """Does a saved query already answer the request? A confident pick that
-        also passes a yes/no check becomes the run's first tool call
+        """Does a saved query already answer the request? A confident pick,
+        clearly ahead of the next best, becomes the run's first tool call
         (``describe_entity`` in create mode), issued through the normal planner
         path by ``_iter_planner_events_with_span``. Never raises."""
         from app.ai import prehook
         if getattr(self, "_prehook_pending_decision", None) is not None:
             return  # the run is stopping (continue-or-stop said so)
-        if not prehook.runs_before_turn(self.organization_settings, prehook.ACTION_SAVED_QUERY):
+        if not self._prehook_saved_query_wanted():
             return
         llm = await self._prehook_decision_llm()
         if llm is None:
             return
+        stash = getattr(self, "_prehook_stash", None) or {}
         try:
-            # Only when the planner itself could make this call in this run.
-            if not any(t.name == "describe_entity" for t in (self.planner.tool_catalog or [])):
-                return
-            candidates = await self._prehook_saved_query_candidates()
+            if "saved_query" in stash:
+                candidates, answers = stash["saved_query"]
+                latency_ms = int(stash.get("latency_ms") or 0)
+            else:
+                candidates = await self._prehook_saved_query_candidates()
+                if not candidates:
+                    return
+                result = await llm.decide(self._prehook_state(prompt_text),
+                                          prehook.saved_query_questions(candidates),
+                                          usage_scope=prehook.USAGE_SCOPE)
+                answers, latency_ms = result.by_name(), int(result.latency_ms or 0)
             if not candidates:
                 return
-            state = self._prehook_state(prompt_text)
-            result = await llm.decide(state, [prehook.saved_query_question(candidates)],
-                                      usage_scope=prehook.USAGE_SCOPE)
-            pick, prob, probabilities = prehook.select_saved_query(
-                candidates, result.by_name().get("saved_query"))
-            latency_ms = int(result.latency_ms or 0)
-            passed, check_p = False, None
-            if pick is not None:
-                check = await llm.decide(state, [prehook.saved_query_check_question(pick)],
-                                         usage_scope=prehook.USAGE_SCOPE)
-                passed, check_p = prehook.check_passes(check.by_name().get("saved_query_check"))
-                latency_ms += int(check.latency_ms or 0)
+            # Asked while the agent pick was open: only the picked agents' count.
+            focus = [str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])]
+            pick, prob, probabilities = prehook.pick_saved_query(candidates, answers, agent_ids=focus or None)
         except Exception as exc:
             logger.warning("[prehook] saved-query decision failed: %s", exc)
             return
-        run = pick is not None and passed
+        run = pick is not None
         if run:
             from app.schemas.ai.planner import Action, PlannerDecision
             action = Action(
@@ -5928,9 +6046,8 @@ class AgentV2:
                 "picked": ({"id": pick.id, "name": pick.title, "probability": prob} if pick is not None else None),
                 "options": probabilities[:6],
                 "asked": len(candidates),
-                "check": check_p,
                 "threshold": prehook.SAVED_QUERY_ACT_AT,
-                "check_threshold": prehook.SAVED_QUERY_CHECK_AT,
+                "margin": prehook.SAVED_QUERY_MARGIN,
             },
             latency_ms,
         )

@@ -90,13 +90,10 @@ def ask(report_id: str, prompt: str) -> dict:
                 "changed": bool(body.get("changed")), "stopped": bool(body.get("stopped")),
                 "probability": body.get("probability"), "summary": te.get("result_summary"),
             })
-        row = db.execute("select completion from completions where report_id=? and role='system' "
-                         "order by created_at desc limit 1", (report_id,)).fetchone()
-        if row and row[0]:
-            try:
-                out["answer"] = json.loads(row[0]).get("content") or ""
-            except ValueError:
-                out["answer"] = str(row[0])
+        # The answer as the conversation shows it (completions are encrypted at rest).
+        texts = [b.get("content") for b in (trace.json().get("completion_blocks") or []) if b.get("content")] \
+            if trace.status_code == 200 else []
+        out["answer"] = texts[-1] if texts else ""
     finally:
         db.close()
     return out
