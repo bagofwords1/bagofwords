@@ -979,6 +979,20 @@ class AgentV2:
         self.training_build_id = None  # Track build ID for training mode instruction creation
 
         self.ai_analyst_name = organization_settings.config.get('general', {}).get('ai_analyst_name', "AI Analyst")
+        # The organization's branding for new dashboards, as the planner is told
+        # about it. None unless Settings → Branding turns it on.
+        self.artifact_brand_note = None
+        try:
+            from app.services.artifact_brand import brand_for_artifacts, brand_prompt
+            _config = organization_settings.config or {}
+            _brand = brand_for_artifacts(
+                _config, str(organization.id) if organization is not None else None,
+                has_logo=bool((_config.get('general') or {}).get('icon_key')),
+            )
+            if _brand:
+                self.artifact_brand_note = brand_prompt(_brand)
+        except Exception:
+            self.artifact_brand_note = None
         # Org timezone for the planner's per-turn "current time" (None -> server-local).
         self.org_timezone = organization_settings.config.get('timezone') if organization_settings else None
         # Org locale + first-day-of-week for the planner's per-turn week convention
@@ -3171,6 +3185,7 @@ class AgentV2:
                 user_name, user_note, user_memory, user_profile_attributes = await self._resolve_user_profile()
                 planner_input = PlannerInput(
                     organization_name=self.organization.name,
+                    artifact_brand=getattr(self, 'artifact_brand_note', None),
                     organization_ai_analyst_name=self.ai_analyst_name,
                     timezone=self.org_timezone,
                     locale=self.org_locale,
@@ -7505,6 +7520,7 @@ class AgentV2:
                             logger.exception("conditional tool refresh failed")
                         planner_input = PlannerInput(
                             organization_name=self.organization.name,
+                            artifact_brand=getattr(self, 'artifact_brand_note', None),
                             organization_ai_analyst_name=self.ai_analyst_name,
                             timezone=self.org_timezone,
                             locale=self.org_locale,
@@ -10679,6 +10695,7 @@ class AgentV2:
         user_name, user_note, user_memory, user_profile_attributes = await self._resolve_user_profile()
         planner_input = PlannerInput(
             organization_name=self.organization.name,
+            artifact_brand=getattr(self, 'artifact_brand_note', None),
             organization_ai_analyst_name=self.ai_analyst_name,
             timezone=self.org_timezone,
             locale=self.org_locale,

@@ -129,7 +129,7 @@ test('the default theme produces no stylesheet at all', () => {
   assert.deepEqual(buildBrandTheme(null, FONTS), { css: '', forcedMode: null, fonts: [], headingFont: false })
   assert.ok(isDefaultBrandTheme(DEFAULT_BRAND_THEME))
   assert.ok(isDefaultBrandTheme(null))
-  for (const over of [{ mode: 'dark' }, { accent: '#c9a46b' }, { radius: 'round' }, { tagline: 'x' }, { font: 'heebo' }, { show_org_name: false },
+  for (const over of [{ mode: 'dark' }, { accent: '#c9a46b' }, { radius: 'round' }, { tagline: 'x' }, { font: 'heebo' }, { show_org_name: false }, { apply_to_artifacts: true },
     { home: { greeting: { en: 'hi' } } }, { home: { background_url: '/api/general/background/a.jpg' } }, { home: { background_mirror_rtl: true } }]) {
     assert.ok(!isDefaultBrandTheme(theme(over)), JSON.stringify(over))
   }

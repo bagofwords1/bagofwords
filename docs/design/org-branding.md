@@ -1,6 +1,7 @@
 # Organization branding
 
-Status: implemented. Verification: `docs/feedback-loops/2026-12-18-org-branding.md`.
+Status: implemented. Verification: `docs/feedback-loops/2026-12-18-org-branding.md`
+(the app) and `docs/feedback-loops/2026-12-19-dashboard-branding.md` (dashboards).
 
 Trigger: a customer asked to give their workspace their own look — a dark
 page in the brand's colour, a brand accent in place of blue, their logo and a
@@ -194,9 +195,66 @@ The list lives twice and must match: `THEME_FONTS` in
 - **Signed-out pages** (sign-in, sign-up, password reset). There is no
   organization to brand them for, and a sign-in form should look like the
   product it is. A cached theme is not painted there.
-- **Generated dashboards and documents.** They render in iframes with their
-  own theme system (`docs/design/artifact-design-system.md`).
-- **Emails and PDF exports.**
+- **Dashboards built before the organization turned branding on for them**,
+  and every dashboard while that switch is off (see "Dashboards" below).
+- **Slides and documents**, and **emails**.
+
+## Dashboards
+
+Generated dashboards render in an iframe with their own theme system
+(`docs/design/artifact-design-system.md`); the shell's variables do not reach
+them. **Use this branding in dashboards** (`apply_to_artifacts`, off by
+default) carries the brand across.
+
+**The brand is one line of the dashboard's own code.** When a new dashboard
+is stored, `create_artifact` writes
+
+```js
+setBrand({"accent":"#c9a46b","mode":"dark","background":"#0b0b0d","font":"heebo","headingFont":"frank-ruhl-libre","radius":"round","org":"<organization id>"})
+```
+
+as the first statement of the page's script (`backend/app/services/artifact_brand.py`).
+Everything else follows from that choice:
+
+- **Every host draws the same thing** — the in-app pane, a shared link, the
+  thumbnail, the PDF and the standalone HTML export all run the same code, so
+  there is nothing for each of them to remember to pass in.
+- **New dashboards only.** A dashboard built before the switch has no such
+  line and is never given one: not on view, not when it is edited, not when
+  it is rebuilt (a rebuild carries over the line of the page it replaces, or
+  the lack of one). Changing the brand later does not restyle dashboards
+  already built either — each keeps the brand it was built with. One
+  consequence: a new dashboard asked for inside a report that already has
+  one is a rebuild of it as far as the tool is concerned, and follows it.
+- **A default, not a rule.** The runtime applies the brand *between* the
+  chosen theme and the author's own `setTheme` overrides, so an override
+  wins. When a user asks for a dashboard without the company look, the model
+  writes `setBrand(null)` itself and nothing is added. The planner and the
+  tool are both told what the brand already decides, so they pick a theme for
+  its structure and leave colours and fonts alone.
+- **Older runtimes ignore it.** `setBrand` does nothing on a page whose
+  runtime version predates the themes.
+
+What the brand decides, in `frontend/public/libs/artifact-globals.js`:
+
+| | |
+|---|---|
+| Accent | Nudged toward black or white only as far as it takes to reach 3:1 against the page and the card it is drawn on. |
+| Charts | The accent leads. The theme's other series colours follow, minus any that would read as the accent again; tints of the rest make up the number, so eight series still get eight colours. |
+| Appearance | Dark or light is fixed for the page, whatever the viewer's own setting; "member's choice" leaves it to the viewer as before. |
+| Page colour | The dark page colour, with cards and lines derived from it. |
+| Corners, fonts | The same six font families as the shell, vendored for the iframe with their Hebrew and Latin subsets (`scripts/download-vendor-libs.sh`). |
+| Logo | In the page header, automatically (`OrgLogo`). |
+
+**The logo.** `GET /api/general/logo/{organization_id}` serves the
+organization's current logo to any origin: dashboards are sandboxed frames
+with no cookies, and a shared dashboard has no session at all. It is the same
+image the sign-in page already shows publicly. Hosts with no network (the
+thumbnail, the PDF, the HTML export, validation) get it as a data URI in
+`ARTIFACT_DATA.org.logo`. The runtime measures the image and sets it on a
+contrasting plate only when it would otherwise disappear — a white logo on a
+light page, a black one on a dark page — so an organization does not need two
+versions.
 
 ## Limits
 
@@ -230,8 +288,8 @@ is.
    accent for everyone, fonts, page colour and the home page behind the
    enterprise license — a `feature` on the nav item plus a check in
    `update_theme`.
-2. **Dashboards, emails and PDFs** following the brand: pass the same
-   variables into the artifact runtime and the email templates.
+2. **Emails, slides and documents** following the brand. Dashboards do, when
+   the organization turns it on ("Dashboards" above).
 3. **Font upload** (WOFF2), paired with a per-script fallback.
 4. **Custom CSS** as an enterprise escape hatch over the variables above.
 
@@ -243,6 +301,8 @@ is.
 | Routes | `backend/app/routes/organization_settings.py`, `backend/app/routes/branding.py` |
 | Colour maths, stylesheet | `frontend/utils/brandTheme.ts` |
 | Fonts | `frontend/utils/brandFonts.ts` |
+| Dashboards: the brand line, the planner note, the logo for offline hosts | `backend/app/services/artifact_brand.py`, `backend/app/ai/tools/implementations/create_artifact.py`, `backend/app/ai/tools/mcp/create_artifact.py` |
+| Dashboards: `setBrand`, `OrgLogo`, brand fonts | `frontend/public/libs/artifact-globals.js`, `artifact-ui-v1.js`, `scripts/download-vendor-libs.sh` |
 | Starter themes | `frontend/utils/brandPresets.ts` |
 | State, painting | `frontend/composables/useBrandTheme.ts`, `frontend/plugins/brand-theme.client.ts` |
 | Settings page | `frontend/pages/settings/branding.vue`, `frontend/components/settings/BrandColorField.vue` |

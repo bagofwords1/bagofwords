@@ -280,6 +280,12 @@ const stored = await api(page, '/api/organization/theme');
 check('nothing but the picture is stored before Save', stored.body.theme.mode === 'system' && stored.body.theme.accent === null && !!stored.body.theme.home.background_url, JSON.stringify(stored.body.theme));
 await shot(page, '02-branding-draft');
 
+// --- dashboards: off until an admin turns it on
+const dashboards = page.locator('[data-testid="branding-apply-to-artifacts"]');
+eq('branding is not applied to dashboards by default', await dashboards.getAttribute('aria-checked'), 'false');
+await dashboards.click();
+eq('the dashboards switch turns on', await dashboards.getAttribute('aria-checked'), 'true');
+
 // --- save
 const [saveResponse] = await Promise.all([
   page.waitForResponse(r => r.url().endsWith('/api/organization/theme') && r.request().method() === 'PUT'),
@@ -299,6 +305,7 @@ eq('API: heading font', saved.theme.heading_font, BRAND.headingFont);
 eq('API: radius', saved.theme.radius, 'round');
 eq('API: tagline', saved.theme.tagline, BRAND.tagline);
 eq('API: name beside the logo', saved.theme.show_org_name, false);
+eq('API: applied to new dashboards', saved.theme.apply_to_artifacts, true);
 eq('API: picture focus', saved.theme.home.background_focus, 'right');
 eq('API: mirror in right-to-left languages', saved.theme.home.background_mirror_rtl, true);
 eq('API: Hebrew greeting', saved.theme.home.greeting.he, BRAND.he.greeting);

@@ -65,6 +65,8 @@ def test_an_organization_that_set_nothing_has_no_branding(test_client, org):
     assert theme["home"]["greeting"] == {} and theme["home"]["footer"] == {}
     # The name beside the logo is on unless an admin turns it off.
     assert theme["show_org_name"] is True
+    # And dashboards are left alone unless an admin asks.
+    assert theme["apply_to_artifacts"] is False
     # The fonts the page offers come from the server, so the two cannot drift.
     assert len(body["fonts"]) > 0
 
@@ -81,6 +83,7 @@ def test_a_saved_theme_reads_back_as_saved(test_client, org):
         "radius": "round",
         "tagline": "  Goji ·  AI   Technology ",
         "show_org_name": False,
+        "apply_to_artifacts": True,
         "home": {
             "background_focus": "right",
             "background_mirror_rtl": True,
@@ -101,6 +104,7 @@ def test_a_saved_theme_reads_back_as_saved(test_client, org):
     # Text is stored as one clean line.
     assert theme["tagline"] == "Goji · AI Technology"
     assert theme["show_org_name"] is False
+    assert theme["apply_to_artifacts"] is True
     assert theme["home"]["background_focus"] == "right"
     assert theme["home"]["background_mirror_rtl"] is True
     assert theme["home"]["greeting"] == {"en": "Good morning, {name}", "he": "בוקר טוב, {name}"}
@@ -359,3 +363,34 @@ def test_one_organizations_branding_does_not_reach_another(test_client, org, mem
     assert test_client.get(THEME, headers=outsider).status_code in (401, 403, 404)
     assert test_client.put(THEME, json={"accent": "#000000"}, headers=outsider).status_code in (401, 403, 404)
     assert test_client.get(THEME, headers=second_headers).json()["theme"]["accent"] == "#224466"
+
+
+@pytest.mark.e2e
+def test_the_current_logo_is_served_by_organization(test_client, org):
+    """Dashboards that carry the branding name the organization, not a file:
+    the route must follow the logo as it is replaced and removed."""
+    url = f"/api/general/logo/{org['id']}"
+    assert test_client.get(url).status_code == 404
+
+    first = _image(color=(200, 30, 30), size=(120, 60))
+    r = test_client.post("/api/organization/general/icon", files={"icon": ("a.png", first, "image/png")}, headers=org["admin"])
+    assert r.status_code == 200, r.text
+    served = test_client.get(url)
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
+    # The dashboard sandbox has an opaque origin and reads the pixels.
+    assert served.headers["access-control-allow-origin"] == "*"
+    assert Image.open(BytesIO(served.content)).convert("RGB").getpixel((5, 5)) == (200, 30, 30)
+
+    second = _image(color=(20, 40, 220), size=(120, 60))
+    assert test_client.post("/api/organization/general/icon", files={"icon": ("b.png", second, "image/png")}, headers=org["admin"]).status_code == 200
+    assert Image.open(BytesIO(test_client.get(url).content)).convert("RGB").getpixel((5, 5)) == (20, 40, 220)
+
+    assert test_client.delete("/api/organization/general/icon", headers=org["admin"]).status_code == 200
+    assert test_client.get(url).status_code == 404
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("org_id", ["nope", "..%2F..%2Fmain.py", "00000000-0000-0000-0000-000000000000", "a" * 200])
+def test_the_logo_route_answers_404_for_anything_else(test_client, org_id):
+    assert test_client.get(f"/api/general/logo/{org_id}").status_code == 404

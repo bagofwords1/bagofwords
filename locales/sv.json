@@ -9984,7 +9984,9 @@
       "sidebar": "Sidofält",
       "sidebarHint": "Det som står överst i navigeringen.",
       "home": "Startsida",
-      "homeHint": "Det medlemmarna ser när de öppnar arbetsytan."
+      "homeHint": "Det medlemmarna ser när de öppnar arbetsytan.",
+      "dashboards": "Instrumentpaneler",
+      "dashboardsHint": "Låt utseendet ovan följa med till de instrumentpaneler som AI:n bygger."
     },
     "mode": {
       "label": "Ljust eller mörkt",
@@ -10089,6 +10091,10 @@
       "label": "Visa organisationens namn",
       "description": "Bredvid logotypen. Stäng av när logotypen redan innehåller namnet.",
       "needsLogo": "Ladda upp en organisationsikon under Allmänt för att dölja namnet."
+    },
+    "dashboards": {
+      "label": "Använd varumärket i instrumentpaneler",
+      "description": "Nya instrumentpaneler börjar med er accentfärg (som också leder diagramfärgerna), ert utseende, era hörn, typsnitt och er logotyp. Befintliga instrumentpaneler behåller sitt utseende, och vem som helst kan fortfarande be om en annan stil."
     }
   },
   "entityDashboards": {

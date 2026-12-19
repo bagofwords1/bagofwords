@@ -165,6 +165,9 @@ class PlannerInput(BaseModel):
 
     # Identity
     organization_name: Optional[str] = None
+    # What the planner is told when the organization's branding is applied to
+    # new dashboards (app/services/artifact_brand.py); None when it is not.
+    artifact_brand: Optional[str] = None
     organization_ai_analyst_name: Optional[str] = None
     # End-user (asker) identity — surfaced to the model as <user_profile>.
     # ``user_note`` is admin-managed per-org context about the asker (e.g.

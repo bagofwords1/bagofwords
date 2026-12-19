@@ -72,8 +72,8 @@ def _quoted_id_refs(src: str, ids: List[str]) -> set:
 # compare the two lists).
 RUNTIME_GLOBALS = (
     "useArtifactData", "vizById", "useParams", "useParamOptions", "useFilters", "useCurrentUser",
-    "useConversation", "usePresence", "useTheme", "setTheme", "fmt", "exportCSV", "share",
-    "BOW_FONTS", "BOW_THEMES",
+    "useConversation", "usePresence", "useTheme", "setTheme", "setBrand", "fmt", "exportCSV", "share",
+    "BOW_FONTS", "BOW_THEMES", "OrgLogo",
     "useState", "useEffect", "useMemo", "useCallback", "useRef",
     "PageHeader", "KPICard", "SectionCard", "DataTable", "EChart", "TrendChart", "RankChart",
     "FilterBar", "FilterSelect", "FilterSearch", "FilterDateRange", "Segmented", "Tabs",
