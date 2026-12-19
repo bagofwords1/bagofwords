@@ -1631,17 +1631,23 @@ UNION(
         )
         paced_reached: set = set()
         reached_read_live = 0
-        # A background run's whole executeQueries budget: the listed models'
-        # reads below and the paced probe after them all wait for it, so the
-        # run as a whole stays under the per-user limit however large the
-        # catalog. Nobody waits on a background run; a refresh someone does
-        # wait on has no bucket and keeps today's speed.
-        run_bucket = self._new_query_bucket() if paced_probe else None
+        # A background run's whole executeQueries budget, for every
+        # background run of a user's own catalog, whatever the token has
+        # left: the probe (early or paced), the listed models' reads and the
+        # reached models' reads all wait for it, so the run as a whole stays
+        # under the per-user limit however large the catalog. Nobody waits on
+        # a background run; a refresh someone does wait on, and the org's own
+        # identity, have no bucket and keep today's speed.
+        run_bucket = (
+            self._new_query_bucket()
+            if unit_sink is not None and self._delegated else None
+        )
         if not paced_probe:
-            # Capped and unpaced, as before; but no probe goes out once the
-            # token itself is about to expire (EXPIRY_SKEW_S), where it would
-            # be refused like a model the user does not hold.
-            with self._query_gate_for(self._expiry_deadline()):
+            # Capped, as before (paced only in a background run); and no
+            # probe goes out once the token itself is about to expire
+            # (EXPIRY_SKEW_S), where it would be refused like a model the
+            # user does not hold.
+            with self._query_gate_for(self._expiry_deadline(), bucket=run_bucket):
                 all_ds_tasks.extend(self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks))
 
         # Routine discovery reuses known models. Explicit refresh still uses

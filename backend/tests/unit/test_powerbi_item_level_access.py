@@ -687,13 +687,15 @@ def test_token_near_expiry_still_probes_what_the_fast_cap_did(monkeypatch):
 
 
 def test_token_without_readable_expiry_keeps_the_fast_cap(monkeypatch):
-    """If we cannot tell when the token expires we do not start a long probe."""
+    """If we cannot tell when the token expires we do not start a long probe:
+    the cap holds. It is still a background run, so it is still paced."""
     t, clock, sent_at = _paced_tenant(monkeypatch, 100)
+    monkeypatch.setattr(PowerBIClient, "PROBE_WORKERS", 1)
     c = _client(t, token="opaque-token")
     c.get_schemas(prior_tables=_unlisted_prior(100), unit_sink=_Run())
 
     assert len(sent_at) == PowerBIClient.MAX_UNLISTED_PROBES
-    assert clock.sleeps == []
+    _assert_within_rate(sent_at)
 
 
 def test_network_failure_on_a_probe_is_kept_not_failed():
@@ -942,3 +944,29 @@ def test_forced_refresh_keeps_a_confirmed_model_whose_live_read_fails(monkeypatc
     by_name = {x.name: [col.name for col in x.columns] for x in published}
     assert by_name == {"m0/T": ["id", "discount"], "m1/T": ["id"]}
     assert [d["datasetId"] for d in c.discovery_diagnostics] == ["ds1"]
+
+
+def test_near_expiry_background_run_is_still_paced(monkeypatch):
+    """A background run whose token is too close to expiry for the long probe
+    (here: 310s at the start, and listing the workspaces takes 20s) falls
+    back to the capped probe; its requests must still be paced like any
+    other background run's, not sent as fast as possible."""
+    listed, shared = 125, 70
+    t, clock, sent_at = _mixed_tenant(monkeypatch, listed)
+    base = 1_700_000_000.0
+    monkeypatch.setattr(PowerBIClient, "_probe_wallclock", staticmethod(lambda: base + clock.now))
+    dispatch = t._dispatch
+
+    def slow_listing(method, url):
+        if method.upper() == "GET" and url.rstrip("/").endswith("/groups"):
+            clock.now += 20
+        return dispatch(method, url)
+
+    t._dispatch = slow_listing
+    c = _client(t, token=_jwt(base + 310))
+    c.get_schemas(prior_tables=_unlisted_prior(shared), unit_sink=_Run())
+
+    assert sent_at
+    _assert_within_rate([at - 20 for at in sent_at])
+    busiest = max(sum(1 for b in sent_at if a <= b < a + 60) for a in sent_at)
+    assert busiest <= 120
