@@ -1359,6 +1359,7 @@ class ProjectManager:
                 action_index=index,
                 tool_name=(intent.get("name") if isinstance(intent, dict) else "unknown_tool"),
                 tool_action=(intent.get("type") if isinstance(intent, dict) else "tool_call"),
+                trigger=(intent.get("trigger") if isinstance(intent, dict) else None),
                 arguments_json=arguments if isinstance(arguments, dict) else {},
                 status="in_progress",
                 started_at=datetime.datetime.utcnow(),
@@ -1371,7 +1372,7 @@ class ProjectManager:
                                   tool_action, arguments_json, attempt_number=1, max_retries=0,
                                   provider_call_id=None, provider_name=None,
                                   provider_signature=None, action_index=None,
-                                  persist_before_dispatch=True):
+                                  persist_before_dispatch=True, kind=None, trigger=None):
         """Persist a tool intent before its side effect is dispatched.
 
         The high-frequency planner path stages intents in the decision commit
@@ -1393,6 +1394,8 @@ class ProjectManager:
             action_index=action_index,
             tool_name=tool_name,
             tool_action=tool_action,
+            kind=kind,
+            trigger=trigger,
             arguments_json=arguments_json,
             status='in_progress',
             started_at=datetime.datetime.utcnow(),

@@ -999,6 +999,7 @@
 					:initialSelectedDataSources="report?.data_sources || []"
 					:initialMode="report?.mode || 'chat'"
 					:initialModel="report?.model_id || ''"
+					:initialHarness="report?.harness_id || ''"
 					:initialEffort="report?.reasoning_effort || ''"
 					:initialPermissionMode="report?.permission_mode || ''"
 					:textareaContent="prefillText"

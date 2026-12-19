@@ -61,6 +61,10 @@ class Action(BaseModel):
     id: Optional[str] = None
     signature: Optional[str] = None
     provider: Optional[str] = None
+    # "prehook" when the harness issued this call before the planner's first
+    # step (app.ai.prehook); None for a call the planner made. Recorded on
+    # ToolExecution.trigger, never sent to a provider.
+    trigger: Optional[str] = None
 
 
 class PlannerDecision(BaseModel):

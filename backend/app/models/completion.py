@@ -34,6 +34,9 @@ class Completion(BaseSchema):
 
     status = Column(String, nullable=False, default='success')
     model = Column(String, nullable=False, default='gpt4o')
+    # The harness this turn ran with (None = the organization's AI settings
+    # as they are). Recorded at creation and never changed afterwards.
+    harness_id = Column(String(36), nullable=True, index=True)
     turn_index = Column(Integer, nullable=False, default=0)
     feedback_score = Column(Integer, nullable=False, default=0)
     sigkill = Column(DateTime, nullable=False, default=None)

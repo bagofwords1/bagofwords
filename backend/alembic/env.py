@@ -125,6 +125,7 @@ from app.models.group import Group
 from app.models.group_membership import GroupMembership
 from app.models.role_assignment import RoleAssignment
 from app.models.resource_grant import ResourceGrant
+from app.models.harness import Harness
 from app.models.sandbox import (
     SandboxCompute, SandboxEnvironment, SandboxAgentDefault, Sandbox,
     SandboxRun, SandboxEvent, SandboxEgressLog, SandboxExposure,

@@ -904,7 +904,8 @@
     "backToApp": "Volver a la app",
     "notifications": "Notificaciones",
     "automations": "Automatizaciones",
-    "apps": "Aplicaciones"
+    "apps": "Aplicaciones",
+    "harnesses": "Arneses"
   },
   "notifications": {
     "title": "Notificaciones",
@@ -1820,6 +1821,7 @@
     "loaded": "{count} cargadas",
     "decision": "Decisión: {name}",
     "knowledgeHarness": "Arnés de conocimiento",
+    "preHook": "Antes del primer paso",
     "feedbackLabel": "Comentarios: {label}",
     "analysisCompleted": "Análisis completado",
     "analysisMarkedComplete": "Análisis marcado como completo.",
@@ -2807,6 +2809,30 @@
       "decisionMatch": "{pct}% de coincidencia",
       "decisionBy": "elegido por {model}"
     },
+    "decision": {
+      "deciding": "Decidiendo…",
+      "focusedOn": "Enfocado en",
+      "keptAgents": "Se mantuvieron todos los agentes",
+      "hidAndSummarized": "Se ocultaron {hidden} y se resumieron {summarized} de {total} resultados anteriores",
+      "hid": "Se ocultaron {hidden} de {total} resultados anteriores",
+      "summarized": "Se resumieron {summarized} de {total} resultados anteriores",
+      "keptResults": "Se mantuvieron los {total} resultados anteriores",
+      "matchedSavedQuery": "Consulta guardada encontrada",
+      "noSavedQuery": "Ninguna consulta guardada coincide",
+      "loadedInstructions": "Instrucciones cargadas",
+      "noInstructions": "No se necesitan más instrucciones",
+      "needs": "requiere {pct}%",
+      "check": "verificación {pct}%",
+      "tokensSaved": "{count} tokens ahorrados",
+      "decidedBy": "decidido por {model}",
+      "levelFull": "conservado",
+      "levelSummary": "resumen",
+      "levelHidden": "oculto",
+      "addedAgents": "Añadidos",
+      "guardStopped": "Detenido: la condición no se cumple",
+      "guardContinues": "La condición se cumple, se continúa",
+      "stopsBelow": "se detiene por debajo de {pct}%"
+    },
     "grepFiles": {
       "grepping": "Buscando en archivos {pattern}…",
       "grepped": "Búsqueda en archivos de {pattern}",
@@ -3483,7 +3509,9 @@
       "access_api": "Usar BOW a través de la API",
       "create_broadcasts": "Crear comunicados",
       "send_broadcasts": "Enviar comunicados",
-      "manage_broadcasts": "Gestionar comunicados"
+      "manage_broadcasts": "Gestionar comunicados",
+      "create_harnesses": "Crear arneses",
+      "manage_harnesses": "Gestionar arneses"
     },
     "delete": "Eliminar",
     "duplicate": "Duplicar",
@@ -3505,7 +3533,8 @@
       "admin": "Administración",
       "other": "Otros",
       "workspace": "Espacio de trabajo",
-      "broadcasts": "Comunicados"
+      "broadcasts": "Comunicados",
+      "harnesses": "Arneses"
     },
     "permissionHints": {
       "create_data_source": "Crear agentes en las conexiones que pueden usar",
@@ -3526,7 +3555,9 @@
       "access_api": "Usar BOW desde una aplicación con una clave de API o un token OAuth, como lo haría un miembro. En el navegador siguen viendo solo las apps compartidas con ellos.",
       "create_broadcasts": "Preparar comunicados y sus muestras a partir de informes propios",
       "send_broadcasts": "Aprobar y enviar los comunicados que pueden editar",
-      "manage_broadcasts": "Ver, editar, aprobar y pausar cualquier comunicado"
+      "manage_broadcasts": "Ver, editar, aprobar y pausar cualquier comunicado",
+      "create_harnesses": "Crear arneses y gestionar los que hayan creado",
+      "manage_harnesses": "Editar, compartir y eliminar cualquier arnés, y establecer el predeterminado de la organización"
     },
     "fullAdminHint": "Puede hacer todo en la organización",
     "fullAdminAccessTab": "El acceso de administrador total incluye todos los agentes, conexiones y modelos.",
@@ -5235,6 +5266,34 @@
         "landlock": {
           "name": "Landlock",
           "description": "Mantiene el código generado lejos de los archivos y la red del servidor. Predeterminado sigue al servidor."
+        },
+        "decision_choose_model": {
+          "name": "Elegir el modelo",
+          "description": "Elige el modelo para la petición entre los candidatos del enrutador automático. «En cada paso» permite que un paso difícil use un modelo más potente y uno fácil uno más barato, a costa de la caché de prompts cada vez que cambia el modelo."
+        },
+        "decision_pick_agents": {
+          "name": "Elegir agentes",
+          "description": "Enfoca la conversación en los agentes que la petición necesita. «Una vez por turno» solo se aplica mientras no hay ningún agente enfocado. «En cada paso» también puede añadir un agente que el trabajo acabe necesitando, y nunca quita ninguno."
+        },
+        "decision_load_instructions": {
+          "name": "Cargar instrucciones",
+          "description": "Carga completas las instrucciones inteligentes que la petición necesita, en lugar de que el agente las lea paso a paso. «En cada paso» también carga las que un paso posterior acabe necesitando."
+        },
+        "decision_saved_query": {
+          "name": "Ejecutar una consulta guardada",
+          "description": "Cuando una consulta guardada ya responde a la petición, se ejecuta como primer paso."
+        },
+        "decision_clean_context": {
+          "name": "Limpiar el contexto",
+          "description": "Muestra los resultados anteriores completos, resumidos u ocultos según cuánto los necesite aún la petición. «Una vez por turno» cubre los resultados de turnos anteriores. «En cada paso» también cubre los resultados del turno en curso, después de que el agente los haya leído una vez. No se elimina nada."
+        },
+        "decision_guard": {
+          "name": "Continuar o detener",
+          "description": "Comprueba la condición de abajo y detiene la ejecución cuando claramente no se cumple. «Una vez por turno» comprueba la petición. «En cada paso» también comprueba lo que el agente ha encontrado hasta el momento."
+        },
+        "decision_guard_condition": {
+          "name": "Continuar mientras",
+          "description": "La condición, en palabras sencillas, que debe cumplirse para que la ejecución continúe. Por ejemplo: la petición trata sobre los datos de nuestra empresa."
         }
       },
       "retention": {
@@ -7799,7 +7858,14 @@
     "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Límite de mensajes alcanzado",
     "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde.",
-    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta."
+    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta.",
+    "harness.not_found": "Arnés no encontrado",
+    "harness.forbidden": "No puedes cambiar este arnés",
+    "harness.name_taken": "Ya existe un arnés con este nombre",
+    "harness.config_invalid": "Un ajuste del arnés no es válido",
+    "harness.agent_forbidden": "Solo puedes asociar agentes que gestionas",
+    "harness.default_must_be_global": "Solo un arnés para todas las conversaciones puede ser el predeterminado de la organización",
+    "harness.not_available": "Este arnés no está disponible para esta conversación"
   },
   "email": {
     "dashboardShare": {
@@ -12032,5 +12098,120 @@
     "timeoutDefault": "Valor de la organización ({minutes} min)",
     "timeoutServerDefault": "Valor de la organización",
     "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
+  },
+  "harnesses": {
+    "title": "Arneses",
+    "subtitle": "Un arnés es un conjunto de ajustes de IA con nombre. Las conversaciones usan los ajustes de la organización salvo que un arnés los cambie.",
+    "new": "Nuevo arnés",
+    "newTitle": "Nuevo arnés",
+    "untitled": "Arnés sin título",
+    "create": "Crear arnés",
+    "loadFailed": "No se pudieron cargar los arneses.",
+    "emptyTitle": "Aún no hay arneses",
+    "emptyHint": "Crea uno para dar a algunos agentes o personas límites, ajustes de seguridad o comportamiento distintos.",
+    "defaultBadge": "Predeterminado",
+    "changedCount": "Ningún ajuste cambiado | {n} ajuste cambiado | {n} ajustes cambiados",
+    "appliesAgents": "Para {names}",
+    "appliesDefault": "Todas las conversaciones, salvo que se aplique otro arnés",
+    "appliesPublic": "Cualquiera puede elegirlo",
+    "appliesShared": "Solo pueden elegirlo las personas con las que se comparte",
+    "notFound": "Este arnés no existe o no puedes editarlo.",
+    "backToList": "Volver a los arneses",
+    "saved": "Arnés guardado",
+    "saveFailed": "No se pudo guardar el arnés",
+    "deleted": "Arnés eliminado",
+    "deleteFailed": "No se pudo eliminar el arnés",
+    "delete": "Eliminar arnés",
+    "deleteConfirm": "¿Eliminar «{name}»? Las conversaciones que lo usan vuelven a los ajustes de la organización.",
+    "fields": {
+      "name": "Nombre",
+      "namePlaceholder": "Por ejemplo: Respuestas rápidas",
+      "description": "Descripción",
+      "descriptionPlaceholder": "Para qué sirve este arnés"
+    },
+    "scope": {
+      "title": "Dónde se aplica",
+      "description": "Un arnés es para todas las conversaciones o para agentes concretos.",
+      "global": "Todas las conversaciones",
+      "globalHint": "Las personas lo eligen en el cuadro de mensajes, o se aplica como predeterminado de la organización.",
+      "forAgents": "Agentes concretos",
+      "forAgentsHint": "Las conversaciones con estos agentes lo usan automáticamente.",
+      "public": "Cualquiera puede elegirlo",
+      "publicHint": "Si está desactivado, solo pueden elegirlo las personas y los grupos con los que lo compartes.",
+      "default": "Predeterminado de la organización",
+      "defaultHint": "Todas las conversaciones sin otro arnés lo usan.",
+      "defaultNeedsAdmin": "Solo quienes gestionan todos los arneses pueden establecer el predeterminado.",
+      "agents": "Agentes",
+      "agentsHint": "Puedes asociar los agentes que gestionas.",
+      "agentsPlaceholder": "Elegir agentes"
+    },
+    "settings": {
+      "title": "Ajustes",
+      "description": "Cambia solo lo que deba ser distinto. Todo lo demás sigue los ajustes de IA de la organización.",
+      "organizationValue": "Organización: {value}",
+      "change": "Cambiar",
+      "reset": "Usar el valor de la organización",
+      "locked": "Bloqueado por tu organización",
+      "on": "Activado",
+      "off": "Desactivado",
+      "noLimit": "Sin límite",
+      "changedInGroup": "Cambiados: {n}",
+      "textPlaceholder": "Escríbelo con palabras sencillas",
+      "notSet": "Sin definir"
+    },
+    "groups": {
+      "decisions": "Decisiones",
+      "context": "Contexto",
+      "loop": "Bucle del agente",
+      "sub_agents": "Subagentes",
+      "behaviour": "Comportamiento",
+      "safety": "Seguridad",
+      "limits": "Límites de uso"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Reducido",
+      "compact": "Compacto",
+      "regular": "Normal",
+      "proactive": "Proactivo",
+      "explicit": "Solo cuando se pide",
+      "default": "Predeterminado",
+      "yes": "Sí",
+      "no": "No",
+      "off": "Desactivado",
+      "turn": "Una vez por turno",
+      "step": "En cada paso"
+    },
+    "access": {
+      "title": "Acceso",
+      "descriptionPublic": "Cualquiera puede elegir este arnés. Añade a las personas o los grupos que también pueden editarlo.",
+      "descriptionPrivate": "Solo estas personas y grupos pueden elegir este arnés.",
+      "descriptionAgents": "Quien usa estos agentes trabaja con este arnés. Añade a las personas o los grupos que pueden editarlo.",
+      "owner": "Propietario",
+      "canUse": "Puede usar",
+      "canManage": "Puede gestionar",
+      "levelFor": "Nivel de acceso de {name}",
+      "remove": "Quitar a {name}",
+      "addPlaceholder": "Añadir una persona o un grupo",
+      "add": "Añadir",
+      "saveFailed": "No se pudo actualizar el acceso"
+    },
+    "picker": {
+      "title": "Arnés",
+      "automatic": "Automático",
+      "automaticUses": "Usa {name}",
+      "automaticNone": "Usa los ajustes de la organización",
+      "standard": "Estándar",
+      "tooltip": "Arnés: {name}"
+    },
+    "groupHints": {
+      "decisions": "Elecciones rápidas hechas antes del primer paso del agente",
+      "context": "Cuánto esquema, instrucciones y herramientas recibe el modelo",
+      "loop": "Pasos, reintentos, llamadas en paralelo y tiempo de espera de las consultas",
+      "sub_agents": "Si el agente delega trabajo y cómo",
+      "behaviour": "Seguimientos, evaluación de calidad y ejecuciones en segundo plano",
+      "safety": "Acceso web, aislamiento del sandbox y límites de filas",
+      "limits": "Mensajes que puede enviar cada persona. 0 significa sin límite"
+    }
   }
 }

@@ -131,6 +131,7 @@
                                             v-if="shouldUseToolComponent(block.tool_execution)"
                                             :is="getToolComponent(block.tool_execution.tool_name)"
                                             :tool-execution="block.tool_execution"
+                                            v-bind="block.tool_execution.tool_name === 'decision' ? { showUnchanged: true } : {}"
                                         />
                                         <GenericTool v-else :tool-execution="block.tool_execution" />
                                     </div>
@@ -191,6 +192,10 @@
                                 <UIcon :name="harnessCollapsed ? 'i-heroicons-chevron-right-20-solid' : 'i-heroicons-chevron-down-20-solid'" class="w-3 h-3 rtl-flip" />
                                 <span>{{ item.title }}</span><span class="text-ink-muted">· {{ harnessCount }}</span>
                             </div>
+                            <div v-else-if="item.kind === 'label'" class="px-1 py-1 flex items-center gap-1 text-2xs text-ink-muted select-none" data-testid="trace-prehook-header">
+                                <UIcon name="i-heroicons-bolt" class="w-3 h-3" />
+                                <span>{{ item.title }}</span><span>· {{ item.count }}</span>
+                            </div>
                             <div v-else-if="item.kind === 'timing'" class="px-2 py-1.5" :data-testid="'timing-row-' + item.id">
                                 <div class="flex items-center gap-1.5">
                                     <UIcon name="i-heroicons-cog-6-tooth" class="w-4 h-4 text-ink-muted" />
@@ -205,7 +210,7 @@
                                 :class="[
                                     'w-full text-start rounded-md px-2 py-1.5 border',
                                     selectedItem?.id === item.id ? 'border-blue-400 bg-blue-50 dark:bg-blue-950' : 'border-transparent hover:bg-gray-50 dark:hover:bg-gray-800/50',
-                                    item.phase === 'knowledge_harness' ? 'ms-3' : ''
+                                    (item.phase === 'knowledge_harness' || item.phase === 'prehook') ? 'ms-3' : ''
                                 ]">
                                 <div class="flex items-center gap-1.5">
                                     <UIcon :name="getLeftItemIcon(item)" :class="getLeftItemIconClass(item)" />
@@ -566,6 +571,7 @@
                                                 v-if="shouldUseToolComponent(selectedItem.tool_execution)"
                                                 :is="getToolComponent(selectedItem.tool_execution.tool_name)"
                                                 :tool-execution="selectedItem.tool_execution"
+                                                v-bind="selectedItem.tool_execution.tool_name === 'decision' ? { showUnchanged: true } : {}"
                                             />
                                             <!-- Fallback to generic tool display -->
                                             <GenericTool
@@ -777,6 +783,8 @@ import DataSourceIcon from '../DataSourceIcon.vue'
 import Spinner from '../Spinner.vue'
 import CheckinTraceCard from './CheckinTraceCard.vue'
 import DelegateTool from '../tools/DelegateTool.vue'
+import DecisionTool from '../tools/DecisionTool.vue'
+import RouteModelTool from '../tools/RouteModelTool.vue'
 import SubAgentRecord from '../report/SubAgentRecord.vue'
 import type { CheckinTrace } from './CheckinTraceCard.vue'
 // Render load_mode via the shared label map — the UI calls 'intelligent' mode "Smart".
@@ -787,6 +795,9 @@ const { t } = useI18n()
 interface ToolExecutionUI {
     tool_name: string
     tool_action?: string
+    // 'decision' for a decision model's choice; trigger 'prehook' when it ran before the first step.
+    kind?: string | null
+    trigger?: string | null
     result_json?: any
     error_message?: string | null
     duration_ms?: number
@@ -1291,15 +1302,27 @@ const leftItems = computed(() => {
         items.push({ id: 'timing_setup', kind: 'timing', title: t('traceModal.setup'), durationMs: setupMs.value, segments: setupSegments.value })
     }
     // 2) Decisions (blocks) — main-loop first, then knowledge harness
-    const mainBlocks = blocks.value.filter((b: any) => (b as any).phase !== 'knowledge_harness')
+    // Choices a decision model made before the agent's first step
+    // (tool_execution.trigger === 'prehook'), in their own group.
+    const isPrehook = (b: any) => (b as any).tool_execution?.trigger === 'prehook' && (b as any).tool_execution?.kind === 'decision'
+    const prehookBlocks = blocks.value.filter((b: any) => (b as any).phase !== 'knowledge_harness' && isPrehook(b))
+    const mainBlocks = blocks.value.filter((b: any) => (b as any).phase !== 'knowledge_harness' && !isPrehook(b))
     const harnessBlocks = blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness')
     const pushBlock = (b: any, phase?: string) => {
         const te = (b as any).tool_execution
         const action = te?.tool_action ? te.tool_action : undefined
         const tool_call_name = action ? `${te.tool_name}.${action}` : te?.tool_name
         const data_sources = te?.data_sources || (b as any).tool_execution?.data_sources || []
-        const title = tool_call_name ? t('traceModal.decision', { name: tool_call_name }) : (b.title || t('traceModal.decision', { name: '' }).replace(/:\s*$/, ''))
+        // A decision model's choice carries its own name ("Agents", "Saved
+        // query"); "decision.pick_agents" would read as an internal id.
+        const title = (te?.kind === 'decision' && b.title)
+            ? t('traceModal.decision', { name: b.title })
+            : tool_call_name ? t('traceModal.decision', { name: tool_call_name }) : (b.title || t('traceModal.decision', { name: '' }).replace(/:\s*$/, ''))
         items.push({ id: b.id, kind: 'decision', title, subtitle: undefined, ref: b, data_sources, phase })
+    }
+    if (prehookBlocks.length) {
+        items.push({ id: 'prehook_header', kind: 'label', title: t('traceModal.preHook'), count: prehookBlocks.length })
+        for (const b of prehookBlocks) pushBlock(b, 'prehook')
     }
     for (const b of mainBlocks) pushBlock(b)
     if (harnessBlocks.length) {
@@ -1387,6 +1410,8 @@ const chatBlocks = (turn: ConversationTurn) =>
 const chatBlockTitle = (block: any) => {
     if (block.tool_execution) {
         const te = block.tool_execution
+        // A decision model's choice is named by its block ("Agents", "Saved query").
+        if (te.kind === 'decision' && block.title) return t('traceModal.decision', { name: block.title })
         return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
     }
     return block.title || 'Step'
@@ -1957,6 +1982,10 @@ function getToolComponent(toolName: string) {
             return ReadInstructionTool
         case 'delegate':
             return DelegateTool
+        case 'decision':
+            return DecisionTool
+        case 'route_model':
+            return RouteModelTool
         default:
             return null
     }
