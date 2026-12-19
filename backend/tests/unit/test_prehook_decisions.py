@@ -365,3 +365,21 @@ def test_step_state_keeps_only_the_latest_steps_and_is_bounded():
     state = prehook.build_step_state("q", [f"step {i}" for i in range(40)], "n" * 50_000)
     assert "- step 39" in state and "- step 27" not in state
     assert len(state) <= prehook._MAX_STATE_CHARS
+
+
+def test_during_a_turn_a_result_is_shortened_only_when_clearly_done_with_and_never_hidden():
+    results = _results(4)
+    answers = {"ctx_0": _yes("ctx_0", 0.0), "ctx_1": _yes("ctx_1", prehook.STEP_CONTEXT_KEEP_AT - 0.01),
+               "ctx_2": _yes("ctx_2", prehook.STEP_CONTEXT_KEEP_AT), "ctx_3": _yes("ctx_3", 0.3)}
+    levels = [level for _, _, level in prehook.classify_results(results, answers, during_turn=True)]
+    assert levels == [prehook.LEVEL_SUMMARY, prehook.LEVEL_SUMMARY, prehook.LEVEL_FULL, prehook.LEVEL_FULL]
+    # The same answers between turns: the first two are hidden, the last is shortened.
+    between = [level for _, _, level in prehook.classify_results(results, answers)]
+    assert between == [prehook.LEVEL_HIDDEN, prehook.LEVEL_HIDDEN, prehook.LEVEL_HIDDEN, prehook.LEVEL_SUMMARY]
+    assert prehook.STEP_CONTEXT_KEEP_AT < prehook.CONTEXT_HIDE_AT, "mid-turn must be the more careful of the two"
+
+
+@pytest.mark.parametrize("tool,reread", [("read_query", True), ("read_file", True), ("create_data", False),
+                                         ("describe_entity", False), ("", False), (None, False)])
+def test_rereads_are_recognized(tool, reread):
+    assert prehook.is_reread(tool) is reread

@@ -5403,6 +5403,8 @@ class AgentV2:
                     continue
                 if not isinstance(part, ToolResultPart) or part.tier is not Tier.FULL or part.is_error:
                     continue
+                if current_turn and prehook.is_reread(part.tool_name):
+                    continue  # the planner asked for this again: leave it
                 tokens = int(part.tokens or estimate_tokens(part.content or ""))
                 if tokens < prehook.MIN_RESULT_TOKENS:
                     continue
@@ -5624,7 +5626,8 @@ class AgentV2:
         if llm is None:
             return
         try:
-            results = self._prehook_result_candidates(current_turn=True) if prehook.ACTION_CONTEXT in wanted else []
+            results = (self._prehook_result_candidates(current_turn=True)
+                       if prehook.ACTION_CONTEXT in wanted and not self._prestep_cleaning_backfired() else [])
             condition = prehook.guard_condition(settings) if prehook.ACTION_GUARD in wanted else ""
             instructions = self._prehook_instruction_candidates() if prehook.ACTION_INSTRUCTIONS in wanted else None
             agents = await self._prestep_agent_candidates() if prehook.ACTION_AGENTS in wanted else []
@@ -5655,6 +5658,27 @@ class AgentV2:
             await self._apply_prehook_instructions(*instructions, answers, latency_ms, loop_index=loop_index)
         if routing:
             await self._apply_prestep_routing(answers, latency_ms, loop_index)
+
+    def _prestep_cleaning_backfired(self) -> bool:
+        """True once the planner re-read something after a mid-turn cleaning:
+        the cleaning took away a result it needed, so it stops for this turn."""
+        if getattr(self, "_prestep_clean_off", False):
+            return True
+        since = getattr(self, "_prestep_cleaned_at", None)
+        if since is None:
+            return False
+        from app.ai import prehook
+        from app.ai.context.parts import ToolCallPart
+        try:
+            for turn in self.transcript.turns[since:]:
+                for part in getattr(turn, "parts", None) or []:
+                    if isinstance(part, ToolCallPart) and prehook.is_reread(part.tool_name):
+                        self._prestep_clean_off = True
+                        logger.info("[prehook] a re-read followed a mid-turn cleaning; no more cleaning this turn")
+                        return True
+        except Exception:
+            return False
+        return False
 
     async def _prestep_agent_candidates(self) -> list:
         """Agents a later step may ADD to the focus: the run's agents that are
@@ -5920,7 +5944,7 @@ class AgentV2:
         from app.ai.context.parts import Tier, estimate_tokens
         items = []
         hidden = summarized = saved = 0
-        for cand, prob, level in prehook.classify_results(results, answers):
+        for cand, prob, level in prehook.classify_results(results, answers, during_turn=bool(loop_index)):
             part = cand.part
             before = int(part.tokens or cand.tokens)
             if level == prehook.LEVEL_HIDDEN:
@@ -5939,6 +5963,8 @@ class AgentV2:
         changed = bool(hidden or summarized)
         if loop_index and not changed:
             return  # a later step that keeps everything is not worth showing
+        if loop_index:
+            self._prestep_cleaned_at = len(self.transcript.turns)
         if changed:
             bits = []
             if hidden:
@@ -5953,7 +5979,8 @@ class AgentV2:
             {
                 "changed": changed, "hidden": hidden, "summarized": summarized,
                 "kept": len(items) - hidden - summarized, "tokens_saved": saved, "items": items,
-                "threshold": prehook.CONTEXT_KEEP_AT, "hide_below": prehook.CONTEXT_HIDE_AT,
+                "threshold": prehook.STEP_CONTEXT_KEEP_AT if loop_index else prehook.CONTEXT_KEEP_AT,
+                "hide_below": 0.0 if loop_index else prehook.CONTEXT_HIDE_AT,
             },
             latency_ms, loop_index=loop_index,
         )

@@ -110,6 +110,10 @@ MAX_AGENT_CANDIDATES = 24
 CONTEXT_KEEP_AT = 0.5
 CONTEXT_HIDE_AT = 0.2
 MAX_CONTEXT_RESULTS = 24
+# During a turn the bar to shorten is much higher than between turns (keep
+# unless the model is this sure the result is no longer needed), and nothing
+# is hidden outright.
+STEP_CONTEXT_KEEP_AT = 0.1
 # Results shorter than this are not worth a question: hiding them saves nothing.
 MIN_RESULT_TOKENS = 150
 
@@ -263,13 +267,25 @@ def level_for(probability: Optional[float], *, keep_at: float = CONTEXT_KEEP_AT,
 
 
 def classify_results(
-    candidates: List[ResultCandidate], answers: Dict[str, dict],
+    candidates: List[ResultCandidate], answers: Dict[str, dict], *, during_turn: bool = False,
 ) -> List[Tuple[ResultCandidate, Optional[float], str]]:
+    """``during_turn``: results of the turn in progress. They are never hidden,
+    and shortened only when the model is very sure the rest of the work does
+    not need them: the planner usually still needs a result's rows to write
+    its answer, and a wrong guess costs a re-read step."""
     out = []
     for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
         p = _probability(answers.get(f"ctx_{i}"))
-        out.append((c, p, level_for(p)))
+        level = (level_for(p, keep_at=STEP_CONTEXT_KEEP_AT, hide_at=0.0) if during_turn else level_for(p))
+        out.append((c, p, level))
     return out
+
+
+def is_reread(tool_name: Optional[str]) -> bool:
+    """A tool whose whole point is to read something again (``read_query``,
+    ``read_file``…). Its result is never cleaned mid-turn, and a re-read right
+    after a cleaning means that cleaning was wrong."""
+    return str(tool_name or "").startswith("read_")
 
 
 # ── instructions ─────────────────────────────────────────────────────────
