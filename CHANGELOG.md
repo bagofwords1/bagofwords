@@ -12,6 +12,7 @@
 - Fixed Power BI Reindex failing for users with more than 60 item-shared models (#2221)
 - Fixed Edit on a result card in a run's trace doing nothing; it opens a run-only editor, or Edit a copy (#2212)
 - Fixed a wide table in the dashboard chat pushing the whole answer sideways; the table scrolls inside its bubble (#2219)
+- Fixed charts in an answer waiting about 12 seconds to draw on PostgreSQL deployments (#2228)
 - Fixed images not rendering in shared and exported documents (#2194)
 - Fixed server errors on report summary, saving column-level security and running a protected saved query with edits (#2194)
 - Fixed indexing failing when a data source returned names or values with a NUL byte or a broken character (#2216)
