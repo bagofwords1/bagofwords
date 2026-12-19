@@ -5137,6 +5137,7 @@
       "listing_workspaces": "Listning: arbetsytor",
       "workspace_models": "Listning: modeller",
       "workspace_reports": "Listning: rapporter",
+      "checking_shared_models": "Kontroll: åtkomst till delade modeller",
       "model_metadata": "Läsning: modeller",
       "model_introspection": "Bearbetning: modeller",
       "assembling_models": "Sammanställning: modeller",

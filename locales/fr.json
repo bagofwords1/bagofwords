@@ -5137,6 +5137,7 @@
       "listing_workspaces": "Énumération: espaces de travail",
       "workspace_models": "Énumération: modèles",
       "workspace_reports": "Énumération: rapports",
+      "checking_shared_models": "Vérification: accès aux modèles partagés",
       "model_metadata": "Lecture: modèles",
       "model_introspection": "Traitement: modèles",
       "assembling_models": "Assemblage: modèles",

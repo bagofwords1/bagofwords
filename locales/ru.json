@@ -5137,6 +5137,7 @@
       "listing_workspaces": "Получение списка: рабочие области",
       "workspace_models": "Получение списка: модели",
       "workspace_reports": "Получение списка: отчёты",
+      "checking_shared_models": "Проверка: доступ к общим моделям",
       "model_metadata": "Чтение: модели",
       "model_introspection": "Обработка: модели",
       "assembling_models": "Сборка: модели",

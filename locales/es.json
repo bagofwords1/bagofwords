@@ -6767,6 +6767,7 @@
       "listing_workspaces": "Enumerando: espacios de trabajo",
       "workspace_models": "Enumerando: modelos",
       "workspace_reports": "Enumerando: informes",
+      "checking_shared_models": "Comprobando: acceso a modelos compartidos",
       "model_metadata": "Leyendo: modelos",
       "model_introspection": "Procesando: modelos",
       "assembling_models": "Preparando: modelos",

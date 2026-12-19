@@ -81,6 +81,14 @@ def _ds_connector_key(d):
         if key:
             return key
     return None
+
+
+def _unprobed_model(metadata, unprobed_dataset_ids) -> bool:
+    """True when this overlay row's semantic model is one the crawl did not
+    settle this identity's access to (matched by dataset id, never by name)."""
+    pbi = (metadata or {}).get("powerbi") if isinstance(metadata, dict) else None
+    ds_id = pbi.get("datasetId") if isinstance(pbi, dict) else None
+    return bool(ds_id) and str(ds_id) in unprobed_dataset_ids
 from app.models.user_data_source_credentials import UserDataSourceCredentials
 from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER
 from app.models.metadata_resource import MetadataResource
@@ -5926,6 +5934,7 @@ class DataSourceService:
         try:
             from app.data_sources.clients.discovery import ValidatedDiscovery
             self._last_overlay_explicit_complete = False
+            self._last_overlay_unprobed = frozenset()
             for agent in agents:
                 result = await self._sync_user_overlay_for_connection(
                     db, agent, user, connection, prefetched_tables=tables,
@@ -5936,7 +5945,8 @@ class DataSourceService:
                     # Reuse the first discovery for the other agents, keeping
                     # whether it explicitly confirmed an empty catalog.
                     tables = ValidatedDiscovery(
-                        result, explicit_complete=self._last_overlay_explicit_complete)
+                        result, explicit_complete=self._last_overlay_explicit_complete,
+                        unprobed_dataset_ids=self._last_overlay_unprobed)
                 count += 1
             if progress_callback:
                 progress_callback("saving", None, None, None)
@@ -6092,7 +6102,18 @@ class DataSourceService:
                 kwargs["progress_callback"] = progress_callback
             if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
                 kwargs["unit_sink"] = unit_sink
-            fresh = await client.aget_schemas(**kwargs)
+            # This session already read the catalog above, so on Postgres it
+            # sits idle in a transaction for as long as the crawl takes (a
+            # paced Power BI probe can take minutes); keep it alive the way
+            # ConnectionService.refresh_schema does. Nothing else uses `db`
+            # until the crawl returns.
+            from app.services.connection_service import _SessionKeepalive
+            keepalive = _SessionKeepalive(db)
+            keepalive.start()
+            try:
+                fresh = await client.aget_schemas(**kwargs)
+            finally:
+                await keepalive.stop()
             # Record diagnostics first: an incomplete discovery raises below.
             self.last_discovery_diagnostics.extend(
                 getattr(client, "discovery_diagnostics", []) or []
@@ -6143,12 +6164,16 @@ class DataSourceService:
                     "metadata_json": getattr(t, "metadata_json", None),
                 }
 
-        # Persist overlays
+        # Persist overlays. Models whose access the crawl did not settle
+        # (Power BI's probe cap or a throttled probe) keep their rows as they
+        # were: not checked is not revoked.
+        unprobed = getattr(fresh, "unprobed_dataset_ids", None) or frozenset()
+        self._last_overlay_unprobed = unprobed
         if write_state is not None:
             write_state.append(True)
         await self._upsert_user_overlay(
             db=db, data_source=data_source, user=user, normalized=normalized,
-            connection=connection, commit=commit,
+            connection=connection, commit=commit, unprobed_dataset_ids=unprobed,
         )
 
         # Build Table models compatible with prompt formatters
@@ -6181,6 +6206,7 @@ class DataSourceService:
         normalized: dict[str, dict],
         connection=None,
         commit: bool = True,
+        unprobed_dataset_ids=frozenset(),
     ):
         """Upsert per-user table/column overlay based on normalized schema.
 
@@ -6508,6 +6534,8 @@ class DataSourceService:
         for existing_name, t_row in prior_by_name.items():
             if existing_name in new_table_names:
                 continue
+            if unprobed_dataset_ids and _unprobed_model(t_row.metadata_json, unprobed_dataset_ids):
+                continue  # access not settled this run: keep what was recorded
             if not t_row.is_accessible and t_row.status == "revoked":
                 continue  # already revoked, no change
             t_row.is_accessible = False

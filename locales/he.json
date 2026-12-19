@@ -6767,6 +6767,7 @@
       "listing_workspaces": "איסוף רשימה: סביבות עבודה",
       "workspace_models": "איסוף רשימה: מודלים",
       "workspace_reports": "איסוף רשימה: דוחות",
+      "checking_shared_models": "בדיקה: גישה למודלים משותפים",
       "model_metadata": "קריאה: מודלים",
       "model_introspection": "עיבוד: מודלים",
       "assembling_models": "הרכבה: מודלים",
