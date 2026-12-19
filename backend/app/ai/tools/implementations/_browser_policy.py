@@ -4,7 +4,7 @@ import logging
 
 from app.ai.tools.schemas import ToolEndEvent
 from app.ai.tools.schemas.browser import BrowserOutput
-from app.ai.tools.implementations._browser_common import get_browser_connection, session_manager, url_matches_patterns
+from app.ai.tools.implementations._browser_common import browser_connections, session_manager, url_matches_patterns
 from app.services.artifact_verification_policy import require_browser_access
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,17 @@ def guard_browser_tool(run_stream):
             if not artifact_id:
                 ctx["report"] = policy.report
                 if session:
-                    session.patterns, session.allow_downloads = get_browser_connection(ctx)
+                    # The session belongs to one connection; it keeps working
+                    # only while that connection is still attached.
+                    attached = browser_connections(ctx)
+                    conn = next((c for c in attached if c.id == session.connection_id), None)
+                    if conn is None and not session.connection_id:
+                        # A session that was not opened for a particular
+                        # connection follows the report's first one.
+                        conn = attached[0] if attached else None
+                    if conn is None:
+                        raise PermissionError("The browser connection is no longer attached to this report")
+                    session.patterns, session.allow_downloads = list(conn.patterns), conn.allow_downloads
                     # URL navigation can recover from a blocked/failed page;
                     # reading that page or returning its evidence cannot.
                     reads_current_page = returning or self.metadata.name != "browser_navigate"

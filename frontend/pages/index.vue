@@ -40,8 +40,21 @@
   <!-- Normal mode -->
   <div v-else class="flex flex-col min-h-screen bg-white dark:bg-gray-900 relative">
 
+    <!-- The organization's own picture (Settings → Branding), along the
+         bottom of the page and faded into the page colour so the composer
+         above it stays readable whatever the picture is. It replaces the
+         stock grid and glow rather than sitting under them. -->
+    <div
+      v-if="brandPicture"
+      class="brand-home-picture"
+      :class="{ 'brand-home-picture--mirrored': brandPictureMirrored }"
+      :style="brandPictureStyle"
+      aria-hidden="true"
+      data-testid="home-brand-picture"
+    ></div>
+
     <!-- Add background div with grid -->
-    <div class="absolute inset-0 pointer-events-none"
+    <div v-if="!brandPicture" class="absolute inset-0 pointer-events-none"
          style="background-image: linear-gradient(to right, rgb(15 23 42 / 0.04) 1px, transparent 1px),
                 linear-gradient(to bottom, rgb(15 23 42 / 0.04) 1px, transparent 1px);
                 background-size: 24px 24px;
@@ -73,9 +86,18 @@
       </div>
       <div class="w-full md:w-full mx-auto text-center mt-5 px-4">
         <img :src="orgIconUrl || '/assets/logo-128.png'" alt="BOW" class="h-14 max-w-[140px] object-contain mx-auto" />
-        <h1 class="text-3xl mt-8 font-normal text-gray-900 dark:text-white">
+        <!-- An organization's own greeting replaces the built-in one whole:
+             it is a sentence the organization wrote, not a prefix. -->
+        <!-- `dir="auto"`, not `v-text-dir`: that directive start-aligns its
+             text, and these three lines are centred like the stock greeting.
+             Each is a leaf with text in it, which is where `auto` is safe. -->
+        <h1 v-if="brandGreeting" dir="auto" class="text-3xl mt-8 font-normal text-gray-900 dark:text-white" data-testid="home-greeting">
+          {{ brandGreeting }}
+        </h1>
+        <h1 v-else class="text-3xl mt-8 font-normal text-gray-900 dark:text-white">
           {{ greeting }} {{ $t('home.whatCanIHelpWith') }}
         </h1>
+        <p v-if="brandSubtitle" dir="auto" class="mt-3 text-base text-ink-muted" data-testid="home-subtitle">{{ brandSubtitle }}</p>
       </div>
       <!-- Same measure as the conversation the first prompt creates. This was
            `md:w-4/5` of a `md:w-2/3` parent and therefore uncapped — ~53% of
@@ -104,6 +126,7 @@
             @update-content="updateTextarea"
         />
       </div>
+      <p v-if="brandFooter" dir="auto" class="w-full max-w-chat mx-auto mt-6 px-4 text-xs text-ink-muted relative z-10" data-testid="home-footer">{{ brandFooter }}</p>
 
     </div>
 
@@ -161,7 +184,7 @@
 
 
 
-    <div class="gradient-glow"></div>
+    <div v-if="!brandPicture" class="gradient-glow"></div>
   </div>
 
   <McpModal v-model="showMcpModal" />
@@ -185,7 +208,7 @@
 import { useModelLabels } from '~/composables/useModelLabels'
 import { useRouter } from 'vue-router';
 import { useExcel } from '~/composables/useExcel';
-import { onMounted, nextTick } from 'vue';
+import { onMounted } from 'vue';
 import Spinner from '@/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue';
 import ConnectorsSignInStrip from '~/components/connectors/ConnectorsSignInStrip.vue';
@@ -313,8 +336,27 @@ const showOnboardingBanner = computed(() => {
 })
 
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { isMcpEnabled } = useOrgSettings()
+
+// Organization branding (Settings → Branding). All of it is absent — and the
+// page renders exactly as before — unless the organization set it.
+const brand = useBrandTheme()
+const brandGreeting = computed(() => {
+  const firstName = ((currentUser.value as any)?.name || '').trim().split(' ')[0]
+  return brand.greeting(locale.value, firstName)
+})
+const brandSubtitle = computed(() => brand.subtitle(locale.value))
+const brandFooter = computed(() => brand.footer(locale.value))
+const brandPicture = computed(() => brand.backgroundUrl.value)
+const BRAND_PICTURE_POSITION = { left: 'left bottom', center: 'center bottom', right: 'right bottom' } as const
+const brandPictureStyle = computed(() => ({
+  backgroundImage: `url("${brandPicture.value}")`,
+  backgroundPosition: BRAND_PICTURE_POSITION[brand.theme.value.home.background_focus] || BRAND_PICTURE_POSITION.center,
+}))
+// Mirroring flips the element, so the side kept in view flips with it.
+const brandPictureMirrored = computed(() =>
+  brand.theme.value.home.background_mirror_rtl && ['he', 'ar', 'fa', 'ur'].includes(locale.value))
 const isAdmin = computed<boolean>(() => useCan('full_admin_access'))
 
 const menuItems = computed(() => {
@@ -453,6 +495,26 @@ async function signOff() {
 </script>
 
 <style scoped>
+.brand-home-picture {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: min(46vh, 30rem);
+    background-size: cover;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    z-index: 0;
+    /* Opaque at the bottom edge, gone by the top: the picture has no upper
+       border to align with anything, and text above it sits on the page
+       colour rather than on the picture. */
+    -webkit-mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 100%);
+    mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 100%);
+}
+
+.brand-home-picture--mirrored {
+    transform: scaleX(-1);
+}
+
 .gradient-glow {
     background-image: linear-gradient(45deg, #BE93C5, #7BC6CC, #DBE6F6);
     border-radius: 9999px;

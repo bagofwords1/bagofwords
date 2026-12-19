@@ -6,7 +6,7 @@ import pytest
 
 from tests.e2e.dashboards.dashboard_setup import as_, own
 from tests.e2e.dashboards.test_collaboration import (
-    drawn, spawned, _edit, _finish, _grant_editor, _publish_api, _rows,
+    drawn, spawned, _edit, _finish, _grant_editor, _publish_api, _rows,  # noqa: F401 - pytest fixture
 )
 
 

@@ -5,14 +5,11 @@ Tests the full OAuth sign-in flow using MockOAuthProvider from
 tests/mocks/mock_oauth_provider.py. Verifies credential storage, overlay sync,
 multi-provider support, token refresh, and re-sign-in behavior.
 """
-import json
 import time
 import urllib.parse
-from datetime import datetime, timedelta, timezone
-from unittest.mock import patch, AsyncMock, MagicMock
+from unittest.mock import patch, AsyncMock
 
 import pytest
-import httpx
 
 from tests.mocks.mock_oauth_provider import MockOAuthProvider, patch_oauth_for_tests
 from app.services.connection_oauth_service import auto_provision_connection_credentials

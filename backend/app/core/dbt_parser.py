@@ -1,7 +1,5 @@
-import os
 import yaml
 import re
-import glob
 from pathlib import Path
 from collections import defaultdict
 from app.core.git_file_walker import repo_glob

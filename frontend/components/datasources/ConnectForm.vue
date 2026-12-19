@@ -1050,5 +1050,5 @@ onMounted(() => { fetchAvailable() })
 .connection-form-minimal .connection-config-grid span { display: block; margin: 0 0 6px; font-size: 11px; line-height: 1.5; }
 .connection-form-minimal .connection-credentials, .connection-form-minimal .connection-credential-grid { display: flex; flex-direction: column; gap: 16px; }
 .connection-form-minimal .connection-field, .connection-form-minimal .connection-auth-selector, .connection-form-minimal .connection-auth-toggle { margin: 0; }
-:global(.dark .connection-form-minimal input), :global(.dark .connection-form-minimal select), :global(.dark .connection-form-minimal textarea) { border-color: rgb(55 65 81); }
+:global(.dark .connection-form-minimal input), :global(.dark .connection-form-minimal select), :global(.dark .connection-form-minimal textarea) { border-color: rgb(var(--color-gray-700, 55 65 81)); }
 </style>

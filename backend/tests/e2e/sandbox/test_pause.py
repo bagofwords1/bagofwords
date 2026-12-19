@@ -7,9 +7,8 @@ from datetime import timedelta
 import pytest
 
 from app.models.sandbox import Sandbox, SandboxEvent
-from app.services.sandbox import errors, jobs
+from app.services.sandbox import jobs
 from app.services.sandbox.drivers import fake as fake_driver
-from app.services.sandbox.errors import SandboxError
 from app.services.sandbox.service import RunRequest
 from app.services.sandbox.testing.sandboxd_stub import get_stub_host
 

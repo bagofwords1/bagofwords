@@ -1,4 +1,4 @@
-"""Names an agent (DataSource) or a Connection used to have.
+"""Names an agent (DataSource), a Connection or a saved query (Entity) used to have.
 
 Saved step and entity code reaches a source by name:
 `ds_clients["<agent>:<connection>"]`. A rename would strand every saved query
@@ -15,6 +15,9 @@ agent, `connection_id` is the connection that answered to the bare
 active connection then, None when it had several (the bare key did not
 exist). The bare old key is that connection's and no other's -- replacing
 the agent's connection later must not hand saved code a different database.
+
+A saved query is reached by `load_entity("<title or slug>")`: both its title
+and its slug are tracked, as `{"name": <old title or slug>}` entries.
 """
 from __future__ import annotations
 
@@ -76,19 +79,22 @@ def _sole_active_connection_id(connection, data_source_id) -> Optional[str]:
     return ids[0] if len(ids) == 1 else None
 
 
-def _record(mapper, connection, target, bare_owner) -> None:
-    history = inspect(target).attrs.name.history
-    if not history.has_changes():
+def _record(mapper, connection, target, bare_owner, attrs=("name",)) -> None:
+    state = inspect(target).attrs
+    histories = [getattr(state, a).history for a in attrs]
+    if not any(h.has_changes() for h in histories):
         return
     stored = target.previous_names if isinstance(target.previous_names, (list, tuple)) else []
     entries = [e if isinstance(e, dict) else {"name": e, "connection_id": None}
                for e in stored if _entry_name(e)]
-    for old in history.deleted or ():
-        if isinstance(old, str) and old:
-            entries = [e for e in entries if e["name"] != old]
-            entries.append({"name": old, "connection_id": bare_owner(connection, target)})
+    for history in histories:
+        for old in history.deleted or ():
+            if isinstance(old, str) and old:
+                entries = [e for e in entries if e["name"] != old]
+                entries.append({"name": old, "connection_id": bare_owner(connection, target)})
     # Renamed back: the name is current again, not a former one.
-    entries = [e for e in entries if e["name"] != target.name][-MAX_FORMER_NAMES:]
+    current = {getattr(target, a, None) for a in attrs}
+    entries = [e for e in entries if e["name"] not in current][-MAX_FORMER_NAMES:]
     target.previous_names = entries or None
 
 
@@ -105,6 +111,17 @@ def _record_connection_name(mapper, connection, target) -> None:
     _record(mapper, connection, target, lambda conn, row: None)
 
 
+def _record_entity_names(mapper, connection, target) -> None:
+    _record(mapper, connection, target, lambda conn, row: None, attrs=("title", "slug"))
+
+
+def entity_former_names(entity) -> list[str]:
+    """The titles and slugs a saved query used to have, oldest first; never
+    its current title or slug."""
+    current = {getattr(entity, "title", None), getattr(entity, "slug", None)}
+    return [n for n in names_of(getattr(entity, "previous_names", None)) if n not in current]
+
+
 def track_former_names(model) -> None:
-    hook = _record_agent_name if model.__tablename__ == "data_sources" else _record_connection_name
-    event.listen(model, "before_update", hook)
+    hooks = {"data_sources": _record_agent_name, "entities": _record_entity_names}
+    event.listen(model, "before_update", hooks.get(model.__tablename__, _record_connection_name))

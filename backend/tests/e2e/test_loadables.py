@@ -324,7 +324,6 @@ def test_resolve_entity_denied_when_no_ds_access(monkeypatch):
             db.add(entity)
             await db.commit()
 
-            import app.ai.code_execution.loadables as loadables_mod
 
             async def _deny(*args, **kwargs):
                 return False

@@ -8,7 +8,6 @@ The LLM is the only stubbed boundary.
 from __future__ import annotations
 
 import asyncio
-import os
 from datetime import date
 
 import pandas as pd

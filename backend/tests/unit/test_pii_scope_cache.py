@@ -9,7 +9,6 @@ previous scope left in the cache while a load for the new scope is pending.
 import asyncio
 import types
 
-import pytest
 
 import app.ai.llm.llm as llm_mod
 from app.ai.llm.llm import LLM

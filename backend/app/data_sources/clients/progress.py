@@ -20,7 +20,7 @@ import time
 from contextvars import ContextVar
 from functools import wraps
 from collections.abc import Sized
-from typing import Any, Awaitable, Callable, Optional, Union
+from typing import Awaitable, Callable, Optional, Union
 
 
 # A callback may be sync or async. Both return None in practice.

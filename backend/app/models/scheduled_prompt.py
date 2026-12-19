@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Text, Index, text
+from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Index, text
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
 

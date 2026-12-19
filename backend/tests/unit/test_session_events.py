@@ -280,7 +280,6 @@ async def test_compaction_folds_durable_drops_ephemeral(db):
 async def test_feedback_service_hook_emits_events(db):
     """The real CompletionFeedbackService hook emits given/changed/removed
     events keyed to the completion, and they render in context."""
-    from types import SimpleNamespace
     from app.models.completion_feedback import CompletionFeedback
     from app.services.completion_feedback_service import CompletionFeedbackService
     from app.ai.context.session_events import (

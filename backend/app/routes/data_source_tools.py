@@ -32,7 +32,6 @@ from app.services.tool_policy_service import (
     policy_not_allowed_for,
     VALID_TOOL_POLICIES,
     normalize_tool_policy,
-    resolve_effective_policy,
 )
 
 

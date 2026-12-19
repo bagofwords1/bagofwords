@@ -186,8 +186,7 @@ def test_inbound_email_autolinks_and_threads(
     from app.dependencies import async_session_maker
     from app.models.external_platform import ExternalPlatform
     from app.services.external_platform_manager import ExternalPlatformManager
-    from app.models.completion import Completion
-    from sqlalchemy import select
+    from app.models.completion import Completion  # noqa: F401 - registers SQLAlchemy models
 
     # Insert an email channel directly (skip the IMAP probe; not under test here).
     platform_config = {
@@ -287,8 +286,7 @@ def test_inbound_spoofed_email_rejected(
     org_id = whoami(token)["organizations"][0]["id"]
     domain = member_email.split("@", 1)[1]
 
-    from app.dependencies import async_session_maker
-    from app.models.external_platform import ExternalPlatform
+    from app.models.external_platform import ExternalPlatform  # noqa: F401 - registers SQLAlchemy models
     from app.services.email_poller_service import EmailPoller, _processed_message_ids
     from app.services.email.mailbox_reader import FakeMailboxReader
 
@@ -422,3 +420,71 @@ def test_inbound_non_member_ignored_and_audited(smtp_sink, create_user, login_us
     assert result.get("success") is False  # no mapping -> not processed
     assert called["completion"] == 0
     assert any((a.details or {}).get("from_address") == stranger for a in audits)
+
+
+# ---------------------------------------------------------------------------
+# Telemetry: creating the integration reports whether it can receive mail
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("with_imap", [False, True])
+def test_creating_the_integration_reports_its_inbound_state_to_telemetry(
+    smtp_sink, create_user, login_user, whoami, monkeypatch, with_imap
+):
+    """`external_platform_created` carries `inbound_enabled`, and it matches
+    the capability the saved integration actually has."""
+    host, port, _handler = smtp_sink
+    email = _unique_email()
+    create_user(email=email)
+    token = login_user(email, "test123")
+    org_id = whoami(token)["organizations"][0]["id"]
+
+    # Boundaries only: the IMAP server and the telemetry sink.
+    class _FakeIMAP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def login(self, *args, **kwargs):
+            return "OK", [b""]
+
+        def select(self, *args, **kwargs):
+            return "OK", [b"0"]
+
+        def logout(self):
+            return "BYE", [b""]
+
+    import app.services.email.pinned as pinned
+    monkeypatch.setattr(pinned, "PinnedIMAP4_SSL", _FakeIMAP)
+    monkeypatch.setattr(pinned, "PinnedIMAP4", _FakeIMAP)
+
+    captured = []
+
+    async def _capture(event, properties=None, user_id=None, org_id=None, occurred_at=None):
+        captured.append((event, dict(properties or {})))
+
+    from app.core.telemetry import Telemetry
+    monkeypatch.setattr(Telemetry, "capture", _capture)
+
+    from main import app
+    from fastapi.testclient import TestClient
+
+    body = {
+        "smtp_host": host, "smtp_port": port, "smtp_username": "analyst@bow.test",
+        "smtp_password": "", "smtp_security": "none", "from_address": "analyst@bow.test",
+    }
+    if with_imap:
+        body.update({"imap_host": "imap.bow.test", "imap_username": "analyst@bow.test", "imap_password": "x"})
+
+    res = TestClient(app).post(
+        "/api/settings/integrations/email", json=body,
+        headers={"Authorization": f"Bearer {token}", "X-Organization-Id": org_id},
+    )
+    assert res.status_code == 200, res.text
+    saved_inbound = res.json()["platform_config"]["inbound_enabled"]
+    assert saved_inbound is with_imap
+
+    created = [props for event, props in captured if event == "external_platform_created"]
+    assert len(created) == 1, captured
+    assert created[0]["platform_type"] == "email"
+    assert created[0]["inbound_enabled"] is saved_inbound

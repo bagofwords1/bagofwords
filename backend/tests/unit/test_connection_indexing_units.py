@@ -17,7 +17,6 @@ from app.models.base import BaseSchema
 from app.models.connection import Connection
 from app.models.connection_indexing import (
     ConnectionIndexing,
-    ConnectionIndexingStatus,
     ConnectionIndexingUnit,
 )
 from app.models.organization import Organization

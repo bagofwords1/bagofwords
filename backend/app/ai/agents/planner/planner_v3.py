@@ -92,7 +92,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import LLM
 from app.ai.llm.types import (
-    LLMStreamEvent,
     Message,
     MessageStopEvent,
     ReasoningCompleteEvent,

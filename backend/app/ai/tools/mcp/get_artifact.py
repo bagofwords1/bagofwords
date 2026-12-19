@@ -6,7 +6,7 @@ shows and the version history), not the chart rows a renderer needs. It also
 names the artifact viewer, so MCP Apps hosts render the dashboard beside it.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select

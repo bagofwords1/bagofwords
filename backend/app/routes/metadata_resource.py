@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, get_current_organization
 from app.services.metadata_indexing_job_service import MetadataIndexingJobService # Updated service name
@@ -6,7 +6,7 @@ from app.schemas.metadata_resource_schema import MetadataResourceList # Updated 
 from app.core.auth import current_user
 from app.models.user import User
 from app.models.organization import Organization
-from app.core.permissions_decorator import requires_permission, requires_resource_permission
+from app.core.permissions_decorator import requires_resource_permission
 from typing import Optional
 
 # Use a more generic tag like 'metadata'

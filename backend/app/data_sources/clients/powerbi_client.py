@@ -6,7 +6,11 @@ from typing import List, Dict, Optional, Tuple
 import requests
 from app.core.egress import pinned_request, pinned_session
 import pandas as pd
+import contextlib
+import random
 import re
+import threading
+import time
 from urllib.parse import unquote
 
 
@@ -69,6 +73,11 @@ def _clean_table_display_name(table_name: str) -> str:
                 return last
 
     return table_name
+
+
+class QueryDeadlineReached(Exception):
+    """An executeQueries request was not sent: the delegated token would
+    expire first. Says nothing about the user's access to the model."""
 
 
 class PowerBIClient(DataSourceClient):
@@ -172,6 +181,18 @@ class PowerBIClient(DataSourceClient):
         # unindexed_table_prefixes() so a refresh skips them without pruning
         # tables an earlier run indexed for them.
         self._unread_models: set = set()
+        # Known models whose access this run did not settle (probe cap, or
+        # Power BI throttled/failed the probe): kept as they were, see
+        # unprobed_dataset_ids().
+        self._unprobed_dataset_ids: set = set()
+        # While set, every executeQueries attempt `_request` sends (retries
+        # included) first takes a rate token from `bucket` (if any) and is
+        # refused past `deadline` (see `_query_gate`).
+        self._query_gate: Optional[Dict] = None
+        # Models an executeQueries request failed for this run in a way that
+        # says nothing about access (throttled or 5xx after retries, network
+        # error, token expired or about to): see `_note_inconclusive`.
+        self._inconclusive_reads: set = set()
         # Workspaces this identity has no role in, but whose datasets it can
         # still query item-level. Populated lazily on a 401/403 from the
         # workspace-scoped endpoint; makes the tenant-level URL sticky so the
@@ -1510,6 +1531,8 @@ UNION(
         # Fresh crawl → reset per-run diagnostics.
         self.discovery_diagnostics = []
         self._unread_models = set()
+        self._unprobed_dataset_ids = set()
+        self._inconclusive_reads = set()
 
         # datasetId -> [(schema_table_name, prior_entry), ...] for reuse.
         # Entries without columns are ignored so a previously-unreadable
@@ -1585,7 +1608,47 @@ UNION(
         # There is no delegated "list models shared with me" API, so the known
         # catalog is the candidate list: probe each prior dataset the listing
         # missed and keep the ones this identity can actually query.
-        all_ds_tasks.extend(self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks))
+        #
+        # A tracked background run of a user's own catalog probes every one of
+        # them, paced under the rate limit; anything else (a request someone
+        # waits on, the org's own identity) keeps the fast, capped probe here.
+        #
+        # The paced probe runs AFTER the listed models are read (Phases 2-3,
+        # just before Phase 4), so the listed models are read exactly as
+        # before, with a token as fresh as before. On an explicit refresh the
+        # models it reaches are then read live too, while the token lasts;
+        # one not read in time, or whose read fails, keeps its catalog
+        # definition (`paced_reached`) instead of being dropped. A token whose
+        # expiry cannot be read, or that is already inside the safety margin
+        # when the run starts, gets no long probe: it probes here, early,
+        # exactly as before, while the token is still valid. A deferred probe
+        # that the token's deadline overtakes sends nothing past it (those
+        # models are kept as unprobed, never revoked).
+        paced_probe = (
+            unit_sink is not None and self._delegated
+            and self._probe_deadline() is not None
+            and self._probe_wallclock() < self._probe_deadline()
+        )
+        paced_reached: set = set()
+        reached_read_live = 0
+        # A background run's whole executeQueries budget, for every
+        # background run of a user's own catalog, whatever the token has
+        # left: the probe (early or paced), the listed models' reads and the
+        # reached models' reads all wait for it, so the run as a whole stays
+        # under the per-user limit however large the catalog. Nobody waits on
+        # a background run; a refresh someone does wait on, and the org's own
+        # identity, have no bucket and keep today's speed.
+        run_bucket = (
+            self._new_query_bucket()
+            if unit_sink is not None and self._delegated else None
+        )
+        if not paced_probe:
+            # Capped, as before (paced only in a background run); and no
+            # probe goes out once the token itself is about to expire
+            # (EXPIRY_SKEW_S), where it would be refused like a model the
+            # user does not hold.
+            with self._query_gate_for(self._expiry_deadline(), bucket=run_bucket):
+                all_ds_tasks.extend(self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks))
 
         # Routine discovery reuses known models. Explicit refresh still uses
         # prior metadata to locate models, but reads their columns live.
@@ -1621,85 +1684,104 @@ UNION(
                 len(all_ds_tasks) - len(introspect_tasks), len(introspect_tasks),
             )
 
-        # Phase 2: Try batch admin scan (tables + relationships in bulk), only
-        # for workspaces that still have datasets needing introspection.
-        ws_ids = sorted({ws_id for _, _, ws_id in introspect_tasks})
-        admin_scan_results: Dict[str, tuple] = {}  # ds_id -> (tables, relationships)
-        try:
-            if ws_ids:
-                admin_scan_results = self._batch_admin_scan(ws_ids)
-        except IndexingCancelled:
-            raise
-        except Exception as e:
-            logging.debug(f"Batch admin scan unavailable, falling back to COLUMNSTATISTICS: {e}")
+        # Listed models are read live with the token as it is: no read goes
+        # out once it is about to expire, and in a background run every read
+        # is paced by the run's budget (see `run_bucket`). A read the gate
+        # refuses fails without saying anything about access, and a known
+        # model keeps its last indexed definition below.
+        with self._query_gate_for(self._expiry_deadline(), bucket=run_bucket):
+            # Phase 2: Try batch admin scan (tables + relationships in bulk), only
+            # for workspaces that still have datasets needing introspection.
+            ws_ids = sorted({ws_id for _, _, ws_id in introspect_tasks})
+            admin_scan_results: Dict[str, tuple] = {}  # ds_id -> (tables, relationships)
+            try:
+                if ws_ids:
+                    admin_scan_results = self._batch_admin_scan(ws_ids)
+            except IndexingCancelled:
+                raise
+            except Exception as e:
+                logging.debug(f"Batch admin scan unavailable, falling back to COLUMNSTATISTICS: {e}")
 
-        # Phase 3: For datasets the admin scan did not cover WITH TABLES, use
-        # parallel COLUMNSTATISTICS. A dataset can appear in the admin-scan
-        # results with an EMPTY table list (model not refreshed since enhanced
-        # metadata scanning was enabled, all-hidden tables, some DirectLake
-        # models). Treating "present in scan" as final would shadow the DAX
-        # fallback that often *can* read it — so fall through on an empty scan
-        # result, not just a missing one.
-        ds_reasons: Dict[str, str] = {}          # "ws_id:ds_id" -> why no tables
-        fallback_tasks = []
+            # Phase 3: For datasets the admin scan did not cover WITH TABLES, use
+            # parallel COLUMNSTATISTICS. A dataset can appear in the admin-scan
+            # results with an EMPTY table list (model not refreshed since enhanced
+            # metadata scanning was enabled, all-hidden tables, some DirectLake
+            # models). Treating "present in scan" as final would shadow the DAX
+            # fallback that often *can* read it — so fall through on an empty scan
+            # result, not just a missing one.
+            ds_reasons: Dict[str, str] = {}          # "ws_id:ds_id" -> why no tables
+            fallback_tasks = []
 
-        # Datasets the scan described but gave no relationships for. The scan is
-        # all-or-nothing per tenant setting, so this is common; ask the model
-        # directly rather than indexing a join-less schema.
-        rel_only_tasks: List[Tuple[str, str, str]] = list(staged_without_rels)  # (ws_id, ds_id, key)
+            # Datasets the scan described but gave no relationships for. The scan is
+            # all-or-nothing per tenant setting, so this is common; ask the model
+            # directly rather than indexing a join-less schema.
+            rel_only_tasks: List[Tuple[str, str, str]] = list(staged_without_rels)  # (ws_id, ds_id, key)
 
-        for ws, ds, ws_id in discovery_items(introspect_tasks, 'model_metadata', label=lambda task: task[1].get('name')):
-            ds_id = ds.get("id")
-            key = f"{ws_id}:{ds_id}"
-            scan_tables, scan_rels = admin_scan_results.get(ds_id, ([], []))
-            if scan_tables:
-                ds_table_results[key] = (scan_tables, scan_rels)
-                _stage_model(ds_id, scan_tables, scan_rels)
-                if not scan_rels:
-                    rel_only_tasks.append((ws_id, ds_id, key))
-            else:
-                fallback_tasks.append((ws, ds, ws_id, key))
+            for ws, ds, ws_id in discovery_items(introspect_tasks, 'model_metadata', label=lambda task: task[1].get('name')):
+                ds_id = ds.get("id")
+                key = f"{ws_id}:{ds_id}"
+                scan_tables, scan_rels = admin_scan_results.get(ds_id, ([], []))
+                if scan_tables:
+                    ds_table_results[key] = (scan_tables, scan_rels)
+                    _stage_model(ds_id, scan_tables, scan_rels)
+                    if not scan_rels:
+                        rel_only_tasks.append((ws_id, ds_id, key))
+                else:
+                    fallback_tasks.append((ws, ds, ws_id, key))
 
-        if fallback_tasks:
-            with ThreadPoolExecutor(max_workers=10) as pool:
-                try:
-                    tbl_futures = {}
-                    for ws, ds, ws_id, key in fallback_tasks:
-                        ds_id = ds.get("id")
-                        tbl_futures[pool.submit(self.get_dataset_tables_with_reason, ws_id, ds_id)] = key
+            if fallback_tasks:
+                with ThreadPoolExecutor(max_workers=10) as pool:
+                    try:
+                        tbl_futures = {}
+                        for ws, ds, ws_id, key in fallback_tasks:
+                            ds_id = ds.get("id")
+                            tbl_futures[pool.submit(self.get_dataset_tables_with_reason, ws_id, ds_id)] = key
 
-                    for fut in discovery_items(as_completed(tbl_futures), 'model_introspection', label=lambda fut: tbl_futures[fut], total=len(tbl_futures)):
-                        key = tbl_futures[fut]
-                        try:
-                            tbls, rels, reason = fut.result()
-                            ds_table_results[key] = (tbls, rels)
-                            _stage_model(key.split(":", 1)[1], tbls, rels)
-                            if not tbls and reason:
-                                ds_reasons[key] = reason
-                        except IndexingCancelled:
-                            raise
-                        except Exception as e:
-                            ds_table_results[key] = ([], [])
-                            ds_reasons[key] = f"introspection error: {self._short_error(e)}"
-                except IndexingCancelled:
-                    for pending in tbl_futures:
-                        pending.cancel()
-                    raise
+                        for fut in discovery_items(as_completed(tbl_futures), 'model_introspection', label=lambda fut: tbl_futures[fut], total=len(tbl_futures)):
+                            key = tbl_futures[fut]
+                            try:
+                                tbls, rels, reason = fut.result()
+                                ds_table_results[key] = (tbls, rels)
+                                _stage_model(key.split(":", 1)[1], tbls, rels)
+                                if not tbls and reason:
+                                    ds_reasons[key] = reason
+                            except IndexingCancelled:
+                                raise
+                            except Exception as e:
+                                ds_table_results[key] = ([], [])
+                                ds_reasons[key] = f"introspection error: {self._short_error(e)}"
+                    except IndexingCancelled:
+                        for pending in tbl_futures:
+                            pending.cancel()
+                        raise
 
-        if rel_only_tasks:
-            # Serial, and stops early: the FIRST dataset settles whether this
-            # endpoint accepts INFO functions at all, and if it doesn't there is
-            # nothing to gain from asking the rest (see
-            # `_get_relationships_via_dax`). Costs one request per dataset when
-            # supported, one request total when not.
-            for ws_id, ds_id, key in discovery_items(rel_only_tasks, 'relationships', label=lambda task: task[1]):
-                if self._info_functions_supported is False:
-                    break
-                rels = self._get_relationships_via_dax(ws_id, ds_id)
-                if rels:
-                    tbls, _ = ds_table_results[key]
-                    self._add_relationship_key_columns(tbls, rels)
-                    ds_table_results[key] = (tbls, rels)
+            if rel_only_tasks:
+                # Serial, and stops early: the FIRST dataset settles whether this
+                # endpoint accepts INFO functions at all, and if it doesn't there is
+                # nothing to gain from asking the rest (see
+                # `_get_relationships_via_dax`). Costs one request per dataset when
+                # supported, one request total when not.
+                for ws_id, ds_id, key in discovery_items(rel_only_tasks, 'relationships', label=lambda task: task[1]):
+                    if self._info_functions_supported is False:
+                        break
+                    rels = self._get_relationships_via_dax(ws_id, ds_id)
+                    if rels:
+                        tbls, _ = ds_table_results[key]
+                        self._add_relationship_key_columns(tbls, rels)
+                        ds_table_results[key] = (tbls, rels)
+
+        if paced_probe:
+            # One rate limit and one deadline for every executeQueries the
+            # probe and the live reads send, retries included.
+            with self._query_gate_for(self._probe_deadline(), bucket=run_bucket):
+                reached = self._probe_unlisted_prior_datasets(prior_by_dataset, all_ds_tasks, paced=True)
+                paced_reached = {str(ds.get("id")) for _, ds, _ in reached}
+                all_ds_tasks.extend(reached)
+                if force_refresh and reached:
+                    reached_read_live = len(reached)
+                    for key, (tbls, rels) in self._read_reached_models(reached, unit_sink, _stage_model).items():
+                        ds_table_results[key] = (tbls, rels)
+                        paced_reached.discard(key.split(":", 1)[1])
 
         # Phase 4: Assemble Table objects (CPU-only, no I/O)
         for ws, ds, ws_id in discovery_items(all_ds_tasks, 'assembling_models', label=lambda task: task[1].get('name')):
@@ -1724,7 +1806,12 @@ UNION(
             # Incremental reuse: this dataset was not introspected — rebuild its
             # tables from the prior catalog, refreshed with the listing's
             # current dataset/workspace names and reports.
-            prior_entries = prior_by_dataset.get(str(ds_id)) if not force_refresh else None
+            # A model the paced probe reached is always rebuilt from the
+            # catalog (its access was just checked; see the probe above).
+            prior_entries = (
+                prior_by_dataset.get(str(ds_id))
+                if not force_refresh or str(ds_id) in paced_reached else None
+            )
             if prior_entries is not None:
                 tables.extend(self._tables_from_prior(
                     prior_entries, ds, ws_id, ws_name,
@@ -1739,6 +1826,25 @@ UNION(
             # indexing job) instead of silently dropping the semantic model.
             # We deliberately do NOT emit a phantom table — a column-less table
             # is not queryable and would just move the failure downstream.
+            if (not ds_tables and prior_by_dataset.get(str(ds_id))
+                    and str(ds_id) in self._inconclusive_reads):
+                # Listed, or confirmed by the probe, moments ago, and its live
+                # read failed in a way that says nothing about access
+                # (throttled, a 5xx, the network, the token running out). Keep
+                # its last indexed definition and report the failed read; do
+                # not drop it (a model left out of a personal catalog is
+                # revoked). A read Power BI refused with a valid token is
+                # still skipped below, as before.
+                self._keep_prior_on_failed_read(
+                    ds_id, ds_name, ws_id, ws_name,
+                    ds_reasons.get(key, "no tables discovered"),
+                    prior_by_dataset[str(ds_id)],
+                )
+                tables.extend(self._tables_from_prior(
+                    prior_by_dataset[str(ds_id)], ds, ws_id, ws_name,
+                    reports_by_dataset.get(ds_id, []),
+                ))
+                continue
             if not ds_tables:
                 self._skip_model(
                     ds_id, ds_name, ws_id, ws_name,
@@ -1877,94 +1983,393 @@ UNION(
                 "PowerBI discovery: %d table(s), %d relationship(s)", len(tables), total_fks
             )
 
-        discovery_summary('reused_models', len(all_ds_tasks) - len(introspect_tasks))
-        discovery_summary('inspected_models', len(introspect_tasks))
+        inspected = len(introspect_tasks) + reached_read_live
+        discovery_summary('reused_models', len(all_ds_tasks) - inspected)
+        discovery_summary('inspected_models', inspected)
         discovery_summary('unreadable_models', len(self.discovery_diagnostics))
         self._schemas_cache = tables
         return tables
 
-    # Cap on how many unlisted datasets we probe per discovery run.
-    # executeQueries is rate-limited to ~120 requests/min/user and that budget is
-    # shared with the user's real queries, so this stays bounded and is reported
-    # (not silently truncated) when it bites.
+    # Probing unlisted datasets (see `_probe_unlisted_prior_datasets`).
+    # executeQueries allows 120 requests per minute per user, "regardless of
+    # the dataset" (Microsoft's Execute Queries docs), and the user's own chat
+    # queries and our COLUMNSTATISTICS reads draw on the same budget.
+    #
+    # Where someone waits on the result (a Reload, a chat, a credential save)
+    # at most MAX_UNLISTED_PROBES are sent, as fast as before. In a tracked
+    # background run of a user's own catalog every dataset is probed: the
+    # first PROBE_BURST at once, then PROBE_RATE_PER_S, i.e. at most ~100 in
+    # any minute, leaving room for the user's queries.
+    #
+    # A dataset whose access a run did not settle (past the cap, or Power BI
+    # throttled the probe) is neither added nor dropped: it is reported as
+    # unprobed and keeps what the catalog already recorded for it.
     MAX_UNLISTED_PROBES = 60
+    PROBE_BURST = 40
+    PROBE_RATE_PER_S = 1.0
+    PROBE_WORKERS = 10
+    # A delegated token is fixed for the client's life and is refreshed only
+    # when under 5 minutes are left before a run starts. Paced probing stops
+    # this long before it expires: a probe sent with an expired token is
+    # refused like a model the user does not hold, and would revoke it.
+    PROBE_TOKEN_MARGIN_S = 300
+    # Seams for tests: the pacing waits on these, never on the wall clock.
+    _probe_clock = staticmethod(time.monotonic)
+    _probe_sleep = staticmethod(time.sleep)
+    _probe_wallclock = staticmethod(time.time)
+    # Picks which MAX_UNLISTED_PROBES a capped probe checks (rotates per run).
+    _probe_rng = random.Random()
+    # A capped probe stops this long before the token's own expiry (clock
+    # skew plus one request's flight time).
+    EXPIRY_SKEW_S = 30
+
+    def _token_expires_at(self) -> Optional[float]:
+        """The access token's `exp` (epoch seconds), read from its JWT payload
+        without verifying it (only used to stop early), or None."""
+        import base64
+        import json as _json
+
+        try:
+            payload = str(self._access_token or "").split(".")[1]
+            payload += "=" * (-len(payload) % 4)
+            exp = float(_json.loads(base64.urlsafe_b64decode(payload)).get("exp"))
+            # Seconds since the epoch (RFC 7519). Anything else (e.g. ms) is
+            # not trusted: no deadline means no long probe.
+            return exp if 1e9 < exp < 1e11 else None
+        except Exception:
+            return None
+
+    def _probe_deadline(self) -> Optional[float]:
+        """When paced probing and live reads must stop (token expiry minus
+        PROBE_TOKEN_MARGIN_S), or None when the expiry is unknown."""
+        expires_at = self._token_expires_at()
+        return expires_at - self.PROBE_TOKEN_MARGIN_S if expires_at is not None else None
+
+    def _expiry_deadline(self) -> Optional[float]:
+        """When a delegated token is about to expire (EXPIRY_SKEW_S before
+        `exp`), or None for the org's own identity or an unreadable expiry."""
+        expires_at = self._token_expires_at() if self._delegated else None
+        return expires_at - self.EXPIRY_SKEW_S if expires_at is not None else None
+
+    def _token_expired(self) -> bool:
+        deadline = self._expiry_deadline()
+        return deadline is not None and self._probe_wallclock() >= deadline
+
+    def _new_query_bucket(self) -> Dict:
+        """The executeQueries budget of one discovery run (token bucket)."""
+        return {"tokens": float(self.PROBE_BURST), "at": self._probe_clock(),
+                "lock": threading.Lock()}
+
+    @contextlib.contextmanager
+    def _query_gate_for(self, deadline: Optional[float], *, bucket: Optional[Dict] = None):
+        """Gate every executeQueries attempt `_request` makes inside the block:
+        refused once `deadline` passes, and drawn from `bucket` (shared by all
+        threads, and by every phase of the run given the same bucket).
+        Enforced per HTTP attempt, so retries of a throttled request count
+        and are cut off like first attempts."""
+        gate = {"deadline": deadline, "bucket": bucket}
+        previous, self._query_gate = self._query_gate, gate
+        try:
+            yield gate
+        finally:
+            self._query_gate = previous
+
+    def _pass_query_gate(self, url: str) -> None:
+        """Called by `_request` before each attempt. Raises
+        `QueryDeadlineReached` once the gate's deadline has passed."""
+        gate = self._query_gate
+        if gate is None or not url.endswith("/executeQueries"):
+            return
+        if gate["deadline"] is not None and self._probe_wallclock() >= gate["deadline"]:
+            raise QueryDeadlineReached("access token expires before this request could be sent")
+        bucket = gate["bucket"]
+        if bucket is not None:
+            with bucket["lock"]:
+                self._take_probe_token(bucket, deadline=gate["deadline"])
+            if gate["deadline"] is not None and self._probe_wallclock() >= gate["deadline"]:
+                raise QueryDeadlineReached("access token expires before this request could be sent")
+
+    def _mark_unprobed(self, ds_id, prior_entries) -> None:
+        self._unprobed_dataset_ids.add(str(ds_id))
+        # Also an unread part, so the shared catalog keeps its tables too.
+        for prior_name, entry in prior_entries or []:
+            name = ((entry.get("metadata_json") or {}).get("powerbi") or {}).get("datasetName")
+            self._unread_models.add(str(name or prior_name.split("/", 1)[0]))
+
+    def unprobed_dataset_ids(self) -> List[str]:
+        """Known semantic models whose access the last crawl did not settle
+        for this identity. Not "no access": a per-user catalog keeps what it
+        already recorded for them instead of revoking it."""
+        return sorted(self._unprobed_dataset_ids)
+
+    def _refill(self, bucket: Dict) -> None:
+        now = self._probe_clock()
+        bucket["tokens"] = min(
+            float(self.PROBE_BURST),
+            bucket["tokens"] + (now - bucket["at"]) * self.PROBE_RATE_PER_S,
+        )
+        bucket["at"] = now
+
+    def _take_probe_token(self, bucket: Dict, cost: float = 1.0,
+                          deadline: Optional[float] = None) -> None:
+        """Wait until `cost` more executeQueries may go (token bucket).
+        Callers sharing a bucket across threads hold its lock.
+
+        Raises `QueryDeadlineReached` instead of waiting when the turn would
+        come only at or past `deadline`: no wait outlasts the token."""
+        from app.data_sources.clients.progress import discovery_heartbeat
+
+        while True:
+            self._refill(bucket)
+            if bucket["tokens"] >= cost:
+                bucket["tokens"] -= cost
+                return
+            wait_s = (cost - bucket["tokens"]) / self.PROBE_RATE_PER_S
+            if deadline is not None and self._probe_wallclock() + wait_s >= deadline:
+                raise QueryDeadlineReached("access token expires before this request's turn")
+            self._probe_sleep(min(1.0, wait_s))
+            # Bounded wait: lets a stop request through and tells the run's
+            # idle watchdog this is pacing, not a hang.
+            discovery_heartbeat()
+
+    def _read_reached_models(self, reached, unit_sink, stage_model) -> Dict[str, tuple]:
+        """Read live the models a paced probe reached, as an explicit refresh
+        reads every model, while the token lasts (PROBE_TOKEN_MARGIN_S).
+
+        Runs inside the probe's query gate: every executeQueries a read sends
+        (retries included) is paced by the same bucket and refused past the
+        deadline, so probing and reading together stay under the user's
+        budget. A read is only started (never queued) while time is left.
+
+        Returns {"ws_id:ds_id": (tables, relationships)} for the models read
+        with tables. A model left out (no time left, a failed or empty read)
+        keeps its catalog definition: its access was just confirmed, so a
+        read that failed (throttled, token expiring) is no reason to drop it.
+        """
+        import logging
+        from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+        from app.data_sources.clients.progress import discovery_heartbeat
+
+        deadline = self._probe_deadline()
+        results: Dict[str, tuple] = {}
+        todo = []
+        for _ws, ds, ws_id in reached:
+            key = f"{ws_id}:{ds.get('id')}"
+            staged = unit_sink.staged(f"model:{ds.get('id')}") if unit_sink is not None else None
+            if staged and staged.get("tables"):
+                results[key] = (staged["tables"], staged.get("relationships") or [])
+            else:
+                todo.append((ws_id, ds.get("id"), key))
+
+        futures: Dict = {}
+        pending: set = set()
+
+        def _collect(fut) -> None:
+            ds_id, key = futures[fut]
+            try:
+                tbls, rels, _reason = fut.result()
+            except IndexingCancelled:
+                raise
+            except Exception as read_error:
+                logging.warning("PowerBI discovery: live read of reached model %s failed (%s); "
+                                "its catalog definition is kept", ds_id, read_error)
+                return
+            if tbls:
+                results[key] = (tbls, rels)
+                stage_model(ds_id, tbls, rels)
+
+        def _drain(until: int) -> None:
+            nonlocal pending
+            while len(pending) > until:
+                finished, pending = wait(pending, timeout=2, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    _collect(fut)
+                discovery_heartbeat()
+
+        skipped = 0
+        with ThreadPoolExecutor(max_workers=self.PROBE_WORKERS) as pool:
+            try:
+                for n, (ws_id, ds_id, key) in enumerate(discovery_items(
+                        todo, "model_introspection", label=lambda item: item[2], total=len(todo))):
+                    # Start a read only into a free worker, and only while the
+                    # token still has time left (its requests are paced and
+                    # cut off at the deadline by the query gate).
+                    _drain(self.PROBE_WORKERS - 1)
+                    if deadline is not None and self._probe_wallclock() >= deadline:
+                        skipped = len(todo) - n
+                        break
+                    fut = pool.submit(self.get_dataset_tables_with_reason, ws_id, ds_id)
+                    futures[fut] = (ds_id, key)
+                    pending.add(fut)
+                _drain(0)
+            except IndexingCancelled:
+                for fut in pending:
+                    fut.cancel()
+                raise
+        if skipped:
+            logging.warning(
+                "PowerBI discovery: the access token expires soon; %d reached model(s) keep "
+                "their catalog definition until the next refresh", skipped,
+            )
+        return results
 
     def _probe_unlisted_prior_datasets(
         self,
         prior_by_dataset: Dict[str, List[Tuple[str, Dict]]],
         listed_tasks: List[Tuple[Dict, Dict, str]],
+        paced: bool = False,
     ) -> List[Tuple[Dict, Dict, str]]:
         """Probe known datasets the workspace listing didn't return.
 
         Returns synthetic (workspace, dataset, workspace_id) tuples for the ones
         this identity can query, shaped exactly like listed tasks so Phase 4
         rebuilds them from the prior catalog like any other known dataset.
+        `paced`: probe all of them under the rate limit instead of the first
+        MAX_UNLISTED_PROBES (see above).
         """
         import logging
-        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+        from app.data_sources.clients.progress import discovery_heartbeat
 
         if not prior_by_dataset:
             return []
+
+        def _meta(ds_id) -> Dict:
+            return (prior_by_dataset[ds_id][0][1].get("metadata_json") or {}).get("powerbi") or {}
+
+        def _in_scope(meta: Dict) -> bool:
+            return not self._workspace_filter or (
+                str(meta.get("workspaceId") or "").lower() in self._workspace_filter
+                or str(meta.get("workspaceName") or "").lower() in self._workspace_filter
+            )
+
         listed_ids = {str(ds.get("id")) for _, ds, _ in listed_tasks}
-        unlisted = [d for d in prior_by_dataset if str(d) not in listed_ids]
+        # Outside the connection's workspace filter: never this connection's,
+        # so dropped without a request (as before) and never spending a probe.
+        unlisted = [
+            d for d in prior_by_dataset
+            if str(d) not in listed_ids and _in_scope(_meta(d))
+        ]
         if not unlisted:
             return []
 
-        probed = unlisted[: self.MAX_UNLISTED_PROBES]
+        token_deadline = None
+        if paced:
+            token_deadline = self._probe_deadline()
+            if token_deadline is None:
+                # Cannot tell how long the token lasts: no long probe.
+                paced = False
+        if not paced and len(unlisted) > self.MAX_UNLISTED_PROBES:
+            # A capped probe checks a different random window each run, so a
+            # model past the cap is not kept unchecked forever: over repeated
+            # refreshes every known model gets probed (and revoked if lost).
+            unlisted = list(unlisted)
+            self._probe_rng.shuffle(unlisted)
+        probed = unlisted if paced else unlisted[: self.MAX_UNLISTED_PROBES]
         if len(unlisted) > len(probed):
-            self.mark_discovery_incomplete("item-shared model probe limit")
+            for ds_id in unlisted[len(probed):]:
+                self._mark_unprobed(ds_id, prior_by_dataset[ds_id])
             logging.warning(
                 "PowerBI discovery: %d unlisted dataset(s) known to the catalog, probing "
-                "only the first %d (executeQueries rate limit); the rest are omitted "
-                "from this identity's catalog.",
-                len(unlisted), len(probed),
+                "only the first %d (executeQueries rate limit); the other %d keep "
+                "their existing entries in this identity's catalog.",
+                len(unlisted), len(probed), len(unlisted) - len(probed),
+            )
+        elif paced and len(probed) > self.PROBE_BURST:
+            logging.info(
+                "PowerBI discovery: probing %d unlisted dataset(s), paced at %.0f/s "
+                "after the first %d (executeQueries rate limit)",
+                len(probed), self.PROBE_RATE_PER_S, self.PROBE_BURST,
             )
 
         def _probe(ds_id: str):
-            meta = (prior_by_dataset[ds_id][0][1].get("metadata_json") or {}).get("powerbi") or {}
-            if self._workspace_filter and not (
-                str(meta.get("workspaceId") or "").lower() in self._workspace_filter
-                or str(meta.get("workspaceName") or "").lower() in self._workspace_filter
-            ):
-                return ds_id, meta, False, ""
-            queryable, cause = self._can_query_dataset(ds_id)
-            return ds_id, meta, queryable, cause
+            state, cause = self._probe_access(ds_id)
+            return ds_id, _meta(ds_id), state, cause
 
         out: List[Tuple[Dict, Dict, str]] = []
-        with ThreadPoolExecutor(max_workers=10) as pool:
+
+        def _collect(fut) -> None:
             try:
-                futures = [pool.submit(_probe, d) for d in probed]
-                for fut in as_completed(futures):
-                    try:
-                        ds_id, meta, ok, cause = fut.result()
-                    except IndexingCancelled:
-                        raise
-                    except Exception as discovery_error:
-                        self.mark_discovery_incomplete("powerbi catalog", discovery_error)
-                        continue
-                    if not ok:
-                        # Report only a refusal Power BI named. The model is in
-                        # this identity's catalog, so a named cause is a fix the
-                        # user can act on; an unnamed one would be us guessing
-                        # at scale, once per model they simply do not hold.
-                        if cause:
-                            self._skip_model(
-                                ds_id, meta.get("datasetName") or ds_id,
-                                meta.get("workspaceId"),
-                                meta.get("workspaceName") or meta.get("workspaceId"),
-                                cause, prior_by_dataset.get(ds_id),
-                            )
-                        continue
-                    ws_id = meta.get("workspaceId")
-                    out.append((
-                        {"id": ws_id, "name": meta.get("workspaceName") or ws_id},
-                        {"id": ds_id, "name": meta.get("datasetName") or ds_id,
-                         "configuredBy": meta.get("configuredBy"), "webUrl": meta.get("webUrl")},
-                        ws_id,
-                    ))
+                ds_id, meta, state, cause = fut.result()
             except IndexingCancelled:
-                for pending in futures:
-                    pending.cancel()
+                raise
+            except requests.RequestException as transport_error:
+                # The network failed this probe (timeout, reset): it said
+                # nothing about access, like a throttled one.
+                ds_id = futures_ds[fut]
+                logging.warning("PowerBI discovery: probe of dataset %s failed: %s", ds_id, transport_error)
+                self._mark_unprobed(ds_id, prior_by_dataset.get(ds_id))
+                return
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("powerbi catalog", discovery_error)
+                return
+            if state == "unknown":
+                # Throttled or failed after retries: access not settled.
+                self._mark_unprobed(ds_id, prior_by_dataset.get(ds_id))
+                return
+            if state != "ok":
+                # Report only a refusal Power BI named. The model is in
+                # this identity's catalog, so a named cause is a fix the
+                # user can act on; an unnamed one would be us guessing
+                # at scale, once per model they simply do not hold.
+                if cause:
+                    self._skip_model(
+                        ds_id, meta.get("datasetName") or ds_id,
+                        meta.get("workspaceId"),
+                        meta.get("workspaceName") or meta.get("workspaceId"),
+                        cause, prior_by_dataset.get(ds_id),
+                    )
+                return
+            ws_id = meta.get("workspaceId")
+            out.append((
+                {"id": ws_id, "name": meta.get("workspaceName") or ws_id},
+                {"id": ds_id, "name": meta.get("datasetName") or ds_id,
+                 "configuredBy": meta.get("configuredBy"), "webUrl": meta.get("webUrl")},
+                ws_id,
+            ))
+
+        pending: set = set()
+        futures_ds: Dict = {}
+
+        def _drain(until: int) -> None:
+            # Collect finished probes until at most `until` are in flight.
+            # Each wait is bounded by a probe's own request timeout.
+            nonlocal pending
+            while len(pending) > until:
+                finished, pending = wait(pending, timeout=2, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    _collect(fut)
+                discovery_heartbeat()
+
+        with ThreadPoolExecutor(max_workers=self.PROBE_WORKERS) as pool:
+            try:
+                for n, ds_id in enumerate(discovery_items(
+                        probed, "checking_shared_models", total=len(probed))):
+                    # Submit only into a free worker, so a probe goes out when
+                    # it is paced to, never later in a pile-up behind slow ones.
+                    _drain(self.PROBE_WORKERS - 1)
+                    if paced:
+                        # Pacing and the per-request deadline live in the
+                        # query gate (`_request`); a probe it refuses comes
+                        # back "unknown" and is kept. This only stops the
+                        # loop once the deadline has passed.
+                        if self._probe_wallclock() >= token_deadline:
+                            rest = probed[n:]
+                            for left in rest:
+                                self._mark_unprobed(left, prior_by_dataset[left])
+                            logging.warning(
+                                "PowerBI discovery: the access token expires soon; %d "
+                                "unlisted dataset(s) left unprobed keep their existing "
+                                "entries until the next run.", len(rest),
+                            )
+                            break
+                    fut = pool.submit(_probe, ds_id)
+                    futures_ds[fut] = ds_id
+                    pending.add(fut)
+                _drain(0)
+            except IndexingCancelled:
+                for fut in pending:
+                    fut.cancel()
                 raise
         if out:
             logging.info(
@@ -1988,22 +2393,38 @@ UNION(
         incident worth reporting.
         """
         try:
-            resp = self._request(
-                "POST", f"{self.BASE_URL}/datasets/{dataset_id}/executeQueries",
-                json_body={"queries": [{"query": 'EVALUATE ROW("t",1)'}],
-                           "serializerSettings": {"includeNulls": True}},
-                timeout=30,
-            )
-            if resp.status_code < 300:
-                return True, ""
-            if resp.status_code == 429 or resp.status_code >= 500:
+            state, cause = self._probe_access(dataset_id)
+            if state == "unknown":
                 self.mark_discovery_incomplete("item-shared model probe failed")
-            return False, self._named_denial(resp)
+            return state == "ok", cause
         except IndexingCancelled:
             raise
         except Exception as discovery_error:
             self.mark_discovery_incomplete("powerbi catalog", discovery_error)
             return False, ""
+
+    def _probe_access(self, dataset_id: str) -> Tuple[str, str]:
+        """One tenant-level probe: ``("ok", "")``, ``("denied", named_cause)``
+        or ``("unknown", "")`` when Power BI throttled (429) or failed (5xx)
+        it after `_request`'s retries, or the token ran out (the query gate
+        refused to send it, or it came back refused after the token expired):
+        none of those says anything about access."""
+        try:
+            resp = self._request(
+            "POST", f"{self.BASE_URL}/datasets/{dataset_id}/executeQueries",
+                json_body={"queries": [{"query": 'EVALUATE ROW("t",1)'}],
+                           "serializerSettings": {"includeNulls": True}},
+                timeout=30,
+            )
+        except QueryDeadlineReached:
+            return "unknown", ""
+        if resp.status_code < 300:
+            return "ok", ""
+        if resp.status_code == 429 or resp.status_code >= 500:
+            return "unknown", ""
+        if resp.status_code in (401, 403) and self._token_expired():
+            return "unknown", ""
+        return "denied", self._named_denial(resp)
 
     def _tables_from_prior(
         self,
@@ -2099,6 +2520,33 @@ UNION(
                 },
             ))
         return out
+
+    def _keep_prior_on_failed_read(self, ds_id, ds_name, ws_id, ws_name, reason,
+                                   prior_entries) -> None:
+        """A known model this run could reach but not read live: reported in
+        the run's diagnostics, while its last indexed definition is kept (in
+        the personal catalog by publishing it; in the shared catalog, also
+        under a name it was indexed under before a rename, as an unread part)."""
+        import logging
+
+        self._unread_models.add(str(ds_name))
+        for _, entry in prior_entries or []:
+            prior_name = ((entry.get("metadata_json") or {}).get("powerbi") or {}).get("datasetName")
+            if prior_name:
+                self._unread_models.add(str(prior_name))
+
+        self.discovery_diagnostics.append({
+            "datasetId": ds_id,
+            "datasetName": ds_name,
+            "workspaceId": ws_id,
+            "workspaceName": ws_name,
+            "reason": f"{reason}; its last indexed definition is kept",
+        })
+        logging.warning(
+            "PowerBI discovery: semantic model '%s' (workspace '%s') could not be read "
+            "live (%s); its last indexed definition is kept.",
+            ds_name, ws_name or ws_id, reason,
+        )
 
     def _skip_model(self, ds_id, ds_name, ws_id, ws_name, reason, prior_entries=None):
         """Leave one semantic model out of this run without failing the rest.
@@ -2606,6 +3054,12 @@ latency directly; an unbounded scan of a large table can take minutes.
             "Content-Type": "application/json",
         }
 
+    def _note_inconclusive(self, url: str) -> None:
+        """Record that an executeQueries request for a model failed without
+        saying anything about access to it."""
+        if url.endswith("/executeQueries") and "/datasets/" in url:
+            self._inconclusive_reads.add(url.split("/datasets/", 1)[1].split("/", 1)[0])
+
     def _request(self, method: str, url: str, json_body: Optional[Dict] = None,
                  timeout: int = 30, max_attempts: int = 3):
         """
@@ -2617,12 +3071,22 @@ latency directly; an unbounded scan of a large table can take minutes.
 
         resp = None
         for attempt in range(1, max_attempts + 1):
-            resp = self._http.request(
-                method, url, json=json_body, headers=self._build_headers(), timeout=timeout
-            )
+            # Rate limit and token deadline apply to every attempt, retries
+            # included (no-op outside a gated discovery phase).
+            try:
+                self._pass_query_gate(url)
+                resp = self._http.request(
+                    method, url, json=json_body, headers=self._build_headers(), timeout=timeout
+                )
+            except (QueryDeadlineReached, requests.RequestException):
+                self._note_inconclusive(url)
+                raise
+            if resp.status_code in (401, 403) and self._token_expired():
+                self._note_inconclusive(url)
             if resp.status_code != 429 and resp.status_code < 500:
                 return resp
             if attempt >= max_attempts:
+                self._note_inconclusive(url)
                 return resp
             try:
                 delay = float(resp.headers.get("Retry-After") or 0)
@@ -2630,7 +3094,7 @@ latency directly; an unbounded scan of a large table can take minutes.
                 delay = 0
             if delay <= 0:
                 delay = 2 ** attempt  # 2s, 4s
-            time.sleep(min(delay, 30))
+            self._probe_sleep(min(delay, 30))
         return resp
 
 

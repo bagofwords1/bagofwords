@@ -3,7 +3,6 @@ import logging
 import time
 from typing import Callable, Optional
 
-from partialjson.json_parser import JSONParser
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import LLM

@@ -119,7 +119,8 @@ class CreateArtifactMCPTool(MCPTool):
         if input_data.resources is not None or input_data.code is not None:
             from app.ai.tools.implementations.create_artifact import CreateArtifactTool
             runtime = {'db': db, 'user': user, 'organization': organization, 'report': report,
-                'model': rich_ctx.model, 'context_hub': rich_ctx.context_hub}
+                'model': rich_ctx.model, 'context_hub': rich_ctx.context_hub,
+                'brand_settings': rich_ctx.org_settings}
             output, observation = {}, {}
             async for event in CreateArtifactTool().run_stream({
                 'prompt': input_data.prompt, 'title': input_data.title, 'mode': input_data.mode,
@@ -189,6 +190,11 @@ class CreateArtifactMCPTool(MCPTool):
             report_title=getattr(report, 'title', None),
             allow_llm_see_data=allow_llm_see_data,
         )
+        # The organization's branding for a new dashboard (Settings → Branding).
+        brand = artifact_tool._organization_brand(organization, rich_ctx.org_settings) if input_data.mode == "page" else None
+        if brand:
+            from app.services.artifact_brand import brand_prompt
+            prompt += brand_prompt(brand)
 
         # LLM inference (non-streaming for MCP). Offloaded to a worker
         # thread because `LLM.inference` is sync and runs the pre-call
@@ -225,6 +231,9 @@ class CreateArtifactMCPTool(MCPTool):
             if new_pages_use_ui():
                 from app.ai.tools.implementations._artifact_refs import normalize_page_code
                 code, _ = normalize_page_code(code, ui_version=1)
+                if brand:
+                    from app.services.artifact_brand import stamp
+                    code = stamp(code, prior_code=None, brand=brand)
             try:
                 code, diagnostic = await parse_check_with_quote_repair(code)
             except ParseCheckUnavailable as exc:

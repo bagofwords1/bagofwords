@@ -13,8 +13,6 @@
 
 export type PublishStatus = 'published' | 'draft' | 'disabled'
 
-export const PUBLISH_STATUSES: PublishStatus[] = ['published', 'draft', 'disabled']
-
 export function publishStatusLabel(status?: string | null): string {
   switch (status) {
     case 'published':
@@ -41,19 +39,6 @@ export function publishStatusBadgeClass(status?: string | null): string {
   }
 }
 
-export function publishStatusDotClass(status?: string | null): string {
-  switch (status) {
-    case 'published':
-      return 'bg-green-500'
-    case 'draft':
-      return 'bg-amber-500'
-    case 'disabled':
-      return 'bg-gray-400'
-    default:
-      return 'bg-green-500'
-  }
-}
-
 export function publishStatusDescription(status?: string | null): string {
   switch (status) {
     case 'published':
@@ -65,15 +50,6 @@ export function publishStatusDescription(status?: string | null): string {
     default:
       return 'Visible to everyone with access'
   }
-}
-
-/** Options for a select/dropdown control, in lifecycle order. */
-export function publishStatusOptions(): Array<{ value: PublishStatus; label: string; description: string }> {
-  return PUBLISH_STATUSES.map((value) => ({
-    value,
-    label: publishStatusLabel(value),
-    description: publishStatusDescription(value),
-  }))
 }
 
 // ── Unified agent lifecycle stage ────────────────────────────────────────────

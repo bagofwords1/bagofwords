@@ -20,7 +20,6 @@ from app.ai.data_preview import (
     MAX_CELL_CHARS,
     build_data_preview,
     clamp_stats,
-    gate_stats_for_privacy,
 )
 
 HUGE = "x" * 2_000_000

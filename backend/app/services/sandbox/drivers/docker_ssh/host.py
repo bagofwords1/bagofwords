@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 
 from app.services.sandbox.drivers.base import POLICY_FULL, SandboxDriverError
 from app.services.sandbox.drivers.docker_ssh import commands, layout

@@ -373,7 +373,6 @@ def test_anthropic_cached_input_counts_toward_the_measured_prompt(cache_read, ca
     # Other providers already include the cache in prompt_tokens.
     assert total_input_tokens(SimpleNamespace(prompt_tokens=total, cache_read_tokens=cache_read), "openai") == total
 
-    import app.ai.agent_v2 as agent_v2_mod
     agent = _agent(200_000)
     agent._ctx_anchor = TokenAnchor()
     agent._last_request_estimate = 60_000
@@ -392,7 +391,6 @@ def test_anthropic_cached_input_counts_toward_the_measured_prompt(cache_read, ca
 def test_persisted_anchor_is_one_requests_actual_and_estimate():
     """A later request that never reports usage (stopped run) must not pair
     its estimate with the previous request's actual."""
-    import app.ai.agent_v2 as agent_v2_mod
     from app.services.context_compaction_service import ContextCompactionService
 
     agent = _agent(200_000)

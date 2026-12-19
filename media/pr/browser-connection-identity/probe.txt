@@ -1,0 +1,221 @@
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+
+=== default (nothing configured) === ok
+{
+ "js": {
+  "webdriver": true,
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "platform": "Linux x86_64",
+  "languages": [
+   "en-US",
+   "en"
+  ],
+  "language": "en-US",
+  "plugins": 5,
+  "hasChrome": true,
+  "timeZone": "UTC",
+  "number": "1,234,567.891",
+  "width": 1280,
+  "height": 900,
+  "uaDataBrands": [
+   "Not.A/Brand",
+   "Chromium"
+  ],
+  "webglVendor": "Google Inc. (Google)"
+ },
+ "headers": {
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "accept-language": "en-US,en;q=0.9",
+  "sec-ch-ua": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+ }
+}
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+
+=== configured identity === ok
+{
+ "js": {
+  "webdriver": true,
+  "userAgent": "Mozilla/5.0 (compatible; AcmeAnalyticsBot/1.0; +https://acme.example/bot)",
+  "platform": "Linux x86_64",
+  "languages": [
+   "de-DE"
+  ],
+  "language": "de-DE",
+  "plugins": 5,
+  "hasChrome": true,
+  "timeZone": "Europe/Berlin",
+  "number": "1.234.567,891",
+  "width": 1440,
+  "height": 800,
+  "uaDataBrands": [
+   "Not.A/Brand",
+   "Chromium"
+  ],
+  "webglVendor": "Google Inc. (Google)"
+ },
+ "headers": {
+  "user-agent": "Mozilla/5.0 (compatible; AcmeAnalyticsBot/1.0; +https://acme.example/bot)",
+  "accept-language": "de-DE",
+  "sec-ch-ua": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+ }
+}
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+
+=== stealth === ok
+{
+ "js": {
+  "webdriver": false,
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "platform": "Linux x86_64",
+  "languages": [
+   "en-US",
+   "en"
+  ],
+  "language": "en-US",
+  "plugins": 5,
+  "hasChrome": true,
+  "timeZone": "UTC",
+  "number": "1,234,567.891",
+  "width": 1280,
+  "height": 900,
+  "uaDataBrands": [
+   "Not.A/Brand",
+   "Chromium"
+  ],
+  "webglVendor": "Intel Inc."
+ },
+ "headers": {
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "accept-language": "en-US,en;q=0.9",
+  "sec-ch-ua": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+ }
+}
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+
+=== stealth + locale/time zone === ok
+{
+ "js": {
+  "webdriver": false,
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "platform": "Linux x86_64",
+  "languages": [
+   "fr-FR",
+   "fr"
+  ],
+  "language": "fr-FR",
+  "plugins": 5,
+  "hasChrome": true,
+  "timeZone": "Europe/Paris",
+  "number": "1\u202f234\u202f567,891",
+  "width": 1280,
+  "height": 900,
+  "uaDataBrands": [
+   "Not.A/Brand",
+   "Chromium"
+  ],
+  "webglVendor": "Intel Inc."
+ },
+ "headers": {
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "accept-language": "fr-FR,fr;q=0.9",
+  "sec-ch-ua": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+ }
+}
+Loading settings for environment: development
+Loading .env from: /home/user/bagofwords/backend/.env
+Loading config from: /home/user/bagofwords/configs/bow-config.dev.yaml
+
+=== per-call viewport over the connection's === ok
+{
+ "js": {
+  "webdriver": true,
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "platform": "Linux x86_64",
+  "languages": [
+   "en-US",
+   "en"
+  ],
+  "language": "en-US",
+  "plugins": 5,
+  "hasChrome": true,
+  "timeZone": "UTC",
+  "number": "1,234,567.891",
+  "width": 390,
+  "height": 844,
+  "uaDataBrands": [
+   "Not.A/Brand",
+   "Chromium"
+  ],
+  "webglVendor": "Google Inc. (Google)"
+ },
+ "headers": {
+  "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "accept-language": "en-US,en;q=0.9",
+  "sec-ch-ua": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+ }
+}

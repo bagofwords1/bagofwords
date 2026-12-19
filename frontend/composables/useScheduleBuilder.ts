@@ -30,10 +30,6 @@ export interface RecurringSchedule {
   dayOfMonth: number
 }
 
-export function defaultRecurringSchedule(): RecurringSchedule {
-  return { interval: 'day', everyN: 15, hour: 8, minute: 0, days: [1], dayOfMonth: 1 }
-}
-
 /** Build a 5-field cron string from structured recurring inputs. */
 export function buildRecurringCron(s: RecurringSchedule): string {
   if (s.interval === 'minutes') return `*/${s.everyN} * * * *`

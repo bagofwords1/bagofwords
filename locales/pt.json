@@ -952,6 +952,24 @@
       "automation_transfer_declined": {
         "title": "{actor} recusou \"{name}\"",
         "body": "Nada mudou."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lê uma consulta salva que mudou",
+        "body": "A consulta salva \"{entity}\" que este dashboard lê mudou.",
+        "title_entity_changed": "\"{dashboard}\" pode mostrar resultados diferentes",
+        "body_entity_changed": "A consulta salva \"{entity}\" mudou, e a forma do seu resultado também.",
+        "title_entity_fails": "\"{dashboard}\" lê uma consulta salva que não é mais executada",
+        "body_entity_fails": "A consulta salva \"{entity}\" foi editada e agora falha. A próxima atualização do dashboard vai falhar.",
+        "title_entity_unavailable": "\"{dashboard}\" lê uma consulta salva que não está mais publicada",
+        "body_entity_unavailable": "A consulta salva \"{entity}\" não está mais publicada. A próxima atualização do dashboard vai falhar.",
+        "title_entity_deleted": "\"{dashboard}\" lê uma consulta salva que foi excluída",
+        "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar.",
+        "title_entity_stale": "\"{dashboard}\" vai parar de atualizar",
+        "body_entity_stale": "A consulta salva \"{entity}\" foi editada e não é mais executada. O dashboard continua mostrando o último resultado dela até ser corrigida.",
+        "title_entity_several": "\"{dashboard}\" lê consultas salvas que mudaram",
+        "body_entity_several": "As consultas salvas {entity} que este dashboard lê mudaram. Os detalhes listam cada uma.",
+        "title_entity_several_fail": "\"{dashboard}\" lê consultas salvas que mudaram: a próxima atualização vai falhar",
+        "body_entity_several_fail": "As consultas salvas {entity} que este dashboard lê mudaram. A próxima atualização vai falhar; os detalhes listam cada uma."
       }
     },
     "checkin": {
@@ -1051,7 +1069,40 @@
       "nothingAdded": "Nada foi adicionado na mesma alteração",
       "renamedTo": "Provavelmente renomeado para {name}",
       "renamedToInactive": "Provavelmente renomeado para {name} (ainda não ativado para o agente)",
-      "usedColumnsMany": "Colunas que liam: {columns}"
+      "usedColumnsMany": "Colunas que liam: {columns}",
+      "entity": {
+        "changed": "{query}: o resultado da consulta salva {entity} mudou",
+        "fails": "{query}: a consulta salva {entity} não é mais executada",
+        "unpublished": "{query}: a consulta salva {entity} foi despublicada",
+        "suggested": "{query}: a consulta salva {entity} foi enviada para aprovação e não está publicada até ser aprovada",
+        "deleted": "{query}: a consulta salva {entity} foi excluída",
+        "stale": "{query}: a consulta salva {entity} não é mais executada; o dashboard mantém o último resultado"
+      },
+      "entityPrompt": {
+        "intro": "No dashboard \"{dashboard}\", a consulta {queries} lê a consulta salva \"{entity}\". | No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
+        "what": {
+          "changed": "O código dela foi editado ({when}) e o resultado mudou:",
+          "fails": "O código dela foi editado ({when}) e ela não é mais executada. Ela é ao vivo (executada a cada leitura), então o dashboard falha na próxima atualização até ser corrigida.",
+          "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la. A próxima atualização do dashboard vai falhar.",
+          "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada. A próxima atualização do dashboard vai falhar.",
+          "deleted": "Ela foi excluída ({when}). A próxima atualização do dashboard vai falhar.",
+          "stale": "O código dela foi editado ({when}) e ela não é mais executada. O dashboard continua mostrando o último resultado dela, mas não vai atualizar até ser corrigida."
+        },
+        "failure": "O erro dela: {reason}",
+        "definition": "A definição dela antes de ser excluída (\"{entity}\"):",
+        "columns": "O resultado dela tinha as colunas: {columns}",
+        "stepAdapt": "#. Adapte as consultas ao novo resultado da consulta salva.",
+        "stepWait": "#. Se ela estiver prestes a ser aprovada, talvez baste esperar: confirme antes com o proprietário.",
+        "stepEquivalent": "#. Procure no catálogo uma consulta salva equivalente. Mostre-me como ela difere e não a use antes da minha aprovação.",
+        "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo.",
+        "stepFixQuery": "#. A própria consulta salva está quebrada: a melhor correção está nela. Diga se você consegue corrigi-la ou peça ao proprietário. Caso contrário:",
+        "shown": "Hoje a consulta \"{query}\" do dashboard mostra as colunas: {columns}.",
+        "willLose": "Após a próxima atualização, faltará em \"{query}\": {columns}.",
+        "stepLost": "#. Vai faltar uma coluna que o dashboard mostra hoje. Pergunte-me se devo removê-la do dashboard ou calculá-la de outra forma; não decida sozinho.",
+        "currentCode": "O código atual dela (\"{entity}\"):",
+        "stepDraft": "#. Suas alterações nesta conversa ficam como rascunho: o dashboard publicado não muda até alguém publicá-lo. Não publique."
+      },
+      "notUpdating": "Não atualiza"
     },
     "filterBroadcasts": "Comunicados"
   },
@@ -2323,6 +2374,8 @@
       "dataProfile": "Perfil de dados"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Editar uma cópia",
+      "openAsNewQueryTitle": "Abra este código como uma nova consulta salva sua. É executado com o seu acesso; o original não muda.",
       "editQueryCode": "Editar código da consulta",
       "saveAsCachedTable": "Salvar como tabela em cache",
       "saveAsCachedTableTooltip": "Armazene esta consulta em cache na conexão para que os agentes respondam a partir de uma cópia local",
@@ -5028,6 +5081,10 @@
       "label": "E-mails de alteração de esquema em painéis",
       "description": "Enviar e-mail aos proprietários de painéis e aos gestores de agentes quando uma alteração de esquema quebra ou altera um painel publicado. As notificações no app estão sempre ativas.",
       "saveError": "Não foi possível salvar a configuração de alertas de painéis."
+    },
+    "brandingTab": "Marca",
+    "adminPages": {
+      "branding": "Dê ao espaço de trabalho as cores, a fonte e a página inicial da sua organização. Vale para todos os membros."
     }
   },
   "data": {
@@ -5080,6 +5137,7 @@
       "listing_workspaces": "Listagem: espaços de trabalho",
       "workspace_models": "Listagem: modelos",
       "workspace_reports": "Listagem: relatórios",
+      "checking_shared_models": "Verificação: acesso a modelos compartilhados",
       "model_metadata": "Leitura: modelos",
       "model_introspection": "Processamento: modelos",
       "assembling_models": "Montagem: modelos",
@@ -5440,12 +5498,21 @@
     "browserForm": {
       "allowDownloads": "Permitir downloads",
       "cancel": "Cancelar",
+      "identity": "Identidade do navegador",
+      "identityHelp": "Deixe em branco para usar os padrões do navegador.",
+      "locale": "Idioma e região",
       "name": "Nome",
       "namePlaceholder": "ex.: Portal de fornecedores",
       "save": "Criar",
+      "stealth": "Modo furtivo",
+      "stealthHelp": "Apresenta-se como um Chrome de desktop comum para sites que recusam navegadores automatizados. Ative apenas onde os termos do site permitirem. Não resolve captchas nem contorna logins.",
       "test": "Validar URLs",
+      "timezone": "Fuso horário",
       "urls": "URLs permitidas",
-      "urlsHelp": "Um padrão por linha, ex.: https://portal.vendor.com/**. O agente só poderá acessar URLs correspondentes."
+      "urlsHelp": "Um padrão por linha, ex.: https://portal.vendor.com/**. O agente só poderá acessar URLs correspondentes.",
+      "userAgent": "Agente do usuário",
+      "userAgentHelp": "Enviado a esses sites em vez do padrão do navegador. Use um valor identificável quando um site precisar reconhecer o agente.",
+      "viewport": "Tamanho da janela (largura × altura)"
     },
     "catAll": "Todos",
     "catBi": "BI e analytics",
@@ -6070,7 +6137,13 @@
     "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo.",
     "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
     "broadcast.not_found": "Comunicado não encontrado.",
-    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta."
+    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta.",
+    "theme.color_invalid": "Essa não é uma cor válida. Use um código hexadecimal como #1A2B3C.",
+    "theme.background_needs_dark": "Uma cor de fundo personalizada exige a aparência escura.",
+    "theme.background_too_light": "Esse fundo é claro demais para um texto legível. Escolha uma cor mais escura.",
+    "theme.image_unsupported": "Use uma imagem PNG, JPEG ou WebP.",
+    "theme.image_too_large": "A imagem é grande demais. Use uma com menos de 5 MB.",
+    "theme.image_invalid": "Esse arquivo não é uma imagem válida."
   },
   "email": {
     "dashboardShare": {
@@ -7478,7 +7551,8 @@
       "dark": "Escuro",
       "system": "Sistema",
       "language": "Idioma",
-      "languageDescription": "Substitui o idioma padrão da organização apenas para sua conta."
+      "languageDescription": "Substitui o idioma padrão da organização apenas para sua conta.",
+      "fixedByOrg": "Sua organização definiu a aparência para todos."
     },
     "apiKeys": {
       "title": "Chaves de API",
@@ -8864,6 +8938,9 @@
     "close": "Fechar",
     "button": "Pré-visualizar"
   },
+  "queryRun": {
+    "previewOnlyNotice": "As alterações aqui não são salvas. Edite e execute para depurar."
+  },
   "confluenceFileScope": {
     "allSpaces": "Todos os espaços que esta identidade pode ver"
   },
@@ -9889,5 +9966,154 @@
     "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
     "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}",
     "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
+  },
+  "branding": {
+    "previewNote": "Você está vendo uma prévia de alterações não salvas. Só você as vê até salvar.",
+    "leaveConfirm": "Há alterações de marca não salvas. Sair sem salvar?",
+    "useDefault": "Usar o padrão",
+    "invalidColor": "Digite uma cor hexadecimal como #1A2B3C.",
+    "saved": "Marca salva",
+    "resetDone": "Marca redefinida",
+    "saveFailed": "Não foi possível salvar a marca.",
+    "loadFailed": "Não foi possível carregar a marca.",
+    "sections": {
+      "appearance": "Aparência",
+      "appearanceHint": "Cores e cantos em todo o espaço de trabalho.",
+      "typography": "Tipografia",
+      "typographyHint": "Estas fontes acompanham o aplicativo e cobrem texto hebraico e latino. Outros alfabetos mantêm a fonte do sistema.",
+      "sidebar": "Barra lateral",
+      "sidebarHint": "O que fica no topo da navegação.",
+      "home": "Página inicial",
+      "homeHint": "O que os membros veem ao abrir o espaço de trabalho.",
+      "dashboards": "Dashboards",
+      "dashboardsHint": "Leve a aparência acima para os dashboards criados pela IA."
+    },
+    "mode": {
+      "label": "Claro ou escuro",
+      "description": "Defina um para todos ou deixe cada membro escolher no perfil.",
+      "system": "Escolha do membro",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "accent": {
+      "label": "Cor de destaque",
+      "description": "Botões, links e realces. Tons mais claros e mais escuros são derivados dela para que o texto continue legível."
+    },
+    "background": {
+      "label": "Cor de fundo",
+      "description": "A cor da página. Cartões, bordas e texto são derivados dela.",
+      "needsDark": "Disponível com a aparência escura.",
+      "tooLight": "Claro demais para um texto legível. Escolha uma cor mais escura."
+    },
+    "radius": {
+      "label": "Cantos",
+      "sharp": "Retos",
+      "default": "Padrão",
+      "round": "Arredondados"
+    },
+    "font": {
+      "label": "Fonte do texto",
+      "default": "Padrão do sistema"
+    },
+    "headingFont": {
+      "label": "Fonte dos títulos",
+      "same": "Igual ao texto"
+    },
+    "logo": {
+      "label": "Logotipo",
+      "description": "A barra lateral e a página inicial mostram o ícone da sua organização.",
+      "link": "Alterar em Geral"
+    },
+    "tagline": {
+      "label": "Slogan",
+      "description": "Uma linha curta abaixo do logotipo.",
+      "placeholder": "Acme · Dados e IA"
+    },
+    "picture": {
+      "label": "Imagem de fundo",
+      "description": "Percorre a parte inferior da página inicial e se funde à cor da página. PNG, JPEG ou WebP, até 5 MB.",
+      "upload": "Enviar imagem",
+      "replace": "Substituir",
+      "tooLarge": "A imagem tem mais de 5 MB.",
+      "uploadFailed": "Não foi possível enviar a imagem."
+    },
+    "focus": {
+      "label": "Manter visível",
+      "description": "A parte da imagem que continua visível em uma janela estreita.",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "mirror": {
+      "label": "Espelhar em idiomas da direita para a esquerda",
+      "description": "Inverte a imagem em hebraico e árabe, para que o motivo fique no mesmo lado do layout."
+    },
+    "textLanguage": {
+      "label": "Idioma do texto",
+      "description": "Escreva o texto abaixo uma vez por idioma. Os membros veem o próprio idioma, ou inglês quando o deles está vazio."
+    },
+    "greeting": {
+      "label": "Saudação",
+      "description": "Substitui a saudação padrão. {token} vira o primeiro nome do membro.",
+      "placeholder": "Bom dia, {token}"
+    },
+    "subtitle": {
+      "label": "Subtítulo",
+      "placeholder": "Como podemos ajudar hoje?"
+    },
+    "footer": {
+      "label": "Nota de rodapé",
+      "description": "Uma linha curta abaixo da caixa de prompt.",
+      "placeholder": "Portal interno de conhecimento"
+    },
+    "actions": {
+      "saving": "Salvando…",
+      "discard": "Descartar alterações",
+      "reset": "Redefinir para o padrão"
+    },
+    "reset": {
+      "title": "Redefinir a marca?",
+      "body": "Cores, fontes, o texto da página inicial e a imagem de fundo voltam à aparência padrão para todos os membros.",
+      "confirm": "Redefinir"
+    },
+    "presets": {
+      "title": "Começar com um tema",
+      "hint": "Escolha um para preencher a aparência abaixo e depois ajuste. Nada muda para os membros até você salvar.",
+      "default": "Padrão",
+      "midnight": "Meia-noite",
+      "graphite": "Grafite",
+      "forest": "Floresta",
+      "ocean": "Oceano",
+      "ember": "Brasa",
+      "plum": "Ameixa"
+    },
+    "orgName": {
+      "label": "Mostrar o nome da organização",
+      "description": "Ao lado do logotipo. Desative quando o logotipo já inclui o nome.",
+      "needsLogo": "Envie um ícone da organização em Geral para ocultar o nome."
+    },
+    "dashboards": {
+      "label": "Usar esta marca nos dashboards",
+      "description": "Novos dashboards começam com a sua cor de destaque (que também lidera as cores dos gráficos), aparência, cantos, fontes e logotipo. Os dashboards que já existem mantêm a aparência, e qualquer pessoa ainda pode pedir outro estilo."
+    }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Salvar as alterações desta consulta salva?",
+      "unpublish": "Despublicar esta consulta salva?",
+      "suggest": "Enviar esta consulta salva para aprovação?",
+      "delete": "Excluir esta consulta salva?"
+    },
+    "usedBy": "Usada por {n} dashboards publicados.",
+    "hidden": "E mais {n} aos quais você não tem acesso",
+    "ownersTold": "Os proprietários serão avisados e poderão corrigi-los com o agente.",
+    "cancel": "Cancelar",
+    "confirm": {
+      "edit": "Salvar mesmo assim",
+      "unpublish": "Despublicar mesmo assim",
+      "suggest": "Enviar mesmo assim",
+      "delete": "Excluir"
+    },
+    "agentDelete": "{n} dashboards publicados leem uma consulta salva que será excluída."
   }
 }

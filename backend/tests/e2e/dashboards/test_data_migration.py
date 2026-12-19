@@ -590,7 +590,6 @@ def test_a_migration_that_fails_leaves_no_copied_files(corpus, corpus_rows, monk
 
 def _schedule_conversation(corpus_rows, corpus, key):
     """A conversation schedule as main kept it: the column and its job."""
-    import sqlalchemy as sa
     from tests.fixtures.dashboard_corpus.kinds import _report_job
 
     corpus_rows.update("reports", corpus.reports[key], cron_schedule="0 8 * * *",

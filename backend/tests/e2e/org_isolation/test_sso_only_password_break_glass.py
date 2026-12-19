@@ -8,7 +8,6 @@ Contract:
 """
 import asyncio
 
-import pytest
 from sqlalchemy import update
 
 from tests.e2e.org_isolation.identity_helpers import (

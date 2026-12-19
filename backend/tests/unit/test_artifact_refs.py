@@ -9,7 +9,6 @@ The behaviors promised:
 - the digest is bounded and keeps both the original intent and recent edits.
 """
 
-import pytest
 
 from app.ai.tools.implementations._artifact_refs import (
     migrate_positional_viz_refs,

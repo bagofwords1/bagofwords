@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 
 from sqlalchemy import select, and_, func
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.review_item import (
     TYPE_SLOW_QUERY, TYPE_LOW_CONFIDENCE, TYPE_INSTRUCTION_SUGGESTION, TYPE_SCHEMA_CHANGED,

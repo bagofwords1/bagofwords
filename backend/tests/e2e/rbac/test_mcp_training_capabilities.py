@@ -1,8 +1,8 @@
 """MCP monitoring and evals follow the existing agent grants."""
 import pytest
 
-from tests.e2e.rbac.test_diagnosis_explorer_scope import world
-from tests.e2e.rbac.test_rbac_eval_tools_scope import tool_world
+from tests.e2e.rbac.test_diagnosis_explorer_scope import world  # noqa: F401 - pytest fixture
+from tests.e2e.rbac.test_rbac_eval_tools_scope import tool_world  # noqa: F401 - pytest fixture
 from tests.mocks.bow_mcp_client import BowMCPClient
 
 EVAL_TOOLS = {'search_evals', 'create_eval', 'edit_eval', 'run_eval',

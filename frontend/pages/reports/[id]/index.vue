@@ -1379,7 +1379,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, isFileReadCall, mergeFileSources, sourcesOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1904,7 +1904,7 @@ function runFoldDuration(m: ChatMessage): string {
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
-const _sourceCache = new Map<string, { key: string; sources: CitationSource[] }>()
+const blockSources = createBlockSourceMemo(describeDataOutput)
 const citationSources = computed<CitationSource[]>(() => {
 	const out: CitationSource[] = []
 	for (const m of messages.value) {
@@ -1912,13 +1912,7 @@ const citationSources = computed<CitationSource[]>(() => {
 		for (const b of visibleBlocks(m)) {
 			const te = b.tool_execution
 			if (!isDataResultCall(te) && !isFileReadCall(te)) continue
-			const key = `${te.id}:${te.status}:${te.created_step_id ?? ''}:${te.result_json ? 1 : 0}`
-			let hit = _sourceCache.get(String(b.id))
-			if (!hit || hit.key !== key) {
-				hit = { key, sources: sourcesOfBlock(b, describeDataOutput) }
-				_sourceCache.set(String(b.id), hit)
-			}
-			out.push(...hit.sources)
+			out.push(...blockSources(b))
 		}
 	}
 	// One source per file, however many times it was read.
@@ -7499,7 +7493,7 @@ onMounted(async () => {
 }
 
 .thinking-header:hover {
-	color: #374151;
+	color: rgb(var(--color-gray-700, 55 65 81));
 }
 
 .thinking-content {
@@ -7617,7 +7611,7 @@ onMounted(async () => {
 	code {
 		@apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
 		font-size: var(--bow-chat-font-size-2);
-		color: #374151;
+		color: rgb(var(--color-gray-700, 55 65 81));
 		unicode-bidi: isolate;
 		direction: ltr;
 	}
@@ -7676,10 +7670,10 @@ onMounted(async () => {
    units — so a `.dark .markdown-content <el>` override would lose on
    specificity instead of winning by source order. */
 :global(.dark .markdown-wrapper .markdown-content pre) {
-	background-color: #1f2937;
+	background-color: rgb(var(--color-gray-800, 31 41 55));
 }
 :global(.dark .markdown-wrapper .markdown-content code) {
-	background-color: #374151;
+	background-color: rgb(var(--color-gray-700, 55 65 81));
 	color: #e5e7eb;
 }
 :global(.dark .markdown-wrapper .markdown-content pre code) {
@@ -7693,7 +7687,7 @@ onMounted(async () => {
 	color: #bfdbfe;
 }
 :global(.dark .markdown-wrapper .markdown-content blockquote) {
-	border-color: #4b5563;
+	border-color: rgb(var(--color-gray-600, 75 85 99));
 }
 
 

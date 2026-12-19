@@ -111,8 +111,6 @@ coverage/
 
 # Backend dev/benchmark tooling: never imported by the app at runtime.
 backend/loadtest/
-backend/bow-eval.py
-backend/repro_dup_schedule.py
 
 # Docker files (exclude from build context)
 Dockerfile*

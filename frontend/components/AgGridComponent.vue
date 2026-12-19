@@ -615,7 +615,7 @@ watch(paginationEnabled, (on) => gridApi()?.setGridOption('pagination', on));
   transition: color 0.15s;
 }
 .grid-toolbar__btn:hover {
-  color: rgb(75 85 99);
+  color: rgb(var(--color-gray-600, 75 85 99));
 }
 .dark .grid-toolbar__btn:hover {
   color: rgb(209 213 219);
@@ -667,7 +667,7 @@ watch(paginationEnabled, (on) => gridApi()?.setGridOption('pagination', on));
    everything inside the grid: the app/report tokens never reached a single
    cell. In light mode that went unnoticed (balham is white too); in dark mode
    the grid rendered balham-dark's own greys (#2d3436 rows on a #1c1c1c header)
-   inside a #111827 panel — three different surfaces in one card.
+   inside a rgb(var(--color-gray-900, 17 24 39)) panel — three different surfaces in one card.
 
    Re-inherit the tokens the wrappers actually set, so the surface, text and
    borders follow the app theme. The filter popup's wrapper (.ag-popup) gets

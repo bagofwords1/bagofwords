@@ -512,6 +512,25 @@ async def get_entity(
     return await _readable_entity_schema(db, entity, organization, current_user)
 
 
+@router.get("/{entity_id}/dashboards")
+async def get_entity_dashboards(
+    entity_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The published dashboards that read this saved query, for the warning
+    shown before it is edited, unpublished, sent for approval, rejected or
+    deleted. Names only of dashboards the caller may open; a count for the
+    rest. Never blocks anything."""
+    from app.services.entity_dependencies import dashboards_reading, visible_to
+
+    entity = await service.get_entity(db, entity_id, organization, current_user)
+    if not entity:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found or access denied")
+    return await visible_to(db, await dashboards_reading(db, str(organization.id), entity_id), current_user)
+
+
 async def _readable_entity_schema(db, entity, organization, current_user):
     """The entity as GET /entities/{id} serves it to `current_user`: the
     stored rows, or none where the viewer-data policy withholds them."""
@@ -556,12 +575,20 @@ async def update_entity(
     resource_authorized = await _authorize_entity_edit(
         db, existing, payload.data_source_ids, current_user, organization)
     _validate_declared_params(payload)
+    # Leaving "published": the dashboards that read it stop finding it. Found
+    # before the change (once unpublished, refs no longer resolve to it).
+    from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
+    leaving = existing.status == "published" and payload.status is not None and payload.status != "published"
+    readers = await dashboards_reading(db, str(organization.id), entity_id) if leaving else []
     entity = await service.update_entity(
         db, entity_id, payload, organization, current_user,
         resource_authorized=resource_authorized,
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    if readers and entity.status != "published":
+        await tell_owners(db, str(organization.id), entity, readers, kind=UNAVAILABLE, reason="unpublished",
+                          actor_id=str(current_user.id))
     return await _entity_schema(db, entity, current_user)
 
 
@@ -894,7 +921,14 @@ async def suggest_entity(
     organization: Organization = Depends(get_current_organization),
 ):
     """User promotes their private entity to suggestion - Private Published -> Suggested"""
+    # Sending a published saved query for approval takes it out of
+    # "published" until it is approved: its dashboards are told.
+    from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
+    readers = await dashboards_reading(db, str(organization.id), entity_id)
     entity = await service.suggest_entity(db, entity_id, current_user, organization)
+    if readers and entity is not None and entity.status != "published":
+        await tell_owners(db, str(organization.id), entity, readers, kind=UNAVAILABLE, reason="suggested",
+                          actor_id=str(current_user.id))
     return await _entity_schema(db, entity, current_user)
 
 

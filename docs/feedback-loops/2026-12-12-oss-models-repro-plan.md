@@ -167,7 +167,7 @@ compared side by side across models and languages.
 - A per-model scorecard against Haiku: task outcomes, builder passes, harness signals, cost,
   English vs Hebrew, and style rubric scores.
 - The screenshot gallery, shared in the session (not committed).
-- Confirmed bugs filed as GitHub issues per `.claude/templates/issue_schema.md`.
+- Confirmed bugs filed as GitHub issues per `.agents/templates/issue_schema.md`.
 - **Then** decide what to build, ranked by measured impact. Candidate directions (not committed):
   per-model settings table, reasoning replay, schema cleanup, leaked-call conversion, early-stop
   guard, conditional artifact reference, lean prompt profile.

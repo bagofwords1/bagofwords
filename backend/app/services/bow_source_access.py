@@ -6,7 +6,6 @@ from app.core.console_access import resolve_console_scope
 from app.errors import AppError, ErrorCode
 from app.models.organization import Organization
 from app.models.report import Report
-from app.models.report_data_source_association import report_data_source_association as assoc
 
 
 async def can_read(db, access, user, *, check_revision=True, owner_id=None):
@@ -147,7 +146,6 @@ async def guard_route(db, user, kwargs, organization=None, permission=None, read
     from app.models.step import Step
     from app.models.widget import Widget
     from app.models.artifact import ArtifactVersion
-    from app.models.entity import Entity
     from app.models.visualization import Visualization
     from app.services.row_owner import query_owner, step_owner
     report_ids = set()

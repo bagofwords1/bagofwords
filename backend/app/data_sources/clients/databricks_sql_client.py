@@ -6,7 +6,6 @@ from contextlib import contextmanager
 from typing import Generator, List, Optional
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
-from functools import cached_property
 
 from databricks import sql as databricks_sql
 

@@ -1,6 +1,6 @@
 <template>
   <div class="chat-markdown-table min-w-0 max-w-full">
-    <div class="mb-1 flex justify-end gap-1">
+    <div class="chat-table-tools mb-1 flex justify-end gap-1">
       <UButton color="gray" variant="ghost" size="xs" :icon="copied ? 'i-heroicons-check' : 'i-heroicons-square-2-stack'" :aria-label="t(copied ? 'common.copied' : 'common.copy')" :title="t(copied ? 'common.copied' : 'common.copy')" @click="copyTable" />
       <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-arrows-pointing-out" :aria-label="t('tools.common.expand')" :title="t('tools.common.expand')" @click="expanded = true" />
     </div>
@@ -42,3 +42,23 @@ async function copyTable() {
 }
 onBeforeUnmount(() => clearTimeout(copyTimer))
 </script>
+
+<style>
+/*
+ * markstream-vue ships its own copy of some Tailwind utilities, scoped as
+ * `.markstream-vue .text-gray-700` with a literal colour and no dark variant.
+ * At (0,2,0) it outranks the `dark:text-gray-200` Nuxt UI puts on these ghost
+ * buttons, so in the dark appearance the toolbar icons were #374151 on the
+ * dark page (1.7:1) — all but invisible. Restated here, above that rule,
+ * through the neutral variables so an organization's own page colour
+ * (Settings → Branding) carries through as well.
+ *
+ * Not scoped: the buttons are Nuxt UI's, and `.dark` is on <html>.
+ */
+.dark .chat-markdown-table .chat-table-tools button {
+  color: rgb(var(--color-gray-200));
+}
+.dark .chat-markdown-table .chat-table-tools button:hover {
+  color: rgb(var(--color-gray-50));
+}
+</style>

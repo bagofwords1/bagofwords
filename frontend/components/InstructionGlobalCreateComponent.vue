@@ -853,7 +853,6 @@
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 import { buildMentionMatcher, extractMentionLabels } from '~/utils/mentions'
-import InstructionText from '~/components/instructions/InstructionText.vue'
 import InstructionEditor from '~/components/instructions/InstructionEditor.vue'
 import InstructionLabelFormModal from '~/components/InstructionLabelFormModal.vue'
 import GitBranchIcon from '~/components/icons/GitBranchIcon.vue'
@@ -1762,9 +1761,6 @@ const doSubmit = async () => {
         // If target_build_id is provided, update within that existing build (no new build created)
         if (props.targetBuildId) {
             payload.target_build_id = props.targetBuildId
-            console.log('[InstructionGlobalCreateComponent] Using target_build_id:', props.targetBuildId)
-        } else {
-            console.log('[InstructionGlobalCreateComponent] No target_build_id, will create new build')
         }
 
         let response
@@ -2195,7 +2191,7 @@ watch(isViewMode, (newVal) => {
     /* Inline code (single backticks) */
     code {
         @apply bg-gray-100 px-1.5 py-0.5 rounded font-mono text-xs;
-        color: #374151;
+        color: rgb(var(--color-gray-700, 55 65 81));
     }
     
     /* Regular links - but not inside headings */

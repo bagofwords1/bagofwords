@@ -16,8 +16,6 @@ agent-initiated email and the user's reply land on the same report.
 """
 from __future__ import annotations
 
-import os
-import uuid
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from typing import List, Optional, Sequence, Tuple

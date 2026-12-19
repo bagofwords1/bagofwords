@@ -1,0 +1,129 @@
+{
+ "report_id": "ff7240c9-8825-4529-9499-610e640f774b",
+ "portal": "http://127.0.0.1:40041",
+ "wiki": "http://localhost:41023",
+ "steps": [
+  {
+   "step": "1. plain connection is refused by the portal",
+   "prompt": "Open http://127.0.0.1:40041/orders in the browser and tell me the March order total shown on the page. If the page refuses you, say so plainly.",
+   "ok": false,
+   "problems": [
+    "the portal never saw a headless user agent (nothing was being refused)"
+   ],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "url": "http://127.0.0.1:40041/orders",
+      "title": "Opening the orders page"
+     }
+    ]
+   ],
+   "site_saw": [],
+   "answer_excerpt": "I'll open the page in the browser.\nThe browser refused the page. The connection only allows `http://localhost:41023/**`, and `http://127.0.0.1:40041/orders` is outside that allowlist, so I can't open it or read the March order total from it.\n\nIf you want me to check it, you could either give me a URL under the allowed pattern (for example, if the same orders page is served at `localhost:41023`), or have the allowlist for this browser connection extended to include `127.0.0.1:40041`."
+  },
+  {
+   "step": "2. stealth on the same connection: the agent reads the figure",
+   "prompt": "The administrator has just changed the browser connection's settings. Open http://127.0.0.1:40041/orders in the browser and tell me the March order total shown on the page. Open the page again now; do not answer from the earlier attempt.",
+   "ok": false,
+   "problems": [
+    "the answer does not contain 48,213 EUR",
+    "the portal was not visited",
+    "page script still reported navigator.webdriver"
+   ],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "url": "http://127.0.0.1:40041/orders",
+      "title": "Opening the orders page"
+     }
+    ]
+   ],
+   "site_saw": [],
+   "answer_excerpt": "I'll open the page again now.\nI tried to open the page again, and the browser refused it both times: `http://127.0.0.1:40041/orders` is still outside the connection's allowlist, which only permits `http://localhost:41023/**`. Because the page never loaded, I can't read the March order total from it, and I won't report a figure from my earlier attempt.\n\nTo get the number, one of these needs to happen:\n- The administrator extends the browser connection's allowlist to include `http://127.0.0.1:40041/**`, and then I'll open the page and read the total.\n- The same orders page is served under `http://localhost:41023/`, and you give me that URL, which I can open right away."
+  },
+  {
+   "step": "3. two connections, one turn: each site gets its own identity",
+   "prompt": "Open http://localhost:41023/ and tell me exactly what the page says about who I am, my language and my time zone. Then open http://127.0.0.1:40041/orders again and repeat the March order total.",
+   "ok": false,
+   "problems": [
+    "expected both sites to be visited (wiki=1, portal=0)",
+    "the wiki saw a user agent other than its connection's",
+    "the wiki did not get its connection's language",
+    "the answer does not report the wiki's configured time zone",
+    "the portal figure is missing from the answer"
+   ],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "url": "http://localhost:41023/",
+      "title": "Reading the localhost page"
+     }
+    ],
+    [
+     "browser_navigate",
+     {
+      "url": "http://127.0.0.1:40041/orders",
+      "title": "Retrying the orders page"
+     }
+    ]
+   ],
+   "site_saw": [
+    {
+     "site": "wiki",
+     "path": "/",
+     "query": {},
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+     "accept_language": "en-US,en;q=0.9"
+    }
+   ],
+   "answer_excerpt": "Opening the localhost page first.\nHere is what the localhost page says:\n\n- **Who you are:** \"You are: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36\". This is the browser's user-agent string, not your name or account. The page doesn't identify you personally.\n- **Language:** \"Language: en-US\"\n- **Time zone:** \"Time zone: UTC\"\n\nOn the orders page: I still can't give you the March order total. `http://127.0.0.1:40041/orders` is outside this browser connection's allowlist, which only permits `http://localhost:41023/**`, so the browser refuses to open it. I haven't read or estimated a figure from it.\n\nTo get the number, either:\n- Have the administrator add `http://127.0.0.1:40041/**` to the browser connection's allowlist, and I'll open the page and read the March total, or\n- Tell me if the same orders page is served under `http://localhost:41023/` (for example `http://localhost:41023/orders`). I can open that directly."
+  },
+  {
+   "step": "4. per-call viewport: the page renders its phone layout",
+   "prompt": "Open http://127.0.0.1:40041/orders at a phone-sized window of 390 by 844 pixels and tell me which layout the page says it is showing.",
+   "ok": false,
+   "problems": [
+    "the page did not render at 390px wide",
+    "the answer does not report the mobile layout"
+   ],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "url": "http://127.0.0.1:40041/orders",
+      "title": "Opening the orders page at phone size",
+      "viewport": {
+       "width": 390,
+       "height": 844
+      }
+     }
+    ]
+   ],
+   "site_saw": [],
+   "answer_excerpt": "I'll try the page once more, since the allowlist may have changed.\nI can't open that page. The browser connection only allows `http://localhost:41023/**`, and `http://127.0.0.1:40041/orders` is outside that pattern. I tried three times, including once with a 390×844 viewport, and each attempt was refused before the page loaded. So I can't tell you which layout it shows.\n\nTo get this, either:\n- Have an administrator add `http://127.0.0.1:40041/**` to the browser connection's allowlist. I'll then open the page at 390×844 and report the layout it states.\n- Tell me if the same orders page is served under `http://localhost:41023/` (for example `http://localhost:41023/orders`). I can open that URL at the phone size right away."
+  },
+  {
+   "step": "5. browser_extract with a query returns the buried passage",
+   "prompt": "Open http://127.0.0.1:40041/catalog. It is a very long page. Use browser_extract with a query to find the warranty period of the ZX-90 pump, and tell me.",
+   "ok": false,
+   "problems": [
+    "browser_extract was not called with a query",
+    "the extract's inline text did not contain the buried fact"
+   ],
+   "tools": [
+    [
+     "browser_navigate",
+     {
+      "url": "http://127.0.0.1:40041/catalog",
+      "title": "Opening the catalog page"
+     }
+    ]
+   ],
+   "site_saw": [],
+   "answer_excerpt": "I'll try the catalog page now. The browser connection has only allowed `http://localhost:41023/**` so far, so this may be refused too.\nI can't open the catalog page. The browser connection only allows `http://localhost:41023/**`, and `http://127.0.0.1:40041/catalog` falls outside that pattern. The browser refused it before the page loaded, so I can't extract the ZX-90 pump's warranty period.\n\nTo get the answer, either:\n- Have an administrator add `http://127.0.0.1:40041/**` to the browser connection's allowlist. I'll then open the catalog page, run the extraction, and report the warranty period.\n- Give me a URL under `http://localhost:41023/` that serves the same catalog. I can open that one right away."
+  }
+ ]
+}

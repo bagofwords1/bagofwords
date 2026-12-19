@@ -1,7 +1,6 @@
 from pydantic import BaseModel, field_validator
 from app.utils.reasoning_effort import normalize_prompt_json_effort
-from typing import Optional, Any, Dict, List, Union
-from datetime import datetime
+from typing import Optional, Any, Dict, List
 from app.schemas.test_expectations import ExpectationsSpec
 from app.schemas.base import UTCDatetime, OptionalUTCDatetime
 

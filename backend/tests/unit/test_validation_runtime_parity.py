@@ -7,7 +7,6 @@ burned the entire repair loop.
 """
 
 import json
-import re
 import time
 
 import pytest

@@ -24,7 +24,6 @@ const toolHeaderExpanded = activityRef(false)
 
 import { computed } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
-import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 
 const { t } = useResponseI18n()
 

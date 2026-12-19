@@ -13,7 +13,6 @@ import matplotlib.pyplot as plt
 from app.models.step import Step
 from app.models.widget import Widget
 from app.models.completion import Completion
-from app.models.external_platform import ExternalPlatform
 from app.settings.database import create_async_session_factory
 from app.services.platform_adapters.adapter_factory import PlatformAdapterFactory
 from app.services.row_owner import step_report_id

@@ -84,6 +84,8 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   },
   { name: 'pii', label: 'settings.piiTab', icon: 'i-heroicons-eye-slash', permission: 'manage_settings', feature: 'pii_protection', description: 'settings.pii.subtitle', width: 'narrow' },
   { name: 'general', label: 'settings.general', icon: 'i-heroicons-building-office', permission: 'manage_settings', description: 'settings.subtitle', width: 'narrow' },
+  // The organization's own colours, font and home page (docs/design/org-branding.md).
+  { name: 'branding', label: 'settings.brandingTab', icon: 'i-heroicons-swatch', permission: 'manage_settings', description: 'settings.adminPages.branding', width: 'narrow' },
   { name: 'integrations', label: 'settings.integrations.title', icon: 'i-heroicons-chat-bubble-left-right', permission: 'manage_settings', description: 'settings.integrations.subtitle', width: 'wide' },
   { name: 'audit', label: 'settings.auditLogs', icon: 'i-heroicons-clipboard-document-list', permission: 'view_audit_logs', description: 'settings.audit.subtitle', width: 'wide' },
   { name: 'system-logs', label: 'settings.systemLogsTab', icon: 'i-heroicons-command-line', permission: 'full_admin_access', superuserOnly: true, enabledBySetting: 'system_logs', description: 'settings.systemLogs.subtitle', width: 'wide' },

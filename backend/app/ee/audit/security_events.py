@@ -16,7 +16,6 @@ from typing import Any, Dict, Iterable, Optional
 from fastapi import Request
 from sqlalchemy import select
 
-from app.ee.audit import context as audit_context
 
 logger = logging.getLogger(__name__)
 

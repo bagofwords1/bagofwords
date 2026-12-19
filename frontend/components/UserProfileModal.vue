@@ -439,13 +439,19 @@
 
             <div class="space-y-2">
               <label class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ $t('profile.appearance.theme') }}</label>
+              <!-- An organization can fix the appearance for everyone
+                   (Settings → Branding). The choice is then not the reader's:
+                   show what is in effect and say why it cannot be changed. -->
               <div class="grid grid-cols-3 gap-2 max-w-md">
                 <button
                   v-for="opt in themeOptions"
                   :key="opt.value"
+                  :disabled="!!forcedAppearance"
+                  :aria-pressed="colorPreference === opt.value"
                   @click="setTheme(opt.value)"
                   :class="[
-                    'flex flex-col items-center gap-1.5 px-3 py-3 rounded-lg border transition-colors',
+                    'flex flex-col items-center gap-1.5 px-3 py-3 rounded-lg border transition-colors disabled:cursor-not-allowed',
+                    forcedAppearance && colorPreference !== opt.value ? 'opacity-50' : '',
                     colorPreference === opt.value
                       ? 'border-blue-500 ring-1 ring-blue-500 bg-blue-50/50 dark:bg-blue-500/10'
                       : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
@@ -455,6 +461,7 @@
                   <span class="text-xs text-gray-700 dark:text-gray-300">{{ opt.label }}</span>
                 </button>
               </div>
+              <p v-if="forcedAppearance" class="text-xs text-ink-muted" data-testid="appearance-fixed-note">{{ $t('profile.appearance.fixedByOrg') }}</p>
             </div>
 
             <div class="space-y-2">
@@ -1163,13 +1170,15 @@ function formatBytes(n: number | null | undefined): string {
 }
 
 // --- Appearance (color mode) ---
-const colorPreference = computed(() => colorMode.preference)
+const { forcedMode: forcedAppearance } = useBrandTheme()
+const colorPreference = computed(() => forcedAppearance.value || colorMode.preference)
 const themeOptions = computed(() => [
   { value: 'light', label: t('profile.appearance.light'), icon: 'i-heroicons-sun' },
   { value: 'dark', label: t('profile.appearance.dark'), icon: 'i-heroicons-moon' },
   { value: 'system', label: t('profile.appearance.system'), icon: 'i-heroicons-computer-desktop' },
 ])
 function setTheme(value: string) {
+  if (forcedAppearance.value) return
   colorMode.preference = value
 }
 

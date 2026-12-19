@@ -7,8 +7,8 @@ import pytest
 
 from app.ai.tools.implementations.list_files import ListFilesTool
 from app.models.connection import Connection
-from tests.unit.test_sharepoint_2010_client import legacy, ROOT, SITE
-from tests.unit.test_sharepoint_onprem_client import remote
+from tests.unit.test_sharepoint_2010_client import legacy, ROOT, SITE  # noqa: F401 - pytest fixture
+from tests.unit.test_sharepoint_onprem_client import remote  # noqa: F401 - pytest fixture
 
 
 def runtime(kind, **config):
