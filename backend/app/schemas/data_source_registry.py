@@ -321,6 +321,7 @@ from app.schemas.data_sources.configs import (
     AwsRedshiftIAMCredentials,
     AwsRedshiftAssumeRoleCredentials,
     TableauPATCredentials,
+    TableauConnectedAppCredentials,
     SalesforceCredentials,
     SalesforceJWTCredentials,
     SalesforceClientCredentials,
@@ -1729,8 +1730,22 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         title="Tableau",
         description="Discover schemas via Metadata API and query published data sources via VizQL Data Service.",
         config_schema=TableauConfig,
-        credentials_auth=AuthOptions(default="pat", by_auth={
-            "pat": AuthVariant(title="Personal Access Token", schema=TableauPATCredentials, scopes=["system", "user"])  
+        # The two methods must not coexist in the saved credentials: the
+        # client would have to guess which one signs in.
+        credentials_auth=AuthOptions(default="pat", exclusive_methods=True, by_auth={
+            "pat": AuthVariant(title="Personal Access Token", schema=TableauPATCredentials, scopes=["system", "user"]),
+            # One secret that can sign in as any user of the site. Under
+            # "Require user authentication" the run-as user is bound to a
+            # member attribute (member_mapped), never typed by members.
+            "connected_app": AuthVariant(
+                title="Connected App (Direct Trust)",
+                schema=TableauConnectedAppCredentials,
+                scopes=["system"],
+                description=(
+                    "Create a connected app with Direct Trust on the Tableau site, generate a secret, "
+                    "and enable the app. Queries run as the Tableau user you name."
+                ),
+            ),
         }),
         client_path="app.data_sources.clients.tableau_client.TableauClient",
         requires_license="enterprise",
