@@ -245,6 +245,16 @@
                 </SettingsRow>
             </SettingsSection>
 
+            <SettingsSection :title="$t('branding.sections.dashboards')" :description="$t('branding.sections.dashboardsHint')">
+                <SettingsRow :label="$t('branding.dashboards.label')" :description="$t('branding.dashboards.description')">
+                    <UToggle
+                        v-model="draft.apply_to_artifacts"
+                        :aria-label="$t('branding.dashboards.label')"
+                        data-testid="branding-apply-to-artifacts"
+                    />
+                </SettingsRow>
+            </SettingsSection>
+
             <SettingsFooter>
                 <template #note>
                     <UButton
@@ -437,6 +447,7 @@ const payloadOf = (theme: BrandTheme) => {
         radius: theme.radius,
         tagline: (theme.tagline || '').trim().replace(/\s+/g, ' ') || null,
         show_org_name: theme.show_org_name !== false,
+        apply_to_artifacts: !!theme.apply_to_artifacts,
         home: {
             background_focus: theme.home.background_focus,
             background_mirror_rtl: theme.home.background_mirror_rtl,

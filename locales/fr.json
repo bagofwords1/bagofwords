@@ -9918,7 +9918,9 @@
       "sidebar": "Barre latérale",
       "sidebarHint": "Ce qui figure en haut de la navigation.",
       "home": "Page d'accueil",
-      "homeHint": "Ce que voient les membres en ouvrant l'espace de travail."
+      "homeHint": "Ce que voient les membres en ouvrant l'espace de travail.",
+      "dashboards": "Tableaux de bord",
+      "dashboardsHint": "Reportez l'apparence ci-dessus sur les tableaux de bord créés par l'IA."
     },
     "mode": {
       "label": "Clair ou sombre",
@@ -10023,6 +10025,10 @@
       "label": "Afficher le nom de l'organisation",
       "description": "À côté du logo. Désactivez-le si votre logo contient déjà le nom.",
       "needsLogo": "Importez une icône d'organisation dans Général pour masquer le nom."
+    },
+    "dashboards": {
+      "label": "Utiliser cette image de marque dans les tableaux de bord",
+      "description": "Les nouveaux tableaux de bord démarrent avec votre couleur d'accent (qui ouvre aussi la palette des graphiques), votre apparence, vos angles, vos polices et votre logo. Les tableaux de bord existants gardent leur aspect, et chacun peut toujours demander un autre style."
     }
   }
 }

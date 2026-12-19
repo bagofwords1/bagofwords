@@ -16,7 +16,7 @@
     (function () {
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
       function apply() {
-        document.documentElement.classList.toggle('dark', mq.matches || !!window.__bowForcedDark);
+        document.documentElement.classList.toggle('dark', !!window.__bowForcedDark || (mq.matches && !window.__bowForcedLight));
         try { window.dispatchEvent(new CustomEvent('bow-colormode', { detail: { mode: mq.matches ? 'dark' : 'light' } })); } catch (e) {}
       }
       apply();

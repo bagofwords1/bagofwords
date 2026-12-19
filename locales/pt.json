@@ -9918,7 +9918,9 @@
       "sidebar": "Barra lateral",
       "sidebarHint": "O que fica no topo da navegação.",
       "home": "Página inicial",
-      "homeHint": "O que os membros veem ao abrir o espaço de trabalho."
+      "homeHint": "O que os membros veem ao abrir o espaço de trabalho.",
+      "dashboards": "Dashboards",
+      "dashboardsHint": "Leve a aparência acima para os dashboards criados pela IA."
     },
     "mode": {
       "label": "Claro ou escuro",
@@ -10023,6 +10025,10 @@
       "label": "Mostrar o nome da organização",
       "description": "Ao lado do logotipo. Desative quando o logotipo já inclui o nome.",
       "needsLogo": "Envie um ícone da organização em Geral para ocultar o nome."
+    },
+    "dashboards": {
+      "label": "Usar esta marca nos dashboards",
+      "description": "Novos dashboards começam com a sua cor de destaque (que também lidera as cores dos gráficos), aparência, cantos, fontes e logotipo. Os dashboards que já existem mantêm a aparência, e qualquer pessoa ainda pode pedir outro estilo."
     }
   }
 }

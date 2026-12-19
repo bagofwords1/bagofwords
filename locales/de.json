@@ -9918,7 +9918,9 @@
       "sidebar": "Seitenleiste",
       "sidebarHint": "Was oben in der Navigation steht.",
       "home": "Startseite",
-      "homeHint": "Was Mitglieder sehen, wenn sie den Arbeitsbereich öffnen."
+      "homeHint": "Was Mitglieder sehen, wenn sie den Arbeitsbereich öffnen.",
+      "dashboards": "Dashboards",
+      "dashboardsHint": "Übernehmen Sie das Erscheinungsbild oben in die Dashboards, die die KI erstellt."
     },
     "mode": {
       "label": "Hell oder dunkel",
@@ -10023,6 +10025,10 @@
       "label": "Namen der Organisation anzeigen",
       "description": "Neben dem Logo. Schalten Sie es aus, wenn Ihr Logo den Namen bereits enthält.",
       "needsLogo": "Laden Sie unter Allgemein ein Organisationssymbol hoch, um den Namen auszublenden."
+    },
+    "dashboards": {
+      "label": "Dieses Branding in Dashboards verwenden",
+      "description": "Neue Dashboards beginnen mit Ihrer Akzentfarbe (die auch die Diagrammfarben anführt), Ihrem Erscheinungsbild, Ihren Ecken, Schriften und Ihrem Logo. Bestehende Dashboards behalten ihr Aussehen, und jeder kann weiterhin einen anderen Stil verlangen."
     }
   }
 }

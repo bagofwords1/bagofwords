@@ -12088,7 +12088,9 @@
       "sidebar": "Sidebar",
       "sidebarHint": "What sits at the top of the navigation.",
       "home": "Home page",
-      "homeHint": "What members see when they open the workspace."
+      "homeHint": "What members see when they open the workspace.",
+      "dashboards": "Dashboards",
+      "dashboardsHint": "Carry the look above into the dashboards the AI builds."
     },
     "mode": {
       "label": "Light or dark",
@@ -12193,6 +12195,10 @@
       "label": "Show organization name",
       "description": "Next to the logo. Turn it off when your logo already includes the name.",
       "needsLogo": "Upload an organization icon in General to hide the name."
+    },
+    "dashboards": {
+      "label": "Use this branding in dashboards",
+      "description": "New dashboards start with your accent (which also leads the chart colours), appearance, corners, fonts and logo. Dashboards that already exist keep their look, and anyone can still ask for a different style."
     }
   }
 }

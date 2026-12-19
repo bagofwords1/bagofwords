@@ -44,6 +44,8 @@ export interface BrandTheme {
   tagline: string | null
   // The organization's name beside its logo in the sidebar.
   show_org_name: boolean
+  // Start new dashboards in this look (backend: app/services/artifact_brand.py).
+  apply_to_artifacts: boolean
   home: BrandThemeHome
 }
 
@@ -56,6 +58,7 @@ export const DEFAULT_BRAND_THEME: BrandTheme = Object.freeze({
   radius: 'default',
   tagline: null,
   show_org_name: true,
+  apply_to_artifacts: false,
   home: Object.freeze({
     background_key: null,
     background_url: null,
@@ -355,7 +358,7 @@ export function isDefaultBrandTheme(theme: BrandTheme | null | undefined): boole
   const home = theme.home || DEFAULT_BRAND_THEME.home
   const empty = (o: Record<string, unknown> | undefined) => !o || Object.keys(o).length === 0
   return theme.mode === 'system' && !theme.accent && !theme.background && !theme.font && !theme.heading_font
-    && theme.radius === 'default' && !theme.tagline && theme.show_org_name !== false && !home.background_url
+    && theme.radius === 'default' && !theme.tagline && theme.show_org_name !== false && !theme.apply_to_artifacts && !home.background_url
     && home.background_focus === 'center' && !home.background_mirror_rtl
     && empty(home.greeting) && empty(home.subtitle) && empty(home.footer)
 }

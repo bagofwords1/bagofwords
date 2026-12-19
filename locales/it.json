@@ -9918,7 +9918,9 @@
       "sidebar": "Barra laterale",
       "sidebarHint": "Ciò che compare in cima alla navigazione.",
       "home": "Home page",
-      "homeHint": "Ciò che i membri vedono quando aprono l'area di lavoro."
+      "homeHint": "Ciò che i membri vedono quando aprono l'area di lavoro.",
+      "dashboards": "Dashboard",
+      "dashboardsHint": "Porta l'aspetto qui sopra nelle dashboard create dall'IA."
     },
     "mode": {
       "label": "Chiaro o scuro",
@@ -10023,6 +10025,10 @@
       "label": "Mostra il nome dell'organizzazione",
       "description": "Accanto al logo. Disattivalo se il logo include già il nome.",
       "needsLogo": "Carica un'icona dell'organizzazione in Generale per nascondere il nome."
+    },
+    "dashboards": {
+      "label": "Usa questo brand nelle dashboard",
+      "description": "Le nuove dashboard partono con il tuo colore di accento (che guida anche i colori dei grafici), l'aspetto, gli angoli, i caratteri e il logo. Le dashboard esistenti mantengono il loro aspetto, e chiunque può comunque chiedere uno stile diverso."
     }
   }
 }

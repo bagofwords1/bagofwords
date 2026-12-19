@@ -45,6 +45,7 @@ export function cloneBrandTheme(theme: BrandTheme | null | undefined): BrandThem
     radius: source.radius || 'default',
     tagline: source.tagline || null,
     show_org_name: source.show_org_name !== false,
+    apply_to_artifacts: !!source.apply_to_artifacts,
     home: {
       background_key: home.background_key || null,
       background_url: home.background_url || null,
