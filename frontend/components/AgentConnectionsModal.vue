@@ -2,7 +2,7 @@
     <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-xl' }">
         <div class="p-6 max-h-[calc(100dvh-4rem)] overflow-y-auto">
             <div class="mb-6">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
                         <DataSourceIcon v-if="agentInfo" :type="agentInfo.type || connections[0]?.type" :icon="agentInfo.icon" class="w-7 h-7 shrink-0" />
                         <div class="min-w-0">
@@ -17,7 +17,10 @@
                             color="blue"
                             variant="soft"
                             size="xs"
-                            @click="openLinkModal"
+                            :aria-expanded="showLinkPicker"
+                            aria-controls="link-connection-picker"
+                            data-testid="link-connection-toggle"
+                            @click="toggleLinkPicker"
                         >
                             <UIcon name="heroicons-plus" class="w-3.5 h-3.5 me-1" />
                             {{ $t('data.linkConnection') }}
@@ -27,12 +30,97 @@
                 </div>
             </div>
 
+            <!-- Link picker: lives in this modal (no modal over modal). Search,
+                 tick any number of connections, link them in one go. -->
+            <div
+                v-if="showLinkPicker && canLinkConnections"
+                id="link-connection-picker"
+                data-testid="link-connection-picker"
+                class="mb-6 overflow-hidden rounded-lg border border-line bg-surface"
+            >
+                <div class="border-b border-line p-2">
+                    <UInput
+                        ref="linkSearchInput"
+                        v-model="linkSearch"
+                        size="sm"
+                        icon="i-heroicons-magnifying-glass"
+                        autocomplete="off"
+                        :placeholder="$t('data.searchConnections')"
+                        :aria-label="$t('data.searchConnections')"
+                        data-testid="link-connection-search"
+                        @keydown.enter.prevent="linkSelected"
+                    />
+                </div>
+
+                <div v-if="loadingOrgConnections" class="flex items-center justify-center py-6">
+                    <Spinner class="w-5 h-5" />
+                </div>
+                <div v-else-if="availableConnections.length === 0" class="px-3 py-6 text-center text-sm text-ink-muted">
+                    {{ $t('data.noConnectionsToLink') }}
+                </div>
+                <!-- Height follows the unfiltered list, so typing in the search
+                     narrows the rows without resizing (and re-centring) the modal. -->
+                <div v-else-if="filteredConnections.length === 0" class="flex items-center justify-center px-3 py-6 text-center text-sm text-ink-muted [overflow-wrap:anywhere]" :style="{ minHeight: linkListMinHeight }">
+                    {{ $t('data.noConnectionsMatch', { query: linkSearch.trim() }) }}
+                </div>
+                <ul v-else class="max-h-64 overflow-y-auto py-1" :style="{ minHeight: linkListMinHeight }" :aria-label="$t('data.linkConnection')">
+                    <li v-for="conn in filteredConnections" :key="conn.id">
+                        <label
+                            class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-subtle"
+                            :class="{ 'bg-blue-50 hover:bg-blue-50 dark:bg-blue-950/40 dark:hover:bg-blue-950/40': isSelected(conn.id) }"
+                            data-testid="link-connection-option"
+                        >
+                            <UCheckbox
+                                :model-value="isSelected(conn.id)"
+                                :disabled="isLinking"
+                                :aria-label="conn.name"
+                                @update:model-value="setSelected(conn.id, $event)"
+                            />
+                            <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-5 w-5 shrink-0" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-sm text-ink">{{ conn.name }}</span>
+                                <span v-if="linkErrors[conn.id]" class="block text-xs text-red-600 dark:text-red-400 [overflow-wrap:anywhere]" role="alert">{{ linkErrors[conn.id] }}</span>
+                            </span>
+                            <span class="flex shrink-0 items-center gap-1.5 text-xs text-ink-muted">
+                                <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="statusDotClass(getConnectionEffective(conn))" />
+                                {{ getStatusLabel(conn) }}
+                            </span>
+                            <span class="nums w-20 shrink-0 truncate text-end text-xs text-ink-muted">
+                                <template v-for="count in connectionCounts(conn).slice(0, 1)" :key="count.key">{{ $t(count.key, { n: count.value }, count.value) }}</template>
+                            </span>
+                        </label>
+                    </li>
+                </ul>
+
+                <div class="flex items-center justify-between gap-3 border-t border-line bg-surface-subtle px-3 py-2">
+                    <div class="flex min-w-0 items-center gap-2 text-xs text-ink-muted" aria-live="polite">
+                        <template v-if="selectedIds.length">
+                            <span class="nums truncate">{{ $t('data.selectedCount', { n: selectedIds.length }, selectedIds.length) }}</span>
+                            <UButton color="gray" variant="link" size="xs" :padded="false" :disabled="isLinking" @click="clearSelection">{{ $t('data.clearSelection') }}</UButton>
+                        </template>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <UButton color="gray" variant="ghost" size="xs" :disabled="isLinking" @click="closeLinkPicker">{{ $t('data.cancel') }}</UButton>
+                        <UButton
+                            color="blue"
+                            size="xs"
+                            :disabled="!selectedIds.length || isLinking"
+                            :loading="isLinking"
+                            data-testid="link-connection-submit"
+                            @click="linkSelected"
+                        >
+                            {{ selectedIds.length ? $t('data.linkCount', { n: selectedIds.length }) : $t('data.link') }}
+                        </UButton>
+                    </div>
+                </div>
+            </div>
+
             <div v-if="!ready" class="py-6 text-center text-sm text-ink-muted">{{ $t('common.loading') }}</div>
 
             <div v-else-if="displayConnections.length === 0" class="py-8 text-center">
                 <UIcon name="heroicons-link" class="w-8 h-8 mx-auto mb-2 text-gray-300 dark:text-gray-600" />
                 <p class="text-sm text-gray-500 dark:text-gray-400">{{ $t('data.noLinkedConnections') }}</p>
-                <UButton v-if="canLinkConnections" color="blue" variant="soft" size="sm" class="mt-3" @click="openLinkModal">
+                <UButton v-if="canLinkConnections && !showLinkPicker" color="blue" variant="soft" size="sm" class="mt-3" @click="toggleLinkPicker">
                     {{ $t('data.linkConnection') }}
                 </UButton>
             </div>
@@ -133,57 +221,6 @@
     </UModal>
 
     <UserDataSourceCredentialsModal v-model="showCredentials" :data-source="credentialSource" @saved="onCredentialsSaved" />
-
-    <!-- Link connection modal -->
-    <UModal v-model="showLinkModal" :ui="{ width: 'sm:max-w-md' }">
-        <UCard>
-            <template #header>
-                <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-semibold">{{ $t('data.linkConnection') }}</h3>
-                    <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-x-mark" @click="showLinkModal = false" />
-                </div>
-            </template>
-
-            <div v-if="loadingOrgConnections" class="flex items-center justify-center py-6">
-                <Spinner class="w-5 h-5" />
-            </div>
-            <div v-else-if="availableConnections.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                {{ $t('data.noConnectionsToLink') }}
-            </div>
-            <div v-else class="space-y-2 max-h-64 overflow-y-auto">
-                <label
-                    v-for="conn in availableConnections"
-                    :key="conn.id"
-                    class="flex items-center gap-3 p-3 border border-gray-200 dark:border-gray-700 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
-                    :class="{ 'border-blue-400 bg-blue-50 dark:bg-blue-950': selectedConnectionId === conn.id }"
-                    @click="selectedConnectionId = conn.id"
-                >
-                    <input type="radio" name="link-conn" :value="conn.id" v-model="selectedConnectionId" class="sr-only" />
-                    <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-5 flex-shrink-0" />
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ conn.name }}</div>
-                        <div class="mt-1 flex items-center gap-1.5 text-xs text-ink-muted" role="status">
-                                    <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="statusDotClass(getConnectionEffective(conn))" />
-                                    {{ getStatusLabel(conn) }}
-                                </div>
-                                <div v-if="connectionCounts(conn).length" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
-                                    <span v-for="count in connectionCounts(conn)" :key="count.key">{{ $t(count.key, { n: count.value }, count.value) }}</span>
-                                </div>
-                    </div>
-                    <UIcon v-if="selectedConnectionId === conn.id" name="heroicons-check-circle-solid" class="w-4 h-4 text-blue-500" />
-                </label>
-            </div>
-
-            <template #footer>
-                <div class="flex justify-end gap-2">
-                    <UButton color="gray" variant="ghost" size="sm" @click="showLinkModal = false">{{ $t('data.cancel') }}</UButton>
-                    <UButton color="blue" size="sm" :disabled="!selectedConnectionId || isLinking" :loading="isLinking" @click="linkConnection">
-                        {{ $t('data.link') }}
-                    </UButton>
-                </div>
-            </template>
-        </UCard>
-    </UModal>
 
     <!-- MCP / Custom API / integration connections have their own edit forms -->
     <AddMCPModal v-model="showMcpEditModal" :editConnection="editingConnection" @created="handleEditSuccess" />
@@ -364,8 +401,12 @@ const testingConnectionId = ref<string | null>(null)
 const testResults = ref<Record<string, any>>({})
 const showEditModal = ref(false)
 const editingConnection = ref<any>(null)
-const showLinkModal = ref(false)
-const selectedConnectionId = ref<string | null>(null)
+const showLinkPicker = ref(false)
+const linkSearch = ref('')
+const linkSearchInput = ref<any>(null)
+const selectedIds = ref<string[]>([])
+// Per-connection refusal from the last attempt, shown on its row.
+const linkErrors = ref<Record<string, string>>({})
 const loadingOrgConnections = ref(false)
 const orgConnections = ref<any[]>([])
 const isLinking = ref(false)
@@ -380,6 +421,25 @@ const availableConnections = computed(() => {
         useCan('create_data_sources', { type: 'connection', id: c.id })
     )
 })
+
+// Healthy connections first, then by name; the search matches the name and the
+// type ("postgres", "mcp"), so a long org list narrows in a few keystrokes.
+const LINK_STATUS_RANK: Record<string, number> = { success: 0, indexing: 1, unknown: 2, sign_in_required: 3, indexing_failed: 4, error: 5 }
+const filteredConnections = computed(() => {
+    const q = linkSearch.value.trim().toLowerCase()
+    const rank = (c: any) => LINK_STATUS_RANK[deriveStatus(c)] ?? 2
+    return availableConnections.value
+        .filter((c) => !q || [c.name, c.type, c.connector_key].some((v) => String(v || '').toLowerCase().includes(q)))
+        .sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base', numeric: true }))
+})
+// 2.25rem per row + the list's own padding, capped at its max-h-64 (16rem).
+const linkListMinHeight = computed(() => `${Math.min(availableConnections.value.length * 2.25 + 0.5, 16)}rem`)
+function isSelected(id: string) { return selectedIds.value.includes(id) }
+function setSelected(id: string, on: boolean) {
+    if (isLinking.value) return
+    selectedIds.value = on ? [...selectedIds.value.filter((x) => x !== id), id] : selectedIds.value.filter((x) => x !== id)
+}
+function clearSelection() { selectedIds.value = [] }
 
 function getConnectionEffective(conn: any) {
     const local = testResults.value[conn.id]
@@ -497,10 +557,17 @@ function handleEditSuccess() {
     refresh()
 }
 
-async function openLinkModal() {
-    showLinkModal.value = true
-    selectedConnectionId.value = null
+function closeLinkPicker() {
+    showLinkPicker.value = false
+    linkSearch.value = ''
+    selectedIds.value = []
+    linkErrors.value = {}
+}
+async function toggleLinkPicker() {
+    if (showLinkPicker.value) { closeLinkPicker(); return }
+    showLinkPicker.value = true
     loadingOrgConnections.value = true
+    nextTick(() => linkSearchInput.value?.input?.focus?.())
     try {
         const response = await useMyFetch('/connections', { method: 'GET' })
         orgConnections.value = (response.data as any)?.value || []
@@ -508,22 +575,39 @@ async function openLinkModal() {
         loadingOrgConnections.value = false
     }
 }
+// A reopened modal starts clean, not on a stale selection.
+watch(isOpen, (open) => { if (!open) closeLinkPicker() })
 
-async function linkConnection() {
-    if (!selectedConnectionId.value || isLinking.value) return
+async function linkSelected() {
+    if (!selectedIds.value.length || isLinking.value) return
     isLinking.value = true
+    linkErrors.value = {}
+    const ids = [...selectedIds.value]
+    const failed: Record<string, string> = {}
+    let linked = 0
     try {
-        // useMyFetch resolves (never throws) on HTTP errors — check error.value,
-        // otherwise a failed link would still toast "Connection linked".
-        const { error } = await useMyFetch(`/data_sources/${dsId.value}/connections/${selectedConnectionId.value}`, { method: 'POST' })
-        if (error.value) {
-            toast.add({ title: t('data.linkFailed'), description: (error.value as any)?.data?.detail, color: 'red' })
-            return
+        // One request per connection, in order: the API links a single
+        // connection, and each link syncs that connection's tables into the agent.
+        for (const id of ids) {
+            // useMyFetch resolves (never throws) on HTTP errors — check error.value,
+            // otherwise a failed link would still count as linked.
+            const { error } = await useMyFetch(`/data_sources/${dsId.value}/connections/${id}`, { method: 'POST' })
+            if (error.value) failed[id] = getErrorMessage(error.value, (error.value as any)?.data?.detail || t('data.linkFailed'))
+            else linked++
         }
-        toast.add({ title: t('data.connectionLinked'), color: 'green' })
-        showLinkModal.value = false
-        selectedConnectionId.value = null
-        await refresh()
+        if (linked) {
+            toast.add({ title: t('data.connectionsLinked', { n: linked }, linked), color: 'green' })
+            await refresh()
+        }
+        const failedIds = Object.keys(failed)
+        if (failedIds.length) {
+            // Keep the picker open on what was refused: each row says why.
+            selectedIds.value = failedIds
+            linkErrors.value = failed
+            toast.add({ title: t('data.connectionsNotLinked', { n: failedIds.length }, failedIds.length), color: 'red' })
+        } else {
+            closeLinkPicker()
+        }
     } finally {
         isLinking.value = false
     }

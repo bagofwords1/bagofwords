@@ -442,7 +442,7 @@
 														{{ getThoughtProcessLabel(reasoningBlock) }}
 													</span>
 													<span v-else class="ms-1">
-														<div class="dots" />
+														<ThinkingLabel :label="t('reportView.thinking')" />
 													</span>
 												</button>
 												<Transition name="fade">
@@ -476,7 +476,7 @@
 														{{ getThoughtProcessLabel(block) }}
 													</span>
 													<span v-else class="ms-1">
-														<div class="dots" />
+														<ThinkingLabel :label="t('reportView.thinking')" />
 													</span>
 												</button>
 												<Transition name="fade">
@@ -7825,26 +7825,6 @@ onMounted(async () => {
 	background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(160,160,160,0.15) 50%, rgba(0,0,0,0) 100%);
 	background-size: 300% 100%;
 	background-clip: text;
-}
-
-@keyframes ellipsis {
-	0% { content: 'Thinking.'; }
-	33% { content: 'Thinking..'; }
-	66% { content: 'Thinking...'; }
-}
-
-.dots::after {
-	content: 'Thinking...';
-	display: inline-block;
-	background: linear-gradient(90deg, #888 0%, #999 25%, #ccc 50%, #999 75%, #888 100%);
-	background-size: 200% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
-	animation: shimmer 2s linear infinite, ellipsis 1s infinite;
-	font-weight: 400;
-	font-size: 12px;
-	opacity: 1;
 }
 
 /* Add fade transitions */
