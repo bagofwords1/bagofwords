@@ -6,6 +6,7 @@ from typing import List, Dict, Optional, Tuple
 import requests
 from app.core.egress import pinned_request, pinned_session
 import pandas as pd
+import random
 import re
 import time
 from urllib.parse import unquote
@@ -1602,11 +1603,15 @@ UNION(
         # models it reaches are then read live too, while the token lasts;
         # one not read in time, or whose read fails, keeps its catalog
         # definition (`paced_reached`) instead of being dropped. A token whose
-        # expiry cannot be read gets no long probe, so it probes here, early,
-        # exactly as before.
+        # expiry cannot be read, or that is already inside the safety margin
+        # when the run starts, gets no long probe: it probes here, early,
+        # exactly as before, while the token is still valid. A deferred probe
+        # that the token's deadline overtakes sends nothing past it (those
+        # models are kept as unprobed, never revoked).
         paced_probe = (
             unit_sink is not None and self._delegated
-            and self._token_expires_at() is not None
+            and self._probe_deadline() is not None
+            and self._probe_wallclock() < self._probe_deadline()
         )
         paced_reached: set = set()
         reached_read_live = 0
@@ -1952,6 +1957,11 @@ UNION(
     _probe_clock = staticmethod(time.monotonic)
     _probe_sleep = staticmethod(time.sleep)
     _probe_wallclock = staticmethod(time.time)
+    # Picks which MAX_UNLISTED_PROBES a capped probe checks (rotates per run).
+    _probe_rng = random.Random()
+    # executeQueries a live model read can send (DAX INFO, COLUMNSTATISTICS
+    # fallback, relationships): what one paced read takes from the bucket.
+    READ_QUERY_COST = 3
 
     def _token_expires_at(self) -> Optional[float]:
         """The access token's `exp` (epoch seconds), read from its JWT payload
@@ -1969,6 +1979,12 @@ UNION(
         except Exception:
             return None
 
+    def _probe_deadline(self) -> Optional[float]:
+        """When paced probing and live reads must stop (token expiry minus
+        PROBE_TOKEN_MARGIN_S), or None when the expiry is unknown."""
+        expires_at = self._token_expires_at()
+        return expires_at - self.PROBE_TOKEN_MARGIN_S if expires_at is not None else None
+
     def _mark_unprobed(self, ds_id, prior_entries) -> None:
         self._unprobed_dataset_ids.add(str(ds_id))
         # Also an unread part, so the shared catalog keeps its tables too.
@@ -1982,8 +1998,8 @@ UNION(
         already recorded for them instead of revoking it."""
         return sorted(self._unprobed_dataset_ids)
 
-    def _take_probe_token(self, bucket: Dict) -> None:
-        """Wait until the next paced probe may go (token bucket)."""
+    def _take_probe_token(self, bucket: Dict, cost: float = 1.0) -> None:
+        """Wait until `cost` more executeQueries may go (token bucket)."""
         from app.data_sources.clients.progress import discovery_heartbeat
 
         while True:
@@ -1993,10 +2009,10 @@ UNION(
                 bucket["tokens"] + (now - bucket["at"]) * self.PROBE_RATE_PER_S,
             )
             bucket["at"] = now
-            if bucket["tokens"] >= 1.0:
-                bucket["tokens"] -= 1.0
+            if bucket["tokens"] >= cost:
+                bucket["tokens"] -= cost
                 return
-            self._probe_sleep(min(1.0, (1.0 - bucket["tokens"]) / self.PROBE_RATE_PER_S))
+            self._probe_sleep(min(1.0, (cost - bucket["tokens"]) / self.PROBE_RATE_PER_S))
             # Bounded wait: lets a stop request through and tells the run's
             # idle watchdog this is pacing, not a hang.
             discovery_heartbeat()
@@ -2005,16 +2021,25 @@ UNION(
         """Read live the models a paced probe reached, as an explicit refresh
         reads every model, while the token lasts (PROBE_TOKEN_MARGIN_S).
 
+        Each read is paced through the probe's token bucket (READ_QUERY_COST
+        executeQueries per model), so probing and reading together stay under
+        the user's executeQueries budget, and a read is only started (never
+        queued) while the token has time left.
+
         Returns {"ws_id:ds_id": (tables, relationships)} for the models read
         with tables. A model left out (no time left, a failed or empty read)
         keeps its catalog definition: its access was just confirmed, so a
         read that failed (throttled, token expiring) is no reason to drop it.
         """
         import logging
-        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+        from app.data_sources.clients.progress import discovery_heartbeat
 
-        expires_at = self._token_expires_at()
-        deadline = expires_at - self.PROBE_TOKEN_MARGIN_S if expires_at else None
+        deadline = self._probe_deadline()
+        bucket = getattr(self, "_probe_bucket", None) or {
+            "tokens": float(self.PROBE_BURST), "at": self._probe_clock(),
+        }
+        cost = float(min(self.READ_QUERY_COST, self.PROBE_BURST))
         results: Dict[str, tuple] = {}
         todo = []
         for _ws, ds, ws_id in reached:
@@ -2026,31 +2051,49 @@ UNION(
                 todo.append((ws_id, ds.get("id"), key))
 
         futures: Dict = {}
+        pending: set = set()
+
+        def _collect(fut) -> None:
+            ds_id, key = futures[fut]
+            try:
+                tbls, rels, _reason = fut.result()
+            except IndexingCancelled:
+                raise
+            except Exception as read_error:
+                logging.warning("PowerBI discovery: live read of reached model %s failed (%s); "
+                                "its catalog definition is kept", ds_id, read_error)
+                return
+            if tbls:
+                results[key] = (tbls, rels)
+                stage_model(ds_id, tbls, rels)
+
+        def _drain(until: int) -> None:
+            nonlocal pending
+            while len(pending) > until:
+                finished, pending = wait(pending, timeout=2, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    _collect(fut)
+                discovery_heartbeat()
+
         skipped = 0
         with ThreadPoolExecutor(max_workers=self.PROBE_WORKERS) as pool:
             try:
-                for ws_id, ds_id, key in todo:
+                for n, (ws_id, ds_id, key) in enumerate(discovery_items(
+                        todo, "model_introspection", label=lambda item: item[2], total=len(todo))):
+                    # Start a read only into a free worker, after its paced
+                    # turn, and only while the token still has time left.
+                    _drain(self.PROBE_WORKERS - 1)
+                    self._take_probe_token(bucket, cost)
                     if deadline is not None and self._probe_wallclock() >= deadline:
-                        skipped += 1
-                        continue
-                    futures[pool.submit(self.get_dataset_tables_with_reason, ws_id, ds_id)] = (ds_id, key)
-                for fut in discovery_items(as_completed(futures), "model_introspection",
-                                           label=lambda f: futures[f][1], total=len(futures)):
-                    ds_id, key = futures[fut]
-                    try:
-                        tbls, rels, _reason = fut.result()
-                    except IndexingCancelled:
-                        raise
-                    except Exception as read_error:
-                        logging.warning("PowerBI discovery: live read of reached model %s failed (%s); "
-                                        "its catalog definition is kept", ds_id, read_error)
-                        continue
-                    if tbls:
-                        results[key] = (tbls, rels)
-                        stage_model(ds_id, tbls, rels)
+                        skipped = len(todo) - n
+                        break
+                    fut = pool.submit(self.get_dataset_tables_with_reason, ws_id, ds_id)
+                    futures[fut] = (ds_id, key)
+                    pending.add(fut)
+                _drain(0)
             except IndexingCancelled:
-                for pending in futures:
-                    pending.cancel()
+                for fut in pending:
+                    fut.cancel()
                 raise
         if skipped:
             logging.warning(
@@ -2101,12 +2144,16 @@ UNION(
 
         token_deadline = None
         if paced:
-            expires_at = self._token_expires_at()
-            if expires_at is None:
+            token_deadline = self._probe_deadline()
+            if token_deadline is None:
                 # Cannot tell how long the token lasts: no long probe.
                 paced = False
-            else:
-                token_deadline = expires_at - self.PROBE_TOKEN_MARGIN_S
+        if not paced and len(unlisted) > self.MAX_UNLISTED_PROBES:
+            # A capped probe checks a different random window each run, so a
+            # model past the cap is not kept unchecked forever: over repeated
+            # refreshes every known model gets probed (and revoked if lost).
+            unlisted = list(unlisted)
+            self._probe_rng.shuffle(unlisted)
         probed = unlisted if paced else unlisted[: self.MAX_UNLISTED_PROBES]
         if len(unlisted) > len(probed):
             for ds_id in unlisted[len(probed):]:
@@ -2171,6 +2218,9 @@ UNION(
             ))
 
         bucket = {"tokens": float(self.PROBE_BURST), "at": self._probe_clock()}
+        # Shared with the live reads of the reached models that follow, so
+        # the two phases together stay under the executeQueries budget.
+        self._probe_bucket = bucket
         pending: set = set()
         futures_ds: Dict = {}
 
@@ -2193,12 +2243,12 @@ UNION(
                     _drain(self.PROBE_WORKERS - 1)
                     if paced:
                         self._take_probe_token(bucket)
-                        # The first MAX_UNLISTED_PROBES go out as they always
-                        # did; only the extra, paced ones stop short of the
-                        # token's expiry (a token near its end still probes
-                        # what the fast cap probed before).
-                        if (n >= self.MAX_UNLISTED_PROBES
-                                and self._probe_wallclock() >= token_deadline):
+                        # No paced probe goes out past the token's deadline:
+                        # a probe refused for an expired token would read as
+                        # "no access" and revoke the model. (A token already
+                        # inside the margin when the run starts never gets
+                        # here: it probes early, capped, as before.)
+                        if self._probe_wallclock() >= token_deadline:
                             rest = probed[n:]
                             for left in rest:
                                 self._mark_unprobed(left, prior_by_dataset[left])

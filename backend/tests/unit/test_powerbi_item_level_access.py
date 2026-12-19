@@ -715,3 +715,86 @@ def test_network_failure_on_a_probe_is_kept_not_failed():
 
     assert [x.name for x in published] == ["m0/T"]
     assert published.unprobed_dataset_ids == frozenset({"ds1"})
+
+
+def test_deferred_probe_sends_nothing_once_the_token_deadline_has_passed(monkeypatch):
+    """The paced probe runs after the listed models are read. If reading them
+    takes the token past its deadline, no probe may go out (an expired token
+    is refused like a model the user does not hold, which would revoke it):
+    the unlisted models are kept as unprobed instead."""
+    from app.data_sources.clients.discovery import require_complete_discovery
+
+    known = 100
+    t = _Tenant()
+    clock = _FakeClock()
+    monkeypatch.setattr(PowerBIClient, "_probe_clock", staticmethod(clock.monotonic))
+    monkeypatch.setattr(PowerBIClient, "_probe_sleep", staticmethod(clock.sleep))
+    base = 1_700_000_000.0
+    now = {"t": base}
+    monkeypatch.setattr(PowerBIClient, "_probe_wallclock", staticmethod(lambda: now["t"]))
+    t.route("GET", "/groups", _resp(200, {"value": [{"id": "ws-l", "name": "listed"}]}))
+    t.route("GET", "/groups/ws-l/datasets", _resp(200, {"value": [{"id": "ds-l", "name": "L"}]}))
+    t.route("GET", "/groups/ws-l/reports", _resp(200, {"value": []}))
+    for i in range(known):
+        t.route("POST", f"/v1.0/myorg/datasets/ds{i}/executeQueries", ROW_OK)
+
+    def slow_listed_read(self, ws_id, ds_id):
+        # Reading the listed model outlasts what the token had left.
+        now["t"] = base + 3600
+        return _live_columns("id"), [], None
+
+    monkeypatch.setattr(PowerBIClient, "get_dataset_tables_with_reason", slow_listed_read)
+    c = _client(t, token=_jwt(base + PowerBIClient.PROBE_TOKEN_MARGIN_S + 60))
+    published = require_complete_discovery(c, c.get_schemas(
+        prior_tables=_unlisted_prior(known), unit_sink=_Run(), force_refresh=True))
+
+    assert not any("/v1.0/myorg/datasets/ds" in u for _, u in t.calls)
+    assert len(published.unprobed_dataset_ids) == known
+
+
+@pytest.mark.parametrize("known", [45, 150])
+def test_live_reads_of_reached_models_share_the_probe_rate_limit(monkeypatch, known):
+    """After a paced probe, the reached models are read live (1-3
+    executeQueries each). Those reads draw on the same per-user budget, so
+    probes plus reads together must stay within the paced rate."""
+    t, clock, sent_at = _paced_tenant(monkeypatch, known)
+    monkeypatch.setattr(PowerBIClient, "PROBE_WORKERS", 1)
+    read_at = []
+
+    def read(self, ws_id, ds_id):
+        read_at.append(clock.now)
+        return _live_columns("id", "discount"), [], None
+
+    monkeypatch.setattr(PowerBIClient, "get_dataset_tables_with_reason", read)
+    c = _client(t)
+    published = c.get_schemas(prior_tables=_unlisted_prior(known), unit_sink=_Run(),
+                              force_refresh=True)
+
+    assert len(published) == known and len(read_at) == known
+    cost = PowerBIClient.READ_QUERY_COST
+    spent = sorted([(at, 1) for at in sent_at] + [(at, cost) for at in read_at])
+    burst, rate = PowerBIClient.PROBE_BURST, PowerBIClient.PROBE_RATE_PER_S
+    total = 0
+    for at, n in spent:
+        total += n
+        assert total <= burst + rate * at + 1e-9
+
+
+def test_capped_probe_checks_every_known_model_over_repeated_refreshes(monkeypatch):
+    """A refresh someone waits on probes at most MAX_UNLISTED_PROBES. It must
+    not always pick the same ones, or a model past the cap is kept unchecked
+    forever, even after the user loses access to it."""
+    t = _Tenant()
+    _no_listing(t)
+    known, cap = 20, 5
+    monkeypatch.setattr(PowerBIClient, "MAX_UNLISTED_PROBES", cap)
+    import random
+    monkeypatch.setattr(PowerBIClient, "_probe_rng", random.Random(7))
+    for i in range(known):
+        t.route("POST", f"/v1.0/myorg/datasets/ds{i}/executeQueries", ROW_OK)
+
+    for _ in range(30):
+        _client(t).get_schemas(prior_tables=_unlisted_prior(known))
+
+    probed = {i for i in range(known) if t.attempted("POST", f"/v1.0/myorg/datasets/ds{i}/")}
+    assert probed == set(range(known))
