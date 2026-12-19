@@ -2,6 +2,7 @@
 
 ## Version 0.0.657 (December 19, 2026)
 - Added Settings → Branding: an organization's own colours, fonts, corners, tagline and home page picture and greeting, with starter themes (#2224)
+- Added branding for new dashboards: the organization's colours, fonts, corners and logo (#2229) — Settings → Branding, "Use this branding in dashboards" (off by default)
 - Added Tableau sign-in with a connected app (Direct Trust), as a service account or as each member, and a limit on which Tableau projects a connection reaches (#2218)
 - Added a browser identity per browser connection (user agent, locale, time zone, window size) and an opt-in stealth mode (#2223)
 - Added warnings before changing or deleting a saved query that published dashboards read, and a notice to each dashboard's owner with Fix with the agent (#2210)
