@@ -67,7 +67,9 @@ def test_catalog_settings_are_well_formed():
     for key, setting in CATALOG.items():
         assert setting.key == key
         assert setting.group in rules.GROUPS
-        assert setting.type in (rules.BOOL, rules.INT, rules.CHOICE)
+        assert setting.type in (rules.BOOL, rules.INT, rules.CHOICE, rules.TEXT)
+        if setting.type == rules.TEXT:
+            assert setting.max_length and setting.max_length > 0
         if setting.type == rules.INT:
             assert setting.minimum is not None and setting.maximum is not None
             assert setting.minimum <= setting.maximum
@@ -452,3 +454,28 @@ def test_the_editor_catalog_works_without_a_settings_row():
     described = rules.describe_catalog(None)
     assert len(described) == len(CATALOG)
     assert all(d["organization_value"] is None and d["locked"] is False for d in described)
+
+
+# ── text settings ────────────────────────────────────────────────────────
+
+TEXT_SETTINGS = _settings_of(rules.TEXT)
+
+
+def test_a_text_setting_exists():
+    assert TEXT_SETTINGS
+
+
+@pytest.mark.parametrize("setting", TEXT_SETTINGS, ids=_ids)
+def test_text_is_trimmed_and_bounded(setting):
+    assert rules.clean_config({setting.key: "  about our sales data  "}) == {setting.key: "about our sales data"}
+    assert rules.clean_config({setting.key: "x" * setting.max_length}) == {setting.key: "x" * setting.max_length}
+    with pytest.raises(HarnessConfigError) as too_long:
+        rules.clean_config({setting.key: "x" * (setting.max_length + 1)})
+    assert too_long.value.key == setting.key
+
+
+@pytest.mark.parametrize("setting", TEXT_SETTINGS, ids=_ids)
+@pytest.mark.parametrize("value", [1, True, ["a"], {"a": 1}])
+def test_text_refuses_anything_that_is_not_text(setting, value):
+    with pytest.raises(HarnessConfigError):
+        rules.clean_config({setting.key: value})

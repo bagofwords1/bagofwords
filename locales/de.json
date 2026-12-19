@@ -2574,7 +2574,11 @@
       "decidedBy": "entschieden von {model}",
       "levelFull": "behalten",
       "levelSummary": "Zusammenfassung",
-      "levelHidden": "ausgeblendet"
+      "levelHidden": "ausgeblendet",
+      "addedAgents": "Hinzugefügt",
+      "guardStopped": "Gestoppt: Die Bedingung ist nicht erfüllt",
+      "guardContinues": "Bedingung erfüllt, es geht weiter",
+      "stopsBelow": "stoppt unter {pct} %"
     },
     "grepFiles": {
       "grepping": "Dateien werden nach {pattern} durchsucht…",
@@ -4449,6 +4453,34 @@
         "broadcast_require_source_access": {
           "name": "Empfänger brauchen Datenzugriff",
           "description": "Nur an Mitglieder senden, die die Agenten des Berichts verwenden können."
+        },
+        "decision_choose_model": {
+          "name": "Modell wählen",
+          "description": "Wählt das Modell für die Anfrage aus den Kandidaten des Auto-Routers. „Bei jedem Schritt“ lässt einen schwierigen Schritt ein stärkeres und einen einfachen ein günstigeres Modell nutzen, auf Kosten des Prompt-Caches bei jedem Modellwechsel."
+        },
+        "decision_pick_agents": {
+          "name": "Agenten auswählen",
+          "description": "Richtet die Unterhaltung auf die Agenten aus, die die Anfrage braucht. „Einmal pro Runde“ gilt nur, solange kein Agent fokussiert ist. „Bei jedem Schritt“ kann auch einen Agenten hinzufügen, den die Arbeit später braucht, und entfernt nie einen."
+        },
+        "decision_load_instructions": {
+          "name": "Anweisungen laden",
+          "description": "Lädt die smarten Anweisungen, die die Anfrage braucht, vollständig, statt dass der Agent sie Schritt für Schritt liest. „Bei jedem Schritt“ lädt auch die, die ein späterer Schritt braucht."
+        },
+        "decision_saved_query": {
+          "name": "Gespeicherte Abfrage ausführen",
+          "description": "Wenn eine gespeicherte Abfrage die Anfrage bereits beantwortet, wird sie als erster Schritt ausgeführt."
+        },
+        "decision_clean_context": {
+          "name": "Kontext bereinigen",
+          "description": "Zeigt frühere Ergebnisse vollständig, gekürzt oder ausgeblendet, je nachdem, wie sehr die Anfrage sie noch braucht. „Einmal pro Runde“ umfasst die Ergebnisse früherer Runden. „Bei jedem Schritt“ umfasst auch die Ergebnisse der laufenden Runde, nachdem der Agent sie einmal gelesen hat. Es wird nichts gelöscht."
+        },
+        "decision_guard": {
+          "name": "Fortfahren oder stoppen",
+          "description": "Prüft die Bedingung unten und stoppt den Lauf, wenn sie eindeutig nicht erfüllt ist. „Einmal pro Runde“ prüft die Anfrage. „Bei jedem Schritt“ prüft auch, was der Agent bisher gefunden hat."
+        },
+        "decision_guard_condition": {
+          "name": "Fortfahren, solange",
+          "description": "Die Bedingung in einfachen Worten, die erfüllt sein muss, damit der Lauf weitergeht. Zum Beispiel: Die Anfrage betrifft die Daten unseres Unternehmens."
         }
       },
       "retention": {
@@ -9980,7 +10012,9 @@
       "on": "Ein",
       "off": "Aus",
       "noLimit": "Kein Limit",
-      "changedInGroup": "{n} geändert"
+      "changedInGroup": "{n} geändert",
+      "textPlaceholder": "In einfachen Worten schreiben",
+      "notSet": "Nicht festgelegt"
     },
     "groups": {
       "decisions": "Entscheidungen",
@@ -10000,7 +10034,10 @@
       "explicit": "Nur auf Anfrage",
       "default": "Standard",
       "yes": "Ja",
-      "no": "Nein"
+      "no": "Nein",
+      "off": "Aus",
+      "turn": "Einmal pro Runde",
+      "step": "Bei jedem Schritt"
     },
     "access": {
       "title": "Zugriff",

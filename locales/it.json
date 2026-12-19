@@ -2574,7 +2574,11 @@
       "decidedBy": "deciso da {model}",
       "levelFull": "mantenuto",
       "levelSummary": "riassunto",
-      "levelHidden": "nascosto"
+      "levelHidden": "nascosto",
+      "addedAgents": "Aggiunti",
+      "guardStopped": "Interrotto: la condizione non è soddisfatta",
+      "guardContinues": "Condizione soddisfatta, si continua",
+      "stopsBelow": "si interrompe sotto {pct}%"
     },
     "grepFiles": {
       "grepping": "Ricerca nei file di {pattern}…",
@@ -4449,6 +4453,34 @@
         "broadcast_require_source_access": {
           "name": "I destinatari devono avere accesso ai dati",
           "description": "Invia solo ai membri che possono usare gli agenti del report."
+        },
+        "decision_choose_model": {
+          "name": "Scegli il modello",
+          "description": "Sceglie il modello per la richiesta tra i candidati del router automatico. «A ogni passo» consente a un passo difficile di usare un modello più potente e a uno facile uno più economico, al costo della cache dei prompt ogni volta che il modello cambia."
+        },
+        "decision_pick_agents": {
+          "name": "Scegli gli agenti",
+          "description": "Concentra la conversazione sugli agenti che servono alla richiesta. «Una volta per turno» si applica solo finché nessun agente è in focus. «A ogni passo» può anche aggiungere un agente che il lavoro si rivela richiedere, e non ne rimuove mai."
+        },
+        "decision_load_instructions": {
+          "name": "Carica le istruzioni",
+          "description": "Carica per intero le istruzioni smart che servono alla richiesta, invece di farle leggere all'agente un passo alla volta. «A ogni passo» carica anche quelle che un passo successivo si rivela richiedere."
+        },
+        "decision_saved_query": {
+          "name": "Esegui una query salvata",
+          "description": "Quando una query salvata risponde già alla richiesta, viene eseguita come primo passo."
+        },
+        "decision_clean_context": {
+          "name": "Pulisci il contesto",
+          "description": "Mostra i risultati precedenti per intero, abbreviati o nascosti in base a quanto servono ancora alla richiesta. «Una volta per turno» riguarda i risultati dei turni precedenti. «A ogni passo» riguarda anche i risultati del turno in corso, dopo che l'agente li ha letti una volta. Non viene eliminato nulla."
+        },
+        "decision_guard": {
+          "name": "Continua o interrompi",
+          "description": "Verifica la condizione qui sotto e interrompe l'esecuzione quando è chiaramente non soddisfatta. «Una volta per turno» verifica la richiesta. «A ogni passo» verifica anche ciò che l'agente ha trovato finora."
+        },
+        "decision_guard_condition": {
+          "name": "Continua finché",
+          "description": "La condizione, in parole semplici, che deve essere soddisfatta perché l'esecuzione continui. Per esempio: la richiesta riguarda i dati della nostra azienda."
         }
       },
       "retention": {
@@ -9980,7 +10012,9 @@
       "on": "Attivato",
       "off": "Disattivato",
       "noLimit": "Nessun limite",
-      "changedInGroup": "Modificate: {n}"
+      "changedInGroup": "Modificate: {n}",
+      "textPlaceholder": "Scrivilo con parole semplici",
+      "notSet": "Non impostato"
     },
     "groups": {
       "decisions": "Decisioni",
@@ -10000,7 +10034,10 @@
       "explicit": "Solo su richiesta",
       "default": "Predefinito",
       "yes": "Sì",
-      "no": "No"
+      "no": "No",
+      "off": "Disattivato",
+      "turn": "Una volta per turno",
+      "step": "A ogni passo"
     },
     "access": {
       "title": "Accesso",

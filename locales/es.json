@@ -2827,7 +2827,11 @@
       "decidedBy": "decidido por {model}",
       "levelFull": "conservado",
       "levelSummary": "resumen",
-      "levelHidden": "oculto"
+      "levelHidden": "oculto",
+      "addedAgents": "Añadidos",
+      "guardStopped": "Detenido: la condición no se cumple",
+      "guardContinues": "La condición se cumple, se continúa",
+      "stopsBelow": "se detiene por debajo de {pct}%"
     },
     "grepFiles": {
       "grepping": "Buscando en archivos {pattern}…",
@@ -5262,6 +5266,34 @@
         "landlock": {
           "name": "Landlock",
           "description": "Mantiene el código generado lejos de los archivos y la red del servidor. Predeterminado sigue al servidor."
+        },
+        "decision_choose_model": {
+          "name": "Elegir el modelo",
+          "description": "Elige el modelo para la petición entre los candidatos del enrutador automático. «En cada paso» permite que un paso difícil use un modelo más potente y uno fácil uno más barato, a costa de la caché de prompts cada vez que cambia el modelo."
+        },
+        "decision_pick_agents": {
+          "name": "Elegir agentes",
+          "description": "Enfoca la conversación en los agentes que la petición necesita. «Una vez por turno» solo se aplica mientras no hay ningún agente enfocado. «En cada paso» también puede añadir un agente que el trabajo acabe necesitando, y nunca quita ninguno."
+        },
+        "decision_load_instructions": {
+          "name": "Cargar instrucciones",
+          "description": "Carga completas las instrucciones inteligentes que la petición necesita, en lugar de que el agente las lea paso a paso. «En cada paso» también carga las que un paso posterior acabe necesitando."
+        },
+        "decision_saved_query": {
+          "name": "Ejecutar una consulta guardada",
+          "description": "Cuando una consulta guardada ya responde a la petición, se ejecuta como primer paso."
+        },
+        "decision_clean_context": {
+          "name": "Limpiar el contexto",
+          "description": "Muestra los resultados anteriores completos, resumidos u ocultos según cuánto los necesite aún la petición. «Una vez por turno» cubre los resultados de turnos anteriores. «En cada paso» también cubre los resultados del turno en curso, después de que el agente los haya leído una vez. No se elimina nada."
+        },
+        "decision_guard": {
+          "name": "Continuar o detener",
+          "description": "Comprueba la condición de abajo y detiene la ejecución cuando claramente no se cumple. «Una vez por turno» comprueba la petición. «En cada paso» también comprueba lo que el agente ha encontrado hasta el momento."
+        },
+        "decision_guard_condition": {
+          "name": "Continuar mientras",
+          "description": "La condición, en palabras sencillas, que debe cumplirse para que la ejecución continúe. Por ejemplo: la petición trata sobre los datos de nuestra empresa."
         }
       },
       "retention": {
@@ -12123,7 +12155,9 @@
       "on": "Activado",
       "off": "Desactivado",
       "noLimit": "Sin límite",
-      "changedInGroup": "Cambiados: {n}"
+      "changedInGroup": "Cambiados: {n}",
+      "textPlaceholder": "Escríbelo con palabras sencillas",
+      "notSet": "Sin definir"
     },
     "groups": {
       "decisions": "Decisiones",
@@ -12143,7 +12177,10 @@
       "explicit": "Solo cuando se pide",
       "default": "Predeterminado",
       "yes": "Sí",
-      "no": "No"
+      "no": "No",
+      "off": "Desactivado",
+      "turn": "Una vez por turno",
+      "step": "En cada paso"
     },
     "access": {
       "title": "Acceso",

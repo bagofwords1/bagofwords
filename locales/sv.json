@@ -2574,7 +2574,11 @@
       "decidedBy": "avgjort av {model}",
       "levelFull": "behållen",
       "levelSummary": "sammanfattning",
-      "levelHidden": "dold"
+      "levelHidden": "dold",
+      "addedAgents": "Tillagda",
+      "guardStopped": "Stoppad: villkoret är inte uppfyllt",
+      "guardContinues": "Villkoret är uppfyllt, fortsätter",
+      "stopsBelow": "stoppar under {pct} %"
     },
     "grepFiles": {
       "grepping": "Söker i filer efter {pattern}…",
@@ -4449,6 +4453,34 @@
         "broadcast_require_source_access": {
           "name": "Mottagare behöver dataåtkomst",
           "description": "Skicka bara till medlemmar som kan använda rapportens agenter."
+        },
+        "decision_choose_model": {
+          "name": "Välj modell",
+          "description": "Väljer modell för förfrågan bland kandidaterna för automatisk routning. ”Varje steg” låter ett svårt steg använda en starkare modell och ett lätt steg en billigare, på bekostnad av promptcachen varje gång modellen byts."
+        },
+        "decision_pick_agents": {
+          "name": "Välj agenter",
+          "description": "Fokuserar konversationen på de agenter som förfrågan behöver. ”En gång per tur” gäller bara så länge ingen agent är i fokus. ”Varje steg” kan också lägga till en agent som arbetet visar sig behöva, och tar aldrig bort någon."
+        },
+        "decision_load_instructions": {
+          "name": "Ladda instruktioner",
+          "description": "Laddar de smarta instruktioner som förfrågan behöver i sin helhet, i stället för att agenten läser dem ett steg i taget. ”Varje steg” laddar också dem som ett senare steg visar sig behöva."
+        },
+        "decision_saved_query": {
+          "name": "Kör en sparad fråga",
+          "description": "När en sparad fråga redan besvarar förfrågan körs den som första steg."
+        },
+        "decision_clean_context": {
+          "name": "Rensa kontext",
+          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort."
+        },
+        "decision_guard": {
+          "name": "Fortsätt eller stoppa",
+          "description": "Kontrollerar villkoret nedan och stoppar körningen när det tydligt inte är uppfyllt. ”En gång per tur” kontrollerar förfrågan. ”Varje steg” kontrollerar också vad agenten har hittat hittills."
+        },
+        "decision_guard_condition": {
+          "name": "Fortsätt så länge",
+          "description": "Villkoret, med enkla ord, som måste vara uppfyllt för att körningen ska fortsätta. Till exempel: förfrågan gäller vårt företags data."
         }
       },
       "retention": {
@@ -9980,7 +10012,9 @@
       "on": "På",
       "off": "Av",
       "noLimit": "Ingen gräns",
-      "changedInGroup": "Ändrade: {n}"
+      "changedInGroup": "Ändrade: {n}",
+      "textPlaceholder": "Skriv det med enkla ord",
+      "notSet": "Inte angivet"
     },
     "groups": {
       "decisions": "Beslut",
@@ -10000,7 +10034,10 @@
       "explicit": "Bara på begäran",
       "default": "Standard",
       "yes": "Ja",
-      "no": "Nej"
+      "no": "Nej",
+      "off": "Av",
+      "turn": "En gång per tur",
+      "step": "Varje steg"
     },
     "access": {
       "title": "Åtkomst",

@@ -39,13 +39,64 @@ USAGE_SCOPE = "prehook.decision"
 
 # Recorded on ToolExecution.kind / ToolExecution.trigger.
 KIND_DECISION = "decision"
-TRIGGER_PREHOOK = "prehook"
+TRIGGER_PREHOOK = "prehook"   # before the turn's first step
+TRIGGER_PRESTEP = "prestep"   # before a later step
 TOOL_NAME = "decision"
 
 DECISION_AGENTS = "pick_agents"
 DECISION_CONTEXT = "trim_context"
 DECISION_SAVED_QUERY = "saved_query"
 DECISION_INSTRUCTIONS = "pick_instructions"
+DECISION_GUARD = "guard"
+
+# ── actions: what a decision may do, and when ────────────────────────────
+#
+# Each decision is an *action* with one setting saying when it runs:
+#   off   never
+#   turn  once, before the turn's first step
+#   step  before every step (the first one included)
+# The settings are ordinary AI settings, so a harness can change them
+# (app.ai.harness). ``allowed`` lists the values an action accepts: a saved
+# query is only ever looked for at the start of a turn, since mid-turn the
+# planner has ``describe_entity`` and knows better whether it still needs one.
+WHEN_OFF = "off"
+WHEN_TURN = "turn"
+WHEN_STEP = "step"
+
+ACTION_MODEL = "choose_model"
+ACTION_AGENTS = "pick_agents"
+ACTION_INSTRUCTIONS = "load_instructions"
+ACTION_SAVED_QUERY = "saved_query"
+ACTION_CONTEXT = "clean_context"
+ACTION_GUARD = "guard"
+
+
+@dataclass(frozen=True)
+class ActionSpec:
+    key: str
+    setting: str
+    default: str
+    allowed: Tuple[str, ...] = (WHEN_OFF, WHEN_TURN, WHEN_STEP)
+
+
+ACTIONS: Tuple[ActionSpec, ...] = (
+    ActionSpec(ACTION_MODEL, "decision_choose_model", WHEN_TURN),
+    ActionSpec(ACTION_AGENTS, "decision_pick_agents", WHEN_TURN),
+    ActionSpec(ACTION_INSTRUCTIONS, "decision_load_instructions", WHEN_TURN),
+    ActionSpec(ACTION_SAVED_QUERY, "decision_saved_query", WHEN_TURN, (WHEN_OFF, WHEN_TURN)),
+    ActionSpec(ACTION_CONTEXT, "decision_clean_context", WHEN_TURN),
+    # Off until someone writes a condition: there is nothing to check without one.
+    ActionSpec(ACTION_GUARD, "decision_guard", WHEN_OFF),
+)
+ACTION_BY_KEY: Dict[str, ActionSpec] = {a.key: a for a in ACTIONS}
+
+# The guard's condition, in plain words: the run continues while it holds.
+GUARD_CONDITION_SETTING = "decision_guard_condition"
+MAX_GUARD_CONDITION_CHARS = 500
+# The run stops when the model is this sure, or surer, that the condition does
+# NOT hold (probability of "holds" below the bar). Low on purpose: stopping a
+# run is the one decision here that takes something away from the user.
+GUARD_STOP_BELOW = 0.2
 
 # Agents: an agent is focused when the model is at least this sure it is
 # needed. At most MAX_FOCUSED_AGENTS are focused; more candidates than
@@ -322,7 +373,91 @@ def check_passes(answer: Optional[dict], *, at: float = SAVED_QUERY_CHECK_AT) ->
     return (p is not None and p >= at), p
 
 
+# ── guard: continue or stop ──────────────────────────────────────────────
+
+def guard_question(condition: str) -> dict:
+    return {
+        "type": "predicate",
+        "name": "guard",
+        "instructions": (
+            "Given the user request and what has happened so far, does this condition "
+            f"hold? Condition: {_clip(condition, MAX_GUARD_CONDITION_CHARS)}"
+        ),
+    }
+
+
+def guard_stops(answer: Optional[dict], *, below: float = GUARD_STOP_BELOW) -> Tuple[bool, Optional[float]]:
+    """(stop, probability the condition holds). No answer never stops a run."""
+    p = _probability(answer)
+    return (p is not None and p < below), p
+
+
+def step_context_questions(candidates: List["ResultCandidate"]) -> List[dict]:
+    """As context_questions, for results of the turn in progress: the question
+    is whether the *remaining* work needs them, not the request as a whole."""
+    out = []
+    for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
+        out.append({
+            "type": "predicate",
+            "name": f"ctx_{i}",
+            "instructions": (
+                "The agent already read this result earlier in this run. Will the rest of "
+                "the work on the user request need its full content again? "
+                f"Result of {c.tool_name}: {_clip(c.title, 300)}"
+            ),
+        })
+    return out
+
+
+def build_step_state(prompt_text: str, done: Optional[List[str]] = None, note: Optional[str] = None) -> str:
+    """What the decision model reads before a later step: the request, the
+    steps taken so far in this run, and the agent's latest note to itself."""
+    parts = [f"User request:\n{(prompt_text or '').strip()}"]
+    steps = [s for s in (done or []) if s]
+    if steps:
+        parts.append("Steps taken so far in this run, oldest first:\n" + "\n".join(f"- {_clip(s, 200)}" for s in steps[-12:]))
+    if note and note.strip():
+        parts.append(f"The agent's latest note:\n{_clip(note, 600)}")
+    return "\n\n".join(parts)[:_MAX_STATE_CHARS]
+
+
 # ── settings ─────────────────────────────────────────────────────────────
+
+def action_when(settings: Any, action: str) -> str:
+    """When ``action`` runs under these settings: off, turn or step. An
+    unreadable or unknown value is the action's default; a value the action
+    does not accept (a saved query "every step") falls back to once a turn."""
+    spec = ACTION_BY_KEY[action]
+    value = None
+    try:
+        cfg = settings.get_config(spec.setting) if settings is not None else None
+        value = getattr(cfg, "value", cfg) if cfg is not None else None
+    except Exception:
+        value = None
+    if value not in (WHEN_OFF, WHEN_TURN, WHEN_STEP):
+        return spec.default
+    if value not in spec.allowed:
+        return WHEN_TURN
+    return value
+
+
+def runs_before_turn(settings: Any, action: str) -> bool:
+    """"Every step" includes the first one."""
+    return action_when(settings, action) in (WHEN_TURN, WHEN_STEP)
+
+
+def runs_before_step(settings: Any, action: str) -> bool:
+    return action_when(settings, action) == WHEN_STEP
+
+
+def guard_condition(settings: Any) -> str:
+    try:
+        cfg = settings.get_config(GUARD_CONDITION_SETTING) if settings is not None else None
+        value = getattr(cfg, "value", cfg) if cfg is not None else None
+    except Exception:
+        value = None
+    return value.strip()[:MAX_GUARD_CONDITION_CHARS] if isinstance(value, str) else ""
+
 
 def prehook_enabled(settings: Any) -> bool:
     """The org switch (on by default). The pre-hook still needs a default

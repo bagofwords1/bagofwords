@@ -159,6 +159,16 @@
                                         :data-testid="`harness-value-${setting.key}`"
                                     />
                                     <UInput
+                                        v-else-if="setting.type === 'text'"
+                                        v-model="form.config[setting.key]"
+                                        :maxlength="setting.max_length ?? undefined"
+                                        size="sm" class="w-72"
+                                        :disabled="readOnly"
+                                        :placeholder="$t('harnesses.settings.textPlaceholder')"
+                                        :aria-label="settingLabel(setting)"
+                                        :data-testid="`harness-value-${setting.key}`"
+                                    />
+                                    <UInput
                                         v-else
                                         v-model.number="form.config[setting.key]"
                                         type="number"
@@ -286,7 +296,8 @@ definePageMeta({
 interface Setting {
     key: string
     group: string
-    type: 'boolean' | 'integer' | 'choice'
+    type: 'boolean' | 'integer' | 'choice' | 'text'
+    max_length?: number | null
     minimum: number | null
     maximum: number | null
     choices: string[]
@@ -393,6 +404,7 @@ function choiceLabel(value: string): string {
 function formatValue(setting: Setting, value: any): string {
     if (setting.type === 'boolean') return value ? t('harnesses.settings.on') : t('harnesses.settings.off')
     if (setting.type === 'choice') return choiceLabel(String(value ?? ''))
+    if (setting.type === 'text') return String(value || '').trim() || t('harnesses.settings.notSet')
     if (setting.zero_is_unlimited && !Number(value)) return t('harnesses.settings.noLimit')
     return value === null || value === undefined ? '—' : String(value)
 }
@@ -402,6 +414,7 @@ function startChange(setting: Setting) {
     // changing it is the only reason to override one.
     if (setting.type === 'boolean') form.config[setting.key] = !setting.organization_value
     else if (setting.type === 'choice') form.config[setting.key] = setting.organization_value ?? setting.choices[0]
+    else if (setting.type === 'text') form.config[setting.key] = String(setting.organization_value || '')
     else form.config[setting.key] = Number(setting.organization_value ?? setting.minimum ?? 0)
 }
 function resetSetting(key: string) {

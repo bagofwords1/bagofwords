@@ -2958,7 +2958,11 @@
       "decidedBy": "decided by {model}",
       "levelFull": "kept",
       "levelSummary": "summary",
-      "levelHidden": "hidden"
+      "levelHidden": "hidden",
+      "addedAgents": "Added",
+      "guardStopped": "Stopped: the condition does not hold",
+      "guardContinues": "Condition holds, continuing",
+      "stopsBelow": "stops below {pct}%"
     },
     "grepFiles": {
       "grepping": "Grepping files for {pattern}…",
@@ -5401,6 +5405,34 @@
         "landlock": {
           "name": "Landlock",
           "description": "Keep generated code away from the server's files and network. Default follows the server."
+        },
+        "decision_choose_model": {
+          "name": "Choose the model",
+          "description": "Pick the model for the request from the Auto router's candidates. Every step lets a hard step use a stronger model and an easy one a cheaper one, at the cost of the prompt cache each time the model changes."
+        },
+        "decision_pick_agents": {
+          "name": "Pick agents",
+          "description": "Focus the conversation on the agents the request needs. Once a turn applies only while no agent is focused. Every step can also add an agent the work turns out to need, and never removes one."
+        },
+        "decision_load_instructions": {
+          "name": "Load instructions",
+          "description": "Load the smart instructions the request needs in full, instead of the agent reading them one step at a time. Every step also loads the ones a later step turns out to need."
+        },
+        "decision_saved_query": {
+          "name": "Run a saved query",
+          "description": "When a saved query already answers the request, run it as the first step."
+        },
+        "decision_clean_context": {
+          "name": "Clean context",
+          "description": "Show earlier results in full, shortened or hidden by how much the request still needs them. Once a turn covers earlier turns' results. Every step also covers results of the turn in progress, after the agent has read them once. Nothing is deleted."
+        },
+        "decision_guard": {
+          "name": "Continue or stop",
+          "description": "Check the condition below and stop the run when it clearly does not hold. Once a turn checks the request. Every step also checks what the agent has found so far."
+        },
+        "decision_guard_condition": {
+          "name": "Continue while",
+          "description": "The condition, in plain words, that must hold for the run to continue. For example: the request is about our company's data."
         }
       },
       "retention": {
@@ -12152,7 +12184,9 @@
       "on": "On",
       "off": "Off",
       "noLimit": "No limit",
-      "changedInGroup": "{n} changed"
+      "changedInGroup": "{n} changed",
+      "textPlaceholder": "Write it in plain words",
+      "notSet": "Not set"
     },
     "groups": {
       "decisions": "Decisions",
@@ -12172,7 +12206,10 @@
       "explicit": "Only when asked",
       "default": "Default",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "off": "Off",
+      "turn": "Once a turn",
+      "step": "Every step"
     },
     "access": {
       "title": "Access",

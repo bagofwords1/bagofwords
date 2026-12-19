@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 BOOL = "boolean"
 INT = "integer"
 CHOICE = "choice"
+TEXT = "text"
 
 GROUP_DECISIONS = "decisions"
 GROUP_CONTEXT = "context"
@@ -49,6 +50,8 @@ class Setting:
     choices: Tuple[str, ...] = ()
     # 0 means "no limit" (rate limits), shown as an empty field.
     zero_is_unlimited: bool = False
+    # Text settings: the longest value accepted.
+    max_length: Optional[int] = None
 
 
 def _i(key: str, group: str, lo: int, hi: int, **kw) -> Setting:
@@ -61,6 +64,14 @@ def _b(key: str, group: str) -> Setting:
 
 _SETTINGS: Tuple[Setting, ...] = (
     _b("enable_prehook_decisions", GROUP_DECISIONS),
+    # When each decision runs (app.ai.prehook.ACTIONS).
+    Setting("decision_choose_model", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
+    Setting("decision_pick_agents", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
+    Setting("decision_load_instructions", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
+    Setting("decision_saved_query", GROUP_DECISIONS, CHOICE, choices=("off", "turn")),
+    Setting("decision_clean_context", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
+    Setting("decision_guard", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
+    Setting("decision_guard_condition", GROUP_DECISIONS, TEXT, max_length=500),
 
     Setting("context_profile", GROUP_CONTEXT, CHOICE, choices=("auto", "slim", "compact", "regular")),
     _b("defer_builtin_tools", GROUP_CONTEXT),
@@ -133,6 +144,13 @@ def clean_value(setting: Setting, value: Any) -> Any:
         if isinstance(value, str) and value in setting.choices:
             return value
         raise HarnessConfigError(setting.key, "must be one of: " + ", ".join(setting.choices))
+    if setting.type == TEXT:
+        if not isinstance(value, str):
+            raise HarnessConfigError(setting.key, "must be text")
+        value = value.strip()
+        if setting.max_length is not None and len(value) > setting.max_length:
+            raise HarnessConfigError(setting.key, f"must be at most {setting.max_length} characters")
+        return value
     raise HarnessConfigError(setting.key, "unsupported setting type")
 
 
@@ -256,6 +274,7 @@ def describe_catalog(base_settings: Any) -> List[dict]:
             "maximum": setting.maximum,
             "choices": list(setting.choices),
             "zero_is_unlimited": setting.zero_is_unlimited,
+            "max_length": setting.max_length,
             "name": getattr(feature, "name", None) or setting.key,
             "description": getattr(feature, "description", None) or "",
             "organization_value": getattr(feature, "value", feature),

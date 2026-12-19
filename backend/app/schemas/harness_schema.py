@@ -78,11 +78,12 @@ class HarnessAvailable(BaseModel):
 class HarnessSettingSchema(BaseModel):
     key: str
     group: str
-    type: Literal["boolean", "integer", "choice"]
+    type: Literal["boolean", "integer", "choice", "text"]
     minimum: Optional[int] = None
     maximum: Optional[int] = None
     choices: List[str] = Field(default_factory=list)
     zero_is_unlimited: bool = False
+    max_length: Optional[int] = None
     name: str
     description: str = ""
     organization_value: Any = None

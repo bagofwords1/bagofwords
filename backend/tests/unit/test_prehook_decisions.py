@@ -233,3 +233,118 @@ def test_no_instruction_is_loaded_when_none_applies():
     cands = _instructions(3)
     picked, _ = prehook.select_instructions(cands, {f"instr_{i}": _yes(f"instr_{i}", 0.1) for i in range(3)})
     assert picked == []
+
+
+# ── actions: when each decision runs ─────────────────────────────────────
+
+class _ByKey:
+    """Settings that answer per key, as the organization's (or a harness's) do."""
+    def __init__(self, **values):
+        self._values = values
+
+    def get_config(self, key):
+        if key not in self._values:
+            return None
+        return type("Cfg", (), {"value": self._values[key]})()
+
+
+def test_every_action_has_its_own_setting_and_an_allowed_default():
+    settings = [a.setting for a in prehook.ACTIONS]
+    assert len(set(settings)) == len(settings)
+    for action in prehook.ACTIONS:
+        assert action.default in action.allowed
+        assert prehook.WHEN_OFF in action.allowed, "every action can be turned off"
+
+
+def test_harness_can_change_every_action_setting_to_each_allowed_value():
+    from app.ai import harness
+    for action in prehook.ACTIONS:
+        assert tuple(harness.CATALOG[action.setting].choices) == action.allowed
+    assert harness.CATALOG[prehook.GUARD_CONDITION_SETTING].max_length == prehook.MAX_GUARD_CONDITION_CHARS
+
+
+def test_the_organization_defaults_match_the_action_defaults():
+    from app.schemas.organization_settings_schema import OrganizationSettingsConfig
+    defaults = OrganizationSettingsConfig()
+    for action in prehook.ACTIONS:
+        assert getattr(defaults, action.setting).value == action.default
+
+
+@pytest.mark.parametrize("action", [a.key for a in prehook.ACTIONS])
+def test_an_action_runs_when_its_setting_says(action):
+    spec = prehook.ACTION_BY_KEY[action]
+    off = _ByKey(**{spec.setting: "off"})
+    turn = _ByKey(**{spec.setting: "turn"})
+    assert not prehook.runs_before_turn(off, action) and not prehook.runs_before_step(off, action)
+    assert prehook.runs_before_turn(turn, action) and not prehook.runs_before_step(turn, action)
+    if prehook.WHEN_STEP in spec.allowed:
+        step = _ByKey(**{spec.setting: "step"})
+        # "Every step" includes the first one.
+        assert prehook.runs_before_turn(step, action) and prehook.runs_before_step(step, action)
+
+
+def test_a_saved_query_is_never_looked_for_mid_turn():
+    step = _ByKey(decision_saved_query="step")
+    assert prehook.action_when(step, prehook.ACTION_SAVED_QUERY) == prehook.WHEN_TURN
+    assert not prehook.runs_before_step(step, prehook.ACTION_SAVED_QUERY)
+
+
+@pytest.mark.parametrize("settings", [None, _ByKey(), _Settings(boom=True), _ByKey(decision_guard="always"),
+                                      _ByKey(decision_guard=True)])
+def test_a_missing_or_unreadable_setting_is_the_actions_default(settings):
+    for action in prehook.ACTIONS:
+        assert prehook.action_when(settings, action.key) == action.default
+    # The guard's default is off: nothing stops a run unless someone asked for it.
+    assert prehook.action_when(settings, prehook.ACTION_GUARD) == prehook.WHEN_OFF
+
+
+# ── guard: continue or stop ──────────────────────────────────────────────
+
+def test_the_guard_asks_about_the_condition_as_written():
+    q = prehook.guard_question("the request is about our sales data")
+    assert q["type"] == "predicate" and q["name"] == "guard"
+    assert "the request is about our sales data" in q["instructions"]
+
+
+@pytest.mark.parametrize("p,stops", [(0.0, True), (0.19, True), (0.2, False), (0.5, False), (1.0, False)])
+def test_the_run_stops_only_when_the_condition_clearly_fails(p, stops):
+    stop, prob = prehook.guard_stops({"type": "predicate", "name": "guard", "probability": p})
+    assert stop is stops and prob == p
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"type": "choice", "value": "no"}, {"type": "predicate"}])
+def test_an_unreadable_guard_answer_never_stops_a_run(answer):
+    assert prehook.guard_stops(answer) == (False, None)
+
+
+def test_the_condition_is_read_trimmed_and_bounded():
+    assert prehook.guard_condition(_ByKey(decision_guard_condition="  only sales  ")) == "only sales"
+    long = prehook.guard_condition(_ByKey(decision_guard_condition="x" * 2000))
+    assert len(long) == prehook.MAX_GUARD_CONDITION_CHARS
+    for nothing in (None, _ByKey(), _ByKey(decision_guard_condition=None), _ByKey(decision_guard_condition=7),
+                    _Settings(boom=True)):
+        assert prehook.guard_condition(nothing) == ""
+
+
+# ── before a later step ──────────────────────────────────────────────────
+
+def test_step_questions_ask_about_the_remaining_work():
+    qs = prehook.step_context_questions(_results(3))
+    assert [q["name"] for q in qs] == ["ctx_0", "ctx_1", "ctx_2"]
+    # Same names as the opening questions, so one classifier reads both.
+    assert [q["name"] for q in prehook.context_questions(_results(3))] == [q["name"] for q in qs]
+    assert all("rest of the work" in q["instructions"] for q in qs)
+
+
+def test_step_state_holds_the_request_the_steps_and_the_note():
+    state = prehook.build_step_state("revenue by country", ["create_data: revenue", "inspect_data: customers"],
+                                     "next I compare the two")
+    assert "revenue by country" in state
+    assert state.index("create_data: revenue") < state.index("inspect_data: customers")
+    assert "next I compare the two" in state
+
+
+def test_step_state_keeps_only_the_latest_steps_and_is_bounded():
+    state = prehook.build_step_state("q", [f"step {i}" for i in range(40)], "n" * 50_000)
+    assert "- step 39" in state and "- step 27" not in state
+    assert len(state) <= prehook._MAX_STATE_CHARS

@@ -2574,7 +2574,11 @@
       "decidedBy": "decidido por {model}",
       "levelFull": "mantido",
       "levelSummary": "resumo",
-      "levelHidden": "oculto"
+      "levelHidden": "oculto",
+      "addedAgents": "Adicionados",
+      "guardStopped": "Interrompido: a condição não é atendida",
+      "guardContinues": "Condição atendida, continuando",
+      "stopsBelow": "interrompe abaixo de {pct}%"
     },
     "grepFiles": {
       "grepping": "Buscando {pattern} nos arquivos…",
@@ -4449,6 +4453,34 @@
         "broadcast_require_source_access": {
           "name": "Destinatários precisam de acesso aos dados",
           "description": "Enviar só a membros que podem usar os agentes do relatório."
+        },
+        "decision_choose_model": {
+          "name": "Escolher o modelo",
+          "description": "Escolhe o modelo da solicitação entre os candidatos do roteador automático. “A cada passo” permite que um passo difícil use um modelo mais forte e um fácil use um mais barato, ao custo do cache de prompts sempre que o modelo muda."
+        },
+        "decision_pick_agents": {
+          "name": "Escolher agentes",
+          "description": "Foca a conversa nos agentes de que a solicitação precisa. “Uma vez por turno” só se aplica enquanto nenhum agente está em foco. “A cada passo” também pode adicionar um agente de que o trabalho venha a precisar, e nunca remove nenhum."
+        },
+        "decision_load_instructions": {
+          "name": "Carregar instruções",
+          "description": "Carrega por inteiro as instruções inteligentes de que a solicitação precisa, em vez de o agente lê-las um passo por vez. “A cada passo” também carrega as de que um passo posterior venha a precisar."
+        },
+        "decision_saved_query": {
+          "name": "Executar uma consulta salva",
+          "description": "Quando uma consulta salva já responde à solicitação, ela é executada como primeiro passo."
+        },
+        "decision_clean_context": {
+          "name": "Limpar o contexto",
+          "description": "Mostra os resultados anteriores por inteiro, resumidos ou ocultos conforme a solicitação ainda precisa deles. “Uma vez por turno” cobre os resultados de turnos anteriores. “A cada passo” também cobre os resultados do turno em andamento, depois que o agente os leu uma vez. Nada é excluído."
+        },
+        "decision_guard": {
+          "name": "Continuar ou interromper",
+          "description": "Verifica a condição abaixo e interrompe a execução quando ela claramente não é atendida. “Uma vez por turno” verifica a solicitação. “A cada passo” também verifica o que o agente encontrou até o momento."
+        },
+        "decision_guard_condition": {
+          "name": "Continuar enquanto",
+          "description": "A condição, em palavras simples, que precisa ser atendida para a execução continuar. Por exemplo: a solicitação é sobre os dados da nossa empresa."
         }
       },
       "retention": {
@@ -9980,7 +10012,9 @@
       "on": "Ativado",
       "off": "Desativado",
       "noLimit": "Sem limite",
-      "changedInGroup": "Alteradas: {n}"
+      "changedInGroup": "Alteradas: {n}",
+      "textPlaceholder": "Escreva em palavras simples",
+      "notSet": "Não definido"
     },
     "groups": {
       "decisions": "Decisões",
@@ -10000,7 +10034,10 @@
       "explicit": "Só quando solicitado",
       "default": "Padrão",
       "yes": "Sim",
-      "no": "Não"
+      "no": "Não",
+      "off": "Desativado",
+      "turn": "Uma vez por turno",
+      "step": "A cada passo"
     },
     "access": {
       "title": "Acesso",

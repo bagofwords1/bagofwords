@@ -5191,8 +5191,13 @@ class AgentV2:
         from app.ai.model_router import decide_starting_model, routing_decision_settings
         # The admin chose the decision method, or the pre-hook applies: a
         # default decision model exists and the pre-hook switch is on.
+        from app.ai import prehook as _prehook
         chosen = routing_decision_settings(self.organization_settings)["method"] == "decision"
-        via_prehook = not chosen and (await self._prehook_decision_llm()) is not None
+        via_prehook = (
+            not chosen
+            and _prehook.runs_before_turn(self.organization_settings, _prehook.ACTION_MODEL)
+            and (await self._prehook_decision_llm()) is not None
+        )
         if not chosen and not via_prehook:
             return
         prompt_text = ""
@@ -5215,7 +5220,14 @@ class AgentV2:
             "[routing] decision model picked %s over %s (confidence=%.2f)",
             target.name, prev_name, outcome.confidence,
         )
-        decision_name = getattr(outcome.decision_model, "name", None)
+        await self._record_routing_decision(
+            target, prev_name, outcome.confidence, outcome.probabilities,
+            getattr(outcome.decision_model, "name", None), outcome.latency_ms,
+        )
+
+    async def _record_routing_decision(self, target, prev_name, confidence, probabilities,
+                                       decision_name, latency_ms, loop_index: int = 0) -> None:
+        """The ``route_model`` step a decision-made model switch is shown as."""
         try:
             te = await self.project_manager.start_tool_execution(
                 self.db,
@@ -5226,14 +5238,14 @@ class AgentV2:
                 arguments_json={"cause": "decision"},
                 persist_before_dispatch=False,
                 kind="decision",
-                trigger="prehook",
+                trigger="prestep" if loop_index else "prehook",
             )
             te = await self.project_manager.finish_tool_execution(
                 self.db,
                 tool_execution=te,
                 status="success",
                 success=True,
-                result_summary=f"Routed to {target.name} ({round(outcome.confidence * 100)}% match)",
+                result_summary=f"Routed to {target.name} ({round(confidence * 100)}% match)",
                 result_json={
                     "routed": True,
                     "cause": "decision",
@@ -5241,10 +5253,11 @@ class AgentV2:
                     "model_name": target.name,
                     "provider_type": getattr(getattr(target, "provider", None), "provider_type", None),
                     "from_model": prev_name,
-                    "confidence": outcome.confidence,
-                    "probabilities": outcome.probabilities[:5],
+                    "confidence": confidence,
+                    "probabilities": list(probabilities or [])[:5],
                     "decision_model": decision_name,
-                    "latency_ms": outcome.latency_ms,
+                    "latency_ms": latency_ms,
+                    "hook": "step" if loop_index else "turn",
                 },
             )
             block = await self.project_manager.insert_standalone_tool_block(
@@ -5252,7 +5265,7 @@ class AgentV2:
                 completion=self.system_completion,
                 agent_execution=self.current_execution,
                 tool_execution=te,
-                loop_index=0,
+                loop_index=loop_index,
                 title="Model routing",
                 icon="🔀",
             )
@@ -5366,15 +5379,20 @@ class AgentV2:
             for d in pool
         ]
 
-    def _prehook_result_candidates(self) -> list:
-        """Earlier turns' tool results still shown in full and large enough to
-        be worth hiding. Newest last; the oldest are dropped past the cap."""
+    def _prehook_result_candidates(self, current_turn: bool = False) -> list:
+        """Tool results still shown in full and large enough to be worth
+        hiding. Newest last; the oldest are dropped past the cap.
+
+        Default: earlier turns' results. ``current_turn``: results of the turn
+        in progress, except the newest batch, which the planner has not read
+        yet. A result is only ever cleaned after the planner saw it once."""
         from app.ai import prehook
         from app.ai.context.parts import Tier, ToolCallPart, ToolResultPart, estimate_tokens
         out: list = []
         calls: dict = {}
         try:
-            history = self.transcript.turns[: int(getattr(self.transcript, "history_turn_count", 0) or 0)]
+            k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
+            history = self.transcript.turns[k:-1] if current_turn else self.transcript.turns[:k]
         except Exception:
             return []
         for turn in history:
@@ -5409,10 +5427,17 @@ class AgentV2:
         if llm is None:
             return
         from app.ai import prehook
+        settings = self.organization_settings
         try:
-            agents = await self._prehook_agent_candidates()
-            results = self._prehook_result_candidates()
+            agents = (await self._prehook_agent_candidates()
+                      if prehook.runs_before_turn(settings, prehook.ACTION_AGENTS) else [])
+            results = (self._prehook_result_candidates()
+                       if prehook.runs_before_turn(settings, prehook.ACTION_CONTEXT) else [])
+            condition = (prehook.guard_condition(settings)
+                         if prehook.runs_before_turn(settings, prehook.ACTION_GUARD) else "")
             questions = prehook.agent_questions(agents) + prehook.context_questions(results)
+            if condition:
+                questions.append(prehook.guard_question(condition))
             if not questions:
                 return
             result = await llm.decide(self._prehook_state(prompt_text), questions,
@@ -5421,10 +5446,209 @@ class AgentV2:
         except Exception as exc:
             logger.warning("[prehook] agents/context decision failed: %s", exc)
             return
+        if condition and await self._apply_prehook_guard(condition, answers, result.latency_ms):
+            return  # stopping: nothing else to prepare
         if agents:
             await self._apply_prehook_agents(agents, answers, result.latency_ms)
         if results:
             await self._apply_prehook_context(results, answers, result.latency_ms)
+
+    async def _apply_prehook_guard(self, condition: str, answers: dict, latency_ms: int,
+                                   loop_index: int = 0) -> bool:
+        """Record the continue-or-stop check; when it says stop, queue the
+        run's last decision (a final answer saying why) for the next step.
+        Returns True when the run is stopping."""
+        from app.ai import prehook
+        stop, prob = prehook.guard_stops(answers.get("guard"))
+        if stop:
+            from app.schemas.ai.planner import PlannerDecision
+            where = "I stopped here" if loop_index else "I did not start on this"
+            self._prehook_pending_decision = PlannerDecision(
+                analysis_complete=True,
+                final_answer=(
+                    f"{where}: this conversation only continues while the following holds, "
+                    f"and it does not appear to: \u201c{condition}\u201d"
+                ),
+                streaming_complete=True,
+            )
+        await self._record_prehook_decision(
+            prehook.DECISION_GUARD,
+            "Stopped: the condition does not hold" if stop else "Condition holds: continuing",
+            {
+                "changed": stop, "stopped": stop, "condition": condition, "probability": prob,
+                "stop_below": prehook.GUARD_STOP_BELOW,
+            },
+            latency_ms, loop_index=loop_index,
+        )
+        return stop
+
+    def _prestep_done(self) -> list:
+        """One short line per tool call of the turn in progress, oldest first."""
+        from app.ai.context.parts import ToolCallPart
+        out: list = []
+        try:
+            k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
+            for turn in self.transcript.turns[k:]:
+                for part in getattr(turn, "parts", None) or []:
+                    if not isinstance(part, ToolCallPart):
+                        continue
+                    args = part.args if isinstance(part.args, dict) else {}
+                    label = ""
+                    for key in ("title", "name_or_id", "query", "user_prompt", "interpreted_prompt"):
+                        value = args.get(key)
+                        if isinstance(value, str) and value:
+                            label = value
+                            break
+                    out.append(f"{part.tool_name}: {label}" if label else str(part.tool_name))
+        except Exception:
+            return []
+        return out
+
+    async def _run_prestep_decisions(self, loop_index: int, prompt_text: str, note: str = "") -> None:
+        """The decisions set to run before every step, for a step after the
+        first: one decision call, skipped when the previous step produced
+        nothing new. Never raises; on any failure the step runs unchanged."""
+        if loop_index <= 0:
+            return
+        from app.ai import prehook
+        settings = self.organization_settings
+        try:
+            wanted = [a.key for a in prehook.ACTIONS if prehook.runs_before_step(settings, a.key)]
+            if not wanted:
+                return
+            turns = len(self.transcript.turns)
+            if turns == getattr(self, "_prestep_seen_turns", None):
+                return  # no new tool result since the last check
+            self._prestep_seen_turns = turns
+        except Exception:
+            return
+        llm = await self._prehook_decision_llm()
+        if llm is None:
+            return
+        try:
+            results = self._prehook_result_candidates(current_turn=True) if prehook.ACTION_CONTEXT in wanted else []
+            condition = prehook.guard_condition(settings) if prehook.ACTION_GUARD in wanted else ""
+            instructions = self._prehook_instruction_candidates() if prehook.ACTION_INSTRUCTIONS in wanted else None
+            agents = await self._prestep_agent_candidates() if prehook.ACTION_AGENTS in wanted else []
+            routing = self._prestep_routing_question() if prehook.ACTION_MODEL in wanted else None
+            questions = prehook.step_context_questions(results) + prehook.agent_questions(agents)
+            if condition:
+                questions.append(prehook.guard_question(condition))
+            if instructions:
+                questions += prehook.instruction_questions(instructions[2])
+            if routing:
+                questions.append(routing)
+            if not questions:
+                return
+            state = prehook.build_step_state(prompt_text, self._prestep_done(), note)
+            result = await llm.decide(state, questions, usage_scope=prehook.USAGE_SCOPE)
+            answers = result.by_name()
+            latency_ms = int(result.latency_ms or 0)
+        except Exception as exc:
+            logger.warning("[prehook] step decision failed: %s", exc)
+            return
+        if condition and await self._apply_prehook_guard(condition, answers, latency_ms, loop_index=loop_index):
+            return
+        if results:
+            await self._apply_prehook_context(results, answers, latency_ms, loop_index=loop_index)
+        if agents:
+            await self._apply_prestep_agents(agents, answers, latency_ms, loop_index)
+        if instructions:
+            await self._apply_prehook_instructions(*instructions, answers, latency_ms, loop_index=loop_index)
+        if routing:
+            await self._apply_prestep_routing(answers, latency_ms, loop_index)
+
+    async def _prestep_agent_candidates(self) -> list:
+        """Agents a later step may ADD to the focus: the run's agents that are
+        not focused yet. Only once a focus exists (before that, the opening
+        decision or the planner picks), and never past the cap."""
+        from app.ai import prehook
+        from app.ai.context.agent_roster import load_agent_one_liners
+        focus = [str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])]
+        if not focus or len(focus) >= prehook.MAX_FOCUSED_AGENTS or getattr(self.report, "agent_folder_id", None):
+            return []
+        pool = [d for d in self._prehook_agent_pool() if str(d.id) not in focus]
+        if not pool:
+            return []
+        user = getattr(self.head_completion, "user", None) if self.head_completion else None
+        try:
+            liners = await load_agent_one_liners(self.db, pool, self.organization, user)
+        except Exception:
+            liners = {}
+        return [
+            prehook.AgentCandidate(id=str(d.id), name=str(getattr(d, "name", "") or d.id),
+                                   description=liners.get(str(d.id)) or "")
+            for d in pool
+        ][: prehook.MAX_AGENT_CANDIDATES]
+
+    async def _apply_prestep_agents(self, agents: list, answers: dict, latency_ms: int, loop_index: int) -> None:
+        from app.ai import prehook
+        focus = [str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])]
+        scored = [(c, prehook._probability(answers.get(f"agent_{i}"))) for i, c in enumerate(agents)]
+        room = max(0, prehook.MAX_FOCUSED_AGENTS - len(focus))
+        added = sorted(((c, p) for c, p in scored if p is not None and p >= prehook.AGENT_KEEP_AT),
+                       key=lambda cp: cp[1], reverse=True)[:room]
+        changed = False
+        if added:
+            try:
+                # The loop re-renders schemas and re-scopes instructions when
+                # the focus changes, as it does after set_report_agents.
+                self.report.focused_data_source_ids = focus + [c.id for c, _ in added]
+                self.db.add(self.report)
+                await self.db.commit()
+                changed = True
+            except Exception:
+                logger.warning("[prehook] could not add to the agent focus", exc_info=True)
+                try:
+                    await self.db.rollback()
+                except Exception:
+                    pass
+        if not changed:
+            return  # nothing added: not worth a step in the conversation
+        await self._record_prehook_decision(
+            prehook.DECISION_AGENTS,
+            "Added " + ", ".join(c.name for c, _ in added),
+            {
+                "changed": True, "added": True,
+                "picked": [{"id": c.id, "name": c.name, "probability": p} for c, p in added],
+                "options": sorted(({"value": c.name, "probability": p} for c, p in scored if p is not None),
+                                  key=lambda o: o["probability"], reverse=True),
+                "asked": len(scored), "threshold": prehook.AGENT_KEEP_AT,
+            },
+            latency_ms, loop_index=loop_index,
+        )
+
+    def _prestep_routing_question(self):
+        """The model question for a later step, or None when routing is not
+        this run's to decide (no router, or the user picked the model)."""
+        controller = getattr(self, "_routing_controller", None)
+        if controller is None or not controller.has_candidates() or self._user_picked_model():
+            return None
+        from app.ai.model_router import build_routing_question
+        return build_routing_question(controller.candidates)
+
+    async def _apply_prestep_routing(self, answers: dict, latency_ms: int, loop_index: int) -> None:
+        from app.ai.llm.decisions import top_choice
+        from app.ai.model_router import routing_decision_settings
+        answer = answers.get("starting_model") or {}
+        if answer.get("type") != "choice":
+            return
+        picked, confidence = top_choice(answer)
+        controller = self._routing_controller
+        target = next((m for m in controller.candidates if m.model_id == picked), None)
+        if target is None or str(target.id) == str(getattr(self.model, "id", "")):
+            return
+        if confidence < routing_decision_settings(self.organization_settings)["min_confidence"]:
+            return
+        prev_name = getattr(self.model, "name", None)
+        self._apply_routed_model(target)
+        probabilities = sorted(
+            ({"value": str(p.get("value")), "probability": float(p.get("probability") or 0.0)}
+             for p in answer.get("probabilities") or []),
+            key=lambda p: -p["probability"])
+        await self._record_routing_decision(
+            target, prev_name, confidence, probabilities,
+            getattr(self, "_prehook_model_name", None), latency_ms, loop_index=loop_index)
 
     async def _prehook_rescope_instructions(self) -> None:
         """Rebuild the standing instructions for the agents the pre-hook just
@@ -5446,32 +5670,54 @@ class AgentV2:
         except Exception:
             logger.warning("[prehook] instruction re-scope after the agent pick failed", exc_info=True)
 
+    def _prehook_instruction_candidates(self):
+        """(section, catalog, candidates) for the smart instructions still only
+        advertised, or None when there are none."""
+        from app.ai import prehook
+        section = self.context_hub._static_cache.get("instructions")
+        catalog = list(getattr(section, "available_instructions", None) or [])
+        if not catalog:
+            return None
+        candidates = [
+            prehook.InstructionCandidate(
+                id=str(e.id), title=str(e.title or ""), description=str(e.description or ""),
+                tables=list(e.table_refs or []),
+            )
+            for e in catalog
+        ][: prehook.MAX_INSTRUCTION_CANDIDATES]
+        return section, catalog, candidates
+
     async def _run_prehook_instructions(self, prompt_text: str) -> None:
         """Which advertised smart instructions does the request need? The ones
         the decision model is sure about are loaded in full before the first
         step, saving the planner a ``read_instruction`` step each. The rest
         stay advertised. Runs after the agent pick. Never raises."""
+        from app.ai import prehook
+        if getattr(self, "_prehook_pending_decision", None) is not None:
+            return  # the run is stopping
+        if not prehook.runs_before_turn(self.organization_settings, prehook.ACTION_INSTRUCTIONS):
+            return
         llm = await self._prehook_decision_llm()
         if llm is None:
             return
+        try:
+            found = self._prehook_instruction_candidates()
+            if not found:
+                return
+            result = await llm.decide(self._prehook_state(prompt_text),
+                                      prehook.instruction_questions(found[2]),
+                                      usage_scope=prehook.USAGE_SCOPE)
+        except Exception as exc:
+            logger.warning("[prehook] instructions decision failed: %s", exc)
+            return
+        await self._apply_prehook_instructions(*found, result.by_name(), int(result.latency_ms or 0))
+
+    async def _apply_prehook_instructions(self, section, catalog, candidates, answers: dict,
+                                          latency_ms: int, loop_index: int = 0) -> None:
         from app.ai import prehook
         hub = self.context_hub
         try:
-            section = hub._static_cache.get("instructions")
-            catalog = list(getattr(section, "available_instructions", None) or [])
-            if not catalog:
-                return
-            candidates = [
-                prehook.InstructionCandidate(
-                    id=str(e.id), title=str(e.title or ""), description=str(e.description or ""),
-                    tables=list(e.table_refs or []),
-                )
-                for e in catalog
-            ]
-            result = await llm.decide(self._prehook_state(prompt_text),
-                                      prehook.instruction_questions(candidates),
-                                      usage_scope=prehook.USAGE_SCOPE)
-            picked, scored = prehook.select_instructions(candidates, result.by_name())
+            picked, scored = prehook.select_instructions(candidates, answers)
             loaded = []
             if picked:
                 async with hub._db_lock:
@@ -5494,6 +5740,8 @@ class AgentV2:
         except Exception as exc:
             logger.warning("[prehook] instructions decision failed: %s", exc)
             return
+        if loop_index and not loaded:
+            return  # a later step that loads nothing is not worth showing
         titles = {c.id: c.title for c in candidates}
         names = [titles.get(str(i.id)) or (i.title or "") for i in loaded]
         options = sorted(
@@ -5510,7 +5758,7 @@ class AgentV2:
                 "asked": len(scored),
                 "threshold": prehook.INSTRUCTION_KEEP_AT,
             },
-            int(result.latency_ms or 0),
+            latency_ms, loop_index=loop_index,
         )
 
     async def _apply_prehook_agents(self, agents: list, answers: dict, latency_ms: int) -> None:
@@ -5549,7 +5797,8 @@ class AgentV2:
             latency_ms,
         )
 
-    async def _apply_prehook_context(self, results: list, answers: dict, latency_ms: int) -> None:
+    async def _apply_prehook_context(self, results: list, answers: dict, latency_ms: int,
+                                     loop_index: int = 0) -> None:
         from app.ai import prehook
         from app.ai.context.parts import Tier, estimate_tokens
         items = []
@@ -5571,6 +5820,8 @@ class AgentV2:
                 summarized += level == prehook.LEVEL_SUMMARY
             items.append({"tool": cand.tool_name, "title": cand.title[:160], "probability": prob, "level": level})
         changed = bool(hidden or summarized)
+        if loop_index and not changed:
+            return  # a later step that keeps everything is not worth showing
         if changed:
             bits = []
             if hidden:
@@ -5587,7 +5838,7 @@ class AgentV2:
                 "kept": len(items) - hidden - summarized, "tokens_saved": saved, "items": items,
                 "threshold": prehook.CONTEXT_KEEP_AT, "hide_below": prehook.CONTEXT_HIDE_AT,
             },
-            latency_ms,
+            latency_ms, loop_index=loop_index,
         )
 
     async def _prehook_saved_query_candidates(self) -> list:
@@ -5626,11 +5877,14 @@ class AgentV2:
         also passes a yes/no check becomes the run's first tool call
         (``describe_entity`` in create mode), issued through the normal planner
         path by ``_iter_planner_events_with_span``. Never raises."""
-        self._prehook_first_decision = None
+        from app.ai import prehook
+        if getattr(self, "_prehook_pending_decision", None) is not None:
+            return  # the run is stopping (continue-or-stop said so)
+        if not prehook.runs_before_turn(self.organization_settings, prehook.ACTION_SAVED_QUERY):
+            return
         llm = await self._prehook_decision_llm()
         if llm is None:
             return
-        from app.ai import prehook
         try:
             # Only when the planner itself could make this call in this run.
             if not any(t.name == "describe_entity" for t in (self.planner.tool_catalog or [])):
@@ -5662,7 +5916,7 @@ class AgentV2:
                 id=f"toolu_prehook{_uuid_mod.uuid4().hex[:24]}",
                 trigger=prehook.TRIGGER_PREHOOK,
             )
-            self._prehook_first_decision = PlannerDecision(
+            self._prehook_pending_decision = PlannerDecision(
                 analysis_complete=False, plan_type="action",
                 action=action, actions=[action], streaming_complete=True,
             )
@@ -5682,7 +5936,7 @@ class AgentV2:
         )
 
     async def _record_prehook_decision(self, action: str, summary: str, result_json: dict,
-                                       latency_ms: int = 0) -> None:
+                                       latency_ms: int = 0, loop_index: int = 0) -> None:
         """Record one pre-hook decision as a tool execution (kind="decision",
         trigger="prehook") with its own block, and stream it to the UI: the same
         steps the model-routing decision takes. A decision that changed nothing
@@ -5693,12 +5947,14 @@ class AgentV2:
             prehook.DECISION_CONTEXT: "Earlier results",
             prehook.DECISION_SAVED_QUERY: "Saved query",
             prehook.DECISION_INSTRUCTIONS: "Instructions",
+            prehook.DECISION_GUARD: "Continue or stop",
         }
         try:
             payload = dict(result_json or {})
             payload["decision"] = action
             payload["decision_model"] = getattr(self, "_prehook_model_name", None)
             payload["latency_ms"] = int(latency_ms or 0)
+            payload["hook"] = "step" if loop_index else "turn"
             te = await self.project_manager.start_tool_execution(
                 self.db,
                 agent_execution=self.current_execution,
@@ -5708,7 +5964,7 @@ class AgentV2:
                 arguments_json={},
                 persist_before_dispatch=False,
                 kind=prehook.KIND_DECISION,
-                trigger=prehook.TRIGGER_PREHOOK,
+                trigger=prehook.TRIGGER_PRESTEP if loop_index else prehook.TRIGGER_PREHOOK,
             )
             # Recorded after the fact: back-date the start by the decision
             # call's own latency so the step's duration is the time it took.
@@ -5724,7 +5980,7 @@ class AgentV2:
                 completion=self.system_completion,
                 agent_execution=self.current_execution,
                 tool_execution=te,
-                loop_index=0,
+                loop_index=loop_index,
                 title=titles.get(action, "Decision"),
                 icon="⚡",
             )
@@ -7826,10 +8082,16 @@ class AgentV2:
                     # on the transcript. Done here, at the top of the next
                     # iteration, because that is the point at which the batch
                     # is known to be complete.
+                    _step_note = getattr(self, '_last_assistant_text', '') or ''
                     self._flush_transcript_batch(
-                        assistant_text=getattr(self, '_last_assistant_text', '') or None
+                        assistant_text=_step_note or None
                     )
                     self._last_assistant_text = ''
+
+                    # Decisions set to run before every step (app.ai.prehook):
+                    # after the previous step's results are on the transcript,
+                    # before this step's context is built from it.
+                    await self._run_prestep_decisions(loop_index, prompt_text, _step_note)
 
                     # Pick up any steering messages sent while the previous step ran
                     # — they flow into this iteration's planner input via
@@ -11367,16 +11629,16 @@ class AgentV2:
         # tokens can be detached from a different async context on generator
         # close. A plain span still captures duration/counts without adding
         # OpenTelemetry detach noise.
-        # A pre-hook decision already chose the first tool call (a saved query
-        # that answers the request): issue it as this step's decision instead
-        # of calling the planner. Everything downstream is the ordinary path.
-        pending = getattr(self, "_prehook_first_decision", None)
+        # A decision already chose this step: the first tool call (a saved
+        # query that answers the request), or the run's end (continue-or-stop).
+        # Issue it as this step's decision instead of calling the planner.
+        # Everything downstream is the ordinary path.
+        pending = getattr(self, "_prehook_pending_decision", None)
         if pending is not None:
-            self._prehook_first_decision = None
-            if loop_index == 0:
-                from app.schemas.ai.planner_events import PlannerDecisionEvent
-                yield PlannerDecisionEvent(type="planner.decision.final", data=pending)
-                return
+            self._prehook_pending_decision = None
+            from app.schemas.ai.planner_events import PlannerDecisionEvent
+            yield PlannerDecisionEvent(type="planner.decision.final", data=pending)
+            return
         span = tracer.start_span("agent.planner_stream")
         span.set_attribute("agent.loop_index", loop_index)
         span.set_attribute("agent.mode", self.mode or "")

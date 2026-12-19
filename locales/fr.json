@@ -2574,7 +2574,11 @@
       "decidedBy": "décidé par {model}",
       "levelFull": "conservé",
       "levelSummary": "résumé",
-      "levelHidden": "masqué"
+      "levelHidden": "masqué",
+      "addedAgents": "Ajoutés",
+      "guardStopped": "Arrêté : la condition n'est pas remplie",
+      "guardContinues": "Condition remplie, poursuite",
+      "stopsBelow": "s'arrête en dessous de {pct} %"
     },
     "grepFiles": {
       "grepping": "Recherche dans les fichiers de {pattern}…",
@@ -4449,6 +4453,34 @@
         "broadcast_require_source_access": {
           "name": "Accès aux données requis pour les destinataires",
           "description": "Envoyer uniquement aux membres qui peuvent utiliser les agents du rapport."
+        },
+        "decision_choose_model": {
+          "name": "Choisir le modèle",
+          "description": "Choisit le modèle de la requête parmi les candidats du routeur automatique. « À chaque étape » permet à une étape difficile d'utiliser un modèle plus puissant et à une étape facile un modèle moins cher, au prix du cache de prompts à chaque changement de modèle."
+        },
+        "decision_pick_agents": {
+          "name": "Choisir les agents",
+          "description": "Concentre la conversation sur les agents dont la requête a besoin. « Une fois par tour » ne s'applique que tant qu'aucun agent n'est ciblé. « À chaque étape » peut aussi ajouter un agent dont le travail se révèle avoir besoin, et n'en retire jamais."
+        },
+        "decision_load_instructions": {
+          "name": "Charger les instructions",
+          "description": "Charge en entier les instructions intelligentes dont la requête a besoin, au lieu que l'agent les lise une étape à la fois. « À chaque étape » charge aussi celles dont une étape ultérieure se révèle avoir besoin."
+        },
+        "decision_saved_query": {
+          "name": "Exécuter une requête enregistrée",
+          "description": "Lorsqu'une requête enregistrée répond déjà à la demande, elle est exécutée comme première étape."
+        },
+        "decision_clean_context": {
+          "name": "Nettoyer le contexte",
+          "description": "Affiche les résultats précédents en entier, raccourcis ou masqués selon le besoin que la requête en a encore. « Une fois par tour » couvre les résultats des tours précédents. « À chaque étape » couvre aussi les résultats du tour en cours, une fois que l'agent les a lus. Rien n'est supprimé."
+        },
+        "decision_guard": {
+          "name": "Continuer ou arrêter",
+          "description": "Vérifie la condition ci-dessous et arrête l'exécution lorsqu'elle n'est clairement pas remplie. « Une fois par tour » vérifie la requête. « À chaque étape » vérifie aussi ce que l'agent a trouvé jusque-là."
+        },
+        "decision_guard_condition": {
+          "name": "Continuer tant que",
+          "description": "La condition, en mots simples, qui doit être remplie pour que l'exécution continue. Par exemple : la requête porte sur les données de notre entreprise."
         }
       },
       "retention": {
@@ -9980,7 +10012,9 @@
       "on": "Activé",
       "off": "Désactivé",
       "noLimit": "Aucune limite",
-      "changedInGroup": "Modifiés : {n}"
+      "changedInGroup": "Modifiés : {n}",
+      "textPlaceholder": "Écrivez-le en mots simples",
+      "notSet": "Non défini"
     },
     "groups": {
       "decisions": "Décisions",
@@ -10000,7 +10034,10 @@
       "explicit": "Seulement sur demande",
       "default": "Par défaut",
       "yes": "Oui",
-      "no": "Non"
+      "no": "Non",
+      "off": "Désactivé",
+      "turn": "Une fois par tour",
+      "step": "À chaque étape"
     },
     "access": {
       "title": "Accès",

@@ -51,6 +51,7 @@ const icon = computed(() => {
   if (decision.value === 'trim_context') return 'heroicons-scissors'
   if (decision.value === 'saved_query') return 'heroicons-bookmark'
   if (decision.value === 'pick_instructions') return 'heroicons-book-open'
+  if (decision.value === 'guard') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-check-circle'
   return 'heroicons-bolt'
 })
 
@@ -60,7 +61,11 @@ const label = computed<string>(() => {
   if (running.value) return t('tools.decision.deciding')
   const r = rj.value
   if (decision.value === 'pick_agents') {
+    if (changed.value && r.added) return t('tools.decision.addedAgents')
     return changed.value ? t('tools.decision.focusedOn') : t('tools.decision.keptAgents')
+  }
+  if (decision.value === 'guard') {
+    return r.stopped ? t('tools.decision.guardStopped') : t('tools.decision.guardContinues')
   }
   if (decision.value === 'trim_context') {
     const total = Array.isArray(r.items) ? r.items.length : (r.hidden || 0) + (r.summarized || 0) + (r.kept || 0)
@@ -90,10 +95,18 @@ const subject = computed<string>(() => {
   return ''
 })
 
+// The guard has one line of detail: the condition and how sure the model is.
+const guardRow = computed<Row[]>(() => (
+  decision.value === 'guard' && rj.value.condition
+    ? [{ pct: pct(rj.value.probability), text: String(rj.value.condition), strong: !rj.value.stopped }]
+    : []
+))
+
 interface Row { pct: string; text: string; strong?: boolean; tag?: string }
 
 const rows = computed<Row[]>(() => {
   const r = rj.value
+  if (decision.value === 'guard') return guardRow.value
   if (decision.value === 'trim_context') {
     return (r.items || []).slice(0, 12).map((it: any) => ({
       pct: pct(it.probability),
@@ -118,6 +131,7 @@ const rows = computed<Row[]>(() => {
 const meta = computed<string>(() => {
   const r = rj.value
   const parts: string[] = []
+  if (typeof r.stop_below === 'number') parts.push(t('tools.decision.stopsBelow', { pct: Math.round(r.stop_below * 100) }))
   if (typeof r.threshold === 'number') parts.push(t('tools.decision.needs', { pct: Math.round(r.threshold * 100) }))
   if (typeof r.check === 'number') parts.push(t('tools.decision.check', { pct: Math.round(r.check * 100) }))
   if (r.tokens_saved) parts.push(t('tools.decision.tokensSaved', { count: Number(r.tokens_saved).toLocaleString() }))
