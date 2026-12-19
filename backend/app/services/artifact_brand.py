@@ -150,6 +150,26 @@ def brand_prompt(brand: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def workspace_branding_note(dashboards_branded: bool) -> str:
+    """For a user who holds ``update_branding``: the workspace's own look is
+    that tool's business, not a dashboard's.
+
+    Without it, a model that has just been told about dashboard branding reads
+    "make everything light mode for everyone" as a question about dashboards
+    (found live), and offers to build one.
+    """
+    lead = (
+        "The above is about dashboards. " if dashboards_branded else
+        ""
+    )
+    return (
+        "\n" + lead + "Changing the ORGANIZATION'S branding itself — the look of the workspace for every member "
+        "(colours, light/dark, fonts, corners, tagline, home page greeting/subtitle/footer) — is not a dashboard "
+        "task: it is the `update_branding` tool, which this user, an organization admin, may use (if it is not in "
+        "your tool list, find it with search_tools). Do not build or restyle a dashboard for such a request.\n"
+    )
+
+
 # --- the logo, for hosts with no network -----------------------------------
 
 def brand_org_id(code: Optional[str]) -> Optional[str]:

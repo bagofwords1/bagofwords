@@ -108,6 +108,7 @@ EXTENDED_TOOLS = frozenset({
     "request_agent_signin",
     "delete_list_rows",
     "read_artifact_activity",
+    "update_branding",
     "delegate", "message_sub_agent", "read_sub_agent", "stop_sub_agent",
 })
 

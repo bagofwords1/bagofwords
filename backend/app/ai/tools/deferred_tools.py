@@ -56,6 +56,7 @@ _COMMON = frozenset({
     "request_agent_signin",
     "delete_list_rows",
     "read_artifact_activity",
+    "update_branding",
 })
 
 # Training mode adds the eval-run lifecycle and starter prompts. create_eval

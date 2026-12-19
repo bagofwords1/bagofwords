@@ -147,3 +147,16 @@ def test_a_new_page_is_stamped_and_a_rebuild_keeps_what_it_replaces():
     declined = UI_PAGE.replace('<script type="text/babel">', '<script type="text/babel">\nsetBrand(null)', 1)
     assert "setBrand(null)" in ab.stamp(UI_PAGE, prior_code=declined, brand=other)
     assert ab.stamp(declined, prior_code=None, brand=brand) == declined
+
+
+# --- the workspace's own look is not a dashboard --------------------------------
+
+def test_an_admin_is_pointed_at_the_branding_tool_for_the_workspace_itself():
+    alone = ab.workspace_branding_note(False)
+    after_dashboards = ab.workspace_branding_note(True)
+    for text in (alone, after_dashboards):
+        assert "`update_branding`" in text and "search_tools" in text
+        assert "Do not build or restyle a dashboard" in text
+    # Said after the dashboard note, it has to draw the line between the two.
+    assert "The above is about dashboards." in after_dashboards
+    assert "The above" not in alone
