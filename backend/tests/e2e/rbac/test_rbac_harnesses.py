@@ -670,7 +670,9 @@ def test_any_member_can_read_the_catalog_of_settings(world):
     assert {s["group"] for s in body["settings"]} <= set(body["groups"])
     # Every setting says what to validate against.
     for s in body["settings"]:
-        assert s["type"] in ("boolean", "integer", "choice")
+        assert s["type"] in ("boolean", "integer", "choice", "text")
+        if s["type"] == "text":
+            assert s["max_length"]
         if s["type"] == "integer":
             assert s["minimum"] is not None and s["maximum"] is not None
         if s["type"] == "choice":
