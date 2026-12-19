@@ -2903,6 +2903,31 @@
       "running": "Skriver utkast till utskicket…",
       "ready": "Utkast klara för ingen | Utkast klara för {n} person, väntar på godkännande | Utkast klara för {n} personer, väntar på godkännande",
       "failed": "Det gick inte att köra utskicket"
+    },
+    "updateBranding": {
+      "preparing": "Förbereder en ändring av varumärket…",
+      "confirm": "Bekräfta ändringen av varumärket",
+      "waiting": "Väntar på bekräftelse",
+      "saving": "Sparar varumärket…",
+      "updated": "Varumärket uppdaterat",
+      "resetDone": "Varumärket återställt",
+      "unchanged": "Varumärket är redan som begärt",
+      "cancelled": "Avbrutet – varumärket oförändrat",
+      "timedOut": "Inte bekräftat i tid – varumärket oförändrat",
+      "denied": "Endast en administratör kan ändra varumärket",
+      "failed": "Varumärket ändrades inte",
+      "title": "Organisationens varumärke",
+      "preview": "Förhandsvisning av det nya utseendet",
+      "everyone": "Detta ändrar arbetsytan för alla medlemmar.",
+      "resetWarning": "Detta tar bort allt varumärke för alla medlemmar, inklusive startsidans bild.",
+      "cancel": "Avbryt",
+      "approve": "Tillämpa för alla",
+      "approveReset": "Återställ varumärket",
+      "appliedToAll": "Tillämpat för alla medlemmar",
+      "openSettings": "Öppna Varumärke",
+      "on": "På",
+      "off": "Av",
+      "none": "Ingen"
     }
   },
   "entityCreate": {

@@ -2903,6 +2903,31 @@
       "running": "Rédaction des brouillons de la diffusion…",
       "ready": "Brouillons prêts pour personne | Brouillons prêts pour {n} personne, en attente d'approbation | Brouillons prêts pour {n} personnes, en attente d'approbation",
       "failed": "Impossible d'exécuter la diffusion"
+    },
+    "updateBranding": {
+      "preparing": "Préparation d’un changement d’image de marque…",
+      "confirm": "Confirmez le changement d’image de marque",
+      "waiting": "En attente de confirmation",
+      "saving": "Enregistrement de l’image de marque…",
+      "updated": "Image de marque mise à jour",
+      "resetDone": "Image de marque réinitialisée",
+      "unchanged": "L’image de marque est déjà telle que demandée",
+      "cancelled": "Annulé — image de marque inchangée",
+      "timedOut": "Non confirmé à temps — image de marque inchangée",
+      "denied": "Seul un administrateur peut modifier l’image de marque",
+      "failed": "Image de marque non modifiée",
+      "title": "Image de marque de l’organisation",
+      "preview": "Aperçu de la nouvelle apparence",
+      "everyone": "Cela modifie l’espace de travail de tous les membres.",
+      "resetWarning": "Cela supprime toute l’image de marque pour tous les membres, y compris l’image de la page d’accueil.",
+      "cancel": "Annuler",
+      "approve": "Appliquer à tous",
+      "approveReset": "Réinitialiser l’image de marque",
+      "appliedToAll": "Appliqué pour tous les membres",
+      "openSettings": "Ouvrir Image de marque",
+      "on": "Activé",
+      "off": "Désactivé",
+      "none": "Aucun"
     }
   },
   "entityCreate": {

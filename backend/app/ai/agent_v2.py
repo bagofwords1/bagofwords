@@ -1485,6 +1485,12 @@ class AgentV2:
             or getattr(self, "is_eval_run", False)
         ):
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in MEMORY_TOOL_NAMES]
+        # Organization branding changes every member's workspace and is only
+        # ever saved after an admin confirms on a card: never offered on a
+        # turn no person started. (`manage_settings` is checked with the other
+        # required_permissions in _apply_tool_permission_filter.)
+        if _is_machine_turn(self.head_completion) or getattr(self, "is_eval_run", False):
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] != 'update_branding']
 
         # Only dashboard viewer chat is read/query-only. Apps use the same
         # catalog as regular agent chat; permissions and configured gates below
@@ -3185,7 +3191,7 @@ class AgentV2:
                 user_name, user_note, user_memory, user_profile_attributes = await self._resolve_user_profile()
                 planner_input = PlannerInput(
                     organization_name=self.organization.name,
-                    artifact_brand=getattr(self, 'artifact_brand_note', None),
+                    artifact_brand=self._planner_brand_note(),
                     organization_ai_analyst_name=self.ai_analyst_name,
                     timezone=self.org_timezone,
                     locale=self.org_locale,
@@ -7520,7 +7526,7 @@ class AgentV2:
                             logger.exception("conditional tool refresh failed")
                         planner_input = PlannerInput(
                             organization_name=self.organization.name,
-                            artifact_brand=getattr(self, 'artifact_brand_note', None),
+                            artifact_brand=self._planner_brand_note(),
                             organization_ai_analyst_name=self.ai_analyst_name,
                             timezone=self.org_timezone,
                             locale=self.org_locale,
@@ -10695,7 +10701,7 @@ class AgentV2:
         user_name, user_note, user_memory, user_profile_attributes = await self._resolve_user_profile()
         planner_input = PlannerInput(
             organization_name=self.organization.name,
-            artifact_brand=getattr(self, 'artifact_brand_note', None),
+            artifact_brand=self._planner_brand_note(),
             organization_ai_analyst_name=self.ai_analyst_name,
             timezone=self.org_timezone,
             locale=self.org_locale,
@@ -11629,6 +11635,21 @@ class AgentV2:
              "input_schema": t.schema or {"type": "object", "properties": {}}}
             for t in sorted(self._deferred_builtin_tools().values(), key=lambda t: t.name)
         ]
+
+    def _planner_brand_note(self) -> Optional[str]:
+        """What the planner is told about branding: the organization's brand
+        for new dashboards (when Settings → Branding applies it to them), and,
+        for a user who holds update_branding, that the workspace's own look is
+        that tool's business."""
+        note = getattr(self, 'artifact_brand_note', None)
+        try:
+            catalog = getattr(getattr(self, 'planner', None), 'tool_catalog', None) or []
+            if any(getattr(t, 'name', None) == 'update_branding' for t in catalog):
+                from app.services.artifact_brand import workspace_branding_note
+                note = (note or "") + workspace_branding_note(bool(note))
+        except Exception:
+            pass
+        return note
 
     def _rewrite_deferred_builtin_action(self, tool_name: str, tool_input):
         """``call_tool(name=<deferred built-in>, arguments=...)`` -> that tool.

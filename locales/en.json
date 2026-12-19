@@ -3450,6 +3450,31 @@
       "running": "Writing broadcast drafts…",
       "ready": "Drafts ready for nobody | Drafts ready for {n} person, waiting for approval | Drafts ready for {n} people, waiting for approval",
       "failed": "Couldn't run the broadcast"
+    },
+    "updateBranding": {
+      "preparing": "Preparing a branding change…",
+      "confirm": "Confirm the branding change",
+      "waiting": "Waiting for confirmation",
+      "saving": "Saving the branding…",
+      "updated": "Branding updated",
+      "resetDone": "Branding reset to default",
+      "unchanged": "Branding already as requested",
+      "cancelled": "Cancelled — branding unchanged",
+      "timedOut": "Not confirmed in time — branding unchanged",
+      "denied": "Only an admin can change the branding",
+      "failed": "Branding not changed",
+      "title": "Organization branding",
+      "preview": "Preview of the new look",
+      "everyone": "This changes the workspace for every member.",
+      "resetWarning": "This removes all branding for every member, including the home page picture.",
+      "cancel": "Cancel",
+      "approve": "Apply to everyone",
+      "approveReset": "Reset branding",
+      "appliedToAll": "Applied for every member",
+      "openSettings": "Open Branding",
+      "on": "On",
+      "off": "Off",
+      "none": "None"
     }
   },
   "entityCreate": {

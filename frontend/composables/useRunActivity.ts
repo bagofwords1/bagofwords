@@ -208,6 +208,7 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   // Actions the user approved or asked to undo: their outcome ("deleted 12
   // rows", "cancelled") must stay in view after the run folds.
   'delete_list_rows',
+  'update_branding',
   'set_report_agents',
   'cancel_wait',
   'cancel_scheduled_task',

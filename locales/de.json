@@ -2903,6 +2903,31 @@
       "running": "Entwürfe der Rundsendung werden geschrieben…",
       "ready": "Entwürfe für niemanden bereit | Entwürfe für {n} Person bereit, wartet auf Genehmigung | Entwürfe für {n} Personen bereit, wartet auf Genehmigung",
       "failed": "Rundsendung konnte nicht ausgeführt werden"
+    },
+    "updateBranding": {
+      "preparing": "Branding-Änderung wird vorbereitet…",
+      "confirm": "Branding-Änderung bestätigen",
+      "waiting": "Warten auf Bestätigung",
+      "saving": "Branding wird gespeichert…",
+      "updated": "Branding aktualisiert",
+      "resetDone": "Branding zurückgesetzt",
+      "unchanged": "Branding entspricht bereits der Anfrage",
+      "cancelled": "Abgebrochen – Branding unverändert",
+      "timedOut": "Nicht rechtzeitig bestätigt – Branding unverändert",
+      "denied": "Nur ein Admin kann das Branding ändern",
+      "failed": "Branding nicht geändert",
+      "title": "Branding der Organisation",
+      "preview": "Vorschau des neuen Erscheinungsbilds",
+      "everyone": "Dies ändert den Arbeitsbereich für alle Mitglieder.",
+      "resetWarning": "Dies entfernt das gesamte Branding für alle Mitglieder, einschließlich des Startseitenbilds.",
+      "cancel": "Abbrechen",
+      "approve": "Für alle anwenden",
+      "approveReset": "Branding zurücksetzen",
+      "appliedToAll": "Für alle Mitglieder angewendet",
+      "openSettings": "Branding öffnen",
+      "on": "Ein",
+      "off": "Aus",
+      "none": "Keine"
     }
   },
   "entityCreate": {

@@ -390,6 +390,7 @@ import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
 import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
+import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
 import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
@@ -1137,6 +1138,9 @@ function getToolComponent(toolName: string) {
             return ListSchemaTool
         case 'delete_list_rows':
             return DeleteListRowsTool
+        // What changed, from the run's own record; no controls, no settings link.
+        case 'update_branding':
+            return UpdateBrandingTool
         // Deliberately NOT mapped here — these two stay owner-view-only, and
         // not merely for effort. suggest_instructions is a review queue over
         // UNREVIEWED draft instructions, and create_agent builds its body by

@@ -1387,6 +1387,7 @@ import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
+import { adoptBuiltinToolName } from '~/utils/toolConfirmation'
 import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
@@ -4789,6 +4790,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							!['success', 'error', 'stopped'].includes(keepaliveTe.status) &&
 							!isConfirmationAnswered(keepaliveCard.confirmation_id) &&
 							keepaliveTe.confirmation?.confirmation_id !== keepaliveCard.confirmation_id) {
+							adoptBuiltinToolName(keepaliveTe, keepaliveCard)
 							keepaliveTe.confirmation = keepaliveCard
 						}
 						// Capture icon for read_resources submit_search stage if provided
@@ -5079,6 +5081,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 					const target = lastBlock.tool_execution as any
 					if (target && !['success', 'error', 'stopped'].includes(target.status)) {
+						// A built-in reached through search (call_tool) streams as
+						// call_tool; the agent runs the tool itself, and its card is
+						// the one that shows what is being approved (rows to delete,
+						// branding to change). Left as call_tool, the block drew the
+						// generic "Allow once / Always allow" prompt with none of it.
+						adoptBuiltinToolName(target, payload.payload)
 						target.confirmation = payload.payload
 						target.progress_stage = 'awaiting_confirmation'
 					}

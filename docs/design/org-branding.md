@@ -256,6 +256,38 @@ contrasting plate only when it would otherwise disappear — a white logo on a
 light page, a black one on a dark page — so an organization does not need two
 versions.
 
+## From a conversation
+
+An admin can also change the branding by asking for it in chat ("make the
+accent our green", "switch everyone to light"). The `update_branding` tool
+(`backend/app/ai/tools/implementations/update_branding.py`) is a second way
+into the same service the page saves through; it adds no setting of its own.
+
+- **Who.** Only a user who holds `manage_settings`, the page's own gate. For
+  everyone else the tool is not in the catalog at all, search included. The
+  check runs again when the tool runs and once more just before saving.
+- **When.** Chat and training. Never a sub-agent, and never a turn no person
+  started (scheduled run, webhook, wake, eval): there is nobody to confirm.
+- **Confirmation.** Nothing is saved until the user presses Apply on a card
+  that lists every field that would change, old value and new, and says the
+  change is for every member. A decline, or no answer, saves nothing. Only
+  the user who started the run can answer the card.
+- **Only what was named.** A field the call leaves out, or sends as `null`,
+  is kept; `"default"` is how a colour, font or tagline is cleared. The
+  fields are laid over the theme as it is *when the user confirms*, so an
+  edit saved on the page while the card was open is not undone.
+- **Same validation.** `normalize_theme` decides; an unreadable page colour
+  or an unknown font comes back to the model as an error and shows no card.
+- **Not here.** The logo and the home page picture are uploads and stay on
+  the page. `reset` removes the picture with the rest, as the page's Reset
+  does.
+- **Deferred.** Where the organization defers rarely used tools, this is one
+  of them: the model sees one line and reaches the tool with `search_tools`.
+- **Telling the two apart.** An admin's planner prompt carries one line
+  saying the workspace's own look is this tool's business, not a
+  dashboard's. Without it a model that has just read the dashboard-brand
+  note answers "make everything light mode" by offering to build a dashboard.
+
 ## Limits
 
 - **Light appearance keeps a white page.** The page is `bg-white`, a literal,

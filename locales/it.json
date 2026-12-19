@@ -2903,6 +2903,31 @@
       "running": "Scrittura delle bozze della comunicazione…",
       "ready": "Bozze pronte per nessuno | Bozze pronte per {n} persona, in attesa di approvazione | Bozze pronte per {n} persone, in attesa di approvazione",
       "failed": "Impossibile eseguire la comunicazione"
+    },
+    "updateBranding": {
+      "preparing": "Preparazione di una modifica del brand…",
+      "confirm": "Conferma la modifica del brand",
+      "waiting": "In attesa di conferma",
+      "saving": "Salvataggio del brand…",
+      "updated": "Brand aggiornato",
+      "resetDone": "Brand ripristinato",
+      "unchanged": "Il brand è già come richiesto",
+      "cancelled": "Annullato: brand invariato",
+      "timedOut": "Non confermato in tempo: brand invariato",
+      "denied": "Solo un amministratore può modificare il brand",
+      "failed": "Brand non modificato",
+      "title": "Brand dell’organizzazione",
+      "preview": "Anteprima del nuovo aspetto",
+      "everyone": "Questa modifica cambia lo spazio di lavoro per tutti i membri.",
+      "resetWarning": "Rimuove tutto il brand per tutti i membri, inclusa l’immagine della home page.",
+      "cancel": "Annulla",
+      "approve": "Applica a tutti",
+      "approveReset": "Ripristina brand",
+      "appliedToAll": "Applicato per tutti i membri",
+      "openSettings": "Apri Brand",
+      "on": "Attivo",
+      "off": "Disattivo",
+      "none": "Nessuno"
     }
   },
   "entityCreate": {
