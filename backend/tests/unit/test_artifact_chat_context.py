@@ -5,9 +5,9 @@ create_data result, often in another system and another language; the
 dashboard bubble keeps its dashboard framing, its TEXT-ONLY surface and its
 data-only scope.
 """
-from app.ai.agents.planner.prompt_builder import PromptBuilder
+from app.ai.agents.planner.prompt_parts import PromptParts
 
-fmt = PromptBuilder._format_artifact_chat_context
+fmt = PromptParts._format_artifact_chat_context
 
 
 def test_an_app_conversation_is_told_to_answer_directly_in_the_persons_language():

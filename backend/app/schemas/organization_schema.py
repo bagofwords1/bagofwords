@@ -1,6 +1,4 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from uuid import UUID
-from datetime import datetime
 from typing import Dict, List, Optional
 from app.schemas.user_schema import UserSchema
 from app.schemas.usage_policy_schema import UsageQuotaSummarySchema

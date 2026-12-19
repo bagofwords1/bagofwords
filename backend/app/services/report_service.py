@@ -9,7 +9,6 @@ from app.schemas.project_schema import ProjectMiniSchema
 from app.schemas.data_source_schema import DataSourceReportSchema
 from app.services.widget_service import WidgetService
 from app.core.telemetry import telemetry
-from app.schemas.widget_schema import WidgetSchema
 from app.schemas.step_schema import StepSchema
 from app.schemas.user_schema import UserSchema
 from app.models.file import File
@@ -24,8 +23,6 @@ import json
 import uuid
 from sqlalchemy import select, and_, or_, func, cast, delete, case, String as SAString
 from sqlalchemy.exc import IntegrityError, OperationalError
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 from apscheduler.jobstores.base import JobLookupError
 from logging import getLogger
 import asyncio
@@ -975,7 +972,6 @@ class ReportService:
         # Summary counts (for auto-opening sidebar) — COUNT queries, not
         # len(relationship): loading report.queries would drag in every step
         # version's data via Query.steps' selectin cascade.
-        from app.models.artifact import ArtifactVersion
         qc_result = await db.execute(
             select(func.count(Query.id)).where(
                 Query.report_id == report.id,
@@ -4999,7 +4995,7 @@ class ReportService:
                         "child_execution_id": r.get("child_execution_id"),
                     })
         except Exception:
-            logging.getLogger(__name__).debug("summary: sub-agents unavailable", exc_info=True)
+            logger.debug("summary: sub-agents unavailable", exc_info=True)
 
         return {
             "queries": queries,

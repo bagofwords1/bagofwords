@@ -5,7 +5,6 @@ recorded), the run is invoked directly with force=True (bypasses the
 cross-worker claim). Companion to tests/e2e/test_triggers.py.
 """
 import asyncio
-import uuid
 
 import pytest
 

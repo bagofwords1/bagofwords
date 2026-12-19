@@ -454,7 +454,6 @@
 </template>
 
 <script setup lang="ts">
-import Spinner from '~/components/Spinner.vue'
 import RecentReportCard from '~/components/home/RecentReportCard.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 

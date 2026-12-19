@@ -17,7 +17,6 @@ import uuid
 from datetime import datetime
 
 import pytest
-from sqlalchemy import select
 
 from app.data_sources.clients.sqlite_client import SqliteClient
 from app.dependencies import async_session_maker

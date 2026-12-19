@@ -28,7 +28,6 @@ from app.models.metadata_indexing_job import MetadataIndexingJob
 from app.models.instruction_build import InstructionBuild
 from app.models.datasource_table import DataSourceTable
 from app.models.instruction_reference import InstructionReference
-from app.schemas.organization_settings_schema import OrganizationSettingsConfig
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Body, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Body, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, release_request_db
 from typing import Literal, Optional, List, Union
@@ -16,7 +16,7 @@ from app.models.organization import Organization
 from app.dependencies import get_current_organization
 from app.services.custom_query_service import is_accelerable_type
 from app.services.data_source_service import DataSourceService
-from app.schemas.data_source_schema import DataSourceCreate, DataSourceBase, DataSourceSchema, DataSourceUpdate, DataSourceMembershipCreate, DataSourceListItemSchema
+from app.schemas.data_source_schema import DataSourceCreate, DataSourceSchema, DataSourceUpdate, DataSourceMembershipCreate, DataSourceListItemSchema
 from app.schemas.table_prompt_schema import TablePromptsResponse
 from app.schemas.metadata_indexing_job_schema import MetadataIndexingJobSchema
 from app.schemas.data_source_schema import DataSourceMembershipSchema, DataSourceInheritedAccess

@@ -51,7 +51,6 @@ import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
 import { computed, ref } from 'vue'
-import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { useToolConnectionIcon, FILE_SOURCE_TYPES } from '~/composables/useToolConnectionIcon'
 
 interface ToolExecution {

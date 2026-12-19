@@ -1,7 +1,6 @@
 import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload, lazyload
 from sqlalchemy import and_, or_
 from typing import List, Optional, Any, Dict
@@ -14,7 +13,7 @@ from app.models.instruction import (
 
 from app.ai.agents.suggest_instructions.suggest_instructions import SuggestInstructions
 from app.models.data_source import DataSource
-from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER
+from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (data_source_membership)
 from app.models.metadata_resource import MetadataResource
 from app.models.datasource_table import DataSourceTable
 from app.models.user import User
@@ -51,7 +50,7 @@ from app.ee.audit.service import audit_service
 from app.errors.redact import describe_for_log
 from app.models.completion import Completion
 from app.models.report import Report
-from sqlalchemy import select, func, or_, and_, literal
+from sqlalchemy import select, func, literal
 import re
 from datetime import datetime, timedelta
 import logging
@@ -662,7 +661,6 @@ class InstructionService:
         org-scoped, not deleted, in the main build, and visible to the caller
         (global, or attached to a member/public data source). Mirrors
         `_execute_instructions_query` so counts never disagree with the list."""
-        from app.models.instruction_build import InstructionBuild
         from app.models.build_content import BuildContent
         from app.core.permission_resolver import get_member_data_source_ids
 
@@ -829,7 +827,6 @@ class InstructionService:
         not_live = 0
         not_live_id_set: set = set()
         try:
-            from app.models.instruction_build import InstructionBuild
             from app.models.build_content import BuildContent
             main_build_id = await resolve_main_build_id(db, str(organization.id))
             if main_build_id:
@@ -5367,7 +5364,6 @@ class InstructionService:
     ) -> List[dict]:
         """Get available reference objects that user has access to - optimized version"""
         from sqlalchemy import union_all, literal
-        from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER
         
         wanted = set((types or "metadata_resource,datasource_table").split(","))
         items: List[dict] = []
@@ -5922,7 +5918,6 @@ class InstructionService:
         500, which is the cascade behind the reported "stuck on loading" /
         "Could not refresh instance" failures.
         """
-        from app.models.instruction_build import InstructionBuild
 
         # A failure below rolls the session back and expires ``build``; the
         # handlers log only this plain-string id, never an ORM attribute.

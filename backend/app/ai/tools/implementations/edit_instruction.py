@@ -448,7 +448,6 @@ class EditInstructionTool(Tool):
             from app.models.data_source import DataSource
             from app.services.build_service import BuildService
             from app.services.instruction_version_service import InstructionVersionService
-            from app.schemas.instruction_reference_schema import InstructionReferenceCreate
 
             build_service = BuildService()
             version_service = InstructionVersionService()

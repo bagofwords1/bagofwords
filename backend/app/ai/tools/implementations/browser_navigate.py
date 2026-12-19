@@ -1,5 +1,5 @@
 """browser_navigate — open (or reuse) the report's browser session at a URL."""
-from typing import Any, AsyncIterator, Dict, Optional, Type
+from typing import Any, AsyncIterator, Dict, Type
 
 from pydantic import BaseModel
 

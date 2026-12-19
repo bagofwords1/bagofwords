@@ -100,15 +100,6 @@ export const booleanOperators = [
   { label: 'is false', value: 'is_false' },
 ]
 
-export function getOperatorsForType(type: string) {
-  switch (type) {
-    case 'number': return numberOperators
-    case 'date': return dateOperators
-    case 'boolean': return booleanOperators
-    default: return stringOperators
-  }
-}
-
 // ==================== Filter Evaluation ====================
 
 // Operators that filter on their own, with no value to compare against.

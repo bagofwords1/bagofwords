@@ -2,8 +2,7 @@ import asyncio
 import os
 
 from fastapi import UploadFile
-from sqlalchemy.orm import Session
-from app.schemas.file_schema import FileSchema, FileSchemaWithMetadata, FileSchemaWithCompletionId
+from app.schemas.file_schema import FileSchema, FileSchemaWithCompletionId
 from app.models.file import File
 import uuid
 from app.models.report import Report

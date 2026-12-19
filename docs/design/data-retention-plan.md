@@ -236,7 +236,7 @@ unchanged, audit entry present. Run twice: second run deletes nothing
 - Feedback-loop doc with before/after output.
 - `docs-update` skill (docs.bagofwords.com retention section).
 - `release-notes` skill (VERSION + CHANGELOG).
-- PR per `.claude/templates/PR_DESCRIPTION_STANDARD.md`.
+- PR per `.agents/templates/PR_DESCRIPTION_STANDARD.md`.
 
 ## Open questions
 

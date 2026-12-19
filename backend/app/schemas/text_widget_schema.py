@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-from typing import List
 from typing import Optional
 from app.schemas.view_schema import ViewSchema
 

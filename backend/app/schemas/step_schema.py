@@ -6,7 +6,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime
 from app.schemas.view_schema import ViewSchema
 

@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.dependencies import get_db, get_async_db, release_request_db
+from app.dependencies import get_async_db, release_request_db
 from app.dependencies import get_current_organization
 from app.ee.audit.service import audit_service
 

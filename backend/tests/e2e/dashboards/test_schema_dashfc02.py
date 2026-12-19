@@ -9,7 +9,7 @@ exists.
 import pytest
 from sqlalchemy import create_engine, inspect, text
 
-from tests.fixtures.dashboard_corpus.alembic_at import PRE_MIGRATION_REVISION, alembic_pointed_at, current_revisions, script_directory
+from tests.fixtures.dashboard_corpus.alembic_at import PRE_MIGRATION_REVISION, alembic_pointed_at, current_revisions, script_directory  # noqa: F401 - fixture module
 from tests.fixtures.dashboard_corpus.rows import sync_test_url
 
 

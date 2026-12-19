@@ -6,7 +6,6 @@ versions, multi-filing, paging and OTDS token grants. Everything on our side
 (client, registry, extraction pipeline) runs for real.
 """
 import importlib.util
-import io
 import sys
 import threading
 from pathlib import Path

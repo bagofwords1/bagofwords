@@ -9,7 +9,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.services.machine_turn import run_machine_turn
 from app.services.response_language_context import machine_response_context
-from tests.e2e.test_sub_agents import _env, _run, scripted_llm, live_client
+from tests.e2e.test_sub_agents import _env, _run, scripted_llm, live_client  # noqa: F401 - pytest fixture
 
 
 @pytest.fixture

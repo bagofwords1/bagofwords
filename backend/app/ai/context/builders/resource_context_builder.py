@@ -23,7 +23,6 @@ from sqlalchemy import select
 from app.models.metadata_resource import MetadataResource
 from app.models.git_repository import GitRepository
 from app.models.metadata_indexing_job import MetadataIndexingJob
-from app.models.organization import Organization
 from app.ai.context.sections.resources_section import ResourcesSection
 
 

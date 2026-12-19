@@ -34,7 +34,7 @@ from app.ai.tools.eval_result_view import (
 from app.ai.tools.implementations.get_eval_runs import _iso, run_counts
 from app.core.permission_resolver import resolve_permissions
 from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case, can_edit_case,
+    eval_agent_scope, holds_any_eval_authority, can_view_case,
 )
 from app.models.eval import TestCase, TestResult, TestRun, TestSuite
 

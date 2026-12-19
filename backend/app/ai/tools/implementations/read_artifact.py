@@ -542,7 +542,6 @@ class ReadArtifactTool(Tool):
             "ui_version": content.get("ui_version"),
         }
         observation["resource_artifact_id"] = str(artifact.artifact_id)
-        import os
         from app.services.artifact_resource_policy import artifact_resources_enabled
         observation['resources_enabled'] = await artifact_resources_enabled(db, organization.id)
         if observation['resources_enabled']:

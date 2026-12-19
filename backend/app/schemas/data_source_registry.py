@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
-from typing import Any, Dict, List, Optional, Type
+from typing import Dict, List, Optional, Type
 
 from pydantic import BaseModel
 
@@ -93,11 +93,8 @@ from app.schemas.data_sources.configs import (
     MssqlConfig,
     MssqlKerberosCredentials,
     MssqlKerberosDelegatedCredentials,
-    PrestoConfig,
     TrinoConfig,
     StarburstConfig,
-    GoogleAnalyticsConfig,
-    GCPConfig,
     AWSCostConfig,
     AWSAthenaConfig,
     # AWS CloudWatch
@@ -305,14 +302,11 @@ from app.schemas.data_sources.configs import (
     BigQueryDefaultCredentials,
     NetSuiteCredentials,
     SQLCredentials,
-    PrestoCredentials,
     TrinoCredentials,
     TrinoTokenCredentials,
     TrinoKerberosPasswordCredentials,
     TrinoKerberosCredentials,
     TrinoKerberosDelegatedCredentials,
-    GoogleAnalyticsCredentials,
-    GCPCredentials,
     AWSCostCredentials,
     AWSAthenaCredentials,
     AWSAthenaDefaultCredentials,

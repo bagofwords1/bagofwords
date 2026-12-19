@@ -13,7 +13,6 @@ replaced. Skipped where no Chromium can be launched.
 from __future__ import annotations
 
 import asyncio
-import functools
 import http.server
 import threading
 import time

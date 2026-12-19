@@ -387,8 +387,7 @@ def test_context_builders_and_loadables_honor_withholding(user_scoped_world):
     w = user_scoped_world
 
     async def check():
-        from sqlalchemy import select
-        from app.models.entity import Entity
+        from app.models.entity import Entity  # noqa: F401 - registers SQLAlchemy models
         from app.models.user import User
         from app.models.organization import Organization
         from app.ai.context.builders.entity_context_builder import EntityContextBuilder

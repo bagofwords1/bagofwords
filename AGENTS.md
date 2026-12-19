@@ -10,7 +10,7 @@ matching standard **in full** and follow it. These are dual-audience artifacts
 (a maintainer must be able to *decide* from the top; a future fixer/agent must
 be able to *navigate and reproduce*), distilled from this repo's own issues/PRs:
 
-- **`.claude/templates/issue_schema.md`** — how to open an issue: title
+- **`.agents/templates/issue_schema.md`** — how to open an issue: title
   `[Severity] area: precise outcome`, **user-impact first** (a named persona,
   what they see, why it hurts), a single **root cause with `file:line`**,
   **quoted evidence** (never "I think"), the **"tell"** that proves it's a real
@@ -18,7 +18,7 @@ be able to *navigate and reproduce*), distilled from this repo's own issues/PRs:
   **correct-reference pattern**, a **minimal→fuller proposed fix**, and a
   code-derived **wireframe only for visual bugs**. Severity is a worded judgment,
   not a score.
-- **`.claude/templates/PR_DESCRIPTION_STANDARD.md`** — the PR body shape:
+- **`.agents/templates/PR_DESCRIPTION_STANDARD.md`** — the PR body shape:
   reviewer **decision box**, a product/customer **executive summary**, both a
   **product-impact and a technical visual**, an **evidence KPI**, and a
   **context map** — ordered so a reviewer can decide from the first screen and a
@@ -54,6 +54,8 @@ one of these tasks:
   `CHANGELOG.md` entry after a user-facing change ships.
 - **readme-showcase** — seed a polished product workspace, capture README
   screenshots, and refresh the product story around current capabilities.
+- **security-scan** — run a Snyk scan (npm and pip dependencies, the Docker
+  image, Snyk Code), triage the findings and fix the real ones.
 
 Shared setup scripts (usable by humans too): `tools/agent/boot_stack.sh`
 (run the full stack like CI), `tools/agent/seed_org.py` (seed org/users/demo
@@ -90,8 +92,9 @@ templates — still applies. URLs inside the DevBox are the usual
 
 ### Locale / i18n (system overview)
 
-Three locales ship today: `en` (default), `es`, `he`. Hebrew is the RTL
-reference — anything RTL must work for `he`.
+Ten locales ship today: `en` (default), `es`, `he`, `fr`, `sv`, `ar`, `ru`, `de`,
+`pt`, `it` (`bow_config.i18n.enabled_locales`). Hebrew is the RTL reference —
+anything RTL must work for `he` (`ar` is RTL too).
 
 **Resolution order** (highest priority wins):
 
@@ -103,9 +106,10 @@ reference — anything RTL must work for `he`.
    set via the picker in `/settings/general`.
 4. System default — `bow_config.i18n.default_locale` (`en`).
 
-**Catalogs** live at the repo root: `locales/en.json`, `locales/es.json`,
-`locales/he.json`. All three must have identical shape — key drift fails
-the sync check in `docs/design/i18n.md`. Hebrew vocabulary convention:
+**Catalogs** live at the repo root, one per locale: `locales/<code>.json`.
+Every catalog should have the same shape as `en.json`; a missing key falls
+back to English. Nothing in CI enforces this yet — run the sync check snippet
+in `docs/design/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
 "הנחיות" (never "הוראות"), "גלריה" (never "לוח מחוונים"),
 "בדיקות איכות" (never "הערכות").
 

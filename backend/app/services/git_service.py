@@ -17,7 +17,6 @@ import json
 import logging
 import shutil
 import re
-import httpx
 import yaml
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple

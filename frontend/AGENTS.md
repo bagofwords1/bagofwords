@@ -202,13 +202,14 @@ work, include a Hebrew (`he`) capture as well.
 ### Locale / i18n
 
 - **Library**: `vue-i18n@9` in composition mode (`legacy: false`). Plugin at
-  `plugins/i18n.ts` imports the three catalogs at `/locales/{en,es,he}.json`,
-  creates the global instance, and exposes `$setLocale(code)` via
+  `plugins/i18n.ts` bundles `/locales/en.json`, loads the other nine catalogs
+  (`es`, `he`, `fr`, `sv`, `ar`, `ru`, `de`, `pt`, `it`) on demand, creates the
+  global instance, and exposes `$setLocale(code)` via
   `nuxtApp.provide`. It also sets `<html lang>` and `<html dir>` (RTL for
   `he`/`ar`/`fa`/`ur`).
-- **Catalog authoring**: always add the same key path to en/es/he in one
-  pass. A catalog sync check (`docs/design/i18n.md`) enforces identical
-  shape across locales. Use named interpolation (`t('key', { name })`) —
+- **Catalog authoring**: always add the same key path to every catalog in
+  one pass (a missing key falls back to English). The sync check in
+  `docs/design/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
   never concatenation.
 - **In templates**: `$t('ns.key')` or `:placeholder="$t(...)"`. For inline
   markup, use `<i18n-t keypath="..." tag="span">` with named slots.

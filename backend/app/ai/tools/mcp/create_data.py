@@ -8,7 +8,6 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.tools.mcp.base import MCPTool
-from app.ee.audit.tool_audit import _truncate_queries
 
 _logger = logging.getLogger(__name__)
 from app.ai.tools.mcp.context import build_rich_context

@@ -37,7 +37,6 @@ from app.services.thumbnail_service import ThumbnailService
 from app.services.artifact_ui import artifact_runtime, new_pages_use_ui, page_versions
 from app.services.artifact_libs import get_inline_scripts, get_ui_script
 from app.ai.code_execution.pptx_executor import PptxCodeExecutor, PptxPreviewService
-from sqlalchemy import desc
 from app.ai.tools.implementations._sandbox_context import (
     SANDBOX_RUNTIME_PROMPT,
     ANON_PREVIEW_NOTE,
@@ -1280,7 +1279,6 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # Fetch all visualizations in a single batched query
         yield ToolProgressEvent(type="tool.progress", payload={"stage": "loading_visualizations"})
         from app.models.query import Query
-        from app.models.step import Step
         report_id = str(report.id) if report else None
         # A miscopied id (an extra or missing character, a lost tail) is
         # matched to the one visualization of this report it nearly spells,
@@ -1972,7 +1970,6 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         resource_artifact_version_id = str(artifact.id)
         try:
             if data.resources and data.mode == "page" and render_clean:
-                import os
                 from app.services.artifact_resource_service import ArtifactResources, fail
                 from app.schemas.artifact_resource_schema import ResourceChange
                 from hashlib import sha256

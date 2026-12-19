@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 
 from app.ai.tools.base import Tool
 from app.ai.tools.chart_spec import (
-    build_chart_spec,
     build_final_data_model,
     column_cells as _column_cells,
     column_fields as _column_fields,
@@ -23,7 +22,6 @@ from app.ai.tools.chart_spec import (
     norm_text as _norm,
     numeric_like_ratio as _numeric_like_ratio,
     parse_numeric_like as _parse_numeric_like,
-    resolve_column,
     _TIME_COLUMN_NAME_RE,
 )
 from app.ai.tools.metadata import ToolMetadata
@@ -35,6 +33,7 @@ from app.ai.tools.schemas import (
     ToolProgressEvent,
     ToolStdoutEvent,
     ToolEndEvent,
+    ToolErrorEvent,
 )
 from app.ai.agents.coder.coder import Coder
 from app.ai.code_execution.code_execution import StreamingCodeExecutor, collect_query_notices
@@ -44,9 +43,8 @@ from app.ai.llm import LLM
 from app.ai.llm.types import Message, TextDeltaEvent
 from app.dependencies import async_session_maker
 from app.services.usage_policy_service import UsageLimitContext
-from app.ai.tools.schemas import DataModel
 from app.ai.tools.schemas.create_data_model import normalize_group_by
-from app.ai.schemas.codegen import CodeGenContext, CodeGenRequest
+from app.ai.schemas.codegen import CodeGenRequest
 from app.ai.prompt_formatters import build_codegen_context
 from app.schemas.view_schema import (
     AxisOptions,

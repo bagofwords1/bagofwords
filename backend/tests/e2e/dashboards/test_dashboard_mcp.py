@@ -10,7 +10,7 @@ import json
 import pytest
 from sqlalchemy import text
 
-from tests.e2e.dashboards.dashboard_setup import as_, own, publish, share
+from tests.e2e.dashboards.dashboard_setup import own, publish, share
 from tests.e2e.rbac.conftest import assign_role, create_role  # noqa: F401  (pytest fixtures)
 
 

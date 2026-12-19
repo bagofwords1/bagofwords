@@ -10,7 +10,6 @@ Contracts (PO-scan review follow-up):
 import asyncio
 from types import SimpleNamespace
 
-import pytest
 
 from app.ai.agent_v2 import AgentV2
 

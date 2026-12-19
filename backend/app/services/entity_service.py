@@ -1449,7 +1449,6 @@ class EntityService:
             raise HTTPException(status_code=403, detail="Permission denied: not an organization member")
 
         # Determine what type of update this is and check permissions
-        from app.models.entity import Entity as EntityModel
         update_type = self._determine_update_type(
             entity, payload, current_user, user_permissions,
             resource_authorized=resource_authorized,
@@ -1654,6 +1653,7 @@ class EntityService:
         from app.services.viewer_data_policy import entity_has_company_policy
         protected = entity.protected_read or await entity_has_company_policy(db, entity)
         if protected and run_edits_definition(payload):
+            from app.ai.code_execution.query_params import ParamError
             raise ParamError("Edit the saved definition before running it")
         owner_personal = bool(
             personal and current_user is not None and str(entity.owner_id) == str(current_user.id)

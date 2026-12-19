@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-from datetime import datetime
 from typing import List, Optional, Any, Dict
 
 from .base import OptionalUTCDatetime

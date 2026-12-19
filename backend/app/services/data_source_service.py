@@ -11,13 +11,12 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 from app.models.organization import Organization
 from app.models.data_source import DataSource
-from app.errors import AppError
+from app.errors import AppError, ErrorCode
 from app.errors.redact import redact_error
 from app.core.egress import acheck_connection_params as _acheck_connection_destination
 from app.schemas.data_source_registry import (
     list_available_data_sources,
     config_schema_for,
-    default_credentials_schema_for,
     resolve_client_class,
     tool_provider_types,
 )
@@ -99,9 +98,8 @@ class _UncommittedInSession(Exception):
     """
 from sqlalchemy.future import select
 from app.schemas.data_source_schema import (
-    DataSourceCreate, DataSourceBase, DataSourceSchema, DataSourceUpdate,
-    DataSourceMembershipSchema, DataSourceMembershipCreate, DataSourceUserStatus,
-    DataSourceListItemSchema, ConnectionEmbedded,
+    DataSourceCreate, DataSourceSchema, DataSourceUpdate,
+    DataSourceMembershipSchema, DataSourceMembershipCreate, DataSourceListItemSchema, ConnectionEmbedded,
 )
 from app.schemas.metadata_resource_schema import MetadataResourceSchema
 
@@ -110,11 +108,10 @@ from app.ai.agents.data_source.data_source import DataSourceAgent
 from fastapi import HTTPException
 
 import uuid
-from uuid import UUID
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import insert, delete, update, or_, and_, func, exists, false as sa_false
+from sqlalchemy import delete, update, or_, and_, func, exists, false as sa_false
 from sqlalchemy.exc import IntegrityError
 from app.schemas.datasource_table_schema import DataSourceTableSchema
 from app.models.datasource_table import DataSourceTable  # Add this import at the top of the file
@@ -2842,7 +2839,6 @@ class DataSourceService:
     async def test_data_source_connection(self, db: AsyncSession, data_source_id: str, organization: Organization, current_user: User, persist: bool = True):
         """``persist=False`` (view-level callers) returns the probe result
         without writing connection status or the agent's ``is_active``."""
-        from datetime import datetime, timezone
         from sqlalchemy.orm import selectinload
         from app.services.connection_service import ConnectionService
 
@@ -4827,7 +4823,7 @@ class DataSourceService:
         from app.schemas.datasource_table_schema import PaginatedTablesResponse, DataSourceTableSchema, ConnectionInfo
         from app.models.connection_table import ConnectionTable
         from app.models.connection import Connection
-        from sqlalchemy import func, case, and_
+        from sqlalchemy import func, and_
         import math
         
         # Verify data source exists
@@ -6213,7 +6209,6 @@ class DataSourceService:
         tables — and the rows it wrote could not be attributed to a connection
         at read time.
         """
-        from app.models.connection_table import ConnectionTable
 
         now = datetime.now(timezone.utc)
         conn_id = str(connection.id) if connection is not None else None
@@ -6582,7 +6577,7 @@ class DataSourceService:
         - If should_set_active and > ONBOARDING_MAX_TABLES, auto-select top tables via SQL
         - If force_all_active=True, bypass smart selection and activate all tables (for demos)
         """
-        from sqlalchemy import text, update
+        from sqlalchemy import update
         import json as json_module
         
         try:
@@ -7436,7 +7431,6 @@ class DataSourceService:
         Maintains backward compatibility with existing create_data_source.
         """
         from app.services.connection_service import ConnectionService
-        from app.models.connection import Connection
         from app.models.domain_connection import domain_connection
         
         connection_service = ConnectionService()

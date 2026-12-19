@@ -1468,12 +1468,8 @@ async def list_draft_queries(
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
 ):
-    from sqlalchemy.orm import lazyload, selectinload
 
-    from app.models.query import Query as QueryModel
-    from app.models.step import Step
     from app.schemas.query_schema import PublicQuerySchema
-    from app.services import dashboard_data
 
     artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
     if plan := getattr(version, "_verified_draft_layout", None):
@@ -1518,7 +1514,6 @@ async def get_draft_step(
 
     from app.models.query import Query as QueryModel
     from app.services import dashboard_data
-    from app.services.viewer_data_policy import resolve_step_data
 
     artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
     if plan := getattr(version, "_verified_draft_layout", None):
