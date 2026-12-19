@@ -559,6 +559,60 @@ ignore:
           affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
           drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-152871 — Improper Verification of Cryptographic Signature in
+  # python3-saml (Critical, CVSS 9.1) via OneLogin_Saml2_Utils.
+  # validate_metadata_sign(), which fails to verify the XML Signature Reference
+  # URI targets the trusted root element (signature-wrapping on signed IdP
+  # metadata). NOT reachable here: the SAML service never calls
+  # validate_metadata_sign — grep of backend/app finds zero call sites; the
+  # symbol exists only inside the onelogin library. IdP metadata is trusted by
+  # operator-configured HTTPS URL / pinned file plus a pinned entityID, parsed
+  # with OneLogin_Saml2_IdPMetadataParser.parse (backend/app/services/
+  # saml_service.py:104); this deployment never consumes IdP-signed metadata nor
+  # invokes signed-metadata verification. Login-time assertion/response
+  # signatures run through OneLogin_Saml2_Auth.process_response — a different
+  # path (validate_sign) that this CVE does not cover. No fix exists: 1.16.0 is
+  # the latest release and every version is flagged (fixedIn []). Time-boxed for
+  # re-review; drop and bump once a fixed python3-saml ships.
+  SNYK-PYTHON-PYTHON3SAML-24534788:
+    - '*':
+        reason: >-
+          Improper Verification of Cryptographic Signature (CVE-2026-152871) in
+          OneLogin_Saml2_Utils.validate_metadata_sign (signed-IdP-metadata
+          verification). Unreachable here: backend/app never calls
+          validate_metadata_sign (zero call sites); IdP metadata is trusted via
+          operator-configured HTTPS/pinned file + pinned entityID and parsed with
+          IdPMetadataParser.parse (saml_service.py:104), never via signed-metadata
+          verification. Login assertion signatures use a different path
+          (process_response / validate_sign) not covered by this CVE. No fix
+          exists (1.16.0 latest, all versions affected, fixedIn []). Re-review on
+          expiry; drop and bump once a fixed python3-saml ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-148942 — Infinite loop in pdfminer.six (High, CVSS 8.7) via
+  # resolve1()/resolve_all() in pdfminer/pdftypes.py, which follow indirect
+  # object references without cycle detection, so a crafted PDF whose object
+  # references form a cycle hangs the parser. REACHABLE: backend/app/ai/agents/
+  # doc/doc.py:9 parses uploaded PDFs with pdfminer.high_level.extract_pages,
+  # which resolves indirect references. Impact is availability-only (the worker
+  # handling that one document hangs; no data exposure or integrity impact), and
+  # a malicious upload is already gated behind authentication + org membership.
+  # No fix exists: every pdfminer.six version is affected (fixedIn []); the
+  # latest release 20260107 is outside the >=20251107,<20260000 pin and still
+  # flagged. Accepted and time-boxed; a bounded/guarded resolve around
+  # extract_pages is the mitigation tracked for a human reviewer. Re-review on
+  # expiry; drop and bump once a fixed pdfminer.six ships.
+  SNYK-PYTHON-PDFMINERSIX-24223825:
+    - '*':
+        reason: >-
+          Infinite loop (CVE-2026-148942) via resolve1/resolve_all following
+          indirect-object reference cycles in pdfminer/pdftypes.py. Reachable
+          through PDF ingestion (app/ai/agents/doc/doc.py:9 extract_pages), but
+          availability-only (worker hang on one document; no data exposure) and
+          behind auth + org membership. No fix exists — all pdfminer.six versions
+          are affected (fixedIn []); latest 20260107 is still flagged and outside
+          the pin. Mitigation (bounded resolve around extract_pages) tracked as
+          follow-up. Re-review on expiry; drop once a fixed release ships.
+        expires: 2026-12-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'
