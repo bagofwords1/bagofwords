@@ -1,5 +1,13 @@
 # Release Notes
 
+## Version 0.0.658 (December 20, 2026)
+- Added WhatsApp as a broadcast channel: sent inside the 24-hour window, otherwise when the person next writes, then by the next channel (#2233) — AI settings → Broadcasts, "WhatsApp wait (days)" (default 7)
+- Added warnings before removing or deleting a connection that published dashboards use, and a notice to each dashboard's owner with Fix with the agent (#2234)
+- Added custom table refresh on weekdays, chosen days, monthly or every N hours, and a load-once option (#2235) — Cache tab, "Refresh automatically"
+- Added changing the organization's branding from chat, confirmed on a card that lists every change (#2231) — admins only
+- Changed Link connection on an agent to a picker inside the same dialog, with search and multi-select (#2230)
+- Fixed the "Thinking…" label in reports and shared links being smaller than the text around it and never translated (#2230)
+
 ## Version 0.0.657 (December 19, 2026)
 - Added Settings → Branding: an organization's own colours, fonts, corners, tagline and home page picture and greeting, with starter themes (#2224)
 - Added branding for new dashboards: the organization's colours, fonts, corners and logo (#2229) — Settings → Branding, "Use this branding in dashboards" (off by default)
