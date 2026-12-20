@@ -303,7 +303,6 @@ const resultText = computed<string | null>(() => {
 })
 const resolution = ref<'accepted' | 'rejected' | null>(null)
 const isCheckingResolution = ref(false)
-useToast()
 
 // A hunk was accepted/rejected inline via the embedded review — refresh the
 // resolution state and tell the panel to refresh its instruction list.

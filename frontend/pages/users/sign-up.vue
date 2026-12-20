@@ -88,7 +88,6 @@ import ProductUpdatesOptIn from '~/components/ProductUpdatesOptIn.vue'
 import { definePageMeta, useAuth, useRoute } from '#imports'
 const { t } = useI18n()
 const { rawToken } = useAuthState()
-useToast()
 const route = useRoute()
 
 definePageMeta({
