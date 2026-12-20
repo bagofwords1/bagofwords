@@ -2701,7 +2701,7 @@ class DataSourceService:
         with another agent lose only this agent's association row.
         Returns the ids of the entities that were deleted.
         """
-        from app.models.entity import Entity, entity_data_source_association as assoc
+        from app.models.entity import entity_data_source_association as assoc
         from app.services.entity_service import EntityService
 
         data_source_id = str(data_source.id)
