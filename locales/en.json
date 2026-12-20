@@ -1094,6 +1094,16 @@
         "body_entity_several": "The saved queries {entity} that this dashboard reads changed. The details list each one.",
         "title_entity_several_fail": "\"{dashboard}\" reads saved queries that changed: its next refresh will fail",
         "body_entity_several_fail": "The saved queries {entity} that this dashboard reads changed. Its next refresh will fail; the details list each one."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" uses a connection that was removed",
+        "body": "The connection \"{connection}\" was removed. The dashboard's next refresh will fail.",
+        "title_unlinked": "\"{dashboard}\" uses a connection that was removed from its agent",
+        "body_unlinked": "The connection \"{connection}\" was removed from the agent \"{agent}\". The dashboard's next refresh will fail.",
+        "title_deleted": "\"{dashboard}\" uses a connection that was deleted",
+        "body_deleted": "The connection \"{connection}\" was deleted. The dashboard's next refresh will fail.",
+        "title_several": "\"{dashboard}\" uses connections that were removed",
+        "body_several": "The connections {connections} that this dashboard uses were removed. Its next refresh will fail; the details list each one."
       }
     },
     "checkin": {
@@ -1226,7 +1236,23 @@
         "currentCode": "Its code now (\"{entity}\"):",
         "stepDraft": "#. Your changes in this conversation stay a draft: the published dashboard does not change until someone publishes it. Don't publish."
       },
-      "notUpdating": "Not updating"
+      "notUpdating": "Not updating",
+      "connection": {
+        "unlinked": "{query}: uses the connection {connection}, which was removed from the agent {agent}",
+        "deleted": "{query}: uses the connection {connection}, which was deleted"
+      },
+      "connectionPrompt": {
+        "intro": "In dashboard \"{dashboard}\", the query {queries} uses the connection \"{connection}\" of the agent \"{agent}\". | In dashboard \"{dashboard}\", the queries {queries} use the connection \"{connection}\" of the agent \"{agent}\".",
+        "what": {
+          "unlinked": "It was removed from the agent ({when}). The dashboard's next refresh will fail.",
+          "deleted": "It was deleted ({when}). The dashboard's next refresh will fail."
+        },
+        "key": "The code reaches it as ds_clients[\"{ref}\"].",
+        "remaining": "The agent's other connections: {names}.",
+        "noneLeft": "The agent has no other connection.",
+        "stepOther": "#. If another connection of the agent has the tables these queries read, switch them to it. Show me which tables you would use and how they differ, and do not use them before I approve.",
+        "stepNone": "#. If no connection has them, tell me: don't guess a replacement."
+      }
     },
     "filterBroadcasts": "Broadcasts"
   },
@@ -12305,7 +12331,8 @@
       "edit": "Save changes to this saved query?",
       "unpublish": "Unpublish this saved query?",
       "suggest": "Send this saved query for approval?",
-      "delete": "Delete this saved query?"
+      "delete": "Delete this saved query?",
+      "unlink": "Remove this connection from the agent?"
     },
     "usedBy": "Used by {n} published dashboards.",
     "hidden": "And {n} more you don't have access to",
@@ -12315,8 +12342,10 @@
       "edit": "Save anyway",
       "unpublish": "Unpublish anyway",
       "suggest": "Send anyway",
-      "delete": "Delete"
+      "delete": "Delete",
+      "unlink": "Remove"
     },
-    "agentDelete": "{n} published dashboards read a saved query this deletes."
+    "agentDelete": "{n} published dashboards read a saved query this deletes.",
+    "maybe": "{n} more dashboards may use it: their code does not say which connection it uses."
   }
 }

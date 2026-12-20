@@ -970,6 +970,16 @@
         "body_entity_several": "Le query salvate {entity} lette da questa dashboard sono cambiate. I dettagli le elencano una per una.",
         "title_entity_several_fail": "\"{dashboard}\" legge query salvate che sono cambiate: il prossimo aggiornamento non riuscirà",
         "body_entity_several_fail": "Le query salvate {entity} lette da questa dashboard sono cambiate. Il prossimo aggiornamento non riuscirà; i dettagli le elencano una per una."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" usa una connessione che è stata rimossa",
+        "body": "La connessione \"{connection}\" è stata rimossa. Il prossimo aggiornamento della dashboard non riuscirà.",
+        "title_unlinked": "\"{dashboard}\" usa una connessione rimossa dal suo agente",
+        "body_unlinked": "La connessione \"{connection}\" è stata rimossa dall'agente \"{agent}\". Il prossimo aggiornamento della dashboard non riuscirà.",
+        "title_deleted": "\"{dashboard}\" usa una connessione che è stata eliminata",
+        "body_deleted": "La connessione \"{connection}\" è stata eliminata. Il prossimo aggiornamento della dashboard non riuscirà.",
+        "title_several": "\"{dashboard}\" usa connessioni che sono state rimosse",
+        "body_several": "Le connessioni {connections} usate da questa dashboard sono state rimosse. Il suo prossimo aggiornamento non riuscirà; i dettagli le elencano una per una."
       }
     },
     "checkin": {
@@ -1102,7 +1112,23 @@
         "currentCode": "Il suo codice attuale (\"{entity}\"):",
         "stepDraft": "#. Le tue modifiche in questa conversazione restano una bozza: la dashboard pubblicata non cambia finché qualcuno non la pubblica. Non pubblicare."
       },
-      "notUpdating": "Non si aggiorna"
+      "notUpdating": "Non si aggiorna",
+      "connection": {
+        "unlinked": "{query}: usa la connessione {connection}, rimossa dall'agente {agent}",
+        "deleted": "{query}: usa la connessione {connection}, che è stata eliminata"
+      },
+      "connectionPrompt": {
+        "intro": "Nella dashboard \"{dashboard}\", la query {queries} usa la connessione \"{connection}\" dell'agente \"{agent}\". | Nella dashboard \"{dashboard}\", le query {queries} usano la connessione \"{connection}\" dell'agente \"{agent}\".",
+        "what": {
+          "unlinked": "È stata rimossa dall'agente ({when}). Il prossimo aggiornamento della dashboard non riuscirà.",
+          "deleted": "È stata eliminata ({when}). Il prossimo aggiornamento della dashboard non riuscirà."
+        },
+        "key": "Il codice la raggiunge come ds_clients[\"{ref}\"].",
+        "remaining": "Le altre connessioni dell'agente: {names}.",
+        "noneLeft": "L'agente non ha altre connessioni.",
+        "stepOther": "#. Se un'altra connessione dell'agente ha le tabelle che leggono queste query, spostale su di essa. Mostrami quali tabelle useresti e in cosa differiscono, e non usarle prima che io approvi.",
+        "stepNone": "#. Se nessuna connessione le ha, dimmelo: non indovinare un sostituto."
+      }
     },
     "filterBroadcasts": "Comunicazioni"
   },
@@ -10134,7 +10160,8 @@
       "edit": "Salvare le modifiche a questa query salvata?",
       "unpublish": "Annullare la pubblicazione di questa query salvata?",
       "suggest": "Inviare questa query salvata per l'approvazione?",
-      "delete": "Eliminare questa query salvata?"
+      "delete": "Eliminare questa query salvata?",
+      "unlink": "Rimuovere questa connessione dall'agente?"
     },
     "usedBy": "Usata da {n} dashboard pubblicate.",
     "hidden": "E altre {n} a cui non hai accesso",
@@ -10144,8 +10171,10 @@
       "edit": "Salva comunque",
       "unpublish": "Annulla comunque",
       "suggest": "Invia comunque",
-      "delete": "Elimina"
+      "delete": "Elimina",
+      "unlink": "Rimuovi"
     },
-    "agentDelete": "{n} dashboard pubblicate leggono una query salvata che verrà eliminata."
+    "agentDelete": "{n} dashboard pubblicate leggono una query salvata che verrà eliminata.",
+    "maybe": "Altre {n} dashboard potrebbero usarla: il loro codice non dice quale connessione usa."
   }
 }

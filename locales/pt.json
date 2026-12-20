@@ -970,6 +970,16 @@
         "body_entity_several": "As consultas salvas {entity} que este dashboard lê mudaram. Os detalhes listam cada uma.",
         "title_entity_several_fail": "\"{dashboard}\" lê consultas salvas que mudaram: a próxima atualização vai falhar",
         "body_entity_several_fail": "As consultas salvas {entity} que este dashboard lê mudaram. A próxima atualização vai falhar; os detalhes listam cada uma."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" usa uma conexão que foi removida",
+        "body": "A conexão \"{connection}\" foi removida. A próxima atualização do dashboard vai falhar.",
+        "title_unlinked": "\"{dashboard}\" usa uma conexão que foi removida do seu agente",
+        "body_unlinked": "A conexão \"{connection}\" foi removida do agente \"{agent}\". A próxima atualização do dashboard vai falhar.",
+        "title_deleted": "\"{dashboard}\" usa uma conexão que foi excluída",
+        "body_deleted": "A conexão \"{connection}\" foi excluída. A próxima atualização do dashboard vai falhar.",
+        "title_several": "\"{dashboard}\" usa conexões que foram removidas",
+        "body_several": "As conexões {connections} que este dashboard usa foram removidas. A próxima atualização vai falhar; os detalhes listam cada uma."
       }
     },
     "checkin": {
@@ -1102,7 +1112,23 @@
         "currentCode": "O código atual dela (\"{entity}\"):",
         "stepDraft": "#. Suas alterações nesta conversa ficam como rascunho: o dashboard publicado não muda até alguém publicá-lo. Não publique."
       },
-      "notUpdating": "Não atualiza"
+      "notUpdating": "Não atualiza",
+      "connection": {
+        "unlinked": "{query}: usa a conexão {connection}, que foi removida do agente {agent}",
+        "deleted": "{query}: usa a conexão {connection}, que foi excluída"
+      },
+      "connectionPrompt": {
+        "intro": "No dashboard \"{dashboard}\", a consulta {queries} usa a conexão \"{connection}\" do agente \"{agent}\". | No dashboard \"{dashboard}\", as consultas {queries} usam a conexão \"{connection}\" do agente \"{agent}\".",
+        "what": {
+          "unlinked": "Ela foi removida do agente ({when}). A próxima atualização do dashboard vai falhar.",
+          "deleted": "Ela foi excluída ({when}). A próxima atualização do dashboard vai falhar."
+        },
+        "key": "O código a acessa como ds_clients[\"{ref}\"].",
+        "remaining": "As outras conexões do agente: {names}.",
+        "noneLeft": "O agente não tem outra conexão.",
+        "stepOther": "#. Se outra conexão do agente tiver as tabelas que essas consultas leem, mude-as para ela. Mostre-me quais tabelas você usaria e como diferem, e não as use antes da minha aprovação.",
+        "stepNone": "#. Se nenhuma conexão as tiver, me diga: não adivinhe um substituto."
+      }
     },
     "filterBroadcasts": "Comunicados"
   },
@@ -10134,7 +10160,8 @@
       "edit": "Salvar as alterações desta consulta salva?",
       "unpublish": "Despublicar esta consulta salva?",
       "suggest": "Enviar esta consulta salva para aprovação?",
-      "delete": "Excluir esta consulta salva?"
+      "delete": "Excluir esta consulta salva?",
+      "unlink": "Remover esta conexão do agente?"
     },
     "usedBy": "Usada por {n} dashboards publicados.",
     "hidden": "E mais {n} aos quais você não tem acesso",
@@ -10144,8 +10171,10 @@
       "edit": "Salvar mesmo assim",
       "unpublish": "Despublicar mesmo assim",
       "suggest": "Enviar mesmo assim",
-      "delete": "Excluir"
+      "delete": "Excluir",
+      "unlink": "Remover"
     },
-    "agentDelete": "{n} dashboards publicados leem uma consulta salva que será excluída."
+    "agentDelete": "{n} dashboards publicados leem uma consulta salva que será excluída.",
+    "maybe": "Mais {n} dashboards podem usá-la: o código deles não diz qual conexão usa."
   }
 }

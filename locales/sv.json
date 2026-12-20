@@ -970,6 +970,16 @@
         "body_entity_several": "De sparade frågorna {entity} som dashboarden läser har ändrats. Detaljerna visar var och en.",
         "title_entity_several_fail": "\"{dashboard}\" läser sparade frågor som har ändrats: nästa uppdatering misslyckas",
         "body_entity_several_fail": "De sparade frågorna {entity} som dashboarden läser har ändrats. Nästa uppdatering misslyckas; detaljerna visar var och en."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" använder en anslutning som har tagits bort",
+        "body": "Anslutningen \"{connection}\" har tagits bort. Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_unlinked": "\"{dashboard}\" använder en anslutning som togs bort från dess agent",
+        "body_unlinked": "Anslutningen \"{connection}\" togs bort från agenten \"{agent}\". Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_deleted": "\"{dashboard}\" använder en anslutning som har raderats",
+        "body_deleted": "Anslutningen \"{connection}\" har raderats. Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_several": "\"{dashboard}\" använder anslutningar som har tagits bort",
+        "body_several": "Anslutningarna {connections} som den här dashboarden använder har tagits bort. Dess nästa uppdatering kommer att misslyckas; detaljerna listar var och en."
       }
     },
     "checkin": {
@@ -1102,7 +1112,23 @@
         "currentCode": "Dess nuvarande kod (\"{entity}\"):",
         "stepDraft": "#. Dina ändringar i den här konversationen förblir ett utkast: den publicerade dashboarden ändras inte förrän någon publicerar den. Publicera inte."
       },
-      "notUpdating": "Uppdateras inte"
+      "notUpdating": "Uppdateras inte",
+      "connection": {
+        "unlinked": "{query}: använder anslutningen {connection}, som togs bort från agenten {agent}",
+        "deleted": "{query}: använder anslutningen {connection}, som har raderats"
+      },
+      "connectionPrompt": {
+        "intro": "I dashboarden \"{dashboard}\" använder frågan {queries} anslutningen \"{connection}\" hos agenten \"{agent}\". | I dashboarden \"{dashboard}\" använder frågorna {queries} anslutningen \"{connection}\" hos agenten \"{agent}\".",
+        "what": {
+          "unlinked": "Den togs bort från agenten ({when}). Dashboardens nästa uppdatering kommer att misslyckas.",
+          "deleted": "Den raderades ({when}). Dashboardens nästa uppdatering kommer att misslyckas."
+        },
+        "key": "Koden når den som ds_clients[\"{ref}\"].",
+        "remaining": "Agentens andra anslutningar: {names}.",
+        "noneLeft": "Agenten har ingen annan anslutning.",
+        "stepOther": "#. Om en annan anslutning hos agenten har tabellerna som dessa frågor läser, byt till den. Visa mig vilka tabeller du skulle använda och hur de skiljer sig, och använd dem inte innan jag godkänner.",
+        "stepNone": "#. Om ingen anslutning har dem, säg till: gissa inte en ersättning."
+      }
     },
     "filterBroadcasts": "Utskick"
   },
@@ -10134,7 +10160,8 @@
       "edit": "Spara ändringarna i den sparade frågan?",
       "unpublish": "Avpublicera den sparade frågan?",
       "suggest": "Skicka den sparade frågan för godkännande?",
-      "delete": "Ta bort den sparade frågan?"
+      "delete": "Ta bort den sparade frågan?",
+      "unlink": "Ta bort den här anslutningen från agenten?"
     },
     "usedBy": "Används av {n} publicerade dashboards.",
     "hidden": "Och {n} till som du inte har åtkomst till",
@@ -10144,8 +10171,10 @@
       "edit": "Spara ändå",
       "unpublish": "Avpublicera ändå",
       "suggest": "Skicka ändå",
-      "delete": "Ta bort"
+      "delete": "Ta bort",
+      "unlink": "Ta bort"
     },
-    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort."
+    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort.",
+    "maybe": "{n} fler dashboards kan använda den: deras kod säger inte vilken anslutning den använder."
   }
 }
