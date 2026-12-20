@@ -20,10 +20,7 @@ import uuid
 import pytest
 
 from app.dependencies import async_session_maker
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _run(coro):

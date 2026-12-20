@@ -17,12 +17,9 @@ import uuid
 from datetime import datetime, timedelta
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 pytestmark = pytest.mark.e2e
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _can_open_queries(test_client, token, org_id, report_id):

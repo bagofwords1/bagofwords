@@ -11,15 +11,12 @@ import uuid
 import pytest
 
 from app.data_sources.fast import limits as fast_limits
+from tests.fixtures.http import auth_headers as _headers
 
 # Refreshes are queued as jobs and the routes return at once; `wait=true`
 # runs them inside the request, which is what a test needs to read the result.
 WAIT = {"wait": True}
 ROW_FLOOR = fast_limits.SETTINGS["custom_table_max_rows"].low
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _fill(db_path, first, last):

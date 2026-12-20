@@ -7,12 +7,9 @@
   BOW_SANDBOX_REQUIRE_LANDLOCK=1; "yes" and "default" stay allowed.
 """
 import pytest
+from tests.fixtures.http import auth_headers as _h
 
 KEY = "landlock"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

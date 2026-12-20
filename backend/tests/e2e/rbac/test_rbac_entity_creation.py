@@ -24,10 +24,7 @@ from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.widget import Widget
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _run(coro):

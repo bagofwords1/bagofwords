@@ -37,12 +37,9 @@ from sqlalchemy import select, update
 
 from app.dependencies import async_session_maker
 from tests.fixtures.retention_tree import orphans, seed_tree, surviving
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _report(client, admin, title="r"):

@@ -19,12 +19,9 @@ import uuid
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _schema(name="Contracts", key="counterparty", require_evidence=False, extra_fields=None):

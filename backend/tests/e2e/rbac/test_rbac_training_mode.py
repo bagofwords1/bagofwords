@@ -24,10 +24,7 @@ World:
     u       — MEMBER (view) of agent1, ADMIN (manage) of agent2   ← the key case
 """
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _instruction_body(text, ds_ids):

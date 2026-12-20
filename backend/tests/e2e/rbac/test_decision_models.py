@@ -14,6 +14,7 @@ import pytest
 from app.dependencies import async_session_maker
 from app.ee import license as ee_license
 from tests.mocks.fake_decision_server import FakeDecisionServer
+from tests.fixtures.http import auth_headers as _h
 
 
 # ── fixtures & helpers ─────────────────────────────────────────────────────
@@ -38,10 +39,6 @@ def fake_decisions(monkeypatch):
     server = FakeDecisionServer()
     monkeypatch.setattr(decisions, "TRANSPORT_OVERRIDE", server.transport())
     return server
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _run(coro):

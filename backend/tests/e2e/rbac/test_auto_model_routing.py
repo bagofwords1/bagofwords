@@ -23,6 +23,7 @@ import pytest
 
 from app.dependencies import async_session_maker
 from app.ee import license as ee_license
+from tests.fixtures.http import auth_headers as _headers
 
 
 @pytest.fixture(autouse=True)
@@ -49,10 +50,6 @@ def _license_with_model_routing():
     finally:
         ee_license._cached_license = saved_cached
         ee_license._cache_initialized = saved_initialized
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _run(coro):
