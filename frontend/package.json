@@ -8,6 +8,7 @@
     "devs": "NODE_TLS_REJECT_UNAUTHORIZED=0 nuxt dev --https --ssl-cert localhost.pem --ssl-key localhost-key.pem",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
+    "lint": "eslint .",
     "postinstall": "patch-package --error-on-fail && nuxt prepare"
   },
   "dependencies": {
@@ -100,11 +101,15 @@
     "@playwright/test": "1.56.0",
     "@sidebase/nuxt-auth": "0.9.3",
     "@types/diff-match-patch": "^1.0.36",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
     "highlight.js": "^11.11.1",
     "nuxt-3-intercom": "^1.1.2",
     "patch-package": "8.0.0",
     "qs": "^6.16.1",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.76.0",
+    "vue-eslint-parser": "^10.5.1"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }
