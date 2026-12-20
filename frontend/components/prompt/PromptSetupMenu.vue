@@ -19,7 +19,7 @@
             >
                 <Icon name="heroicons-adjustments-horizontal" class="w-4 h-4 flex-shrink-0" />
                 <!-- Named only when the person chose a harness for this conversation. -->
-                <span v-if="selected && !compact" class="ms-1 truncate" data-testid="prompt-setup-harness">{{ selected.name }}</span>
+                <span v-if="selected && !onDefault && !compact" class="ms-1 truncate" data-testid="prompt-setup-harness">{{ selected.name }}</span>
                 <span
                     v-if="needsSignInCount"
                     class="absolute top-1 end-1 w-1.5 h-1.5 rounded-full bg-red-500"
@@ -69,21 +69,39 @@
                         class="absolute z-popover top-0 start-full w-64 ps-1"
                     >
                         <div class="rounded-lg border border-line bg-surface-elevated shadow-lg p-1">
-                            <button
-                                type="button"
-                                role="menuitemradio"
-                                :aria-checked="!modelValue"
-                                data-testid="harness-option-auto"
-                                class="w-full flex items-start gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-subtle"
-                                @click="choose('')"
-                            >
-                                <Icon name="heroicons-check" class="w-4 h-4 mt-0.5 flex-shrink-0 text-ink" :class="{ invisible: !!modelValue }" />
-                                <span class="min-w-0">
-                                    <span class="block text-xs font-medium text-ink">{{ $t('harnesses.picker.automatic') }}</span>
-                                    <span class="block text-2xs text-ink-muted truncate">{{ automaticHint }}</span>
-                                </span>
-                            </button>
-                            <div v-for="option in options" :key="option.id" class="flex items-stretch rounded-md hover:bg-surface-subtle">
+                            <!-- The harness that applies when nothing is picked, by
+                                 name. Choosing it clears the pick. -->
+                            <div class="flex items-stretch rounded-md hover:bg-surface-subtle">
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    :aria-checked="onDefault"
+                                    data-testid="harness-option-default"
+                                    class="flex-1 min-w-0 flex items-start gap-2 px-2 py-1.5 text-start"
+                                    @click="choose('')"
+                                >
+                                    <Icon name="heroicons-check" class="w-4 h-4 mt-0.5 flex-shrink-0 text-ink" :class="{ invisible: !onDefault }" />
+                                    <span class="min-w-0">
+                                        <span class="flex items-center gap-1.5">
+                                            <span class="text-xs font-medium text-ink truncate">{{ defaultName }}</span>
+                                            <UBadge color="gray" variant="subtle" size="xs" class="shrink-0">{{ $t('harnesses.defaultBadge') }}</UBadge>
+                                        </span>
+                                        <span v-if="automatic?.description" class="block text-2xs text-ink-muted truncate">{{ automatic.description }}</span>
+                                    </span>
+                                </button>
+                                <UTooltip v-if="defaultOption?.can_manage" :text="$t('harnesses.quick.edit')" :popper="{ strategy: 'fixed', placement: 'top' }">
+                                    <button
+                                        type="button"
+                                        :data-testid="`harness-edit-${defaultOption.id}`"
+                                        :aria-label="$t('harnesses.quick.editNamed', { name: defaultOption.name })"
+                                        class="h-full px-2 text-ink-muted hover:text-ink rounded-md"
+                                        @click="edit(defaultOption.id, close)"
+                                    >
+                                        <Icon name="heroicons-cog-6-tooth" class="w-4 h-4" />
+                                    </button>
+                                </UTooltip>
+                            </div>
+                            <div v-for="option in others" :key="option.id" class="flex items-stretch rounded-md hover:bg-surface-subtle">
                                 <button
                                     type="button"
                                     role="menuitemradio"
@@ -181,8 +199,15 @@ async function onSaved(id: string) {
 }
 
 const selected = computed(() => options.value.find(o => o.id === props.modelValue) || null)
-// What the Harness row shows: the pick, or "Automatic".
-const currentLabel = computed(() => selected.value?.name || t('harnesses.picker.automatic'))
+// The harness that applies with no pick: the agents' own, else the
+// organization default (the organization's AI settings).
+const defaultName = computed(() => automatic.value?.name || t('harnesses.orgDefault.name'))
+// It is also in the list when the person may pick it; shown once, as the default.
+const defaultOption = computed(() => options.value.find(o => o.id === automatic.value?.id) || null)
+const others = computed(() => options.value.filter(o => o.id !== automatic.value?.id))
+const onDefault = computed(() => !props.modelValue || props.modelValue === automatic.value?.id)
+// What the Harness row shows: the harness in use.
+const currentLabel = computed(() => (onDefault.value ? defaultName.value : selected.value?.name || defaultName.value))
 // The row is there only when there is a choice to make: a harness other than
 // the one that already applies on its own (someone whose only harness is the
 // default has nothing to pick), or a pick to undo. Building and editing
@@ -190,10 +215,8 @@ const currentLabel = computed(() => selected.value?.name || t('harnesses.picker.
 const showHarness = computed(() =>
     !!props.modelValue || options.value.some(o => o.id !== automatic.value?.id))
 const harnessOpen = ref(false)
-const automaticHint = computed(() =>
-    automatic.value ? t('harnesses.picker.automaticUses', { name: automatic.value.name }) : t('harnesses.picker.automaticNone'))
 const tooltip = computed(() =>
-    selected.value ? t('harnesses.picker.tooltip', { name: selected.value.name }) : t('harnesses.picker.menuTitle'))
+    selected.value && !onDefault.value ? t('harnesses.picker.tooltip', { name: selected.value.name }) : t('harnesses.picker.menuTitle'))
 
 // ── connectors ──────────────────────────────────────────────────────────────
 const { connectors, load: loadConnectors, connectorStatus } = useConnectors()

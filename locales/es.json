@@ -12459,9 +12459,6 @@
     },
     "picker": {
       "title": "Arnés",
-      "automatic": "Automático",
-      "automaticUses": "Usa {name}",
-      "automaticNone": "Usa los ajustes de la organización",
       "tooltip": "Arnés: {name}",
       "menuTitle": "Arnés y conectores"
     },

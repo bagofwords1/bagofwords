@@ -12488,9 +12488,6 @@
     },
     "picker": {
       "title": "Harness",
-      "automatic": "Automatic",
-      "automaticUses": "Uses {name}",
-      "automaticNone": "Uses the organization's settings",
       "tooltip": "Harness: {name}",
       "menuTitle": "Harness and connectors"
     },

@@ -168,7 +168,7 @@ if (who === 'member') {
   await openPicker();
   await shot('harness-picker');
   // Pick one: the menu stays open, and the button names the harness.
-  await page.locator('[data-testid^="harness-option-"]:not([data-testid$="-auto"]):not([data-testid$="-new"])').first().click();
+  await page.locator('[data-testid^="harness-option-"]:not([data-testid$="-default"]):not([data-testid$="-new"])').first().click();
   await settle(1200);
   console.log('[admin] after a pick the button reads:', (await tid('prompt-setup-button').innerText()).trim(),
     '· menu still open:', await tid('prompt-setup-panel').count() === 1);

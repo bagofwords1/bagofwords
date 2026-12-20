@@ -10317,9 +10317,6 @@
     },
     "picker": {
       "title": "Harness",
-      "automatic": "Automatico",
-      "automaticUses": "Usa {name}",
-      "automaticNone": "Usa le impostazioni dell'organizzazione",
       "tooltip": "Harness: {name}",
       "menuTitle": "Harness e connettori"
     },
