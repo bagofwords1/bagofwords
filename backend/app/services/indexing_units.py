@@ -30,7 +30,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 import threading
 import uuid
 from datetime import datetime, timedelta
@@ -40,16 +39,9 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.connection_indexing import ConnectionIndexing, ConnectionIndexingUnit
+from app.utils.env import env_seconds as _env_seconds
 
 logger = logging.getLogger(__name__)
-
-
-def _env_seconds(name: str, default: float) -> float:
-    try:
-        value = float(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return value if value > 0 else default
 
 
 #: How long an interrupted run's units stay resumable. Past this the source may

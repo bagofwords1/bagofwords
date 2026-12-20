@@ -34,3 +34,14 @@ def env_float(name: str, default: float, *, non_negative: bool = False) -> float
     if non_negative and not value >= 0:
         return default
     return value
+
+
+def env_seconds(name: str, default: float) -> float:
+    """A duration in seconds from ``$name``. Zero, a negative value or anything
+    that is not a number gives the default: a timeout or interval of 0 is never
+    what an operator meant."""
+    try:
+        value = float(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
