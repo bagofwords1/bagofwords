@@ -245,6 +245,9 @@
     <!-- Edit connection modal -->
     <EditConnectionModal v-model="showEditModal" :connection="editingConnection" :initial-values="editingConnection ? getEditFormValues(editingConnection) : null" :loading="loadingEditDetails" :last-test="editingConnection ? testResults[editingConnection.id] : null" @success="refresh" @tested="refresh" @deleted="handleEditSuccess" />
 
+    <!-- Before an unlink: the published dashboards that use the connection -->
+    <EntityDashboardsWarning ref="dashWarning" />
+
 </template>
 
 <script setup lang="ts">
@@ -256,6 +259,7 @@ import ConnectionIndexingProgress from '~/components/ConnectionIndexingProgress.
 import AddMCPModal from '~/components/AddMCPModal.vue'
 import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
+import EntityDashboardsWarning from '~/components/entity/EntityDashboardsWarning.vue'
 import { useCan } from '~/composables/usePermissions'
 import {
     getEffectiveStatus as deriveStatus,
@@ -265,6 +269,8 @@ import {
     stopConnectionIndexing,
 } from '~/composables/useConnectionStatus'
 import type { Ref } from 'vue'
+
+const dashWarning = ref<InstanceType<typeof EntityDashboardsWarning> | null>(null)
 
 const props = defineProps<{
     modelValue: boolean
@@ -616,7 +622,16 @@ async function linkSelected() {
 async function unlinkConnection(connectionId: string) {
     // The last connection can go too: the agent stays, with no data connection.
     const last = connections.value.length <= 1
-    if (!confirm(last ? t('connectionlessAgent.unlinkLastConfirm') : t('data.unlinkConfirm'))) return
+    // Lists the published dashboards that use it through this agent: their
+    // next refresh fails, and their owners are told after.
+    const question = last ? t('connectionlessAgent.unlinkLastConfirm') : t('data.unlinkConfirm')
+    const ok = dashWarning.value
+        ? await dashWarning.value.ask(connectionId, 'unlink', {
+            url: `/api/data_sources/${encodeURIComponent(String(dsId.value))}/connections/${encodeURIComponent(connectionId)}/dashboards`,
+            body: question,
+        })
+        : confirm(question)
+    if (!ok) return
     const { error } = await useMyFetch(`/data_sources/${dsId.value}/connections/${connectionId}`, { method: 'DELETE' })
     if (error.value) {
         // Typed server errors arrive localized: a refused unlink names the

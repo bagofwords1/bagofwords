@@ -970,6 +970,16 @@
         "body_entity_several": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Le détail les liste une par une.",
         "title_entity_several_fail": "« {dashboard} » lit des requêtes enregistrées qui ont changé : sa prochaine actualisation échouera",
         "body_entity_several_fail": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Sa prochaine actualisation échouera ; le détail les liste une par une."
+      },
+      "dashboard_connection_removed": {
+        "title": "« {dashboard} » utilise une connexion qui a été retirée",
+        "body": "La connexion « {connection} » a été retirée. La prochaine actualisation du dashboard échouera.",
+        "title_unlinked": "« {dashboard} » utilise une connexion retirée de son agent",
+        "body_unlinked": "La connexion « {connection} » a été retirée de l'agent « {agent} ». La prochaine actualisation du dashboard échouera.",
+        "title_deleted": "« {dashboard} » utilise une connexion qui a été supprimée",
+        "body_deleted": "La connexion « {connection} » a été supprimée. La prochaine actualisation du dashboard échouera.",
+        "title_several": "« {dashboard} » utilise des connexions qui ont été retirées",
+        "body_several": "Les connexions {connections} qu'utilise ce dashboard ont été retirées. Sa prochaine actualisation échouera ; le détail les liste une à une."
       }
     },
     "checkin": {
@@ -1102,7 +1112,23 @@
         "currentCode": "Son code actuel (« {entity} ») :",
         "stepDraft": "#. Tes modifications dans cette conversation restent un brouillon : le dashboard publié ne change pas tant que personne ne le publie. Ne publie pas."
       },
-      "notUpdating": "Ne se met plus à jour"
+      "notUpdating": "Ne se met plus à jour",
+      "connection": {
+        "unlinked": "{query} : utilise la connexion {connection}, retirée de l'agent {agent}",
+        "deleted": "{query} : utilise la connexion {connection}, qui a été supprimée"
+      },
+      "connectionPrompt": {
+        "intro": "Dans le dashboard « {dashboard} », la requête {queries} utilise la connexion « {connection} » de l'agent « {agent} ». | Dans le dashboard « {dashboard} », les requêtes {queries} utilisent la connexion « {connection} » de l'agent « {agent} ».",
+        "what": {
+          "unlinked": "Elle a été retirée de l'agent ({when}). La prochaine actualisation du dashboard échouera.",
+          "deleted": "Elle a été supprimée ({when}). La prochaine actualisation du dashboard échouera."
+        },
+        "key": "Le code y accède par ds_clients[\"{ref}\"].",
+        "remaining": "Les autres connexions de l'agent : {names}.",
+        "noneLeft": "L'agent n'a pas d'autre connexion.",
+        "stepOther": "#. Si une autre connexion de l'agent contient les tables que lisent ces requêtes, bascule-les dessus. Montre-moi quelles tables tu utiliserais et en quoi elles diffèrent, et ne les utilise pas avant mon accord.",
+        "stepNone": "#. Si aucune connexion ne les contient, dis-le-moi : ne devine pas de remplacement."
+      }
     },
     "filterBroadcasts": "Diffusions"
   },
@@ -10134,7 +10160,8 @@
       "edit": "Enregistrer les modifications de cette requête enregistrée ?",
       "unpublish": "Dépublier cette requête enregistrée ?",
       "suggest": "Envoyer cette requête enregistrée pour approbation ?",
-      "delete": "Supprimer cette requête enregistrée ?"
+      "delete": "Supprimer cette requête enregistrée ?",
+      "unlink": "Retirer cette connexion de l'agent ?"
     },
     "usedBy": "Utilisée par {n} dashboards publiés.",
     "hidden": "Et {n} autres auxquels vous n'avez pas accès",
@@ -10144,8 +10171,10 @@
       "edit": "Enregistrer quand même",
       "unpublish": "Dépublier quand même",
       "suggest": "Envoyer quand même",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "unlink": "Retirer"
     },
-    "agentDelete": "{n} dashboards publiés lisent une requête enregistrée qui sera supprimée."
+    "agentDelete": "{n} dashboards publiés lisent une requête enregistrée qui sera supprimée.",
+    "maybe": "{n} autres dashboards l'utilisent peut-être : leur code ne dit pas quelle connexion il utilise."
   }
 }
