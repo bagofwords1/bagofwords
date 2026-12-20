@@ -5342,6 +5342,14 @@
         "landlock": {
           "name": "Landlock",
           "description": "Mantiene el código generado lejos de los archivos y la red del servidor. Predeterminado sigue al servidor."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Enviar por WhatsApp",
+          "description": "Los avisos pueden enviarse por WhatsApp. WhatsApp solo lo permite dentro de las 24 horas posteriores al último mensaje de la persona al bot; si no, el mensaje espera a que escriba y, tras la espera de WhatsApp, se envía por el siguiente canal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "Espera de WhatsApp (días)",
+          "description": "Cuánto espera un mensaje a que la persona escriba por WhatsApp antes de enviarse por el siguiente canal (de 1 a 30 días)."
         }
       },
       "retention": {
@@ -11953,7 +11961,8 @@
     "channels": {
       "in_app": "En la app",
       "email": "Correo",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Falló el adjunto",
@@ -12101,7 +12110,8 @@
         "edited": "Editados",
         "sent": "Enviados",
         "not_sent": "No enviados",
-        "left_out": "Excluidos"
+        "left_out": "Excluidos",
+        "queued": "Esperando WhatsApp"
       },
       "writeAll": "Nada que escribir | Escribir la última vista previa | Escribir las {n} vistas previas",
       "writingAll": "Escribiendo… | Escribiendo 1 vista previa… | Escribiendo {n} vistas previas…",
@@ -12120,7 +12130,8 @@
       "leaveOut": "Excluir",
       "leaveOutHint": "Quitar a esta persona de este envío",
       "putBack": "Volver a incluir",
-      "leftOutNote": "{reason}. Esta persona no recibirá este mensaje."
+      "leftOutNote": "{reason}. Esta persona no recibirá este mensaje.",
+      "waitingWhatsApp": "Espera a que escriba por WhatsApp (regla de 24 horas); el {date} va por el siguiente canal"
     },
     "blocked": {
       "title": "No hay nadie a quien enviar.",
@@ -12135,6 +12146,12 @@
       "not_sent_jump": "Las personas no contactadas pasaron del {before}% al {now}%",
       "shared_empty": "Los datos compartidos “{title}” están vacíos",
       "detail_unmatched": "Los detalles “{title}” no coincidieron con nadie"
+    },
+    "progress": {
+      "received": "{n} de {total} lo recibieron",
+      "waiting": "{n} esperan a que escriban (hasta el {date}) | {n} espera a que escriba (hasta el {date}) | {n} esperan a que escriban (hasta el {date})",
+      "expired": "{n} no escribieron a tiempo | {n} no escribió a tiempo | {n} no escribieron a tiempo",
+      "failed": "{n} fallaron | {n} falló | {n} fallaron"
     }
   },
   "buildExplorer": {

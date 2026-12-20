@@ -5481,6 +5481,14 @@
         "landlock": {
           "name": "Landlock",
           "description": "Keep generated code away from the server's files and network. Default follows the server."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Send by WhatsApp",
+          "description": "Broadcasts may be delivered on WhatsApp. WhatsApp allows it only within 24 hours of the person's last message to the bot; otherwise the message waits for them to write, and after the WhatsApp wait goes by the next channel."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "WhatsApp wait (days)",
+          "description": "How long a broadcast message waits for someone to write on WhatsApp before it goes by the broadcast's next channel (1 to 30 days)."
         }
       },
       "retention": {
@@ -11982,7 +11990,8 @@
     "channels": {
       "in_app": "In-app",
       "email": "Email",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Attachment failed",
@@ -12130,7 +12139,8 @@
         "edited": "Edited",
         "sent": "Sent",
         "not_sent": "Not sent",
-        "left_out": "Left out"
+        "left_out": "Left out",
+        "queued": "Waiting for WhatsApp"
       },
       "writeAll": "Nothing to write | Write the last preview | Write all {n} previews",
       "writingAll": "Writing… | Writing 1 preview… | Writing {n} previews…",
@@ -12149,7 +12159,8 @@
       "leaveOut": "Leave out",
       "leaveOutHint": "Take this person out of this send",
       "putBack": "Put back",
-      "leftOutNote": "{reason}. This person won't get this message."
+      "leftOutNote": "{reason}. This person won't get this message.",
+      "waitingWhatsApp": "Waits for them to write on WhatsApp (24-hour rule); on {date} goes by the next channel"
     },
     "blocked": {
       "title": "No one to send to.",
@@ -12164,6 +12175,12 @@
       "not_sent_jump": "People not reached went from {before}% to {now}%",
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
+    },
+    "progress": {
+      "received": "{n} of {total} received",
+      "waiting": "{n} waiting for them to write (until {date}) | {n} waiting for them to write (until {date}) | {n} waiting for them to write (until {date})",
+      "expired": "{n} didn't write in time | {n} didn't write in time | {n} didn't write in time",
+      "failed": "{n} failed | {n} failed | {n} failed"
     }
   },
   "buildExplorer": {

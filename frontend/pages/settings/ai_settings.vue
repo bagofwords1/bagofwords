@@ -272,6 +272,7 @@ const NUMBER_BOUNDS: Record<string, { min: number, max: number }> = {
     sandbox_llm_max_values: { min: 1, max: 50000 },
     sandbox_llm_max_values_background: { min: 1, max: 2000000 },
     sandbox_llm_cache_days: { min: 0, max: 3650 },
+    broadcast_whatsapp_wait_days: { min: 1, max: 30 },
 }
 // Last value the server accepted per setting (restored when a save fails).
 const savedValues = ref<Record<string, any>>({})
@@ -335,6 +336,8 @@ const FEATURE_PARENT: Record<string, string> = {
     broadcast_second_approver_above: 'enable_broadcasts',
     broadcast_allow_email: 'enable_broadcasts',
     broadcast_allow_slack: 'enable_broadcasts',
+    broadcast_allow_whatsapp: 'enable_broadcasts',
+    broadcast_whatsapp_wait_days: 'enable_broadcasts',
     broadcast_allow_external: 'enable_broadcasts',
     broadcast_external_domains: 'enable_broadcasts',
     broadcast_allow_auto_send: 'enable_broadcasts',

@@ -4526,6 +4526,14 @@
         "broadcast_require_source_access": {
           "name": "Mottagare behöver dataåtkomst",
           "description": "Skicka bara till medlemmar som kan använda rapportens agenter."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Skicka via WhatsApp",
+          "description": "Utskick får levereras via WhatsApp. WhatsApp tillåter det bara inom 24 timmar från personens senaste meddelande till boten; annars väntar meddelandet tills personen skriver och går efter väntetiden via nästa kanal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "WhatsApp-väntetid (dagar)",
+          "description": "Hur länge ett utskick väntar på att personen skriver på WhatsApp innan det går via nästa kanal (1 till 30 dagar)."
         }
       },
       "retention": {
@@ -9836,7 +9844,8 @@
     "channels": {
       "in_app": "I appen",
       "email": "E-post",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Bilagan misslyckades",
@@ -9984,7 +9993,8 @@
         "edited": "Redigerade",
         "sent": "Skickade",
         "not_sent": "Inte skickade",
-        "left_out": "Utelämnade"
+        "left_out": "Utelämnade",
+        "queued": "Väntar på WhatsApp"
       },
       "writeAll": "Inget att skriva | Skriv den sista förhandsvisningen | Skriv alla {n} förhandsvisningar",
       "writingAll": "Skriver… | Skriver 1 förhandsvisning… | Skriver {n} förhandsvisningar…",
@@ -10003,7 +10013,8 @@
       "leaveOut": "Utelämna",
       "leaveOutHint": "Ta bort den här personen från det här utskicket",
       "putBack": "Lägg tillbaka",
-      "leftOutNote": "{reason}. Den här personen får inte meddelandet."
+      "leftOutNote": "{reason}. Den här personen får inte meddelandet.",
+      "waitingWhatsApp": "Väntar på att personen skriver på WhatsApp (24-timmarsregeln); den {date} via nästa kanal"
     },
     "blocked": {
       "title": "Det finns ingen att skicka till.",
@@ -10018,6 +10029,12 @@
       "not_sent_jump": "Andelen som inte nås ökade från {before} % till {now} %",
       "shared_empty": "Den delade datan ”{title}” är tom",
       "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
+    },
+    "progress": {
+      "received": "{n} av {total} har fått det",
+      "waiting": "{n} väntar på att de skriver (till {date}) | {n} väntar på att personen skriver (till {date}) | {n} väntar på att de skriver (till {date})",
+      "expired": "{n} skrev inte i tid | {n} skrev inte i tid | {n} skrev inte i tid",
+      "failed": "{n} misslyckades | {n} misslyckades | {n} misslyckades"
     }
   },
   "buildExplorer": {

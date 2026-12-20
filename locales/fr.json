@@ -4526,6 +4526,14 @@
         "broadcast_require_source_access": {
           "name": "Accès aux données requis pour les destinataires",
           "description": "Envoyer uniquement aux membres qui peuvent utiliser les agents du rapport."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Envoyer par WhatsApp",
+          "description": "Les diffusions peuvent être envoyées sur WhatsApp. WhatsApp ne le permet que dans les 24 heures suivant le dernier message de la personne au bot ; sinon le message attend qu'elle écrive et part par le canal suivant après l'attente WhatsApp."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "Attente WhatsApp (jours)",
+          "description": "Durée pendant laquelle un message de diffusion attend que la personne écrive sur WhatsApp avant de partir par le canal suivant (1 à 30 jours)."
         }
       },
       "retention": {
@@ -9836,7 +9844,8 @@
     "channels": {
       "in_app": "Dans l'app",
       "email": "E-mail",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Échec de la pièce jointe",
@@ -9984,7 +9993,8 @@
         "edited": "Modifiés",
         "sent": "Envoyés",
         "not_sent": "Non envoyés",
-        "left_out": "Exclus"
+        "left_out": "Exclus",
+        "queued": "En attente de WhatsApp"
       },
       "writeAll": "Rien à rédiger | Rédiger le dernier aperçu | Rédiger les {n} aperçus",
       "writingAll": "Rédaction… | Rédaction d'1 aperçu… | Rédaction de {n} aperçus…",
@@ -10003,7 +10013,8 @@
       "leaveOut": "Exclure",
       "leaveOutHint": "Retirer cette personne de cet envoi",
       "putBack": "Réintégrer",
-      "leftOutNote": "{reason}. Cette personne ne recevra pas ce message."
+      "leftOutNote": "{reason}. Cette personne ne recevra pas ce message.",
+      "waitingWhatsApp": "Attend que la personne écrive sur WhatsApp (règle des 24 heures) ; le {date}, par le canal suivant"
     },
     "blocked": {
       "title": "Personne à qui envoyer.",
@@ -10018,6 +10029,12 @@
       "not_sent_jump": "Personnes non jointes passées de {before} % à {now} %",
       "shared_empty": "Les données partagées « {title} » sont vides",
       "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
+    },
+    "progress": {
+      "received": "{n} sur {total} l'ont reçu",
+      "waiting": "{n} attendent qu'ils écrivent (jusqu'au {date}) | {n} attend que la personne écrive (jusqu'au {date}) | {n} attendent qu'ils écrivent (jusqu'au {date})",
+      "expired": "{n} n'ont pas écrit à temps | {n} n'a pas écrit à temps | {n} n'ont pas écrit à temps",
+      "failed": "{n} en échec | {n} en échec | {n} en échec"
     }
   },
   "buildExplorer": {

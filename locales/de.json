@@ -4526,6 +4526,14 @@
         "broadcast_require_source_access": {
           "name": "Empfänger brauchen Datenzugriff",
           "description": "Nur an Mitglieder senden, die die Agenten des Berichts verwenden können."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Per WhatsApp senden",
+          "description": "Broadcasts dürfen per WhatsApp zugestellt werden. WhatsApp erlaubt das nur innerhalb von 24 Stunden nach der letzten Nachricht der Person an den Bot; sonst wartet die Nachricht, bis sie schreibt, und geht nach der WhatsApp-Wartezeit über den nächsten Kanal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "WhatsApp-Wartezeit (Tage)",
+          "description": "Wie lange eine Broadcast-Nachricht wartet, bis die Person auf WhatsApp schreibt, bevor sie über den nächsten Kanal geht (1 bis 30 Tage)."
         }
       },
       "retention": {
@@ -9836,7 +9844,8 @@
     "channels": {
       "in_app": "In der App",
       "email": "E-Mail",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Anhang fehlgeschlagen",
@@ -9984,7 +9993,8 @@
         "edited": "Bearbeitet",
         "sent": "Gesendet",
         "not_sent": "Nicht gesendet",
-        "left_out": "Ausgelassen"
+        "left_out": "Ausgelassen",
+        "queued": "Wartet auf WhatsApp"
       },
       "writeAll": "Nichts zu schreiben | Letzte Vorschau schreiben | Alle {n} Vorschauen schreiben",
       "writingAll": "Schreibt… | Schreibt 1 Vorschau… | Schreibt {n} Vorschauen…",
@@ -10003,7 +10013,8 @@
       "leaveOut": "Auslassen",
       "leaveOutHint": "Diese Person aus diesem Versand nehmen",
       "putBack": "Wieder aufnehmen",
-      "leftOutNote": "{reason}. Diese Person erhält diese Nachricht nicht."
+      "leftOutNote": "{reason}. Diese Person erhält diese Nachricht nicht.",
+      "waitingWhatsApp": "Wartet, bis die Person auf WhatsApp schreibt (24-Stunden-Regel); am {date} über den nächsten Kanal"
     },
     "blocked": {
       "title": "Niemand zum Senden.",
@@ -10018,6 +10029,12 @@
       "not_sent_jump": "Nicht erreichte Personen von {before} % auf {now} % gestiegen",
       "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
       "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
+    },
+    "progress": {
+      "received": "{n} von {total} erhalten",
+      "waiting": "{n} warten, bis sie schreiben (bis {date}) | {n} wartet, bis die Person schreibt (bis {date}) | {n} warten, bis sie schreiben (bis {date})",
+      "expired": "{n} haben nicht rechtzeitig geschrieben | {n} hat nicht rechtzeitig geschrieben | {n} haben nicht rechtzeitig geschrieben",
+      "failed": "{n} fehlgeschlagen | {n} fehlgeschlagen | {n} fehlgeschlagen"
     }
   },
   "buildExplorer": {
