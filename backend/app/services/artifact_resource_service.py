@@ -195,7 +195,7 @@ class ArtifactResources:
             conversation_refusal = refused
         try:
             await dashboard_access.admit_reader(db, artifact, user)
-        except (HTTPException, AppError):
+        except (HTTPException, AppError) as refused:
             if live and not revoked and await dashboard_access.published_release(db, artifact) is None:
                 refused = conversation_refusal
             # 401/403 here would confirm that a private artifact with this id
