@@ -258,6 +258,7 @@ AGENT_DELETE_CLEARS = frozenset({
     "dream_runs",                        # explicit delete (nightly-learning log)
     "entity_data_source_association",    # _delete_agent_scoped_entities
     "git_repositories",                  # explicit delete
+    "harness_data_sources",              # explicit detach (Harness-side M2M)
     "instruction_data_source_association",  # _delete_agent_scoped_instructions
     "instruction_directories",           # _delete_agent_scoped_instructions
     "metadata_indexing_jobs",            # explicit delete
@@ -2474,6 +2475,17 @@ class DataSourceService:
         await db.execute(
             delete(project_data_source_association).where(
                 project_data_source_association.c.data_source_id == data_source_id
+            )
+        )
+
+        #     The same for harnesses attached to it (Harness.data_sources). The
+        #     harness stays; one left with no agent is a private harness for
+        #     all conversations (never public, never the default), which its
+        #     managers can re-attach or delete.
+        from app.models.harness import harness_data_source_association
+        await db.execute(
+            delete(harness_data_source_association).where(
+                harness_data_source_association.c.data_source_id == data_source_id
             )
         )
 

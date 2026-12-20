@@ -812,7 +812,8 @@
     "agent": "Agent",
     "agents": "Agenten",
     "viewAllAgents": "Alle Agenten ansehen →",
-    "apps": "Apps"
+    "apps": "Apps",
+    "harnesses": "Harnesses"
   },
   "notifications": {
     "title": "Benachrichtigungen",
@@ -1927,7 +1928,8 @@
       "otherColumns": "{count} weitere Spalten",
       "usedTimes": "{count}× verwendet",
       "score": "Score {score}"
-    }
+    },
+    "preHook": "Vor dem ersten Schritt"
   },
   "reportView": {
     "runFold": {
@@ -2954,6 +2956,30 @@
       "on": "Ein",
       "off": "Aus",
       "none": "Keine"
+    },
+    "decision": {
+      "deciding": "Entscheidung läuft…",
+      "focusedOn": "Fokus auf",
+      "keptAgents": "Alle Agenten bleiben im Umfang",
+      "hidAndSummarized": "{hidden} ausgeblendet und {summarized} zusammengefasst von {total} früheren Ergebnissen",
+      "hid": "{hidden} von {total} früheren Ergebnissen ausgeblendet",
+      "summarized": "{summarized} von {total} früheren Ergebnissen zusammengefasst",
+      "keptResults": "Alle {total} früheren Ergebnisse behalten",
+      "matchedSavedQuery": "Gespeicherte Abfrage gefunden",
+      "noSavedQuery": "Keine gespeicherte Abfrage passt",
+      "loadedInstructions": "Anweisungen geladen",
+      "noInstructions": "Keine weiteren Anweisungen nötig",
+      "needs": "benötigt {pct} %",
+      "check": "Prüfung {pct} %",
+      "tokensSaved": "{count} Token gespart",
+      "decidedBy": "entschieden von {model}",
+      "levelFull": "behalten",
+      "levelSummary": "Zusammenfassung",
+      "levelHidden": "ausgeblendet",
+      "addedAgents": "Hinzugefügt",
+      "guardStopped": "Gestoppt: Die Bedingung ist nicht erfüllt",
+      "guardContinues": "Bedingung erfüllt, es geht weiter",
+      "stopsBelow": "stoppt unter {pct} %"
     }
   },
   "entityCreate": {
@@ -3077,7 +3103,9 @@
       "access_api": "BOW über die API nutzen",
       "create_broadcasts": "Rundsendungen erstellen",
       "send_broadcasts": "Rundsendungen senden",
-      "manage_broadcasts": "Rundsendungen verwalten"
+      "manage_broadcasts": "Rundsendungen verwalten",
+      "create_harnesses": "Harnesses erstellen",
+      "manage_harnesses": "Harnesses verwalten"
     },
     "delete": "Löschen",
     "duplicate": "Duplizieren",
@@ -3099,7 +3127,8 @@
       "admin": "Verwaltung",
       "other": "Sonstiges",
       "workspace": "Arbeitsbereich",
-      "broadcasts": "Rundsendungen"
+      "broadcasts": "Rundsendungen",
+      "harnesses": "Harnesses"
     },
     "permissionHints": {
       "create_data_source": "Agenten auf nutzbaren Verbindungen erstellen",
@@ -3120,7 +3149,9 @@
       "access_api": "BOW aus einer Anwendung mit einem API-Schlüssel oder OAuth-Token nutzen, wie ein Mitglied. Im Browser sehen sie weiterhin nur die mit ihnen geteilten Apps.",
       "create_broadcasts": "Rundsendungen und ihre Beispiele aus eigenen Berichten vorbereiten",
       "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
-      "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren"
+      "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren",
+      "create_harnesses": "Harnesses erstellen und die selbst erstellten verwalten",
+      "manage_harnesses": "Jedes Harness bearbeiten, teilen und löschen und den Standard der Organisation festlegen"
     },
     "fullAdminHint": "Darf alles in der Organisation",
     "fullAdminAccessTab": "Voller Admin-Zugriff umfasst alle Agenten, Verbindungen und Modelle.",
@@ -3133,7 +3164,8 @@
       "data_source": "Agent",
       "connection": "Verbindung",
       "llm_model": "Modell",
-      "folder": "Ordner"
+      "folder": "Ordner",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Darf nutzen",
@@ -4526,6 +4558,34 @@
         "broadcast_require_source_access": {
           "name": "Empfänger brauchen Datenzugriff",
           "description": "Nur an Mitglieder senden, die die Agenten des Berichts verwenden können."
+        },
+        "decision_choose_model": {
+          "name": "Modell wählen",
+          "description": "Wählt das Modell für die Anfrage aus den Kandidaten des Auto-Routers. „Bei jedem Schritt“ lässt einen schwierigen Schritt ein stärkeres und einen einfachen ein günstigeres Modell nutzen, auf Kosten des Prompt-Caches bei jedem Modellwechsel."
+        },
+        "decision_pick_agents": {
+          "name": "Agenten auswählen",
+          "description": "Richtet die Unterhaltung auf die Agenten aus, die die Anfrage braucht. „Einmal pro Runde“ gilt nur, solange kein Agent fokussiert ist. „Bei jedem Schritt“ kann auch einen Agenten hinzufügen, den die Arbeit später braucht, und entfernt nie einen."
+        },
+        "decision_load_instructions": {
+          "name": "Anweisungen laden",
+          "description": "Lädt die smarten Anweisungen, die die Anfrage braucht, vollständig, statt dass der Agent sie Schritt für Schritt liest. „Bei jedem Schritt“ lädt auch die, die ein späterer Schritt braucht."
+        },
+        "decision_saved_query": {
+          "name": "Gespeicherte Abfrage ausführen",
+          "description": "Wenn eine gespeicherte Abfrage die Anfrage bereits beantwortet, wird sie als erster Schritt ausgeführt."
+        },
+        "decision_clean_context": {
+          "name": "Kontext bereinigen",
+          "description": "Zeigt frühere Ergebnisse vollständig, gekürzt oder ausgeblendet, je nachdem, wie sehr die Anfrage sie noch braucht. „Einmal pro Runde“ umfasst die Ergebnisse früherer Runden. „Bei jedem Schritt“ umfasst auch die Ergebnisse der laufenden Runde, nachdem der Agent sie einmal gelesen hat. Es wird nichts gelöscht."
+        },
+        "decision_guard": {
+          "name": "Fortfahren oder stoppen",
+          "description": "Prüft die Bedingung unten und stoppt den Lauf, wenn sie eindeutig nicht erfüllt ist. „Einmal pro Runde“ prüft die Anfrage. „Bei jedem Schritt“ prüft auch, was der Agent bisher gefunden hat."
+        },
+        "decision_guard_condition": {
+          "name": "Fortfahren, solange",
+          "description": "Die Bedingung in einfachen Worten, die erfüllt sein muss, damit der Lauf weitergeht. Zum Beispiel: Die Anfrage betrifft die Daten unseres Unternehmens."
         },
         "broadcast_allow_whatsapp": {
           "name": "Per WhatsApp senden",
@@ -6209,7 +6269,17 @@
     "theme.background_too_light": "Dieser Hintergrund ist zu hell für gut lesbaren Text. Wählen Sie eine dunklere Farbe.",
     "theme.image_unsupported": "Verwenden Sie ein PNG-, JPEG- oder WebP-Bild.",
     "theme.image_too_large": "Das Bild ist zu groß. Verwenden Sie eines unter 5 MB.",
-    "theme.image_invalid": "Diese Datei ist kein gültiges Bild."
+    "theme.image_invalid": "Diese Datei ist kein gültiges Bild.",
+    "harness.not_found": "Harness nicht gefunden",
+    "harness.forbidden": "Sie können dieses Harness nicht ändern",
+    "harness.name_taken": "Ein Harness mit diesem Namen existiert bereits",
+    "harness.config_invalid": "Eine Harness-Einstellung ist ungültig",
+    "harness.agent_forbidden": "Sie können nur Agenten zuordnen, die Sie verwalten",
+    "harness.default_must_be_global": "Nur ein Harness für alle Unterhaltungen kann der Standard der Organisation sein",
+    "harness.not_available": "Dieses Harness ist für diese Unterhaltung nicht verfügbar",
+    "harness.setting_locked": "Diese Einstellung ist von Ihrer Organisation gesperrt",
+    "harness.setting_looser": "Nur ein Administrator der Organisation kann diese Einstellung weniger streng als die Organisation machen",
+    "harness.publish_forbidden": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten"
   },
   "email": {
     "dashboardShare": {
@@ -10193,5 +10263,142 @@
     },
     "agentDelete": "{n} veröffentlichte Dashboards lesen eine gespeicherte Abfrage, die gelöscht wird.",
     "maybe": "{n} weitere Dashboards verwenden sie möglicherweise: ihr Code sagt nicht, welche Verbindung er verwendet."
+  },
+  "harnesses": {
+    "subtitle": "Ein Harness ist ein benannter Satz von KI-Einstellungen. Unterhaltungen laufen mit den Einstellungen der Organisation, sofern kein Harness sie ändert.",
+    "new": "Neues Harness",
+    "newTitle": "Neues Harness",
+    "untitled": "Unbenanntes Harness",
+    "create": "Harness erstellen",
+    "loadFailed": "Harnesses konnten nicht geladen werden.",
+    "defaultBadge": "Standard",
+    "changedCount": "Keine Einstellung geändert | {n} Einstellung geändert | {n} Einstellungen geändert",
+    "appliesAgents": "Für {names}",
+    "appliesPublic": "Jeder kann es auswählen",
+    "appliesShared": "Nur Personen, mit denen es geteilt ist, können es auswählen",
+    "notFound": "Dieses Harness existiert nicht oder Sie können es nicht bearbeiten.",
+    "backToList": "Zurück zu den Harnesses",
+    "saved": "Harness gespeichert",
+    "saveFailed": "Das Harness konnte nicht gespeichert werden",
+    "deleted": "Harness gelöscht",
+    "deleteFailed": "Das Harness konnte nicht gelöscht werden",
+    "delete": "Harness löschen",
+    "deleteConfirm": "„{name}“ löschen? Unterhaltungen, die es verwenden, laufen wieder mit den Einstellungen der Organisation.",
+    "fields": {
+      "name": "Name",
+      "namePlaceholder": "Zum Beispiel: Schnelle Antworten",
+      "description": "Beschreibung",
+      "descriptionPlaceholder": "Wofür dieses Harness gedacht ist"
+    },
+    "scope": {
+      "title": "Wo es gilt",
+      "description": "Ein Harness gilt entweder für alle Unterhaltungen oder für bestimmte Agenten.",
+      "global": "Alle Unterhaltungen",
+      "globalHint": "Wird im Eingabefeld ausgewählt.",
+      "forAgents": "Bestimmte Agenten",
+      "forAgentsHint": "Unterhaltungen mit diesen Agenten laufen automatisch damit.",
+      "public": "Jeder kann es auswählen",
+      "publicHint": "Wenn aus, können es nur die Personen und Gruppen auswählen, mit denen Sie es teilen.",
+      "agents": "Agenten",
+      "agentsHint": "Sie können die Agenten zuordnen, die Sie verwalten.",
+      "agentsPlaceholder": "Agenten auswählen",
+      "publicNeedsManager": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten. Teilen Sie es unten mit Personen, Gruppen oder Rollen."
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "description": "Ändern Sie nur, was abweichen soll. Alles andere folgt den KI-Einstellungen der Organisation.",
+      "organizationValue": "Organisation: {value}",
+      "change": "Ändern",
+      "reset": "Wert der Organisation verwenden",
+      "locked": "Von Ihrer Organisation gesperrt",
+      "on": "Ein",
+      "off": "Aus",
+      "noLimit": "Kein Limit",
+      "changedInGroup": "{n} geändert",
+      "textPlaceholder": "In einfachen Worten schreiben",
+      "notSet": "Nicht festgelegt",
+      "lockedByAdmin": "Von den Administratoren Ihrer Organisation gesperrt",
+      "tightenOnly": "Sie können dies strenger als die Organisation einstellen, nicht lockerer"
+    },
+    "groups": {
+      "decisions": "Entscheidungen",
+      "context": "Kontext",
+      "loop": "Agentenschleife",
+      "sub_agents": "Unteragenten",
+      "behaviour": "Verhalten",
+      "safety": "Sicherheit",
+      "limits": "Ratenlimits"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Schlank",
+      "compact": "Kompakt",
+      "regular": "Normal",
+      "proactive": "Proaktiv",
+      "explicit": "Nur auf Anfrage",
+      "default": "Standard",
+      "yes": "Ja",
+      "no": "Nein",
+      "off": "Aus",
+      "turn": "Einmal pro Runde",
+      "step": "Bei jedem Schritt"
+    },
+    "access": {
+      "title": "Zugriff",
+      "descriptionPublic": "Jeder kann dieses Harness auswählen. Fügen Sie die Personen oder Gruppen hinzu, die es auch bearbeiten dürfen.",
+      "descriptionPrivate": "Nur diese Personen und Gruppen können dieses Harness auswählen.",
+      "descriptionAgents": "Wer diese Agenten nutzt, arbeitet mit diesem Harness. Fügen Sie die Personen oder Gruppen hinzu, die es bearbeiten dürfen.",
+      "owner": "Besitzer",
+      "canUse": "Darf nutzen",
+      "canManage": "Darf verwalten",
+      "levelFor": "Zugriffsstufe für {name}",
+      "remove": "{name} entfernen",
+      "addPlaceholder": "Person, Gruppe oder Rolle hinzufügen",
+      "add": "Hinzufügen",
+      "saveFailed": "Der Zugriff konnte nicht aktualisiert werden",
+      "kinds": {
+        "group": "Gruppe",
+        "role": "Rolle"
+      }
+    },
+    "picker": {
+      "title": "Harness",
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness und Konnektoren"
+    },
+    "groupHints": {
+      "decisions": "Schnelle Entscheidungen vor dem ersten Schritt des Agenten",
+      "context": "Wie viel Schema, Anweisungen und Tools das Modell erhält",
+      "loop": "Schritte, Wiederholungen, parallele Aufrufe und Abfrage-Timeout",
+      "sub_agents": "Ob und wie der Agent Arbeit delegiert",
+      "behaviour": "Rückfragen, Qualitätsbewertung und Hintergrundläufe",
+      "safety": "Webzugriff, Sandbox-Isolierung und Zeilenlimits",
+      "limits": "Prompts, die jede Person senden darf. 0 bedeutet kein Limit"
+    },
+    "orgDefault": {
+      "name": "Standard der Organisation",
+      "appliesTo": "Jede Unterhaltung startet mit diesen Werten",
+      "description": "Dies sind die KI-Einstellungen Ihrer Organisation. Jedes Harness geht von ihnen aus und ändert nur, was es braucht. Sperren Sie eine Einstellung, damit kein Harness sie ändern kann.",
+      "lockedCount": "Keine Einstellung gesperrt | {n} gesperrt | {n} gesperrt",
+      "lock": "Sperren: Kein Harness kann dies ändern",
+      "unlock": "Entsperren: Harnesses dürfen dies ändern",
+      "adminOnly": "Nur Administratoren der Organisation können den Standard ändern.",
+      "saved": "Standard der Organisation gespeichert"
+    },
+    "quick": {
+      "title": "Harness bearbeiten",
+      "edit": "Bearbeiten",
+      "editNamed": "{name} bearbeiten",
+      "openFull": "Vollständigen Editor öffnen",
+      "saveCopy": "Als Kopie speichern",
+      "copyName": "Kopie von {name}",
+      "usedByAgents": "Verwendet von Unterhaltungen mit {names}",
+      "usedByEveryone": "Jeder kann dieses Harness auswählen",
+      "usedByShared": "Verwendet von den Personen, mit denen es geteilt ist",
+      "hint": "Ändern Sie nur, was abweichen soll. Alles andere folgt der Organisation.",
+      "find": "Einstellung finden",
+      "findPlaceholder": "Einstellungen durchsuchen",
+      "noMatch": "Keine Einstellung passt."
+    }
   }
 }

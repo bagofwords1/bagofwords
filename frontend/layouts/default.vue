@@ -965,6 +965,8 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     'manage_llm',
     'view_audit_logs',
     'manage_identity_providers',
+    // Harness builders manage their harnesses under Admin > Harnesses.
+    'create_harnesses',
   ]
   const canAccessAdminArea = computed(() =>
     adminAreaPermissions.some(permission => useCan(permission)) || isScopedManagerOnly.value

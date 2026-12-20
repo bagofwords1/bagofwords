@@ -46,6 +46,13 @@ class ToolExecution(BaseSchema):
 
     tool_name = Column(String, nullable=False)
     tool_action = Column(String, nullable=True)
+    # What made the call and why. ``kind`` is "tool" for an ordinary tool call
+    # and "decision" for a choice a decision model made (app.ai.prehook);
+    # ``trigger`` is "planner" for a call the planner issued and "prehook" for
+    # one the harness made before the planner's first step. NULL on rows
+    # written before these columns existed reads as tool / planner.
+    kind = Column(String(20), nullable=True)
+    trigger = Column(String(20), nullable=True)
     arguments_json = Column(JSON, nullable=False, default=dict)
 
     status = Column(String, nullable=False, default='in_progress')

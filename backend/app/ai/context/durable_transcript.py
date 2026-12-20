@@ -198,6 +198,13 @@ def build_durable_transcript(
             if not execution_id or tool_execution is None:
                 continue
             blocked_execution_ids.add(execution_id)
+            if getattr(tool_execution, "kind", None) == "decision":
+                # A decision model's choice (app.ai.prehook) is not a call the
+                # planner made, and "decision" is not a tool it can call:
+                # replaying it would teach the model a tool that does not
+                # exist. Its effect is already in the context it shaped.
+                represented.add(execution_id)
+                continue
             decision_id = str(getattr(block, "plan_decision_id", "") or "")
             # Standalone tools must not collapse into one synthetic parallel
             # turn merely because they all have plan_decision_id=NULL.
@@ -212,6 +219,7 @@ def build_durable_transcript(
             (execution_id, tool_execution)
             for execution_id, tool_execution in tool_exec_by_id.items()
             if execution_id not in blocked_execution_ids
+            and getattr(tool_execution, "kind", None) != "decision"
             and str(getattr(tool_execution, "completion_id", "") or "")
             == str(completion.id)
         ]

@@ -23,6 +23,7 @@ import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
+import DecisionTool from '~/components/tools/DecisionTool.vue'
 import DelegateTool from '~/components/tools/DelegateTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
@@ -145,6 +146,8 @@ export function getToolComponent(toolName: string): any {
 			return MemoryTool
 		case 'route_model':
 			return RouteModelTool
+		case 'decision':
+			return DecisionTool
 		case 'read_resources':
 			return ReadResourcesTool
 		case 'inspect_data':

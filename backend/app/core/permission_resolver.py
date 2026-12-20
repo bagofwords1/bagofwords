@@ -37,6 +37,8 @@ ORG_PERM_IMPLIES_RESOURCE: dict[str, dict[str, set[str]]] = {
     # on any connection. It is deliberately NOT `manage_data_sources` — managing
     # *other people's* agents stays an explicit, opt-in per-connection grant.
     "manage_connections":  {"connection": {"manage_connection", "create_data_sources"}},
+    # Org harness-admin: edit and use every harness.
+    "manage_harnesses":    {"harness": {"manage", "use"}},
 }
 
 # Org-level permissions that imply OTHER org-level permissions. Expanded once,
@@ -53,6 +55,8 @@ ORG_PERM_IMPLIES_ORG: dict[str, set[str]] = {
     # broadcast admin can do both.
     "send_broadcasts": {"create_broadcasts"},
     "manage_broadcasts": {"create_broadcasts", "send_broadcasts"},
+    # The org harness admin can create harnesses too.
+    "manage_harnesses": {"create_harnesses"},
 }
 
 
@@ -96,6 +100,10 @@ RESOURCE_PERM_IMPLIES: dict[str, dict[str, set[str]]] = {
     "project": {
         # Managing a project implies seeing it.
         "manage": {"view"},
+    },
+    "harness": {
+        # Whoever can edit a harness can run with it.
+        "manage": {"use"},
     },
 }
 

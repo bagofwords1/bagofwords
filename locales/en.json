@@ -936,7 +936,8 @@
     "backToApp": "Back to app",
     "notifications": "Notifications",
     "automations": "Automations",
-    "apps": "Apps"
+    "apps": "Apps",
+    "harnesses": "Harnesses"
   },
   "notifications": {
     "title": "Notifications",
@@ -2092,7 +2093,8 @@
       "fanIn": "Sub-agent results",
       "fanInWave": "Sub-agent results · wave {n}",
       "question": "Sub-agent question"
-    }
+    },
+    "preHook": "Before the first step"
   },
   "reportView": {
     "tabChat": "Chat",
@@ -3501,6 +3503,30 @@
       "on": "On",
       "off": "Off",
       "none": "None"
+    },
+    "decision": {
+      "deciding": "Deciding…",
+      "focusedOn": "Focused on",
+      "keptAgents": "Kept every agent in scope",
+      "hidAndSummarized": "Hid {hidden} and summarized {summarized} of {total} earlier results",
+      "hid": "Hid {hidden} of {total} earlier results",
+      "summarized": "Summarized {summarized} of {total} earlier results",
+      "keptResults": "Kept all {total} earlier results",
+      "matchedSavedQuery": "Matched saved query",
+      "noSavedQuery": "No saved query matched",
+      "loadedInstructions": "Loaded instructions",
+      "noInstructions": "No further instructions needed",
+      "needs": "needs {pct}%",
+      "check": "check {pct}%",
+      "tokensSaved": "{count} tokens saved",
+      "decidedBy": "decided by {model}",
+      "levelFull": "kept",
+      "levelSummary": "summary",
+      "levelHidden": "hidden",
+      "addedAgents": "Added",
+      "guardStopped": "Stopped: the condition does not hold",
+      "guardContinues": "Condition holds, continuing",
+      "stopsBelow": "stops below {pct}%"
     }
   },
   "entityCreate": {
@@ -3628,7 +3654,9 @@
       "access_api": "Use BOW through the API",
       "create_broadcasts": "Create broadcasts",
       "send_broadcasts": "Send broadcasts",
-      "manage_broadcasts": "Manage broadcasts"
+      "manage_broadcasts": "Manage broadcasts",
+      "create_harnesses": "Create harnesses",
+      "manage_harnesses": "Manage harnesses"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3650,7 +3678,8 @@
       "admin": "Administration",
       "other": "Other",
       "workspace": "Workspace",
-      "broadcasts": "Broadcasts"
+      "broadcasts": "Broadcasts",
+      "harnesses": "Harnesses"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3671,7 +3700,9 @@
       "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
       "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
-      "manage_broadcasts": "See, edit, approve and pause every broadcast"
+      "manage_broadcasts": "See, edit, approve and pause every broadcast",
+      "create_harnesses": "Create harnesses and manage the ones they created",
+      "manage_harnesses": "Edit, share and delete any harness, and set the organization default"
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -3684,7 +3715,8 @@
       "data_source": "Agent",
       "connection": "Connection",
       "llm_model": "Model",
-      "folder": "Folder"
+      "folder": "Folder",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Can use",
@@ -5481,6 +5513,34 @@
         "landlock": {
           "name": "Landlock",
           "description": "Keep generated code away from the server's files and network. Default follows the server."
+        },
+        "decision_choose_model": {
+          "name": "Choose the model",
+          "description": "Pick the model for the request from the Auto router's candidates. Every step lets a hard step use a stronger model and an easy one a cheaper one, at the cost of the prompt cache each time the model changes."
+        },
+        "decision_pick_agents": {
+          "name": "Pick agents",
+          "description": "Focus the conversation on the agents the request needs. Once a turn applies only while no agent is focused. Every step can also add an agent the work turns out to need, and never removes one."
+        },
+        "decision_load_instructions": {
+          "name": "Load instructions",
+          "description": "Load the smart instructions the request needs in full, instead of the agent reading them one step at a time. Every step also loads the ones a later step turns out to need."
+        },
+        "decision_saved_query": {
+          "name": "Run a saved query",
+          "description": "When a saved query already answers the request, run it as the first step."
+        },
+        "decision_clean_context": {
+          "name": "Clean context",
+          "description": "Show earlier results in full, shortened or hidden by how much the request still needs them. Once a turn covers earlier turns' results. Every step also covers results of the turn in progress, after the agent has read them once. Nothing is deleted."
+        },
+        "decision_guard": {
+          "name": "Continue or stop",
+          "description": "Check the condition below and stop the run when it clearly does not hold. Once a turn checks the request. Every step also checks what the agent has found so far."
+        },
+        "decision_guard_condition": {
+          "name": "Continue while",
+          "description": "The condition, in plain words, that must hold for the run to continue. For example: the request is about our company's data."
         },
         "broadcast_allow_whatsapp": {
           "name": "Send by WhatsApp",
@@ -8014,7 +8074,17 @@
     "theme.background_too_light": "That background is too light for readable text. Choose a darker colour.",
     "theme.image_unsupported": "Use a PNG, JPEG or WebP picture.",
     "theme.image_too_large": "The picture is too large. Use one under 5 MB.",
-    "theme.image_invalid": "That file isn't a valid picture."
+    "theme.image_invalid": "That file isn't a valid picture.",
+    "harness.not_found": "Harness not found",
+    "harness.forbidden": "You cannot change this harness",
+    "harness.name_taken": "A harness with this name already exists",
+    "harness.config_invalid": "A harness setting is not valid",
+    "harness.agent_forbidden": "You can only attach agents you manage",
+    "harness.default_must_be_global": "Only a harness for all conversations can be the organization default",
+    "harness.not_available": "This harness is not available for this conversation",
+    "harness.setting_locked": "This setting is locked by your organization",
+    "harness.setting_looser": "Only an organization admin can make this setting less strict than the organization",
+    "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone"
   },
   "email": {
     "dashboardShare": {
@@ -12364,5 +12434,142 @@
     },
     "agentDelete": "{n} published dashboards read a saved query this deletes.",
     "maybe": "{n} more dashboards may use it: their code does not say which connection it uses."
+  },
+  "harnesses": {
+    "subtitle": "A harness is a named set of AI settings. Conversations run with the organization's settings unless a harness changes them.",
+    "new": "New harness",
+    "newTitle": "New harness",
+    "untitled": "Untitled harness",
+    "create": "Create harness",
+    "loadFailed": "Harnesses could not be loaded.",
+    "defaultBadge": "Default",
+    "changedCount": "No settings changed | {n} setting changed | {n} settings changed",
+    "appliesAgents": "For {names}",
+    "appliesPublic": "Anyone can pick it",
+    "appliesShared": "Only people it is shared with can pick it",
+    "notFound": "This harness does not exist, or you cannot edit it.",
+    "backToList": "Back to harnesses",
+    "saved": "Harness saved",
+    "saveFailed": "The harness could not be saved",
+    "deleted": "Harness deleted",
+    "deleteFailed": "The harness could not be deleted",
+    "delete": "Delete harness",
+    "deleteConfirm": "Delete “{name}”? Conversations that use it go back to the organization's settings.",
+    "fields": {
+      "name": "Name",
+      "namePlaceholder": "For example: Fast answers",
+      "description": "Description",
+      "descriptionPlaceholder": "What this harness is for"
+    },
+    "scope": {
+      "title": "Where it applies",
+      "description": "A harness is either for all conversations or for specific agents.",
+      "global": "All conversations",
+      "globalHint": "People pick it in the prompt box.",
+      "forAgents": "Specific agents",
+      "forAgentsHint": "Conversations with these agents run with it automatically.",
+      "public": "Anyone can pick it",
+      "publicHint": "When off, only the people and groups you share it with can pick it.",
+      "agents": "Agents",
+      "agentsHint": "You can attach the agents you manage.",
+      "agentsPlaceholder": "Choose agents",
+      "publicNeedsManager": "Only people who manage all harnesses can offer one to everyone. Share it with people, groups or roles below."
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Change only what should differ. Everything else follows the organization's AI settings.",
+      "organizationValue": "Organization: {value}",
+      "change": "Change",
+      "reset": "Use the organization's value",
+      "locked": "Locked by your organization",
+      "on": "On",
+      "off": "Off",
+      "noLimit": "No limit",
+      "changedInGroup": "{n} changed",
+      "textPlaceholder": "Write it in plain words",
+      "notSet": "Not set",
+      "lockedByAdmin": "Locked by your organization's admins",
+      "tightenOnly": "You can make this stricter than the organization, not looser"
+    },
+    "groups": {
+      "decisions": "Decisions",
+      "context": "Context",
+      "loop": "Agent loop",
+      "sub_agents": "Sub-agents",
+      "behaviour": "Behaviour",
+      "safety": "Safety",
+      "limits": "Rate limits"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Slim",
+      "compact": "Compact",
+      "regular": "Regular",
+      "proactive": "Proactive",
+      "explicit": "Only when asked",
+      "default": "Default",
+      "yes": "Yes",
+      "no": "No",
+      "off": "Off",
+      "turn": "Once a turn",
+      "step": "Every step"
+    },
+    "access": {
+      "title": "Access",
+      "descriptionPublic": "Anyone can pick this harness. Add the people or groups who may also edit it.",
+      "descriptionPrivate": "Only these people and groups can pick this harness.",
+      "descriptionAgents": "Anyone who uses these agents runs with this harness. Add the people or groups who may edit it.",
+      "owner": "Owner",
+      "canUse": "Can use",
+      "canManage": "Can manage",
+      "levelFor": "Access level for {name}",
+      "remove": "Remove {name}",
+      "addPlaceholder": "Add a person, group or role",
+      "add": "Add",
+      "saveFailed": "Access could not be updated",
+      "kinds": {
+        "group": "Group",
+        "role": "Role"
+      }
+    },
+    "picker": {
+      "title": "Harness",
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness and connectors"
+    },
+    "groupHints": {
+      "decisions": "Fast choices made before the agent's first step",
+      "context": "How much schema, instructions and tools the model is given",
+      "loop": "Steps, retries, parallel calls and query timeout",
+      "sub_agents": "Whether and how the agent delegates work",
+      "behaviour": "Follow-ups, quality judging and background runs",
+      "safety": "Web access, sandbox isolation and row limits",
+      "limits": "Prompts each person may send. 0 means no limit"
+    },
+    "orgDefault": {
+      "name": "Organization default",
+      "appliesTo": "Every conversation starts from these values",
+      "description": "These are your organization's AI settings. Every harness starts from them and changes only what it needs. Lock a setting to stop any harness from changing it.",
+      "lockedCount": "No settings locked | {n} locked | {n} locked",
+      "lock": "Lock it: no harness can change this",
+      "unlock": "Unlock it: harnesses may change this",
+      "adminOnly": "Only organization admins can change the default.",
+      "saved": "Organization default saved"
+    },
+    "quick": {
+      "title": "Edit harness",
+      "edit": "Edit",
+      "editNamed": "Edit {name}",
+      "openFull": "Open full editor",
+      "saveCopy": "Save as copy",
+      "copyName": "{name} copy",
+      "usedByAgents": "Used by conversations with {names}",
+      "usedByEveryone": "Anyone can pick this harness",
+      "usedByShared": "Used by the people it is shared with",
+      "hint": "Change only what should differ. Everything else follows the organization.",
+      "find": "Find a setting",
+      "findPlaceholder": "Search settings",
+      "noMatch": "No setting matches."
+    }
   }
 }

@@ -28,12 +28,13 @@ EXPECTED_ORG_PERMS = {
     "manage_settings", "manage_llm",
     "view_audit_logs", "manage_identity_providers",
     "create_broadcasts", "send_broadcasts", "manage_broadcasts",
+    "create_harnesses", "manage_harnesses",
 }
 
 
 def test_all_permissions_is_exactly_expected_set():
     assert ALL_PERMISSIONS == EXPECTED_ORG_PERMS
-    assert len(ALL_PERMISSIONS) == 28
+    assert len(ALL_PERMISSIONS) == 30
 
 
 def test_full_admin_access_is_not_in_all_permissions():
@@ -42,7 +43,7 @@ def test_full_admin_access_is_not_in_all_permissions():
 
 
 def test_resource_permissions_cover_the_grantable_resource_types():
-    assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder", "sandbox_environment"}
+    assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder", "sandbox_environment", "harness"}
     assert set(RESOURCE_PERMISSIONS["folder"]) == {
         "view", "manage", "manage_instructions", "manage_files", "manage_evals",
     }

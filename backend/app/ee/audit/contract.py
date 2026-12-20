@@ -51,6 +51,7 @@ _CATEGORY_BY_PREFIX = {
     "scheduled": "background",
     "build.": "administration",
     "instruction.": "administration",
+    "harness.": "administration",
 }
 
 

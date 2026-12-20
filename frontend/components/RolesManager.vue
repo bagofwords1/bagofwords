@@ -332,7 +332,7 @@ interface ResourceOption {
     folderId?: string
     label: string
     value: string
-    type: 'data_source' | 'connection' | 'llm_model' | 'folder'
+    type: 'data_source' | 'connection' | 'llm_model' | 'folder' | 'harness'
     id: string
 }
 
@@ -433,9 +433,12 @@ const ensureRegistry = cached(async () => {
 
 const ensureResources = async () => {
     // show_all: org admins see every agent, not only those they're a member of.
-    const [ds, conns, directory] = await Promise.all([
+    const [ds, conns, harnessList, directory] = await Promise.all([
         useMyFetch('/data_sources/active?show_all=true'),
         useMyFetch('/connections'),
+        // The harnesses this editor may share (the ones they manage). Optional:
+        // a role editor without harness permissions just gets none to offer.
+        useMyFetch('/harnesses'),
         useMyFetch<{folders: {id:string, name:string, parent_id:string | null, can_manage:boolean}[]}>('/folders', { query: { show_all: true } }),
     ])
     if (ds.error.value) throw ds.error.value
@@ -450,6 +453,7 @@ const ensureResources = async () => {
         ...folderOptions,
         ...agents.map((a) => ({ label: a.name, folderId: a.folder_id, value: `data_source:${a.id}`, type: 'data_source' as const, id: a.id })),
         ...((conns.data.value || []) as any[]).map((c) => ({ label: c.name, value: `connection:${c.id}`, type: 'connection' as const, id: c.id })),
+        ...((harnessList.error.value ? [] : (harnessList.data.value || [])) as any[]).map((h) => ({ label: h.name, value: `harness:${h.id}`, type: 'harness' as const, id: h.id })),
     ]
 }
 
@@ -471,6 +475,7 @@ const GROUPS: { key: string; perms: string[] }[] = [
     { key: 'workspace', perms: ['access_workspace', 'access_api'] },
     { key: 'agents', perms: ['create_data_source', 'create_connections', 'manage_connections'] },
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
+    { key: 'harnesses', perms: ['create_harnesses', 'manage_harnesses'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
     { key: 'broadcasts', perms: ['create_broadcasts', 'send_broadcasts', 'manage_broadcasts'] },
     { key: 'admin', perms: ['manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs', 'manage_identity_providers'] },
@@ -494,6 +499,7 @@ const permissionGroups = computed(() => {
 const ORG_IMPLIED_BY: Record<string, string> = {
     view_code: 'run_custom_code',
     create_connections: 'manage_connections',
+    create_harnesses: 'manage_harnesses',
     create_broadcasts: 'send_broadcasts',
     send_broadcasts: 'manage_broadcasts',
 }
@@ -520,6 +526,7 @@ const KNOWN_PERMISSIONS = new Set([
     'manage_identity_providers', 'view', 'view_schema', 'create_entities', 'manage',
     'manage_connection', 'create_data_sources', 'manage_data_sources',
     'create_broadcasts', 'send_broadcasts', 'manage_broadcasts',
+    'create_harnesses', 'manage_harnesses',
 ])
 
 function formatPermission(perm: string) {
@@ -536,6 +543,7 @@ const TYPE_ICON: Record<string, string> = {
     folder: 'i-heroicons-folder',
     data_source: 'i-heroicons-cube',
     connection: 'i-heroicons-circle-stack',
+    harness: 'i-heroicons-adjustments-vertical',
     llm_model: 'i-heroicons-cpu-chip',
 }
 
@@ -551,6 +559,11 @@ const LEVELS: Record<string, { key: string; perms: string[] }[]> = {
     connection: [
         { key: 'build', perms: ['create_data_sources'] },
         { key: 'manage', perms: ['manage_connection', 'create_data_sources'] },
+    ],
+    // Use: pick it in the prompt box. Manage: edit it and share it.
+    harness: [
+        { key: 'use', perms: ['use'] },
+        { key: 'manage', perms: ['manage'] },
     ],
 }
 const MODEL_USE = ['use']

@@ -435,6 +435,7 @@ import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
 import SubmitListTool from '~/components/tools/SubmitListTool.vue'
 import EditNoteTool from '~/components/tools/EditNoteTool.vue'
 import RouteModelTool from '~/components/tools/RouteModelTool.vue'
+import DecisionTool from '~/components/tools/DecisionTool.vue'
 import CreateInstructionTool from '~/components/tools/CreateInstructionTool.vue'
 // Knowledge / training harness: instruction edits, eval suites and their runs.
 // A training conversation is almost entirely these blocks, and every one of
@@ -1058,6 +1059,8 @@ function getToolComponent(toolName: string) {
             return EditNoteTool
         case 'route_model':
             return RouteModelTool
+        case 'decision':
+            return DecisionTool
         case 'create_instruction':
             return CreateInstructionTool
         case 'edit_instruction':
