@@ -35,6 +35,7 @@ from app.ai.utils.token_counter import count_tokens, estimate_tokens_fast
 from app.ai.llm import trace as llm_trace
 from app.core.url_safety import check_admin_url
 from app.ai.llm.pii.loader import load_redactor_for_call
+from app.ai.llm.pricing import is_anthropic_model_id as _is_anthropic_model_id
 from app.ai.llm.pii.redactor import PiiRedactor, PiiPromptBlockedError
 from app.ai.llm.pii.context import strip_markers
 from app.ai.llm.pii.vault import MODEL_HINT, PiiVault, StreamRestorer, vault_for
@@ -279,27 +280,6 @@ def _vertex_timeout():
         _int_env("VERTEX_READ_TIMEOUT_S", _DEFAULT_VERTEX_READ_TIMEOUT_S),
         connect=_int_env("VERTEX_CONNECT_TIMEOUT_S", _DEFAULT_VERTEX_CONNECT_TIMEOUT_S),
     )
-
-
-def _is_anthropic_model_id(model_id: Optional[str]) -> bool:
-    """Whether a deployment name denotes an Anthropic model.
-
-    This is the primary routing signal for the Azure provider, ahead of the
-    endpoint. Measured against a live Foundry resource: an Anthropic deployment
-    answers ONLY on ``/anthropic/v1/messages``, and it answers there on every
-    hostname the resource carries (``services.ai``, ``cognitiveservices``,
-    ``openai.azure.com`` alike), while both OpenAI-shaped routes reject it with
-    ``404 api_not_supported``. So the model family decides the surface and the
-    hostname does not enter into it.
-
-    Deployment names are admin-chosen, so this is a heuristic. Foundry defaults
-    the name to the catalog id (``claude-haiku-4-5``), and a renamed deployment
-    still matches as long as the name carries the family. One named to hide it
-    entirely lands on the OpenAI surface and fails as ``model_not_found`` —
-    immediate and legible, not a stall.
-    """
-    name = (model_id or "").strip().lower()
-    return "claude" in name or "anthropic" in name
 
 
 # Every route an Azure resource serves hangs off the same root, so any of them
