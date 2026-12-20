@@ -1368,12 +1368,11 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
-import GenericTool from '~/components/tools/GenericTool.vue'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
 import { useModelLabels } from '~/composables/useModelLabels'
 import ResponseLanguageScope from "~/components/report/ResponseLanguageScope.vue"
-import { ref, shallowRef, nextTick, onMounted, onUnmounted, onBeforeUnmount, provide, watch, computed, type ComponentPublicInstance } from 'vue'
+import { ref, shallowRef, nextTick, onMounted, onUnmounted, onBeforeUnmount, provide, watch, computed } from 'vue'
 import { computeBlockGroups } from '~/composables/useBlockGrouping'
 import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/useSteerPlacement'
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
@@ -1389,11 +1388,6 @@ import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
 import { adoptBuiltinToolName } from '~/utils/toolConfirmation'
 import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
-import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
-import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
-import InspectDataTool from '~/components/tools/InspectDataTool.vue'
-import MCPTool from '~/components/tools/MCPTool.vue'
-import WriteCsvTool from '~/components/tools/WriteCsvTool.vue'
 import InstructionSuggestions from '@/components/InstructionSuggestions.vue'
 import SubAgentWaveStrip from '~/components/report/SubAgentWaveStrip.vue'
 import SubAgentRunPanel from '~/components/report/SubAgentRunPanel.vue'
@@ -1663,7 +1657,6 @@ const hasMore = ref<boolean>(true)
 const isLoadingMore = ref<boolean>(false)
 const cursorBefore = ref<string | null>(null)
 let initialLoadRetries = 0
-const promptText = ref<string>('')
 const isStreaming = ref<boolean>(false)
 // Tracks whether the main completion (analysis) is still running.
 // Flips to false on completion.finished/error, even though isStreaming stays true
@@ -3929,10 +3922,6 @@ watch(rightPanelView, (view) => {
     // Summary keeps the sidebar; every other view wants the horizontal room.
     if (view !== 'summary') collapseSidebar()
 })
-
-function goBack() {
-	if (history.length > 1) history.back()
-}
 
 function toggleReasoning(messageId: string) {
 	const wasCollapsed = isReasoningCollapsed(messageId)
