@@ -66,6 +66,7 @@ from app.data_sources.clients._fulltext_extract import file_sections_from_path
 from app.data_sources.clients._keywords import extract_file_keywords
 from app.data_sources.clients.progress import IndexingCancelled
 from app.data_sources.clients.base import Capability, DataSourceClient
+from app.data_sources.clients._object_store_common import _ext
 
 
 # Extensions we parse into DataFrames / structured objects; everything else is
@@ -141,12 +142,6 @@ def check_network_dir_root(
         if root == base or _is_within(base, root) or (str(base) != "/" and _is_within(root, base)):
             raise ValueError("Directory path points at a protected system or application directory")
     return root
-
-
-def _ext(name: str) -> str:
-    if not name or "." not in name:
-        return ""
-    return name.rsplit(".", 1)[-1].lower()
 
 
 class NetworkDirClient(DataSourceClient):

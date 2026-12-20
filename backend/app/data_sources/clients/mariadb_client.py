@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from typing import List, Generator
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
-from app.data_sources.routines import build_routine_tables, mysql_variants, with_routines
+from app.data_sources.routines import with_routines
 from functools import cached_property
 from app.data_sources.clients._sa_url import (
     MYSQL_DENIED_OPTIONS, MYSQL_PATH_OPTIONS, build_url, render, split_database_options,
@@ -152,12 +152,8 @@ class MariadbClient(DataSourceClient):
         return with_routines(tables, lambda: self.get_routines(t.name for t in tables), source="mariadb",
                              client=self, enabled=self.index_routines)
 
-    def get_routines(self, table_names=()) -> List[Table]:
-        """Stored procedures and functions as schema entries. Tables are named
-        bare (one database per connection), so routines are too."""
-        with self.connect() as conn:
-            variants = mysql_variants(conn, self.database)
-        return build_routine_tables(variants, table_names, lambda schema, name: name)
+    # Same routine listing as MySQL.
+    get_routines = MysqlClient.get_routines
 
     def prompt_schema(self):
         schemas = self.get_schemas()

@@ -190,7 +190,7 @@ _ID = "positional id, not query text"
 
 PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("elasticsearch_client", "ElasticsearchClient", f"{_JSON}, elasticsearch_client.py:1153"),
-    _refused("opensearch_client", "OpenSearchClient", f"{_JSON}, opensearch_client.py:317"),
+    _refused("opensearch_client", "OpenSearchClient", f"{_JSON}, opensearch_client.py:308"),
     _refused("brocade_client", "BrocadeClient", f"{_JSON}, brocade_client.py:448"),
     _refused("appdynamics_client", "AppDynamicsClient", f"{_JSON}, appdynamics_client.py:881"),
     _refused("aria_operations_client", "AriaOperationsClient", f"{_JSON}, aria_operations_client.py:634"),
@@ -232,16 +232,16 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
              "mail search text with no declared renderer, exchange_onprem_client.py:1147"),
     _refused("network_dir_client", "NetworkDirClient",
-             f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1249"),
-    _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1249"),
-    _refused("git_repo_client", "GitLabRepoClient", f"{_FILE}, inherited from network_dir_client.py:1249"),
-    _refused("git_repo_client", "BitbucketRepoClient", f"{_FILE}, inherited from network_dir_client.py:1249"),
-    _refused("graph_drive_client", "OnedriveClient", f"{_FILE}, graph_drive_client.py:1529"),
-    _refused("graph_drive_client", "SharepointClient", f"{_FILE}, graph_drive_client.py:1529"),
-    _refused("graph_onenote_client", "OnenoteClient", f"{_FILE}, inherited from graph_drive_client.py:1529"),
-    _refused("graph_mail_client", "GraphMailClient", f"{_FILE}, inherited from graph_drive_client.py:1529"),
-    _refused("graph_teams_client", "GraphTeamsClient", f"{_FILE}, inherited from graph_drive_client.py:1529"),
-    _refused("google_drive_client", "GoogleDriveClient", f"{_FILE}, google_drive_client.py:629"),
+             f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1244"),
+    _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
+    _refused("git_repo_client", "GitLabRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
+    _refused("git_repo_client", "BitbucketRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
+    _refused("graph_drive_client", "OnedriveClient", f"{_FILE}, graph_drive_client.py:1524"),
+    _refused("graph_drive_client", "SharepointClient", f"{_FILE}, graph_drive_client.py:1524"),
+    _refused("graph_onenote_client", "OnenoteClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
+    _refused("graph_mail_client", "GraphMailClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
+    _refused("graph_teams_client", "GraphTeamsClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
+    _refused("google_drive_client", "GoogleDriveClient", f"{_FILE}, google_drive_client.py:624"),
     _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:867"),
     _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:867"),
     _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:867"),
@@ -320,8 +320,8 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "'#' anywhere but at the start or after a space, a tab or a line end; "
             "'@{' refused anywhere, oracle_bi_client.py:666"),
     _exempt("opensearch_client", "OpenSearchClient",
-            f"{_DISPATCH}: known envelope keys only (opensearch_client.py:336), an index to _search, "
-            "or one parsed SQL SELECT before the SQL plugin, opensearch_client.py:379"),
+            f"{_DISPATCH}: known envelope keys only (opensearch_client.py:327), an index to _search, "
+            "or one parsed SQL SELECT before the SQL plugin, opensearch_client.py:370"),
     _exempt("sisense_client", "SisenseClient",
             f"{_DISPATCH}: one parsed SQL SELECT before any request, the table lookup included, "
             "sisense_client.py:449"),
@@ -397,12 +397,12 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # agent's selected tables. DuckDB parses agent text only on a locked
     # engine, and the query checks run before the query's own parse.
     _exempt("network_dir_client", "NetworkDirClient",
-            f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:557), or one DuckDB SELECT "
+            f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:552), or one DuckDB SELECT "
             "over the selected file tables: told from a file name by a parse on a locked engine "
-            "(network_dir_client.py:1274), then checked before it is parsed and run on a locked engine "
-            "(network_dir_client.py:1276)"),
-    _exempt("graph_drive_client", "GraphDriveClient", f"{_SPEC}: file id or JSON file spec read by GET, graph_drive_client.py:572"),
-    _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:166"),
+            "(network_dir_client.py:1269), then checked before it is parsed and run on a locked engine "
+            "(network_dir_client.py:1271)"),
+    _exempt("graph_drive_client", "GraphDriveClient", f"{_SPEC}: file id or JSON file spec read by GET, graph_drive_client.py:567"),
+    _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:161"),
     _exempt("gmail_mail_client", "GmailMailClient", f"{_SPEC}: message id or Gmail search by GET, gmail_mail_client.py:212"),
     _exempt("slack_messages_client", "SlackMessagesClient",
             f"{_SPEC}: message or conversation id read, or a Slack search (slack_messages_client.py:1198), "

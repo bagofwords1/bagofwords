@@ -367,11 +367,11 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
     (f"{_C}.graph_drive_client", "SharepointClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_iter_listing_files", "alist_files_bounded", "list_files_bounded"}),
-        "__init__ presets the mode (graph_drive_client.py:1563) and the listing reads folders by GET "
-        "(graph_drive_client.py:1567); read_file is GraphDriveClient's"),
+        "__init__ presets the mode (graph_drive_client.py:1558) and the listing reads folders by GET "
+        "(graph_drive_client.py:1562); read_file is GraphDriveClient's"),
     (f"{_C}.graph_drive_client", "OnedriveClient"): (
         "GraphDriveClient", frozenset({"__init__"}),
-        "__init__ presets the mode and recursion only (graph_drive_client.py:1638)"),
+        "__init__ presets the mode and recursion only (graph_drive_client.py:1633)"),
     (f"{_C}.graph_onenote_client", "OnenoteClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_base", "_by_id", "_enforce_page_scope", "_get_all", "_group_chain",

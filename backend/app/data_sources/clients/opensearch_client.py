@@ -4,7 +4,7 @@ from app.data_sources.clients.search_frames import SEARCH_KEYS, SEARCH_GUIDE, re
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients.elasticsearch_client import ElasticsearchClient
 from app.ai.code_execution.sql_guard import ReadOnlyViolation, check_one_select
-from app.ai.prompt_formatters import Table, TableColumn, ServiceFormatter
+from app.ai.prompt_formatters import Table, ServiceFormatter
 
 import json
 import re
@@ -140,17 +140,8 @@ class OpenSearchClient(DataSourceClient):
     # Same mapping walk as Elasticsearch: one implementation, in ElasticsearchClient.
     _flatten_properties = ElasticsearchClient._flatten_properties
 
-    def _table_from_mapping(self, name: str, mappings: Dict[str, Any],
-                            kind: str) -> Table:
-        raw_types: Dict[str, str] = {}
-        columns = self._flatten_properties(mappings.get("properties") or {}, "", raw_types)
-        return Table(
-            name=name,
-            columns=columns,
-            pks=[TableColumn(name="_id", dtype="string")],
-            fks=[],
-            metadata_json={"type": kind, "raw_types": raw_types},
-        )
+    # Same mapping-to-table conversion as Elasticsearch.
+    _table_from_mapping = ElasticsearchClient._table_from_mapping
 
     # Same mapping walk as Elasticsearch: one implementation, in ElasticsearchClient.
     _union_table = staticmethod(ElasticsearchClient._union_table)

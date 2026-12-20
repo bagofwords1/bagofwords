@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import Any, AsyncIterator, Dict, List, Tuple, Type
+from typing import Any, AsyncIterator, Dict, List, Type
 from urllib.parse import urlparse, urljoin
 
 from curl_cffi import requests as cf_requests  # noqa: F401 - tests patch the shared curl_cffi module through this name
@@ -19,6 +19,7 @@ from app.ai.tools.schemas import (
     ToolEndEvent,
 )
 from app.ee.audit.tool_audit import log_tool_audit
+from app.ai.http.safe_client import _content_type_matches
 
 logger = logging.getLogger(__name__)
 
@@ -52,11 +53,6 @@ def _is_safe_host(hostname: str) -> bool:
     addresses). Used to report a refused redirect with its target; the fetch
     itself is guarded and pinned by ``pinned_curl_get`` (app.core.egress)."""
     return is_safe_host(hostname)
-
-
-def _content_type_matches(content_type: str, prefixes: Tuple[str, ...]) -> bool:
-    ct = (content_type or "").lower()
-    return any(ct.startswith(p) for p in prefixes)
 
 
 class WebFetchTool(Tool):
