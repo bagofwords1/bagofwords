@@ -1,12 +1,14 @@
 <template>
   <span class="contents">
-    <!-- One menu for what a conversation runs with: its harness (pick one) and
-         the person's connectors (switch each on or off, sign in). Hidden when
-         there is neither a harness to pick nor a connector to reach. -->
+    <!-- One menu for what a conversation runs with: the person's connectors
+         (switch each on or off, sign in) and, one level down, its harness.
+         Hidden when there is neither a connector to reach nor a harness to
+         choose. -->
     <UPopover
-        v-if="options.length || canCreate || connectors.length"
+        v-if="showHarness || connectors.length"
         v-model:open="menuOpen"
         :popper="{ strategy: 'absolute', placement: 'bottom-start', offset: [0, 8] }"
+        :ui="{ base: 'overflow-visible focus:outline-none relative' }"
     >
         <UTooltip :text="tooltip" :popper="{ strategy: 'fixed', placement: 'bottom-start' }">
             <button
@@ -16,8 +18,8 @@
                 class="relative inline-flex items-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 rounded-md p-2 text-xs max-w-[200px]"
             >
                 <Icon name="heroicons-adjustments-horizontal" class="w-4 h-4 flex-shrink-0" />
-                <!-- Named only when the conversation runs with a harness. -->
-                <span v-if="harnessName && !compact" class="ms-1 truncate" data-testid="prompt-setup-harness">{{ harnessName }}</span>
+                <!-- Named only when the person chose a harness for this conversation. -->
+                <span v-if="selected && !compact" class="ms-1 truncate" data-testid="prompt-setup-harness">{{ selected.name }}</span>
                 <span
                     v-if="needsSignInCount"
                     class="absolute top-1 end-1 w-1.5 h-1.5 rounded-full bg-red-500"
@@ -26,80 +28,102 @@
             </button>
         </UTooltip>
         <template #panel="{ close }">
-            <div class="w-[300px] py-1 text-xs text-start" data-testid="prompt-setup-panel">
-                <!-- Harness: one at a time -->
-                <template v-if="options.length || canCreate">
-                    <div class="px-3 pt-2 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
-                        {{ $t('harnesses.picker.title') }}
-                    </div>
-                    <div class="px-1" data-testid="harness-picker-panel">
-                        <button
-                            type="button"
-                            role="menuitemradio"
-                            :aria-checked="!modelValue"
-                            data-testid="harness-option-auto"
-                            class="w-full flex items-start gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-subtle"
-                            @click="choose('')"
-                        >
-                            <Icon name="heroicons-check" class="w-4 h-4 mt-0.5 flex-shrink-0 text-ink" :class="{ invisible: !!modelValue }" />
-                            <span class="min-w-0">
-                                <span class="block text-xs font-medium text-ink">{{ $t('harnesses.picker.automatic') }}</span>
-                                <span class="block text-2xs text-ink-muted truncate">{{ automaticHint }}</span>
-                            </span>
-                        </button>
-                        <div v-for="option in options" :key="option.id" class="flex items-stretch rounded-md hover:bg-surface-subtle">
-                            <button
-                                type="button"
-                                role="menuitemradio"
-                                :aria-checked="modelValue === option.id"
-                                :data-testid="`harness-option-${option.id}`"
-                                class="flex-1 min-w-0 flex items-start gap-2 px-2 py-1.5 text-start"
-                                @click="choose(option.id)"
-                            >
-                                <Icon name="heroicons-check" class="w-4 h-4 mt-0.5 flex-shrink-0 text-ink" :class="{ invisible: modelValue !== option.id }" />
-                                <span class="min-w-0">
-                                    <span class="block text-xs font-medium text-ink truncate">{{ option.name }}</span>
-                                    <span v-if="option.description" class="block text-2xs text-ink-muted truncate">{{ option.description }}</span>
-                                </span>
-                            </button>
-                            <!-- Whoever can edit it adjusts it from here. -->
-                            <UTooltip v-if="option.can_manage" :text="$t('harnesses.quick.edit')" :popper="{ strategy: 'fixed', placement: 'top' }">
-                                <button
-                                    type="button"
-                                    :data-testid="`harness-edit-${option.id}`"
-                                    :aria-label="$t('harnesses.quick.editNamed', { name: option.name })"
-                                    class="h-full px-2 text-ink-muted hover:text-ink rounded-md"
-                                    @click="edit(option.id, close)"
-                                >
-                                    <Icon name="heroicons-pencil-square" class="w-4 h-4" />
-                                </button>
-                            </UTooltip>
-                        </div>
-                        <button
-                            v-if="canCreate"
-                            type="button"
-                            data-testid="harness-option-new"
-                            class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start text-xs text-ink-2 hover:text-ink hover:bg-surface-subtle"
-                            @click="edit('', close)"
-                        >
-                            <Icon name="heroicons-plus" class="w-4 h-4 flex-shrink-0" />
-                            {{ $t('harnesses.new') }}
-                        </button>
-                    </div>
-                </template>
-
+            <div class="w-[280px] py-1 text-xs text-start" data-testid="prompt-setup-panel">
                 <!-- Connectors: any number, each on or off -->
                 <template v-if="connectors.length">
-                    <div
-                        class="px-3 pt-2 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted"
-                        :class="{ 'mt-1 border-t border-line-subtle': options.length || canCreate }"
-                    >
+                    <div class="px-3 pt-2 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
                         {{ $t('connectors.title') }}
                     </div>
                     <div data-testid="connectors-panel">
                         <ConnectorsList :connectors="connectors" @browse="close(); showBrowse = true" @credentials="openCredentials" />
                     </div>
                 </template>
+
+                <!-- Harness: one row that opens the list beside the menu -->
+                <div
+                    v-if="showHarness"
+                    class="relative px-1"
+                    :class="{ 'mt-1 pt-1 border-t border-line-subtle': connectors.length }"
+                    @mouseenter="harnessOpen = true"
+                    @mouseleave="harnessOpen = false"
+                >
+                    <button
+                        type="button"
+                        data-testid="harness-row"
+                        aria-haspopup="menu"
+                        :aria-expanded="harnessOpen"
+                        class="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start text-gray-700 dark:text-gray-300 hover:bg-surface-subtle"
+                        :class="{ 'bg-surface-subtle': harnessOpen }"
+                        @click="harnessOpen = !harnessOpen"
+                    >
+                        <Icon name="heroicons-adjustments-horizontal" class="w-4 h-4 flex-shrink-0 text-ink-muted" />
+                        <span class="flex-1">{{ $t('harnesses.picker.title') }}</span>
+                        <span class="max-w-[45%] truncate text-ink-muted" data-testid="harness-row-current">{{ currentLabel }}</span>
+                        <Icon name="heroicons-chevron-right" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted rtl:rotate-180" />
+                    </button>
+
+                    <div
+                        v-if="harnessOpen"
+                        role="menu"
+                        data-testid="harness-picker-panel"
+                        class="absolute z-popover top-0 start-full w-64 ps-1"
+                    >
+                        <div class="rounded-lg border border-line bg-surface-elevated shadow-lg p-1">
+                            <button
+                                type="button"
+                                role="menuitemradio"
+                                :aria-checked="!modelValue"
+                                data-testid="harness-option-auto"
+                                class="w-full flex items-start gap-2 px-2 py-1.5 rounded-md text-start hover:bg-surface-subtle"
+                                @click="choose('')"
+                            >
+                                <Icon name="heroicons-check" class="w-4 h-4 mt-0.5 flex-shrink-0 text-ink" :class="{ invisible: !!modelValue }" />
+                                <span class="min-w-0">
+                                    <span class="block text-xs font-medium text-ink">{{ $t('harnesses.picker.automatic') }}</span>
+                                    <span class="block text-2xs text-ink-muted truncate">{{ automaticHint }}</span>
+                                </span>
+                            </button>
+                            <div v-for="option in options" :key="option.id" class="flex items-stretch rounded-md hover:bg-surface-subtle">
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    :aria-checked="modelValue === option.id"
+                                    :data-testid="`harness-option-${option.id}`"
+                                    class="flex-1 min-w-0 flex items-start gap-2 px-2 py-1.5 text-start"
+                                    @click="choose(option.id)"
+                                >
+                                    <Icon name="heroicons-check" class="w-4 h-4 mt-0.5 flex-shrink-0 text-ink" :class="{ invisible: modelValue !== option.id }" />
+                                    <span class="min-w-0">
+                                        <span class="block text-xs font-medium text-ink truncate">{{ option.name }}</span>
+                                        <span v-if="option.description" class="block text-2xs text-ink-muted truncate">{{ option.description }}</span>
+                                    </span>
+                                </button>
+                                <!-- Whoever can edit it opens it from the cog. -->
+                                <UTooltip v-if="option.can_manage" :text="$t('harnesses.quick.edit')" :popper="{ strategy: 'fixed', placement: 'top' }">
+                                    <button
+                                        type="button"
+                                        :data-testid="`harness-edit-${option.id}`"
+                                        :aria-label="$t('harnesses.quick.editNamed', { name: option.name })"
+                                        class="h-full px-2 text-ink-muted hover:text-ink rounded-md"
+                                        @click="edit(option.id, close)"
+                                    >
+                                        <Icon name="heroicons-cog-6-tooth" class="w-4 h-4" />
+                                    </button>
+                                </UTooltip>
+                            </div>
+                            <button
+                                v-if="canCreate"
+                                type="button"
+                                data-testid="harness-option-new"
+                                class="w-full flex items-center gap-2 px-2 py-1.5 mt-1 border-t border-line-subtle rounded-none text-start text-xs text-ink-2 hover:text-ink hover:bg-surface-subtle"
+                                @click="edit('', close)"
+                            >
+                                <Icon name="heroicons-plus" class="w-4 h-4 flex-shrink-0" />
+                                {{ $t('harnesses.new') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </template>
     </UPopover>
@@ -157,12 +181,19 @@ async function onSaved(id: string) {
 }
 
 const selected = computed(() => options.value.find(o => o.id === props.modelValue) || null)
-// The harness this conversation runs with, or '' for the organization's settings.
-const harnessName = computed(() => selected.value?.name || automatic.value?.name || '')
+// What the Harness row shows: the pick, or "Automatic".
+const currentLabel = computed(() => selected.value?.name || t('harnesses.picker.automatic'))
+// The row is there only when there is a choice to make: a harness other than
+// the one that already applies on its own (someone whose only harness is the
+// default has nothing to pick), or a pick to undo. Building and editing
+// harnesses is Admin > Harnesses; the cog here is for the ones listed.
+const showHarness = computed(() =>
+    !!props.modelValue || options.value.some(o => o.id !== automatic.value?.id))
+const harnessOpen = ref(false)
 const automaticHint = computed(() =>
     automatic.value ? t('harnesses.picker.automaticUses', { name: automatic.value.name }) : t('harnesses.picker.automaticNone'))
 const tooltip = computed(() =>
-    harnessName.value ? t('harnesses.picker.tooltip', { name: harnessName.value }) : t('harnesses.picker.menuTitle'))
+    selected.value ? t('harnesses.picker.tooltip', { name: selected.value.name }) : t('harnesses.picker.menuTitle'))
 
 // ── connectors ──────────────────────────────────────────────────────────────
 const { connectors, load: loadConnectors, connectorStatus } = useConnectors()
@@ -174,7 +205,9 @@ const credsDs = ref<any>(null)
 const needsSignInCount = computed(() =>
     connectors.value.filter((ds: any) => ['sign_in', 'offline'].includes(connectorStatus(ds))).length)
 // Refresh on open so a sign-in or sign-out elsewhere shows here.
-watch(menuOpen, (open) => { if (open) { loadConnectors(); load() } })
+watch(menuOpen, (open) => {
+    if (open) { loadConnectors(); load() } else harnessOpen.value = false
+})
 function openCredentials(ds: any) {
     credsDs.value = asCredentialsModalSource(ds)
     showCredsModal.value = true
