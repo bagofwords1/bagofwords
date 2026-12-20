@@ -1,6 +1,8 @@
 # Release Notes
 
 ## Version 0.0.658 (December 20, 2026)
+- Added harnesses: named changes to the AI settings for all conversations or for specific agents, with their own permissions and locked settings, picked in the prompt box (#2225) — Admin → Harnesses
+- Added decisions: a decision model makes the agent's opening choices in one fast call, and optionally before each step (#2225) — AI settings, "Default decision model"
 - Added WhatsApp as a broadcast channel: sent inside the 24-hour window, otherwise when the person next writes, then by the next channel (#2233) — AI settings → Broadcasts, "WhatsApp wait (days)" (default 7)
 - Added warnings before removing or deleting a connection that published dashboards use, and a notice to each dashboard's owner with Fix with the agent (#2234)
 - Added custom table refresh on weekdays, chosen days, monthly or every N hours, and a load-once option (#2235) — Cache tab, "Refresh automatically"

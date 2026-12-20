@@ -5,7 +5,7 @@ nullable: rows written before this revision read as an ordinary tool call the
 planner issued. See app/ai/prehook.py.
 
 Revision ID: prehook01
-Revises: entformer01
+Revises: stepoutcome01
 Create Date: 2026-12-18
 """
 import sqlalchemy as sa
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "prehook01"
-down_revision = "entformer01"
+down_revision = "stepoutcome01"
 branch_labels = None
 depends_on = None
 
