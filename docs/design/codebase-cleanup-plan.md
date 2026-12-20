@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 42 / 82 steps done · **PRs:** #2194 (steps 1–36, merged 2026-12-19) and #2232 (remaining steps, one branch; see "Pull requests") · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
+**Progress:** 48 / 82 steps done · **PRs:** #2194 (steps 1–36, merged 2026-12-19) and #2232 (remaining steps, one branch; see "Pull requests") · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -181,13 +181,13 @@ to get a green run.
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
-| P4.1 | Add one `auth_headers(token, org_id)` helper; migrate `tests/e2e/rbac` first as the pattern | ☐ | | |
-| P4.2 | Migrate remaining auth-header copies (~220 total), one PR per top-level test directory | ☐ | | |
-| P4.3 | Replace 112 local `_run = asyncio.run` wrappers with one shared helper or async tests | ☐ | | |
-| P4.4 | One shared `generate_df` (144 copies) | ☐ | | |
-| P4.5 | One shared `_Planner` stub (11 files) and one fake LLM (7 files) in `tests/mocks` | ☐ | | |
-| P4.6 | Frontend: confirm whether the 42 `.mjs` test files outside `frontend/tests/unit` run anywhere (CI globs only `tests/unit/*.mjs`). For each: run it; passing and useful → move under `tests/unit` or widen the CI glob; obsolete → delete; failing → fix or file an issue | ☐ | | |
-| P4.7 | Frontend: survey the 181 `.mjs` unit tests for duplicated setup/helpers (not measured in the baseline survey); record the count here and unify the repeated ones into a shared test helper | ☐ | | |
+| P4.1 | Add one `auth_headers(token, org_id)` helper; migrate `tests/e2e/rbac` first as the pattern | ☑ | #2232 | `tests/fixtures/http.py: auth_headers(token, org_id)`. 111 exact copies under `tests/e2e/rbac` now import it under their local name; no call site changes |
+| P4.2 | Migrate remaining auth-header copies (~220 total), one PR per top-level test directory | ☑ | #2232 | 105 more files migrated (216 exact copies in total). Re-measured: 248 definitions in 12 shapes; the 32 with another shape (no `str()`, a dict argument, other parameter names) are left as they are |
+| P4.3 | Replace 112 local `_run = asyncio.run` wrappers with one shared helper or async tests | ◐ | #2232 | `tests/fixtures/aio.py: run(coro)`. 100 of the 120 exact wrappers migrated and 89 now-unused `import asyncio` lines removed; the 20 under `tests/e2e/rbac` wait for that suite's verification run. 54 functions named `_run` do something else and stay |
+| P4.4 | One shared `generate_df` (144 copies) | ⊘ |  | Not duplication. There are only 2 real `generate_df` functions in tests; the rest are 450 code strings fed to the executor as test data, 369 of them distinct (the largest identical group is 12) |
+| P4.5 | One shared `_Planner` stub (11 files) and one fake LLM (7 files) in `tests/mocks` | ⊘ |  | Not duplication. The 11 `_Planner` stubs have 11 different bodies (19 to 41 lines, each scripted for its test) and the 11 fake LLM classes 10 different bodies. A shared stub would be a new configurable test double, not a merge |
+| P4.6 | Frontend: confirm whether the 42 `.mjs` test files outside `frontend/tests/unit` run anywhere (CI globs only `tests/unit/*.mjs`). For each: run it; passing and useful → move under `tests/unit` or widen the CI glob; obsolete → delete; failing → fix or file an issue | ☑ | #2232 | Of the 42 files: 37 drive a running stack (feedback-loop tools) and stay, 1 is a replay tool that needs an input directory, 2 are helpers. The 2 real offline tests that pass moved to `tests/unit` (`connectionSigninStatus.mjs`, `toolOutcome.mjs`), so CI now runs them |
+| P4.7 | Frontend: survey the 181 `.mjs` unit tests for duplicated setup/helpers (not measured in the baseline survey); record the count here and unify the repeated ones into a shared test helper | ☑ |  | Surveyed 146 files. Two support modules already exist (`support/chromium.mjs` used by 24 files, `support/chatHarness.mjs` by 15). What repeats beyond them is one-liners: an iframe lookup (15 files), a `scenario` collector (8), three variants of a `read` helper (13) and a `transpile` wrapper (8). Not worth a shared module; nothing changed |
 | P4.8 | Make backend unit tests gate CI: fix the failures listed in the P0.2 baseline, then remove `continue-on-error: true` from the unit-test job in `.github/workflows/e2e-tests.yml` (blocked on D7) | ⊘ |  | D7: no. The unit-test job stays non-blocking |
 
 ## Phase 5 — Frontend: unused code
@@ -202,8 +202,8 @@ prefixed auto-import name and the bare basename across the repo. After each step
 | P5.2 | Same for hot files (`layouts/default.vue`, `KnowledgeExplorer.vue`), one tiny PR | ☑ | #2166 | 2 lines in 2 files |
 | P5.3 | Delete unreferenced components: `ExportMenu`, `InstructionFolderPicker`, `PublishModal`, `RunStepHeader`, `TrainingInstructionsSummary`, `datasources/ResourcesSelector`, `home/RecentReports`, `monitoring/ManageSuitesModal`, `ee/components/UpgradeBanner` (1,443+ LOC) | ☑ | #2159 | 9 components, 1,473 lines |
 | P5.4 | Delete dead exports: `publishStatusDotClass`, `publishStatusOptions`, `isExcelSession`, `baseConnectionName`, `dominantDir`, `PromptMode`, `defaultRecurringSchedule`, `getOperatorsForType`, `mentionsField`. Keep `useDebouncedRef` (adopted in P6.7) | ☑ | #2160 | 9 exports plus `PUBLISH_STATUSES`, which only one of them read, and the `decideDir` import they left unused |
-| P5.5 | Remove unused dependencies: `gridstack` + `plugins/gridstack.min.css`, `vue-draggable-resizable` + its plugin, `http-proxy`, `@nuxt/types`, `@nuxt/typescript-build`, `@nuxt/typescript-runtime` | ☐ | | |
-| P5.6 | Declare the 7 dependencies imported but not listed: `echarts`, `markdown-it`, `dompurify`, `@vueuse/core`, `@tiptap/vue-3`, `@tiptap/starter-kit`, `@tiptap/pm` (pin to the versions currently resolved) | ☐ | | |
+| P5.5 | Remove unused dependencies: `gridstack` + `plugins/gridstack.min.css`, `vue-draggable-resizable` + its plugin, `http-proxy`, `@nuxt/types`, `@nuxt/typescript-build`, `@nuxt/typescript-runtime` | ☑ | #2232 | All six removed, with the unused `vue-draggable-resizable` plugin, its stylesheet and `gridstack.min.css`. 70 packages leave `yarn.lock`; none is added or upgraded |
+| P5.6 | Declare the 7 dependencies imported but not listed: `echarts`, `markdown-it`, `dompurify`, `@vueuse/core`, `@tiptap/vue-3`, `@tiptap/starter-kit`, `@tiptap/pm` (pin to the versions currently resolved) | ☑ | #2232 | All seven declared at the exact versions already installed (echarts 5.6.0, markdown-it 14.3.3, dompurify 3.5.1, @vueuse/core 13.9.0, tiptap 2.27.2) |
 | P5.7 | Delete unused images `public/assets/empty-states/empty-{waterfall,dunes,leaves,meadow}.png`. Do not touch `data_sources_icons/` or `llm_providers_icons/` | ☑ | #2161 | 4 images, 784 KB |
 | P5.8 | Remove the 24 `console.log` leftovers (13 in `GitRepoModalComponent.vue`, 6 in `ArtifactFrame.vue`) | ☑ | #2162 | 17 removed; `ArtifactFrame.vue` (6) and `pages/reports/[id]/index.vue` (1) remain as hot files |
 | P5.9 | Remove `frontend/.repro/`; fold the 6 Playwright configs into as few as CI and the skills need | ⏸ |  | `.repro/` kept (D10). The two configs are not deleted yet: they are the only way to run the five `*.shot.ts` screenshot specs (4 under `tests/instructions`, 1 under `tests/empty-states`), so deleting them alone orphans those specs. Needs a yes/no on deleting configs and specs together |
@@ -374,6 +374,8 @@ The table below is the review record for #2194.
 | 2026-12-19 | #2194 merged | #2194 | Steps 1–36 are on `main` |
 | 2026-12-20 | follow-up to #2194 | #2232 | Three unused imports that reached `main` after the merge removed; three `publishStatus*` helpers left unused by the `/old_agents` removal deleted |
 | 2026-12-20 | P2.5–P2.8, P2.10, P2.13 | #2232 | Phase 2 finished: `create_widget` tool, the `CodeExecutionManager` shim, eight never-imported modules and one test-only service deleted. Every module under `app/` now imports; same 108 tools, 168 mappers, 189 tables |
+| 2026-12-20 | P4.1–P4.7 | #2232 | 216 auth-header copies and 100 `asyncio.run` wrappers replaced by two shared helpers; two offline frontend tests moved under `tests/unit` so CI runs them. P4.4 and P4.5 skipped after measuring: the "copies" are distinct test data and distinct stubs |
+| 2026-12-20 | P5.5, P5.6 | #2232 | Six unused frontend dependencies removed, seven used ones declared |
 
 ## Appendix A — Baselines (P0.2)
 
