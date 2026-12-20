@@ -121,7 +121,6 @@ const previewText = computed<string>(() => {
 
 const hasDetail = computed<boolean>(() => !!title.value || columnNames.value.length > 0 || rowPreview.value.length > 0)
 
-const collapsed = ref(true)
 </script>
 
 <style scoped>

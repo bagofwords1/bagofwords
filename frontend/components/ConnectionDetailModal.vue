@@ -185,7 +185,6 @@ const isOpen = computed({
   set: (value) => emit('update:modelValue', value)
 })
 
-const testing = ref(false)
 const testResult = ref<{ success: boolean; message: string } | null>(null)
 const showEditModal = ref(false)
 const showMcpEditModal = ref(false)
@@ -213,11 +212,6 @@ const userStatus = computed(() => statusOverride.value || detail.value?.user_sta
 const hasUserCredentials = computed(() => !!userStatus.value?.has_user_credentials)
 // Owner/admin runs via the connection's system (service principal) creds.
 const usesServiceAccount = computed(() => userStatus.value?.effective_auth === 'system')
-// Non-admin viewer running on their own per-user (OBO) creds: show a user-scoped
-// summary instead of the shared service-principal indexing run + logs.
-const isPerUserViewer = computed(() =>
-  requiresUserAuth.value && hasUserCredentials.value && !canUpdateDataSource.value
-)
 // Admin/owner query-identity toggle (delegated/OBO connections).
 const canSwitchIdentity = computed(() => !!userStatus.value?.can_switch_identity)
 const queryIdentity = computed<'self' | 'service_account'>(() =>
@@ -289,22 +283,6 @@ watch(() => showIntegrationEditModal.value, (v) => { if (v) integrationTab.value
 const dataShape = computed(() => props.connection?.data_shape
   || (['mcp', 'custom_api'].includes(props.connection?.type) ? 'tools' : 'tables'))
 const isToolShape = computed(() => dataShape.value === 'tools')
-const toolCount = computed(() => props.connection?.tool_count || 0)
-
-const countLabel = computed(() => {
-  if (dataShape.value === 'tools') return t('data.toolsLabel')
-  if (dataShape.value === 'files') return t('data.filesLabel')
-  if (dataShape.value === 'objects') return t('data.collectionsLabel')
-  return t('data.tablesLabel')
-})
-
-// Per-user viewer summary ("{n} files accessible"), shape-aware.
-const accessibleSummary = computed(() => {
-  if (dataShape.value === 'tools') return t('data.toolsAccessible', { n: toolCount.value })
-  if (dataShape.value === 'files') return t('data.filesAccessible', { n: tableCount.value })
-  if (dataShape.value === 'objects') return t('data.collectionsAccessible', { n: tableCount.value })
-  return t('data.tablesAccessible', { n: tableCount.value })
-})
 
 const accessibleAgents = ref<Array<{id: string; name: string; icon?: string | null}>>([])
 const loadingAgents = ref(false)
@@ -350,9 +328,6 @@ const accessStatus = computed(() => getEffectiveStatus({
   user_status: personalAccess.value ? userStatus.value : { connection: detail.value?.last_connection_status || detail.value?.user_status?.connection || props.connection?.last_connection_status || userStatus.value?.connection },
   indexing: personalAccess.value ? indexingState.value : detail.value?.indexing || props.connection?.indexing,
 }))
-const availableCount = computed(() => personalAccess.value
-  ? (indexingState.value?.stats?.table_count ?? myTableCountOverride.value ?? null)
-  : isToolShape.value ? toolCount.value : tableCount.value)
 const personalWarnings = computed(() => personalAccess.value && indexingState.value?.status === 'completed' ? (indexingState.value.events || []).filter(e => ['warning', 'warn', 'error'].includes(e.level)).slice(-3) : [])
 async function handleTested() { await fetchDetail(); emit('updated') }
 
@@ -382,15 +357,6 @@ watch(() => props.modelValue, (open) => {
   fetchDetail()
 })
 
-const tableCount = computed(
-  () => myTableCountOverride.value ?? detail.value?.table_count ?? (props.connection?.table_count || 0))
-const agentCount = computed(() => detail.value?.agent_count ?? (props.connection?.agent_count || 0))
-const customQueriesCount = computed(
-  () => detail.value?.custom_queries_count ?? props.connection?.custom_queries_count ?? 0)
-const customQueriesSupported = computed(
-  () => !!(detail.value?.custom_queries_supported ?? props.connection?.custom_queries_supported))
-const agentNames = computed(() => detail.value?.agent_names ?? (props.connection?.agent_names || []))
-
 function checkedAgo(ts: string | null | undefined) {
   if (!ts) return null
   const seconds = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
@@ -404,29 +370,10 @@ const headerCheckedDisplay = computed(() => checkedAgo(detail.value?.last_connec
   || (!personalAccess.value ? detail.value?.last_checked_at || props.connection?.last_checked_at || userStatus.value?.last_checked_at : null)))
 const personalCheckedDisplay = computed(() => checkedAgo(userStatus.value?.last_checked_at || userStatus.value?.last_used_at))
 
-const lastIndexedDisplay = computed(() => {
-  const ts = indexingState.value?.finished_at
-  if (!ts) return ''
-  const seconds = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
-  if (seconds < 60) return t('data.justNow')
-  if (seconds < 3600) return t('data.minutesAgo', { n: Math.floor(seconds / 60) })
-  if (seconds < 86400) return t('data.hoursAgo', { n: Math.floor(seconds / 3600) })
-  return t('data.daysAgo', { n: Math.floor(seconds / 86400) })
-})
-
 // When THIS user last pulled their accessible tables. Prefer a fresh local
 // timestamp set right after a per-user reload; otherwise the last successful
 // use of their creds from the connection payload.
 const myRefreshedAt = ref<string | null>(null)
-const myLastRefreshedDisplay = computed(() => {
-  const ts = myRefreshedAt.value || props.connection?.user_status?.last_used_at
-  if (!ts) return ''
-  const seconds = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
-  if (seconds < 60) return t('data.justNow')
-  if (seconds < 3600) return t('data.minutesAgo', { n: Math.floor(seconds / 60) })
-  if (seconds < 86400) return t('data.hoursAgo', { n: Math.floor(seconds / 3600) })
-  return t('data.daysAgo', { n: Math.floor(seconds / 86400) })
-})
 
 // The user's own catalog sync is always theirs to stop.
 const stoppingMySync = ref(false)
@@ -497,34 +444,6 @@ const editFormValues = computed(() => {
     credentials: connectionDetails.value.credentials_meta || {}
   }
 })
-
-async function testConnection() {
-  if (!props.connection?.id || testing.value) return
-  testing.value = true
-  testResult.value = null
-  try {
-    const { data, error } = await useMyFetch(`/connections/${props.connection.id}/test`, { method: 'POST' })
-    if (error.value) {
-      const body = (error.value as any)?.data
-      const detail = typeof body?.detail === 'string' ? body.detail : null
-      const message = detail && body?.request_id
-        ? t('data.errorWithReference', { message: detail, id: body.request_id })
-        : detail || t('data.testFailed')
-      testResult.value = { success: false, message }
-    } else {
-      const result = data.value as any
-      testResult.value = {
-        success: result.success,
-        message: result.success ? t('data.connectionSuccessful') : (result.message || t('data.connectionFailed'))
-      }
-    }
-    emit('updated')
-  } catch (e: any) {
-    testResult.value = { success: false, message: e.message || t('data.testFailed') }
-  } finally {
-    testing.value = false
-  }
-}
 
 const editLastTest = ref<{ success: boolean; message: string } | null>(null)
 async function openEdit() {

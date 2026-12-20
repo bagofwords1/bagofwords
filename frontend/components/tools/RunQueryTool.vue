@@ -68,16 +68,11 @@ defineEmits(['editQuery', 'openDataPanel'])
 
 const { t } = useResponseI18n()
 
-// Always collapsed by default — the header line carries the values, the data
-// is one click away.
-const detailsCollapsed = ref(true)
-
 const status = computed<string>(() => props.toolExecution?.status || '')
 const rj = computed<any>(() => props.toolExecution?.result_json || {})
 const args = computed<any>(() => props.toolExecution?.arguments_json || {})
 
 const isSuccess = computed<boolean>(() => rj.value.success === true)
-const isCached = computed<boolean>(() => rj.value.cached === true)
 const errorMessage = computed<string>(() => rj.value.error || '')
 const hasError = computed<boolean>(() => !!errorMessage.value)
 const missingParams = computed<any[]>(() => rj.value.missing_params || [])

@@ -170,10 +170,6 @@ const isInProgress = computed(() => {
   return !s || s === 'in_progress'
 })
 
-const failedAny = computed(() => progress.value.failed > 0 || progress.value.status === 'error')
-
-const canExpand = computed(() => progress.value.cases.length > 0 || !!progress.value.run_id)
-
 const canStop = computed(() =>
   !props.readonly
   && ((isInProgress.value && !!props.systemCompletionId) || isDetachedInProgress.value)

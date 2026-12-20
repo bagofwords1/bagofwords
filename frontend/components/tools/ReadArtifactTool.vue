@@ -132,7 +132,7 @@ const props = defineProps<Props>()
 
 const toast = useToast()
 
-const isCollapsed = ref(true) // Collapsed by default like DescribeTablesTool
+// Collapsed by default like DescribeTablesTool
 const isCodeExpanded = ref(false) // Code also collapsed by default
 
 // Basic computed values
@@ -202,11 +202,6 @@ const errorMessage = computed(() => {
 // Helpers
 function formatNumber(n: number): string {
   return new Intl.NumberFormat().format(n)
-}
-
-// Actions
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
 }
 
 function toggleCode() {

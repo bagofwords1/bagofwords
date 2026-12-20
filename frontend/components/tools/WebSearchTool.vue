@@ -84,16 +84,11 @@ const queries = computed<string[]>(() => {
 const displayQuery = computed<string>(() => queries.value[0] || '')
 const extraQueries = computed<string[]>(() => queries.value.slice(1))
 
-const hasSourcesField = computed<boolean>(() => Array.isArray(result.value?.sources))
 const sources = computed<Array<{ title?: string; url: string }>>(() => {
   const s = result.value?.sources
   return Array.isArray(s) ? s.filter((x: any) => x && x.url) : []
 })
 
-// Expandable when there's detail worth revealing.
-const expandable = computed<boolean>(() =>
-  sources.value.length > 0 || extraQueries.value.length > 0 || (isSuccess.value && hasSourcesField.value)
-)
 const expanded = ref(false)
 
 function hostOf(url: string): string {

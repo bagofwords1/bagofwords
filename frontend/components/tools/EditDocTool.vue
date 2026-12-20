@@ -80,7 +80,6 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits(['openArtifact'])
 
-const isCollapsed = ref(true)
 const status = computed(() => props.toolExecution.status)
 const docId = computed(() => props.toolExecution.result_json?.doc_id)
 const docTitle = computed(() => props.toolExecution.result_json?.title || props.toolExecution.arguments_json?.title || '')

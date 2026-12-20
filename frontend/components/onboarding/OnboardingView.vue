@@ -263,17 +263,6 @@ function getCurrentStepDescription() {
   return stepMeta.value.get(key)?.description || t('onboarding.fallbackDescription')
 }
 
-function getCurrentStepIcon() {
-  switch (currentStepKey.value) {
-    case 'onboarding': return 'heroicons-play'
-    case 'llm_configured': return 'heroicons-cpu-chip'
-    case 'data_source_created': return 'heroicons-circle-stack'
-    case 'schema_selected': return 'heroicons-table-cells'
-    case 'instructions_added': return 'heroicons-document-text'
-    default: return 'heroicons-play'
-  }
-}
-
 function getCurrentStepButtonText() {
   if (onboarding.value?.completed) return t('onboarding.completed')
   if (onboarding.value?.dismissed) return t('onboarding.resumeSetup')
@@ -304,11 +293,6 @@ function goToCurrentStep() {
     default:
       return router.push('/')
   }
-}
-
-async function skipForNow() {
-  await updateOnboarding({ dismissed: true })
-  router.push('/')
 }
 
 async function goToNextStep() {

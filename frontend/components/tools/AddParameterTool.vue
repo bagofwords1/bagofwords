@@ -62,7 +62,6 @@ const props = defineProps<Props>()
 
 const { t } = useResponseI18n()
 
-const isCollapsed = ref(true)
 const status = computed(() => props.toolExecution.status)
 const param = computed(() => props.toolExecution.arguments_json?.parameter || {})
 const paramLabel = computed(() => param.value.label || param.value.name || '')

@@ -1649,15 +1649,6 @@ async function addToDashboard() {
   }
 }
 
-// Helper for external broadcasts
-function broadcastDefaultStep(step: any) {
-  try {
-    if (step?.query_id) {
-      window.dispatchEvent(new CustomEvent('query:default_step_changed', { detail: { query_id: step.query_id, step } }))
-    }
-  } catch {}
-}
-
 // Window listeners registered by THIS instance. Kept per instance (not on a
 // window global) because several previews live on a page at once — the
 // timeline cards plus the side-panel copy — and a shared slot would let the

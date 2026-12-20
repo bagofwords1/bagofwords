@@ -177,9 +177,6 @@ const prompts = ref<Prompt[]>([])
 const isLoading = ref(false)
 const agents = ref<{ id: string; name: string; type?: string }[]>([])
 
-const agentNames = computed<Record<string, string>>(() =>
-  Object.fromEntries(agents.value.map(a => [a.id, a.name])),
-)
 // id → { name, type } for the card chips' DataSourceIcon.
 const agentMap = computed<Record<string, { name: string; type?: string; icon?: string | null; icon_token?: string | null }>>(() =>
   Object.fromEntries(agents.value.map(a => [a.id, { name: a.name, type: a.type, icon: a.icon, icon_token: a.icon_token }])),

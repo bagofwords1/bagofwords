@@ -27,11 +27,5 @@ const props = defineProps<{
 const status = computed(() => props.toolExecution.status)
 
 
-const isCollapsed = ref(false)
-
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
-
 
 </script>

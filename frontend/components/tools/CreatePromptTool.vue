@@ -93,7 +93,6 @@ interface ToolExecution {
 }
 const props = defineProps<{ toolExecution: ToolExecution }>()
 
-const isExpanded = ref(true)
 const status = computed<string>(() => props.toolExecution?.status || '')
 
 const isSuccess = computed(() => status.value === 'success' && (props.toolExecution?.result_json || {}).success === true)
@@ -130,9 +129,6 @@ const errorMessage = computed(() => {
   return ''
 })
 
-function toggleExpanded() {
-  if (status.value !== 'running' || promptText.value) isExpanded.value = !isExpanded.value
-}
 function openPrompts() {
   navigateTo('/prompts')
 }

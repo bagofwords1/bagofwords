@@ -53,7 +53,6 @@ interface Props {
 }
 const props = defineProps<Props>()
 
-const isExpanded = ref(false)
 const status = computed(() => props.toolExecution.status)
 const isSuccess = computed(() => status.value === 'success')
 const title = computed(() => props.toolExecution.result_json?.title || props.toolExecution.arguments_json?.title || '')

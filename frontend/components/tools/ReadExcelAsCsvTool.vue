@@ -79,7 +79,6 @@ const csvPreview = computed<string>(() => {
 
 const hasDetail = computed<boolean>(() => !!csv.value)
 
-const collapsed = ref(true)
 </script>
 
 <style scoped>

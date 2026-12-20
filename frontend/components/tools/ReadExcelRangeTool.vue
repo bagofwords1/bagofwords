@@ -99,7 +99,6 @@ const ranges = computed(() => resultRanges.value.map(r => ({
 
 const hasDetail = computed<boolean>(() => ranges.value.some(r => !!r.preview))
 
-const collapsed = ref(true)
 </script>
 
 <style scoped>

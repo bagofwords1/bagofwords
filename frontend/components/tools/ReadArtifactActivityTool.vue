@@ -55,8 +55,6 @@ const props = defineProps<{
   readonly?: boolean
 }>()
 
-const isExpanded = ref(false)
-
 const status = computed(() => props.toolExecution?.status || '')
 const isRunning = computed(() => status.value === 'running' || status.value === 'in_progress')
 const rj = computed<any>(() => props.toolExecution?.result_json || {})

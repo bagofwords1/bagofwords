@@ -173,14 +173,6 @@ const relatedInstructions = computed<any[]>(() => {
 
 const showInstructions = ref(false)
 
-// Whole result list collapsed by default; header shows table names + icons
-const isCollapsed = ref(true)
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
-
-const hasContent = computed<boolean>(() => topTables.value.length > 0 || relatedInstructions.value.length > 0)
-
 // Deduped tables for the compact header line
 const HEADER_MAX_TABLES = 6
 const dedupedTables = computed<any[]>(() => {

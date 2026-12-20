@@ -455,13 +455,6 @@ const viewType = computed(() => {
   const viewObj = detail.value?.view
   return String(viewObj?.view?.type || viewObj?.type || '')
 })
-const shape = computed(() => {
-  const d = detail.value?.data
-  if (!d) return null
-  const rows = Array.isArray(d?.rows) ? d.rows.length : (typeof d?.info?.total_rows === 'number' ? d.info.total_rows : null)
-  const cols = Array.isArray(d?.columns) ? d.columns.length : (Array.isArray(d?.rows) && d.rows[0] ? Object.keys(d.rows[0]).length : null)
-  return { rows, cols }
-})
 
 // Tab state and visualization logic
 const activeTab = ref<'visual' | 'data' | 'code'>('visual')
@@ -595,9 +588,6 @@ const form = ref<{
 })
 const editTab = ref<'details'|'code'>('details')
 const errorMsg = ref('')
-const saving = ref(false)
-const running = ref(false)
-const runMode = ref<'preview' | 'save' | null>(null)
 const codePreview = ref<any | null>(null)
 const codeErrorMsg = ref('')
 

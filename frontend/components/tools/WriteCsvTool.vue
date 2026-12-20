@@ -85,7 +85,6 @@ const props = defineProps<{
 }>()
 defineEmits(['toggleSplitScreen', 'editQuery', 'openDataPanel'])
 
-const detailsCollapsed = ref(true)
 const codeCollapsed = ref(true)
 
 const status = computed(() => props.toolExecution?.status || '')
@@ -163,9 +162,6 @@ const hasPreview = computed(() => {
   return hasStep || hasViz || hasData
 })
 
-function toggleDetails() {
-  detailsCollapsed.value = !detailsCollapsed.value
-}
 </script>
 
 <style scoped>

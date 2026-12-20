@@ -865,14 +865,6 @@ const dimensions = computed<string[]>({
   set: (v: string[]) => { encoding.dimensions = v }
 })
 
-const isAreaVariant = computed<boolean>({
-  get: () => local.variant === 'area',
-  set: (v: boolean) => { local.variant = v ? 'area' : (local.variant === 'area' ? null : local.variant) }
-})
-const isSmoothVariant = computed<boolean>({
-  get: () => local.variant === 'smooth',
-  set: (v: boolean) => { local.variant = v ? 'smooth' : (local.variant === 'smooth' ? null : local.variant) }
-})
 
 const showEncoding = computed(() => !isType(['table']))
 function isType(types: string[]): boolean { return types.includes(local.type) }

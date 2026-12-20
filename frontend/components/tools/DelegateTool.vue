@@ -198,24 +198,6 @@ const elapsedLabel = computed(() => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 })
 
-const stateIcon = computed(() => {
-  if (refused.value) return 'heroicons-no-symbol'
-  switch (status.value) {
-    case 'finished': return outcome.value === 'refuted' ? 'heroicons-x-circle' : 'heroicons-check-circle'
-    case 'failed': return 'heroicons-exclamation-circle'
-    case 'timed_out': return 'heroicons-clock'
-    case 'interrupted': return 'heroicons-stop-circle'
-    default: return 'heroicons-arrow-path'
-  }
-})
-const stateIconClass = computed(() => {
-  switch (status.value) {
-    case 'finished': return outcome.value === 'refuted' ? 'text-ink-muted' : 'text-green-500'
-    case 'failed': return 'text-red-400'
-    case 'timed_out': return 'text-amber-500'
-    default: return 'text-ink-muted'
-  }
-})
 const outcomeClass = computed(() => {
   switch (outcome.value) {
     case 'supported':

@@ -84,7 +84,6 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const isCollapsed = ref(true)
 
 const status = computed(() => props.toolExecution.status)
 const rj = computed<any>(() => props.toolExecution.result_json || {})
@@ -117,10 +116,6 @@ const windowLabel = computed<string>(() => {
 })
 
 const successLabel = computed(() => `Read "${reportTitle.value}"`)
-
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
 
 function truncate(text: string): string {
   const t = String(text || '')

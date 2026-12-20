@@ -180,11 +180,8 @@ const reportAgentIds = computed<string[]>(() =>
 )
 
 const toast = useToast()
-const isExpanded = ref(true)
 const showInstructionModal = ref(false)
 const editingInstruction = ref<any>(null)
-const isPublishing = ref(false)
-const isDeleting = ref(false)
 const localGlobalStatus = ref<string | null>(null)
 const isAccepting = ref(false)
 const isRejecting = ref(false)
@@ -408,12 +405,6 @@ const errorMessage = computed(() => {
   return ''
 })
 
-function toggleExpanded() {
-  if (status.value !== 'running' || instructionText.value) {
-    isExpanded.value = !isExpanded.value
-  }
-}
-
 async function handleEdit() {
   if (!instructionId.value) return
 
@@ -440,56 +431,6 @@ async function handleEdit() {
     }
   }
   showInstructionModal.value = true
-}
-
-async function handlePublish() {
-  if (!instructionId.value) return
-
-  isPublishing.value = true
-  try {
-    const { error } = await useMyFetch(`/instructions/${instructionId.value}`, {
-      method: 'PUT',
-      body: {
-        status: 'published',
-        global_status: 'approved'
-      }
-    })
-    if (!error.value) {
-      localGlobalStatus.value = 'approved'
-      toast.add({ title: t('tools.createInstruction.toastSuccess'), description: t('tools.createInstruction.toastPublished'), color: 'green' })
-      emit('instruction-updated')
-    } else {
-      throw new Error('Failed to publish')
-    }
-  } catch (e) {
-    console.error('Failed to publish instruction:', e)
-    toast.add({ title: t('tools.createInstruction.toastError'), description: t('tools.createInstruction.toastFailedPublish'), color: 'red' })
-  } finally {
-    isPublishing.value = false
-  }
-}
-
-async function handleDelete() {
-  if (!instructionId.value) return
-  if (!confirm(t('tools.createInstruction.confirmDelete'))) return
-
-  isDeleting.value = true
-  try {
-    const { error } = await useMyFetch(`/instructions/${instructionId.value}`, { method: 'DELETE' })
-    if (!error.value) {
-      // Mark as deleted by setting a special status
-      localGlobalStatus.value = 'deleted'
-      toast.add({ title: t('tools.createInstruction.toastDeleted'), description: t('tools.createInstruction.toastDeletedDesc'), color: 'orange' })
-      emit('instruction-updated')
-    } else {
-      throw new Error('Failed to delete')
-    }
-  } catch (e) {
-    console.error('Failed to delete instruction:', e)
-    toast.add({ title: t('tools.createInstruction.toastError'), description: t('tools.createInstruction.toastFailedDelete'), color: 'red' })
-  } finally {
-    isDeleting.value = false
-  }
 }
 
 function handleInstructionSaved(data: any) {

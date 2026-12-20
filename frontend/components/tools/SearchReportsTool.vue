@@ -66,10 +66,6 @@ const props = defineProps<Props>()
 
 const status = computed<string>(() => props.toolExecution?.status || '')
 
-// Results are collapsed by default; the header chevron reveals them.
-const isCollapsed = ref(true)
-function toggleCollapsed() { isCollapsed.value = !isCollapsed.value }
-
 const queryLabel = computed<string>(() => {
   const rj = props.toolExecution?.result_json || {}
   let q: any = rj.search_query

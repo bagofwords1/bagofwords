@@ -402,11 +402,6 @@ const mcpApp = computed(() => {
 })
 
 const isExecuteMcp = computed(() => toolName.value === 'execute_mcp')
-// Every MCP-family row (tool discovery + execution) should get at least the MCP
-// logo when no brand icon resolves — not the generic server-stack glyph.
-const isMcpFamily = computed(() =>
-  ['execute_mcp', 'search_mcps', 'write_csv'].includes(toolName.value)
-)
 
 // The MCP/API connection this row is about — resolved from the report's data
 // sources via the shared resolver (handles execute_mcp's connection_name /

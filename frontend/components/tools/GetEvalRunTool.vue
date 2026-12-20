@@ -115,7 +115,6 @@ const compareSummary = computed<any | null>(() => result.value?.compare?.summary
 // per-case rows (and compare row) expand on click. Only offer the toggle when
 // there's actually detail to reveal.
 const expanded = ref(false)
-const canExpand = computed<boolean>(() => success.value && (cases.value.length > 0 || !!compareSummary.value || !!runId.value))
 
 // --- Follow a still-running read to completion -----------------------------
 const TERMINAL_RUN = new Set(['success', 'error', 'stopped'])

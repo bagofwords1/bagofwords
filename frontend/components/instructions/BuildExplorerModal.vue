@@ -1005,16 +1005,6 @@ const isOpen = computed({
     set: (value) => emit('update:modelValue', value)
 })
 
-// Computed - filter diff items by type
-const addedItems = computed(() => 
-    diffData.value?.items.filter(i => i.change_type === 'added') || []
-)
-const modifiedItems = computed(() => 
-    diffData.value?.items.filter(i => i.change_type === 'modified') || []
-)
-const removedItems = computed(() => 
-    diffData.value?.items.filter(i => i.change_type === 'removed') || []
-)
 const hasDiffChanges = computed(() =>
     (diffData.value?.added_count || 0) +
     (diffData.value?.modified_count || 0) +
@@ -1085,16 +1075,6 @@ const displayedTestRuns = computed(() => {
 const hasTestCases = computed(() => selectedSuiteCaseCount.value > 0)
 
 // Methods
-
-const formatLoadMode = (mode?: string) => {
-    if (!mode) return '?'
-    const labels: Record<string, string> = {
-        always: 'Always',
-        intelligent: 'Smart',
-        disabled: 'Disabled'
-    }
-    return labels[mode] || mode
-}
 
 const fetchBuilds = async () => {
     loadingBuilds.value = true
@@ -1373,79 +1353,6 @@ const rejectBuild = async () => {
         })
     } finally {
         rejectingBuild.value = false
-    }
-}
-
-const removeChange = async (item: DiffInstructionItem) => {
-    if (!selectedBuild.value || !isBuildEditable.value) return
-    
-    try {
-        if (item.change_type === 'added') {
-            // Remove the added instruction from the build
-            const response = await useMyFetch(`/builds/${selectedBuild.value.id}/contents/${item.instruction_id}`, {
-                method: 'DELETE'
-            })
-            
-            if (response.error.value) {
-                throw new Error((response.error.value as any)?.data?.detail || 'Failed to remove instruction')
-            }
-            
-            toast.add({
-                title: 'Change removed',
-                description: 'Addition reverted',
-                color: 'blue',
-                icon: 'i-heroicons-arrow-uturn-left'
-            })
-        } else if (item.change_type === 'modified' && item.from_version_id) {
-            // Revert to the previous version
-            const response = await useMyFetch(`/builds/${selectedBuild.value.id}/contents/${item.instruction_id}`, {
-                method: 'PUT',
-                body: {
-                    instruction_version_id: item.from_version_id
-                }
-            })
-            
-            if (response.error.value) {
-                throw new Error((response.error.value as any)?.data?.detail || 'Failed to revert change')
-            }
-            
-            toast.add({
-                title: 'Change reverted',
-                description: 'Modification undone',
-                color: 'blue',
-                icon: 'i-heroicons-arrow-uturn-left'
-            })
-        } else if (item.change_type === 'removed' && item.from_version_id) {
-            // Restore the removed instruction
-            const response = await useMyFetch(`/builds/${selectedBuild.value.id}/contents/${item.instruction_id}`, {
-                method: 'PUT',
-                body: {
-                    instruction_version_id: item.from_version_id
-                }
-            })
-            
-            if (response.error.value) {
-                throw new Error((response.error.value as any)?.data?.detail || 'Failed to restore instruction')
-            }
-            
-            toast.add({
-                title: 'Instruction restored',
-                description: 'Removal undone',
-                color: 'green',
-                icon: 'i-heroicons-arrow-uturn-left'
-            })
-        }
-        
-        // Refresh the diff
-        await fetchDiff()
-    } catch (e: any) {
-        console.error('Remove change failed:', e)
-        toast.add({
-            title: 'Failed to remove change',
-            description: e.message || 'An error occurred',
-            color: 'red',
-            icon: 'i-heroicons-x-circle'
-        })
     }
 }
 

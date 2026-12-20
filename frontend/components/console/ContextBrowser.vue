@@ -852,8 +852,6 @@ const instructionsList = computed(() => {
   return list
 })
 
-const resourcesContent = computed(() => props.contextData?.static?.resources?.content || '')
-const metadataResources = computed<any[]>(() => [])
 
 const observations = computed(() => props.contextData?.warm?.observations || null)
 
@@ -1015,15 +1013,6 @@ function formatMetricsList(metrics: Record<string, any>): Array<{ key: string, l
     if (!order.includes(k)) entries.push({ key: k, label: k.replace(/_/g, ' '), value: v, class: 'text-gray-700' })
   }
   return entries
-}
-
-function formatMetricsBadges(metrics: Record<string, any>): Array<{ key: string, label: string, value: any, class: string }> {
-  const base = formatMetricsList(metrics)
-  // Convert class variants to bordered badge styles
-  return base.map(m => ({
-    ...m,
-    class: m.class.replace('text-', 'border-').replace('600', '300') + ' ' + m.class
-  }))
 }
 
 // Score helpers for headline dot and formatting

@@ -1337,7 +1337,6 @@ const platformBadge = computed(() => {
     }
 })
 
-const systemCompletions = computed(() => [])
 const harnessCollapsed = ref(true)
 const toggleHarnessCollapsed = () => { harnessCollapsed.value = !harnessCollapsed.value }
 const harnessCount = computed(() => blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness').length)
@@ -1782,13 +1781,6 @@ const statusChipClass = (status: string) => {
     return 'bg-green-50 text-green-700'
 }
 
-const assistantSnippet = (turn: ConversationTurn) => {
-    const raw = (turn.assistant_content || '').replace(/[*#`>_]/g, '').replace(/\s+/g, ' ').trim()
-    if (raw) return raw
-    if (turn.status === 'in_progress') return 'Running…'
-    return '—'
-}
-
 const hasTurnScores = (turn: ConversationTurn) => {
     return turn.instructions_effectiveness != null || turn.context_effectiveness != null || turn.response_score != null
 }
@@ -1856,12 +1848,6 @@ function getItemDurationMs(item: any): number | null {
     return null
 }
 
-function getTopStages(subTimings: any): Array<{ stage: string; ms: number }> {
-    const stages = subTimings?.stages
-    if (!Array.isArray(stages) || !stages.length) return []
-    return [...stages].sort((a, b) => b.ms - a.ms).slice(0, 2)
-}
-
 function humanizeStage(stage: string): string {
     return stage.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
 }
@@ -1885,42 +1871,6 @@ function formatDuration(ms: number): string {
     return `${minutes.toFixed(1)} m`
 }
 
-const getStepsForCompletion = (_completionId: string) => []
-const getFeedbackForCompletion = (_completionId: string) => []
-
-const getCompletionIcon = (completion: TraceCompletionData) => {
-    if (completion.has_issue) return 'i-heroicons-exclamation-triangle'
-    return completion.role === 'user' ? 'i-heroicons-user' : 'i-heroicons-cpu-chip'
-}
-
-const getCompletionIconClass = (completion: TraceCompletionData) => {
-    if (completion.has_issue) return 'w-4 h-4 text-red-600 mr-2'
-    return completion.role === 'user' ? 'w-4 h-4 text-blue-600 mr-2' : 'w-4 h-4 text-gray-600 mr-2'
-}
-
-const getCompletionLabel = (completion: TraceCompletionData) => {
-    if (completion.role === 'user') return 'User Input'
-    return 'System Response'
-}
-
-const getStepIcon = (step: TraceStepData) => {
-    if (step.has_issue) return 'i-heroicons-x-circle'
-    return step.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-clock'
-}
-
-const getStepIconClass = (step: TraceStepData) => {
-    if (step.has_issue) return 'w-3 h-3 text-red-600'
-    return step.status === 'success' ? 'w-3 h-3 text-green-600' : 'w-3 h-3 text-yellow-600'
-}
-
-const getIssueLabel = (issueType?: string) => {
-    switch (issueType) {
-        case 'failed_step': return 'Failed Step'
-        case 'negative_feedback': return 'Negative Feedback'
-        case 'both': return 'Multiple Issues'
-        default: return 'Issue'
-    }
-}
 
 const getSelectedItemIcon = () => 'i-heroicons-cog-6-tooth'
 
@@ -1936,15 +1886,6 @@ const getStatusIconClass = (status: string) => {
     if (status === 'error') return 'w-3 h-3 text-red-600'
     if (status === 'success' || status === 'completed') return 'w-3 h-3 text-green-600'
     return 'w-3 h-3 text-gray-500'
-}
-
-const getBlockTitle = (block: CompletionBlockV2) => {
-    if (block.title) return block.title
-    if ((block as any)?.tool_execution) {
-        const te = (block as any).tool_execution
-        return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
-    }
-    return 'Block'
 }
 
 const getLeftItemIcon = (item: any) => {
@@ -1976,16 +1917,6 @@ const truncateText = (text: string, maxLength: number) => {
 const _df = useFormatDate()
 const formatDate = (dateString: string) => {
     return _df.formatDateTime(dateString)
-}
-
-const hasAnyScores = (item: any) => {
-    return item.instructions_effectiveness || item.context_effectiveness || item.response_score
-}
-
-const hasAnyCompletionScores = (completion: any) => {
-    return completion.instructions_effectiveness !== null || 
-           completion.context_effectiveness !== null || 
-           completion.response_score !== null
 }
 
 // Tool component helpers (matching index.vue)

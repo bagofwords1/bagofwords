@@ -299,16 +299,4 @@ try {
 }
 }
 
-async function verifyEmail(email: string) {
-const response = await $fetch('/api/auth/request-verify-token', {
-  method: 'POST',
-  body: {
-    email: email
-  }
-});
-
-if (response) {
-  navigateTo('/users/verify');
-}
-}
 </script>

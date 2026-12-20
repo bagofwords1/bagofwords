@@ -1032,20 +1032,6 @@ async function handleExportHtml() {
 const forkEligibility = ref<any>(null);
 const isForking = ref(false);
 
-const forkReasonLabel = computed(() => {
-    const reason = forkEligibility.value?.reason;
-    switch (reason) {
-        case 'not_logged_in': return 'Sign in to fork this report';
-        case 'different_org': return 'You must be in the same organization';
-        // No 'user_auth_required' case: a delegated source no longer blocks
-        // forking. Access is decided by no_data_source_access, and then per
-        // query by whether the forker's own credentials can run it.
-        case 'no_data_source_access': return 'You don\'t have access to the data sources';
-        case 'forks_disabled': return 'Forking is disabled for this organization';
-        default: return '';
-    }
-});
-
 async function handleFork() {
     if (isForking.value) return;
     isForking.value = true;
@@ -2130,7 +2116,6 @@ const presence = useDashboardPresence(
     ref(null),
     presenceEnabled,
 );
-const presenceOthers = presence.others;
 
 const changesOpen = ref(false);
 const changes = ref<any>(null);

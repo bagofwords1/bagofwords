@@ -270,7 +270,6 @@ const reportAgentIds = computed<string[]>(() =>
 // Set once the reader clicks this card's header: from then on its open/closed
 // state is theirs, and nothing auto-collapses it out from under them.
 const userToggled = ref(false)
-const localGlobalStatus = ref<string | null>(null)
 const isLoadingVersions = ref(false)
 const fetchedInstruction = ref<any>(null)
 
@@ -302,37 +301,10 @@ const resultText = computed<string | null>(() => {
   const rj = props.toolExecution?.result_json || {}
   return typeof rj.new_text === 'string' ? rj.new_text : null
 })
-const isAccepting = ref(false)
 const isRejecting = ref(false)
 const resolution = ref<'accepted' | 'rejected' | null>(null)
 const isCheckingResolution = ref(false)
 const toast = useToast()
-
-async function handleAccept() {
-  if (!canManageInstruction.value || !buildId.value || !instructionId.value || isAccepting.value) return
-  isAccepting.value = true
-  try {
-    const { error } = await useMyFetch(`/builds/${buildId.value}/publish`, {
-      method: 'POST',
-      body: { instruction_ids: [instructionId.value] },
-    })
-    if (!error.value) {
-      resolution.value = 'accepted'
-      localGlobalStatus.value = 'approved'
-      dispatchInstructionResolved({
-        instructionId: instructionId.value,
-        buildId: buildId.value,
-        action: 'accept',
-      })
-      toast.add({ title: t('tools.editInstruction.acceptedToast', 'Change accepted'), color: 'green' })
-      emit('instruction-updated')
-    } else {
-      toast.add({ title: t('tools.editInstruction.acceptFailed', 'Failed to accept'), color: 'red' })
-    }
-  } finally {
-    isAccepting.value = false
-  }
-}
 
 // A hunk was accepted/rejected inline via the embedded review — refresh the
 // resolution state and tell the panel to refresh its instruction list.
@@ -587,11 +559,6 @@ const rejectedReason = computed(() => {
 
 // `ambiguous_anchor` is a code for the model; the header is read by a person.
 const prettyRejectedReason = computed(() => rejectedReason.value.replace(/_/g, ' '))
-
-const currentGlobalStatus = computed(() => {
-  if (localGlobalStatus.value !== null) return localGlobalStatus.value
-  return fetchedInstruction.value?.global_status || null
-})
 
 // Line diff counts for summary
 const linesAdded = computed(() => {

@@ -213,9 +213,7 @@ const canRunCustomCode = useCanRunCustomCode()
 
 const codeCollapsed = ref(true)
 const attemptCodeExpanded = reactive<Record<number, boolean>>({})
-const dataTitle = computed(() => props.toolExecution.arguments_json?.title || 'Data')
 const status = computed(() => props.toolExecution.status)
-const isToolRunning = computed(() => ['running', 'pending', 'queued', 'in_progress'].includes(status.value))
 const progressStage = computed(() => (props.toolExecution as any).progress_stage || '')
 
 // Code content: prefer final result, fall back to streamed progress code
@@ -434,11 +432,6 @@ const canOpenEditor = computed(() =>
   && !!(initialStepId.value || createdQueryId.value || codeContent.value))
 async function openEditor() { if (!canOpenEditor.value) return; showEditor.value = true }
 const showEditor = ref(false)
-function onModalSaved(step: any) {
-  (props.toolExecution as any).created_step_id = step?.id
-  ;(props.toolExecution as any).created_step = step
-  emit('addWidget', { step })
-}
 </script>
 
 <style scoped>

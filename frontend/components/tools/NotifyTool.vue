@@ -55,8 +55,6 @@ interface ToolExecution {
 
 const props = defineProps<{ toolExecution: ToolExecution }>()
 
-const isExpanded = ref(false)
-
 const status = computed<string>(() => props.toolExecution?.status || '')
 const isSuccess = computed(() => {
   const rj = props.toolExecution?.result_json || {}
@@ -80,9 +78,6 @@ const errorMessage = computed(() => {
   return ''
 })
 
-function toggleExpanded() {
-  if (status.value !== 'running') isExpanded.value = !isExpanded.value
-}
 </script>
 
 <style scoped>
