@@ -67,7 +67,8 @@ async def _agent_and_connection(db, organization_id: str, data_source_id: str, c
             DataSource.id == str(data_source_id), DataSource.organization_id == str(organization_id))
     )).scalar_one_or_none()
     connection = (await db.execute(
-        select(Connection).where(Connection.id == str(connection_id))
+        select(Connection).where(Connection.id == str(connection_id),
+                                 Connection.organization_id == str(organization_id))
     )).scalar_one_or_none()
     return agent, connection
 

@@ -210,3 +210,34 @@ def test_a_warning_failure_never_blocks_the_unlink(corpus, corpus_rows, test_cli
     dsid = corpus.cast.data_sources["chinook"]
     resp = test_client.delete(f"/api/data_sources/{dsid}/connections/{cid}", headers=as_(corpus, "admin"))
     assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.e2e
+def test_an_agent_yaml_apply_that_drops_the_connection_tells_the_owner(corpus, corpus_rows, test_client,
+                                                                        spawned):
+    """The agent's YAML applied without the connection removes it from the
+    agent as the unlink button does, and its dashboards' owners are told."""
+    from urllib.parse import quote
+
+    import yaml
+
+    cid, cname = _connection(corpus_rows, corpus)
+    aid = _dashboard_with(corpus_rows, corpus, f"    ds_clients[{AGENT + ':' + cname!r}]")
+    _publish(test_client, corpus, spawned, aid)
+
+    exported = test_client.get(f"/api/agents/{quote(AGENT)}.yaml", headers=as_(corpus, "admin"))
+    assert exported.status_code == 200, exported.text
+    manifest = yaml.safe_load(exported.text)
+    assert cname in manifest["connections"]
+    manifest["connections"] = [c for c in manifest["connections"] if c != cname]
+
+    resp = test_client.post("/api/agents/apply", content=yaml.safe_dump(manifest, allow_unicode=True),
+                            headers={**as_(corpus, "admin"), "Content-Type": "application/yaml"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "updated", resp.json()
+
+    (subject,) = _notices(corpus_rows, corpus, aid)
+    assert subject["i18n"]["variant"] == "unlinked"
+    (problem,) = subject["dashboards"][0]["problems"]
+    assert problem["kind"] == "connection_unlinked" and problem["ref"] == f"{AGENT}:{cname}"
+    assert _notices(corpus_rows, corpus, aid, who="admin") == []

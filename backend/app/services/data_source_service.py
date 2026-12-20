@@ -7665,6 +7665,7 @@ class DataSourceService:
         organization: Organization,
         current_user: User,
         notice_kind: str | None = None,
+        deferred_notices: list | None = None,
     ):
         """
         Remove a connection from an agent.
@@ -7673,6 +7674,8 @@ class DataSourceService:
         through this agent are told afterwards (connection_dependencies):
         ``notice_kind`` says what happened to it, removed from the agent
         (the default) or deleted (ConnectionService.delete_connection).
+        With ``deferred_notices`` the notice is appended there instead, for
+        the caller to send once its own change is committed.
         """
         # Verify domain exists
         data_source = await db.execute(
@@ -7729,9 +7732,13 @@ class DataSourceService:
             await db.rollback()
             raise _unlink_error(exc, stage["name"], data_source_id, connection_id) from exc
         if affected["sure"]:
-            await conn_deps.tell_owners(
-                db, organization_id, affected["sure"], kind=notice_kind or conn_deps.UNLINKED,
-                agent_name=agent_name, connection_name=connection_name, remaining=remaining, actor_id=actor_id)
+            notice = dict(dashboards=affected["sure"], kind=notice_kind or conn_deps.UNLINKED,
+                          agent_name=agent_name, connection_name=connection_name, remaining=remaining,
+                          actor_id=actor_id)
+            if deferred_notices is not None:
+                deferred_notices.append(notice)
+            else:
+                await conn_deps.tell_owners(db, organization_id, **notice)
         return {"message": "Connection removed from agent"}
 
     async def _remove_connection_rows(
