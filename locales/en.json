@@ -12514,14 +12514,16 @@
       "title": "Edit harness",
       "edit": "Edit",
       "editNamed": "Edit {name}",
-      "nothingChanged": "This harness changes nothing yet.",
-      "addSetting": "Add a setting",
       "openFull": "Open full editor",
       "saveCopy": "Save as copy",
       "copyName": "{name} copy",
       "usedByAgents": "Used by conversations with {names}",
       "usedByEveryone": "Anyone can pick this harness",
-      "usedByShared": "Used by the people it is shared with"
+      "usedByShared": "Used by the people it is shared with",
+      "hint": "Change only what should differ. Everything else follows the organization.",
+      "find": "Find a setting",
+      "findPlaceholder": "Search settings",
+      "noMatch": "No setting matches."
     }
   }
 }

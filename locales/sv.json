@@ -10343,14 +10343,16 @@
       "title": "Redigera sele",
       "edit": "Redigera",
       "editNamed": "Redigera {name}",
-      "nothingChanged": "Den här selen ändrar ingenting ännu.",
-      "addSetting": "Lägg till en inställning",
       "openFull": "Öppna hela redigeraren",
       "saveCopy": "Spara som kopia",
       "copyName": "Kopia av {name}",
       "usedByAgents": "Används av konversationer med {names}",
       "usedByEveryone": "Alla kan välja den här selen",
-      "usedByShared": "Används av de personer den delas med"
+      "usedByShared": "Används av de personer den delas med",
+      "hint": "Ändra bara det som ska skilja sig. Allt annat följer organisationen.",
+      "find": "Hitta en inställning",
+      "findPlaceholder": "Sök inställningar",
+      "noMatch": "Ingen inställning matchar."
     }
   }
 }

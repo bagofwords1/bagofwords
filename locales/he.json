@@ -12505,14 +12505,16 @@
       "title": "עריכת Harness",
       "edit": "עריכה",
       "editNamed": "עריכת {name}",
-      "nothingChanged": "ה-Harness הזה עדיין לא משנה דבר.",
-      "addSetting": "הוספת הגדרה",
       "openFull": "פתיחת העורך המלא",
       "saveCopy": "שמירה כעותק",
       "copyName": "עותק של {name}",
       "usedByAgents": "בשימוש בשיחות עם {names}",
       "usedByEveryone": "כל אחד יכול לבחור ב-Harness הזה",
-      "usedByShared": "בשימוש האנשים ששיתפו איתם"
+      "usedByShared": "בשימוש האנשים ששיתפו איתם",
+      "hint": "שנו רק את מה שצריך להיות שונה. כל השאר נשאר לפי הארגון.",
+      "find": "חיפוש הגדרה",
+      "findPlaceholder": "חיפוש בהגדרות",
+      "noMatch": "אין הגדרה מתאימה."
     }
   }
 }

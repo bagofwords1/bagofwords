@@ -10343,14 +10343,16 @@
       "title": "Modifier le harnais",
       "edit": "Modifier",
       "editNamed": "Modifier {name}",
-      "nothingChanged": "Ce harnais ne modifie rien pour le moment.",
-      "addSetting": "Ajouter un paramètre",
       "openFull": "Ouvrir l'éditeur complet",
       "saveCopy": "Enregistrer comme copie",
       "copyName": "Copie de {name}",
       "usedByAgents": "Utilisé par les conversations avec {names}",
       "usedByEveryone": "Tout le monde peut choisir ce harnais",
-      "usedByShared": "Utilisé par les personnes avec qui il est partagé"
+      "usedByShared": "Utilisé par les personnes avec qui il est partagé",
+      "hint": "Modifiez seulement ce qui doit différer. Le reste suit l'organisation.",
+      "find": "Trouver un paramètre",
+      "findPlaceholder": "Rechercher des paramètres",
+      "noMatch": "Aucun paramètre ne correspond."
     }
   }
 }

@@ -10343,14 +10343,16 @@
       "title": "Modifica harness",
       "edit": "Modifica",
       "editNamed": "Modifica {name}",
-      "nothingChanged": "Questo harness non modifica ancora nulla.",
-      "addSetting": "Aggiungi un'impostazione",
       "openFull": "Apri l'editor completo",
       "saveCopy": "Salva come copia",
       "copyName": "Copia di {name}",
       "usedByAgents": "Usato dalle conversazioni con {names}",
       "usedByEveryone": "Chiunque può scegliere questo harness",
-      "usedByShared": "Usato dalle persone con cui è condiviso"
+      "usedByShared": "Usato dalle persone con cui è condiviso",
+      "hint": "Cambia solo ciò che deve essere diverso. Il resto segue l'organizzazione.",
+      "find": "Trova un'impostazione",
+      "findPlaceholder": "Cerca impostazioni",
+      "noMatch": "Nessuna impostazione corrisponde."
     }
   }
 }

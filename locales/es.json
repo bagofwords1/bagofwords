@@ -12485,14 +12485,16 @@
       "title": "Editar arnés",
       "edit": "Editar",
       "editNamed": "Editar {name}",
-      "nothingChanged": "Este arnés todavía no cambia nada.",
-      "addSetting": "Añadir un ajuste",
       "openFull": "Abrir el editor completo",
       "saveCopy": "Guardar como copia",
       "copyName": "Copia de {name}",
       "usedByAgents": "Lo usan las conversaciones con {names}",
       "usedByEveryone": "Cualquiera puede elegir este arnés",
-      "usedByShared": "Lo usan las personas con las que se comparte"
+      "usedByShared": "Lo usan las personas con las que se comparte",
+      "hint": "Cambia solo lo que deba ser distinto. Lo demás sigue a la organización.",
+      "find": "Buscar un ajuste",
+      "findPlaceholder": "Buscar ajustes",
+      "noMatch": "Ningún ajuste coincide."
     }
   }
 }

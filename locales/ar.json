@@ -10343,14 +10343,16 @@
       "title": "تعديل Harness",
       "edit": "تعديل",
       "editNamed": "تعديل {name}",
-      "nothingChanged": "هذا الـ Harness لا يغيّر شيئًا بعد.",
-      "addSetting": "إضافة إعداد",
       "openFull": "فتح المحرر الكامل",
       "saveCopy": "حفظ كنسخة",
       "copyName": "نسخة من {name}",
       "usedByAgents": "تستخدمه المحادثات مع {names}",
       "usedByEveryone": "يمكن لأي شخص اختيار هذا الـ Harness",
-      "usedByShared": "يستخدمه من تمت مشاركته معهم"
+      "usedByShared": "يستخدمه من تمت مشاركته معهم",
+      "hint": "غيّر فقط ما يجب أن يختلف. كل ما عداه يتبع المؤسسة.",
+      "find": "ابحث عن إعداد",
+      "findPlaceholder": "ابحث في الإعدادات",
+      "noMatch": "لا يوجد إعداد مطابق."
     }
   }
 }
