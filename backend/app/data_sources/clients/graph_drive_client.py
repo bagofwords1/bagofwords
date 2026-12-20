@@ -27,7 +27,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 import pandas as pd
 
-from app.ai.prompt_formatters import Table, TableColumn
+from app.ai.prompt_formatters import Table
 from app.data_sources.clients.progress import IndexingCancelled
 from app.data_sources.clients.base import Capability, DataSourceClient
 from app.data_sources.clients._sharepoint_listing import SharepointBoundedListing

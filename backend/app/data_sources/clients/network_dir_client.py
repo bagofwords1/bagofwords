@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
-from app.ai.prompt_formatters import Table, TableColumn
+from app.ai.prompt_formatters import Table
 from app.data_sources.clients._document_text import (
     DOC_EXTS,
     RENDERED_GREP_EXTS,
@@ -46,9 +46,7 @@ from app.data_sources.clients._file_source_common import (
     EXCEL_EXTS,
     read_excel_sheet,
     CONTENT_INDEX_MODES,
-    INDEX_CONTENT,
     INDEX_FULLTEXT,
-    INDEX_METADATA,
     INDEX_NONE,
     FileTooLargeError,
     GlobScopeError,
