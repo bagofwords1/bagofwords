@@ -1085,10 +1085,6 @@ const displayedTestRuns = computed(() => {
 const hasTestCases = computed(() => selectedSuiteCaseCount.value > 0)
 
 // Methods
-const truncateText = (text: string, maxLength: number) => {
-    if (!text) return ''
-    return text.length > maxLength ? text.slice(0, maxLength) + '...' : text
-}
 
 const formatLoadMode = (mode?: string) => {
     if (!mode) return '?'
