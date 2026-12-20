@@ -1,14 +1,14 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 36 / 82 steps done · **PR:** #2194 (single PR; see "Pull requests") · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
+**Progress:** 42 / 82 steps done · **PRs:** #2194 (steps 1–36, merged 2026-12-19) and #NEW (remaining steps, one branch; see "Pull requests") · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
 >
-> **Where the work is:** steps 1–36 are in one PR, #2194. The PR numbers in the step tables
-> below are the original per-step PRs; they were closed on 2026-12-16 in favour of #2194 and
-> remain as the review record.
+> **Where the work is:** steps 1–36 were merged to `main` on 2026-12-19 as #2194 (the PR
+> numbers on those rows are the original per-step PRs, closed in its favour). Everything after
+> that is on one branch, `claude/cleanup-remaining-steps`, in one PR, #NEW, one commit per step.
 
 ## Context
 
@@ -34,9 +34,9 @@ that stops the cleaned-up categories from growing back.
 
 1. **Behaviour-preserving.** A cleanup step changes no user-visible behaviour. Bugs found on
    the way (P0.3, P0.4) are fixed in their own PRs, never mixed into a refactor.
-2. **One step = one small PR** (set aside for the first 36 steps, by decision on 2026-12-16:
-   42 small PRs proved harder to manage and review than one, so they were combined into #2194;
-   see "Pull requests"). Target ≤ ~400 changed lines or one directory. Split further
+2. **One step = one commit, one PR for the batch** (decided 2026-12-16 and again 2026-12-20:
+   42 small PRs proved harder to manage and review than one). Each step is its own commit on a
+   single branch; do not open a PR per step. Target ≤ ~400 changed lines or one directory. Split further
    rather than grow a PR.
 3. **Merge fast, avoid hot files.** These files change daily; touch them only in a dedicated,
    minimal PR and rebase right before merge: `backend/app/ai/agent_v2.py`,
@@ -136,15 +136,15 @@ also covers live behaviour is kept and repointed. List every removed test file i
 | P2.2 | Delete stray root scripts `backend/repro_dup_schedule.py`, `backend/bow-eval.py` | ☑ | #2147 | Both conditions in `tests/evals/PLAN.md` for deleting `bow-eval.py` hold |
 | P2.3 | Delete `ai/agents/planner/planner.py` (`Planner` v1, never instantiated) and its re-export | ☑ | #2173 | 764 lines; the package `__init__` gets `__all__ = ["PlannerV2", "PlannerV3"]` |
 | P2.4 | Delete `data_sources/clients/gcp_client.py` and `google_analytics_client.py` after confirming no registry type maps to them | ☑ | #2174 | No registry type; both modules fail to import on `main` |
-| P2.5 | Delete inactive tools `create_widget.py`, `create_dashboard.py` after confirming stored tool executions still render (frontend keeps `CreateWidgetTool.vue`) | ☐ |  | Not started. `create_widget.py` already fails to import (never registered), so deleting it cannot change runtime; `create_dashboard.py` is importable with `is_active=False` and `agent_v2` still branches on both tool names |
-| P2.6 | Remove deprecated `CodeExecutionManager` shim (`code_execution.py:2401`), migrate its single caller | ☐ | | |
-| P2.7 | Never-imported non-tool modules, verify then delete in one PR: `schemas/dbt_config_schema.py`, `schemas/completion_block_schema.py`, `schemas/llm_usage_schema.py`, `services/agent/tool_execution_service.py`, `services/agent/plan_decision_service.py`, `ai/runner/errors.py`, `ai/context/persisted_summary.py`, `ai/context/data_preview.py` | ☐ | | |
-| P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☐ | | |
+| P2.5 | Delete inactive tools `create_widget.py`, `create_dashboard.py` after confirming stored tool executions still render (frontend keeps `CreateWidgetTool.vue`) | ☑ | #NEW | `create_widget.py` deleted: it never registered (import error), so nothing changes; 108 tools before and after. `create_dashboard.py` kept on purpose: it is registered (inactive), listed in the AI-settings tool list, and `agent_v2` still branches on its name |
+| P2.6 | Remove deprecated `CodeExecutionManager` shim (`code_execution.py:2401`), migrate its single caller | ☑ | #NEW | The shim had no caller left; removed |
+| P2.7 | Never-imported non-tool modules, verify then delete in one PR: `schemas/dbt_config_schema.py`, `schemas/completion_block_schema.py`, `schemas/llm_usage_schema.py`, `services/agent/tool_execution_service.py`, `services/agent/plan_decision_service.py`, `ai/runner/errors.py`, `ai/context/persisted_summary.py`, `ai/context/data_preview.py` | ☑ | #NEW | All eight deleted; no importer by module path, relative import or package import. Every module under `app/` imports (0 failures) |
+| P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☑ | #NEW | Nothing to delete. Of 121 files in `tools/implementations`, 108 register a tool and only `create_dashboard` is inactive (see P2.5); the 22 files without a tool class are helpers with 1–42 importers each |
 | P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. The test breaks the first module in discovery order and checks every later one is still imported. `create_widget` now logs one warning per start until P2.5 |
-| P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
+| P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☑ | #NEW | 32 findings at 80% confidence; triaged in Appendix C. 4 are real dead code, the rest are required callback parameters or known keeps |
 | P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (D2: yes) | ☑ | #2183 | Seven helpers and two constants moved unchanged to `prompt_parts.py` (`PromptParts`); syntax-tree identical |
 | P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☑ | #2184 | Contains #2183 and #2173. The knowledge harness already used `PlannerV3`, so v2 was reachable only through the env switch. `BOW_PLANNER=v2` now logs a warning instead of being ignored silently. Legacy-only test cases removed, listed in the PR |
-| P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☐ | | |
+| P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☑ | #NEW | Re-measured: 134 modules have no importer in `app/`, 129 of them in packages loaded by name (tools, clients, routes). Of the other 5: two sandbox drivers are loaded by name, `org_scope_inventory` is a guard's data, `artifact_maintenance` is a scheduler entry point; `agent_execution_service` was test-only and is deleted |
 
 ## Phase 3 — Backend: unify duplicated helpers
 
@@ -292,12 +292,16 @@ as decisions land → Phase 8 by separate design.
 
 ## Pull requests
 
-**Everything done so far is in one PR: #2194.** It is the 42 step PRs below merged together on current `main`; they were closed on 2026-12-16 in its favour and remain as the review record (each has its review and the reply to it).
+| PR | Contains | State |
+|---|---|---|
+| #2194 | Steps 1–36 | **Merged to `main` on 2026-12-19** as a merge commit, so each step can still be reverted on its own |
+| #NEW | The remaining steps, on `claude/cleanup-remaining-steps` | Open; grows one commit per step |
 
-- **No merge order.** One PR, one merge. Squash is fine (decided 2026-12-16): it lands and reverts as one commit, and the steps stay readable in the closed PRs.
-- **The lint gate stays off for now** (decided 2026-12-16). `backend/ruff-gate.toml` is in #2194 and passes, but no workflow runs it. The YAML is in #2186's description for when it is wanted.
-- **After merging:** remove the three `publishStatus*` helpers that the `/old_agents` removal leaves unused; add the CHANGELOG lines suggested in #2194.
-- **From here on:** each new step is a PR of its own again, branched from `main`, unless decided otherwise.
+- **No PR per step.** New steps are commits on the open branch.
+- **The lint gate stays off for now** (decided 2026-12-16). `backend/ruff-gate.toml` is on `main` and passes on the open branch, but no workflow runs it. The YAML is in #2186's description. Three unused imports reached `main` in the day after #2194 merged; they are removed in #NEW.
+- **Updating the branch from `main`:** merge, then run `ruff check --config ruff-gate.toml app` and import the app. A merge with no conflicts has twice hidden a break (see Appendix B).
+
+The table below is the review record for #2194.
 
 | Closed PR (now part of #2194) | Step | Title |
 |---|---|---|
@@ -367,6 +371,9 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-16 | decisions | #2194 | Squash merge is fine; the lint gate config ships but no workflow runs it yet |
 | 2026-12-16 | verification of #2194 | #2194 | On its exact tree (current `main` + the cleanup): backend unit 43,538 passed / 47 failed (baseline, plus one test that now fails on `main` itself and three timing tests that pass alone); frontend unit 253 / 253; `yarn build` ok; gate config passes; 168 mappers and 189 tables, as on `main` |
 | 2026-12-17 | `main` merged into #2194 | #2194 | 73 commits, no textual conflicts, three semantic fixes: `routes/mcp.py` (`main` now uses `settings`, which the cleanup had removed), two new unused imports from `main` removed, and the two unused names in the new `workday_client.py` removed (they sit inside import lines that keep other names, so no cited line number moves). Backend unit 43,821 passed / 42 failed, all in the baseline; frontend unit 254 / 254; `yarn build` ok |
+| 2026-12-19 | #2194 merged | #2194 | Steps 1–36 are on `main` |
+| 2026-12-20 | follow-up to #2194 | #NEW | Three unused imports that reached `main` after the merge removed; three `publishStatus*` helpers left unused by the `/old_agents` removal deleted |
+| 2026-12-20 | P2.5–P2.8, P2.10, P2.13 | #NEW | Phase 2 finished: `create_widget` tool, the `CodeExecutionManager` shim, eight never-imported modules and one test-only service deleted. Every module under `app/` now imports; same 108 tools, 168 mappers, 189 tables |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -469,3 +476,19 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | A token without the `workflow` scope | A push that adds or edits a file under `.github/workflows` is rejected (deleting one is allowed) | Put the workflow text in the PR description for a maintainer to add |
 | `yarn build` in the live checkout | It rewrites `.nuxt` under the running dev server, which then stops answering | Build in a `git worktree` with `node_modules` symlinked, or run `bow-stack restart frontend` afterwards |
 | A `git worktree` lacks downloaded vendor files | `frontend/public/libs` is filled at boot, so 9 Babel/PDF unit tests fail in a fresh worktree | Copy `frontend/public/libs/` into the worktree before running `tests/unit` |
+
+## Appendix C — Vulture triage (P2.10)
+
+`uv tool run vulture app --min-confidence 80` on 2026-12-20: 32 findings. (Vulture also
+reports two files it cannot parse, `core/sqlx_parser.py:204` and `schemas/data_source_schema.py:1`;
+both are fine for Python, the tool trips on a comment and a docstring.)
+
+| Finding | Count | Verdict |
+|---|---|---|
+| Unused variable that is a required callback or protocol parameter (`flush_context`, `instances`, `cargs`, `exc_value`, `__context`, `master_key_identifier`) | 12 | Keep: the caller dictates the signature |
+| Unused variable that is a function parameter no caller's value is read from (`persona`, `intelligent_limit`, `max_context`, `max_selected`, `hide_settings`, `file_total`, `force_global`, `keywords_fn`) | 10 | Follow-up with P1.10: each needs its callers checked before the parameter can go |
+| Unused import | 5 | Known: two kept on purpose (`_MAX_RETAINED_IMAGES`, generated `process_pb2`), two in line-cited or excepted files, one in a `TYPE_CHECKING` block |
+| `ai/llm/clients/base.py:60` `if False: yield` after `raise` | 2 | Keep: it is what makes the method an async generator |
+| `data_sources/clients/bigquery_client.py:352` code after `return` | 1 | Real dead code (5 lines). Not removed yet: check the file's cited line numbers first |
+| `services/sandbox/service.py:1279` `return run` after a `try` whose every path raises or returns | 1 | Real dead code; one line |
+| `ai/tools/implementations/search_files.py:356` `if True:` | 1 | Real: a leftover from a removed condition; de-indent in a tool-focused change |
