@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 import asyncio
 import os
 from app.ai.llm.pii.display import redact_prompt_display as _redact_prompt_display
@@ -502,6 +502,22 @@ class CompletionService:
         return await resolve_main_build_id(db, str(organization.id))
 
     @staticmethod
+    async def _run_harness(db, organization, current_user, report, prompt, *, trusted: bool = False):
+        """The harness this turn runs with (harness_service.resolve_for_run),
+        or None. ``trusted`` is for a turn the system started on behalf of
+        another turn (a sub-agent child): it carries the parent's harness and
+        is not re-checked against the acting user's picks."""
+        from app.services.harness_service import harness_service
+        requested = getattr(prompt, "harness_id", None) if prompt is not None else None
+        return await harness_service.resolve_for_run(
+            db, organization, None if trusted else current_user, report, requested)
+
+    @staticmethod
+    async def _harness_rate_limits(db, organization, harness, report) -> Optional[dict]:
+        from app.services.harness_service import harness_service
+        return await harness_service.rate_limits_for(db, organization, harness, report)
+
+    @staticmethod
     def _inherit_report_reasoning_effort(prompt_dict: dict, report) -> None:
         """A turn with no explicit level runs at the report's stored level.
 
@@ -886,8 +902,13 @@ class CompletionService:
                 count_as_user_prompt and trigger_source is None
                 and scheduled_prompt_id is None and webhook_id is None
             )
+            run_harness = await self._run_harness(
+                db, organization, current_user, report, completion_data.prompt,
+                trusted=(trigger_source == 'sub_agent'),
+            )
             if rate_limited:
-                await check_prompt_rate_limit(db, organization, current_user)
+                await check_prompt_rate_limit(
+                    db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
 
             # The same lock as question wakes: claiming the parent turn and
             # inserting its system row must be atomic. Children run separately.
@@ -911,10 +932,14 @@ class CompletionService:
             prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
             prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None
             self._inherit_report_reasoning_effort(prompt_dict, report)
+            # Written onto the stored prompt so the turn records the harness
+            # it ran with, whatever was asked for.
+            prompt_dict['harness_id'] = str(run_harness.id) if run_harness is not None else None
             last_completion = await self.get_last_completion(db, report.id)
             head_completion = Completion(
                 prompt=prompt_dict or None,
                 model=model.model_id,
+                harness_id=prompt_dict['harness_id'],
                 widget_id=str(widget.id) if widget else None,
                 report_id=report.id,
                 turn_index=last_completion.turn_index + 1 if last_completion else 0,
@@ -954,6 +979,7 @@ class CompletionService:
                 prompt=completion_response_metadata(prompt_dict, trigger_source),
                 completion={"content": ""},
                 model=model.model_id,
+                harness_id=prompt_dict.get('harness_id'),
                 widget_id=prompt_dict.get('widget_id'),
                 report_id=report.id,
                 parent_id=head_completion.id,
@@ -1011,6 +1037,9 @@ class CompletionService:
                 pass
 
             org_settings = await organization.get_settings(db)
+            from app.services.harness_service import harness_service
+            org_settings = await harness_service.settings_for(
+                db, organization, org_settings, prompt_dict.get('harness_id'), report=report)
             resolved_build_id = await self._resolve_build_id(db, organization, build_id)
 
             # A non-streaming HTTP caller gets its response once the final
@@ -1063,6 +1092,10 @@ class CompletionService:
                                 return
 
                             org_settings_obj = await organization_obj.get_settings(session)
+                            from app.services.harness_service import harness_service as _harness_service
+                            org_settings_obj = await _harness_service.settings_for(
+                                session, organization_obj, org_settings_obj,
+                                (head_obj.prompt or {}).get('harness_id'), report=report_obj)
 
                             run_agents, clients = await prepare_run_agents(
                                 session, organization_obj, user_obj, report_obj,
@@ -2614,8 +2647,11 @@ class CompletionService:
             span.set_attribute("llm.model_id", model.model_id)
 
             # Per-user prompt rate limit; before lock_report (no writes yet).
+            run_harness = await self._run_harness(
+                db, organization, current_user, report, completion_data.prompt)
             if count_as_user_prompt:
-                await check_prompt_rate_limit(db, organization, current_user)
+                await check_prompt_rate_limit(
+                    db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
                 _log("rate_limit_checked")
 
             await lock_report(db, report_id)
@@ -2637,6 +2673,7 @@ class CompletionService:
             prompt_dict = completion_data.prompt.dict()
             prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict['widget_id'] else None
             self._inherit_report_reasoning_effort(prompt_dict, report)
+            prompt_dict['harness_id'] = str(run_harness.id) if run_harness is not None else None
             last_turn_index = (await db.execute(
                 select(Completion.turn_index)
                 .where(Completion.report_id == report.id)
@@ -2647,6 +2684,7 @@ class CompletionService:
             completion = Completion(
                 prompt=prompt_dict,
                 model=model.model_id,
+                harness_id=prompt_dict.get('harness_id'),
                 widget_id=str(widget.id) if widget else None,
                 report_id=report.id,
                 turn_index=last_turn_index + 1 if last_turn_index is not None else 0,
@@ -2663,6 +2701,7 @@ class CompletionService:
                 prompt=None,
                 completion={"content": ""},
                 model=model.model_id,
+                harness_id=prompt_dict.get('harness_id'),
                 widget_id=prompt_dict['widget_id'],
                 report_id=report.id,
                 parent_id=None,  # Set after flush
@@ -2754,6 +2793,9 @@ class CompletionService:
             _log("audit_logged")
 
             org_settings = await organization.get_settings(db)
+            from app.services.harness_service import harness_service
+            org_settings = await harness_service.settings_for(
+                db, organization, org_settings, prompt_dict.get('harness_id'), report=report)
             _log("org_settings_fetched")
             resolved_build_id = await self._resolve_build_id(db, organization, build_id)
             _log("build_id_resolved")
@@ -3730,16 +3772,20 @@ class CompletionService:
                 status_code=400,
                 detail="No LLM model is available to you. Ask an admin to set a default model for your organization or group (Settings > LLM)."
             )
+        run_harness = await self._run_harness(db, organization, current_user, report, completion_data.prompt)
         if not rate_limit_checked:
-            await check_prompt_rate_limit(db, organization, current_user)
+            await check_prompt_rate_limit(
+                db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
 
         prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
         prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None
         self._inherit_report_reasoning_effort(prompt_dict, report)
+        prompt_dict['harness_id'] = str(run_harness.id) if run_harness is not None else None
         last_completion = await self.get_last_completion(db, report.id)
         queued = Completion(
             prompt=prompt_dict or None,
             model=model.model_id,
+            harness_id=prompt_dict['harness_id'],
             report_id=report.id,
             turn_index=last_completion.turn_index + 1 if last_completion else 0,
             message_type="table",
@@ -3970,6 +4016,7 @@ class CompletionService:
                     prompt=completion_response_metadata(head.prompt, head.trigger_source),
                     completion={"content": ""},
                     model=head.model,
+                    harness_id=getattr(head, "harness_id", None),
                     user_id=head.user_id,
                     trigger_source=head.trigger_source,
                     widget_id=(head.prompt or {}).get('widget_id'),
@@ -4038,6 +4085,9 @@ class CompletionService:
                     org_settings = await organization.get_settings(session)
 
                     prompt = head.prompt or {}
+                    from app.services.harness_service import harness_service
+                    org_settings = await harness_service.settings_for(
+                        session, organization, org_settings, prompt.get('harness_id'), report=report)
                     # Same precedence ladder + Auto-router decision as the
                     # streaming path, so a queued turn honours the report-pinned
                     # model and gets routing attribution identically.

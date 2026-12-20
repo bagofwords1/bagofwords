@@ -904,7 +904,8 @@
     "backToApp": "חזרה לאפליקציה",
     "notifications": "התראות",
     "automations": "אוטומציות",
-    "apps": "אפליקציות"
+    "apps": "אפליקציות",
+    "harnesses": "Harness"
   },
   "notifications": {
     "title": "התראות",
@@ -1062,6 +1063,16 @@
         "body_entity_several": "השאילתות השמורות {entity} שהדשבורד הזה קורא השתנו. בפרטים מופיעה כל אחת מהן.",
         "title_entity_several_fail": "\"{dashboard}\" קורא שאילתות שמורות שהשתנו: הרענון הבא שלו ייכשל",
         "body_entity_several_fail": "השאילתות השמורות {entity} שהדשבורד הזה קורא השתנו. הרענון הבא שלו ייכשל; בפרטים מופיעה כל אחת מהן."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" משתמש בחיבור שהוסר",
+        "body": "החיבור \"{connection}\" הוסר. הרענון הבא של הדשבורד ייכשל.",
+        "title_unlinked": "\"{dashboard}\" משתמש בחיבור שהוסר מהסוכן שלו",
+        "body_unlinked": "החיבור \"{connection}\" הוסר מהסוכן \"{agent}\". הרענון הבא של הדשבורד ייכשל.",
+        "title_deleted": "\"{dashboard}\" משתמש בחיבור שנמחק",
+        "body_deleted": "החיבור \"{connection}\" נמחק. הרענון הבא של הדשבורד ייכשל.",
+        "title_several": "\"{dashboard}\" משתמש בחיבורים שהוסרו",
+        "body_several": "החיבורים {connections} שהדשבורד משתמש בהם הוסרו. הרענון הבא שלו ייכשל; הפרטים מפרטים כל אחד."
       }
     },
     "checkin": {
@@ -1194,7 +1205,23 @@
         "currentCode": "הקוד שלה עכשיו (\"{entity}\"):",
         "stepDraft": "#. השינויים בשיחה הזו נשארים טיוטה, והדשבורד המפורסם לא משתנה עד שמישהו מפרסם. אל תפרסם."
       },
-      "notUpdating": "לא מתעדכן"
+      "notUpdating": "לא מתעדכן",
+      "connection": {
+        "unlinked": "{query}: משתמשת בחיבור {connection}, שהוסר מהסוכן {agent}",
+        "deleted": "{query}: משתמשת בחיבור {connection}, שנמחק"
+      },
+      "connectionPrompt": {
+        "intro": "בדשבורד \"{dashboard}\", השאילתה {queries} משתמשת בחיבור \"{connection}\" של הסוכן \"{agent}\". | בדשבורד \"{dashboard}\", השאילתות {queries} משתמשות בחיבור \"{connection}\" של הסוכן \"{agent}\".",
+        "what": {
+          "unlinked": "הוא הוסר מהסוכן ({when}). הרענון הבא של הדשבורד ייכשל.",
+          "deleted": "הוא נמחק ({when}). הרענון הבא של הדשבורד ייכשל."
+        },
+        "key": "הקוד פונה אליו כ-ds_clients[\"{ref}\"].",
+        "remaining": "החיבורים האחרים של הסוכן: {names}.",
+        "noneLeft": "לסוכן אין חיבור אחר.",
+        "stepOther": "#. אם בחיבור אחר של הסוכן יש את הטבלאות שהשאילתות האלה קוראות, העבר אותן אליו. הראה לי באילו טבלאות תשתמש ובמה הן שונות, ואל תשתמש בהן לפני שאאשר.",
+        "stepNone": "#. אם אין חיבור שיש בו אותן, תגיד לי: אל תנחש תחליף."
+      }
     },
     "filterBroadcasts": "שידורים"
   },
@@ -2025,7 +2052,8 @@
       "fanIn": "תוצאות סוכני המשנה",
       "fanInWave": "תוצאות סוכני המשנה · גל {n}",
       "question": "שאלה מסוכן משנה"
-    }
+    },
+    "preHook": "לפני הצעד הראשון"
   },
   "reportView": {
     "tabChat": "צ'אט",
@@ -3434,6 +3462,30 @@
       "on": "פעיל",
       "off": "כבוי",
       "none": "ללא"
+    },
+    "decision": {
+      "deciding": "מחליט…",
+      "focusedOn": "מיקוד על",
+      "keptAgents": "כל הסוכנים נשארו בטווח",
+      "hidAndSummarized": "הוסתרו {hidden} וסוכמו {summarized} מתוך {total} תוצאות קודמות",
+      "hid": "הוסתרו {hidden} מתוך {total} תוצאות קודמות",
+      "summarized": "סוכמו {summarized} מתוך {total} תוצאות קודמות",
+      "keptResults": "כל {total} התוצאות הקודמות נשמרו",
+      "matchedSavedQuery": "נמצאה שאילתה שמורה",
+      "noSavedQuery": "לא נמצאה שאילתה שמורה מתאימה",
+      "loadedInstructions": "נטענו הנחיות",
+      "noInstructions": "לא נדרשות הנחיות נוספות",
+      "needs": "נדרש {pct}%",
+      "check": "בדיקה {pct}%",
+      "tokensSaved": "נחסכו {count} טוקנים",
+      "decidedBy": "הוחלט על ידי {model}",
+      "levelFull": "נשמר",
+      "levelSummary": "סיכום",
+      "levelHidden": "מוסתר",
+      "addedAgents": "נוספו",
+      "guardStopped": "נעצר: התנאי אינו מתקיים",
+      "guardContinues": "התנאי מתקיים, ממשיכים",
+      "stopsBelow": "נעצר מתחת ל-{pct}%"
     }
   },
   "entityCreate": {
@@ -3561,7 +3613,9 @@
       "access_api": "שימוש ב-BOW דרך ה-API",
       "create_broadcasts": "יצירת שידורים",
       "send_broadcasts": "שליחת שידורים",
-      "manage_broadcasts": "ניהול שידורים"
+      "manage_broadcasts": "ניהול שידורים",
+      "create_harnesses": "יצירת Harness",
+      "manage_harnesses": "ניהול Harness"
     },
     "delete": "מחיקה",
     "duplicate": "שכפול",
@@ -3583,7 +3637,8 @@
       "admin": "ניהול",
       "other": "אחר",
       "workspace": "סביבת עבודה",
-      "broadcasts": "שידורים"
+      "broadcasts": "שידורים",
+      "harnesses": "Harness"
     },
     "permissionHints": {
       "create_data_source": "ליצור סוכנים על חיבורים שיש להם גישה אליהם",
@@ -3604,7 +3659,9 @@
       "access_api": "שימוש ב-BOW מאפליקציה, עם מפתח API או טוקן OAuth, כמו member. בדפדפן הם עדיין רואים רק את האפליקציות ששותפו איתם.",
       "create_broadcasts": "הכנת שידורים ודוגמאות שלהם מדוחות שבבעלותם",
       "send_broadcasts": "אישור ושליחה של שידורים שהם יכולים לערוך",
-      "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור"
+      "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור",
+      "create_harnesses": "ליצור Harness ולנהל את אלה שיצרו",
+      "manage_harnesses": "לערוך, לשתף ולמחוק כל Harness, ולקבוע את ברירת המחדל של הארגון"
     },
     "fullAdminHint": "יכול לעשות הכול בארגון",
     "fullAdminAccessTab": "גישת אדמין מלאה כוללת את כל הסוכנים, החיבורים והמודלים.",
@@ -3617,7 +3674,8 @@
       "data_source": "סוכן",
       "connection": "חיבור",
       "llm_model": "מודל",
-      "folder": "תיקייה"
+      "folder": "תיקייה",
+      "harness": "Harness"
     },
     "levels": {
       "use": "שימוש",
@@ -5316,6 +5374,42 @@
         "landlock": {
           "name": "Landlock",
           "description": "מרחיק קוד שנוצר מהקבצים ומהרשת של השרת. ברירת מחדל לפי השרת."
+        },
+        "decision_choose_model": {
+          "name": "בחירת המודל",
+          "description": "בוחר את המודל לבקשה מתוך המועמדים של הנתב האוטומטי. \"בכל צעד\" מאפשר לצעד קשה להשתמש במודל חזק יותר ולצעד קל במודל זול יותר, במחיר מטמון הפרומפטים בכל פעם שהמודל מתחלף."
+        },
+        "decision_pick_agents": {
+          "name": "בחירת סוכנים",
+          "description": "ממקד את השיחה בסוכנים שהבקשה צריכה. \"פעם בתור\" חל רק כל עוד אין סוכן במיקוד. \"בכל צעד\" יכול גם להוסיף סוכן שהעבודה מתבררת כצריכה, ולעולם אינו מסיר סוכן."
+        },
+        "decision_load_instructions": {
+          "name": "טעינת הנחיות",
+          "description": "טוען במלואן את ההנחיות החכמות שהבקשה צריכה, במקום שהסוכן יקרא אותן צעד אחר צעד. \"בכל צעד\" טוען גם את אלה שצעד מאוחר יותר מתברר כצריך."
+        },
+        "decision_saved_query": {
+          "name": "הרצת שאילתה שמורה",
+          "description": "כששאילתה שמורה כבר עונה על הבקשה, היא מורצת כצעד הראשון."
+        },
+        "decision_clean_context": {
+          "name": "ניקוי הקשר",
+          "description": "מציג תוצאות קודמות במלואן, מקוצרות או מוסתרות, לפי המידה שבה הבקשה עדיין צריכה אותן. \"פעם בתור\" מכסה תוצאות של תורות קודמים. \"בכל צעד\" מכסה גם תוצאות של התור הנוכחי, אחרי שהסוכן קרא אותן פעם אחת. דבר אינו נמחק."
+        },
+        "decision_guard": {
+          "name": "להמשיך או לעצור",
+          "description": "בודק את התנאי שלמטה ועוצר את ההרצה כשברור שהוא אינו מתקיים. \"פעם בתור\" בודק את הבקשה. \"בכל צעד\" בודק גם את מה שהסוכן מצא עד כה."
+        },
+        "decision_guard_condition": {
+          "name": "להמשיך כל עוד",
+          "description": "התנאי, במילים פשוטות, שחייב להתקיים כדי שההרצה תימשך. לדוגמה: הבקשה עוסקת בנתוני החברה שלנו."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "שליחה בוואטסאפ",
+          "description": "אפשר להעביר שידורים בוואטסאפ. וואטסאפ מתיר זאת רק בתוך 24 שעות מההודעה האחרונה של האדם לבוט; אחרת ההודעה ממתינה עד שיכתוב, ואחרי ימי ההמתנה נשלחת בערוץ הבא."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "ימי המתנה לוואטסאפ",
+          "description": "כמה ימים הודעת שידור ממתינה שהאדם יכתוב בוואטסאפ, לפני שהיא נשלחת בערוץ הבא של השידור (1 עד 30 ימים)."
         }
       },
       "retention": {
@@ -7905,7 +7999,17 @@
     "theme.background_too_light": "הרקע בהיר מדי לטקסט קריא. יש לבחור צבע כהה יותר.",
     "theme.image_unsupported": "יש להשתמש בתמונת PNG,‏ JPEG או WebP.",
     "theme.image_too_large": "התמונה גדולה מדי. יש להשתמש בתמונה של עד 5MB.",
-    "theme.image_invalid": "הקובץ אינו תמונה תקינה."
+    "theme.image_invalid": "הקובץ אינו תמונה תקינה.",
+    "harness.not_found": "ה-Harness לא נמצא",
+    "harness.forbidden": "אין לכם אפשרות לשנות את ה-Harness הזה",
+    "harness.name_taken": "כבר קיים Harness בשם הזה",
+    "harness.config_invalid": "אחת מהגדרות ה-Harness אינה תקינה",
+    "harness.agent_forbidden": "אפשר לצרף רק סוכנים שאתם מנהלים",
+    "harness.default_must_be_global": "רק Harness לכל השיחות יכול להיות ברירת המחדל של הארגון",
+    "harness.not_available": "ה-Harness הזה אינו זמין לשיחה הזו",
+    "harness.setting_locked": "ההגדרה הזו נעולה על ידי הארגון שלכם",
+    "harness.setting_looser": "רק מנהל ארגון יכול להקל בהגדרה הזו ביחס לארגון",
+    "harness.publish_forbidden": "רק מי שמנהל את כל ה-Harness יכול להציע אחד לכולם"
   },
   "email": {
     "dashboardShare": {
@@ -11947,7 +12051,8 @@
     "channels": {
       "in_app": "באפליקציה",
       "email": "אימייל",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "וואטסאפ"
     },
     "checks": {
       "file": "הקובץ המצורף נכשל",
@@ -12095,7 +12200,8 @@
         "edited": "נערכו",
         "sent": "נשלחו",
         "not_sent": "לא נשלחו",
-        "left_out": "הוצאו"
+        "left_out": "הוצאו",
+        "queued": "ממתינים לוואטסאפ"
       },
       "writeAll": "אין מה לכתוב | כתיבת התצוגה המקדימה האחרונה | כתיבת כל {n} התצוגות המקדימות",
       "writingAll": "כותב… | כותב תצוגה מקדימה אחת… | כותב {n} תצוגות מקדימות…",
@@ -12114,7 +12220,8 @@
       "leaveOut": "להוציא",
       "leaveOutHint": "הוצאת האדם הזה מהשליחה הזו",
       "putBack": "להחזיר",
-      "leftOutNote": "{reason}. האדם הזה לא יקבל את ההודעה."
+      "leftOutNote": "{reason}. האדם הזה לא יקבל את ההודעה.",
+      "waitingWhatsApp": "ממתין שיכתבו בוואטסאפ (כלל 24 השעות); ב-{date} יישלח בערוץ הבא"
     },
     "blocked": {
       "title": "אין למי לשלוח.",
@@ -12129,6 +12236,12 @@
       "not_sent_jump": "אחוז מי שלא הושג עלה מ-{before}% ל-{now}%",
       "shared_empty": "הנתונים המשותפים “{title}” ריקים",
       "detail_unmatched": "הפרטים “{title}” לא התאימו לאף אחד"
+    },
+    "progress": {
+      "received": "{n} מתוך {total} קיבלו",
+      "waiting": "{n} ממתינים שיכתבו (עד {date}) | {n} ממתין שיכתוב (עד {date}) | {n} ממתינים שיכתבו (עד {date})",
+      "expired": "{n} לא כתבו בזמן | {n} לא כתב בזמן | {n} לא כתבו בזמן",
+      "failed": "{n} נכשלו | {n} נכשל | {n} נכשלו"
     }
   },
   "buildExplorer": {
@@ -12296,7 +12409,8 @@
       "edit": "לשמור את השינויים בשאילתה השמורה?",
       "unpublish": "להוריד את השאילתה השמורה מפרסום?",
       "suggest": "לשלוח את השאילתה השמורה לאישור?",
-      "delete": "למחוק את השאילתה השמורה?"
+      "delete": "למחוק את השאילתה השמורה?",
+      "unlink": "להסיר את החיבור הזה מהסוכן?"
     },
     "usedBy": "בשימוש ב-{n} דשבורדים מפורסמים.",
     "hidden": "ועוד {n} שאין לך גישה אליהם",
@@ -12306,8 +12420,147 @@
       "edit": "לשמור בכל זאת",
       "unpublish": "להוריד בכל זאת",
       "suggest": "לשלוח בכל זאת",
-      "delete": "מחיקה"
+      "delete": "מחיקה",
+      "unlink": "הסרה"
     },
-    "agentDelete": "{n} דשבורדים מפורסמים קוראים שאילתה שמורה שתימחק."
+    "agentDelete": "{n} דשבורדים מפורסמים קוראים שאילתה שמורה שתימחק.",
+    "maybe": "ייתכן שעוד {n} דשבורדים משתמשים בו: מהקוד שלהם לא ברור באיזה חיבור הם משתמשים."
+  },
+  "harnesses": {
+    "subtitle": "Harness הוא אוסף הגדרות AI בעל שם. שיחות פועלות עם הגדרות הארגון, אלא אם Harness משנה אותן.",
+    "new": "Harness חדש",
+    "newTitle": "Harness חדש",
+    "untitled": "Harness ללא שם",
+    "create": "יצירת Harness",
+    "loadFailed": "לא ניתן היה לטעון את רשימת ה-Harness.",
+    "defaultBadge": "ברירת מחדל",
+    "changedCount": "לא שונו הגדרות | הגדרה {n} שונתה | {n} הגדרות שונו",
+    "appliesAgents": "עבור {names}",
+    "appliesPublic": "כל אחד יכול לבחור בו",
+    "appliesShared": "רק מי ששיתפו איתו יכול לבחור בו",
+    "notFound": "ה-Harness הזה לא קיים, או שאין לכם אפשרות לערוך אותו.",
+    "backToList": "חזרה לרשימת ה-Harness",
+    "saved": "ה-Harness נשמר",
+    "saveFailed": "לא ניתן היה לשמור את ה-Harness",
+    "deleted": "ה-Harness נמחק",
+    "deleteFailed": "לא ניתן היה למחוק את ה-Harness",
+    "delete": "מחיקת Harness",
+    "deleteConfirm": "למחוק את \"{name}\"? שיחות שמשתמשות בו יחזרו להגדרות הארגון.",
+    "fields": {
+      "name": "שם",
+      "namePlaceholder": "לדוגמה: תשובות מהירות",
+      "description": "תיאור",
+      "descriptionPlaceholder": "למה ה-Harness הזה מיועד"
+    },
+    "scope": {
+      "title": "היכן הוא חל",
+      "description": "Harness מיועד לכל השיחות או לסוכנים מסוימים.",
+      "global": "כל השיחות",
+      "globalHint": "בוחרים אותו בתיבת ההודעה.",
+      "forAgents": "סוכנים מסוימים",
+      "forAgentsHint": "שיחות עם הסוכנים האלה פועלות איתו אוטומטית.",
+      "public": "כל אחד יכול לבחור בו",
+      "publicHint": "כשהאפשרות כבויה, רק האנשים והקבוצות ששיתפתם איתם יכולים לבחור בו.",
+      "agents": "סוכנים",
+      "agentsHint": "אפשר לצרף את הסוכנים שאתם מנהלים.",
+      "agentsPlaceholder": "בחירת סוכנים",
+      "publicNeedsManager": "רק מי שמנהל את כל ה-Harness יכול להציע אחד לכולם. שתפו אותו למטה עם אנשים, קבוצות או תפקידים."
+    },
+    "settings": {
+      "title": "הגדרות",
+      "description": "שנו רק את מה שצריך להיות שונה. כל השאר נקבע לפי הגדרות ה-AI של הארגון.",
+      "organizationValue": "ארגון: {value}",
+      "change": "שינוי",
+      "reset": "שימוש בערך של הארגון",
+      "locked": "ננעל על ידי הארגון שלכם",
+      "on": "פעיל",
+      "off": "כבוי",
+      "noLimit": "ללא מגבלה",
+      "changedInGroup": "שונו: {n}",
+      "textPlaceholder": "כתבו זאת במילים פשוטות",
+      "notSet": "לא הוגדר",
+      "lockedByAdmin": "ננעל על ידי מנהלי הארגון שלכם",
+      "tightenOnly": "אפשר להחמיר את ההגדרה הזו ביחס לארגון, אך לא להקל בה"
+    },
+    "groups": {
+      "decisions": "החלטות",
+      "context": "הקשר",
+      "loop": "לולאת הסוכן",
+      "sub_agents": "סוכני משנה",
+      "behaviour": "התנהגות",
+      "safety": "בטיחות",
+      "limits": "מגבלות קצב"
+    },
+    "choices": {
+      "auto": "אוטומטי",
+      "slim": "מצומצם",
+      "compact": "קומפקטי",
+      "regular": "רגיל",
+      "proactive": "יזום",
+      "explicit": "רק לפי בקשה",
+      "default": "ברירת מחדל",
+      "yes": "כן",
+      "no": "לא",
+      "off": "כבוי",
+      "turn": "פעם בתור",
+      "step": "בכל צעד"
+    },
+    "access": {
+      "title": "גישה",
+      "descriptionPublic": "כל אחד יכול לבחור ב-Harness הזה. הוסיפו את האנשים או הקבוצות שיכולים גם לערוך אותו.",
+      "descriptionPrivate": "רק האנשים והקבוצות האלה יכולים לבחור ב-Harness הזה.",
+      "descriptionAgents": "כל מי שמשתמש בסוכנים האלה פועל עם ה-Harness הזה. הוסיפו את האנשים או הקבוצות שיכולים לערוך אותו.",
+      "owner": "בעלים",
+      "canUse": "שימוש",
+      "canManage": "ניהול",
+      "levelFor": "רמת הגישה של {name}",
+      "remove": "הסרת {name}",
+      "addPlaceholder": "הוספת אדם, קבוצה או תפקיד",
+      "add": "הוספה",
+      "saveFailed": "לא ניתן היה לעדכן את הגישה",
+      "kinds": {
+        "group": "קבוצה",
+        "role": "תפקיד"
+      }
+    },
+    "picker": {
+      "title": "Harness",
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness ומחברים"
+    },
+    "groupHints": {
+      "decisions": "בחירות מהירות שנעשות לפני הצעד הראשון של הסוכן",
+      "context": "כמה סכמה, הנחיות וכלים המודל מקבל",
+      "loop": "צעדים, ניסיונות חוזרים, קריאות מקבילות וזמן קצוב לשאילתות",
+      "sub_agents": "האם הסוכן מאציל עבודה, וכיצד",
+      "behaviour": "שאלות המשך, הערכת איכות והרצות ברקע",
+      "safety": "גישה לאינטרנט, בידוד ארגז החול ומגבלות שורות",
+      "limits": "הודעות שכל אדם רשאי לשלוח. 0 פירושו ללא מגבלה"
+    },
+    "orgDefault": {
+      "name": "ברירת המחדל של הארגון",
+      "appliesTo": "כל שיחה מתחילה מהערכים האלה",
+      "description": "אלה הגדרות ה-AI של הארגון שלכם. כל Harness מתחיל מהן ומשנה רק את מה שהוא צריך. נעלו הגדרה כדי למנוע מכל Harness לשנות אותה.",
+      "lockedCount": "אין הגדרות נעולות | {n} נעולה | {n} נעולות",
+      "lock": "נעילה: אף Harness לא יוכל לשנות זאת",
+      "unlock": "ביטול נעילה: Harness יוכלו לשנות זאת",
+      "adminOnly": "רק מנהלי הארגון יכולים לשנות את ברירת המחדל.",
+      "saved": "ברירת המחדל של הארגון נשמרה"
+    },
+    "quick": {
+      "title": "עריכת Harness",
+      "edit": "עריכה",
+      "editNamed": "עריכת {name}",
+      "openFull": "פתיחת העורך המלא",
+      "saveCopy": "שמירה כעותק",
+      "copyName": "עותק של {name}",
+      "usedByAgents": "בשימוש בשיחות עם {names}",
+      "usedByEveryone": "כל אחד יכול לבחור ב-Harness הזה",
+      "usedByShared": "בשימוש האנשים ששיתפו איתם",
+      "hint": "שנו רק את מה שצריך להיות שונה. כל השאר נשאר לפי הארגון.",
+      "find": "חיפוש הגדרה",
+      "findPlaceholder": "חיפוש בהגדרות",
+      "noMatch": "אין הגדרה מתאימה."
+    }
   }
 }

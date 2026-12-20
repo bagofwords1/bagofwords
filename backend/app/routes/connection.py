@@ -720,6 +720,23 @@ async def update_connection(
     )
 
 
+@router.get("/{connection_id}/dashboards")
+@requires_resource_permission('connection', 'manage_connection')
+async def get_connection_delete_dashboards(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """For the warning before a connection is deleted: the published
+    dashboards that use it through any agent it is linked to (names only of
+    those the caller may open), and how many more may."""
+    from app.services.connection_dependencies import dashboards_using_connection_anywhere, visible_to
+
+    found = await dashboards_using_connection_anywhere(db, str(organization.id), connection_id)
+    return await visible_to(db, found, current_user)
+
+
 @router.delete("/{connection_id}")
 @requires_resource_permission('connection', 'manage_connection')
 async def delete_connection(
@@ -1875,7 +1892,7 @@ async def preview_custom_query(
             db, connection, payload.definition_sql, current_user, target=payload.target,
             refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
             schedule=payload.model_dump(
-                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time", "refresh_cron"}),
         ),
         user_id=str(current_user.id), organization_id=str(organization.id), kind="custom_query_preview",
     )
@@ -2024,6 +2041,7 @@ async def create_custom_query(
         refresh_schedule_mode=payload.refresh_schedule_mode,
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
+        refresh_cron=payload.refresh_cron,
         current_user=current_user,
         organization=organization,
         activate_for_datasource_id=payload.activate_for_datasource_id,
@@ -2069,6 +2087,7 @@ async def update_custom_query(
         refresh_schedule_mode=payload.refresh_schedule_mode,
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
+        refresh_cron=payload.refresh_cron,
         current_user=current_user,
         wait=wait,
         organization_timezone=await custom_query_service._org_timezone(db, organization),

@@ -395,7 +395,15 @@
                     <!-- Connectors: the user's own accounts/tools (mail, Teams,
                          Drive, MCP apps). Not agents — never pinned or picked
                          by Auto; used whenever the user is connected. -->
-                    <ConnectorsMenu v-if="!foldRare" />
+                    <!-- ...and the conversation's harness, in the same menu:
+                         pick a harness, switch connectors on or off. -->
+                    <PromptSetupMenu
+                        v-if="!foldRare"
+                        v-model="selectedHarness"
+                        :data-source-ids="harnessAgentIds"
+                        :compact="isCompactPrompt"
+                        @pick="persistHarness"
+                    />
 
                     <!-- Mode selector. Chat is the only mode left once training
                          is unavailable, so the picker would be a one-item menu. -->
@@ -891,6 +899,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, getCurrentI
 import { useRouter } from 'vue-router'
 
 import DataSourceSelector from '@/components/prompt/DataSourceSelector.vue'
+import PromptSetupMenu from '@/components/prompt/PromptSetupMenu.vue'
 import ConnectorsMenu from '~/components/connectors/ConnectorsMenu.vue'
 import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import LLMProviderIcon from '@/components/LLMProviderIcon.vue'
@@ -991,6 +1000,8 @@ const props = defineProps({
     projectSelectable: { type: Boolean, default: false },
     // Initial model to pre-select
     initialModel: { type: String, default: '' },
+    // The conversation's harness pick (report.harness_id); '' = Automatic
+    initialHarness: { type: String, default: '' },
     // Initial reasoning level (report.reasoning_effort); '' = Default
     initialEffort: { type: String, default: '' },
     // Initial permission mode (report.permission_mode); '' = the org default
@@ -2112,6 +2123,28 @@ function selectModel(modelId: string) {
     persistModel()
 }
 
+// ── Harness ────────────────────────────────────────────────────────────────
+// The pick is stored on the conversation (report.harness_id), so every turn
+// uses it without the payload carrying it. Before a report exists it is held
+// here and sent with the report's creation.
+const selectedHarness = ref<string>(props.initialHarness || '')
+watch(() => props.initialHarness, (v) => { selectedHarness.value = v || '' })
+const harnessAgentIds = computed<string[]>(() => (selectedDataSources.value || []).map((ds: any) => String(ds.id)))
+
+async function persistHarness(harnessId: string) {
+    if (!props.report_id || !props.persistSelection) return
+    try {
+        const { error } = await useMyFetch(`/reports/${props.report_id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ harness_id: harnessId || '' })
+        })
+        if (error.value) throw error.value
+    } catch (e) {
+        console.error('Failed to persist harness:', e)
+    }
+}
+
 async function persistModel() {
     // Persist the report-level LLM override. Only for real reports, not the
     // landing page (report_id is empty there). Sends the backend model id;
@@ -2285,6 +2318,9 @@ function buildSubmitPayload() {
         ],
         mode: mode.value,                 // 'chat' | 'training'
         model_id: modelIdForPayload.value,    // backend model id ('auto' → null → router engages)
+        // The pick travels with the prompt too, so whatever stores the prompt
+        // (a schedule, an automation) keeps the harness it was composed with.
+        harness_id: selectedHarness.value || null,
         reasoning_effort: selectedEffort.value,  // null = Default
         permission_mode: permissionMode.value,   // null = the org default
         files: imageFiles                 // image files for immediate display in chat
@@ -2746,7 +2782,8 @@ async function createReport() {
             // the report loads as chat and the picker snaps back.
             mode: payload.mode,
             ...newReportPayload(selectedDataSources.value?.map((ds: any) => String(ds.id)) || []),
-            ...(folderScope.value.length ? {agent_folder_ids: folderScope.value, data_sources: selectedDataSources.value.map(ds => ds.id)} : {})
+            ...(folderScope.value.length ? {agent_folder_ids: folderScope.value, data_sources: selectedDataSources.value.map(ds => ds.id)} : {}),
+            ...(selectedHarness.value ? { harness_id: selectedHarness.value } : {})
         }
         // And the model, for exactly the same reason the mode is here: the query
         // param steers the first completion only, so without this the report row

@@ -63,9 +63,11 @@ class CustomQueryCreate(BaseModel):
     # connection is ignored. Omitted or empty: no further agent.
     activate_for_datasource_ids: Optional[List[str]] = None
     description: Optional[str] = None
-    refresh_schedule_mode: str = "interval"   # 'interval' | 'time'
+    # 'interval' | 'time' | 'cron' | 'none' (loaded once, refreshed on demand)
+    refresh_schedule_mode: str = "interval"
     refresh_interval_minutes: Optional[int] = 60
     refresh_at_time: Optional[str] = None      # "HH:MM"
+    refresh_cron: Optional[str] = None         # 5-field cron, when mode is 'cron'
     # 'full' (default) rebuilds every time; 'append' / 'merge' fetch only what
     # is new since the last refresh.
     refresh_mode: Optional[str] = None
@@ -83,6 +85,7 @@ class CustomQueryUpdate(BaseModel):
     refresh_schedule_mode: Optional[str] = None
     refresh_interval_minutes: Optional[int] = None
     refresh_at_time: Optional[str] = None
+    refresh_cron: Optional[str] = None
     refresh_mode: Optional[str] = None
     refresh_config: Optional[CustomQueryRefreshConfig] = None
     # The complete set of column edits; omitted keeps what is stored.
@@ -176,6 +179,7 @@ class CustomQueryPreviewRequest(BaseModel):
     refresh_schedule_mode: Optional[str] = None
     refresh_interval_minutes: Optional[int] = None
     refresh_at_time: Optional[str] = None
+    refresh_cron: Optional[str] = None
 
 
 class CustomQueryAgent(BaseModel):
@@ -274,6 +278,7 @@ class CustomQuerySchema(BaseModel):
     refresh_schedule_mode: Optional[str] = None
     refresh_interval_minutes: Optional[int] = None
     refresh_at_time: Optional[str] = None
+    refresh_cron: Optional[str] = None
     last_refreshed_at: Optional[str] = None
     last_refresh_status: Optional[str] = None
     last_refresh_error: Optional[str] = None
@@ -344,6 +349,7 @@ class CustomQuerySchema(BaseModel):
             refresh_schedule_mode=cq.refresh_schedule_mode,
             refresh_interval_minutes=cq.refresh_interval_minutes,
             refresh_at_time=cq.refresh_at_time,
+            refresh_cron=getattr(cq, "refresh_cron", None),
             last_refreshed_at=cq.last_refreshed_at.isoformat()
             if cq.last_refreshed_at
             else None,

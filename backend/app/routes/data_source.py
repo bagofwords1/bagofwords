@@ -1300,6 +1300,24 @@ async def add_connection_to_domain(
     return result
 
 
+@router.get("/data_sources/{data_source_id}/connections/{connection_id}/dashboards")
+@requires_resource_permission('data_source', 'manage')
+async def get_connection_unlink_dashboards(
+    data_source_id: str,
+    connection_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user)
+):
+    """For the warning before a connection is removed from an agent: the
+    published dashboards that use it through this agent (names only of those
+    the caller may open), and how many more may (code that cannot be read)."""
+    from app.services.connection_dependencies import dashboards_using_connection, visible_to
+
+    found = await dashboards_using_connection(db, str(organization.id), data_source_id, connection_id)
+    return await visible_to(db, found, current_user)
+
+
 @router.delete("/data_sources/{data_source_id}/connections/{connection_id}")
 @requires_resource_permission('data_source', 'manage')
 async def remove_connection_from_domain(

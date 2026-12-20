@@ -92,6 +92,54 @@ def _row_tokens(r) -> int:
     return _row_input_tokens(r) + int(r.completion_tokens or 0)
 
 
+def _unrecovered_steps():
+    """Failed or empty steps that no later step of the same run made up for
+    by returning rows (a fallback or a retry that worked)."""
+    from sqlalchemy.orm import aliased
+    later = aliased(ToolExecution)
+    when = lambda te: func.coalesce(te.started_at, te.created_at)
+    recovered = select(later.id).where(
+        later.agent_execution_id == ToolExecution.agent_execution_id,
+        later.returned_rows > 0,
+        when(later) > when(ToolExecution),
+    ).exists()
+    return func.coalesce(func.sum(case(
+        (and_(ToolExecution.outcome.in_(("error", "empty")), ~recovered), 1), else_=0)), 0)
+
+
+def _step_count_columns():
+    """Built on first use: the aliased self-join must not configure mappers at import."""
+    return (
+        func.count(ToolExecution.id),
+        func.coalesce(func.sum(case((ToolExecution.status == "error", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((ToolExecution.outcome == "error", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((ToolExecution.outcome == "empty", 1), else_=0)), 0),
+        _unrecovered_steps(),
+    )
+
+
+def run_outcome(status, judge_json, unrecovered_steps):
+    """Whether the run answered the request: (outcome, source).
+
+    The judge's verdict when it gave one (it reads the answer); otherwise a
+    rule from what the run did: a failed run is unanswered; a run with a
+    failed or empty step that no later step made up for (a later step that
+    returned rows: a fallback or a retry) is partial; any other finished run
+    answered. (None, None) while the run is still going."""
+    verdict = (judge_json or {}).get("response") if isinstance(judge_json, dict) else None
+    answered = verdict.get("answered") if isinstance(verdict, dict) else None
+    if answered in ("answered", "partial", "unanswered"):
+        return answered, "judge"
+    state = (status or "").lower()
+    if state in ("", "in_progress"):
+        return None, None
+    if state in ("error", "sigkill", "stopped", "interrupted"):
+        return "unanswered", "rules"
+    if (unrecovered_steps or 0) > 0:
+        return "partial", "rules"
+    return "answered", "rules"
+
+
 def _rollup_values(ae, head, user_c, sys_c, fb, tool_counts, usage_rows, cost_is_partial, turn_index, now) -> dict:
     """The rollup columns for one run, from already-loaded sources. Shared by
     the single-run refresh and the batched backfill so they cannot drift."""
@@ -124,8 +172,15 @@ def _rollup_values(ae, head, user_c, sys_c, fb, tool_counts, usage_rows, cost_is
         total_tokens = int(tu.get("total_tokens") or 0) or (prompt_tokens + completion_tokens)
         cost_is_partial = bool(total_tokens)
     feedback_direction, feedback_message = fb if fb else (0, None)
-    tool_count, failed_tool_count = tool_counts
+    tool_count, failed_tool_count, step_error_count, step_empty_count, unrecovered = \
+        (tuple(tool_counts) + (0, 0, 0))[:5]
+    outcome, outcome_source = run_outcome(getattr(ae, "status", None), getattr(head, "judge_json", None) if head is not None else None,
+                                          unrecovered)
     return dict(
+        outcome=outcome,
+        outcome_source=outcome_source,
+        step_error_count=step_error_count,
+        step_empty_count=step_empty_count,
         prompt_text=_prompt_text(getattr(head, "prompt", None)) if head is not None else None,
         error_text=_error_text(ae.error_json),
         platform=_platform(user_c, sys_c, ae.config_json),
@@ -179,13 +234,9 @@ async def refresh_rollup(db: AsyncSession, agent_execution_id: str, *, commit: b
 
     # --- tool counts -------------------------------------------------------
     tool_row = (await db.execute(
-        select(
-            func.count(ToolExecution.id),
-            func.coalesce(func.sum(case((ToolExecution.status == "error", 1), else_=0)), 0),
-        ).where(ToolExecution.agent_execution_id == ae.id)
+        select(*_step_count_columns()).where(ToolExecution.agent_execution_id == ae.id)
     )).one()
-    tool_count = int(tool_row[0] or 0)
-    failed_tool_count = int(tool_row[1] or 0)
+    tool_counts = tuple(int(v or 0) for v in tool_row)
 
     # --- usage: by run id first, then by report + time window --------------
     usage_rows = (await db.execute(
@@ -219,7 +270,7 @@ async def refresh_rollup(db: AsyncSession, agent_execution_id: str, *, commit: b
         )).scalar() or 1)
 
     values = _rollup_values(ae, head, user_c, sys_c, (feedback_direction, feedback_message) if completion_ids else None,
-                            (tool_count, failed_tool_count), usage_rows, cost_is_partial, turn_index, datetime.utcnow())
+                            tool_counts, usage_rows, cost_is_partial, turn_index, datetime.utcnow())
     # Targeted UPDATE by id: never touches the hot-path columns and never
     # races a concurrent writer of status/timings on the same row.
     await db.execute(update(AgentExecution).where(AgentExecution.id == ae.id).values(**values))
@@ -314,15 +365,12 @@ async def refresh_rollups_bulk(db: AsyncSession, agent_execution_ids: List[str])
         )).all():
             feedback[str(cid)] = (int(direction or 0), message or None)  # latest wins
 
-    tool_counts: Dict[str, Tuple[int, int]] = {}
-    for ae_id, total, failed in (await db.execute(
-        select(
-            ToolExecution.agent_execution_id,
-            func.count(ToolExecution.id),
-            func.coalesce(func.sum(case((ToolExecution.status == "error", 1), else_=0)), 0),
-        ).where(ToolExecution.agent_execution_id.in_(ids)).group_by(ToolExecution.agent_execution_id)
+    tool_counts: Dict[str, Tuple[int, ...]] = {}
+    for ae_id, *counts in (await db.execute(
+        select(ToolExecution.agent_execution_id, *_step_count_columns())
+        .where(ToolExecution.agent_execution_id.in_(ids)).group_by(ToolExecution.agent_execution_id)
     )).all():
-        tool_counts[str(ae_id)] = (int(total or 0), int(failed or 0))
+        tool_counts[str(ae_id)] = tuple(int(v or 0) for v in counts)
 
     usage: Dict[str, list] = {}
     for r in (await db.execute(select(LLMUsageRecord).where(LLMUsageRecord.agent_execution_id.in_(ids)))).scalars().all():
@@ -375,7 +423,7 @@ async def refresh_rollups_bulk(db: AsyncSession, agent_execution_ids: List[str])
         if not rows:
             rows = windowed.get(str(ae.id)) or []
             partial = bool(rows)
-        values = _rollup_values(ae, head, user_c, sys_c, fb, tool_counts.get(str(ae.id), (0, 0)), rows, partial,
+        values = _rollup_values(ae, head, user_c, sys_c, fb, tool_counts.get(str(ae.id), (0, 0, 0, 0, 0)), rows, partial,
                                 turn.get(str(ae.id)) if ae.is_eval_run is False or ae.is_eval_run == 0 else None, now)
         await db.execute(update(AgentExecution).where(AgentExecution.id == ae.id).values(**values))
         updated += 1

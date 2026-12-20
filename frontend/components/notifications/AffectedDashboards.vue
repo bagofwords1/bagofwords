@@ -75,6 +75,9 @@ interface Problem {
   entity?: string; ref?: string; reason?: string; failure?: string; sql?: string
   // The columns the dashboard's query shows readers today (a changed result).
   shown?: string[]
+  // A connection the dashboard uses was removed from its agent or deleted
+  // (backend connection_dependencies): the agent's connections left.
+  connection?: string; agent?: string; remaining?: string[]
 }
 interface Dashboard {
   id: string; title: string; link: string; can_fix: boolean; status?: string
@@ -176,7 +179,63 @@ function entityLines(d: Dashboard): string[] {
   return out
 }
 
+// A notice about a connection the dashboard uses (connection_*): its own
+// lines and its own Fix request.
+const isConnection = (d: Dashboard) => d.problems.some(p => p.kind.startsWith('connection_'))
+
+// One entry per removed connection: the queries that use it together.
+function connectionGroups(d: Dashboard) {
+  const groups = new Map<string, { p: Problem; queries: string[]; refs: string[] }>()
+  for (const p of d.problems) {
+    if (!p.kind.startsWith('connection_')) continue
+    const key = `${p.kind}|${p.agent}|${p.connection}`
+    const g = groups.get(key) || { p, queries: [], refs: [] }
+    if (p.query && !g.queries.includes(p.query)) g.queries.push(p.query)
+    if (p.ref && !g.refs.includes(p.ref)) g.refs.push(p.ref)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+}
+
+const connectionWhat = (p: Problem) => (p.kind === 'connection_deleted' ? 'deleted' : 'unlinked')
+
+function connectionLines(d: Dashboard): string[] {
+  return connectionGroups(d).map(({ p, queries }) => t(`notifications.dashboards.connection.${connectionWhat(p)}`,
+    { query: queries.map(q => iso(q)).join(', '), connection: iso(p.connection), agent: iso(p.agent) }))
+}
+
+// The Fix request for a connection removed from the dashboard's agent, or
+// deleted: which queries use it and how, what the agent has left, and how to
+// fix: move them to another connection of the agent that has their tables,
+// shown and approved first, else say so; the same output columns, asking
+// rather than guessing, a draft, not a Publish.
+function connectionFixPrompt(d: Dashboard): string {
+  const P = 'notifications.dashboards.connectionPrompt.'
+  const when = d.detected_at
+    ? new Date(d.detected_at).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : ''
+  const lines: string[] = []
+  let anyLeft = false
+  for (const { p, queries, refs } of connectionGroups(d)) {
+    lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '),
+      connection: p.connection || '', agent: p.agent || '' }, Math.max(queries.length, 1)))
+    lines.push(t(P + `what.${connectionWhat(p)}`, { when }))
+    for (const ref of refs) lines.push(t(P + 'key', { ref }))
+    const left = p.remaining || []
+    if (left.length) anyLeft = true
+    lines.push(left.length ? t(P + 'remaining', { names: left.join(', ') }) : t(P + 'noneLeft'))
+    lines.push('')
+  }
+  lines.push(t('notifications.dashboards.prompt.please'))
+  if (anyLeft) lines.push(t(P + 'stepOther'))
+  lines.push(t(P + 'stepNone'), t('notifications.dashboards.prompt.stepColumns'),
+    t('notifications.dashboards.prompt.stepAsk'), t('notifications.dashboards.entityPrompt.stepDraft'))
+  let n = 0
+  return lines.map(l => (l.startsWith('#. ') ? `${++n}. ${l.slice(3)}` : l)).join('\n')
+}
+
 function problemLines(d: Dashboard): string[] {
+  if (isConnection(d)) return connectionLines(d)
   if (isEntity(d)) return entityLines(d)
   const out: string[] = []
   for (const p of d.problems) {
@@ -203,7 +262,7 @@ function problemLines(d: Dashboard): string[] {
 }
 
 function addedLines(d: Dashboard): string[] {
-  if (isEntity(d) || !d.problems.some(p => p.kind !== 'result_changed')) return []
+  if (isEntity(d) || isConnection(d) || !d.problems.some(p => p.kind !== 'result_changed')) return []
   const out: string[] = []
   if (d.added_tables?.length) out.push(t('notifications.dashboards.addedTables', { tables: iso(d.added_tables.join(', ')) }))
   for (const [table, cols] of Object.entries(d.added || {})) {
@@ -278,6 +337,7 @@ function entityFixPrompt(d: Dashboard): string {
 }
 
 function fixPrompt(d: Dashboard): string {
+  if (isConnection(d)) return connectionFixPrompt(d)
   if (isEntity(d)) return entityFixPrompt(d)
   const P = 'notifications.dashboards.prompt.'
   const removed = d.problems.filter(p => p.kind !== 'result_changed')

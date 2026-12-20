@@ -48,6 +48,7 @@ export const TYPE_ICONS: Record<string, string> = {
   connection_indexing_recovered: 'i-heroicons-circle-stack',
   dashboard_schema_broken: 'i-heroicons-chart-bar-square',
   dashboard_entity_changed: 'i-heroicons-chart-bar-square',
+  dashboard_connection_removed: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
   prompt_run_for: 'i-heroicons-play-circle',
   notify: 'i-heroicons-sparkles',

@@ -164,10 +164,7 @@
 
         <!-- Progress after approval -->
         <div v-if="liveRun && (phase === 'sending' || phase === 'sent')" class="border-t border-gray-100 dark:border-gray-800 px-3 py-2" data-testid="broadcast-progress">
-          <div class="flex items-center justify-between text-chat-2 text-gray-600 dark:text-gray-300 mb-1">
-            <span>{{ t('tools.createBroadcast.progress', { sent: liveRun.sent || 0, total: liveRun.to_send || 0 }) }}</span>
-            <span v-if="liveRun.failed" class="text-red-500">{{ t('tools.createBroadcast.failedCount', { n: liveRun.failed }, liveRun.failed) }}</span>
-          </div>
+          <BroadcastChannelProgress :run="liveRun" :t="t" class="text-chat-2 text-gray-600 dark:text-gray-300 mb-1" />
           <div class="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
             <div class="h-full bg-blue-500 transition-all duration-500" :style="{ width: progressPct + '%' }"></div>
           </div>
@@ -238,6 +235,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import Spinner from '~/components/Spinner.vue'
 import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
+import BroadcastChannelProgress from '~/components/broadcast/BroadcastChannelProgress.vue'
 import { useBroadcasts, openBroadcastPanel, sampleUsable, sampleFailReason, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
 
 const { t } = useResponseI18n()
@@ -370,6 +368,7 @@ const interactive = computed(() => phase.value === 'review' && !readonly.value &
 const progressPct = computed<number>(() => {
   const r = liveRun.value
   if (!r || !r.to_send) return 0
+  if (['sent', 'partially_sent', 'failed'].includes(r.status)) return 100  // done; WhatsApp copies may still wait
   return Math.min(100, Math.round(((r.sent || 0) + (r.failed || 0)) / r.to_send * 100))
 })
 const sendingLabel = computed(() => liveRun.value

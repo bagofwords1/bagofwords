@@ -46,6 +46,13 @@ class ToolExecution(BaseSchema):
 
     tool_name = Column(String, nullable=False)
     tool_action = Column(String, nullable=True)
+    # What made the call and why. ``kind`` is "tool" for an ordinary tool call
+    # and "decision" for a choice a decision model made (app.ai.prehook);
+    # ``trigger`` is "planner" for a call the planner issued and "prehook" for
+    # one the harness made before the planner's first step. NULL on rows
+    # written before these columns existed reads as tool / planner.
+    kind = Column(String(20), nullable=True)
+    trigger = Column(String(20), nullable=True)
     arguments_json = Column(JSON, nullable=False, default=dict)
 
     status = Column(String, nullable=False, default='in_progress')
@@ -77,6 +84,22 @@ class ToolExecution(BaseSchema):
     context_snapshot_id = Column(String(36), ForeignKey('context_snapshots.id'), nullable=True)
 
     error_message = Column(String, nullable=True)
+
+    # What the call actually returned: ok | empty | error (app/services/step_outcome.py).
+    # status/success say only whether the call itself failed; a call can
+    # succeed and return an error body or no rows. Set when the row finishes.
+    # outcome_source: 'live' when set as the call finished, 'backfill' when
+    # computed later for an old row. The trace marker reads only live ones.
+    outcome = Column(String(16), nullable=True, index=True)
+    outcome_source = Column(String(16), nullable=True)
+    # Agents this call worked on, failed calls included (app/services/step_outcome.py
+    # step_agent_ids). The run-level attribution (folder_execution_agents)
+    # records only calls that succeeded; this one is per call.
+    agent_ids = Column(JSON, nullable=True)
+    # Rows the result held, when it says (NULL: it carries no rows, or not
+    # finished). A run whose failed step is followed by one that returned rows
+    # recovered (rollup.run_outcome).
+    returned_rows = Column(Integer, nullable=True)
 
     # Background runs (docs/design/background-tool-execution.md). A
     # backgroundable tool may outlive the agent's wait: the row then moves to
@@ -122,5 +145,28 @@ def before_write_tool_context_summary(mapper, connection, target):
         )
 
 
+def before_write_tool_outcome(mapper, connection, target):
+    """Record the step's outcome once it has finished (fail-open)."""
+    try:
+        from app.services.step_outcome import classify_row
+
+        outcome = classify_row(target)
+        if outcome is None:
+            return
+        target.outcome = outcome
+        from app.services.step_outcome import returned_rows
+        target.returned_rows = returned_rows(outcome, getattr(target, "result_json", None))
+        if target.outcome_source != "backfill":
+            target.outcome_source = "live"
+        if target.agent_ids is None:
+            from app.services.step_outcome import step_agent_ids
+
+            target.agent_ids = step_agent_ids(target, connection) or None
+    except Exception as exc:
+        logger.warning("Failed to classify tool execution %s: %s", target.id, exc)
+
+
+event.listen(ToolExecution, 'before_insert', before_write_tool_outcome)
+event.listen(ToolExecution, 'before_update', before_write_tool_outcome)
 event.listen(ToolExecution, 'before_insert', before_write_tool_context_summary)
 event.listen(ToolExecution, 'before_update', before_write_tool_context_summary)

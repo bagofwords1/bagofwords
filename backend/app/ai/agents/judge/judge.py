@@ -210,6 +210,16 @@ class Judge:
         Score the overall quality of the agent's response against the original user intent.
         Returns response_score 1-5 scale.
         """
+        verdict = await self.judge_response(original_prompt, messages_context, observation_data=observation_data)
+        return verdict["response_score"], verdict["reasoning"]
+
+    async def judge_response(self, original_prompt, messages_context, observation_data=None) -> dict:
+        """score_response_quality plus whether the request was answered.
+
+        Returns {"response_score": 1-5, "reasoning": str, "answered": "answered" |
+        "partial" | "unanswered" | None}. ``answered`` is None when the model
+        did not say; monitoring then falls back to its rules.
+        """
         try:
             # Include observation data if available
             observation_summary = ""
@@ -256,8 +266,14 @@ class Judge:
             Return ONLY a JSON object with no additional text:
             {{
                 "response_score": <1-5 integer>,
+                "answered": "answered" | "partial" | "unanswered",
                 "reasoning": "Very brief explanation of the score"
             }}
+
+            "answered" says whether the user got what they asked for, regardless of quality:
+            "answered" = the request was answered; "partial" = only part of it, or with a caveat
+            that a needed source failed; "unanswered" = no answer (e.g. "I could not find /
+            retrieve this", an error, or only a clarifying question).
             """
 
             # Offload potentially blocking LLM call to a thread to avoid blocking the event loop
@@ -269,14 +285,16 @@ class Judge:
                 score_data = json.loads(response)
                 response_score = max(1, min(5, int(score_data.get("response_score", 3))))
                 reasoning = str(score_data.get("reasoning") or "").strip()
-                return response_score, reasoning
+                answered = str(score_data.get("answered") or "").strip().lower()
+                return {"response_score": response_score, "reasoning": reasoning,
+                        "answered": answered if answered in ("answered", "partial", "unanswered") else None}
             except (json.JSONDecodeError, ValueError, TypeError):
                 # Fallback to default score if JSON parsing fails
-                return 3, ""
+                return {"response_score": 3, "reasoning": "", "answered": None}
 
         except Exception as e:
             print(f"Error in score_response_quality: {e}")
-            return 3, ""  # Default middle score on error
+            return {"response_score": 3, "reasoning": "", "answered": None}  # Default middle score on error
 
     # --------------------------------------------------------------
     # ContextHub helpers (AgentV2 integration)

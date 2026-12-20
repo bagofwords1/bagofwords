@@ -43,6 +43,18 @@ class ErrorCode(str, Enum):
     API_KEY_DISABLED_BY_ORG = "api_key.disabled_by_org"
     VERIFICATION_INVALID = "verification.invalid"
 
+    # Harnesses
+    HARNESS_NOT_FOUND = "harness.not_found"
+    HARNESS_FORBIDDEN = "harness.forbidden"
+    HARNESS_NAME_TAKEN = "harness.name_taken"
+    HARNESS_CONFIG_INVALID = "harness.config_invalid"
+    HARNESS_AGENT_FORBIDDEN = "harness.agent_forbidden"
+    HARNESS_DEFAULT_MUST_BE_GLOBAL = "harness.default_must_be_global"
+    HARNESS_NOT_AVAILABLE = "harness.not_available"
+    HARNESS_SETTING_LOCKED = "harness.setting_locked"
+    HARNESS_SETTING_LOOSER = "harness.setting_looser"
+    HARNESS_PUBLISH_FORBIDDEN = "harness.publish_forbidden"
+
     # Organization
     ORG_NOT_FOUND = "organization.not_found"
     ORG_HEADER_REQUIRED = "organization.required"

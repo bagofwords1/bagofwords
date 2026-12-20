@@ -40,7 +40,9 @@ class CreateBroadcastInput(BaseModel):
     subject: str = Field("", description="Subject; may use {{column}} merge fields and {{first_name}}.")
     template: str = Field("", description="Fixed text with {{column}} merge fields; put {{ai}} where the AI-written part goes. Leave empty for a fully AI-written message.")
     ai_prompt: Optional[str] = Field(None, description="Instructions for the model that writes each person's message from their row (tone, what to highlight, length).")
-    channels: List[Literal["in_app", "email", "slack"]] = Field(default_factory=lambda: ["in_app", "email"])
+    channels: List[Literal["in_app", "email", "slack", "whatsapp"]] = Field(
+        default_factory=lambda: ["in_app", "email"],
+        description="in_app for members, then the first external channel that reaches each person, in this order. whatsapp goes out only within 24h of the person's last message to the bot; otherwise it waits for them to write, and after the org's WhatsApp wait (7 days by default) goes by the next channel listed (put email after whatsapp).")
 
 
 class RunBroadcastInput(BaseModel):
