@@ -117,7 +117,7 @@ from fastapi import HTTPException
 
 import uuid
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import delete, update, or_, and_, func, exists, false as sa_false
 from sqlalchemy.exc import IntegrityError
@@ -1052,7 +1052,7 @@ class DataSourceService:
         try:
             await db.commit()
             await db.refresh(new_data_source)
-        except IntegrityError as e:
+        except IntegrityError:
             # Roll back and surface a friendly conflict error for duplicate names per organization
             await db.rollback()
             name = data_source_dict.get("name") or "data source"
@@ -4191,7 +4191,7 @@ class DataSourceService:
 
             # Return schema with connection info
             return await self.get_data_source(db, str(final_data_source.id), organization, current_user)
-        except IntegrityError as e:
+        except IntegrityError:
             await db.rollback()
             # Conflict on unique constraint (likely name within organization)
             raise HTTPException(
@@ -6232,7 +6232,6 @@ class DataSourceService:
         at read time.
         """
 
-        now = datetime.now(timezone.utc)
         conn_id = str(connection.id) if connection is not None else None
 
         # Load canonical mapping to link if present.
@@ -6917,10 +6916,8 @@ class DataSourceService:
         # state for the synchronous sync that follows.
         if data_source.connections:
             from app.services.connection_service import ConnectionService
-            from app.services.connection_indexing_service import ConnectionIndexingService
             from app.schemas.data_source_registry import get_entry
             connection_service = ConnectionService()
-            indexing_service = ConnectionIndexingService()
             logger.info(f"refresh_data_source_schema: Found {len(data_source.connections)} connections for data_source {data_source_id}")
 
             # Classify by catalog ownership, NOT by auth_policy. Any SHARED catalog
@@ -7191,7 +7188,7 @@ class DataSourceService:
         Writes to both DataSourceMembership (legacy) and ResourceGrant (RBAC).
         """
         # Get data source to verify it exists
-        data_source = await self.get_data_source(db, data_source_id, organization)
+        await self.get_data_source(db, data_source_id, organization)
 
         # The principal must belong to this organization.
         if member.principal_type in (PRINCIPAL_TYPE_USER, "group"):
@@ -7314,7 +7311,7 @@ class DataSourceService:
         Reads from resource_grants (RBAC) with fallback to DataSourceMembership (legacy).
         """
         # Get data source to verify it exists
-        data_source = await self.get_data_source(db, data_source_id, organization, current_user)
+        await self.get_data_source(db, data_source_id, organization, current_user)
 
         # Try RBAC path first (resource_grants)
         try:
@@ -7476,7 +7473,7 @@ class DataSourceService:
         )
         generate_summary = data_source_dict.pop("generate_summary", False)
         generate_conversation_starters = data_source_dict.pop("generate_conversation_starters", False)
-        generate_ai_rules = data_source_dict.pop("generate_ai_rules", False)
+        data_source_dict.pop("generate_ai_rules", False)
         use_llm_sync = data_source_dict.pop("use_llm_sync", False)
         
         # Create the Connection first
