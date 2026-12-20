@@ -31,6 +31,7 @@ from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.http import auth_headers as _auth
 
 
 def _run(coro):
@@ -100,10 +101,6 @@ async def _seed_query(report_id, *, failing_rerun: bool, data_model=None):
 
         await db.commit()
         return str(query.id), str(viz.id)
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.mark.e2e

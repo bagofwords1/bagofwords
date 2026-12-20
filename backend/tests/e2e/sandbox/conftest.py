@@ -12,10 +12,7 @@ from tests.e2e.rbac.conftest import (  # noqa: F401  (pytest fixtures)
     invite_user_to_org,
     list_roles,
 )
-
-
-def headers(token: str, org_id: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as headers
 
 
 @pytest.fixture

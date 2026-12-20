@@ -6,6 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 
 class _Recorder(BaseHTTPRequestHandler):
@@ -37,10 +38,6 @@ def capture_server():
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}/v1", _Recorder.seen_auth
     server.shutdown()
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _create_provider(test_client, headers, provider_type, credentials, model_id):

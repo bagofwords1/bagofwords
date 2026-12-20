@@ -25,10 +25,7 @@ from app.models.agent_execution import AgentExecution
 from app.models.completion import Completion
 from app.models.tool_execution import ToolExecution
 from tests.e2e.org_isolation._cast import two_orgs  # noqa: F401  (fixture)
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _url(report_id, te_id, action):

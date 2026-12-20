@@ -39,12 +39,9 @@ from app.models.user import User
 from app.services import rate_limit_service
 from app.services.rate_limit_service import RateLimitExceeded, consume
 from app.services.webhook_service import WebhookService
+from tests.fixtures.http import auth_headers as _h
 
 LIMIT_KEYS = ("prompt_rate_limit_per_minute", "prompt_rate_limit_per_hour", "prompt_rate_limit_per_day")
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _run(coro):

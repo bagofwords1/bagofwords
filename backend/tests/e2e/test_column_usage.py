@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.fixtures.http import auth_headers as _hdr
 
 CHINOOK = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
 
@@ -26,10 +27,6 @@ ALBUM_COLS = {"AlbumId", "Title"}
 
 def _run(coro):
     return asyncio.run(coro)
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

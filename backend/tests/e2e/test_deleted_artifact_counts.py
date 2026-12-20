@@ -18,14 +18,11 @@ import pytest
 from app.dependencies import async_session_maker
 from app.models.report import Report
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.http import auth_headers as _auth
 
 
 def _run(coro):
     return asyncio.run(coro)
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 async def _seed_dashboard(report_id):

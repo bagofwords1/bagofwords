@@ -37,14 +37,11 @@ from app.models.instruction import Instruction
 from app.services.build_service import BuildService
 from app.services.instruction_service import InstructionService
 from app.schemas.instruction_schema import InstructionCreate
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _run(coro):
     return asyncio.run(coro)
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 async def _seed_training_draft(n_instructions=3):

@@ -33,10 +33,7 @@ from app.models.dream_run import DreamRun
 from app.models.organization_settings import OrganizationSettings
 from app.services.dreams.runtime import DreamRuntime
 from app.services.dreams.user_dream import run_user_dream
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _run(coro):

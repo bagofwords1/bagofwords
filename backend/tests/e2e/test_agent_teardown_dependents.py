@@ -37,6 +37,7 @@ from app.models.table_usage_event import TableUsageEvent
 from app.models.user_data_source_overlay import UserDataSourceColumn, UserDataSourceTable
 from app.project_manager import ProjectManager
 from app.schemas.table_usage_schema import TableUsageEventCreate
+from tests.fixtures.http import auth_headers as _h
 
 CHINOOK = Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite"
 
@@ -45,10 +46,6 @@ pytestmark = pytest.mark.skipif(not CHINOOK.exists(), reason=f"missing {CHINOOK}
 
 def _run(coro):
     return asyncio.run(coro)
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _sqlite_connection(test_client, token, org_id, name):

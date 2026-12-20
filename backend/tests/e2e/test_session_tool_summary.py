@@ -14,6 +14,7 @@ import pytest
 from unittest.mock import patch
 
 from tests.mocks.mock_mcp_server import MockToolProviderClient
+from tests.fixtures.http import auth_headers as _headers
 
 READ_TOOL = {
     "name": "list_items",
@@ -40,10 +41,6 @@ def _provider(tools):
 
     with patch("app.services.connection_service.ConnectionService.construct_client", _construct):
         yield client
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _agent_with_tools(test_client, create_mcp_connection, create_domain_from_connection, token, org_id, tools):

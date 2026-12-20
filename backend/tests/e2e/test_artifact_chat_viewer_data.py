@@ -28,6 +28,7 @@ from app.models.user import User
 from app.services.artifact_chat_service import artifact_chat_service
 from app.services.report_service import ReportService
 from tests.e2e.test_html_export_offline import _seed
+from tests.fixtures.http import auth_headers as _headers
 
 pytestmark = pytest.mark.e2e
 
@@ -180,10 +181,6 @@ def test_chat_keeps_serving_a_plain_dashboard_to_its_viewers():
 
 
 # --- the wiring: the route must hand the viewer to the context builder -------
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
 
 def _capture_platform_context(monkeypatch) -> dict:
     """Stub the agent loop and keep the platform_context it was constructed with."""

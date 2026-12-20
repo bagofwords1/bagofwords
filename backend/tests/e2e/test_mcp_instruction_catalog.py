@@ -21,12 +21,9 @@ from pathlib import Path
 import pytest
 
 from app.ai.tools.mcp import get_context as get_context_module
+from tests.fixtures.http import auth_headers as _auth
 
 _SQLITE_DB = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

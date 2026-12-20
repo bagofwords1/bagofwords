@@ -20,12 +20,9 @@ from app.settings.config import settings as bow_settings
 from app.ee.encryption import types as enc
 from app.models.completion import Completion
 from app.models.completion_block import CompletionBlock
+from tests.fixtures.http import auth_headers as _h
 
 BASE_TIME = datetime(2026, 1, 1, 9, 0, 0)
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _owner(create_user, login_user, whoami):
