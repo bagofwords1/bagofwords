@@ -277,16 +277,17 @@
           When BOW re-runs this query against the source and refreshes the
           local copy. Between refreshes, agents read the cached data.
         </p>
-        <div class="flex items-center justify-between gap-3 mb-2">
-          <div class="min-w-0">
-            <div class="text-sm font-medium text-gray-800 dark:text-gray-200">Refresh automatically</div>
-            <p class="text-2xs text-ink-muted mt-0.5" data-testid="cq-schedule-hint">
-              {{ scheduleOn
-                ? 'BOW re-runs the query on the schedule below.'
-                : 'The query runs once now and the copy stays as it is. Use “Refresh now” whenever you want to load it again.' }}
-            </p>
-          </div>
-          <UToggle v-model="scheduleOn" size="xs" color="blue" data-testid="cq-schedule-toggle" />
+        <div class="mb-2">
+          <!-- The switch sits right by its label so it reads as "Refresh automatically: on/off". -->
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <UToggle v-model="scheduleOn" size="xs" color="blue" data-testid="cq-schedule-toggle" />
+            <span class="text-sm font-medium text-gray-800 dark:text-gray-200">Refresh automatically</span>
+          </label>
+          <p class="text-2xs text-ink-muted mt-0.5" data-testid="cq-schedule-hint">
+            {{ scheduleOn
+              ? 'BOW re-runs the query on the schedule below.'
+              : 'The query runs once now and the copy stays as it is. Use “Refresh now” whenever you want to load it again.' }}
+          </p>
         </div>
         <div v-if="scheduleOn" class="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400 flex-wrap"
              data-testid="cq-schedule-builder">
