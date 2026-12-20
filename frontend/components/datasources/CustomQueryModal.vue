@@ -277,18 +277,24 @@
           When BOW re-runs this query against the source and refreshes the
           local copy. Between refreshes, agents read the cached data.
         </p>
-        <label class="flex items-center gap-2 text-sm dark:text-gray-200 mb-2 cursor-pointer">
-          <input type="radio" value="cron" v-model="schedule.mode" data-testid="cq-mode-schedule" />
-          On a schedule
-        </label>
-        <div class="ms-6 flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400 flex-wrap"
-             :class="schedule.mode !== 'cron' ? 'opacity-40 pointer-events-none' : ''" data-testid="cq-schedule-builder">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-gray-800 dark:text-gray-200">Refresh automatically</div>
+            <p class="text-2xs text-ink-muted mt-0.5" data-testid="cq-schedule-hint">
+              {{ scheduleOn
+                ? 'BOW re-runs the query on the schedule below.'
+                : 'The query runs once now and the copy stays as it is. Use “Refresh now” whenever you want to load it again.' }}
+            </p>
+          </div>
+          <UToggle v-model="scheduleOn" size="xs" color="blue" data-testid="cq-schedule-toggle" />
+        </div>
+        <div v-if="scheduleOn" class="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400 flex-wrap"
+             data-testid="cq-schedule-builder">
           <span>{{ t('scheduledPrompt.every') }}</span>
           <input v-if="schedule.interval === 'minutes' || schedule.interval === 'hours'" v-model.number="schedule.everyN"
                  type="number" min="1" :max="schedule.interval === 'minutes' ? 59 : 23" data-testid="cq-every-n"
-                 :disabled="schedule.mode !== 'cron'"
                  class="w-14 h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-sm text-center dark:text-white" />
-          <select v-model="schedule.interval" data-testid="cq-interval" :disabled="schedule.mode !== 'cron'"
+          <select v-model="schedule.interval" data-testid="cq-interval"
                   class="h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm dark:text-white">
             <option value="minutes">{{ t('scheduledPrompt.intervalMinutes') }}</option>
             <option value="hours">{{ t('scheduledPrompt.intervalHours') }}</option>
@@ -300,13 +306,12 @@
           <template v-if="['day', 'weekdays', 'week', 'month'].includes(schedule.interval)">
             <span>{{ t('scheduledPrompt.at') }}</span>
             <input v-model="scheduleTime" type="time" step="60" required dir="ltr" data-testid="cq-at-time"
-                   :disabled="schedule.mode !== 'cron'"
                    class="h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm tabular-nums dark:text-white [color-scheme:light] dark:[color-scheme:dark]" />
           </template>
           <template v-if="schedule.interval === 'week'">
             <span>{{ t('scheduledPrompt.on') }}</span>
             <div class="flex items-center gap-1">
-              <button v-for="d in weekdays" :key="d.value" type="button" :disabled="schedule.mode !== 'cron'"
+              <button v-for="d in weekdays" :key="d.value" type="button"
                       @click="toggleScheduleDay(d.value)" :title="d.label" :aria-pressed="schedule.days.includes(d.value)"
                       :data-testid="`cq-day-${d.value}`"
                       class="flex items-center justify-center w-6 h-6 rounded-full text-2xs font-medium border transition-colors"
@@ -319,27 +324,17 @@
           </template>
           <template v-if="schedule.interval === 'month'">
             <span>{{ t('scheduledPrompt.onDay') }}</span>
-            <select v-model.number="schedule.dayOfMonth" :disabled="schedule.mode !== 'cron'" data-testid="cq-day-of-month"
+            <select v-model.number="schedule.dayOfMonth" data-testid="cq-day-of-month"
                     class="h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm dark:text-white">
               <option v-for="d in 28" :key="d" :value="d">{{ d }}</option>
             </select>
           </template>
           <span class="text-2xs text-ink-muted">{{ localTimezoneLabel }}</span>
         </div>
-        <p v-if="schedule.mode === 'cron' && scheduleLabel" class="ms-6 mt-1.5 text-2xs text-ink-muted" data-testid="cq-schedule-label">
+        <p v-if="scheduleOn && scheduleLabel" class="mt-1.5 text-2xs text-ink-muted" data-testid="cq-schedule-label">
           {{ scheduleLabel }}
         </p>
 
-        <label class="flex items-start gap-2 text-sm dark:text-gray-200 mt-3 cursor-pointer">
-          <input type="radio" value="none" v-model="schedule.mode" data-testid="cq-mode-none" class="mt-0.5" />
-          <span>
-            Load once, no schedule
-            <span class="block text-2xs text-ink-muted">
-              The query runs once now and the copy stays as it is. Use “Refresh now”
-              whenever you want to load it again.
-            </span>
-          </span>
-        </label>
 
         <p v-if="preview?.scan_bytes && schedule.mode === 'cron'" data-testid="cq-scan-projection"
            class="mt-3 text-2xs text-amber-700 dark:text-amber-400">
@@ -1359,6 +1354,10 @@ const scheduleCron = computed(() => buildRecurringCron({
   everyN: Math.min(schedule.interval === 'minutes' ? 59 : 23, Math.max(1, Math.round(Number(schedule.everyN) || 1))),
   hour: schedule.hour, minute: schedule.minute, days: schedule.days, dayOfMonth: schedule.dayOfMonth,
 }))
+const scheduleOn = computed({
+  get: () => schedule.mode === 'cron',
+  set: (on: boolean) => { schedule.mode = on ? 'cron' : 'none' },
+})
 const scheduleKey = computed(() => schedule.mode === 'none' ? 'none' : `cron:${scheduleCron.value}`)
 const { getCronLabel } = useCronLabel()
 const scheduleLabel = computed(() => getCronLabel(scheduleCron.value))
