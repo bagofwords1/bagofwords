@@ -264,14 +264,14 @@ def seed_agent_executions():
 
     Each run dict accepts: user_id, prompt, created_at, status, duration_ms,
     first_token_ms, thinking_ms, error, platform, is_eval_run,
-    judge={"response", "instructions", "context"},
+    judge={"response", "instructions", "context", "answered" (the judge's verdict)},
     feedback={"direction", "message"},
     tools=[{"name", "action", "status", "duration_ms", "attempt", "error", "step_id"}],
     usage=[{"model", "provider", "prompt_tokens", "completion_tokens", "cache_read_tokens",
     "cache_creation_tokens", "cost", "scope", "routed", "baseline_model" (a model id)}],
-    decisions=[{"token_usage": {...}, "total_duration_ms", "tool"}]: planner decisions, each
-    with a completion block (and a tool execution when "tool" names one), the way the
-    trace modal reads them.
+    decisions=[{"token_usage": {...}, "total_duration_ms", "tool", "result_json", "content"}]:
+    planner decisions, each with a completion block (and a tool execution when "tool" names
+    one), the way the trace modal reads them.
     exposed=[agent ids the run was given], used=[agent ids it used].
     """
     def _seed(org_id, report_id, runs):
@@ -333,6 +333,8 @@ def seed_agent_executions():
                         response_score=judge.get("response", 4),
                         instructions_effectiveness=judge.get("instructions", 4),
                         context_effectiveness=judge.get("context", 4),
+                        judge_json=({"response": {"score": judge.get("response", 4), "answered": judge["answered"]}}
+                                    if judge.get("answered") else None),
                     )
                     session.add(user_completion)
                     session.flush()
@@ -454,7 +456,7 @@ def seed_agent_executions():
                             te = ToolExecution(
                                 agent_execution_id=ae.id, plan_decision_id=pd.id, tool_name=d["tool"],
                                 arguments_json={}, status="success", success=True,
-                                started_at=at, completed_at=at, duration_ms=100, created_at=at,
+                                result_json=d.get("result_json"), started_at=at, completed_at=at, duration_ms=100, created_at=at,
                             )
                             session.add(te)
                             session.flush()
@@ -464,6 +466,7 @@ def seed_agent_executions():
                             source_type="tool" if te_id else "decision", plan_decision_id=pd.id,
                             tool_execution_id=te_id, block_index=i, loop_index=i,
                             title=d.get("tool") or "answer", status="completed", created_at=at,
+                            content=d.get("content"),
                         ))
                 session.commit()
         finally:

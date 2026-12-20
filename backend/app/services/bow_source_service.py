@@ -32,12 +32,18 @@ RUN_FIELDS = {
     "judge_instructions": AE.judge_instructions_score, "judge_context": AE.judge_context_score,
     "tool_count": AE.tool_count, "failed_tool_count": AE.failed_tool_count,
     "turn": AE.turn_index, "eval": AE.is_eval_run,
+    # Outcome (app/services/step_outcome.py, diagnosis/rollup.run_outcome).
+    "outcome": AE.outcome, "outcome_source": AE.outcome_source,
+    "error_step_count": AE.step_error_count, "empty_step_count": AE.step_empty_count,
+    # The run that delegated this one (a sub-agent's run names its parent).
+    "parent_run_id": AE.parent_agent_execution_id,
 }
 TOOL_FIELDS = {
     "call_id": TE.id, "run_id": TE.agent_execution_id, "report_id": AE.report_id,
     "created_at": TE.created_at, "tool": TE.tool_name, "action": TE.tool_action,
     "attempt": TE.attempt_number, "duration_ms": TE.duration_ms,
     "error": TE.error_message, "output_preview": TE.result_summary,
+    "outcome": TE.outcome, "action_index": TE.action_index, "started_at": TE.started_at,
     "step_id": TE.created_step_id, "args_preview": cast(TE.arguments_json, String),
     # The code of the step the call created (create_data, ...). It is the
     # step's current code: a later rerun or edit of that step replaces it.
@@ -45,8 +51,19 @@ TOOL_FIELDS = {
 }
 # Row columns only: code is long, and is withheld per step (see _redact_code).
 ROW_ONLY = {"code"}
+# Row columns read after the query, one value per row; never grouped or
+# aggregated. runs: the answer the user saw (what the run's Trace shows, to
+# the same readers: rows reach only readers who may open those runs), the
+# judge's reasoning, the instructions loaded. tool_calls: the agents the call
+# worked on, failed calls included.
+DERIVED = {
+    "runs": {"answer", "judge_reasoning", "instructions_loaded"},
+    "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number"},
+}
+MAX_ANSWER_CHARS = 4000
 MAX_CODE_CHARS = 20_000
 NUMERIC = {"cost_usd", "tokens", "input_tokens", "output_tokens", "cache_read_tokens", "duration_ms", "tool_count", "failed_tool_count", "turn",
+           "error_step_count", "empty_step_count", "action_index", "step_number",
            "judge_confidence", "judge_instructions", "judge_context", "attempt", "feedback_direction"}
 DEFAULT_COLUMNS = {
     "runs": ["run_id", "report_id", "created_at", "agent_names", "user_name", "prompt", "status",
@@ -59,14 +76,15 @@ DEFAULT_COLUMNS = {
 def catalog():
     """Static schemas contain no user data or hidden agent names."""
     return {"bow." + dataset: list(fields) + ["status", "agent_id", "agent_name", "day", "hour", "week"]
-            + (["agent_ids", "agent_names"] if dataset == "runs" else [])
+            + (["agent_ids", "agent_names"] if dataset == "runs" else []) + sorted(DERIVED[dataset])
             for dataset, fields in (("runs", RUN_FIELDS), ("tool_calls", TOOL_FIELDS))}
 
 
 def column_type(name):
     if name in NUMERIC:
         return "number"
-    if name in {"agent_ids", "agent_names"}:
+    if name in {"agent_ids", "agent_names", "step_agent_ids", "step_agent_names", "step_connection_names",
+                "instructions_loaded"}:
         return "array"
     if name in {"eval", "cost_is_partial"}:
         return "boolean"
@@ -92,6 +110,181 @@ async def _redact_code(db, user, records):
             report = await db.get(Report, report_id) if report_id else None
             withheld[key] = report is None or (await resolve_step_data(db, step, report, user)).withheld
         row["code"] = None if withheld[key] else row["code"][:MAX_CODE_CHARS]
+
+
+def _query_notices(q, ast):
+    """Notes printed beside the result, for the traps a query can fall in
+    without an error. The query itself runs unchanged."""
+    from app.services.diagnosis.grammar import mentions_field
+    notes = []
+    if q.dataset == "tool_calls" and ast and mentions_field(ast, "status"):
+        notes.append('Note: "status:" filters by the RUN\'s status, also on tool_calls: it returns every call '
+                     'of the matching runs. To filter calls by their own result use "tool.status:" (did the call '
+                     'fail) or "tool.outcome:" (ok / empty / error, error bodies included).')
+    return notes
+
+
+def _instruction_label(item):
+    """An instruction as instructions_loaded lists it: its title, else the
+    first line of its text, short."""
+    if not isinstance(item, dict):
+        return None
+    label = (item.get("title") or "").strip()
+    if not label:
+        text = (item.get("text") or "").strip()
+        label = text.splitlines()[0].strip() if text else ""
+        if len(label) > 80:
+            label = label[:79].rstrip() + "…"
+    return label[:200] or None
+
+
+async def _step_numbers(db, call_ids):
+    """Each call's position in its run, 1 = first, counting every call of the
+    run (also those the query did not return), in the order the run made them.
+    action_index restarts with each planner decision, so it cannot order a run."""
+    runs = select(TE.agent_execution_id).where(TE.id.in_(call_ids)).distinct()
+    out, last, n = {}, None, 0
+    for cid, run in (await db.execute(
+        select(TE.id, TE.agent_execution_id).where(TE.agent_execution_id.in_(runs))
+        .order_by(TE.agent_execution_id, func.coalesce(TE.started_at, TE.created_at), TE.action_index, TE.created_at, TE.id)
+    )).all():
+        n = n + 1 if run == last else 1
+        last = run
+        out[str(cid)] = n
+    return out
+
+
+async def _step_connections(db, call_ids):
+    """The connections each call read, by name: an MCP call's own connection,
+    and for a data call the connection of each table it named, looked up in
+    the agent the table was named under. A table no connection of that agent
+    holds is left out rather than guessed."""
+    from app.models.connection import Connection
+    from app.models.connection_table import ConnectionTable
+    from app.models.domain_connection import domain_connection
+
+    calls = (await db.execute(select(TE.id, TE.arguments_json).where(TE.id.in_(call_ids)))).all()
+    direct, by_table = {}, {}
+    for cid, args in calls:
+        args = args if isinstance(args, dict) else {}
+        if args.get("connection_id"):
+            direct[str(cid)] = str(args["connection_id"])
+        for entry in args.get("tables_by_source") or []:
+            if isinstance(entry, dict) and entry.get("data_source_id") and not str(entry["data_source_id"]).startswith("builtin:"):
+                for t in entry.get("tables") or []:
+                    by_table.setdefault(str(cid), []).append((str(entry["data_source_id"]), str(t)))
+    agents = {a for pairs in by_table.values() for a, _ in pairs}
+    table_conn = {}
+    if agents:
+        for agent, conn, name in (await db.execute(
+            select(domain_connection.c.data_source_id, ConnectionTable.connection_id, ConnectionTable.name)
+            .join(ConnectionTable, ConnectionTable.connection_id == domain_connection.c.connection_id)
+            .where(domain_connection.c.data_source_id.in_(agents))
+        )).all():
+            for key in {name.lower(), name.lower().rsplit(".", 1)[-1]}:
+                table_conn.setdefault((str(agent), key), set()).add(str(conn))
+    wanted = set(direct.values()) | {c for v in table_conn.values() for c in v}
+    conn_names = {str(i): n for i, n in (await db.execute(
+        select(Connection.id, Connection.name).where(Connection.id.in_(wanted))))} if wanted else {}
+    out = {}
+    for cid, _ in calls:
+        cid = str(cid)
+        found = [direct[cid]] if cid in direct else []
+        for agent, table in by_table.get(cid, []):
+            low = table.lower()
+            conns = table_conn.get((agent, low)) or table_conn.get((agent, low.rsplit(".", 1)[-1])) or set()
+            if len(conns) == 1:
+                found += list(conns)
+        names_ = []
+        for c in found:
+            n = conn_names.get(c)
+            if n and n not in names_:
+                names_.append(n)
+        out[cid] = names_
+    return out
+
+
+async def _fill_derived(db, dataset, derived, records):
+    """Fill the DERIVED row columns in place. Reads only rows already admitted."""
+    if not records:
+        return
+    if dataset == "tool_calls":
+        ids = [r["_call_id"] for r in records if r.get("_call_id")]
+        agent_ids = {str(i): (a or []) for i, a in (await db.execute(
+            select(TE.id, TE.agent_ids).where(TE.id.in_(ids)))).all()} if ids else {}
+        names = {}
+        wanted = {a for v in agent_ids.values() for a in v}
+        if wanted and "step_agent_names" in derived:
+            names = {str(i): n for i, n in (await db.execute(
+                select(DataSource.id, DataSource.name).where(DataSource.id.in_(wanted)))).all()}
+        connections = await _step_connections(db, ids) if ids and "step_connection_names" in derived else {}
+        positions = await _step_numbers(db, ids) if ids and "step_number" in derived else {}
+        for row in records:
+            ids_ = [str(a) for a in agent_ids.get(str(row.get("_call_id")), [])]
+            if "step_agent_ids" in derived:
+                row["step_agent_ids"] = ids_
+            if "step_agent_names" in derived:
+                row["step_agent_names"] = [names[a] for a in ids_ if a in names]
+            if "step_connection_names" in derived:
+                row["step_connection_names"] = connections.get(str(row.get("_call_id")), [])
+            if "step_number" in derived:
+                row["step_number"] = positions.get(str(row.get("_call_id")))
+        return
+    from app.models.completion import Completion
+    from app.models.completion_block import CompletionBlock
+    run_ids = [str(r.get("run_id") or r.get("_run_id")) for r in records if r.get("run_id") or r.get("_run_id")]
+    if not run_ids:
+        return
+    answers, reasoning, loaded = {}, {}, {}
+    if "answer" in derived:
+        # The run's last block with text: what the Trace shows as the reply.
+        for run_id, content in (await db.execute(
+            select(CompletionBlock.agent_execution_id, CompletionBlock.content)
+            .where(CompletionBlock.agent_execution_id.in_(run_ids), CompletionBlock.content.isnot(None))
+            .order_by(CompletionBlock.agent_execution_id, CompletionBlock.block_index)
+        )).all():
+            text = (content or "").strip()
+            if text:
+                answers[str(run_id)] = text[:MAX_ANSWER_CHARS]
+    if "judge_reasoning" in derived:
+        head = Completion.__table__.alias("head")
+        sys_c = Completion.__table__.alias("sys_c")
+        for run_id, judge in (await db.execute(
+            select(AE.id, head.c.judge_json)
+            .join(sys_c, sys_c.c.id == AE.completion_id)
+            .join(head, head.c.id == func.coalesce(sys_c.c.parent_id, sys_c.c.id))
+            .where(AE.id.in_(run_ids))
+        )).all():
+            if isinstance(judge, dict):
+                parts = [f"{k}: {v.get('reasoning')}" for k, v in judge.items()
+                         if isinstance(v, dict) and v.get("reasoning")]
+                reasoning[str(run_id)] = " | ".join(parts) or None
+    if "instructions_loaded" in derived:
+        from app.models.context_snapshot import ContextSnapshot
+        for snap in (await db.execute(
+            select(ContextSnapshot).where(ContextSnapshot.agent_execution_id.in_(run_ids))
+        )).scalars().all():
+            view = snap.context_view_json if isinstance(snap.context_view_json, dict) else {}
+            # Written as ``instructions_usage`` (agent_v2 snapshot dump); older
+            # snapshots kept them under static.instructions.items.
+            items = view.get("instructions_usage")
+            if not isinstance(items, list):
+                static = view.get("static") if isinstance(view.get("static"), dict) else {}
+                ins = static.get("instructions")
+                items = ins.get("items") if isinstance(ins, dict) else None
+            bucket = loaded.setdefault(str(snap.agent_execution_id), [])
+            for item in items or []:
+                label = _instruction_label(item)
+                if label and label not in bucket:
+                    bucket.append(label)
+    for row in records:
+        rid = str(row.get("run_id") or row.get("_run_id"))
+        if "answer" in derived:
+            row["answer"] = answers.get(rid)
+        if "judge_reasoning" in derived:
+            row["judge_reasoning"] = reasoning.get(rid)
+        if "instructions_loaded" in derived:
+            row["instructions_loaded"] = loaded.get(rid, [])
 
 
 def _current_report_opt_in(ast, report_id):
@@ -166,7 +359,15 @@ class BowSourceService:
         p = RunQueryParams(q=q.query, start=start, end=end, tz_offset_minutes=q.tz_offset_minutes)
         p.folder_report_ids = await readable_reports(db, organization, user, scope.data_source_ids)
         assoc = execution_links()
-        parsed = diagnosis_service._parse(q.query)
+        try:
+            parsed = diagnosis_service._parse(q.query)
+        except Exception as exc:
+            # The parser's suggestions ride along, so the query can be fixed.
+            detail = getattr(exc, "detail", None) or {}
+            hint = f" Did you mean: {', '.join(detail['suggestions'])}?" if detail.get("suggestions") else ""
+            if detail.get("code") == "bad_query":
+                raise ValueError(f"Query error: {detail.get('message') or exc}.{hint} Fix the query and run it again.") from exc
+            raise
         ctx = diagnosis_service._ctx(p)
         # A plain list: monitoring rows follow the agent scope alone (the
         # author exemption of the console views does not widen what a query
@@ -217,6 +418,12 @@ class BowSourceService:
                 fields[gran] = func.to_char(func.date_trunc(gran, shifted), fmt)
         requested = q.group_by if q.metrics else (q.columns or DEFAULT_COLUMNS[q.dataset])
         list_fields = {"agent_ids", "agent_names"} if q.dataset == "runs" and not q.metrics else set()
+        derived = DERIVED[q.dataset] & set(requested)
+        if derived and q.metrics:
+            raise ValueError(f"{', '.join(sorted(derived))}: row columns; they cannot be grouped or aggregated")
+        if any(m.field in DERIVED[q.dataset] for m in q.metrics):
+            raise ValueError("Derived row columns cannot be aggregated")
+        list_fields = list_fields | derived
         unknown = set(requested) - set(fields) - list_fields
         if q.metrics and (ROW_ONLY & set(requested) or any(m.field in ROW_ONLY for m in q.metrics)):
             raise ValueError("code is a row column; it cannot be grouped or aggregated")
@@ -246,6 +453,8 @@ class BowSourceService:
         internal_run = bool(list_fields.intersection(requested)) and "run_id" not in requested
         if internal_run:
             columns.append(AE.id.label("_run_id"))
+        if q.dataset == "tool_calls" and derived:
+            columns.append(TE.id.label("_call_id"))
         with_code = "code" in requested
         if with_code:
             # Identity of the step and its conversation, to withhold code per reader.
@@ -267,7 +476,8 @@ class BowSourceService:
         if not q.metrics:
             stmt = stmt.order_by(AE.created_at.desc(), AE.id.desc())
             if q.dataset == "tool_calls":
-                stmt = stmt.order_by(TE.id)
+                # Calls in the order they ran (the id is a random uuid).
+                stmt = stmt.order_by(func.coalesce(TE.started_at, TE.created_at), TE.action_index, TE.created_at, TE.id)
         cap = MAX_GROUPS if q.metrics else MAX_ROWS
         if q.limit and q.limit > cap:
             raise ValueError(f"Maximum result size is {cap}")
@@ -276,7 +486,9 @@ class BowSourceService:
             raise ValueError(f"Result exceeds {cap} rows; narrow the query, aggregate, or request an explicit limit")
         if q.limit:
             records = records[:q.limit]
-        if list_fields.intersection(requested):
+        if derived:
+            await _fill_derived(db, q.dataset, derived, records)
+        if (list_fields - derived).intersection(requested):
             run_ids = {r.get("run_id", r.get("_run_id")) for r in records}
             agents = {}
             for rid, aid, name in (await db.execute(select(assoc.c.execution_id, DataSource.id, DataSource.name)
@@ -284,12 +496,14 @@ class BowSourceService:
                 .where(assoc.c.execution_id.in_(run_ids)).order_by(DataSource.name, DataSource.id))):
                 agents.setdefault(rid, []).append((str(aid), name))
             for row in records:
-                values = agents.get(row.get("run_id", row.pop("_run_id", None)), [])
+                values = agents.get(row.get("run_id", row.get("_run_id")), [])
                 if "agent_ids" in requested:
                     row["agent_ids"] = [v[0] for v in values]
                 if "agent_names" in requested:
                     row["agent_names"] = [v[1] for v in values]
         for row in records:
+            row.pop("_run_id", None)
+            row.pop("_call_id", None)
             for preview in ("args_preview", "output_preview"):
                 if row.get(preview):
                     row[preview] = row[preview][:500]
@@ -306,4 +520,8 @@ class BowSourceService:
             "scope_ids": await _contributing_agents(db, base, scope_ids),
             "principal_id": str(user.id), "request": q.model_dump(mode="json"),
             "start": start.isoformat() + "Z", "end": end.isoformat() + "Z", "complete": True}
+        notices = _query_notices(q, parsed.ast)
+        if notices:
+            # code_execution.QUERY_NOTICE_ATTR: printed beside the code's output.
+            df.attrs["bow_notice"] = " ".join(notices)
         return df

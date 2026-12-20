@@ -1115,12 +1115,17 @@ class ProjectManager:
         await refresh_for_completion(db, str(completion.id))
         return completion
 
-    async def update_completion_response_score(self, db, completion, response_score, reasoning=None):
-        """Update response score (+ judge rationale) for a completion."""
+    async def update_completion_response_score(self, db, completion, response_score, reasoning=None, answered=None):
+        """Update response score (+ judge rationale) for a completion.
+
+        ``answered`` (answered | partial | unanswered) feeds the run's outcome
+        in monitoring; None when the judge did not run or did not say."""
         completion.response_score = response_score
 
         judge = dict(completion.judge_json or {})
         judge["response"] = {"score": response_score, "reasoning": reasoning or ""}
+        if answered:
+            judge["response"]["answered"] = answered
         completion.judge_json = judge  # reassign so SQLAlchemy detects the JSON change
 
         db.add(completion)
