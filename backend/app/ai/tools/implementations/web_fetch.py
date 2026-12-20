@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple, Type
+from typing import Any, AsyncIterator, Dict, List, Tuple, Type
 from urllib.parse import urlparse, urljoin
 
 from curl_cffi import requests as cf_requests  # noqa: F401 - tests patch the shared curl_cffi module through this name
@@ -57,14 +57,6 @@ def _is_safe_host(hostname: str) -> bool:
 def _content_type_matches(content_type: str, prefixes: Tuple[str, ...]) -> bool:
     ct = (content_type or "").lower()
     return any(ct.startswith(p) for p in prefixes)
-
-
-def _truncate(text: Optional[str], limit: int) -> Optional[str]:
-    if text is None:
-        return None
-    if len(text) <= limit:
-        return text
-    return text[:limit]
 
 
 class WebFetchTool(Tool):

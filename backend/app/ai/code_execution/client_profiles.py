@@ -228,7 +228,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("timbr_a2a_client", "TimbrA2aClient", "natural-language prompt, not query text, timbr_a2a_client.py:224"),
     _refused("gmail_mail_client", "GmailMailClient", "Gmail search text with no declared renderer, gmail_mail_client.py:412"),
     _refused("slack_messages_client", "SlackMessagesClient",
-             "Slack search text with no declared renderer, slack_messages_client.py:1202"),
+             "Slack search text with no declared renderer, slack_messages_client.py:1198"),
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
              "mail search text with no declared renderer, exchange_onprem_client.py:1147"),
     _refused("network_dir_client", "NetworkDirClient",
@@ -405,9 +405,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:166"),
     _exempt("gmail_mail_client", "GmailMailClient", f"{_SPEC}: message id or Gmail search by GET, gmail_mail_client.py:212"),
     _exempt("slack_messages_client", "SlackMessagesClient",
-            f"{_SPEC}: message or conversation id read, or a Slack search (slack_messages_client.py:1202), "
+            f"{_SPEC}: message or conversation id read, or a Slack search (slack_messages_client.py:1198), "
             "each request a GET to a read method the client names, the agent's text only in the query "
-            "string, slack_messages_client.py:339"),
+            "string, slack_messages_client.py:335"),
     _exempt("exchange_onprem_client", "ExchangeOnpremClient",
             f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:863) or a mail search with "
             "FindItem (exchange_onprem_client.py:488); the client builds no other operation than GetFolder, "
