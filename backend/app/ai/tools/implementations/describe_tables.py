@@ -86,7 +86,6 @@ class DescribeTablesTool(Tool):
         for normal sources — their tables already carry columns."""
         try:
             db = runtime_ctx.get("db")
-            organization = runtime_ctx.get("organization")
             context_hub = runtime_ctx.get("context_hub")
             if db is None or context_hub is None:
                 return

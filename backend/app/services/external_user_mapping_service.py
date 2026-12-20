@@ -37,7 +37,7 @@ class ExternalUserMappingService:
         
         # Only verify app user if app_user_id is provided
         if mapping_data.app_user_id:
-            app_user = await self._verify_app_user(db, mapping_data.app_user_id, organization.id)
+            await self._verify_app_user(db, mapping_data.app_user_id, organization.id)
         
         # Create mapping
         mapping = ExternalUserMapping(

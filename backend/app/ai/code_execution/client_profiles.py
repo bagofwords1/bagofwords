@@ -324,7 +324,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "or one parsed SQL SELECT before the SQL plugin, opensearch_client.py:370"),
     _exempt("sisense_client", "SisenseClient",
             f"{_DISPATCH}: one parsed SQL SELECT before any request, the table lookup included, "
-            "sisense_client.py:449"),
+            "sisense_client.py:448"),
     # A remote agent trusted by decision, on the condition its code enforces.
     _exempt("timbr_a2a_client", "TimbrA2aClient",
             "remote agent with SQL validation enforced: should-validate-sql is always sent true "

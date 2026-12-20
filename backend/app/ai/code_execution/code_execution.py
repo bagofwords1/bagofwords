@@ -870,7 +870,7 @@ def validate_python_code(code: str, extra_forbidden_modules: FrozenSet[str] = fr
     """
     try:
         tree = ast.parse(code)
-    except SyntaxError as e:
+    except SyntaxError:
         # Let syntax errors pass through - they'll fail at exec() time
         # with a more descriptive error
         return

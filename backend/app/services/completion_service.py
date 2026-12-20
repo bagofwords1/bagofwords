@@ -1277,7 +1277,7 @@ class CompletionService:
         completion = await db.execute(select(Completion).where(Completion.id == completion_id))
         completion = completion.scalars().first()
 
-        report = await self._can_access(db, Report, completion.report_id, organization)
+        await self._can_access(db, Report, completion.report_id, organization)
 
         memories = select(Mention).where(Mention.completion_id == completion_id, Mention.type == MentionType.MEMORY)
         memories = await db.execute(memories)
@@ -1534,7 +1534,6 @@ class CompletionService:
         ae_res = await db.execute(ae_stmt)
         execs = ae_res.scalars().all()
         completion_id_to_exec = {e.completion_id: e for e in execs}
-        exec_ids = [e.id for e in execs]
 
         # 3) Fetch blocks for system completions only, with single joined query to hydrate decision/tool and created artifacts IDs
         blocks: list[CompletionBlock] = []
@@ -2508,7 +2507,7 @@ class CompletionService:
             message="Legacy feedback"
         )
         
-        feedback = await feedback_service.create_or_update_feedback(
+        await feedback_service.create_or_update_feedback(
             db, completion_id, feedback_data, None, organization
         )
         

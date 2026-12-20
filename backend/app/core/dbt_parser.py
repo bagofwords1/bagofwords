@@ -125,7 +125,6 @@ class DBTResourceExtractor:
                         continue
                     for source in yaml_contents['sources']:
                         source_name = source.get('name', '')
-                        source_description = source.get('description', '')
                         
                         for table in source.get('tables', []):
                             table_name = table.get('name', '')

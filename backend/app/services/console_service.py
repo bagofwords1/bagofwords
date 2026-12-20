@@ -356,7 +356,6 @@ class ConsoleService:
         """Get organization metrics with optional date filtering"""
 
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
 
         # Base filters
         report_filter = Report.organization_id == organization.id
@@ -570,7 +569,6 @@ class ConsoleService:
         """Get time-series metrics data for charts"""
 
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
 
         # Build data source filter subquery if needed
         ds_filter_subquery = self._reports_in_scope(params)
@@ -898,7 +896,6 @@ class ConsoleService:
     ) -> ToolUsageMetrics:
         """Count tool executions for specific tools within date range, mapped to friendly labels."""
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
 
         # Build data source filter subquery if needed
         ds_filter_subquery = self._reports_in_scope(params)
@@ -1260,7 +1257,6 @@ class ConsoleService:
         report/data-source/user/group resolve to an "Unattributed" bucket.
         """
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
         group_by = (group_by or "model").lower()
         if group_by not in ("model", "provider", "user", "data_source", "group", "scope"):
             group_by = "model"
@@ -1552,7 +1548,6 @@ class ConsoleService:
         """Get top users by activity"""
 
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
 
         # Get current period user metrics (simplified without trend calculation)
         current_users = await self._get_user_metrics_for_period(
@@ -2853,7 +2848,6 @@ class ConsoleService:
     ) -> AgentExecutionSummariesResponse:
         """Aggregate agent executions joined with completion, feedback, tool counts, and report/user metadata."""
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
         parsed_user_ids = self._parse_user_ids(params.user_ids)
 
         base_query = (
@@ -3184,7 +3178,6 @@ class ConsoleService:
     ) -> Dict[str, int]:
         """Get dashboard metrics for diagnosis page."""
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
-        parsed_data_source_ids = self._parse_data_source_ids(params.data_source_ids)
         parsed_user_ids = self._parse_user_ids(params.user_ids)
 
         # Build data source filter subquery if needed. Counts runs, so the

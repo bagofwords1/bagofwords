@@ -172,7 +172,6 @@ class AwsCostClient(DataSourceClient):
                 if "ResultsByTime" in response:
                     data = []
                     group_by_keys = [group["Key"] for group in parameters.get("GroupBy", [])]
-                    metric_keys = parameters.get("Metrics", [])
                     
                     for result in response["ResultsByTime"]:
                         time_period_start = result.get("TimePeriod", {}).get("Start", None)

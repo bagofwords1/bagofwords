@@ -350,13 +350,7 @@ class Coder:
         mentions_context = "<mentions>No mentions for this turn</mentions>"
         entities_context = ""
         # Defaults for additional context
-        resources_context = ""
         files_context = ""
-        messages_context = ""
-        platform = None
-        past_observations = []
-        last_observation = None
-        history_summary = ""
         if self.context_hub is not None:
             try:
                 view = self.context_hub.get_view()
@@ -367,41 +361,13 @@ class Coder:
                 entities_obj = getattr(view.warm, "entities", None)
                 entities_context = entities_obj.render() if entities_obj else entities_context
                 # Additional context sections aligned with create_data/create_widget
-                resources_obj = getattr(view.static, "resources", None)
-                resources_context = resources_obj.render() if resources_obj else ""
                 files_obj = getattr(view.static, "files", None)
                 files_context = files_obj.render() if files_obj else ""
-                messages_obj = getattr(view.warm, "messages", None)
-                messages_context = messages_obj.render() if messages_obj else ""
-                try:
-                    platform = (getattr(view, "meta", {}) or {}).get("external_platform")
-                except Exception:
-                    platform = None
-                # Observations and history
-                past_observations = []
-                last_observation = None
-                try:
-                    if getattr(self.context_hub, "observation_builder", None):
-                        past_observations = self.context_hub.observation_builder.tool_observations or []
-                        last_observation = self.context_hub.observation_builder.get_latest_observation()
-                except Exception:
-                    past_observations = []
-                    last_observation = None
-                try:
-                    history_summary = self.context_hub.get_history_summary()
-                except Exception:
-                    history_summary = ""
             except Exception:
                 instructions_context = ""
                 mentions_context = mentions_context
                 entities_context = entities_context
-                resources_context = ""
                 files_context = ""
-                messages_context = ""
-                platform = None
-                past_observations = []
-                last_observation = None
-                history_summary = ""
         elif self.instruction_context_builder is not None:
             # Legacy compatibility
             if hasattr(self.instruction_context_builder, "get_instructions_context"):
@@ -413,13 +379,7 @@ class Coder:
                 except Exception:
                     instructions_context = ""
             # Legacy fallbacks when ContextHub is not available
-            resources_context = ""
             files_context = ""
-            messages_context = "\n".join(previous_messages) if isinstance(previous_messages, list) else str(previous_messages or "")
-            platform = None
-            past_observations = []
-            last_observation = None
-            history_summary = ""
 
         # Build a section with existing widget data if applicable
         modify_existing_widget_text = ""
@@ -825,8 +785,6 @@ class Coder:
             messages_context = context.messages_context or ""
             resources_context = context.resources_context or ""
             files_context = context.files_context or ""
-            platform = context.platform
-            history_summary = context.history_summary or ""
             past_observations = context.past_observations or []
             last_observation = context.last_observation
             # Override schemas/prompt with curated ones from context
@@ -894,7 +852,7 @@ class Coder:
                         try:
                             top_success = await builder.get_top_successful_snippets_for_tables(context.tables_by_source, top_k=2)
                             similar_successful_code_snippets = _render_snippets(top_success)
-                        except Exception as e:
+                        except Exception:
                             similar_successful_code_snippets = ""
             except Exception:
                 similar_successful_code_snippets = ""

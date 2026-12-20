@@ -146,7 +146,7 @@ async def get_draft_dashboard(
     from app.services import dashboard_collab
 
     artifact, shown, named = await _draft(db, ref, user, version=version, draft=draft, light=True, verify_layout=True)
-    if plan := getattr(shown, "_verified_draft_layout", None):
+    if getattr(shown, "_verified_draft_layout", None):
         return _reader_response(DraftDashboardSchema(id=str(artifact.id), mode="doc", version_id=str(shown.id), report_id=str(shown.report_id), published=bool(artifact.published_release_id), can_edit=await dashboard_access.can_edit(db, artifact, user)).model_dump())
     report_id = str(shown.report_id) if shown is not None else (
         str(artifact.report_id) if artifact.report_id else None)
@@ -1472,7 +1472,7 @@ async def list_draft_queries(
     from app.schemas.query_schema import PublicQuerySchema
 
     artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
-    if plan := getattr(version, "_verified_draft_layout", None):
+    if getattr(version, "_verified_draft_layout", None):
         rows = await protected_dashboard.query_rows(db, artifact, version, user)
         return _reader_response([{k: v for k, v in row.items() if k != "default_step"} for row in rows])
     return [PublicQuerySchema.model_validate(q) for q in await _draft_queries(db, version)]
@@ -1516,7 +1516,7 @@ async def get_draft_step(
     from app.services import dashboard_data
 
     artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
-    if plan := getattr(version, "_verified_draft_layout", None):
+    if getattr(version, "_verified_draft_layout", None):
         rows = await protected_dashboard.query_rows(db, artifact, version, user, query_id=query_id)
         return _reader_response(rows[0]["default_step"])
     if str(query_id) not in await dashboard_data.draft_query_ids(db, version):
@@ -1567,7 +1567,7 @@ async def list_draft_queries_with_steps(
     from app.schemas.query_schema import PublicQuerySchema
 
     artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
-    if plan := getattr(version, "_verified_draft_layout", None):
+    if getattr(version, "_verified_draft_layout", None):
         return _reader_response(await protected_dashboard.query_rows(db, artifact, version, user))
     out = []
     queries = await _draft_queries(db, version)
@@ -1598,7 +1598,7 @@ async def run_draft_query(
     if user is None:
         raise AppError.unauthorized()
     artifact, shown, _ = await _draft(db, ref, user, version=version, draft=draft, light=True, verify_layout=True)
-    if plan := getattr(shown, "_verified_draft_layout", None):
+    if getattr(shown, "_verified_draft_layout", None):
         if payload.run_as_user_id:
             raise AppError.bad_request(ErrorCode.VALIDATION, "Viewing as another member is unavailable")
         rows = await protected_dashboard.query_rows(db, artifact, shown, user, query_id=query_id, values=payload.params)
