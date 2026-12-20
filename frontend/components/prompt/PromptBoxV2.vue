@@ -1056,6 +1056,13 @@ const pickProject = async (proj: any | null, close: () => void) => {
     }
 }
 
+// Whether the current user may publish/resolve instruction changes. Gates the
+// batch Accept/Reject controls; the server enforces the real permission.
+// Resource-scoped to the selected agent(s): an agent admin (per-DS `manage`,
+// which implies manage_instructions) can approve their own agent's build, not
+// just org admins.
+const canCreateInstructions = computed(() => canManageInstructionsForSelectedAgents.value)
+
 const { t, locale } = useI18n()
 const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
@@ -1392,6 +1399,9 @@ const contextIndicatorIcon = computed(() => {
     return 'i-heroicons-information-circle'
 })
 
+// Popover state
+const showModeMenu = ref(false)
+const showModelMenu = ref(false)
 
 // Mode computed properties
 const modeLabel = computed(() => {
@@ -2160,8 +2170,23 @@ function selectMode(m: 'chat' | 'training') {
     persistMode()
 }
 
+// Functions to select and close popovers
+function selectModeAndClose(m: 'chat' | 'training') {
+    selectMode(m)
+    showModeMenu.value = false
+}
+
+function selectModelAndClose(modelId: string) {
+    selectModel(modelId)
+    showModelMenu.value = false
+}
+
 function handleMentionsUpdate(mentions: any[]) {
     inlineMentions.value = mentions
+}
+
+function onInput() {
+    emit('update:modelValue', text.value)
 }
 
 // Only count successfully uploaded files for submit eligibility

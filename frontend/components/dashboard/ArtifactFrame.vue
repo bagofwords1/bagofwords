@@ -684,6 +684,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import type { ExportFormat } from '~/composables/useArtifactExports'
 import { handleTableLayoutMessage, loadTableLayouts } from '~/utils/artifactTableLayout';
 import type { ActivityEvent } from '~/composables/useArtifactRuntime'
@@ -733,6 +734,16 @@ const { token } = useAuth();
 const { organization } = useOrganization();
 
 const { relativeTime: formatRelativeTime } = useRelativeTime()
+
+// Copy artifact ID to clipboard
+async function copyArtifactId(id: string) {
+  try {
+    await copyText(id);
+    toast.add({ title: t('artifactFrame.copied'), description: t('artifactFrame.artifactIdCopied'), color: 'green' });
+  } catch {
+    toast.add({ title: t('artifactFrame.copyFailed'), color: 'red' });
+  }
+}
 
 interface ArtifactItem {
   id: string;                 // version id
@@ -1779,6 +1790,7 @@ const selectedDashboardTitle = computed(() => selectedArtifactItem.value?.title 
 
 const publishStatus = ref<any>(null);
 const liveVersionId = computed<string | null>(() => publishStatus.value?.published?.source_version_id || null);
+const liveNumber = computed<number | null>(() => publishStatus.value?.published?.source_version_number || null);
 // Every version of the open dashboard, from any conversation (History):
 // ours are picked directly; one made elsewhere offers Preview or Bring here.
 const ELSEWHERE = 'elsewhere:';
@@ -2081,6 +2093,11 @@ const isPendingArtifact = computed(() => {
 // Check if any artifacts exist
 const hasArtifact = computed(() => {
   return artifactsList.value.length > 0;
+});
+
+// Check if visualizations data exists
+const hasVisualizations = computed(() => {
+  return visualizationsData.value.length > 0;
 });
 
 // Check if any visualization has a successful step status
