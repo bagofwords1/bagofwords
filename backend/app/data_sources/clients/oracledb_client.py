@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._tables_fallback import get_tables_with_fallback
 
 import logging
 import os
@@ -210,14 +211,8 @@ class OracledbClient(ProtectedSql, DataSourceClient):
             print(f"Error executing SQL: {e}")
             raise
 
-    def get_tables(self) -> List[Table]:
-        """Get tables with graceful fallback if enriched query fails."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            return self._get_tables_basic()
+    # Enriched catalog query first, the basic listing if it fails.
+    get_tables = get_tables_with_fallback
 
     def _owner_filter(self, column: str = "owner") -> tuple[str, dict]:
         """WHERE fragment + bind params restricting a dictionary view to the

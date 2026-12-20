@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._tables_fallback import get_tables_with_fallback
 
 import pandas as pd
 from contextlib import contextmanager
@@ -126,14 +127,8 @@ class SapHanaClient(DataSourceClient):
             params.append(prefix.replace("_", "\\_") + "%")
         return " AND ".join(clauses), params
 
-    def get_tables(self) -> List[Table]:
-        """Get tables and views (Datasphere exposes views) with graceful fallback."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            return self._get_tables_basic()
+    # Enriched catalog query first, the basic listing if it fails.
+    get_tables = get_tables_with_fallback
 
     def _primary_keys(self, conn) -> dict:
         """Map (schema, table) -> ordered PK column names. Best-effort."""
