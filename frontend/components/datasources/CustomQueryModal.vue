@@ -274,45 +274,78 @@
            taller than a laptop screen, and the footer must stay reachable. -->
       <div v-show="tab === 'settings'" class="max-h-[62vh] overflow-y-auto pe-1" data-testid="cq-settings">
         <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
-          How often BOW re-runs this query against the source and refreshes the
+          When BOW re-runs this query against the source and refreshes the
           local copy. Between refreshes, agents read the cached data.
         </p>
-        <div class="flex items-center gap-4 mb-4">
-          <label class="flex items-center gap-2 text-sm dark:text-gray-200">
-            <input type="radio" value="interval" v-model="form.refresh_schedule_mode" data-testid="cq-mode-interval" />
-            Every
-          </label>
-          <select
-            v-model.number="form.refresh_interval_minutes" data-testid="cq-interval"
-            :disabled="form.refresh_schedule_mode !== 'interval'"
-            class="text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1.5 dark:bg-gray-900 dark:text-white disabled:opacity-40"
-          >
-            <option :value="15">15 minutes</option>
-            <option :value="30">30 minutes</option>
-            <option :value="60">hour</option>
-            <option :value="360">6 hours</option>
-            <option :value="720">12 hours</option>
-            <option :value="1440">24 hours</option>
+        <label class="flex items-center gap-2 text-sm dark:text-gray-200 mb-2 cursor-pointer">
+          <input type="radio" value="cron" v-model="schedule.mode" data-testid="cq-mode-schedule" />
+          On a schedule
+        </label>
+        <div class="ms-6 flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400 flex-wrap"
+             :class="schedule.mode !== 'cron' ? 'opacity-40 pointer-events-none' : ''" data-testid="cq-schedule-builder">
+          <span>{{ t('scheduledPrompt.every') }}</span>
+          <input v-if="schedule.interval === 'minutes' || schedule.interval === 'hours'" v-model.number="schedule.everyN"
+                 type="number" min="1" :max="schedule.interval === 'minutes' ? 59 : 23" data-testid="cq-every-n"
+                 :disabled="schedule.mode !== 'cron'"
+                 class="w-14 h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-sm text-center dark:text-white" />
+          <select v-model="schedule.interval" data-testid="cq-interval" :disabled="schedule.mode !== 'cron'"
+                  class="h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm dark:text-white">
+            <option value="minutes">{{ t('scheduledPrompt.intervalMinutes') }}</option>
+            <option value="hours">{{ t('scheduledPrompt.intervalHours') }}</option>
+            <option value="day">{{ t('scheduledPrompt.intervalDay') }}</option>
+            <option value="weekdays">{{ t('scheduledPrompt.intervalWeekdays') }}</option>
+            <option value="week">{{ t('scheduledPrompt.intervalWeek') }}</option>
+            <option value="month">{{ t('scheduledPrompt.intervalMonth') }}</option>
           </select>
-        </div>
-        <div class="flex items-center gap-4">
-          <label class="flex items-center gap-2 text-sm dark:text-gray-200">
-            <input type="radio" value="time" v-model="form.refresh_schedule_mode" data-testid="cq-mode-time" />
-            Daily at
-          </label>
-          <input
-            type="time" v-model="form.refresh_at_time" data-testid="cq-at-time"
-            :disabled="form.refresh_schedule_mode !== 'time'"
-            class="text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1.5 dark:bg-gray-900 dark:text-white disabled:opacity-40"
-          />
+          <template v-if="['day', 'weekdays', 'week', 'month'].includes(schedule.interval)">
+            <span>{{ t('scheduledPrompt.at') }}</span>
+            <input v-model="scheduleTime" type="time" step="60" required dir="ltr" data-testid="cq-at-time"
+                   :disabled="schedule.mode !== 'cron'"
+                   class="h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm tabular-nums dark:text-white [color-scheme:light] dark:[color-scheme:dark]" />
+          </template>
+          <template v-if="schedule.interval === 'week'">
+            <span>{{ t('scheduledPrompt.on') }}</span>
+            <div class="flex items-center gap-1">
+              <button v-for="d in weekdays" :key="d.value" type="button" :disabled="schedule.mode !== 'cron'"
+                      @click="toggleScheduleDay(d.value)" :title="d.label" :aria-pressed="schedule.days.includes(d.value)"
+                      :data-testid="`cq-day-${d.value}`"
+                      class="flex items-center justify-center w-6 h-6 rounded-full text-2xs font-medium border transition-colors"
+                      :class="schedule.days.includes(d.value)
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white dark:bg-gray-900 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-gray-300'">
+                {{ d.short }}
+              </button>
+            </div>
+          </template>
+          <template v-if="schedule.interval === 'month'">
+            <span>{{ t('scheduledPrompt.onDay') }}</span>
+            <select v-model.number="schedule.dayOfMonth" :disabled="schedule.mode !== 'cron'" data-testid="cq-day-of-month"
+                    class="h-[30px] rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm dark:text-white">
+              <option v-for="d in 28" :key="d" :value="d">{{ d }}</option>
+            </select>
+          </template>
           <span class="text-2xs text-ink-muted">{{ localTimezoneLabel }}</span>
         </div>
+        <p v-if="schedule.mode === 'cron' && scheduleLabel" class="ms-6 mt-1.5 text-2xs text-ink-muted" data-testid="cq-schedule-label">
+          {{ scheduleLabel }}
+        </p>
 
-        <p v-if="preview?.scan_bytes" data-testid="cq-scan-projection"
+        <label class="flex items-start gap-2 text-sm dark:text-gray-200 mt-3 cursor-pointer">
+          <input type="radio" value="none" v-model="schedule.mode" data-testid="cq-mode-none" class="mt-0.5" />
+          <span>
+            Load once, no schedule
+            <span class="block text-2xs text-ink-muted">
+              The query runs once now and the copy stays as it is. Use “Refresh now”
+              whenever you want to load it again.
+            </span>
+          </span>
+        </label>
+
+        <p v-if="preview?.scan_bytes && schedule.mode === 'cron'" data-testid="cq-scan-projection"
            class="mt-3 text-2xs text-amber-700 dark:text-amber-400">
           At this schedule this query reads
-          <b>{{ humanBytes(preview.scan_bytes * refreshesPerDay) }}</b> from the
-          source per day ({{ humanBytes(preview.scan_bytes) }} × {{ refreshesPerDay }}).
+          <b>{{ humanBytes(preview.scan_bytes * scanProjection.runs) }}</b> from the
+          source per {{ scanProjection.per }} ({{ humanBytes(preview.scan_bytes) }} × {{ scanProjection.runs }}).
           Refreshing more often than the data is queried costs more than it saves.
         </p>
 
@@ -484,7 +517,8 @@
           <div>Last refreshed: <b>{{ cq.last_refreshed_at ? new Date(cq.last_refreshed_at + 'Z').toLocaleString() : 'never' }}</b>
             <span v-if="cq.last_refresh_ms != null"> ({{ cq.last_refresh_ms }} ms)</span></div>
           <div>Rows cached: <b>{{ (cq.no_rows || 0).toLocaleString() }}</b></div>
-          <div v-if="cq.next_run_at">Next refresh: <b>{{ new Date(cq.next_run_at).toLocaleString() }}</b></div>
+          <div v-if="cq.refresh_schedule_mode === 'none'" data-testid="cq-next-none">Next refresh: <b>only when you refresh it</b></div>
+          <div v-else-if="cq.next_run_at">Next refresh: <b>{{ new Date(cq.next_run_at).toLocaleString() }}</b></div>
           <div v-if="cq.artifact_bytes">Local size: <b>{{ humanBytes(cq.artifact_bytes) }}</b></div>
           <div v-if="cq.checkpoint" data-testid="cq-checkpoint">Loaded up to: <b>{{ cursorText(cq.checkpoint) }}</b>
             <span class="text-ink-muted"> — the next refresh reads from here</span></div>
@@ -1091,6 +1125,7 @@ import {
   type ColumnEdit,
 } from '~/utils/columnMetadata'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
+import { buildRecurringCron, parseRecurringCron, type RecurringSchedule } from '@/composables/useScheduleBuilder'
 const ROW_LIMIT = 100
 
 const props = defineProps<{
@@ -1284,10 +1319,71 @@ const form = reactive({
   name: '',
   description: '',
   definition_sql: '',
-  refresh_schedule_mode: 'interval',
-  refresh_interval_minutes: 60,
-  refresh_at_time: '03:00',
 })
+
+// ---------------------------------------------------------------------------
+// When it refreshes: the recurring picker dashboards and scheduled prompts use
+// (stored as a cron, in the organization's timezone), or not at all.
+// ---------------------------------------------------------------------------
+type ScheduleState = RecurringSchedule & { mode: 'cron' | 'none' }
+const DEFAULT_SCHEDULE = (): ScheduleState => ({
+  // Hourly, as every table was by default before the picker.
+  mode: 'cron', interval: 'hours', everyN: 1, hour: 3, minute: 0, days: [1], dayOfMonth: 1,
+})
+const schedule = reactive<ScheduleState>(DEFAULT_SCHEDULE())
+// What the table was loaded with, so an edit that leaves the schedule alone
+// does not rewrite it (a cron set through the API, or an old "every 90
+// minutes", may not be one the picker can show exactly).
+const loadedScheduleKey = ref('')
+
+/** The picker's state for a stored schedule, whichever mode wrote it. */
+function scheduleFromRow(row: any): ScheduleState {
+  const s = DEFAULT_SCHEDULE()
+  const mode = row?.refresh_schedule_mode
+  if (mode === 'none') return { ...s, mode: 'none' }
+  if (mode === 'cron' && row?.refresh_cron) return { ...s, ...(parseRecurringCron(row.refresh_cron) || {}), mode: 'cron' }
+  if (mode === 'time' && row?.refresh_at_time) {
+    const [hh, mm] = String(row.refresh_at_time).split(':').map(Number)
+    return { ...s, interval: 'day', hour: hh || 0, minute: mm || 0 }
+  }
+  const mins = Number(row?.refresh_interval_minutes) || 60
+  if (mins < 60) return { ...s, interval: 'minutes', everyN: mins }
+  if (mins >= 1440) return { ...s, interval: 'day', hour: 0, minute: 0 }
+  return { ...s, interval: 'hours', everyN: Math.max(1, Math.round(mins / 60)) }
+}
+function applySchedule(next: ScheduleState) {
+  Object.assign(schedule, next, { days: [...next.days] })
+}
+const scheduleCron = computed(() => buildRecurringCron({
+  interval: schedule.interval,
+  everyN: Math.min(schedule.interval === 'minutes' ? 59 : 23, Math.max(1, Math.round(Number(schedule.everyN) || 1))),
+  hour: schedule.hour, minute: schedule.minute, days: schedule.days, dayOfMonth: schedule.dayOfMonth,
+}))
+const scheduleKey = computed(() => schedule.mode === 'none' ? 'none' : `cron:${scheduleCron.value}`)
+const { getCronLabel } = useCronLabel()
+const scheduleLabel = computed(() => getCronLabel(scheduleCron.value))
+const scheduleTime = computed({
+  get: () => `${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute).padStart(2, '0')}`,
+  set: (value: string) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec(value || '')
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return
+    schedule.hour = Number(m[1])
+    schedule.minute = Number(m[2])
+  },
+})
+const weekdays = computed(() => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, value) => ({
+  value, label: t(`scheduledPrompt.dow${d}`), short: t(`scheduledPrompt.dow${d}Short`),
+})))
+function toggleScheduleDay(value: number) {
+  if (!schedule.days.includes(value)) schedule.days = [...schedule.days, value].sort((a, b) => a - b)
+  else if (schedule.days.length > 1) schedule.days = schedule.days.filter(d => d !== value)
+}
+/** The schedule fields of a request body. */
+function schedulePayload(): Record<string, any> {
+  return schedule.mode === 'none'
+    ? { refresh_schedule_mode: 'none', refresh_cron: '' }
+    : { refresh_schedule_mode: 'cron', refresh_cron: scheduleCron.value }
+}
 
 // ---------------------------------------------------------------------------
 // What each refresh fetches
@@ -1595,9 +1691,8 @@ watch(() => props.modelValue, (open) => {
     form.name = props.cq.name || ''
     form.description = props.cq.description || ''
     form.definition_sql = props.cq.definition_sql || ''
-    form.refresh_schedule_mode = props.cq.refresh_schedule_mode || 'interval'
-    form.refresh_interval_minutes = props.cq.refresh_interval_minutes || 60
-    form.refresh_at_time = props.cq.refresh_at_time || '03:00'
+    applySchedule(scheduleFromRow(props.cq))
+    loadedScheduleKey.value = scheduleKey.value
     // Editing an existing relation: its columns are already known, so the
     // preview gate does not apply until the SQL is changed.
     preview.value = {
@@ -1610,9 +1705,8 @@ watch(() => props.modelValue, (open) => {
     form.name = props.initialName || ''
     form.description = ''
     form.definition_sql = props.initialSql || ''
-    form.refresh_schedule_mode = 'interval'
-    form.refresh_interval_minutes = 60
-    form.refresh_at_time = '03:00'
+    applySchedule(DEFAULT_SCHEDULE())
+    loadedScheduleKey.value = ''
   }
 })
 
@@ -1860,12 +1954,15 @@ const localTimezoneLabel = computed(() => {
   }
 })
 
-// How many times a day the current schedule fires — used to turn a per-refresh
-// scan size into the daily figure an admin is actually choosing.
-const refreshesPerDay = computed(() => {
-  if (form.refresh_schedule_mode === 'time') return 1
-  const mins = Number(form.refresh_interval_minutes) || 60
-  return Math.max(1, Math.round(1440 / mins))
+// How often the current schedule fires over its natural period — used to turn
+// a per-refresh scan size into the figure an admin is actually choosing.
+const scanProjection = computed(() => {
+  const n = Math.max(1, Math.round(Number(schedule.everyN) || 1))
+  if (schedule.interval === 'minutes') return { runs: Math.round(1440 / Math.min(59, n)), per: 'day' }
+  if (schedule.interval === 'hours') return { runs: Math.max(1, Math.round(24 / Math.min(23, n))), per: 'day' }
+  if (schedule.interval === 'week') return { runs: schedule.days.length || 1, per: 'week' }
+  if (schedule.interval === 'month') return { runs: 1, per: 'month' }
+  return { runs: 1, per: schedule.interval === 'weekdays' ? 'weekday' : 'day' }
 })
 
 function approx(n: number) {
@@ -1899,9 +1996,7 @@ async function runPreview() {
           definition_sql: form.definition_sql,
           target: targetPayload(),
           refresh_config: { cursor_column: incr.cursor_column || null, cursor_kind: incr.cursor_kind || null },
-          refresh_schedule_mode: form.refresh_schedule_mode,
-          refresh_interval_minutes: form.refresh_interval_minutes,
-          refresh_at_time: form.refresh_schedule_mode === 'time' ? form.refresh_at_time : null,
+          ...schedulePayload(),
         },
       },
     )
@@ -1955,9 +2050,8 @@ async function onSave() {
       description: descriptionToSave(form.description, generatedDescription.value),
       // The complete set of column edits; a column left out follows its source.
       columns: columnEditsPayload(describedColumns.value, columnEdits.value, reviewedDrift.value),
-      refresh_schedule_mode: form.refresh_schedule_mode,
-      refresh_interval_minutes: form.refresh_interval_minutes,
-      refresh_at_time: form.refresh_schedule_mode === 'time' ? form.refresh_at_time : null,
+      // An edit sends the schedule only when it was changed here.
+      ...(!editing.value || scheduleKey.value !== loadedScheduleKey.value ? schedulePayload() : {}),
       ...refreshPayload(),
     }
     if (isDax.value) {

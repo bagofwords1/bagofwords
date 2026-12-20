@@ -1875,7 +1875,7 @@ async def preview_custom_query(
             db, connection, payload.definition_sql, current_user, target=payload.target,
             refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
             schedule=payload.model_dump(
-                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time", "refresh_cron"}),
         ),
         user_id=str(current_user.id), organization_id=str(organization.id), kind="custom_query_preview",
     )
@@ -2024,6 +2024,7 @@ async def create_custom_query(
         refresh_schedule_mode=payload.refresh_schedule_mode,
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
+        refresh_cron=payload.refresh_cron,
         current_user=current_user,
         organization=organization,
         activate_for_datasource_id=payload.activate_for_datasource_id,
@@ -2069,6 +2070,7 @@ async def update_custom_query(
         refresh_schedule_mode=payload.refresh_schedule_mode,
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
+        refresh_cron=payload.refresh_cron,
         current_user=current_user,
         wait=wait,
         organization_timezone=await custom_query_service._org_timezone(db, organization),
