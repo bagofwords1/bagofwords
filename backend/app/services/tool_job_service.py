@@ -299,6 +299,8 @@ async def sweep_stale_tool_jobs(stale_after_s: Optional[int] = None) -> list[str
                 .values(
                     status="interrupted",
                     success=False,
+                    outcome="error",
+                    outcome_source="live",
                     completed_at=now,
                     duration_ms=duration,
                     error_message=INTERRUPTED_MESSAGE,

@@ -3020,10 +3020,13 @@ class AgentV2:
                     # No usage_context: see note above (cross-loop _cache_lock).
                 )
                 original_prompt = self.head_completion.prompt.get("content", "") if getattr(self.head_completion, "prompt", None) else ""
-                response_score, response_reasoning = await judge.score_response_quality(original_prompt, messages_context, observation_data=observation_data)
+                verdict = await judge.judge_response(original_prompt, messages_context, observation_data=observation_data)
+                response_score, response_reasoning = verdict["response_score"], verdict["reasoning"]
+                answered = verdict.get("answered")
             else:
                 response_score = 3
                 response_reasoning = ""
+                answered = None
         except Exception as e:
             logger.warning(f"Failed to score response quality in background: {e}", exc_info=True)
             return
@@ -3031,7 +3034,7 @@ class AgentV2:
         await self._persist_completion_score_with_retry(
             label="late scoring",
             persist=lambda session, completion: self.project_manager.update_completion_response_score(
-                session, completion, response_score, reasoning=response_reasoning
+                session, completion, response_score, reasoning=response_reasoning, answered=answered
             ),
         )
 
@@ -6736,6 +6739,9 @@ class AgentV2:
         from app.models.user import User as BowUser
         bow_user = await self.db.get(BowUser, str(self.head_completion.user_id)) if self.head_completion and self.head_completion.user_id else None
         await install_bow_client(self.db, self.organization, bow_user, self.report, self.clients, mode=self.mode, allow_saved=False, writer_lock=self._tool_db_lock)
+        from app.data_sources.clients.bow_client import monitoring_hint
+        self._monitoring_hint = await monitoring_hint(self.db, self.organization, bow_user, self.mode, self.clients,
+                                                     self.organization_settings)
         # Single-writer mode: route all migrated writers through self.db
         # (the agent's existing main session) via self._writes_session().
         # We deliberately do NOT open a separate session — that would
@@ -7578,6 +7584,7 @@ class AgentV2:
                             notes_enabled=getattr(self, "_notes_enabled", False),
                             notes_context=(await build_notes_context(self.db, str(self.report_id)) if getattr(self, "_notes_enabled", False) and self.report else None),
                             project_context=(await self._build_project_context()),
+                            monitoring_context=getattr(self, "_monitoring_hint", None),
                             web_search_enabled=self._web_search_enabled(),
                             web_search_domains=self._web_search_domains(),
                             scheduled_context=await self._build_scheduled_context(),
@@ -10743,6 +10750,7 @@ class AgentV2:
             notes_enabled=_notes_on,
             notes_context=(await build_notes_context(self.db, str(self.report_id)) if _notes_on and self.report else None),
             project_context=(await self._build_project_context()),
+            monitoring_context=getattr(self, "_monitoring_hint", None),
             web_search_enabled=self._web_search_enabled(),
             web_search_domains=self._web_search_domains(),
             scheduled_context=await self._build_scheduled_context(),
