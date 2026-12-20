@@ -4500,6 +4500,14 @@
         "broadcast_require_source_access": {
           "name": "Destinatários precisam de acesso aos dados",
           "description": "Enviar só a membros que podem usar os agentes do relatório."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Enviar por WhatsApp",
+          "description": "As transmissões podem ser enviadas pelo WhatsApp. O WhatsApp só permite isso até 24 horas após a última mensagem da pessoa ao bot; caso contrário, a mensagem aguarda a pessoa escrever e, após a espera do WhatsApp, vai pelo próximo canal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "Espera do WhatsApp (dias)",
+          "description": "Quanto tempo uma mensagem de transmissão aguarda a pessoa escrever no WhatsApp antes de ir pelo próximo canal (de 1 a 30 dias)."
         }
       },
       "retention": {
@@ -9810,7 +9818,8 @@
     "channels": {
       "in_app": "No app",
       "email": "E-mail",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Falha no anexo",
@@ -9958,7 +9967,8 @@
         "edited": "Editados",
         "sent": "Enviados",
         "not_sent": "Não enviados",
-        "left_out": "Excluídos"
+        "left_out": "Excluídos",
+        "queued": "Aguardando WhatsApp"
       },
       "writeAll": "Nada para escrever | Escrever a última prévia | Escrever todas as {n} prévias",
       "writingAll": "Escrevendo… | Escrevendo 1 prévia… | Escrevendo {n} prévias…",
@@ -9977,7 +9987,8 @@
       "leaveOut": "Excluir",
       "leaveOutHint": "Retirar esta pessoa deste envio",
       "putBack": "Incluir de novo",
-      "leftOutNote": "{reason}. Esta pessoa não receberá esta mensagem."
+      "leftOutNote": "{reason}. Esta pessoa não receberá esta mensagem.",
+      "waitingWhatsApp": "Aguarda a pessoa escrever no WhatsApp (regra de 24 horas); em {date} vai pelo próximo canal"
     },
     "blocked": {
       "title": "Não há ninguém para enviar.",
@@ -9992,6 +10003,12 @@
       "not_sent_jump": "Pessoas não alcançadas passaram de {before}% para {now}%",
       "shared_empty": "Os dados compartilhados “{title}” estão vazios",
       "detail_unmatched": "Os detalhes “{title}” não corresponderam a ninguém"
+    },
+    "progress": {
+      "received": "{n} de {total} receberam",
+      "waiting": "{n} aguardam que escrevam (até {date}) | {n} aguarda que escreva (até {date}) | {n} aguardam que escrevam (até {date})",
+      "expired": "{n} não escreveram a tempo | {n} não escreveu a tempo | {n} não escreveram a tempo",
+      "failed": "{n} falharam | {n} falhou | {n} falharam"
     }
   },
   "buildExplorer": {

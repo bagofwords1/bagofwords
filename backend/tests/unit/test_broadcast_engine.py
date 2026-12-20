@@ -167,3 +167,51 @@ def test_model_failures_get_a_short_reason():
     assert "API key" in eng.llm_failure_reason(Exception("Error code: 401 authentication_error"))
     assert "busy" in eng.llm_failure_reason(Exception("Error code: 429 rate_limit_error"))
     assert eng.llm_failure_reason(Exception("boom")).startswith("The model call failed")
+
+
+# ── WhatsApp ─────────────────────────────────────────────────────────────
+
+def test_whatsapp_window_is_open_for_a_day_after_their_last_message():
+    from datetime import datetime, timedelta
+    now = datetime(2026, 3, 1, 12, 0)
+    assert eng.in_whatsapp_window(now - timedelta(hours=1), now)
+    assert eng.in_whatsapp_window(now - timedelta(hours=23, minutes=59), now)
+    assert not eng.in_whatsapp_window(now - timedelta(hours=24, minutes=1), now)
+    assert not eng.in_whatsapp_window(None, now)
+
+
+@pytest.mark.parametrize("rows", [2, 7])
+def test_whatsapp_text_turns_a_table_into_one_line_per_row(rows):
+    table = eng.markdown_table([{"client": f"C{i}", "amount": i * 100} for i in range(rows)])
+    text = eng.whatsapp_text("Your **month**", f"Hi **Dana**\n\n{table}")
+    assert "|" not in text and "---" not in text and "**" not in text
+    assert text.startswith("*Your month*")
+    assert "*Dana*" in text
+    for i in range(rows):
+        assert any(f"C{i}" in line and str(i * 100) in line for line in text.splitlines())
+
+
+def test_whatsapp_text_fits_whatsapps_limit():
+    text = eng.whatsapp_text("S", "x" * 10_000)
+    assert len(text) <= eng.WHATSAPP_MAX_CHARS
+
+
+@pytest.mark.parametrize("days,expected", [(3, 3), (None, 7), ("x", 7), (0, 1), (90, 30), (True, 7)])
+def test_whatsapp_wait_follows_the_setting_within_one_to_thirty_days(days, expected):
+    assert eng.whatsapp_wait(days).days == expected
+
+
+def test_channel_counts_count_messages_per_channel_not_people():
+    from datetime import datetime
+    early, late = datetime(2026, 3, 1), datetime(2026, 3, 8)
+    rows = [
+        ({"in_app": {"status": "sent"}, "whatsapp": {"status": "sent"}}, None),
+        ({"in_app": {"status": "sent"}, "whatsapp": {"status": "queued"}}, early),
+        ({"in_app": {"status": "sent"}, "whatsapp": {"status": "queued"}}, late),
+        ({"whatsapp": {"status": "expired"}, "email": {"status": "sent"}}, None),
+        ({"whatsapp": {"status": "replaced"}, "email": {"status": "failed", "error": "x"}}, None),
+    ]
+    c = eng.channel_counts(rows)
+    assert c["in_app"] == {"sent": 3, "queued": 0, "failed": 0, "expired": 0, "until": None}
+    assert c["whatsapp"] == {"sent": 1, "queued": 2, "failed": 0, "expired": 1, "until": late.isoformat()}
+    assert c["email"]["sent"] == 1 and c["email"]["failed"] == 1

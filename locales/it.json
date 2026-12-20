@@ -4500,6 +4500,14 @@
         "broadcast_require_source_access": {
           "name": "I destinatari devono avere accesso ai dati",
           "description": "Invia solo ai membri che possono usare gli agenti del report."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Invia tramite WhatsApp",
+          "description": "I broadcast possono essere inviati su WhatsApp. WhatsApp lo consente solo entro 24 ore dall'ultimo messaggio della persona al bot; altrimenti il messaggio attende che scriva e, dopo l'attesa WhatsApp, parte con il canale successivo."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "Attesa WhatsApp (giorni)",
+          "description": "Quanto un messaggio broadcast attende che la persona scriva su WhatsApp prima di partire con il canale successivo (da 1 a 30 giorni)."
         }
       },
       "retention": {
@@ -9810,7 +9818,8 @@
     "channels": {
       "in_app": "Nell'app",
       "email": "Email",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Allegato non riuscito",
@@ -9958,7 +9967,8 @@
         "edited": "Modificati",
         "sent": "Inviati",
         "not_sent": "Non inviati",
-        "left_out": "Esclusi"
+        "left_out": "Esclusi",
+        "queued": "In attesa di WhatsApp"
       },
       "writeAll": "Niente da scrivere | Scrivi l'ultima anteprima | Scrivi tutte le {n} anteprime",
       "writingAll": "Scrittura… | Scrittura di 1 anteprima… | Scrittura di {n} anteprime…",
@@ -9977,7 +9987,8 @@
       "leaveOut": "Escludi",
       "leaveOutHint": "Togli questa persona da questo invio",
       "putBack": "Reinserisci",
-      "leftOutNote": "{reason}. Questa persona non riceverà questo messaggio."
+      "leftOutNote": "{reason}. Questa persona non riceverà questo messaggio.",
+      "waitingWhatsApp": "Attende che la persona scriva su WhatsApp (regola delle 24 ore); il {date} con il canale successivo"
     },
     "blocked": {
       "title": "Nessuno a cui inviare.",
@@ -9992,6 +10003,12 @@
       "not_sent_jump": "Persone non raggiunte passate dal {before}% al {now}%",
       "shared_empty": "I dati condivisi “{title}” sono vuoti",
       "detail_unmatched": "I dettagli “{title}” non corrispondono a nessuno"
+    },
+    "progress": {
+      "received": "{n} su {total} l'hanno ricevuto",
+      "waiting": "{n} in attesa che scrivano (fino al {date}) | {n} in attesa che scriva (fino al {date}) | {n} in attesa che scrivano (fino al {date})",
+      "expired": "{n} non hanno scritto in tempo | {n} non ha scritto in tempo | {n} non hanno scritto in tempo",
+      "failed": "{n} non riusciti | {n} non riuscito | {n} non riusciti"
     }
   },
   "buildExplorer": {

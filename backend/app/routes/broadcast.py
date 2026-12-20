@@ -128,7 +128,9 @@ def run_out(r: Optional[BroadcastRun]) -> Optional[Dict[str, Any]]:
     return {
         "id": r.id, "broadcast_id": r.broadcast_id, "version": r.version, "trigger": r.trigger,
         "status": r.status, "total": r.total, "to_send": r.to_send, "written": r.written, "sent": r.sent,
-        "failed": r.failed, "skipped": r.skipped, "unreachable": r.unreachable, "warnings": r.warnings or [],
+        "failed": r.failed, "skipped": r.skipped, "unreachable": r.unreachable, "queued": r.queued or 0,
+        "channel_counts": r.channel_counts or {},
+        "warnings": r.warnings or [],
         "approvals": approvals, "approved_by_user_id": r.approved_by_user_id, "approved_at": _iso(r.approved_at),
         "send_at": _iso(r.send_at), "expires_at": _iso(r.expires_at), "data_at": _iso(r.data_at),
         "stale": bool(r.data_at and datetime.utcnow() - r.data_at > STALE_DATA),
@@ -146,6 +148,7 @@ def delivery_out(d: BroadcastDelivery, *, full: bool = True) -> Dict[str, Any]:
         "attachments": [{"filename": a.get("filename"), "rows": a.get("rows"), "size": a.get("size")}
                         for a in (d.attachments or [])],
         "channel_results": d.channel_results or {}, "sent_at": _iso(d.sent_at), "error": d.error,
+        "queued_until": _iso(d.queued_until), "whatsapp_sent_at": _iso(d.whatsapp_sent_at),
     }
     if full:
         out.update({"body": d.body, "facts": d.facts or {}, "detail_rows": d.detail_rows or {}})
@@ -240,7 +243,8 @@ async def broadcast_permissions(
         "can_send": perms.has_org_permission("send_broadcasts"),
         "can_manage": perms.has_org_permission("manage_broadcasts"),
         "channels": {"email": bool(_cfg(settings, "broadcast_allow_email", True)),
-                     "slack": bool(_cfg(settings, "broadcast_allow_slack", True))},
+                     "slack": bool(_cfg(settings, "broadcast_allow_slack", True)),
+                     "whatsapp": bool(_cfg(settings, "broadcast_allow_whatsapp", True))},
     }
 
 
@@ -308,7 +312,8 @@ async def run_deliveries(
     organization: Organization = Depends(get_current_organization),
 ):
     """The run's recipients a page at a time, for the review list. ``filter``
-    is one of all, ready, failed, pending, sent, not_sent, left_out, edited;
+    is one of all, ready, failed, pending, sent, not_sent, left_out, edited,
+    queued (waiting for the person's WhatsApp window);
     ``q`` searches name, email and key."""
     from sqlalchemy import func, or_
     run = await svc.get_run(db, run_id, organization.id)
@@ -319,6 +324,8 @@ async def run_deliveries(
         query = query.where(BroadcastDelivery.status.in_(status.split(",")))
     if filter == "edited":
         query = query.where(BroadcastDelivery.edited.is_(True))
+    elif filter == "queued":
+        query = query.where(BroadcastDelivery.queued_until.isnot(None))
     elif filter == "all":
         query = query.where(BroadcastDelivery.status.notin_(DELIVERY_HELD))
     elif filter in _DELIVERY_FILTERS:
