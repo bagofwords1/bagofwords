@@ -14,17 +14,13 @@ Behavior under test:
 
 Mirrors test_user_default_llm_model.py; providers are created with a dummy key.
 """
-import asyncio
 import uuid
 
 import pytest
 
 from app.dependencies import async_session_maker
 from tests.fixtures.http import auth_headers as _headers
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # ── helpers ──────────────────────────────────────────────────────────────

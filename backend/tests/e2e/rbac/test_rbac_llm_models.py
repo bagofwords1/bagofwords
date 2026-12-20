@@ -11,17 +11,13 @@ invite_user_to_org, create_group, ...). Providers are created with a dummy
 key — provider creation does not test the connection, so no network/LLM
 access is needed.
 """
-import asyncio
 import uuid
 
 import pytest
 
 from app.dependencies import async_session_maker
 from tests.fixtures.http import auth_headers as _headers
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # ── helpers ──────────────────────────────────────────────────────────────

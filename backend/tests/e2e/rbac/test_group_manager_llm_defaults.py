@@ -11,7 +11,6 @@ use — open to everyone, or granted to the group (directly or through a role
 assigned to the group). The priority decides between groups and stays
 admin-only.
 """
-import asyncio
 import types
 import uuid
 
@@ -19,10 +18,7 @@ import pytest
 
 from app.dependencies import async_session_maker
 from tests.fixtures.http import auth_headers as _h
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture

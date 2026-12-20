@@ -14,17 +14,13 @@ Behavior under test:
 Uses the RBAC cast fixtures; providers are created with a dummy key —
 provider creation does not test the connection, so no LLM access is needed.
 """
-import asyncio
 import uuid
 
 import pytest
 
 from app.dependencies import async_session_maker
 from tests.fixtures.http import auth_headers as _headers
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # ── helpers ──────────────────────────────────────────────────────────────

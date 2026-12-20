@@ -15,7 +15,6 @@ Promised here:
     skipped for them, as /d/{ref}/refresh already does; the owner opening the
     page still refreshes.
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -36,16 +35,13 @@ from tests.e2e.rbac.test_viewer_run_shared_artifacts import (
     _shared_report,
 )
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.aio import run as _run
 
 GOOD_CODE = """
 def generate_df(ds_clients, excel_files):
     import pandas as pd
     return pd.DataFrame({"month": ["2024-01", "2024-02"], "revenue": [10, 20]})
 """
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _add_queries(db, report, n, tag):

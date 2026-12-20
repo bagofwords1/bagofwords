@@ -29,10 +29,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from tests.e2e.test_priority_subforms import priority_mock  # noqa: F401  (fixture)
 from tests.fixtures.http import auth_headers as _hdr
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _activate(ds_id, deadline_s=90.0):
