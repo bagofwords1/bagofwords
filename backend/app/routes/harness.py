@@ -11,7 +11,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAccessUpdate, HarnessAvailable, HarnessCatalog,
-    HarnessCreate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
+    HarnessCreate, HarnessOrgDefault, HarnessOrgDefaultUpdate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
 )
 from app.services.harness_service import harness_service
 
@@ -60,6 +60,39 @@ async def available_harnesses(
     conversation with these agents, and the one that runs when none is picked."""
     ids = [i.strip() for i in (data_source_ids or "").split(",") if i.strip()]
     return await harness_service.available(db, organization, current_user, ids)
+
+
+@router.get("/harnesses/default", response_model=HarnessOrgDefault)
+@requires_permission("view_reports")
+async def get_org_default_harness(
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The organization default: the base values every harness starts from,
+    and the settings locked for all of them."""
+    return await harness_service.org_default(db, organization, current_user)
+
+
+@router.put("/harnesses/default", response_model=HarnessOrgDefault)
+@requires_permission("manage_settings")
+async def update_org_default_harness(
+    data: HarnessOrgDefaultUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    result = await harness_service.update_org_default(db, organization, current_user, data)
+    try:
+        await audit_service.log(
+            db=db, organization_id=str(organization.id), action="harness.default_updated",
+            user_id=str(current_user.id), resource_type="harness", resource_id=None,
+            details={"settings": sorted(data.config), "locked": data.locked}, request=request,
+        )
+    except Exception:
+        pass
+    return result
 
 
 @router.get("/harnesses/catalog", response_model=HarnessCatalog)

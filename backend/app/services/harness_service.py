@@ -37,13 +37,14 @@ from app.errors import AppError, ErrorCode
 from app.models.harness import Harness, harness_data_source_association
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAgentRef, HarnessAvailable, HarnessCreate, HarnessGrant,
-    HarnessOption, HarnessPrincipal, HarnessSchema, HarnessUpdate,
+    HarnessOption, HarnessOrgDefault, HarnessOrgDefaultUpdate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
 )
 
 logger = logging.getLogger(__name__)
 
 RESOURCE = "harness"
 USE = "use"
+PRINCIPALS = ("user", "group", "role")
 MANAGE = "manage"
 CREATE_HARNESSES = "create_harnesses"
 MANAGE_HARNESSES = "manage_harnesses"
@@ -177,6 +178,43 @@ class HarnessService:
                 params={"key": exc.key, "reason": exc.message},
             )
 
+    async def _check_policy(self, db: AsyncSession, organization, resolved,
+                            new: Dict[str, Any], old: Optional[Dict[str, Any]] = None) -> None:
+        """What a harness may set, checked for the values this save changes:
+
+        - a setting the organization locked cannot be changed by anyone;
+        - a safety or limit setting may be tightened by whoever edits the
+          harness, and loosened only by an organization admin.
+
+        Values the harness already held are left alone, so someone can still
+        save other edits to a harness an admin loosened earlier."""
+        old = old or {}
+        changed = {k: v for k, v in new.items() if k not in old or old[k] != v}
+        if not changed:
+            return
+        base = await organization.get_settings(db)
+        locked = harness_rules.locked_keys(base)
+        admin = resolved.has_org_permission("manage_settings")
+        for key, value in changed.items():
+            setting = harness_rules.CATALOG[key]
+            if key in locked:
+                raise AppError(ErrorCode.HARNESS_SETTING_LOCKED,
+                               f"{key}: is locked by your organization", status_code=422, params={"key": key})
+            if setting.strict and not admin:
+                feature = base.get_config(key) if base is not None else None
+                if harness_rules.is_looser(setting, getattr(feature, "value", feature), value):
+                    raise AppError(ErrorCode.HARNESS_SETTING_LOOSER,
+                                   f"{key}: only an organization admin can make this less strict than the organization",
+                                   status_code=422, params={"key": key})
+
+    @staticmethod
+    def _require_publish(resolved) -> None:
+        """A public harness is offered to the whole organization: the same
+        decision as the default, so the same permission."""
+        if not resolved.has_org_permission(MANAGE_HARNESSES):
+            raise AppError.forbidden(ErrorCode.HARNESS_PUBLISH_FORBIDDEN,
+                                     "Only someone who manages all harnesses can offer one to everyone.")
+
     async def _load_agents(self, db: AsyncSession, organization, ids: Sequence[str]) -> list:
         from app.models.data_source import DataSource
         wanted = list(dict.fromkeys(str(i) for i in ids if i))
@@ -244,12 +282,16 @@ class HarnessService:
             if not resolved.has_org_permission(MANAGE_HARNESSES):
                 raise AppError.forbidden(ErrorCode.HARNESS_FORBIDDEN,
                                          "Only someone who manages all harnesses can set the default.")
+        config = self._clean_config(data.config)
+        await self._check_policy(db, organization, resolved, config)
+        if data.is_public and not agents:
+            self._require_publish(resolved)
         harness = Harness(
             organization_id=str(organization.id),
             owner_user_id=str(user.id),
             name=data.name,
             description=(data.description or None),
-            config=self._clean_config(data.config),
+            config=config,
             is_default=bool(data.is_default),
             # Public and default describe a global harness only.
             is_public=bool(data.is_public) and not agents,
@@ -280,7 +322,9 @@ class HarnessService:
         if "description" in fields:
             harness.description = (fields["description"] or None)
         if "config" in fields and fields["config"] is not None:
-            harness.config = self._clean_config(fields["config"])
+            config = self._clean_config(fields["config"])
+            await self._check_policy(db, organization, resolved, config, dict(harness.config or {}))
+            harness.config = config
 
         if "data_source_ids" in fields and fields["data_source_ids"] is not None:
             before = set(_agent_ids(harness))
@@ -292,7 +336,10 @@ class HarnessService:
 
         scoped_to_agents = bool(harness.data_sources)
         if "is_public" in fields and fields["is_public"] is not None:
-            harness.is_public = bool(fields["is_public"])
+            want_public = bool(fields["is_public"]) and not scoped_to_agents
+            if want_public and not harness.is_public:
+                self._require_publish(resolved)
+            harness.is_public = want_public
         if "is_default" in fields and fields["is_default"] is not None:
             want_default = bool(fields["is_default"])
             if want_default != bool(harness.is_default):
@@ -347,7 +394,7 @@ class HarnessService:
                 ResourceGrant.resource_type == RESOURCE,
                 ResourceGrant.resource_id == str(harness.id),
                 ResourceGrant.deleted_at.is_(None),
-                ResourceGrant.principal_type.in_(("user", "group")),
+                ResourceGrant.principal_type.in_(PRINCIPALS),
             )
         )
         grants = list(rows.scalars().all())
@@ -362,6 +409,11 @@ class HarnessService:
             for gid, name in (await db.execute(
                     select(Group.id, Group.name).where(Group.id.in_(group_ids)))).all():
                 names[("group", str(gid))] = name
+        role_ids = [g.principal_id for g in grants if g.principal_type == "role"]
+        if role_ids:
+            from app.models.role import Role
+            for rid, name in (await db.execute(select(Role.id, Role.name).where(Role.id.in_(role_ids)))).all():
+                names[("role", str(rid))] = name
         out = [
             HarnessGrant(
                 principal_type=g.principal_type, principal_id=str(g.principal_id),
@@ -393,7 +445,15 @@ class HarnessService:
             select(Group.id, Group.name).where(Group.organization_id == org_id, Group.deleted_at.is_(None)))
         for gid, name in groups.all():
             out.append(HarnessPrincipal(principal_type="group", principal_id=str(gid), name=name or str(gid)))
-        out.sort(key=lambda p: (p.principal_type != "group", p.name.lower()))
+        from sqlalchemy import or_
+        from app.models.role import Role
+        roles = await db.execute(
+            select(Role.id, Role.name).where(
+                or_(Role.organization_id == org_id, Role.organization_id.is_(None)), Role.deleted_at.is_(None)))
+        for rid, name in roles.all():
+            out.append(HarnessPrincipal(principal_type="role", principal_id=str(rid), name=name or str(rid)))
+        order = {"role": 0, "group": 1, "user": 2}
+        out.sort(key=lambda p: (order[p.principal_type], p.name.lower()))
         return out
 
     async def set_access(self, db: AsyncSession, organization, user, harness: Harness,
@@ -408,7 +468,7 @@ class HarnessService:
         wanted: Dict[tuple, str] = {}
         for g in grants:
             wanted[(g.principal_type, str(g.principal_id))] = g.permission
-        for principal_type in ("user", "group"):
+        for principal_type in PRINCIPALS:
             ids = [pid for (ptype, pid) in wanted if ptype == principal_type]
             if ids and set(ids) - await principals_in_org(db, str(organization.id), principal_type, ids):
                 raise AppError(ErrorCode.HARNESS_CONFIG_INVALID,
@@ -421,7 +481,7 @@ class HarnessService:
             select(ResourceGrant).where(
                 ResourceGrant.resource_type == RESOURCE,
                 ResourceGrant.resource_id == str(harness.id),
-                ResourceGrant.principal_type.in_(("user", "group")),
+                ResourceGrant.principal_type.in_(PRINCIPALS),
             )
         )
         existing = {(g.principal_type, str(g.principal_id)): g for g in rows.scalars().all()}
@@ -530,28 +590,47 @@ class HarnessService:
         return harness
 
     @staticmethod
-    def _option(harness: Harness) -> HarnessOption:
+    def _option(harness: Harness, can_manage: bool = False) -> HarnessOption:
         return HarnessOption(id=str(harness.id), name=harness.name, description=harness.description,
-                             scope=_scope(harness), is_default=bool(harness.is_default))
+                             scope=_scope(harness), is_default=bool(harness.is_default), can_manage=can_manage)
 
     async def available(self, db: AsyncSession, organization, user,
                         agent_ids: Sequence[str]) -> HarnessAvailable:
         """The prompt box's list for a conversation with these agents."""
         harnesses = await self._all(db, organization)
         items = []
+        resolved = await self._resolved(db, organization, user)
         for h in harnesses:
             if self._fits(h, agent_ids) and await self.can_pick(db, organization, user, h):
-                items.append(self._option(h))
+                items.append(self._option(h, resolved.has_resource_permission(RESOURCE, str(h.id), MANAGE)))
         automatic = await self.automatic(db, organization, agent_ids)
         # Named only to someone who could run with it: the harness of an agent
         # the caller cannot use is not theirs to learn about.
         if automatic is not None and not await self.can_pick(db, organization, user, automatic):
             automatic = None
-        return HarnessAvailable(items=items, automatic=self._option(automatic) if automatic else None)
+        return HarnessAvailable(items=items, automatic=self._option(automatic) if automatic else None,
+                                can_create=resolved.has_org_permission(CREATE_HARNESSES))
 
     # ── at run time ──────────────────────────────────────────────────────
 
-    async def settings_for(self, db: AsyncSession, organization, base_settings, harness_id: Optional[str]):
+    async def _floors(self, db: AsyncSession, organization, report, winner: Optional[Harness]) -> Dict[str, Any]:
+        """The strictest safety and limit values of the *other* harnesses that
+        apply to this conversation: those attached to its agents. One harness
+        decides a run's behaviour, but an agent's guardrails hold whichever
+        harness that is. Never raises."""
+        try:
+            agent_ids = set(self._report_agent_ids(report)) if report is not None else set()
+            if not agent_ids:
+                return {}
+            others = [h for h in await self._all(db, organization)
+                      if (winner is None or str(h.id) != str(winner.id)) and agent_ids & set(_agent_ids(h))]
+            return harness_rules.strictest(h.config for h in others)
+        except Exception:
+            logger.warning("harness: could not read the agents' harnesses", exc_info=True)
+            return {}
+
+    async def settings_for(self, db: AsyncSession, organization, base_settings, harness_id: Optional[str],
+                           report=None):
         """The settings object an agent run is given: the organization's, seen
         through the harness when there is one. Never raises."""
         if not harness_id:
@@ -564,7 +643,59 @@ class HarnessService:
         if harness is None:
             return base_settings
         return harness_rules.HarnessSettings(
-            base_settings, harness_id=str(harness.id), harness_name=harness.name, config=harness.config)
+            base_settings, harness_id=str(harness.id), harness_name=harness.name, config=harness.config,
+            floors=await self._floors(db, organization, report, harness))
+
+    async def rate_limits_for(self, db: AsyncSession, organization, harness: Optional[Harness],
+                              report=None) -> Optional[Dict[str, int]]:
+        """``{window: limit}`` for the prompt this harness is about to run:
+        its own limits, never under the conversation's agents' harnesses, and
+        none for a window the organization locked. None when it sets none."""
+        if harness is None:
+            return None
+        try:
+            base = await organization.get_settings(db)
+            view = harness_rules.HarnessSettings(
+                base, harness_id=str(harness.id), harness_name=harness.name, config=harness.config,
+                floors=await self._floors(db, organization, report, harness))
+            return harness_rules.rate_limit_overrides(view.overrides) or None
+        except Exception:
+            logger.warning("harness: could not read rate limits; using the organization's", exc_info=True)
+            return None
+
+    # ── the organization default ─────────────────────────────────────────
+
+    async def org_default(self, db: AsyncSession, organization, user) -> HarnessOrgDefault:
+        """The base every harness starts from: the organization's AI settings
+        for the settings a harness governs, and which of them are locked."""
+        base = await organization.get_settings(db)
+        resolved = await self._resolved(db, organization, user)
+        return HarnessOrgDefault(
+            groups=list(harness_rules.GROUPS), settings=harness_rules.describe_catalog(base),
+            locked=sorted(harness_rules.locked_keys(base)),
+            can_edit=resolved.has_org_permission("manage_settings"),
+        )
+
+    async def update_org_default(self, db: AsyncSession, organization, user,
+                                 data: HarnessOrgDefaultUpdate) -> HarnessOrgDefault:
+        """Change the organization's values and locks. Organization admins
+        only (the route checks ``manage_settings``): these are the
+        organization's AI settings, stored where they always were."""
+        from app.schemas.organization_settings_schema import OrganizationSettingsUpdate
+        from app.services.organization_settings_service import OrganizationSettingsService
+        config = self._clean_config(data.config)
+        update: Dict[str, Any] = {key: {"value": value} for key, value in config.items()}
+        if data.locked is not None:
+            unknown = [k for k in data.locked if k not in harness_rules.CATALOG]
+            if unknown:
+                raise AppError(ErrorCode.HARNESS_CONFIG_INVALID,
+                               f"{unknown[0]}: is not a setting a harness can change", status_code=422,
+                               params={"key": unknown[0], "reason": "is not a setting a harness can change"})
+            update[harness_rules.LOCKS_KEY] = {"value": sorted(set(data.locked))}
+        if update:
+            await OrganizationSettingsService().update_settings(
+                db, organization, user, OrganizationSettingsUpdate(config=update))
+        return await self.org_default(db, organization, user)
 
 
 harness_service = HarnessService()

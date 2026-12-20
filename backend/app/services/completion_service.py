@@ -512,9 +512,9 @@ class CompletionService:
             db, organization, None if trusted else current_user, report, requested)
 
     @staticmethod
-    def _harness_rate_limits(harness) -> Optional[dict]:
-        from app.ai.harness import rate_limit_overrides
-        return rate_limit_overrides(harness.config) if harness is not None else None
+    async def _harness_rate_limits(db, organization, harness, report) -> Optional[dict]:
+        from app.services.harness_service import harness_service
+        return await harness_service.rate_limits_for(db, organization, harness, report)
 
     @staticmethod
     def _inherit_report_reasoning_effort(prompt_dict: dict, report) -> None:
@@ -907,7 +907,7 @@ class CompletionService:
             )
             if rate_limited:
                 await check_prompt_rate_limit(
-                    db, organization, current_user, overrides=self._harness_rate_limits(run_harness))
+                    db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
 
             # The same lock as question wakes: claiming the parent turn and
             # inserting its system row must be atomic. Children run separately.
@@ -1038,7 +1038,7 @@ class CompletionService:
             org_settings = await organization.get_settings(db)
             from app.services.harness_service import harness_service
             org_settings = await harness_service.settings_for(
-                db, organization, org_settings, prompt_dict.get('harness_id'))
+                db, organization, org_settings, prompt_dict.get('harness_id'), report=report)
             resolved_build_id = await self._resolve_build_id(db, organization, build_id)
 
             # A non-streaming HTTP caller gets its response once the final
@@ -1094,7 +1094,7 @@ class CompletionService:
                             from app.services.harness_service import harness_service as _harness_service
                             org_settings_obj = await _harness_service.settings_for(
                                 session, organization_obj, org_settings_obj,
-                                (head_obj.prompt or {}).get('harness_id'))
+                                (head_obj.prompt or {}).get('harness_id'), report=report_obj)
 
                             run_agents, clients = await prepare_run_agents(
                                 session, organization_obj, user_obj, report_obj,
@@ -2650,7 +2650,7 @@ class CompletionService:
                 db, organization, current_user, report, completion_data.prompt)
             if count_as_user_prompt:
                 await check_prompt_rate_limit(
-                    db, organization, current_user, overrides=self._harness_rate_limits(run_harness))
+                    db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
                 _log("rate_limit_checked")
 
             await lock_report(db, report_id)
@@ -2794,7 +2794,7 @@ class CompletionService:
             org_settings = await organization.get_settings(db)
             from app.services.harness_service import harness_service
             org_settings = await harness_service.settings_for(
-                db, organization, org_settings, prompt_dict.get('harness_id'))
+                db, organization, org_settings, prompt_dict.get('harness_id'), report=report)
             _log("org_settings_fetched")
             resolved_build_id = await self._resolve_build_id(db, organization, build_id)
             _log("build_id_resolved")
@@ -3774,7 +3774,7 @@ class CompletionService:
         run_harness = await self._run_harness(db, organization, current_user, report, completion_data.prompt)
         if not rate_limit_checked:
             await check_prompt_rate_limit(
-                db, organization, current_user, overrides=self._harness_rate_limits(run_harness))
+                db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
 
         prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
         prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None
@@ -4086,7 +4086,7 @@ class CompletionService:
                     prompt = head.prompt or {}
                     from app.services.harness_service import harness_service
                     org_settings = await harness_service.settings_for(
-                        session, organization, org_settings, prompt.get('harness_id'))
+                        session, organization, org_settings, prompt.get('harness_id'), report=report)
                     # Same precedence ladder + Auto-router decision as the
                     # streaming path, so a queued turn honours the report-pinned
                     # model and gets routing attribution identically.

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Iterable, Any, Dict, List, Mapping, Optional, Tuple
 
 BOOL = "boolean"
 INT = "integer"
@@ -52,14 +52,26 @@ class Setting:
     zero_is_unlimited: bool = False
     # Text settings: the longest value accepted.
     max_length: Optional[int] = None
+    # Safety and limit settings have a strict direction (STRICT_*): a harness
+    # may tighten them freely, loosening takes an organization admin, and when
+    # several harnesses apply to a run the strictest value is used.
+    strict: Optional[str] = None
+
+
+STRICT_OFF = "off"      # a switch: off is the strict side
+STRICT_LOWER = "lower"  # a number: lower is stricter; 0 = unlimited is the loosest
+STRICT_ORDER = "order"  # a choice: later in ``choices`` is stricter
+
+# Organization setting holding the keys an admin locked: no harness changes them.
+LOCKS_KEY = "harness_locked_settings"
 
 
 def _i(key: str, group: str, lo: int, hi: int, **kw) -> Setting:
     return Setting(key=key, group=group, type=INT, minimum=lo, maximum=hi, **kw)
 
 
-def _b(key: str, group: str) -> Setting:
-    return Setting(key=key, group=group, type=BOOL)
+def _b(key: str, group: str, **kw) -> Setting:
+    return Setting(key=key, group=group, type=BOOL, **kw)
 
 
 _SETTINGS: Tuple[Setting, ...] = (
@@ -97,15 +109,16 @@ _SETTINGS: Tuple[Setting, ...] = (
     _b("enable_llm_judgement", GROUP_BEHAVIOUR),
     _b("enable_background_tools", GROUP_BEHAVIOUR),
 
-    _b("enable_web_fetch", GROUP_SAFETY),
-    _b("enable_sandbox_web_fetch", GROUP_SAFETY),
-    _b("enable_sandbox_browser", GROUP_SAFETY),
-    Setting("landlock", GROUP_SAFETY, CHOICE, choices=("default", "yes", "no")),
-    _i("limit_row_count", GROUP_SAFETY, 1, 1_000_000),
+    _b("enable_web_fetch", GROUP_SAFETY, strict=STRICT_OFF),
+    _b("enable_sandbox_web_fetch", GROUP_SAFETY, strict=STRICT_OFF),
+    _b("enable_sandbox_browser", GROUP_SAFETY, strict=STRICT_OFF),
+    # Loosest first: "no" never requires confinement, "yes" always does.
+    Setting("landlock", GROUP_SAFETY, CHOICE, choices=("no", "default", "yes"), strict=STRICT_ORDER),
+    _i("limit_row_count", GROUP_SAFETY, 1, 1_000_000, strict=STRICT_LOWER),
 
-    _i("prompt_rate_limit_per_minute", GROUP_LIMITS, 0, 1_000_000, zero_is_unlimited=True),
-    _i("prompt_rate_limit_per_hour", GROUP_LIMITS, 0, 1_000_000, zero_is_unlimited=True),
-    _i("prompt_rate_limit_per_day", GROUP_LIMITS, 0, 1_000_000, zero_is_unlimited=True),
+    _i("prompt_rate_limit_per_minute", GROUP_LIMITS, 0, 1_000_000, zero_is_unlimited=True, strict=STRICT_LOWER),
+    _i("prompt_rate_limit_per_hour", GROUP_LIMITS, 0, 1_000_000, zero_is_unlimited=True, strict=STRICT_LOWER),
+    _i("prompt_rate_limit_per_day", GROUP_LIMITS, 0, 1_000_000, zero_is_unlimited=True, strict=STRICT_LOWER),
 )
 CATALOG: Dict[str, Setting] = {s.key: s for s in _SETTINGS}
 
@@ -185,6 +198,64 @@ def effective_overrides(config: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     return out
 
 
+# ── strictness: tighten-only, and the strictest of several harnesses ──────
+
+def _strictness(setting: Setting, value: Any) -> Optional[float]:
+    """A number that grows as ``value`` gets stricter; None when the value
+    cannot be ranked (not a strict setting, or not a value of its type)."""
+    if setting.strict == STRICT_OFF:
+        return (0.0 if value else 1.0) if isinstance(value, bool) else None
+    if setting.strict == STRICT_LOWER:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        if setting.zero_is_unlimited and value <= 0:
+            return float("-inf")
+        return -float(value)
+    if setting.strict == STRICT_ORDER:
+        return float(setting.choices.index(value)) if value in setting.choices else None
+    return None
+
+
+def is_looser(setting: Setting, base: Any, value: Any) -> bool:
+    """True when ``value`` is less strict than ``base``. An unrankable pair is
+    not looser: the type check, not this, refuses a wrong value."""
+    a, b = _strictness(setting, base), _strictness(setting, value)
+    return a is not None and b is not None and b < a
+
+
+def stricter(setting: Setting, a: Any, b: Any) -> Any:
+    """The stricter of two values; the one that can be ranked when only one can."""
+    sa, sb = _strictness(setting, a), _strictness(setting, b)
+    if sa is None:
+        return b if sb is not None else a
+    if sb is None:
+        return a
+    return b if sb > sa else a
+
+
+def strictest(configs: Iterable[Optional[Mapping[str, Any]]]) -> Dict[str, Any]:
+    """For every strict setting any of ``configs`` sets: its strictest value.
+    The floor a run cannot go under when these harnesses also apply to it."""
+    out: Dict[str, Any] = {}
+    for config in configs:
+        for key, value in effective_overrides(config).items():
+            setting = CATALOG[key]
+            if not setting.strict:
+                continue
+            out[key] = stricter(setting, out[key], value) if key in out else value
+    return out
+
+
+def locked_keys(base_settings: Any) -> set:
+    """The settings the organization's admins locked: no harness changes them."""
+    try:
+        cfg = base_settings.get_config(LOCKS_KEY) if base_settings is not None else None
+        value = getattr(cfg, "value", cfg)
+    except Exception:
+        return set()
+    return {str(k) for k in value if str(k) in CATALOG} if isinstance(value, (list, tuple, set)) else set()
+
+
 def rate_limit_overrides(config: Optional[Mapping[str, Any]]) -> Dict[str, int]:
     """``{window: limit}`` for the prompt rate limits this harness sets. A
     window it sets to 0 is present with 0: the harness lifts that limit."""
@@ -207,11 +278,24 @@ class HarnessSettings:
     """
 
     def __init__(self, base: Any, *, harness_id: str, harness_name: str,
-                 config: Optional[Mapping[str, Any]]):
+                 config: Optional[Mapping[str, Any]], floors: Optional[Mapping[str, Any]] = None):
         self._base = base
         self.harness_id = str(harness_id)
         self.harness_name = harness_name
-        self._overrides = effective_overrides(config)
+        locked = locked_keys(base)
+        # A locked setting is the organization's, whatever the harness stored.
+        overrides = {k: v for k, v in effective_overrides(config).items() if k not in locked}
+        # ``floors``: the strictest values of the other harnesses that apply to
+        # this run (its agents' harnesses). A strict setting never goes under them.
+        for key, floor in (floors or {}).items():
+            setting = CATALOG.get(key)
+            if setting is None or not setting.strict or key in locked:
+                continue
+            current = overrides[key] if key in overrides else getattr(self._base_feature(key), "value", None)
+            value = stricter(setting, current, floor)
+            if key in overrides or value != current:
+                overrides[key] = value
+        self._overrides = overrides
         self._merged_config: Optional[dict] = None
 
     @property
@@ -264,6 +348,7 @@ def describe_catalog(base_settings: Any) -> List[dict]:
     """The catalog for the editor: each setting with its type, bounds and the
     organization's current value (what a harness that leaves it alone gets)."""
     out = []
+    locks = locked_keys(base_settings)
     for setting in _SETTINGS:
         feature = base_settings.get_config(setting.key) if base_settings is not None else None
         out.append({
@@ -278,6 +363,10 @@ def describe_catalog(base_settings: Any) -> List[dict]:
             "name": getattr(feature, "name", None) or setting.key,
             "description": getattr(feature, "description", None) or "",
             "organization_value": getattr(feature, "value", feature),
-            "locked": _is_locked(feature),
+            "strict": setting.strict,
+            # "system": fixed by the deployment or licence; "organization": an
+            # admin locked it for every harness.
+            "lock": "system" if _is_locked(feature) else ("organization" if setting.key in locks else None),
+            "locked": _is_locked(feature) or setting.key in locks,
         })
     return out

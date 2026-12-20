@@ -479,3 +479,91 @@ def test_text_is_trimmed_and_bounded(setting):
 def test_text_refuses_anything_that_is_not_text(setting, value):
     with pytest.raises(HarnessConfigError):
         rules.clean_config({setting.key: value})
+
+
+# ── strict settings: tighten-only, locks, the strictest of several ───────
+
+STRICT_SETTINGS = [s for s in CATALOG.values() if s.strict]
+
+
+def test_safety_and_limit_settings_all_have_a_strict_side():
+    assert {s.group for s in STRICT_SETTINGS} == {rules.GROUP_SAFETY, rules.GROUP_LIMITS}
+    for group in (rules.GROUP_SAFETY, rules.GROUP_LIMITS):
+        assert all(s.strict for s in CATALOG.values() if s.group == group), \
+            "a safety or limit setting with no strict side could be loosened by any harness creator"
+
+
+@pytest.mark.parametrize("key,strict_value,loose_value", [
+    ("enable_web_fetch", False, True),
+    ("enable_sandbox_browser", False, True),
+    ("limit_row_count", 100, 1000),
+    ("prompt_rate_limit_per_minute", 5, 50),
+    ("prompt_rate_limit_per_hour", 5, 0),      # 0 = no limit: the loosest of all
+    ("landlock", "yes", "default"),
+    ("landlock", "default", "no"),
+])
+def test_looser_and_stricter_agree_on_the_strict_side(key, strict_value, loose_value):
+    setting = CATALOG[key]
+    assert rules.is_looser(setting, strict_value, loose_value) is True
+    assert rules.is_looser(setting, loose_value, strict_value) is False
+    assert rules.is_looser(setting, strict_value, strict_value) is False
+    assert rules.stricter(setting, strict_value, loose_value) == strict_value
+    assert rules.stricter(setting, loose_value, strict_value) == strict_value
+
+
+def test_a_setting_with_no_strict_side_is_never_looser():
+    assert rules.is_looser(CATALOG["agent_max_steps"], 5, 500) is False
+    assert rules.is_looser(CATALOG["enable_follow_ups"], False, True) is False
+
+
+def test_the_strictest_value_of_several_harnesses_per_strict_setting_only():
+    floor = rules.strictest([
+        {"limit_row_count": 500, "agent_max_steps": 3, "enable_web_fetch": True},
+        {"limit_row_count": 200, "prompt_rate_limit_per_day": 0},
+        {"enable_web_fetch": False, "prompt_rate_limit_per_day": 40},
+        None, {"limit_row_count": "many"},        # unreadable configs change nothing
+    ])
+    assert floor == {"limit_row_count": 200, "enable_web_fetch": False, "prompt_rate_limit_per_day": 40}
+
+
+def _org(**values):
+    return FakeOrgSettings({k: _feature(v) for k, v in values.items()})
+
+
+def test_a_run_never_goes_under_its_agents_harnesses():
+    base = _org(enable_web_fetch=True, limit_row_count=1000, agent_max_steps=50, prompt_rate_limit_per_minute=0)
+    picked = {"limit_row_count": 800, "agent_max_steps": 9}
+    floors = {"enable_web_fetch": False, "limit_row_count": 300, "prompt_rate_limit_per_minute": 10}
+    view = HarnessSettings(base, harness_id="h", harness_name="picked", config=picked, floors=floors)
+    assert _value(view.get_config("enable_web_fetch")) is False        # the agent's harness turned it off
+    assert _value(view.get_config("limit_row_count")) == 300           # stricter than the pick's 800
+    assert _value(view.get_config("agent_max_steps")) == 9             # behaviour is the pick's alone
+    assert rules.rate_limit_overrides(view.overrides) == {"minute": 10}
+    # A pick that is already stricter than the floor keeps its own value.
+    strict_pick = HarnessSettings(base, harness_id="h", harness_name="p", config={"limit_row_count": 50}, floors=floors)
+    assert _value(strict_pick.get_config("limit_row_count")) == 50
+    # A floor looser than the organization changes nothing.
+    loose_floor = HarnessSettings(base, harness_id="h", harness_name="p", config={}, floors={"limit_row_count": 5000})
+    assert _value(loose_floor.get_config("limit_row_count")) == 1000
+    assert _value(base.get_config("limit_row_count")) == 1000, "the organization's row is never changed"
+
+
+def test_a_locked_setting_is_the_organizations_whatever_harnesses_say():
+    base = _org(agent_max_steps=50, limit_row_count=1000, harness_locked_settings=["agent_max_steps", "limit_row_count"])
+    assert rules.locked_keys(base) == {"agent_max_steps", "limit_row_count"}
+    view = HarnessSettings(base, harness_id="h", harness_name="n",
+                           config={"agent_max_steps": 3, "agent_loop_retries": 1},
+                           floors={"limit_row_count": 10})
+    assert _value(view.get_config("agent_max_steps")) == 50
+    assert _value(view.get_config("limit_row_count")) == 1000
+    assert _value(view.get_config("agent_loop_retries")) == 1
+    assert "agent_max_steps" not in view.overrides
+    described = {d["key"]: d for d in rules.describe_catalog(base)}
+    assert described["agent_max_steps"]["locked"] is True and described["agent_max_steps"]["lock"] == "organization"
+    assert described["agent_loop_retries"]["locked"] is False and described["agent_loop_retries"]["lock"] is None
+
+
+@pytest.mark.parametrize("stored", [None, "agent_max_steps", 7, {"agent_max_steps": True}, ["not_a_setting"]])
+def test_unreadable_locks_lock_nothing(stored):
+    assert rules.locked_keys(_org(harness_locked_settings=stored)) == set()
+    assert rules.locked_keys(None) == set()

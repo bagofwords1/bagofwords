@@ -66,6 +66,8 @@ class HarnessOption(BaseModel):
     description: Optional[str] = None
     scope: Literal["global", "agents"]
     is_default: bool = False
+    # The caller may edit it (the prompt box offers a quick edit).
+    can_manage: bool = False
 
 
 class HarnessAvailable(BaseModel):
@@ -73,6 +75,8 @@ class HarnessAvailable(BaseModel):
     may pick, and the one that runs when they pick none."""
     items: List[HarnessOption] = Field(default_factory=list)
     automatic: Optional[HarnessOption] = None
+    # The caller may create harnesses (the prompt box offers "New harness").
+    can_create: bool = False
 
 
 class HarnessSettingSchema(BaseModel):
@@ -88,6 +92,10 @@ class HarnessSettingSchema(BaseModel):
     description: str = ""
     organization_value: Any = None
     locked: bool = False
+    # "system" (deployment or licence) or "organization" (an admin's lock).
+    lock: Optional[Literal["system", "organization"]] = None
+    # "off" | "lower" | "order": the setting has a strict direction.
+    strict: Optional[str] = None
 
 
 class HarnessCatalog(BaseModel):
@@ -96,7 +104,7 @@ class HarnessCatalog(BaseModel):
 
 
 class HarnessGrant(BaseModel):
-    principal_type: Literal["user", "group"]
+    principal_type: Literal["user", "group", "role"]
     principal_id: str
     permission: Literal["use", "manage"]
     name: Optional[str] = None
@@ -112,7 +120,24 @@ class HarnessAccess(BaseModel):
 
 
 class HarnessPrincipal(BaseModel):
-    """A person or group a harness can be shared with."""
-    principal_type: Literal["user", "group"]
+    """A person, group or role a harness can be shared with."""
+    principal_type: Literal["user", "group", "role"]
     principal_id: str
     name: str
+
+
+class HarnessOrgDefault(BaseModel):
+    """The organization default: the base every harness starts from. Its values
+    are the organization's AI settings; ``locked`` are the settings no harness
+    may change."""
+    groups: List[str]
+    settings: List[HarnessSettingSchema]
+    locked: List[str] = Field(default_factory=list)
+    can_edit: bool = False
+
+
+class HarnessOrgDefaultUpdate(BaseModel):
+    # {setting key: value}: the organization's values to change.
+    config: Dict[str, Any] = Field(default_factory=dict)
+    # The complete list of locked setting keys; None leaves the locks as they are.
+    locked: Optional[List[str]] = None

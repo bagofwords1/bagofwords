@@ -90,6 +90,14 @@ class Api:
         assert r.status_code == 200, r.text
         return r.json()
 
+    def org_default(self, who):
+        r = self.client.get("/api/harnesses/default", headers=_hdr(who, self.org_id))
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def set_org_default(self, who, **body):
+        return self.client.put("/api/harnesses/default", json=body, headers=_hdr(who, self.org_id))
+
     # reports
 
     def create_report(self, who, **body):
@@ -234,7 +242,7 @@ def test_a_creator_cannot_choose_the_organizations_default(world):
     assert r.status_code == 403, r.text
     assert api.listed_ids(world["creator"]) == set()
 
-    mine = api.created(world["creator"], is_public=True)
+    mine = api.created(world["creator"])
     r = api.update(world["creator"], mine["id"], is_default=True)
     assert r.status_code == 403, r.text
     assert api.get(world["creator"], mine["id"]).json()["is_default"] is False
@@ -416,16 +424,25 @@ def test_access_cannot_name_someone_outside_the_organization(world, bootstrap_ad
 
 
 @pytest.mark.e2e
-def test_making_a_harness_public_offers_it_to_everyone(world):
+def test_only_a_harness_manager_offers_a_harness_to_everyone(world):
+    """Public puts a harness in everyone's prompt box: an organization-level
+    decision, like the default. Its creator shares it with named people instead."""
     api = world["api"]
     harness = api.created(world["creator"])
     assert harness["id"] not in api.pickable_ids(world["plain"])
 
-    r = api.update(world["creator"], harness["id"], is_public=True)
+    for r in (api.update(world["creator"], harness["id"], is_public=True),
+              api.create(world["creator"], is_public=True)):
+        assert r.status_code == 403, r.text
+        assert r.json()["error_code"] == "harness.publish_forbidden"
+    assert api.get(world["creator"], harness["id"]).json()["is_public"] is False
+    assert harness["id"] not in api.pickable_ids(world["plain"])
+
+    r = api.update(world["manager"], harness["id"], is_public=True)
     assert r.status_code == 200 and r.json()["is_public"] is True
     assert harness["id"] in api.pickable_ids(world["plain"])
-    assert api.get_access(world["creator"], harness["id"]).json()["is_public"] is True
-
+    # Its creator can still edit it, and take it back.
+    assert api.update(world["creator"], harness["id"], description="still mine").status_code == 200
     assert api.update(world["creator"], harness["id"], is_public=False).status_code == 200
     assert harness["id"] not in api.pickable_ids(world["plain"])
 
@@ -561,7 +578,8 @@ def test_another_organizations_harness_does_not_exist(world, bootstrap_admin, te
         assert r.status_code == 404, r.text
         assert r.json()["error_code"] == "harness.not_found"
     assert theirs.listed_ids(other_admin) == set()
-    assert theirs.available(other_admin) == {"items": [], "automatic": None}
+    offered = theirs.available(other_admin)
+    assert offered["items"] == [] and offered["automatic"] is None
     # Nor can it be put on one of their conversations.
     assert theirs.create_report(other_admin, harness_id=ours["id"]).status_code == 404
     # Nor can their harness be attached to one of our agents.
@@ -784,26 +802,26 @@ def test_an_agent_harness_fits_only_conversations_with_its_agent(world, agents, 
 def test_a_deleted_harness_is_gone_everywhere(world):
     api = world["api"]
     plain = world["plain"]
-    doomed = api.created(world["creator"], is_public=True)
-    kept = api.created(world["creator"], is_public=True)
-    api.grant(world["creator"], doomed["id"], ("user", plain["user_id"], "manage"))
+    doomed = api.created(world["manager"], is_public=True)
+    kept = api.created(world["manager"], is_public=True)
+    api.grant(world["manager"], doomed["id"], ("user", plain["user_id"], "manage"))
     assert doomed["id"] in api.pickable_ids(plain) and doomed["id"] in api.listed_ids(plain)
 
-    r = api.delete(world["creator"], doomed["id"])
+    r = api.delete(world["manager"], doomed["id"])
     assert r.status_code == 200, r.text
 
     for who in ("creator", "plain", "admin", "manager"):
         assert doomed["id"] not in api.listed_ids(world[who]), who
         assert doomed["id"] not in api.pickable_ids(world[who]), who
         assert api.get(world[who], doomed["id"]).status_code == 404, who
-    assert api.update(world["creator"], doomed["id"], description="back").status_code == 404
-    assert api.delete(world["creator"], doomed["id"]).status_code == 404
+    assert api.update(world["manager"], doomed["id"], description="back").status_code == 404
+    assert api.delete(world["manager"], doomed["id"]).status_code == 404
     assert api.get_access(world["admin"], doomed["id"]).status_code == 404
     # It can no longer be picked for a conversation.
     assert api.create_report(plain, harness_id=doomed["id"]).status_code == 404
 
     # The other harness is untouched.
-    assert kept["id"] in api.listed_ids(world["creator"])
+    assert kept["id"] in api.listed_ids(world["manager"])
     assert kept["id"] in api.pickable_ids(plain)
 
 
@@ -813,7 +831,8 @@ def test_deleting_the_default_leaves_no_default(world):
     default = api.created(world["manager"], is_default=True)
     assert api.automatic_id(world["plain"]) == default["id"]
     assert api.delete(world["manager"], default["id"]).status_code == 200
-    assert api.available(world["plain"]) == {"items": [], "automatic": None}
+    offered = api.available(world["plain"])
+    assert offered["items"] == [] and offered["automatic"] is None
 
 
 # ── the share picker ─────────────────────────────────────────────────────
@@ -821,7 +840,7 @@ def test_deleting_the_default_leaves_no_default(world):
 @pytest.mark.e2e
 def test_only_a_harness_manager_reads_who_it_can_be_shared_with(world, bootstrap_admin, test_client, create_group):
     api, org_id = world["api"], world["org_id"]
-    harness = api.created(world["creator"], is_public=True)
+    harness = api.created(world["creator"])
     group = create_group(name=_name("group"), user_token=world["admin"]["token"], org_id=org_id)
     assert group.status_code == 200, group.text
     outsider = bootstrap_admin("outsider")
@@ -894,3 +913,131 @@ def test_deleting_an_agent_detaches_its_harness_without_opening_it_up(world, tes
     assert body["is_public"] is False and body["is_default"] is False
     assert attached["id"] not in api.pickable_ids(world["plain"])
     assert api.automatic_id(world["plain"]) is None
+
+
+# ── what a harness may set ───────────────────────────────────────────────
+
+def _org_value(api, who, key):
+    return next(s for s in api.org_default(who)["settings"] if s["key"] == key)
+
+
+@pytest.mark.e2e
+def test_a_harness_may_tighten_safety_and_limits_but_only_an_admin_loosens_them(world):
+    api = world["api"]
+    base = {key: _org_value(api, world["admin"], key)["organization_value"]
+            for key in ("enable_web_fetch", "limit_row_count", "prompt_rate_limit_per_minute")}
+    assert base["enable_web_fetch"] is False and not base["prompt_rate_limit_per_minute"], \
+        "the test assumes the shipped defaults: web fetch off, no rate limit"
+
+    # Tightening: anyone who can make a harness.
+    tighter = {"limit_row_count": base["limit_row_count"] - 1, "prompt_rate_limit_per_minute": 5}
+    mine = api.created(world["creator"], config=tighter)
+    assert mine["config"] == tighter
+
+    # Loosening: refused, per setting, and nothing is saved.
+    for looser in ({"enable_web_fetch": True}, {"limit_row_count": base["limit_row_count"] + 1}):
+        for r in (api.create(world["creator"], config=looser),
+                  api.update(world["creator"], mine["id"], config={**tighter, **looser}),
+                  api.create(world["manager"], config=looser)):   # managing harnesses is not administering the org
+            assert r.status_code == 422, r.text
+            assert r.json()["error_code"] == "harness.setting_looser"
+            assert r.json()["params"]["key"] == next(iter(looser))
+    assert api.get(world["creator"], mine["id"]).json()["config"] == tighter
+    # A setting with no strict side is the editor's to change either way.
+    assert api.update(world["creator"], mine["id"], config={**tighter, "agent_max_steps": 400}).status_code == 200
+
+    # An organization admin may loosen; the harness's other managers can then
+    # still edit it without having to undo that.
+    loose = api.created(world["admin"], config={"enable_web_fetch": True})
+    api.grant(world["admin"], loose["id"], ("user", world["creator"]["user_id"], "manage"))
+    r = api.update(world["creator"], loose["id"], config={"enable_web_fetch": True, "agent_max_steps": 7})
+    assert r.status_code == 200, r.text
+    assert r.json()["config"] == {"enable_web_fetch": True, "agent_max_steps": 7}
+
+
+@pytest.mark.e2e
+def test_a_locked_setting_cannot_be_changed_by_any_harness_until_unlocked(world):
+    api = world["api"]
+    # Only an organization admin edits the organization default.
+    for who in ("plain", "creator", "manager"):
+        r = api.set_org_default(world[who], locked=["agent_max_steps"])
+        assert r.status_code == 403, f"{who}: {r.text}"
+    assert api.org_default(world["admin"])["locked"] == []
+
+    before = api.created(world["creator"], config={"agent_max_steps": 5})
+    r = api.set_org_default(world["admin"], locked=["agent_max_steps"])
+    assert r.status_code == 200, r.text
+    assert r.json()["locked"] == ["agent_max_steps"]
+    row = _org_value(api, world["plain"], "agent_max_steps")
+    assert row["locked"] is True and row["lock"] == "organization"
+
+    # Nobody sets it in a harness now, the admin who locked it included.
+    for who in ("creator", "manager", "admin"):
+        r = api.create(world[who], config={"agent_max_steps": 9})
+        assert r.status_code == 422, f"{who}: {r.text}"
+        assert r.json()["error_code"] == "harness.setting_locked"
+        assert r.json()["params"]["key"] == "agent_max_steps"
+    assert api.update(world["creator"], before["id"], config={"agent_max_steps": 6}).status_code == 422
+    # A harness that already held a value keeps it stored and stays editable.
+    r = api.update(world["creator"], before["id"], config={"agent_max_steps": 5, "agent_loop_retries": 1})
+    assert r.status_code == 200, r.text
+    # Other settings are unaffected.
+    assert api.create(world["creator"], config={"agent_loop_retries": 1}).status_code == 200
+
+    assert api.set_org_default(world["admin"], locked=[]).status_code == 200
+    assert api.create(world["creator"], config={"agent_max_steps": 9}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_the_organization_default_holds_the_organizations_values(world):
+    api = world["api"]
+    everyone = api.org_default(world["plain"])
+    assert everyone["can_edit"] is False
+    assert {s["key"] for s in everyone["settings"]} == set(CATALOG)
+    assert api.org_default(world["admin"])["can_edit"] is True
+
+    r = api.set_org_default(world["admin"], config={"agent_max_steps": 12})
+    assert r.status_code == 200, r.text
+    assert _org_value(api, world["plain"], "agent_max_steps")["organization_value"] == 12
+    # The same checks as any harness value, and nothing changes when one fails.
+    for bad in ({"config": {"agent_max_steps": 99999}}, {"config": {"nope": 1}}, {"locked": ["nope"]}):
+        r = api.set_org_default(world["admin"], **bad)
+        assert r.status_code == 422, r.text
+        assert r.json()["error_code"] == "harness.config_invalid"
+    assert _org_value(api, world["plain"], "agent_max_steps")["organization_value"] == 12
+    assert api.org_default(world["admin"])["locked"] == []
+
+
+@pytest.mark.e2e
+def test_a_harness_can_be_shared_with_a_role(world, create_role, assign_role):
+    api, admin, org_id = world["api"], world["admin"], world["org_id"]
+    role = create_role(name=_name("analysts"), permissions=[], user_token=admin["token"], org_id=org_id)
+    assert role.status_code == 200, role.text
+    role_id = role.json()["id"]
+    r = assign_role(role_id=role_id, principal_type="user", principal_id=world["plain"]["user_id"],
+                    user_token=admin["token"], org_id=org_id)
+    assert r.status_code in (200, 201), r.text
+    harness = api.created(admin)
+    assert harness["id"] not in api.pickable_ids(world["plain"])
+
+    access = api.grant(admin, harness["id"], ("role", role_id, "use"))
+    assert ("role", role_id, "use") in {(g["principal_type"], g["principal_id"], g["permission"]) for g in access["grants"]}
+    assert harness["id"] in api.pickable_ids(world["plain"])
+    assert harness["id"] not in api.pickable_ids(world["creator2"]), "only the role's members"
+    assert harness["id"] not in api.listed_ids(world["plain"]), "use is not manage"
+
+    api.grant(admin, harness["id"])
+    assert harness["id"] not in api.pickable_ids(world["plain"])
+
+
+@pytest.mark.e2e
+def test_the_prompt_box_is_told_what_the_caller_may_edit(world):
+    api = world["api"]
+    mine = api.created(world["creator"])
+    api.grant(world["creator"], mine["id"], ("user", world["plain"]["user_id"], "use"))
+
+    for who, can_create, can_manage in (("creator", True, True), ("plain", False, False), ("manager", True, True)):
+        offered = api.available(world[who])
+        assert offered["can_create"] is can_create, who
+        row = next(o for o in offered["items"] if o["id"] == mine["id"])
+        assert row["can_manage"] is can_manage, who
