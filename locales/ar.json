@@ -10320,8 +10320,8 @@
       "automatic": "تلقائي",
       "automaticUses": "يستخدم {name}",
       "automaticNone": "يستخدم إعدادات المؤسسة",
-      "standard": "قياسي",
-      "tooltip": "Harness: {name}"
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness والموصلات"
     },
     "groupHints": {
       "decisions": "اختيارات سريعة تُتخذ قبل الخطوة الأولى للوكيل",

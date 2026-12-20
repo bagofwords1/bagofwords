@@ -12491,8 +12491,8 @@
       "automatic": "Automatic",
       "automaticUses": "Uses {name}",
       "automaticNone": "Uses the organization's settings",
-      "standard": "Standard",
-      "tooltip": "Harness: {name}"
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness and connectors"
     },
     "groupHints": {
       "decisions": "Fast choices made before the agent's first step",

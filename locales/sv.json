@@ -10320,8 +10320,8 @@
       "automatic": "Automatiskt",
       "automaticUses": "Använder {name}",
       "automaticNone": "Använder organisationens inställningar",
-      "standard": "Standard",
-      "tooltip": "Sele: {name}"
+      "tooltip": "Sele: {name}",
+      "menuTitle": "Sele och kopplingar"
     },
     "groupHints": {
       "decisions": "Snabba val som görs före agentens första steg",

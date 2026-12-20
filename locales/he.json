@@ -12482,8 +12482,8 @@
       "automatic": "אוטומטי",
       "automaticUses": "משתמש ב-{name}",
       "automaticNone": "משתמש בהגדרות הארגון",
-      "standard": "רגיל",
-      "tooltip": "Harness: {name}"
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness ומחברים"
     },
     "groupHints": {
       "decisions": "בחירות מהירות שנעשות לפני הצעד הראשון של הסוכן",

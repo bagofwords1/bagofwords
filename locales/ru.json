@@ -10320,8 +10320,8 @@
       "automatic": "Автоматически",
       "automaticUses": "Используется {name}",
       "automaticNone": "Используются настройки организации",
-      "standard": "Стандартный",
-      "tooltip": "Harness: {name}"
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness и коннекторы"
     },
     "groupHints": {
       "decisions": "Быстрые решения, принимаемые до первого шага агента",

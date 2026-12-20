@@ -10320,8 +10320,8 @@
       "automatic": "Automático",
       "automaticUses": "Usa {name}",
       "automaticNone": "Usa as configurações da organização",
-      "standard": "Padrão",
-      "tooltip": "Harness: {name}"
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness e conectores"
     },
     "groupHints": {
       "decisions": "Escolhas rápidas feitas antes do primeiro passo do agente",

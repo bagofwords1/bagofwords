@@ -12462,8 +12462,8 @@
       "automatic": "Automático",
       "automaticUses": "Usa {name}",
       "automaticNone": "Usa los ajustes de la organización",
-      "standard": "Estándar",
-      "tooltip": "Arnés: {name}"
+      "tooltip": "Arnés: {name}",
+      "menuTitle": "Arnés y conectores"
     },
     "groupHints": {
       "decisions": "Elecciones rápidas hechas antes del primer paso del agente",

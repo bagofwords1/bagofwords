@@ -395,7 +395,15 @@
                     <!-- Connectors: the user's own accounts/tools (mail, Teams,
                          Drive, MCP apps). Not agents — never pinned or picked
                          by Auto; used whenever the user is connected. -->
-                    <ConnectorsMenu v-if="!foldRare" />
+                    <!-- ...and the conversation's harness, in the same menu:
+                         pick a harness, switch connectors on or off. -->
+                    <PromptSetupMenu
+                        v-if="!foldRare"
+                        v-model="selectedHarness"
+                        :data-source-ids="harnessAgentIds"
+                        :compact="isCompactPrompt"
+                        @pick="persistHarness"
+                    />
 
                     <!-- Mode selector. Chat is the only mode left once training
                          is unavailable, so the picker would be a one-item menu. -->
@@ -791,17 +799,6 @@
                         @retry="retryPermissionMode"
                     />
 
-                    <!-- Harness: shown only when this person has one to pick -->
-                    <HarnessPicker
-                        v-if="!foldRare"
-                        :key="'harness-' + (props.popoverOffset || 0)"
-                        v-model="selectedHarness"
-                        :data-source-ids="harnessAgentIds"
-                        :compact="isCompactPrompt"
-                        :popper="popperLegacy"
-                        @pick="persistHarness"
-                    />
-
                     <!-- Model selector: search, provider groups, effort -->
                     <UPopover :key="'model-' + (props.popoverOffset || 0)" :popper="popperLegacy">
                         <UTooltip :text="selectedModelTooltip" :popper="{ strategy: 'fixed', placement: 'top' }">
@@ -902,7 +899,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, getCurrentI
 import { useRouter } from 'vue-router'
 
 import DataSourceSelector from '@/components/prompt/DataSourceSelector.vue'
-import HarnessPicker from '@/components/prompt/HarnessPicker.vue'
+import PromptSetupMenu from '@/components/prompt/PromptSetupMenu.vue'
 import ConnectorsMenu from '~/components/connectors/ConnectorsMenu.vue'
 import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import LLMProviderIcon from '@/components/LLMProviderIcon.vue'

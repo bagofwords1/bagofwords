@@ -52,11 +52,12 @@ console.log(`[${who}] old Harnesses entry in the main menu:`, await page.locator
 async function openPicker() {
   await page.goto(`${origin}/`, { waitUntil: 'networkidle' }).catch(() => {});
   await settle(3000);
-  const button = tid('harness-picker-button');
-  if (!(await button.count())) { console.log(`[${who}] no harness chip in the prompt box`); return false; }
+  const button = tid('prompt-setup-button');
+  if (!(await button.count())) { console.log(`[${who}] no harness-and-connectors menu in the prompt box`); return false; }
   await button.first().click();
   await settle();
-  console.log(`[${who}] picker:`, (await tid('harness-picker-panel').innerText()).replace(/\n+/g, ' | '));
+  console.log(`[${who}] menu:`, (await tid('prompt-setup-panel').innerText()).replace(/\n+/g, ' | '));
+  console.log(`[${who}] old plug button: ${await tid('connectors-trigger').count()}, connector rows: ${await page.locator('[data-testid^="connector-row-"]').count()}`);
   console.log(`[${who}] edit buttons: ${await page.locator('[data-testid^="harness-edit-"]').count()}, New harness: ${await tid('harness-option-new').count()}`);
   return true;
 }
@@ -166,6 +167,12 @@ if (who === 'member') {
   // 5. The prompt box: pick, and edit without leaving the conversation.
   await openPicker();
   await shot('harness-picker');
+  // Pick one: the menu stays open, and the button names the harness.
+  await page.locator('[data-testid^="harness-option-"]:not([data-testid$="-auto"]):not([data-testid$="-new"])').first().click();
+  await settle(1200);
+  console.log('[admin] after a pick the button reads:', (await tid('prompt-setup-button').innerText()).trim(),
+    '· menu still open:', await tid('prompt-setup-panel').count() === 1);
+  await shot('harness-picked');
   await page.locator('[data-testid^="harness-edit-"]').first().click();
   await tid('harness-quick-edit').waitFor();
   await settle(1500);
@@ -177,7 +184,7 @@ if (who === 'member') {
   await shot('harness-quick-edit');
   await tid('harness-quick-copy').click();
   await settle(2500);
-  console.log('[admin] after "Save as copy" the chip reads:', (await tid('harness-picker-button').innerText()).trim());
+  console.log('[admin] after "Save as copy" the chip reads:', (await tid('prompt-setup-button').innerText()).trim());
   await shot('harness-quick-copy-picked');
 }
 

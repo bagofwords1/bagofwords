@@ -10320,8 +10320,8 @@
       "automatic": "Automatique",
       "automaticUses": "Utilise {name}",
       "automaticNone": "Utilise les paramètres de l'organisation",
-      "standard": "Standard",
-      "tooltip": "Harnais : {name}"
+      "tooltip": "Harnais : {name}",
+      "menuTitle": "Harnais et connecteurs"
     },
     "groupHints": {
       "decisions": "Choix rapides faits avant la première étape de l'agent",
