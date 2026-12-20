@@ -14,7 +14,7 @@ days falls back to the broadcast's next channel (email).
 - broadcast_runs.queued: how many of the run's messages are still waiting.
 
 Revision ID: bcastwa01
-Revises: entformer01
+Revises: cqsched01
 Create Date: 2026-12-20
 """
 import sqlalchemy as sa
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "bcastwa01"
-down_revision = "entformer01"
+down_revision = "cqsched01"
 branch_labels = None
 depends_on = None
 

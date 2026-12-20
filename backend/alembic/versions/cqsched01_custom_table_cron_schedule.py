@@ -22,8 +22,16 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _has_refresh_cron() -> bool:
+    columns = sa.inspect(op.get_bind()).get_columns('connection_tables')
+    return any(c["name"] == 'refresh_cron' for c in columns)
+
+
 def upgrade() -> None:
-    op.add_column('connection_tables', sa.Column('refresh_cron', sa.String(), nullable=True))
+    # Idempotent: the dashboard test corpus applies it on its own, unstamped
+    # (tests/fixtures/dashboard_corpus/alembic_at.py), before `upgrade head`.
+    if not _has_refresh_cron():
+        op.add_column('connection_tables', sa.Column('refresh_cron', sa.String(), nullable=True))
 
 
 def downgrade() -> None:
@@ -34,4 +42,5 @@ def downgrade() -> None:
         "refresh_interval_minutes = COALESCE(refresh_interval_minutes, 60) "
         "WHERE refresh_schedule_mode IN ('cron', 'none')"
     )
-    op.drop_column('connection_tables', 'refresh_cron')
+    if _has_refresh_cron():
+        op.drop_column('connection_tables', 'refresh_cron')
