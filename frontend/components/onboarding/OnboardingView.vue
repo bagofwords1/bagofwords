@@ -88,7 +88,7 @@ const props = defineProps<{
 
 const router = useRouter()
 const route = useRoute()
-const { onboarding, fetchOnboarding, updateOnboarding } = useOnboarding()
+const { onboarding, fetchOnboarding } = useOnboarding()
 const { t } = useI18n()
 
 const loading = ref(true)

@@ -13,7 +13,6 @@ const props = defineProps<{
   }
 }>()
 
-const status = computed(() => props.toolExecution?.status || '')
 const rj = computed<any>(() => props.toolExecution?.result_json || {})
 const args = computed<any>(() => props.toolExecution?.arguments_json || {})
 const fileId = computed(() => rj.value.file_id || '')

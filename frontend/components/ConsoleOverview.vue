@@ -254,7 +254,7 @@ const toolUsageData = ref<ToolUsageMetrics | null>(null)
 const llmUsageData = ref<LlmUsageMetrics | null>(null)
 const isLoadingLlmUsage = ref(false)
 
-const mockPromptTypesData = ref([
+ref([
     { type: 'Data Analysis', count: 245 },
     { type: 'Report Generation', count: 189 },
     { type: 'Chart Creation', count: 156 },

@@ -640,13 +640,6 @@ const typeOptionsFromMeta = computed<string[]>(() => {
   // Fallback to hardcoded type options
   return typeOptions
 })
-const capsForType = computed<Record<string, any>>(() => {
-  const t = String(local.type || '').toLowerCase()
-  const m = meta.value || {}
-  // Try nested capabilities first, then direct type key
-  const caps = m.capabilities?.[t] || m[t]
-  return caps || { axes: false, legend: false, grid: false, labels: true, encodings: [] }
-})
 
 const saving = ref(false)
 const error = ref('')
@@ -935,7 +928,6 @@ function removeDimension(idx: number) {
 
 function toViewPayload() {
   const t = local.type
-  const caps = capsForType.value || {}
 
   // Base view with type
   const view: any = { type: t }

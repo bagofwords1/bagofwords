@@ -862,7 +862,6 @@ const props = defineProps<Props>()
 // Computed for template access
 const gitRepoId = computed(() => props.gitRepoId)
 const suggestionsMode = computed(() => props.suggestionsMode)
-const userOnly = computed(() => props.userOnly)
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
     'rollback': [newBuildId: string]

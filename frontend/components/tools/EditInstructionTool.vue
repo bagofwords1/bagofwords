@@ -301,16 +301,15 @@ const resultText = computed<string | null>(() => {
   const rj = props.toolExecution?.result_json || {}
   return typeof rj.new_text === 'string' ? rj.new_text : null
 })
-const isRejecting = ref(false)
 const resolution = ref<'accepted' | 'rejected' | null>(null)
 const isCheckingResolution = ref(false)
-const toast = useToast()
+useToast()
 
 // A hunk was accepted/rejected inline via the embedded review — refresh the
 // resolution state and tell the panel to refresh its instruction list.
 async function onInlineResolved() {
   emit('instruction-updated')
-  // Broadcast, like handleReject does. Resolving a hunk inside this panel moves
+  // Broadcast the resolution. Resolving a hunk inside this panel moves
   // main, which invalidates every OTHER pending suggestion's rebased diff on
   // this instruction — without this they keep rendering a comparison against a
   // version that no longer exists.
@@ -320,31 +319,6 @@ async function onInlineResolved() {
     action: 'accept',
   })
   await refreshResolutionState()
-}
-
-async function handleReject() {
-  if (!canManageInstruction.value || !buildId.value || !instructionId.value || isRejecting.value) return
-  isRejecting.value = true
-  try {
-    const { error } = await useMyFetch(
-      `/builds/${buildId.value}/contents/${instructionId.value}`,
-      { method: 'DELETE' },
-    )
-    if (!error.value) {
-      resolution.value = 'rejected'
-      dispatchInstructionResolved({
-        instructionId: instructionId.value,
-        buildId: buildId.value,
-        action: 'reject',
-      })
-      toast.add({ title: t('tools.editInstruction.rejectedToast', 'Change rejected'), color: 'gray' })
-      emit('instruction-updated')
-    } else {
-      toast.add({ title: t('tools.editInstruction.rejectFailed', 'Failed to reject'), color: 'red' })
-    }
-  } finally {
-    isRejecting.value = false
-  }
 }
 
 // Stay in sync if someone else (modal, pill, another tool card) resolves

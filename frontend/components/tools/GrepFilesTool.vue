@@ -75,7 +75,7 @@ interface ToolExecution {
 
 const props = defineProps<{ toolExecution: ToolExecution; dataSources?: any[] }>()
 
-const connIcon = useToolConnectionIcon(
+useToolConnectionIcon(
   () => props.toolExecution,
   () => props.dataSources,
   { connectionTypes: FILE_SOURCE_TYPES },
@@ -117,7 +117,6 @@ const skipSummary = computed(() => {
 })
 const errorMessage = computed(() => rj.value.error || '')
 
-const expanded = ref(false)
 
 const expandedItems = ref<Set<number>>(new Set())
 function toggleItem(i: number) {

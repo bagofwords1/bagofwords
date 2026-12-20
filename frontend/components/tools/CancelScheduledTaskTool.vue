@@ -27,7 +27,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string

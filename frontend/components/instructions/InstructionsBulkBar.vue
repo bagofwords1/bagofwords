@@ -70,7 +70,7 @@ interface Label {
     color?: string | null
 }
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
     selectedCount: number
     selectAllMode: 'none' | 'page' | 'all'
     total: number

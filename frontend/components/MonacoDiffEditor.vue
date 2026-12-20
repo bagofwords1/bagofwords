@@ -64,7 +64,7 @@ onMounted(async () => {
 watch(() => [props.original, props.modified], async ([newOriginal, newModified]) => {
   if (!diffEditor) return
 
-  const monaco = await import('monaco-editor')
+  await import('monaco-editor')
   const model = diffEditor.getModel()
 
   if (model) {

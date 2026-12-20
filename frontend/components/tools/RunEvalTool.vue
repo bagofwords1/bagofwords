@@ -123,7 +123,6 @@ const isStopping = ref(false)
 // Collapsed by default: the header carries the live status + counts, and the
 // progress bar + per-case rows expand on click. Only offer the toggle when
 // there are cases to reveal.
-const expanded = ref(false)
 
 // Snapshot fetched from the run API for detached (background) runs — the
 // tool call already ended, so ``tool.progress`` events will never arrive

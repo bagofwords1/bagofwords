@@ -379,7 +379,7 @@ async function onAgentCredentialsSaved() {
 // Prompt "consume into text" state. A consumed prompt's mentions are kept in
 // `promptMentions` (flat MentionItem list) and merged into the emitted mentions
 // — they have no DOM span, so updateMentionsList() would otherwise drop them.
-const { substitute, mergeMentions } = usePromptFill()
+const { substitute } = usePromptFill()
 const showPromptParams = ref(false)
 const promptForParams = ref<MentionItem | null>(null)
 const promptMentions = ref<MentionItem[]>([])

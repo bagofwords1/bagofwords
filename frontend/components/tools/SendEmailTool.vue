@@ -44,7 +44,7 @@ const toolHeaderExpanded = activityRef(false)
 
 const { t } = useResponseI18n()
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string

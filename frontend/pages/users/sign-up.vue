@@ -88,7 +88,7 @@ import ProductUpdatesOptIn from '~/components/ProductUpdatesOptIn.vue'
 import { definePageMeta, useAuth, useRoute } from '#imports'
 const { t } = useI18n()
 const { rawToken } = useAuthState()
-const toast = useToast()
+useToast()
 const route = useRoute()
 
 definePageMeta({
@@ -159,8 +159,8 @@ function onProviderError(message: string) {
   error_message.value = message
 }
 
-const { signIn, getSession } = useAuth();
-const { ensureOrganization, fetchOrganization } = useOrganization()
+const { getSession } = useAuth();
+const { fetchOrganization } = useOrganization()
 
 // Helper to extract error message from server response
 function extractErrorMessage(error: any, fallback: string): string {

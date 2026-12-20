@@ -1709,7 +1709,7 @@ async function onSaveRls() {
   savingRls.value = true
   rlsError.value = ''
   try {
-    const { data, error } = await useMyFetch(
+    const { error } = await useMyFetch(
       `/connections/${activeConnection.value.id}/custom-queries/${props.cq.id}/rls`,
       { method: 'PUT', body: rlsPayload() })
     if (error.value) {
@@ -1806,7 +1806,7 @@ async function onSaveCls() {
   savingCls.value = true
   clsError.value = ''
   try {
-    const { data, error } = await useMyFetch(
+    const { error } = await useMyFetch(
       `/connections/${activeConnection.value.id}/custom-queries/${props.cq.id}/cls`,
       { method: 'PUT', body: clsPayload() })
     if (error.value) {

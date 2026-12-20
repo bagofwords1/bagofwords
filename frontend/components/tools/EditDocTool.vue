@@ -54,7 +54,7 @@ const toolHeaderExpanded = activityRef(false)
 
 const { t } = useResponseI18n()
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { toolErrorText } from '~/utils/toolError'
 
 interface Props {

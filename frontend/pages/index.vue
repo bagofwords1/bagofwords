@@ -285,7 +285,7 @@ const getModels = async () => {
   }
 }
 
-const { signIn, signOut, data: currentUser, status, lastRefreshedAt, getSession } = useAuth()
+const { signOut, data: currentUser } = useAuth()
 const { organization, ensureOrganization } = useOrganization()
 const orgIconUrl = computed(() => {
   const orgId = organization.value?.id
@@ -462,7 +462,6 @@ const getReports = async () => {
 }
 
 
-const subscription = computed(() => (currentUser.value as any)?.organizations?.find((org: any) => org.id === organization.value.id)?.subscription)
 
 
 // Same as layouts/default.vue: redirect even when the logout call 401s

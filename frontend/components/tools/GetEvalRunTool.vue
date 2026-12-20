@@ -114,7 +114,6 @@ const compareSummary = computed<any | null>(() => result.value?.compare?.summary
 // Collapsed by default; the header stays a single summary line and the
 // per-case rows (and compare row) expand on click. Only offer the toggle when
 // there's actually detail to reveal.
-const expanded = ref(false)
 
 // --- Follow a still-running read to completion -----------------------------
 const TERMINAL_RUN = new Set(['success', 'error', 'stopped'])

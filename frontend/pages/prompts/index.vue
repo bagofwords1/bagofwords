@@ -152,7 +152,7 @@ definePageMeta({ auth: true })
 const { t } = useI18n()
 const toast = useToast()
 const router = useRouter()
-const { organization } = useOrganization()
+useOrganization()
 const { listPrompts, runPrompt, deletePrompt } = usePrompts()
 const { extractParamNames } = usePromptFill()
 

@@ -52,7 +52,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string
@@ -89,7 +89,6 @@ const sources = computed<Array<{ title?: string; url: string }>>(() => {
   return Array.isArray(s) ? s.filter((x: any) => x && x.url) : []
 })
 
-const expanded = ref(false)
 
 function hostOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url }

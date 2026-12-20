@@ -44,7 +44,6 @@ import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
 import { computed, ref } from 'vue'
-import { useMyFetch } from '~/composables/useMyFetch'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 
 interface ToolExecution {

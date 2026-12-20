@@ -65,7 +65,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import ToolCallParams from '~/components/tools/ToolCallParams.vue'
 
 const { t } = useResponseI18n()

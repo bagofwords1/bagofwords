@@ -273,7 +273,7 @@ definePageMeta({
   permissions: ['manage_identity_providers']
 })
 
-const { t } = useI18n()
+useI18n()
 const { hasFeature, license } = useEnterprise()
 
 // ── Collapsible section state (all collapsed by default) ──

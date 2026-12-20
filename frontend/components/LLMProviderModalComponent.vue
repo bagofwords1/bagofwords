@@ -1589,7 +1589,7 @@ async function createProvider() {
     // Combine all selected models
     providerForm.value.models = [...selectedPresetModels, ...selectedCustomModels, ...selectedProxyModels];
 
-    const response = await useMyFetch('/api/llm/providers', {
+    await useMyFetch('/api/llm/providers', {
         method: 'POST',
         body: providerForm.value
     }).then(async response => {
@@ -1662,7 +1662,7 @@ async function updateProvider() {
     };
 
     // Update selectedProvider with new models
-    const response = await useMyFetch(`/api/llm/providers/${selectedProvider.value?.id}`, {
+    await useMyFetch(`/api/llm/providers/${selectedProvider.value?.id}`, {
         method: 'PUT',
         body: updatePayload
     }).then(async response => {

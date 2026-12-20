@@ -1789,7 +1789,6 @@ async function addToSpreadsheet() {
   const step = effectiveStep.value
   if (!step?.data?.columns || !step?.data?.rows) return
   // Build a clean payload with columns (headerName + field) and rows keyed by field
-  const columns = step.data.columns
   const rows = step.data.rows
   // Also add lowercase keys to rows for backwards compatibility with cached taskpane
   const normalizedRows = rows.map((row: any) => {

@@ -1057,7 +1057,7 @@ async function handleFork() {
 // This page skips the default layout, so the org locale and timezone are not
 // loaded here: relative times follow the viewer's own locale (bow.locale, else
 // English) and the viewer's timezone.
-const { relativeTime: formatTime } = useRelativeTime()
+useRelativeTime()
 
 // Transform visualizationsData to toolExecution format for ToolWidgetPreview
 const toolExecutions = computed(() => {

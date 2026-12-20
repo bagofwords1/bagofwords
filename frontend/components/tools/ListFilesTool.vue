@@ -81,7 +81,7 @@ const noun = computed(() => fileToolNoun(props.toolExecution?.tool_name))
 // Chat messages show their text, thread and conversation instead of file metadata.
 const isChat = computed(() => noun.value.one === 'message')
 
-const connIcon = useToolConnectionIcon(
+useToolConnectionIcon(
   () => props.toolExecution,
   () => props.dataSources,
   { connectionTypes: FILE_SOURCE_TYPES },
@@ -100,7 +100,6 @@ const files = computed<any[]>(() => {
 const truncated = computed(() => !!props.toolExecution?.result_json?.truncated)
 const errorMessage = computed(() => toolErrorText(props.toolExecution?.result_json?.error))
 
-const expanded = ref(false)
 
 const expandedItems = ref<Set<number>>(new Set())
 function toggleItem(i: number) {

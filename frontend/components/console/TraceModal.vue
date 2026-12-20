@@ -958,52 +958,6 @@ interface AgentExecutionTraceResponse {
     timing_breakdown?: TimingBreakdown | null
 }
 
-interface TraceCompletionData {
-    completion_id: string
-    role: string
-    content?: string
-    reasoning?: string
-    created_at: string
-    status?: string
-    has_issue: boolean
-    issue_type?: string
-    instructions_effectiveness?: number
-    context_effectiveness?: number
-    response_score?: number
-}
-
-interface TraceStepData {
-    step_id: string
-    title: string
-    status: string
-    code?: string
-    data_model?: any
-    data?: any
-    created_at: string
-    completion_id: string
-    has_issue: boolean
-}
-
-interface TraceFeedbackData {
-    feedback_id: string
-    direction: number
-    message?: string
-    created_at: string
-    completion_id: string
-}
-
-interface TraceData {
-    report_id: string
-    head_completion: TraceCompletionData
-    completions: TraceCompletionData[]
-    steps: TraceStepData[]
-    feedbacks: TraceFeedbackData[]
-    issue_completion_id: string
-    issue_type: string
-    user_name: string
-    user_email?: string
-}
-
 interface ConversationTurn {
     user_completion_id?: string | null
     user_prompt?: string
@@ -1810,10 +1764,6 @@ const assessmentRows = computed(() => {
     }
     return rows
 })
-
-const selectItem = (item: any) => {
-    selectedItem.value = { ...item, id: item.completion_id || item.step_id || item.feedback_id }
-}
 
 const selectBlock = (block: any) => {
     selectedItem.value = { ...block, id: block.id }

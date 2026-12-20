@@ -156,7 +156,6 @@ const windowLabel = computed<string>(() => {
   return ''
 })
 
-const open = ref(false)
 
 const outlineOpen = ref(false)
 
