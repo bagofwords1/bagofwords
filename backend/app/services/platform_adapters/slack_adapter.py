@@ -1,21 +1,11 @@
 import hmac
 import hashlib
-import time
 import httpx
 import os
-import uuid
-import csv
 from typing import Dict, Any, Optional
 from .base_adapter import PlatformAdapter
-from sqlalchemy import select, and_
-from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import datetime
 
-from app.models.external_user_mapping import ExternalUserMapping
-from app.models.organization import Organization
-from app.models.user import User
-from app.schemas.external_user_mapping_schema import ExternalUserMappingCreate
-from app.services.external_user_mapping_service import ExternalUserMappingService
+from app.models.organization import Organization  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (connection, dashboard_layout_version, former_names, git_repository …)
 from app.settings.config import settings
 
 class SlackAdapter(PlatformAdapter):

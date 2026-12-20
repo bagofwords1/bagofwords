@@ -18,7 +18,6 @@ from app.core.auth import current_user
 from app.core.permission_resolver import resolve_permissions
 from app.core.permissions_decorator import requires_permission
 from app.dependencies import get_async_db, get_current_organization
-from app.errors import AppError, ErrorCode
 from app.models.artifact import Artifact as ArtifactModel
 from app.models.host_application import HostApplication
 from app.models.organization import Organization

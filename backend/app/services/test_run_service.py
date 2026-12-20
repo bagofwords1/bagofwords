@@ -82,7 +82,6 @@ from app.ai.agent_v2 import AgentV2
 from app.models.agent_execution import AgentExecution
 from app.services.test_evaluation_service import TestEvaluationService
 from app.ai.agents.judge.judge import Judge, eval_judge_model_allowed
-from app.schemas.test_results_schema import TestResultTotals, TestResultJsonSchema, RuleSpec
 from app.models.organization import Organization
 from app.errors import AppError, ErrorCode
 
@@ -969,7 +968,6 @@ class TestRunService:
         watches: List[Dict[str, Any]] = []
 
         # For each case: create a report and kick off background completion via CompletionService
-        from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
         for case in cases:
             report_title = f"Test Run · {case.name}"
             report = await self._create_stub_report(db, str(organization.id), str(current_user.id), report_title, ds_ids=getattr(case, "data_source_ids_json", None))
@@ -1092,7 +1090,6 @@ class TestRunService:
         dispatching the next turn. Opens its own async session because the
         request-scoped session is already closed by the time this runs.
         """
-        from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
 
         async_session = create_async_session_factory()
         try:
@@ -1816,7 +1813,6 @@ class TestRunService:
         if not case:
             raise HTTPException(status_code=404, detail="Test case not found")
 
-        from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
         p = case.prompt_json or {}
         prompt = PromptSchema(
             content=p.get("content") or "",
@@ -2081,7 +2077,6 @@ class TestRunService:
         Note: logs/blocks are available via per-result completion APIs; this stream focuses on lifecycle.
         """
         from app.schemas.sse_schema import SSEEvent, format_sse_event
-        from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
         from fastapi.responses import StreamingResponse
         import asyncio
 

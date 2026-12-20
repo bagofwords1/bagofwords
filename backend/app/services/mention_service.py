@@ -1,10 +1,10 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import func, and_, or_
+from sqlalchemy import func, and_
 from typing import List, Optional, Dict, Any
 from fastapi import HTTPException
 from app.models.mention import Mention
-from app.schemas.mention_schema import MentionCreate, MentionUpdate, MentionType
+from app.schemas.mention_schema import MentionCreate, MentionType
 from app.models.user import User
 from app.models.organization import Organization
 from app.models.completion import Completion

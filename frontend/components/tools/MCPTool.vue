@@ -189,9 +189,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { computed, inject, ref, watch } from 'vue'
 import RemoteShellTool from '~/components/tools/RemoteShellTool.vue'
 import { isToolRunning, toolOutcome } from '~/utils/toolOutcome'
-import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { useToolConnectionIcon } from '~/composables/useToolConnectionIcon'
-import McpIcon from '~/components/icons/McpIcon.vue'
 import McpAppFrame from '~/components/tools/McpAppFrame.vue'
 const { t } = useResponseI18n()
 

@@ -1,6 +1,4 @@
-import os
 import lkml
-import glob
 import re
 from pathlib import Path
 from collections import defaultdict

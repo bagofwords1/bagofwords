@@ -352,6 +352,14 @@ class ErrorCode(str, Enum):
     FRAME_ANCESTORS_INVALID = "frame_ancestors.invalid"
     FRAME_ANCESTORS_TOO_MANY = "frame_ancestors.too_many"
 
+    # Organization branding (Settings → Branding)
+    THEME_COLOR_INVALID = "theme.color_invalid"
+    THEME_BACKGROUND_NEEDS_DARK = "theme.background_needs_dark"
+    THEME_BACKGROUND_TOO_LIGHT = "theme.background_too_light"
+    THEME_IMAGE_UNSUPPORTED = "theme.image_unsupported"
+    THEME_IMAGE_TOO_LARGE = "theme.image_too_large"
+    THEME_IMAGE_INVALID = "theme.image_invalid"
+
     # Connections
     CONNECTION_CONFIG_INVALID = "connection.config_invalid"
     # Custom API: import tools from an OpenAPI / Swagger spec

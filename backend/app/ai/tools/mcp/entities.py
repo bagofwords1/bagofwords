@@ -213,8 +213,17 @@ class DescribeEntityMCPTool(MCPTool):
             Entity.id == name_or_id,
             Entity.slug.ilike(name_or_id),
             Entity.title.ilike(name_or_id),
+            "former_name",
             or_(Entity.title.ilike(like), Entity.slug.ilike(like), Entity.description.ilike(like)),
         ):
+            if isinstance(clause, str):  # "former_name"
+                # A name it used to have (load_entity still reads it by that
+                # name), with the same visibility rules, through its id.
+                from app.services.entity_former_names import find_by_former_name
+                renamed = await find_by_former_name(db, str(organization.id), name_or_id)
+                if renamed is None:
+                    continue
+                clause = Entity.id == str(renamed.id)
             found = (await db.execute(base.where(clause).limit(1))).scalars().first()
             if found:
                 return found

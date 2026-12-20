@@ -266,13 +266,13 @@ defineExpose({ activeIndex: computed(() => activeIndex.value) })
 	transition: width 120ms ease, background-color 120ms ease;
 }
 .turn-nav-tick.hovered .turn-nav-line { width: 18px; background: rgb(107 114 128); }
-.turn-nav-tick.active .turn-nav-line { width: 24px; background: rgb(17 24 39); }
+.turn-nav-tick.active .turn-nav-line { width: 24px; background: rgb(var(--color-gray-900, 17 24 39)); }
 .compact .turn-nav-line { width: 6px; }
 .compact .turn-nav-tick.hovered .turn-nav-line { width: 9px; }
 .compact .turn-nav-tick.active .turn-nav-line { width: 12px; }
 /* `.dark` (on <html>) is a plain ancestor; never `:global(.dark) .x`, which Vue
    compiles to a bare `.dark {…}` that paints <html> (tests/unit/darkSelectorsScoped.mjs). */
-.dark .turn-nav-line { background: rgb(75 85 99); }
+.dark .turn-nav-line { background: rgb(var(--color-gray-600, 75 85 99)); }
 .dark .turn-nav-tick.hovered .turn-nav-line { background: rgb(156 163 175); }
 .dark .turn-nav-tick.active .turn-nav-line { background: rgb(243 244 246); }
 

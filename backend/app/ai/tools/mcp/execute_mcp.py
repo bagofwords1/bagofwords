@@ -8,7 +8,7 @@ inline.
 """
 
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from sqlalchemy.ext.asyncio import AsyncSession
 

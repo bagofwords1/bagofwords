@@ -19,7 +19,6 @@ from .types import (
     ImageInput,
     ImageOutput,
     LLMResponse,
-    LLMStreamEvent,
     LLMUsage,
     Message,
     ToolSpec,
@@ -47,7 +46,7 @@ from app.ai.llm.reasoning import (
     capability_model_id, litellm_meta, needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config,
 )
 from app.services.llm_usage_recorder import LLMUsageRecorderService
-from app.services.usage_policy_service import UsageLimitContext, usage_policy_service
+from app.services.usage_policy_service import UsageLimitContext
 from app.settings.logging_config import get_logger
 from app.core.otel import get_tracer
 from opentelemetry.trace import StatusCode

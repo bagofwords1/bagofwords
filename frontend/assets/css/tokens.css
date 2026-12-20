@@ -47,8 +47,32 @@
   --bow-line-strong-rgb: 209 213 219; /* gray-300 — input borders          */
   --bow-line-subtle-rgb: 243 244 246; /* gray-100 — barely-there rules     */
 
+  /* --- accent ramp ----------------------------------------------------- */
+  /*
+   * The accent as an eleven-step ramp, stored as RGB triplets. These are
+   * Tailwind's `blue` values, and `blue-*` in tailwind.config.ts resolves
+   * through them, as does Nuxt UI's `primary` (app.config.ts). So every
+   * `bg-blue-600`, `text-blue-500` and `UButton` in the app reads its colour
+   * from here, and an organization's branding can replace the ramp at
+   * runtime (composables/useBrandTheme.ts) without touching a call site.
+   *
+   * Unbranded, nothing changes: these are the values the utilities compiled
+   * to before they were variables.
+   */
+  --bow-accent-50: 239 246 255; /* #eff6ff */
+  --bow-accent-100: 219 234 254; /* #dbeafe */
+  --bow-accent-200: 191 219 254; /* #bfdbfe */
+  --bow-accent-300: 147 197 253; /* #93c5fd */
+  --bow-accent-400: 96 165 250; /* #60a5fa */
+  --bow-accent-500: 59 130 246; /* #3b82f6 */
+  --bow-accent-600: 37 99 235; /* #2563eb */
+  --bow-accent-700: 29 78 216; /* #1d4ed8 */
+  --bow-accent-800: 30 64 175; /* #1e40af */
+  --bow-accent-900: 30 58 138; /* #1e3a8a */
+  --bow-accent-950: 23 37 84; /* #172554 */
+
   /* --- accent ---------------------------------------------------------- */
-  /* Matches app.config.ts `ui.primary: 'blue'`. blue-600 clears AA on white
+  /* Matches app.config.ts `ui.primary`. blue-600 clears AA on white
      (5.17:1); blue-500 does not (3.68:1), so blue-500 is never used for
      text or as a solid fill under small type. */
   --bow-accent-rgb: 37 99 235; /* blue-600  5.17:1 on white */
@@ -251,6 +275,21 @@ button:not(:disabled):not([aria-disabled='true']):active,
   ):where(:focus-visible) {
   outline: 2px solid var(--bow-accent);
   outline-offset: 2px;
+}
+
+/*
+ * An organization's heading font (Settings → Branding). The attribute and
+ * `--bow-font-heading` are set together by composables/useBrandTheme.ts, so
+ * this matches nothing in an unbranded workspace. Zero specificity: a class
+ * that sets a font on a heading (`font-mono`) still wins.
+ *
+ * Headings set at the two smallest sizes are left alone: those are group
+ * labels (the command palette's "Recent reports", table section captions)
+ * marked up as headings for structure, and a display face at 11-12px costs
+ * legibility for no gain.
+ */
+:where(:root[data-bow-heading-font]) :where(h1, h2, h3):where(:not(.text-xs, .text-2xs)) {
+  font-family: var(--bow-font-heading);
 }
 
 /*

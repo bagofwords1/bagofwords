@@ -26,11 +26,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_execution import AgentExecution
-from app.models.artifact import Artifact
 from app.models.completion import Completion
 from app.models.report import Report
 from app.models.report_share import ReportShare

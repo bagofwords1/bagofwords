@@ -2,7 +2,7 @@
 Tool utility functions for formatting and display.
 """
 import json
-from typing import List, Dict, Any
+from typing import List
 from app.schemas.ai.planner import ToolDescriptor
 
 

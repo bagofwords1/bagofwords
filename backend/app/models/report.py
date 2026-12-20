@@ -1,11 +1,10 @@
 from datetime import datetime
 from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Table
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from app.models.base import Base, BaseSchema
 
 
-from app.models.report_data_source_association import report_data_source_association
+from app.models.report_data_source_association import report_data_source_association  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (report_data_source_association)
 from app.models.dashboard_layout_version import DashboardLayoutVersion  # noqa: F401
 from app.models.report_share import ReportShare  # noqa: F401
 from app.models.report_star import ReportStar  # noqa: F401

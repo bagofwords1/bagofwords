@@ -36,8 +36,8 @@ import logging
 import re
 import time
 from contextlib import contextmanager
-from typing import Any, Dict, Generator, Iterable, List, Optional, Tuple
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from typing import Any, Dict, Generator, List, Optional, Tuple
+from urllib.parse import parse_qsl, quote, urlsplit
 
 import pandas as pd
 import requests

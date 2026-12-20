@@ -571,6 +571,36 @@
   resolved "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.11.tgz"
   integrity sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==
 
+"@fontsource-variable/assistant@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/assistant/-/assistant-5.3.1.tgz#19c59e6975b16d8c75c2e90f0b6a3665ad5cf062"
+  integrity sha512-zmLg6oURSQWjiwwsSH3inovtTPCfLRVP0kYOYgb3KJvCKd3LQr1PDvK30dN9b9KqZwj61cqaPa3nzrNWn0WDXA==
+
+"@fontsource-variable/frank-ruhl-libre@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/frank-ruhl-libre/-/frank-ruhl-libre-5.3.1.tgz#7e838526f0c10e07073b20103810fb14b96c0b86"
+  integrity sha512-iDZ0Pf6wheV+ji9sVVGlnfKTCOaFFw4IgeVDqWCxOEWUIFb+9mXD5XJTktgpjD8gLC/ylw93GcjndYOI+lgGFw==
+
+"@fontsource-variable/heebo@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/heebo/-/heebo-5.3.1.tgz#007b96664932a5ff2bdcc355b6fb2b394278d66e"
+  integrity sha512-3c+S43gd/ch0cxBO731g7Dcs2BDdlSpfT6845HdGrEMYngHtoHQx8frbAmaxT8NjNK02jM3U5b72sWMolg9Uzw==
+
+"@fontsource-variable/noto-sans-hebrew@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/noto-sans-hebrew/-/noto-sans-hebrew-5.3.1.tgz#18a9964b1a5b0ef052d21138d296a74421c9df45"
+  integrity sha512-NRqo0+/CXkY4t0RnW/T/yki5OYkvnoKFjDaanbNBO8C2dv9yCfTMRrWSD9wBwkbhfvcZnFTsWmWZctW3MTACXA==
+
+"@fontsource-variable/open-sans@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/open-sans/-/open-sans-5.3.1.tgz#d52a4e3ef0dcce6ec2a4193468a67ecc97f9a09c"
+  integrity sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w==
+
+"@fontsource-variable/rubik@5.3.1":
+  version "5.3.1"
+  resolved "https://registry.yarnpkg.com/@fontsource-variable/rubik/-/rubik-5.3.1.tgz#dc9af6f36d9b99ff2753856d4bee6dbd3b7f1972"
+  integrity sha512-PfzyMlMNqx6JblIFiSv8p3YqDWubKu3HlriB5fy9R+GxsOJw7hUkxoDXxvewPhPmHW6DhIEVLvP+tJyk+cvCIA==
+
 "@headlessui/tailwindcss@^0.2.2":
   version "0.2.2"
   resolved "https://registry.npmjs.org/@headlessui/tailwindcss/-/tailwindcss-0.2.2.tgz"

@@ -573,7 +573,6 @@ async def join(db, artifact: Artifact, user, organization, *, draft: ArtifactDra
     from app.services.dashboard_lifecycle import (
         _content_for,
         _copy_thumbnail,
-        _release_queries,
         _remove_edit_files,
         release_to_conversation,
     )

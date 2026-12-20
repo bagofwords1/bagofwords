@@ -5,11 +5,9 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 
 from app.ai.tools.implementations.attach_file import AttachFileTool
-from app.ai.tools.implementations.search_files import SearchFilesTool, _index_search
-from app.data_sources.clients.base import Capability
+from app.ai.tools.implementations.search_files import _index_search
 
 
 def _run(agen_factory):

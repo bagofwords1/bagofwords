@@ -252,6 +252,32 @@ export function sourcesOfBlock(block: any, describe: (te: any) => DataOutput): C
 }
 
 /**
+ * `sourcesOfBlock`, memoized per block: a streamed token re-runs the source
+ * list for every block, and no result should be re-described for it.
+ *
+ * A source carries the block's tool execution (`toolExecution`), which a
+ * figure and a citation preview read live. A block can be handed a new copy
+ * of the same execution (block.upsert replaces it: same id, status and step),
+ * and later patches land on that copy (visualization.refined clears
+ * `viz_pending`). So the memo is rebuilt when the block holds a different
+ * object, not only when the key changes — a source left on the replaced copy
+ * kept its figure waiting for a refinement that had already arrived.
+ */
+export function createBlockSourceMemo(describe: (te: any) => DataOutput) {
+  const cache = new Map<string, { te: any; key: string; sources: CitationSource[] }>()
+  return (block: any): CitationSource[] => {
+    const te = block?.tool_execution
+    const key = `${te?.id}:${te?.status}:${te?.created_step_id ?? ''}:${te?.result_json ? 1 : 0}`
+    let hit = cache.get(String(block?.id))
+    if (!hit || hit.te !== te || hit.key !== key) {
+      hit = { te, key, sources: sourcesOfBlock(block, describe) }
+      cache.set(String(block?.id), hit)
+    }
+    return hit.sources
+  }
+}
+
+/**
  * Every result in `blocks` that an answer can cite, in order: data results,
  * and the files the agent read (one source per file).
  *

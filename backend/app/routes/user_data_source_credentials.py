@@ -7,7 +7,7 @@ from app.dependencies import get_current_organization
 from app.models.user import User
 from app.models.organization import Organization
 from app.models.data_source import DataSource
-from app.core.permissions_decorator import requires_permission, requires_resource_permission
+from app.core.permissions_decorator import requires_resource_permission
 from app.ee.audit.service import audit_service
 
 from sqlalchemy import select

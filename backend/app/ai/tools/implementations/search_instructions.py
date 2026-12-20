@@ -429,9 +429,8 @@ class SearchInstructionsTool(Tool):
             # which read as "the instruction disappeared" to the agent that had
             # just created it. Only the author's drafts: no org-wide widening.
             if not chat_mode:
-                from sqlalchemy import select as _select, and_ as _and, or_ as _or
+                from sqlalchemy import select as _select, and_ as _and
                 from app.models.instruction import Instruction as _Instruction
-                from app.models.data_source import DataSource as _DataSource
                 conditions = [
                     _Instruction.organization_id == organization.id,
                     _Instruction.user_id == str(user.id),

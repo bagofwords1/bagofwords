@@ -5,9 +5,8 @@ configured times, and resumes if it is used while stopped. Each job is one
 ``*_tick(now=...)`` pass, so the timeouts are tested by moving ``now``, never
 by waiting.
 """
-import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 

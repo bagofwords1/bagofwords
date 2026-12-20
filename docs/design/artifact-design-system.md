@@ -106,6 +106,16 @@ retro-failed.
 theme for the subject, type does the branding, one hero then quiet, titles
 state the finding, token utilities only).
 
+## The organization's brand
+
+`setBrand({...})` lays an organization's branding over whichever theme the
+page chose: accent (and lead chart colour), fixed appearance, dark page
+colour, corners, fonts, and the logo in the page header (`OrgLogo`). The
+create tool writes the call; authors do not. It is applied after the theme
+and before the author's `setTheme` overrides, so an explicit override still
+wins, and `setBrand(null)` turns it down. See "Dashboards" in
+`docs/design/org-branding.md`.
+
 ## Explicitly not done
 
 - No page model, manifest or fixed grid (still rejected: the constraint was

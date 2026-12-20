@@ -12,7 +12,7 @@ if str(BACKEND_ROOT) not in sys.path:
 import pytest  # noqa: E402
 
 from app.ai.context.parts import (  # noqa: E402
-    Outcome, TextPart, ThinkingPart, Tier, ToolCallPart, ToolResultPart, estimate_tokens,
+    Outcome, ThinkingPart, Tier, ToolCallPart, ToolResultPart, estimate_tokens,
 )
 from app.ai.context.transcript import Transcript  # noqa: E402
 

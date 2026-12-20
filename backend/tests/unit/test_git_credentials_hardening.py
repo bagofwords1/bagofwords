@@ -11,7 +11,6 @@ Contract (app.services.git_service + app.services.git_hardening):
 from __future__ import annotations
 
 import asyncio
-import time
 from pathlib import Path
 
 import pytest

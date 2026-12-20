@@ -30,6 +30,57 @@ async def get_general_icon(icon_key: str):
     return FileResponse(resolved)
 
 
+@router.get("/general/background/{background_key}")
+async def get_general_background(background_key: str):
+    """Serve an organization's home page background picture. Public, like the
+    icon: it is drawn as a CSS background, which cannot send auth headers. The
+    name is a content hash, so the response never changes for a given URL."""
+    if ".." in background_key or "/" in background_key or "\\" in background_key:
+        raise HTTPException(status_code=404, detail="Background not found")
+    if not _SAFE_NAME_RE.fullmatch(background_key) or not background_key.endswith(".jpg"):
+        raise HTTPException(status_code=404, detail="Background not found")
+
+    base_dir = os.path.realpath(os.path.join(os.getcwd(), "uploads", "branding"))
+    resolved = os.path.realpath(os.path.join(base_dir, background_key))
+    if not resolved.startswith(base_dir + os.sep):
+        raise HTTPException(status_code=404, detail="Background not found")
+    if not await storage.aensure_local(resolved, fresh=False):
+        raise HTTPException(status_code=404, detail="Background not found")
+    return FileResponse(
+        resolved,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/general/logo/{organization_id}")
+async def get_organization_logo(organization_id: str, db=Depends(get_async_db)):
+    """An organization's CURRENT logo, by organization.
+
+    For dashboards that carry the organization's branding: their code names
+    the organization, not a file, so replacing the logo updates every one of
+    them (the icon route above is keyed by a content hash, and the old file is
+    deleted). Public like the icon itself. ``Access-Control-Allow-Origin: *``
+    because the dashboard sandbox has an opaque origin and reads the pixels to
+    decide whether the logo needs a contrasting plate.
+    """
+    from app.services.artifact_brand import organization_logo_path
+
+    path = await organization_logo_path(db, organization_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="Logo not found")
+    return FileResponse(
+        path,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=300",
+            "Access-Control-Allow-Origin": "*",
+            "Cross-Origin-Resource-Policy": "cross-origin",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.get("/users/avatar/{avatar_key}")
 async def get_user_avatar(avatar_key: str):
     """Serve an uploaded user avatar. Public (like the org icon): avatars are

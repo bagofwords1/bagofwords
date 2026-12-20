@@ -442,7 +442,7 @@
 														{{ getThoughtProcessLabel(reasoningBlock) }}
 													</span>
 													<span v-else class="ms-1">
-														<div class="dots" />
+														<ThinkingLabel :label="t('reportView.thinking')" />
 													</span>
 												</button>
 												<Transition name="fade">
@@ -476,7 +476,7 @@
 														{{ getThoughtProcessLabel(block) }}
 													</span>
 													<span v-else class="ms-1">
-														<div class="dots" />
+														<ThinkingLabel :label="t('reportView.thinking')" />
 													</span>
 												</button>
 												<Transition name="fade">
@@ -1380,7 +1380,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, isFileReadCall, mergeFileSources, sourcesOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1388,6 +1388,7 @@ import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
+import { adoptBuiltinToolName } from '~/utils/toolConfirmation'
 import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
@@ -1905,7 +1906,7 @@ function runFoldDuration(m: ChatMessage): string {
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
-const _sourceCache = new Map<string, { key: string; sources: CitationSource[] }>()
+const blockSources = createBlockSourceMemo(describeDataOutput)
 const citationSources = computed<CitationSource[]>(() => {
 	const out: CitationSource[] = []
 	for (const m of messages.value) {
@@ -1913,13 +1914,7 @@ const citationSources = computed<CitationSource[]>(() => {
 		for (const b of visibleBlocks(m)) {
 			const te = b.tool_execution
 			if (!isDataResultCall(te) && !isFileReadCall(te)) continue
-			const key = `${te.id}:${te.status}:${te.created_step_id ?? ''}:${te.result_json ? 1 : 0}`
-			let hit = _sourceCache.get(String(b.id))
-			if (!hit || hit.key !== key) {
-				hit = { key, sources: sourcesOfBlock(b, describeDataOutput) }
-				_sourceCache.set(String(b.id), hit)
-			}
-			out.push(...hit.sources)
+			out.push(...blockSources(b))
 		}
 	}
 	// One source per file, however many times it was read.
@@ -4796,6 +4791,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							!['success', 'error', 'stopped'].includes(keepaliveTe.status) &&
 							!isConfirmationAnswered(keepaliveCard.confirmation_id) &&
 							keepaliveTe.confirmation?.confirmation_id !== keepaliveCard.confirmation_id) {
+							adoptBuiltinToolName(keepaliveTe, keepaliveCard)
 							keepaliveTe.confirmation = keepaliveCard
 						}
 						// Capture icon for read_resources submit_search stage if provided
@@ -5086,6 +5082,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 					const target = lastBlock.tool_execution as any
 					if (target && !['success', 'error', 'stopped'].includes(target.status)) {
+						// A built-in reached through search (call_tool) streams as
+						// call_tool; the agent runs the tool itself, and its card is
+						// the one that shows what is being approved (rows to delete,
+						// branding to change). Left as call_tool, the block drew the
+						// generic "Allow once / Always allow" prompt with none of it.
+						adoptBuiltinToolName(target, payload.payload)
 						target.confirmation = payload.payload
 						target.progress_stage = 'awaiting_confirmation'
 					}
@@ -7503,7 +7505,7 @@ onMounted(async () => {
 }
 
 .thinking-header:hover {
-	color: #374151;
+	color: rgb(var(--color-gray-700, 55 65 81));
 }
 
 .thinking-content {
@@ -7621,7 +7623,7 @@ onMounted(async () => {
 	code {
 		@apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
 		font-size: var(--bow-chat-font-size-2);
-		color: #374151;
+		color: rgb(var(--color-gray-700, 55 65 81));
 		unicode-bidi: isolate;
 		direction: ltr;
 	}
@@ -7680,10 +7682,10 @@ onMounted(async () => {
    units — so a `.dark .markdown-content <el>` override would lose on
    specificity instead of winning by source order. */
 :global(.dark .markdown-wrapper .markdown-content pre) {
-	background-color: #1f2937;
+	background-color: rgb(var(--color-gray-800, 31 41 55));
 }
 :global(.dark .markdown-wrapper .markdown-content code) {
-	background-color: #374151;
+	background-color: rgb(var(--color-gray-700, 55 65 81));
 	color: #e5e7eb;
 }
 :global(.dark .markdown-wrapper .markdown-content pre code) {
@@ -7697,7 +7699,7 @@ onMounted(async () => {
 	color: #bfdbfe;
 }
 :global(.dark .markdown-wrapper .markdown-content blockquote) {
-	border-color: #4b5563;
+	border-color: rgb(var(--color-gray-600, 75 85 99));
 }
 
 
@@ -7835,26 +7837,6 @@ onMounted(async () => {
 	background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(160,160,160,0.15) 50%, rgba(0,0,0,0) 100%);
 	background-size: 300% 100%;
 	background-clip: text;
-}
-
-@keyframes ellipsis {
-	0% { content: 'Thinking.'; }
-	33% { content: 'Thinking..'; }
-	66% { content: 'Thinking...'; }
-}
-
-.dots::after {
-	content: 'Thinking...';
-	display: inline-block;
-	background: linear-gradient(90deg, #888 0%, #999 25%, #ccc 50%, #999 75%, #888 100%);
-	background-size: 200% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
-	animation: shimmer 2s linear infinite, ellipsis 1s infinite;
-	font-weight: 400;
-	font-size: 12px;
-	opacity: 1;
 }
 
 /* Add fade transitions */

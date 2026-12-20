@@ -159,6 +159,23 @@ columns stop shifting between rows.
 If you change a token's value, run `node scripts/check-contrast.mjs` — it
 recomputes every pairing the stylesheet asserts and fails on a regression.
 
+**Organization branding.** An organization can replace the accent, the dark
+page colour, the fonts and the corner radius (Settings → Branding;
+`docs/design/org-branding.md`). It does so by overriding variables at
+runtime, so a colour only follows the brand if it resolves through one:
+
+- `blue-*` and Nuxt UI `primary` read `--bow-accent-50…950`; `gray-*` reads
+  `--color-gray-50…950`; the semantic classes read the `--bow-*` tokens. All
+  of these are safe.
+- A literal is not: `#374151`, `rgb(17 24 39)`, `bg-[#111827]`, or a colour
+  built in script. In a `<style>` block write
+  `rgb(var(--color-gray-700, 55 65 81))` instead.
+- `node tools/agent/branding_leaks.mjs out.json` lists every element still on
+  a stock blue or dark grey while a brand is applied. Keep it at zero.
+
+The font stack starts with `var(--bow-font-sans, -apple-system)`; do not
+hard-code a `font-family` on app chrome.
+
 **Prefer `UButton`/`UInput`/`USelectMenu` over hand-rolled `<button>` and
 `<input>`.** Around 75% of the app's buttons and 89% of its inputs still
 bypass Nuxt UI, which is why control heights and focus states disagree
@@ -185,13 +202,14 @@ work, include a Hebrew (`he`) capture as well.
 ### Locale / i18n
 
 - **Library**: `vue-i18n@9` in composition mode (`legacy: false`). Plugin at
-  `plugins/i18n.ts` imports the three catalogs at `/locales/{en,es,he}.json`,
-  creates the global instance, and exposes `$setLocale(code)` via
+  `plugins/i18n.ts` bundles `/locales/en.json`, loads the other nine catalogs
+  (`es`, `he`, `fr`, `sv`, `ar`, `ru`, `de`, `pt`, `it`) on demand, creates the
+  global instance, and exposes `$setLocale(code)` via
   `nuxtApp.provide`. It also sets `<html lang>` and `<html dir>` (RTL for
   `he`/`ar`/`fa`/`ur`).
-- **Catalog authoring**: always add the same key path to en/es/he in one
-  pass. A catalog sync check (`docs/design/i18n.md`) enforces identical
-  shape across locales. Use named interpolation (`t('key', { name })`) —
+- **Catalog authoring**: always add the same key path to every catalog in
+  one pass (a missing key falls back to English). The sync check in
+  `docs/design/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
   never concatenation.
 - **In templates**: `$t('ns.key')` or `:placeholder="$t(...)"`. For inline
   markup, use `<i18n-t keypath="..." tag="span">` with named slots.

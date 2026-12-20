@@ -32,29 +32,16 @@ from __future__ import annotations
 import email.utils
 import hashlib
 import logging
-import os
 import random
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
+
+from app.utils.env import env_float, env_int
 
 logger = logging.getLogger(__name__)
-
-
-def _env_float(name: str, default: float) -> float:
-    try:
-        return float(os.getenv(name, "") or default)
-    except (TypeError, ValueError):
-        return default
-
-
-def _env_int(name: str, default: int) -> int:
-    try:
-        return int(os.getenv(name, "") or default)
-    except (TypeError, ValueError):
-        return default
 
 
 #: Statuses that mean "try again later" rather than "your request is wrong".
@@ -64,29 +51,29 @@ def _env_int(name: str, default: int) -> int:
 RETRY_STATUSES = frozenset({429, 503, 504})
 
 #: Attempts per request (the first send plus retries).
-GRAPH_MAX_ATTEMPTS = _env_int("BOW_GRAPH_MAX_ATTEMPTS", 5)
+GRAPH_MAX_ATTEMPTS = env_int("BOW_GRAPH_MAX_ATTEMPTS", 5)
 #: Total seconds one request may spend sleeping on throttle responses before
 #: giving up. Background indexing can afford to wait; a chat tool call cannot
 #: wait forever, and a Retry-After beyond this is surfaced as an error.
-GRAPH_RETRY_BUDGET_S = _env_float("BOW_GRAPH_RETRY_BUDGET_S", 120.0)
+GRAPH_RETRY_BUDGET_S = env_float("BOW_GRAPH_RETRY_BUDGET_S", 120.0)
 #: When the app is already paused (another thread was throttled) and the
 #: remaining pause exceeds this, fail fast instead of sleeping — every request
 #: sent while blocked extends the block, and a chat turn is better served by a
 #: clear "throttled, retry in N s" than by a two-minute stall.
-GRAPH_FAIL_FAST_AFTER_S = _env_float("BOW_GRAPH_FAIL_FAST_S", 30.0)
+GRAPH_FAIL_FAST_AFTER_S = env_float("BOW_GRAPH_FAIL_FAST_S", 30.0)
 #: Longest single Retry-After we honour in-line. Ordinary throttling comes
 #: with a few seconds; a full block comes with minutes. Sleeping a chat turn
 #: for minutes helps nobody, so anything longer than this is surfaced at once
 #: as a GraphThrottledError (the scheduled reindex simply runs again later).
-GRAPH_MAX_SINGLE_WAIT_S = _env_float("BOW_GRAPH_MAX_SINGLE_WAIT_S", 30.0)
+GRAPH_MAX_SINGLE_WAIT_S = env_float("BOW_GRAPH_MAX_SINGLE_WAIT_S", 30.0)
 #: Process-wide cap on concurrent in-flight Graph requests per app
 #: registration, across all client instances and threads.
-GRAPH_MAX_INFLIGHT = max(1, _env_int("BOW_GRAPH_MAX_INFLIGHT", 12))
+GRAPH_MAX_INFLIGHT = max(1, env_int("BOW_GRAPH_MAX_INFLIGHT", 12))
 #: How long a listing result is reused before the library is re-enumerated.
-GRAPH_LISTING_CACHE_TTL_S = _env_float("BOW_GRAPH_LISTING_CACHE_TTL_S", 60.0)
+GRAPH_LISTING_CACHE_TTL_S = env_float("BOW_GRAPH_LISTING_CACHE_TTL_S", 60.0)
 #: Proactive slow-down: when Graph reports fewer than this many resource
 #: units remaining in the window, pause until the window resets.
-GRAPH_RATELIMIT_FLOOR = _env_int("BOW_GRAPH_RATELIMIT_FLOOR", 20)
+GRAPH_RATELIMIT_FLOOR = env_int("BOW_GRAPH_RATELIMIT_FLOOR", 20)
 
 
 def _read_version() -> str:

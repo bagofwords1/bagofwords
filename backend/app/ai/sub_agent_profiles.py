@@ -31,6 +31,7 @@ BLOCKED_IN_SUB_AGENTS: FrozenSet[str] = frozenset({
     "create_agent", "set_report_agents", "create_demo_dataset",
     "route_model", "generate_image", "write_officejs_code", "write_to_excel",
     "create_list", "edit_list", "delete_list_rows",
+    "update_branding",
 })
 
 _SHARED_TOOLS = frozenset({

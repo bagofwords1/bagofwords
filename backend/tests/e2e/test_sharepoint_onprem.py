@@ -1,8 +1,8 @@
 """Real connection API/DB flow; only the SharePoint HTTP server is simulated."""
 import pytest
 import uuid
-from tests.unit.test_sharepoint_onprem_client import remote, SITE
-from tests.unit.test_sharepoint_2010_client import legacy
+from tests.unit.test_sharepoint_onprem_client import remote, SITE  # noqa: F401 - pytest fixture
+from tests.unit.test_sharepoint_2010_client import legacy  # noqa: F401 - pytest fixture
 
 
 def _wait_indexed(test_client, connection_id, token, org, attempts=200):

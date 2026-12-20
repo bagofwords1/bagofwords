@@ -27,7 +27,6 @@ from app.schemas.instruction_schema import (
     InstructionCreate,
     InstructionUpdate,
     InstructionSchema,
-    InstructionListSchema,
     InstructionStatus,
     InstructionCategory,
     InstructionBulkUpdate,
@@ -1521,7 +1520,7 @@ async def reject_all_instruction_hunks(
 
 # ==================== Pending Builds (Tracked Changes) ====================
 
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_
 from sqlalchemy.orm import selectinload
 from app.models.instruction_build import InstructionBuild
 from app.models.build_content import BuildContent

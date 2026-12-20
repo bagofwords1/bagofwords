@@ -154,3 +154,42 @@ def test_identity_parameters_bind_to_the_caller_on_values_runs(test_client, admi
     assert rows and rows[0]["viewer"] == me["email"]
     assert run.json()["applied_params"]["viewer_email"] == me["email"]
     assert run.json()["applied_params"]["year"] == 2022
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("edit", [
+    {"code": PARAM_CODE + "\n# edited\n"},
+    {"title": "Renamed while protected"},
+])
+def test_a_definition_edit_run_on_a_protected_entity_is_refused_as_a_client_error(test_client, admin, edit):
+    """A protected entity's saved definition is what its readers were granted,
+    so a /run that carries definition edits is refused - as a 400 the editor
+    can act on, never a server error - and the definition is left alone."""
+    import asyncio
+
+    from sqlalchemy import update
+
+    from app.dependencies import async_session_maker
+    from app.models.organization import Organization
+
+    ent = _create_entity(test_client, admin["token"], admin["org_id"], code=PARAM_CODE, parameters=[YEAR_SPEC])
+
+    # The workspace-wide protection flag is server-owned: no API sets it (older
+    # workspaces carry it), hence the DB write. It protects every saved entity.
+    async def _protect():
+        async with async_session_maker() as db:
+            await db.execute(
+                update(Organization).where(Organization.id == admin["org_id"])
+                .values(withhold_unverified_company_content=True)
+            )
+            await db.commit()
+
+    asyncio.run(_protect())
+
+    run = _run(test_client, admin["token"], admin["org_id"], ent["id"], edit)
+    assert run.status_code == 400, run.text
+
+    got = test_client.get(f"/api/entities/{ent['id']}", headers=_hdr(admin["token"], admin["org_id"]))
+    assert got.status_code == 200, got.text
+    assert got.json()["title"] == ent["title"]
+    assert got.json()["code"] == ent["code"]

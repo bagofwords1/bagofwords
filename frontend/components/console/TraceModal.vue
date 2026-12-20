@@ -132,6 +132,7 @@
                                             :is="getToolComponent(block.tool_execution.tool_name)"
                                             :tool-execution="block.tool_execution"
                                             v-bind="block.tool_execution.tool_name === 'decision' ? { showUnchanged: true } : {}"
+                                            @editQuery="openQueryEditor"
                                         />
                                         <GenericTool v-else :tool-execution="block.tool_execution" />
                                     </div>
@@ -572,6 +573,7 @@
                                                 :is="getToolComponent(selectedItem.tool_execution.tool_name)"
                                                 :tool-execution="selectedItem.tool_execution"
                                                 v-bind="selectedItem.tool_execution.tool_name === 'decision' ? { showUnchanged: true } : {}"
+                                                @editQuery="openQueryEditor"
                                             />
                                             <!-- Fallback to generic tool display -->
                                             <GenericTool
@@ -758,6 +760,35 @@
                 </div><!-- /pane C -->
             </div><!-- /content flex -->
         </UCard>
+        <!-- A result card's Edit opens the query editor here, to debug: edit
+             and run, never Save, for everyone including the report's owner.
+             The trace is a record of the run; changing the query belongs in
+             the report.
+             Kept inside the trace's dialog (nested): as a sibling, a click in
+             the editor counts as outside the trace and closes it as well. -->
+        <QueryCodeEditorModal
+            :visible="showQueryEditor"
+            :query-id="queryEditorProps.queryId"
+            :step-id="queryEditorProps.stepId"
+            :initial-code="queryEditorProps.initialCode"
+            :title="queryEditorProps.title"
+            :preview-only="true"
+            @close="showQueryEditor = false"
+        />
+        <!-- A viewer who cannot open the report's query (an agent manager
+             seeing someone else's run) gets its code as a new saved query
+             instead: the agent panel's "New query" form, prefilled. Run there
+             executes as the viewer on agents they can use; Save makes their
+             own query. The original is never touched. -->
+        <EntityEditModal
+            v-if="canRunCustomCode"
+            v-model="showNewQuery"
+            :entity-id="null"
+            :detail="null"
+            :initial-code="newQueryProps.code"
+            :initial-title="newQueryProps.title"
+            :ds-ids="newQueryProps.dsIds"
+        />
     </UModal>
 </template>
 
@@ -786,6 +817,9 @@ import DelegateTool from '../tools/DelegateTool.vue'
 import DecisionTool from '../tools/DecisionTool.vue'
 import RouteModelTool from '../tools/RouteModelTool.vue'
 import SubAgentRecord from '../report/SubAgentRecord.vue'
+import QueryCodeEditorModal from '../tools/QueryCodeEditorModal.vue'
+import EntityEditModal from '../entity/EntityEditModal.vue'
+import { QUERY_EDIT_MODE, useCanRunCustomCode } from '~/composables/usePermissions'
 import type { CheckinTrace } from './CheckinTraceCard.vue'
 // Render load_mode via the shared label map — the UI calls 'intelligent' mode "Smart".
 const { getLoadModeLabel } = useInstructionHelpers()
@@ -1020,6 +1054,7 @@ interface ConversationTraceResponse {
     report_title?: string
     user_name?: string
     user_email?: string
+    viewer_can_read_queries?: boolean
     external_platform?: string | null
     total_turns: number
     failed_turns: number
@@ -1052,6 +1087,32 @@ const isLoading = ref(false)
 const isConvLoading = ref(false)
 const traceData = ref<AgentExecutionTraceResponse | null>(null)
 const conversation = ref<ConversationTraceResponse | null>(null)
+
+// Query editor opened by a result card's Edit (see the template's note).
+const showQueryEditor = ref(false)
+const queryEditorProps = ref<{ queryId: string | null; stepId: string | null; initialCode: string; title: string }>({
+    queryId: null, stepId: null, initialCode: '', title: '',
+})
+// A viewer who can read the report edits the query itself (run only); anyone
+// else (the query routes 404 for an agent manager seeing someone else's run)
+// opens its code as a new saved query of their own.
+const showNewQuery = ref(false)
+// Same gate as the agent panel's "New query": its Run and Save need it.
+const canRunCustomCode = useCanRunCustomCode()
+const newQueryProps = ref<{ code: string; title: string; dsIds: string[] }>({ code: '', title: '', dsIds: [] })
+// Until the conversation says which (or if it failed to load), no button.
+provide(QUERY_EDIT_MODE, computed(() => !conversation.value ? 'none' : conversation.value.viewer_can_read_queries ? 'edit' : 'copy'))
+function openQueryEditor(payload: { queryId: string; stepId: string | null; initialCode: string; title: string; dataSourceIds?: string[] }) {
+    if (!conversation.value) return
+    if (conversation.value.viewer_can_read_queries) {
+        const { dataSourceIds: _ds, ...editor } = payload
+        queryEditorProps.value = { ...editor }
+        showQueryEditor.value = true
+        return
+    }
+    newQueryProps.value = { code: payload.initialCode || '', title: payload.title || '', dsIds: payload.dataSourceIds || [] }
+    showNewQuery.value = true
+}
 const selectedCompletionId = ref<string | null>(null)
 const activeTab = ref<'trace' | 'context'>('trace')
 const selectedItem = ref<any>(null)
@@ -2005,6 +2066,10 @@ watch(() => props.modelValue, (newValue) => {
         document.body.style.overflow = 'hidden'
     } else {
         document.body.style.overflow = ''
+        // The editors live inside this dialog: don't let one come back with
+        // the next run's trace.
+        showQueryEditor.value = false
+        showNewQuery.value = false
     }
 })
 

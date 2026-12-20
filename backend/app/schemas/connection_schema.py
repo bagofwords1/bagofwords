@@ -1,12 +1,10 @@
 """
 Connection schemas for database connection management.
 """
-from datetime import datetime
 from typing import Any, Dict, Optional, List
 
 from pydantic import BaseModel, validator
 
-from app.schemas.base import UTCDatetime
 
 # Sanity ceilings for the per-connection query limits.
 MAX_QUERY_TIMEOUT_SECONDS = 3600

@@ -246,5 +246,3 @@ export const useExcel = () => {
     setExcelStatus
   }
 }
-
-export const isExcelSession = (): boolean => globalIsExcel.value

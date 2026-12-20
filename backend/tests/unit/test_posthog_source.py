@@ -528,7 +528,6 @@ def test_date_columns_are_stored_as_dates_not_text(monkeypatch):
 def test_an_unparseable_date_keeps_the_column_rather_than_nulling_it(monkeypatch):
     """A column that is mostly dates is not worth silently emptying; text keeps
     the data, and the agent can still cast it."""
-    import pyarrow as pa
 
     rows = _events(6)
     rows[2]["timestamp"] = "not-a-date"

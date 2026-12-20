@@ -184,7 +184,7 @@
                                                         {{ getThoughtProcessLabel(block, responseT) }}
                                                     </span>
                                                     <span v-else class="ms-1">
-                                                        <div class="dots" />
+                                                        <ThinkingLabel :label="responseT('reportView.thinking')" />
                                                     </span>
                                                 </div>
                                                 <Transition name="fade">
@@ -390,6 +390,7 @@ import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
 import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
+import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
 import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
@@ -1140,6 +1141,9 @@ function getToolComponent(toolName: string) {
             return ListSchemaTool
         case 'delete_list_rows':
             return DeleteListRowsTool
+        // What changed, from the run's own record; no controls, no settings link.
+        case 'update_branding':
+            return UpdateBrandingTool
         // Deliberately NOT mapped here — these two stay owner-view-only, and
         // not merely for effort. suggest_instructions is a review queue over
         // UNREVIEWED draft instructions, and create_agent builds its body by
@@ -1442,7 +1446,7 @@ onUnmounted(() => {
     code {
         @apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
         font-size: var(--bow-chat-font-size-2);
-        color: #374151;
+        color: rgb(var(--color-gray-700, 55 65 81));
         unicode-bidi: isolate;
         direction: ltr;
     }
@@ -1477,27 +1481,6 @@ onUnmounted(() => {
 .fade-enter-from,
 .fade-leave-to {
     opacity: 0;
-}
-
-/* Thinking dots animation */
-@keyframes ellipsis {
-    0% { content: 'Thinking.'; }
-    33% { content: 'Thinking..'; }
-    66% { content: 'Thinking...'; }
-}
-
-.dots::after {
-    content: 'Thinking...';
-    display: inline-block;
-    background: linear-gradient(90deg, #888 0%, #999 25%, #ccc 50%, #999 75%, #888 100%);
-    background-size: 200% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: shimmer 2s linear infinite, ellipsis 1s infinite;
-    font-weight: 400;
-    font-size: 12px;
-    opacity: 1;
 }
 
 @keyframes shimmer {

@@ -1,5 +1,4 @@
 import asyncio
-import csv
 import functools
 import re
 import time

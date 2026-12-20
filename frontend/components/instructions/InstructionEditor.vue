@@ -866,7 +866,7 @@ function onRawInput() {
   height: 24px;
   padding: 0 4px;
   border-radius: 4px;
-  color: #374151;
+  color: rgb(var(--color-gray-700, 55 65 81));
   font-size: 12px;
   transition: background-color 0.1s;
   cursor: pointer;
@@ -896,7 +896,7 @@ function onRawInput() {
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.625;
-  color: #111827;
+  color: rgb(var(--color-gray-900, 17 24 39));
   background: transparent;
   border: none;
   outline: none;
@@ -928,14 +928,14 @@ function onRawInput() {
 /* The bubble toolbar is teleported to <body> by tippy, so it sits outside the
    component subtree — `.dark` on <html> still reaches it. */
 :global(.dark .bubble-toolbar) {
-  background: #1f2937;
-  border-color: #374151;
+  background: rgb(var(--color-gray-800, 31 41 55));
+  border-color: rgb(var(--color-gray-700, 55 65 81));
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 :global(.dark .bubble-btn) { color: #d1d5db; }
-:global(.dark .bubble-btn:hover) { background-color: #374151; }
+:global(.dark .bubble-btn:hover) { background-color: rgb(var(--color-gray-700, 55 65 81)); }
 :global(.dark .bubble-btn.active) { background-color: #3730a3; color: #e0e7ff; }
-:global(.dark .bubble-sep) { background: #374151; }
+:global(.dark .bubble-sep) { background: rgb(var(--color-gray-700, 55 65 81)); }
 
 :global(.dark .raw-textarea) { color: #e5e7eb; }
 :global(.dark .raw-textarea::placeholder) { color: #6b7280; }

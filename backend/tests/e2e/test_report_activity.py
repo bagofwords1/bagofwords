@@ -15,7 +15,6 @@ The agent loop is stubbed at the AgentV2.main_execution boundary (the LLM
 boundary): a hanging stub leaves the run in_progress; success/error stubs
 finish it deterministically. Routes, services and DB run real.
 """
-import time
 import uuid
 
 import pytest

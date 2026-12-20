@@ -7,6 +7,8 @@ from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission
 from app.services.organization_settings_service import OrganizationSettingsService
+from app.services import org_theme_service
+from app.schemas.org_theme_schema import OrgThemeResponse, OrgThemeUpdate
 from app.schemas.organization_settings_schema import (
     ConnectionAlertsUpdate,
     DashboardSchemaAlertsUpdate,
@@ -139,6 +141,61 @@ async def update_organization_locale(
     """Set the org's locale override. Pass {"locale": "en|es|he"} or {"locale": null} to clear."""
     locale = payload.get("locale")
     return await settings_service.update_locale(db, organization, current_user, locale)
+
+
+@router.get("/organization/theme", response_model=OrgThemeResponse)
+async def get_organization_theme(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The organization's branding. Every member reads it: it is how their
+    workspace is drawn."""
+    return await org_theme_service.get_theme(db, organization, current_user)
+
+
+@router.put("/organization/theme", response_model=OrgThemeResponse)
+@requires_permission('manage_settings')
+async def update_organization_theme(
+    payload: OrgThemeUpdate,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Replace the organization's branding (colours, fonts, home page text)."""
+    return await org_theme_service.update_theme(db, organization, current_user, payload)
+
+
+@router.delete("/organization/theme", response_model=OrgThemeResponse)
+@requires_permission('manage_settings')
+async def reset_organization_theme(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Remove all branding, the background picture included."""
+    return await org_theme_service.reset_theme(db, organization, current_user)
+
+
+@router.post("/organization/theme/background", response_model=OrgThemeResponse)
+@requires_permission('manage_settings')
+async def upload_organization_theme_background(
+    image: UploadFile = File(...),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    return await org_theme_service.set_background(db, organization, current_user, image)
+
+
+@router.delete("/organization/theme/background", response_model=OrgThemeResponse)
+@requires_permission('manage_settings')
+async def delete_organization_theme_background(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    return await org_theme_service.remove_background(db, organization, current_user)
 
 
 @router.get("/organization/connection-alerts")

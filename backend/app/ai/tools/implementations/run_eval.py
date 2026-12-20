@@ -56,14 +56,13 @@ from app.ai.tools.schemas.run_eval import (
 from app.ai.tools.eval_result_view import derive_failure_reason
 from app.core.permission_resolver import resolve_permissions
 from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case, can_edit_case,
+    eval_agent_scope, holds_any_eval_authority, can_edit_case,
 )
 from app.models.completion import Completion
 from app.models.eval import (
     TEST_CASE_STATUS_ACTIVE,
     TestCase,
     TestResult,
-    TestRun,
 )
 
 logger = logging.getLogger(__name__)

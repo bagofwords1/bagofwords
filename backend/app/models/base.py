@@ -1,5 +1,5 @@
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy import Column, Integer, String, DateTime, UUID
+from sqlalchemy import Column, String, DateTime
 from sqlalchemy.orm import declared_attr
 import uuid
 from datetime import datetime

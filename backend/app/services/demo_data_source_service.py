@@ -7,7 +7,6 @@ Handles listing and installing demo data sources.
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import and_
 
 from app.models.data_source import DataSource
 from app.models.user import User

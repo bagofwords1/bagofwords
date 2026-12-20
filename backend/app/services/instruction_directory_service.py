@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from sqlalchemy import and_, or_, func, delete as sa_delete, select
+from sqlalchemy import and_, func, delete as sa_delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError, ErrorCode

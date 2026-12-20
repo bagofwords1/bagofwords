@@ -4,8 +4,7 @@ Uses an in-memory async SQLite with the app's models to build small
 dependency chains and assert taint + freshness propagation.
 """
 
-import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 import pytest_asyncio

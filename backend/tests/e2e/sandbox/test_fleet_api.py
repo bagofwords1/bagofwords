@@ -12,12 +12,11 @@ import pytest
 
 from app.ee.audit.models import AuditLog
 from app.models.sandbox import Sandbox, SandboxEvent, SandboxRun
-from app.services.sandbox import errors
 from app.services.sandbox.errors import SandboxError
 from app.services.sandbox.service import RunRequest
 from app.services.sandbox.testing.sandboxd_stub import get_stub_host
 
-from .conftest import headers, run
+from .conftest import run
 
 pytestmark = pytest.mark.e2e
 

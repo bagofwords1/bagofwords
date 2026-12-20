@@ -1045,6 +1045,24 @@
       "automation_transfer_declined": {
         "title": "{actor} rechazó \"{name}\"",
         "body": "No cambió nada."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lee una consulta guardada que cambió",
+        "body": "La consulta guardada \"{entity}\" que lee este dashboard cambió.",
+        "title_entity_changed": "\"{dashboard}\" puede mostrar resultados distintos",
+        "body_entity_changed": "La consulta guardada \"{entity}\" cambió y la forma de su resultado también.",
+        "title_entity_fails": "\"{dashboard}\" lee una consulta guardada que ya no se ejecuta",
+        "body_entity_fails": "La consulta guardada \"{entity}\" se editó y ahora falla. La próxima actualización del dashboard fallará.",
+        "title_entity_unavailable": "\"{dashboard}\" lee una consulta guardada que ya no está publicada",
+        "body_entity_unavailable": "La consulta guardada \"{entity}\" ya no está publicada. La próxima actualización del dashboard fallará.",
+        "title_entity_deleted": "\"{dashboard}\" lee una consulta guardada que se eliminó",
+        "body_entity_deleted": "La consulta guardada \"{entity}\" se eliminó. La próxima actualización del dashboard fallará.",
+        "title_entity_stale": "\"{dashboard}\" dejará de actualizarse",
+        "body_entity_stale": "La consulta guardada \"{entity}\" se editó y ya no se ejecuta. El dashboard sigue mostrando su último resultado hasta que se corrija.",
+        "title_entity_several": "\"{dashboard}\" lee consultas guardadas que cambiaron",
+        "body_entity_several": "Las consultas guardadas {entity} que lee este dashboard cambiaron. Los detalles muestran cada una.",
+        "title_entity_several_fail": "\"{dashboard}\" lee consultas guardadas que cambiaron: su próxima actualización fallará",
+        "body_entity_several_fail": "Las consultas guardadas {entity} que lee este dashboard cambiaron. Su próxima actualización fallará; los detalles muestran cada una."
       }
     },
     "checkin": {
@@ -1144,7 +1162,40 @@
       "nothingAdded": "No se añadió nada en el mismo cambio",
       "renamedTo": "Probablemente renombrado a {name}",
       "renamedToInactive": "Probablemente renombrado a {name} (aún no activado para el agente)",
-      "usedColumnsMany": "Columnas que leían: {columns}"
+      "usedColumnsMany": "Columnas que leían: {columns}",
+      "entity": {
+        "changed": "{query}: el resultado de la consulta guardada {entity} cambió",
+        "fails": "{query}: la consulta guardada {entity} ya no se ejecuta",
+        "unpublished": "{query}: la consulta guardada {entity} se despublicó",
+        "suggested": "{query}: la consulta guardada {entity} se envió para aprobación y no está publicada hasta que se apruebe",
+        "deleted": "{query}: la consulta guardada {entity} se eliminó",
+        "stale": "{query}: la consulta guardada {entity} ya no se ejecuta; el dashboard conserva su último resultado"
+      },
+      "entityPrompt": {
+        "intro": "En el dashboard \"{dashboard}\", la consulta {queries} lee la consulta guardada \"{entity}\". | En el dashboard \"{dashboard}\", las consultas {queries} leen la consulta guardada \"{entity}\".",
+        "what": {
+          "changed": "Su código se editó ({when}) y su resultado cambió:",
+          "fails": "Su código se editó ({when}) y ya no se ejecuta. Es en vivo (se ejecuta en cada lectura), así que el dashboard falla en su próxima actualización hasta que se corrija.",
+          "unpublished": "Se despublicó ({when}), así que el dashboard ya no puede leerla. La próxima actualización del dashboard fallará.",
+          "suggested": "Se envió para aprobación ({when}) y no está publicada hasta que se apruebe. La próxima actualización del dashboard fallará.",
+          "deleted": "Se eliminó ({when}). La próxima actualización del dashboard fallará.",
+          "stale": "Su código se editó ({when}) y ya no se ejecuta. El dashboard sigue mostrando su último resultado, pero no se actualizará hasta que se corrija."
+        },
+        "failure": "Su error: {reason}",
+        "definition": "Su definición antes de eliminarse (\"{entity}\"):",
+        "columns": "Su resultado tenía las columnas: {columns}",
+        "stepAdapt": "#. Adapta las consultas al nuevo resultado de la consulta guardada.",
+        "stepWait": "#. Si está a punto de aprobarse, quizá baste con esperar: consúltalo antes con su propietario.",
+        "stepEquivalent": "#. Busca en el catálogo una consulta guardada equivalente. Muéstrame en qué se diferencia y no la uses hasta que lo apruebe.",
+        "stepInline": "#. Si no hay ninguna, construye su SQL directamente en el paso.",
+        "stepFixQuery": "#. La propia consulta guardada está rota: la mejor solución está en ella. Dime si puedes corregirla o pídeselo a su propietario. Si no:",
+        "shown": "Hoy la consulta \"{query}\" del dashboard muestra las columnas: {columns}.",
+        "willLose": "Tras la próxima actualización, a \"{query}\" le faltará: {columns}.",
+        "stepLost": "#. Faltará una columna que el dashboard muestra hoy. Pregúntame si quitarla del dashboard o calcularla de otra forma; no lo decidas solo.",
+        "currentCode": "Su código actual (\"{entity}\"):",
+        "stepDraft": "#. Tus cambios en esta conversación quedan como borrador: el dashboard publicado no cambia hasta que alguien lo publique. No publiques."
+      },
+      "notUpdating": "No se actualiza"
     },
     "filterBroadcasts": "Comunicados"
   },
@@ -1821,7 +1872,6 @@
     "loaded": "{count} cargadas",
     "decision": "Decisión: {name}",
     "knowledgeHarness": "Arnés de conocimiento",
-    "preHook": "Antes del primer paso",
     "feedbackLabel": "Comentarios: {label}",
     "analysisCompleted": "Análisis completado",
     "analysisMarkedComplete": "Análisis marcado como completo.",
@@ -1976,7 +2026,8 @@
       "fanIn": "Resultados de subagentes",
       "fanInWave": "Resultados de subagentes · ola {n}",
       "question": "Pregunta de un subagente"
-    }
+    },
+    "preHook": "Antes del primer paso"
   },
   "reportView": {
     "tabChat": "Chat",
@@ -2608,6 +2659,8 @@
       "dataProfile": "Perfil de datos"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Editar una copia",
+      "openAsNewQueryTitle": "Abre este código como una nueva consulta guardada tuya. Se ejecuta con tu acceso; el original no cambia.",
       "editQueryCode": "Editar código de consulta",
       "saveAsCachedTable": "Guardar como tabla en caché",
       "saveAsCachedTableTooltip": "Guarda esta consulta en caché en la conexión para que los agentes respondan desde una copia local",
@@ -2808,30 +2861,6 @@
       "fellBackTo": "Cambió a",
       "decisionMatch": "{pct}% de coincidencia",
       "decisionBy": "elegido por {model}"
-    },
-    "decision": {
-      "deciding": "Decidiendo…",
-      "focusedOn": "Enfocado en",
-      "keptAgents": "Se mantuvieron todos los agentes",
-      "hidAndSummarized": "Se ocultaron {hidden} y se resumieron {summarized} de {total} resultados anteriores",
-      "hid": "Se ocultaron {hidden} de {total} resultados anteriores",
-      "summarized": "Se resumieron {summarized} de {total} resultados anteriores",
-      "keptResults": "Se mantuvieron los {total} resultados anteriores",
-      "matchedSavedQuery": "Consulta guardada encontrada",
-      "noSavedQuery": "Ninguna consulta guardada coincide",
-      "loadedInstructions": "Instrucciones cargadas",
-      "noInstructions": "No se necesitan más instrucciones",
-      "needs": "requiere {pct}%",
-      "check": "verificación {pct}%",
-      "tokensSaved": "{count} tokens ahorrados",
-      "decidedBy": "decidido por {model}",
-      "levelFull": "conservado",
-      "levelSummary": "resumen",
-      "levelHidden": "oculto",
-      "addedAgents": "Añadidos",
-      "guardStopped": "Detenido: la condición no se cumple",
-      "guardContinues": "La condición se cumple, se continúa",
-      "stopsBelow": "se detiene por debajo de {pct}%"
     },
     "grepFiles": {
       "grepping": "Buscando en archivos {pattern}…",
@@ -3382,6 +3411,55 @@
       "running": "Redactando borradores del comunicado…",
       "ready": "Borradores listos para nadie | Borradores listos para {n} persona, pendientes de aprobación | Borradores listos para {n} personas, pendientes de aprobación",
       "failed": "No se pudo ejecutar el comunicado"
+    },
+    "updateBranding": {
+      "preparing": "Preparando un cambio de marca…",
+      "confirm": "Confirma el cambio de marca",
+      "waiting": "Esperando confirmación",
+      "saving": "Guardando la marca…",
+      "updated": "Marca actualizada",
+      "resetDone": "Marca restablecida",
+      "unchanged": "La marca ya está como se pidió",
+      "cancelled": "Cancelado: la marca no cambió",
+      "timedOut": "No se confirmó a tiempo: la marca no cambió",
+      "denied": "Solo un administrador puede cambiar la marca",
+      "failed": "La marca no cambió",
+      "title": "Marca de la organización",
+      "preview": "Vista previa del nuevo aspecto",
+      "everyone": "Esto cambia el espacio de trabajo para todos los miembros.",
+      "resetWarning": "Esto elimina toda la marca para todos los miembros, incluida la imagen de la página de inicio.",
+      "cancel": "Cancelar",
+      "approve": "Aplicar a todos",
+      "approveReset": "Restablecer marca",
+      "appliedToAll": "Aplicado para todos los miembros",
+      "openSettings": "Abrir Marca",
+      "on": "Activado",
+      "off": "Desactivado",
+      "none": "Ninguno"
+    },
+    "decision": {
+      "deciding": "Decidiendo…",
+      "focusedOn": "Enfocado en",
+      "keptAgents": "Se mantuvieron todos los agentes",
+      "hidAndSummarized": "Se ocultaron {hidden} y se resumieron {summarized} de {total} resultados anteriores",
+      "hid": "Se ocultaron {hidden} de {total} resultados anteriores",
+      "summarized": "Se resumieron {summarized} de {total} resultados anteriores",
+      "keptResults": "Se mantuvieron los {total} resultados anteriores",
+      "matchedSavedQuery": "Consulta guardada encontrada",
+      "noSavedQuery": "Ninguna consulta guardada coincide",
+      "loadedInstructions": "Instrucciones cargadas",
+      "noInstructions": "No se necesitan más instrucciones",
+      "needs": "requiere {pct}%",
+      "check": "verificación {pct}%",
+      "tokensSaved": "{count} tokens ahorrados",
+      "decidedBy": "decidido por {model}",
+      "levelFull": "conservado",
+      "levelSummary": "resumen",
+      "levelHidden": "oculto",
+      "addedAgents": "Añadidos",
+      "guardStopped": "Detenido: la condición no se cumple",
+      "guardContinues": "La condición se cumple, se continúa",
+      "stopsBelow": "se detiene por debajo de {pct}%"
     }
   },
   "entityCreate": {
@@ -4381,7 +4459,10 @@
       "inviteSendingProgress": "Enviando {done} de {total}…",
       "inviteInvalidEmail": "No es una dirección de correo válida",
       "inviteAlreadyMember": "Ya es miembro de esta organización",
-      "inviteNeedsFix": "No se puede invitar a {count} dirección. | No se puede invitar a {count} direcciones.",
+      "inviteBlockedMember": "{email} ya es miembro de esta organización. | {count} direcciones ya son miembros de esta organización.",
+      "inviteBlockedInvalid": "{email} no es una dirección de correo válida. | {count} direcciones no son direcciones de correo válidas.",
+      "inviteBlockedFailedOne": "{email}: {reason}",
+      "inviteBlockedFailedMany": "No se pudieron enviar {count} invitaciones. Pasa el cursor sobre una dirección para ver el motivo.",
       "inviteRemoveBlocked": "Quitar",
       "inviteRemoveEmail": "Quitar {email}",
       "inviteTooMany": "Hasta {max} direcciones a la vez.",
@@ -6017,7 +6098,8 @@
       "sandboxSandboxes": "Todos los sandboxes que existen ahora mismo: qué ejecutan, cuánto consumen y los controles para detenerlos.",
       "sandboxComputes": "Los lugares donde se ejecutan los sandboxes de los agentes. Añade un servidor de cómputo, prueba la conexión, prepáralo y luego actívalo.",
       "sandboxEnvironments": "Plantillas desde las que arranca un sandbox: imagen, recursos, política de red y quién puede usarlas.",
-      "sandboxSettings": "Activa los sandboxes de agentes para esta organización y define sus límites y su duración."
+      "sandboxSettings": "Activa los sandboxes de agentes para esta organización y define sus límites y su duración.",
+      "branding": "Da al espacio de trabajo los colores, la tipografía y la página de inicio de tu organización. Se aplica a todos los miembros."
     },
     "generalSections": {
       "workspace": "Espacio de trabajo",
@@ -6117,7 +6199,8 @@
       "label": "Correos de cambios de esquema en paneles",
       "description": "Envía un correo a los propietarios de paneles y a los administradores de agentes cuando un cambio de esquema rompe o cambia un panel publicado. Las notificaciones en la app están siempre activas.",
       "saveError": "No se pudo guardar la configuración de alertas de paneles."
-    }
+    },
+    "brandingTab": "Marca"
   },
   "sandbox": {
     "stepStatus": {
@@ -6769,6 +6852,7 @@
       "listing_workspaces": "Enumerando: espacios de trabajo",
       "workspace_models": "Enumerando: modelos",
       "workspace_reports": "Enumerando: informes",
+      "checking_shared_models": "Comprobando: acceso a modelos compartidos",
       "model_metadata": "Leyendo: modelos",
       "model_introspection": "Procesando: modelos",
       "assembling_models": "Preparando: modelos",
@@ -7014,6 +7098,13 @@
     "reindexFailed": "No se pudo reiniciar la indexación",
     "noLinkedConnections": "No hay conexiones vinculadas a este agente.",
     "noConnectionsToLink": "No hay conexiones disponibles para vincular.",
+    "searchConnections": "Buscar conexiones…",
+    "noConnectionsMatch": "Ninguna conexión coincide con «{query}».",
+    "selectedCount": "{n} seleccionada | {n} seleccionadas",
+    "clearSelection": "Borrar",
+    "linkCount": "Vincular {n}",
+    "connectionsLinked": "Conexión vinculada | {n} conexiones vinculadas",
+    "connectionsNotLinked": "No se pudo vincular {n} conexión | No se pudieron vincular {n} conexiones",
     "capiConnectTitle": "Conectar API personalizada",
     "capiEditTitle": "Editar conexión de API personalizada",
     "capiConnected": "API personalizada conectada",
@@ -7196,12 +7287,21 @@
     "browserForm": {
       "allowDownloads": "Permitir descargas",
       "cancel": "Cancelar",
+      "identity": "Identidad del navegador",
+      "identityHelp": "Déjalo vacío para usar los valores predeterminados del navegador.",
+      "locale": "Configuración regional",
       "name": "Nombre",
       "namePlaceholder": "p. ej. Portal de proveedores",
       "save": "Crear",
+      "stealth": "Modo sigiloso",
+      "stealthHelp": "Se presenta como un Chrome de escritorio normal ante sitios que rechazan navegadores automatizados. Actívalo solo donde los términos del sitio lo permitan. No resuelve captchas ni evita inicios de sesión.",
       "test": "Validar URL",
+      "timezone": "Zona horaria",
       "urls": "URL permitidas",
-      "urlsHelp": "Un patrón por línea, p. ej. https://portal.vendor.com/**. El agente solo podrá visitar las URL que coincidan."
+      "urlsHelp": "Un patrón por línea, p. ej. https://portal.vendor.com/**. El agente solo podrá visitar las URL que coincidan.",
+      "userAgent": "Agente de usuario",
+      "userAgentHelp": "Se envía a estos sitios en lugar del predeterminado del navegador. Usa un valor identificable cuando un sitio necesite reconocer al agente.",
+      "viewport": "Tamaño de ventana (ancho × alto)"
     },
     "catPopular": "Populares",
     "catCustom": "Personalizado",
@@ -7860,6 +7960,12 @@
     "promptRateLimitedTitle": "Límite de mensajes alcanzado",
     "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde.",
     "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta.",
+    "theme.color_invalid": "No es un color válido. Usa un código hexadecimal como #1A2B3C.",
+    "theme.background_needs_dark": "Un color de fondo personalizado requiere la apariencia oscura.",
+    "theme.background_too_light": "Ese fondo es demasiado claro para que el texto se lea. Elige un color más oscuro.",
+    "theme.image_unsupported": "Usa una imagen PNG, JPEG o WebP.",
+    "theme.image_too_large": "La imagen es demasiado grande. Usa una de menos de 5 MB.",
+    "theme.image_invalid": "Ese archivo no es una imagen válida.",
     "harness.not_found": "Arnés no encontrado",
     "harness.forbidden": "No puedes cambiar este arnés",
     "harness.name_taken": "Ya existe un arnés con este nombre",
@@ -9376,7 +9482,8 @@
       "dark": "Oscuro",
       "system": "Sistema",
       "language": "Idioma",
-      "languageDescription": "Anula el idioma predeterminado de la organización solo para tu cuenta."
+      "languageDescription": "Anula el idioma predeterminado de la organización solo para tu cuenta.",
+      "fixedByOrg": "Tu organización ha fijado la apariencia para todos."
     },
     "apiKeys": {
       "title": "Claves API",
@@ -10972,7 +11079,8 @@
     "stopping": "Deteniendo…",
     "stopTitle": "Detener esta consulta. Se cancela en el origen.",
     "stopped": "Detenida. La consulta se canceló.",
-    "noPreview": "Todavía no hay vista previa."
+    "noPreview": "Todavía no hay vista previa.",
+    "previewOnlyNotice": "Los cambios aquí no se guardan. Edita y ejecuta para depurar."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos los espacios que esta identidad puede ver"
@@ -12102,6 +12210,155 @@
     "timeoutDefault": "Valor de la organización ({minutes} min)",
     "timeoutServerDefault": "Valor de la organización",
     "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
+  },
+  "branding": {
+    "previewNote": "Estás viendo una vista previa de cambios sin guardar. Solo tú los ves hasta que guardes.",
+    "leaveConfirm": "Tienes cambios de marca sin guardar. ¿Salir sin guardar?",
+    "useDefault": "Usar el predeterminado",
+    "invalidColor": "Introduce un color hexadecimal como #1A2B3C.",
+    "saved": "Marca guardada",
+    "resetDone": "Marca restablecida",
+    "saveFailed": "No se pudo guardar la marca.",
+    "loadFailed": "No se pudo cargar la marca.",
+    "sections": {
+      "appearance": "Apariencia",
+      "appearanceHint": "Colores y esquinas en todo el espacio de trabajo.",
+      "typography": "Tipografía",
+      "typographyHint": "Estas fuentes vienen con la aplicación y cubren texto hebreo y latino. Otros alfabetos conservan la fuente del sistema.",
+      "sidebar": "Barra lateral",
+      "sidebarHint": "Lo que aparece en la parte superior de la navegación.",
+      "home": "Página de inicio",
+      "homeHint": "Lo que ven los miembros al abrir el espacio de trabajo.",
+      "dashboards": "Paneles",
+      "dashboardsHint": "Lleva el aspecto de arriba a los paneles que crea la IA."
+    },
+    "mode": {
+      "label": "Claro u oscuro",
+      "description": "Fija uno para todos o deja que cada miembro elija en su perfil.",
+      "system": "Elección del miembro",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "accent": {
+      "label": "Color de acento",
+      "description": "Botones, enlaces y resaltados. Los tonos más claros y más oscuros se derivan de él para que el texto se lea bien."
+    },
+    "background": {
+      "label": "Color de fondo",
+      "description": "El color de la página. Las tarjetas, los bordes y el texto se derivan de él.",
+      "needsDark": "Disponible con la apariencia oscura.",
+      "tooLight": "Demasiado claro para que el texto se lea. Elige un color más oscuro."
+    },
+    "radius": {
+      "label": "Esquinas",
+      "sharp": "Rectas",
+      "default": "Predeterminadas",
+      "round": "Redondeadas"
+    },
+    "font": {
+      "label": "Fuente del texto",
+      "default": "Predeterminada del sistema"
+    },
+    "headingFont": {
+      "label": "Fuente de los títulos",
+      "same": "Igual que el texto"
+    },
+    "logo": {
+      "label": "Logotipo",
+      "description": "La barra lateral y la página de inicio muestran el icono de tu organización.",
+      "link": "Cambiar en General"
+    },
+    "tagline": {
+      "label": "Lema",
+      "description": "Una línea breve bajo el logotipo.",
+      "placeholder": "Acme · Datos e IA"
+    },
+    "picture": {
+      "label": "Imagen de fondo",
+      "description": "Recorre la parte inferior de la página de inicio y se funde con el color de la página. PNG, JPEG o WebP, hasta 5 MB.",
+      "upload": "Subir imagen",
+      "replace": "Reemplazar",
+      "tooLarge": "La imagen supera los 5 MB.",
+      "uploadFailed": "No se pudo subir la imagen."
+    },
+    "focus": {
+      "label": "Mantener a la vista",
+      "description": "La parte de la imagen que sigue visible en una ventana estrecha.",
+      "left": "Izquierda",
+      "center": "Centro",
+      "right": "Derecha"
+    },
+    "mirror": {
+      "label": "Reflejar en idiomas de derecha a izquierda",
+      "description": "Voltea la imagen en hebreo y árabe para que su motivo quede en el mismo lado del diseño."
+    },
+    "textLanguage": {
+      "label": "Idioma del texto",
+      "description": "Escribe el texto de abajo una vez por idioma. Los miembros ven su idioma, o inglés si el suyo está vacío."
+    },
+    "greeting": {
+      "label": "Saludo",
+      "description": "Sustituye al saludo integrado. {token} se convierte en el nombre del miembro.",
+      "placeholder": "Buenos días, {token}"
+    },
+    "subtitle": {
+      "label": "Subtítulo",
+      "placeholder": "¿En qué podemos ayudarte hoy?"
+    },
+    "footer": {
+      "label": "Nota al pie",
+      "description": "Una línea breve bajo el cuadro de mensaje.",
+      "placeholder": "Portal interno de conocimiento"
+    },
+    "actions": {
+      "saving": "Guardando…",
+      "discard": "Descartar cambios",
+      "reset": "Restablecer"
+    },
+    "reset": {
+      "title": "¿Restablecer la marca?",
+      "body": "Los colores, las fuentes, el texto de la página de inicio y la imagen de fondo vuelven al aspecto predeterminado para todos los miembros.",
+      "confirm": "Restablecer"
+    },
+    "presets": {
+      "title": "Empezar con un tema",
+      "hint": "Elige uno para rellenar el aspecto de abajo y luego ajústalo. Nada cambia para los miembros hasta que guardes.",
+      "default": "Predeterminado",
+      "midnight": "Medianoche",
+      "graphite": "Grafito",
+      "forest": "Bosque",
+      "ocean": "Océano",
+      "ember": "Brasa",
+      "plum": "Ciruela"
+    },
+    "orgName": {
+      "label": "Mostrar el nombre de la organización",
+      "description": "Junto al logotipo. Desactívalo si tu logotipo ya incluye el nombre.",
+      "needsLogo": "Sube un icono de la organización en General para ocultar el nombre."
+    },
+    "dashboards": {
+      "label": "Usar esta marca en los paneles",
+      "description": "Los paneles nuevos empiezan con tu color de acento (que también encabeza los colores de los gráficos), apariencia, esquinas, fuentes y logotipo. Los paneles que ya existen conservan su aspecto, y cualquiera puede pedir otro estilo."
+    }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "¿Guardar los cambios de esta consulta guardada?",
+      "unpublish": "¿Despublicar esta consulta guardada?",
+      "suggest": "¿Enviar esta consulta guardada para aprobación?",
+      "delete": "¿Eliminar esta consulta guardada?"
+    },
+    "usedBy": "La usan {n} dashboards publicados.",
+    "hidden": "Y {n} más a los que no tienes acceso",
+    "ownersTold": "Sus propietarios recibirán un aviso y podrán arreglarlos con el agente.",
+    "cancel": "Cancelar",
+    "confirm": {
+      "edit": "Guardar igualmente",
+      "unpublish": "Despublicar igualmente",
+      "suggest": "Enviar igualmente",
+      "delete": "Eliminar"
+    },
+    "agentDelete": "{n} dashboards publicados leen una consulta guardada que se eliminará."
   },
   "harnesses": {
     "subtitle": "Un arnés es un conjunto de ajustes de IA con nombre. Las conversaciones usan los ajustes de la organización salvo que un arnés los cambie.",

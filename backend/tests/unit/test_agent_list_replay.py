@@ -8,7 +8,7 @@ from app.ai.agents.planner.planner_v3 import _RecordCounter
 from app.ai.context.parts import Outcome, ToolCallPart, ToolResultPart
 from app.ai.context.replay_args import compact_replayed_args
 from app.ai.context.transcript import Transcript
-from app.ai.agents.planner.prompt_builder import PromptBuilder
+from app.ai.agents.planner.prompt_parts import PromptParts
 from app.ai.tools.implementations.submit_list import SubmitListTool
 
 RECORDS = [
@@ -136,7 +136,7 @@ def test_legacy_past_observations_compact_submit_args():
             "observation": {"success": True, "summary": "saved"}, "loop_index": 0},
            {"tool_name": "submit_list", "tool_input": {"list_id": "L1", "records": RECORDS},
             "observation": {"success": False, "summary": "rejected"}, "loop_index": 0}]
-    out = PromptBuilder._compact_past_observations(obs)
+    out = PromptParts._compact_past_observations(obs)
     assert out[0]["tool_input"]["records"] == _expected_compact(RECORDS)
     assert out[1]["tool_input"]["records"] == RECORDS
     assert obs[0]["tool_input"]["records"] is RECORDS

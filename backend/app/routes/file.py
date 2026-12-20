@@ -1,8 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
-from fastapi.responses import FileResponse, Response
-from sqlalchemy.orm import Session
+from fastapi.responses import Response
 from sqlalchemy import select
-from app.dependencies import get_db
 from typing import Optional
 import asyncio
 import os

@@ -16,7 +16,6 @@ subscribes to the live queue when this worker owns the run. The contracts:
      run lives, and gone once unregistered.
 """
 
-import asyncio
 
 import pytest
 

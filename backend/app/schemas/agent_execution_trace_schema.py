@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-from datetime import datetime
 from typing import List, Optional, Any, Dict
 
 from .base import OptionalUTCDatetime
@@ -196,6 +195,11 @@ class ConversationTraceResponse(BaseModel):
     report_title: Optional[str] = None
     user_name: Optional[str] = None
     user_email: Optional[str] = None
+    # What the trace's result cards offer this viewer: Edit (the query itself,
+    # run only) when they can read the report, else "Edit a copy" (its
+    # code as a saved query of their own). Seeing the run in the console does
+    # not make the report readable (agent managers), and the query routes 404.
+    viewer_can_read_queries: bool = False
     external_platform: Optional[str] = None  # 'slack', 'teams', 'email'; null = web UI
     # Top-level turns only: sub-agent child runs are counted separately.
     total_turns: int = 0

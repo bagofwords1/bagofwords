@@ -116,9 +116,20 @@
     dmsans: "'DM Sans', 'Segoe UI', system-ui, sans-serif",
     jetbrains: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
     plexmono: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
-    system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    // The fonts an organization can pick in Settings → Branding. Unlike the
+    // faces above they are vendored with their Hebrew subset as well as the
+    // Latin one, so a Hebrew dashboard is set in the brand's face too.
+    heebo: "'Heebo', 'Segoe UI', system-ui, sans-serif",
+    assistant: "'Assistant', 'Segoe UI', system-ui, sans-serif",
+    rubik: "'Rubik', 'Segoe UI', system-ui, sans-serif",
+    notohebrew: "'Noto Sans Hebrew', 'Segoe UI', system-ui, sans-serif",
+    opensans: "'Open Sans', 'Segoe UI', system-ui, sans-serif",
+    frankruhl: "'Frank Ruhl Libre', 'Iowan Old Style', Georgia, serif"
   };
   window.BOW_FONTS = FONT_STACKS;
+  // Branding font key (backend THEME_FONTS) -> FONT_STACKS key.
+  var BRAND_FONTS = { 'heebo': 'heebo', 'assistant': 'assistant', 'rubik': 'rubik', 'noto-sans-hebrew': 'notohebrew', 'open-sans': 'opensans', 'frank-ruhl-libre': 'frankruhl' };
 
   var RADIUS = {
     sharp: { sm: '3px', md: '5px', lg: '8px' },
@@ -227,6 +238,122 @@
     return document.documentElement.classList.contains('dark');
   }
 
+  // ── The organization's brand ───────────────────────────────────────────────
+  // An organization can ask (Settings → Branding) for its new dashboards to
+  // start in its own look. The page then begins with one line,
+  //   setBrand({ accent, mode, background, radius, font, headingFont, org })
+  // which the create tool writes; a page without it is drawn exactly as
+  // before. The brand sits BETWEEN the theme and the author: it replaces what
+  // the theme chose (accent, lead chart colour, appearance, dark page colour,
+  // corners, faces) and any override passed to setTheme replaces it in turn.
+  // Legacy pages ignore it.
+  var _brand = null;
+  var _HEX6 = /^#[0-9a-f]{6}$/i;
+  function _lum(rgb) {
+    function c(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * c(rgb[0]) + 0.7152 * c(rgb[1]) + 0.0722 * c(rgb[2]);
+  }
+  function _contrast(a, b) {
+    var la = _lum(_hexToRgb(a) || [0, 0, 0]), lb = _lum(_hexToRgb(b) || [0, 0, 0]);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function _mix(a, b, t) {
+    var x = _hexToRgb(a) || [0, 0, 0], y = _hexToRgb(b) || [0, 0, 0];
+    return '#' + [0, 1, 2].map(function(i) { return ('0' + Math.round(x[i] + (y[i] - x[i]) * t).toString(16)).slice(-2); }).join('');
+  }
+  // The brand colour, moved toward black or white only as far as it takes to
+  // stand out from the ground it is drawn on (3:1 — the bar for a chart mark
+  // or a large control; body text never uses the accent).
+  function _fitAccent(hex, ground) {
+    var toward = _lum(_hexToRgb(ground) || [255, 255, 255]) > 0.4 ? '#000000' : '#ffffff';
+    var out = hex;
+    for (var i = 1; i <= 12 && _contrast(out, ground) < 3; i++) out = _mix(hex, toward, i * 0.07);
+    return out;
+  }
+  // Text on the accent: whichever of near-black and white reads better. One
+  // of the two always clears 4.5:1 (they cross at about 4.6).
+  function _inkOn(hex) { return _contrast('#0b0b0c', hex) >= _contrast('#ffffff', hex) ? '#0b0b0c' : '#ffffff'; }
+  // The lead series takes the brand colour; a theme colour too close to it is
+  // dropped so two series never read as one.
+  // The accent leads; the theme's other series colours follow, minus any that
+  // would read as the accent again. The palette keeps its length — a chart
+  // with more series than colours starts repeating — so what was dropped is
+  // made up with tints of what is left.
+  function _brandChart(accent, chart, ink) {
+    var src = chart || [];
+    var far = function(x, y) {
+      var p = _hexToRgb(x), q = _hexToRgb(y); if (!p || !q) return false;
+      return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 90;
+    };
+    var out = [accent];
+    src.slice(1).concat(src.slice(0, 1)).forEach(function(c) {
+      if (out.every(function(o) { return far(o, c); })) out.push(String(c).toLowerCase());
+    });
+    var base = out.slice(), k = 0;
+    while (out.length < src.length && k < base.length * 2) {
+      var tint = _mix(base[(k + 1) % base.length], ink || '#808080', k < base.length ? 0.4 : 0.65);
+      if (out.indexOf(tint) < 0 && far(tint, accent)) out.push(tint);
+      k++;
+    }
+    return out;
+  }
+  function _normalizeBrand(b) {
+    if (!b || typeof b !== 'object') return null;
+    var out = {};
+    if (_HEX6.test(b.accent || '')) out.accent = String(b.accent).toLowerCase();
+    if (b.mode === 'light' || b.mode === 'dark') out.mode = b.mode;
+    if (out.mode === 'dark' && _HEX6.test(b.background || '')) out.background = String(b.background).toLowerCase();
+    if (b.radius === 'sharp' || b.radius === 'round') out.radius = b.radius;
+    if (BRAND_FONTS[b.font]) out.font = FONT_STACKS[BRAND_FONTS[b.font]];
+    if (BRAND_FONTS[b.headingFont]) out.headingFont = FONT_STACKS[BRAND_FONTS[b.headingFont]];
+    if (typeof b.org === 'string' && /^[0-9a-f-]{8,64}$/i.test(b.org)) out.org = b.org;
+    if (b.logo === false) out.logo = false;
+    return out;
+  }
+  function _applyBrand(base) {
+    var b = _brand;
+    if (!b || LEGACY) return;
+    base.brand = true;
+    if (b.mode === 'dark') { base.forcedDark = true; base.forcedLight = false; }
+    if (b.mode === 'light') { base.forcedDark = false; base.forcedLight = true; }
+    if (b.background) {
+      var d = base.dark, bg = b.background;
+      d.bg = bg;
+      d.surface = _mix(bg, '#ffffff', 0.05);
+      d.surface2 = _mix(bg, '#ffffff', 0.09);
+      d.line = _mix(bg, '#ffffff', 0.15);
+      d.line2 = _mix(bg, '#ffffff', 0.24);
+    }
+    if (b.accent) {
+      ['light', 'dark'].forEach(function(mode) {
+        var pal = base[mode];
+        // Fitted against the card as well as the page: marks sit on both.
+        var acc = _fitAccent(_fitAccent(b.accent, pal.bg), pal.surface);
+        pal.accent = acc;
+        pal.accentInk = _inkOn(acc);
+        pal.chart = _brandChart(acc, pal.chart, pal.ink);
+      });
+    }
+    if (b.radius) base.radius = b.radius;
+    if (b.font) base.fonts.body = b.font;
+    var heading = b.headingFont || b.font;
+    if (heading) { base.fonts.display = heading; base.fonts.numeric = heading; }
+  }
+  var _lastThemeArgs = null;
+  // setBrand({...}) — the organization's look for this page; setBrand(null)
+  // declines it. Written by the create tool as the script's first line.
+  window.setBrand = function(brand) {
+    _brand = LEGACY ? null : _normalizeBrand(brand);
+    window.__bowBrand = _brand;
+    // Whatever order the two calls come in, the page ends up the same.
+    _theme = _lastThemeArgs ? _resolveTheme(_lastThemeArgs[0], _lastThemeArgs[1]) : null;
+    if (_theme) _themeName = _theme.name;
+    if (_tokens) _applyTheme();
+    for (var i = 0; i < _brandListeners.length; i++) { try { _brandListeners[i](); } catch (e) {} }
+    return _brand;
+  };
+  var _brandListeners = [];
+
   // Resolve (name | spec) + overrides into a full theme spec.
   function _resolveTheme(spec, overrides) {
     var base;
@@ -247,6 +374,7 @@
     } else {
       base = _clone(THEMES.slate); base.name = 'slate';
     }
+    _applyBrand(base);
     var o = overrides || {};
     // Overrides apply to both palettes: colors that read the same on either
     // ground (accent, chart) go straight through; grounds (bg/surface) only
@@ -272,6 +400,8 @@
     if (o.shadow) base.shadow = o.shadow;
     if (o.forcedDark != null) base.forcedDark = !!o.forcedDark;
     if (o.mode === 'dark') base.forcedDark = true;
+    if (o.mode === 'light') { base.forcedDark = false; base.forcedLight = true; }
+    if (base.forcedDark) base.forcedLight = false;
     if (!RADIUS[base.radius]) base.radius = 'soft';
     if (!SHADOWS[base.shadow]) base.shadow = 'soft';
     return base;
@@ -367,6 +497,10 @@
   function _applyTheme() {
     if (!_theme) _theme = _resolveTheme(_themeName);
     _forcedDark = !!_theme.forcedDark;
+    // A brand (or an author) can fix the light appearance too. The host's
+    // colour-mode message and the forced-dark watcher both honour this flag.
+    window.__bowForcedLight = !!_theme.forcedLight && !_forcedDark;
+    if (window.__bowForcedLight && _bowIsDark()) document.documentElement.classList.remove('dark');
     if (_forcedDark && !_bowIsDark()) {
       window.__bowForcedDark = true;
       document.documentElement.classList.add('dark');
@@ -383,6 +517,7 @@
   // setTheme('ledger') | setTheme('atelier', { accent: '#d63c5e', fontDisplay: BOW_FONTS.playfair })
   // | setTheme({ extends: 'slate', name: 'acme', light: {...}, dark: {...} })
   window.setTheme = function(spec, overrides) {
+    _lastThemeArgs = [spec, overrides];
     _theme = _resolveTheme(spec, overrides);
     _themeName = _theme.name;
     _applyTheme();
@@ -1409,17 +1544,126 @@
     ]);
   };
 
+  // OrgLogo — the organization's logo, for a page that carries its branding.
+  //   <OrgLogo />            in the theme's default size (28px tall)
+  //   <OrgLogo height={40}/>
+  // Draws nothing when the page has no brand, the brand has no logo, or the
+  // image cannot be loaded. The header components place one automatically
+  // (see _autoLogo), so a page rarely writes this itself.
+  //
+  // Where the image comes from: hosts with no network (thumbnail, PDF, HTML
+  // export, validation) hand it over as ARTIFACT_DATA.org.logo, a data URI;
+  // everywhere else it is the organization's CURRENT logo, fetched from the
+  // app by organization id, so replacing the logo updates every dashboard.
+  var _ORG_DATA = (window.ARTIFACT_DATA || {}).org || null;
+  var _ASSET_ORIGIN = (function() {
+    try {
+      var libs = window.__BOW_OPTIONAL_LIBS__ || {};
+      var any = libs.echarts || libs.pdfjsLib || (document.currentScript && document.currentScript.src) || '';
+      return any ? new URL(any, document.baseURI).origin : '';
+    } catch (e) { return ''; }
+  })();
+  function _logoSrc() {
+    if (_ORG_DATA && typeof _ORG_DATA.logo === 'string' && _ORG_DATA.logo.indexOf('data:image/') === 0) return _ORG_DATA.logo;
+    var b = _brand;
+    if (!b || !b.org || b.logo === false) return null;
+    if (!_ASSET_ORIGIN || _ASSET_ORIGIN === 'null') return null;
+    return _ASSET_ORIGIN + '/api/general/logo/' + b.org;
+  }
+  // How bright is the logo itself? Measured from its opaque pixels, once per
+  // image. A white wordmark on a light page (or a black one on a dark page)
+  // would vanish, so when the logo and the page are too close in brightness
+  // it gets a contrasting plate. The test is contrast against THIS page, not
+  // a light/dark label: a saturated red is "dark" by luminance and still
+  // perfectly visible on black.
+  var _logoTone = {};
+  var _logoLum = {};
+  var LOGO_MIN_CONTRAST = 1.8;
+  function _measureTone(img, src) {
+    try {
+      var n = 24, c = document.createElement('canvas');
+      c.width = n; c.height = n;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, n, n);
+      var px = ctx.getImageData(0, 0, n, n).data, sum = 0, w = 0;
+      for (var i = 0; i < px.length; i += 4) {
+        var a = px[i + 3] / 255;
+        if (a < 0.2) continue;
+        sum += _lum([px[i], px[i + 1], px[i + 2]]) * a; w += a;
+      }
+      // Mostly transparent with nothing to measure: no opinion.
+      var L = w > 4 ? sum / w : null;
+      _logoLum[src] = L;
+      _logoTone[src] = L == null ? 'mixed' : L > 0.6 ? 'light' : L < 0.05 ? 'dark' : 'mixed';
+    } catch (e) { _logoLum[src] = null; _logoTone[src] = 'mixed'; }
+    return _logoTone[src];
+  }
+  var _explicitLogos = 0;
+  window.OrgLogo = function(props) {
+    props = props || {};
+    var theme = window.useTheme();
+    var _b = React.useState(0), bump = _b[1];
+    React.useEffect(function() {
+      var fn = function() { bump(function(c) { return c + 1; }); };
+      _brandListeners.push(fn);
+      // An author-placed logo replaces the automatic one in the header.
+      if (!props.__auto) { _explicitLogos++; for (var i = 0; i < _brandListeners.length; i++) { try { _brandListeners[i](); } catch (e) {} } }
+      return function() {
+        var i = _brandListeners.indexOf(fn); if (i >= 0) _brandListeners.splice(i, 1);
+        if (!props.__auto) { _explicitLogos--; for (var j = 0; j < _brandListeners.length; j++) { try { _brandListeners[j](); } catch (e) {} } }
+      };
+    }, []);
+    var src = LEGACY ? null : _logoSrc();
+    var _s = React.useState({ src: null, ok: false, failed: false }), st = _s[0], setSt = _s[1];
+    if (!src || (props.__auto && _explicitLogos > 0)) return null;
+    if (st.src === src && st.failed) return null;
+    var ready = st.src === src && st.ok;
+    var tone = _logoTone[src] || 'mixed';
+    var ground = _lum(_hexToRgb((theme && theme.colors && theme.colors.bg) || '#ffffff') || [255, 255, 255]);
+    var L = _logoLum[src];
+    var plate = ready && L != null && (Math.max(L, ground) + 0.05) / (Math.min(L, ground) + 0.05) < LOGO_MIN_CONTRAST;
+    // The plate has to contrast with the LOGO (a light logo gets a dark
+    // plate), not with the page it sits on.
+    var lightLogo = L != null && L > 0.3;
+    var height = props.height > 0 ? +props.height : 28;
+    return h('span', {
+      className: _join('bow-org-logo inline-flex items-center shrink-0', props.className),
+      'data-bow-org-logo': props.__auto ? 'auto' : 'placed',
+      'data-logo-tone': tone, 'data-logo-plate': plate ? 'true' : 'false',
+      style: Object.assign({
+        // The plate is the opposite ground, not the accent: a logo keeps its
+        // own colours and only needs something to be seen against.
+        background: plate ? (lightLogo ? '#16161a' : '#ffffff') : 'transparent',
+        padding: plate ? '5px 10px' : 0,
+        borderRadius: 'var(--bow-radius-sm)',
+        opacity: ready ? 1 : 0, transition: 'opacity 120ms ease-out'
+      }, props.style)
+    }, h('img', {
+      src: src, alt: props.alt || '', crossOrigin: src.indexOf('data:') === 0 ? undefined : 'anonymous',
+      style: { height: height + 'px', width: 'auto', maxWidth: Math.round(height * 5.5) + 'px', objectFit: 'contain', display: 'block' },
+      onLoad: function(e) { if (!_logoTone[src]) _measureTone(e.currentTarget, src); setSt({ src: src, ok: true, failed: false }); },
+      onError: function() { setSt({ src: src, ok: false, failed: true }); }
+    }));
+  };
+  // What the header components show when the author placed no logo.
+  window.__bowAutoLogo = function(key) {
+    if (LEGACY || !_brand || _brand.logo === false) return null;
+    if (!_logoSrc()) return null;
+    return h(window.OrgLogo, { key: key || 'bow-org-logo', __auto: true });
+  };
+
   // PageHeader — the page's opening: eyebrow, display title, subtitle, actions.
   window.PageHeader = function(props) {
     props = props || {};
     var big = props.size === 'lg';
+    var autoLogo = window.__bowAutoLogo('logo');
     return h('header', { className: _join('flex flex-wrap items-end justify-between gap-x-6 gap-y-3', props.className), style: props.style }, [
       h('div', { key: 'l', className: 'min-w-0' }, [
         props.eyebrow ? h(window.Eyebrow, { key: 'e', className: 'text-[11px] font-medium uppercase tracking-eyebrow text-accent mb-2' }, props.eyebrow) : null,
         h('h1', { key: 't', className: _mergeClasses(big ? 'text-4xl md:text-5xl leading-[1.05] font-display text-ink' : 'text-2xl md:text-3xl leading-tight font-display text-ink', props.titleClassName) }, props.title),
         props.subtitle ? h('p', { key: 's', className: _mergeClasses('mt-2 text-sm md:text-[15px] text-ink-2 max-w-2xl', props.subtitleClassName) }, props.subtitle) : null
       ]),
-      props.actions ? h('div', { key: 'r', className: 'flex flex-wrap items-center gap-2' }, props.actions) : null
+      (props.actions || autoLogo) ? h('div', { key: 'r', className: 'flex flex-wrap items-center gap-3' }, autoLogo, props.actions) : null
     ]);
   };
 
@@ -2457,6 +2701,11 @@ function _dtDetectDir(cols, rows) {
       var root = document.getElementById('root');
       var forced = !!(root && (root.classList.contains('dark') || root.querySelector(':scope .dark'))) || _forcedDark;
       window.__bowForcedDark = forced;
+      if (!forced && window.__bowForcedLight && _bowIsDark()) {
+        document.documentElement.classList.remove('dark');
+        try { window.dispatchEvent(new CustomEvent('bow-colormode', { detail: { mode: 'light' } })); } catch (e) {}
+        return;
+      }
       if (forced && !_bowIsDark()) {
         document.documentElement.classList.add('dark');
         try { window.dispatchEvent(new CustomEvent('bow-colormode', { detail: { mode: 'dark' } })); } catch (e) {}
@@ -2465,6 +2714,9 @@ function _dtDetectDir(cols, rows) {
     try {
       var mo = new MutationObserver(sync);
       mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      // <html> too: the host toggles `dark` there, and a page fixed to the
+      // light appearance has to take it back off.
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
       sync();
     } catch (e) { /* non-fatal */ }
   })();
@@ -5851,8 +6103,8 @@ function _dtDetectDir(cols, rows) {
   // `bow` is unchanged), and the bare globals are untouched.
   var BOW_HELPER_NAMES = [
     'useArtifactData', 'vizById', 'useParams', 'useParamOptions', 'useFilters', 'useCurrentUser',
-    'useConversation', 'usePresence', 'useTheme', 'setTheme', 'fmt', 'exportCSV', 'share',
-    'BOW_FONTS', 'BOW_THEMES',
+    'useConversation', 'usePresence', 'useTheme', 'setTheme', 'setBrand', 'fmt', 'exportCSV', 'share',
+    'BOW_FONTS', 'BOW_THEMES', 'OrgLogo',
     'useState', 'useEffect', 'useMemo', 'useCallback', 'useRef',
     'PageHeader', 'KPICard', 'SectionCard', 'DataTable', 'EChart', 'TrendChart', 'RankChart',
     'FilterBar', 'FilterSelect', 'FilterSearch', 'FilterDateRange', 'Segmented', 'Tabs',

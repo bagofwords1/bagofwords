@@ -1,5 +1,26 @@
 # Release Notes
 
+## Version 0.0.657 (December 19, 2026)
+- Added Settings → Branding: an organization's own colours, fonts, corners, tagline and home page picture and greeting, with starter themes (#2224)
+- Added branding for new dashboards: the organization's colours, fonts, corners and logo (#2229) — Settings → Branding, "Use this branding in dashboards" (off by default)
+- Added Tableau sign-in with a connected app (Direct Trust), as a service account or as each member, and a limit on which Tableau projects a connection reaches (#2218)
+- Added a browser identity per browser connection (user agent, locale, time zone, window size) and an opt-in stealth mode (#2223)
+- Added warnings before changing or deleting a saved query that published dashboards read, and a notice to each dashboard's owner with Fix with the agent (#2210)
+- Added a per-organization Landlock setting for running generated code (#2215) — AI settings → Sandbox, "Landlock" (Default / Yes / No)
+- Changed the Invite Member dialog to say why an address can't be invited (#2220)
+- Changed per-user Exchange connections to require each member's own sign-in, with a way to replace a saved Windows login (#2213)
+- Removed the legacy `/old_agents` pages and the v2 planner (#2194) — `BOW_PLANNER=v2` now runs v3
+- Fixed Power BI Reindex failing for users with more than 60 item-shared models (#2221)
+- Fixed Edit on a result card in a run's trace doing nothing; it opens a run-only editor, or Edit a copy (#2212)
+- Fixed a wide table in the dashboard chat pushing the whole answer sideways; the table scrolls inside its bubble (#2219)
+- Fixed charts in an answer waiting about 12 seconds to draw on PostgreSQL deployments (#2228)
+- Fixed images not rendering in shared and exported documents (#2194)
+- Fixed server errors on report summary, saving column-level security and running a protected saved query with edits (#2194)
+- Fixed indexing failing when a data source returned names or values with a NUL byte or a broken character (#2216)
+- Fixed large cache refreshes failing with a DuckDB internal error when the table changed shape mid-load (#2217)
+- Fixed QVD refreshes running out of memory on wide files (#2211)
+- Fixed a multipart upload denial-of-service and an upload path traversal by updating `starlette` and `python-multipart` (#2226)
+
 ## Version 0.0.656 (December 16, 2026)
 - Added `llm` functions in generated code that classify, filter, score, extract or rewrite a whole column (#1950) — AI settings, "LLM functions in code" (off by default)
 - Added `llm.decide` for asking several questions about every row in one request, with saved answers, resume after a stop, and live progress (#2137) — AI settings, "Default decision model" and "Keep LLM answers (days)" (default 90)

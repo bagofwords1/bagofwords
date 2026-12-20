@@ -482,7 +482,7 @@
                     />
                     <p class="mt-1.5 text-xs text-ink-muted">
                         <template v-if="inviteBlocked.length">
-                            <span class="text-red-600 dark:text-red-400">{{ $t('settings.members.inviteNeedsFix', { count: inviteBlocked.length }, inviteBlocked.length) }}</span>
+                            <span class="text-red-600 dark:text-red-400" data-testid="invite-blocked-reason">{{ inviteBlockedMessage }}</span>
                             <button
                                 type="button"
                                 class="ms-1 text-blue-600 hover:underline dark:text-blue-400 disabled:opacity-50"
@@ -1425,6 +1425,30 @@ const canSendInvites = computed(() =>
     && (inviteForm.value.emails.length > 1 || inviteAttributesValid.value)
     && !(availableRoles.value.length > 0 && !inviteForm.value.role_ids.length))
 
+// Say why, not just how many: the reason is otherwise only in the chip's hover title.
+// One address names it; several are counted per reason.
+const inviteBlockedMessage = computed(() => {
+    const invalid: string[] = []
+    const members: string[] = []
+    const failed: string[] = []
+    for (const e of inviteBlocked.value) {
+        if (!isValidEmail(e)) invalid.push(e)
+        else if (inviteSendErrors.value[e]) failed.push(e)
+        else members.push(e)
+    }
+    // Isolate the address so it keeps its order inside an RTL sentence.
+    const iso = (e: string) => `\u2068${e}\u2069`
+    const parts: string[] = []
+    if (members.length) parts.push(t('settings.members.inviteBlockedMember', { email: iso(members[0]), count: members.length }, members.length))
+    if (invalid.length) parts.push(t('settings.members.inviteBlockedInvalid', { email: iso(invalid[0]), count: invalid.length }, invalid.length))
+    if (failed.length === 1) {
+        // A server reason may lack a full stop; another sentence can follow it.
+        const reason = inviteSendErrors.value[failed[0]].trim()
+        parts.push(t('settings.members.inviteBlockedFailedOne', { email: iso(failed[0]), reason: /[.!?…]$/.test(reason) ? reason : `${reason}.` }))
+    }
+    else if (failed.length) parts.push(t('settings.members.inviteBlockedFailedMany', { count: failed.length }))
+    return parts.join(' ')
+})
 function removeBlockedInvites() {
     const blocked = new Set(inviteBlocked.value)
     inviteForm.value.emails = inviteForm.value.emails.filter(e => !blocked.has(e))

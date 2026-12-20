@@ -112,7 +112,7 @@ watch([rendered, () => props.activeHunk, () => props.busyHunk], syncStateClasses
   cursor: pointer;
   user-select: none;
 }
-.instruction-diff :deep(.md-diff-gap:hover) { color: #4b5563; }
+.instruction-diff :deep(.md-diff-gap:hover) { color: rgb(var(--color-gray-600, 75 85 99)); }
 
 /* Code keeps its own colours; a change inside it is still marked. */
 .instruction-diff :deep(pre ins.md-diff-ins),
