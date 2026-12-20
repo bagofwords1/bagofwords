@@ -2343,37 +2343,17 @@ class LLM:
         should_record: bool,
     ) -> None:
         """Async variant — same in-memory accumulation, never blocks on DB."""
-        context = self._usage_limit_context
-        if not should_record or context is None or context.session_maker is None:
-            return
-        total_tokens = self._quota_total_tokens(
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            cache_read_tokens=cache_read_tokens,
-            cache_creation_tokens=cache_creation_tokens,
-        )
-        if total_tokens <= 0:
-            return
-        metadata = {
-            "provider": self.provider,
-            "model_id": self.model_id,
-            "scope": scope or context.source,
-            "scope_ref_id": scope_ref_id or context.source_ref_id,
-            "prompt_tokens": prompt_tokens or 0,
-            "completion_tokens": completion_tokens or 0,
-            "cache_read_tokens": cache_read_tokens or 0,
-            "cache_creation_tokens": cache_creation_tokens or 0,
-        }
-        context.add_tokens(total_tokens, metadata)
-        cost_micro = self._quota_cost_micro_usd(
+        # Same accounting as the sync path; nothing in it awaits.
+        self._record_usage_limit_sync(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             cache_read_tokens=cache_read_tokens,
             cache_creation_tokens=cache_creation_tokens,
             cache_write_12h_tokens=cache_write_12h_tokens,
+            scope=scope,
+            scope_ref_id=scope_ref_id,
+            should_record=should_record,
         )
-        if cost_micro > 0:
-            context.add_cost(cost_micro, metadata)
 
     def _schedule_usage_record(
         self,
