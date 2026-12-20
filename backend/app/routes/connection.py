@@ -720,6 +720,23 @@ async def update_connection(
     )
 
 
+@router.get("/{connection_id}/dashboards")
+@requires_resource_permission('connection', 'manage_connection')
+async def get_connection_delete_dashboards(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """For the warning before a connection is deleted: the published
+    dashboards that use it through any agent it is linked to (names only of
+    those the caller may open), and how many more may."""
+    from app.services.connection_dependencies import dashboards_using_connection_anywhere, visible_to
+
+    found = await dashboards_using_connection_anywhere(db, str(organization.id), connection_id)
+    return await visible_to(db, found, current_user)
+
+
 @router.delete("/{connection_id}")
 @requires_resource_permission('connection', 'manage_connection')
 async def delete_connection(

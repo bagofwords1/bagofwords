@@ -1649,6 +1649,15 @@ class ConnectionService:
         # deleted stops the connection delete before anything is removed.
         for ds_id, ds_name in sole_connectors:
             await ds_service._assert_nothing_blocks_agent_delete(db, ds_id, ds_name)
+        # The dashboards that use it through a connector deleted with it:
+        # found now, told once the delete is done. (Those that use it through
+        # an agent that is kept are told by the unlink below.)
+        from app.services import connection_dependencies as conn_deps
+        connection_label = connection.name
+        through_connectors = [
+            (ds_name, await conn_deps.dashboards_using_connection(db, organization_id, ds_id, str(connection_id)))
+            for ds_id, ds_name in sole_connectors
+        ]
         deleted_connector_names: list = []
         for ds_id, ds_name in sole_connectors:
             await ds_service.delete_data_source(db, ds_id, organization, current_user)
@@ -1664,6 +1673,7 @@ class ConnectionService:
             await ds_service.remove_connection_from_domain(
                 db=db, data_source_id=ds_id, connection_id=str(connection_id),
                 organization=organization, current_user=current_user,
+                notice_kind=conn_deps.DELETED,
             )
             if n_connections <= 1:
                 connectionless_agent_names.append(ds_name)
@@ -1703,6 +1713,12 @@ class ConnectionService:
         # A generated demo dataset's SQLite file belongs to its connection.
         from app.services.demo_data.installer import remove_generated_file
         remove_generated_file(deleted_config)
+
+        for ds_name, found in through_connectors:
+            if found["sure"]:
+                await conn_deps.tell_owners(
+                    db, organization_id, found["sure"], kind=conn_deps.DELETED, agent_name=ds_name,
+                    connection_name=connection_label, remaining=[], actor_id=current_user_id)
 
         # Audit log
         try:
