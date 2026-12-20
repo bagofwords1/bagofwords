@@ -3060,7 +3060,8 @@
       "data_source": "Agent",
       "connection": "Anslutning",
       "llm_model": "Modell",
-      "folder": "Mapp"
+      "folder": "Mapp",
+      "harness": "Sele"
     },
     "levels": {
       "use": "Kan använda",
@@ -6136,7 +6137,10 @@
     "harness.config_invalid": "En inställning i selen är ogiltig",
     "harness.agent_forbidden": "Du kan bara koppla agenter som du hanterar",
     "harness.default_must_be_global": "Bara en sele för alla konversationer kan vara organisationens standard",
-    "harness.not_available": "Den här selen är inte tillgänglig för den här konversationen"
+    "harness.not_available": "Den här selen är inte tillgänglig för den här konversationen",
+    "harness.setting_locked": "Den här inställningen är låst av din organisation",
+    "harness.setting_looser": "Bara en organisationsadministratör kan göra den här inställningen mindre strikt än organisationens",
+    "harness.publish_forbidden": "Bara den som hanterar alla selar kan erbjuda en till alla"
   },
   "email": {
     "dashboardShare": {
@@ -9957,19 +9961,15 @@
     "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
   },
   "harnesses": {
-    "title": "Selar",
     "subtitle": "En sele är en namngiven uppsättning AI-inställningar. Konversationer körs med organisationens inställningar om inte en sele ändrar dem.",
     "new": "Ny sele",
     "newTitle": "Ny sele",
     "untitled": "Namnlös sele",
     "create": "Skapa sele",
     "loadFailed": "Selarna kunde inte läsas in.",
-    "emptyTitle": "Inga selar ännu",
-    "emptyHint": "Skapa en för att ge vissa agenter eller personer andra gränser, säkerhetsinställningar eller ett annat beteende.",
     "defaultBadge": "Standard",
     "changedCount": "Inga inställningar ändrade | {n} inställning ändrad | {n} inställningar ändrade",
     "appliesAgents": "För {names}",
-    "appliesDefault": "Alla konversationer, om ingen annan sele gäller",
     "appliesPublic": "Alla kan välja den",
     "appliesShared": "Bara de som den delas med kan välja den",
     "notFound": "Den här selen finns inte, eller så kan du inte redigera den.",
@@ -9990,17 +9990,15 @@
       "title": "Var den gäller",
       "description": "En sele gäller antingen alla konversationer eller vissa agenter.",
       "global": "Alla konversationer",
-      "globalHint": "Användare väljer den i inmatningsrutan, eller så gäller den som organisationens standard.",
+      "globalHint": "Väljs i inmatningsrutan.",
       "forAgents": "Vissa agenter",
       "forAgentsHint": "Konversationer med de här agenterna körs med den automatiskt.",
       "public": "Alla kan välja den",
       "publicHint": "När det är av kan bara de personer och grupper du delar den med välja den.",
-      "default": "Organisationens standard",
-      "defaultHint": "Alla konversationer utan en annan sele körs med den.",
-      "defaultNeedsAdmin": "Bara de som hanterar alla selar kan ange standarden.",
       "agents": "Agenter",
       "agentsHint": "Du kan koppla de agenter du hanterar.",
-      "agentsPlaceholder": "Välj agenter"
+      "agentsPlaceholder": "Välj agenter",
+      "publicNeedsManager": "Bara de som hanterar alla selar kan erbjuda en till alla. Dela den nedan med personer, grupper eller roller."
     },
     "settings": {
       "title": "Inställningar",
@@ -10014,7 +10012,9 @@
       "noLimit": "Ingen gräns",
       "changedInGroup": "Ändrade: {n}",
       "textPlaceholder": "Skriv det med enkla ord",
-      "notSet": "Inte angivet"
+      "notSet": "Inte angivet",
+      "lockedByAdmin": "Låst av organisationens administratörer",
+      "tightenOnly": "Du kan göra detta striktare än organisationen, inte mindre strikt"
     },
     "groups": {
       "decisions": "Beslut",
@@ -10049,9 +10049,13 @@
       "canManage": "Kan hantera",
       "levelFor": "Åtkomstnivå för {name}",
       "remove": "Ta bort {name}",
-      "addPlaceholder": "Lägg till en person eller grupp",
+      "addPlaceholder": "Lägg till en person, grupp eller roll",
       "add": "Lägg till",
-      "saveFailed": "Åtkomsten kunde inte uppdateras"
+      "saveFailed": "Åtkomsten kunde inte uppdateras",
+      "kinds": {
+        "group": "Grupp",
+        "role": "Roll"
+      }
     },
     "picker": {
       "title": "Sele",
@@ -10069,6 +10073,29 @@
       "behaviour": "Följdfrågor, kvalitetsbedömning och bakgrundskörningar",
       "safety": "Webbåtkomst, sandlådeisolering och radgränser",
       "limits": "Promptar som varje person får skicka. 0 betyder ingen gräns"
+    },
+    "orgDefault": {
+      "name": "Organisationens standard",
+      "appliesTo": "Alla konversationer utgår från de här värdena",
+      "description": "Det här är organisationens AI-inställningar. Varje sele utgår från dem och ändrar bara det den behöver. Lås en inställning för att hindra alla selar från att ändra den.",
+      "lockedCount": "Inga inställningar låsta | {n} låst | {n} låsta",
+      "lock": "Lås: ingen sele kan ändra detta",
+      "unlock": "Lås upp: selar får ändra detta",
+      "adminOnly": "Bara organisationens administratörer kan ändra standarden.",
+      "saved": "Organisationens standard har sparats"
+    },
+    "quick": {
+      "title": "Redigera sele",
+      "edit": "Redigera",
+      "editNamed": "Redigera {name}",
+      "nothingChanged": "Den här selen ändrar ingenting ännu.",
+      "addSetting": "Lägg till en inställning",
+      "openFull": "Öppna hela redigeraren",
+      "saveCopy": "Spara som kopia",
+      "copyName": "Kopia av {name}",
+      "usedByAgents": "Används av konversationer med {names}",
+      "usedByEveryone": "Alla kan välja den här selen",
+      "usedByShared": "Används av de personer den delas med"
     }
   }
 }

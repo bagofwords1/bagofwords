@@ -3060,7 +3060,8 @@
       "data_source": "وكيل",
       "connection": "اتصال",
       "llm_model": "نموذج",
-      "folder": "مجلد"
+      "folder": "مجلد",
+      "harness": "Harness"
     },
     "levels": {
       "use": "يمكنه الاستخدام",
@@ -6136,7 +6137,10 @@
     "harness.config_invalid": "أحد إعدادات Harness غير صالح",
     "harness.agent_forbidden": "يمكنك إرفاق الوكلاء الذين تديرهم فقط",
     "harness.default_must_be_global": "يمكن فقط لـ Harness مخصص لكل المحادثات أن يكون الافتراضي للمؤسسة",
-    "harness.not_available": "هذا الـ Harness غير متاح لهذه المحادثة"
+    "harness.not_available": "هذا الـ Harness غير متاح لهذه المحادثة",
+    "harness.setting_locked": "هذا الإعداد مقفل من قِبل مؤسستك",
+    "harness.setting_looser": "يمكن لمسؤول المؤسسة فقط جعل هذا الإعداد أقل صرامة من المؤسسة",
+    "harness.publish_forbidden": "يمكن فقط لمن يدير كل Harness عرض واحد على الجميع"
   },
   "email": {
     "dashboardShare": {
@@ -9957,19 +9961,15 @@
     "instructionGone": "هذه التعليمات لم تعد موجودة أو لا يمكنك عرضها."
   },
   "harnesses": {
-    "title": "Harness",
     "subtitle": "Harness هو مجموعة مسمّاة من إعدادات الذكاء الاصطناعي. تعمل المحادثات بإعدادات المؤسسة ما لم يغيّرها Harness.",
     "new": "Harness جديد",
     "newTitle": "Harness جديد",
     "untitled": "Harness بلا عنوان",
     "create": "إنشاء Harness",
     "loadFailed": "تعذّر تحميل قائمة Harness.",
-    "emptyTitle": "لا يوجد Harness بعد",
-    "emptyHint": "أنشئ واحدًا لمنح بعض الوكلاء أو الأشخاص حدودًا أو إعدادات أمان أو سلوكًا مختلفًا.",
     "defaultBadge": "افتراضي",
     "changedCount": "لم يتغيّر أي إعداد | تغيّر {n} إعداد | عدد الإعدادات المتغيّرة: {n}",
     "appliesAgents": "لـ {names}",
-    "appliesDefault": "كل محادثة، ما لم ينطبق Harness آخر",
     "appliesPublic": "يمكن لأي شخص اختياره",
     "appliesShared": "يمكن فقط لمن تمت مشاركته معهم اختياره",
     "notFound": "هذا الـ Harness غير موجود، أو لا يمكنك تعديله.",
@@ -9990,17 +9990,15 @@
       "title": "أين ينطبق",
       "description": "يكون Harness إما لكل المحادثات أو لوكلاء محددين.",
       "global": "كل المحادثات",
-      "globalHint": "يختاره الأشخاص في مربع الرسائل، أو ينطبق بصفته الافتراضي للمؤسسة.",
+      "globalHint": "يختاره الأشخاص من مربع الرسائل.",
       "forAgents": "وكلاء محددون",
       "forAgentsHint": "المحادثات مع هؤلاء الوكلاء تعمل به تلقائيًا.",
       "public": "يمكن لأي شخص اختياره",
       "publicHint": "عند الإيقاف، يمكن فقط للأشخاص والمجموعات الذين تشاركه معهم اختياره.",
-      "default": "الافتراضي للمؤسسة",
-      "defaultHint": "كل محادثة ليس لها Harness آخر تعمل به.",
-      "defaultNeedsAdmin": "يمكن فقط لمن يديرون كل Harness تعيين الافتراضي.",
       "agents": "الوكلاء",
       "agentsHint": "يمكنك إرفاق الوكلاء الذين تديرهم.",
-      "agentsPlaceholder": "اختر وكلاء"
+      "agentsPlaceholder": "اختر وكلاء",
+      "publicNeedsManager": "يمكن فقط لمن يديرون كل Harness عرض واحد على الجميع. شاركه أدناه مع أشخاص أو مجموعات أو أدوار."
     },
     "settings": {
       "title": "الإعدادات",
@@ -10014,7 +10012,9 @@
       "noLimit": "بلا حد",
       "changedInGroup": "تم تغيير: {n}",
       "textPlaceholder": "اكتبه بكلمات بسيطة",
-      "notSet": "غير محدد"
+      "notSet": "غير محدد",
+      "lockedByAdmin": "مقفل من قِبل مسؤولي مؤسستك",
+      "tightenOnly": "يمكنك جعل هذا أكثر صرامة من المؤسسة، لا أقل صرامة"
     },
     "groups": {
       "decisions": "القرارات",
@@ -10049,9 +10049,13 @@
       "canManage": "يمكنه الإدارة",
       "levelFor": "مستوى الوصول لـ {name}",
       "remove": "إزالة {name}",
-      "addPlaceholder": "أضف شخصًا أو مجموعة",
+      "addPlaceholder": "أضف شخصًا أو مجموعة أو دورًا",
       "add": "إضافة",
-      "saveFailed": "تعذّر تحديث الوصول"
+      "saveFailed": "تعذّر تحديث الوصول",
+      "kinds": {
+        "group": "مجموعة",
+        "role": "دور"
+      }
     },
     "picker": {
       "title": "Harness",
@@ -10069,6 +10073,29 @@
       "behaviour": "أسئلة المتابعة وتقييم الجودة والتشغيل في الخلفية",
       "safety": "الوصول إلى الويب وعزل بيئة الحماية وحدود الصفوف",
       "limits": "الرسائل التي يمكن لكل شخص إرسالها. 0 يعني بلا حد"
+    },
+    "orgDefault": {
+      "name": "الافتراضي للمؤسسة",
+      "appliesTo": "كل محادثة تبدأ من هذه القيم",
+      "description": "هذه إعدادات الذكاء الاصطناعي لمؤسستك. كل Harness يبدأ منها ويغيّر فقط ما يحتاجه. اقفل إعدادًا لمنع أي Harness من تغييره.",
+      "lockedCount": "لا توجد إعدادات مقفلة | {n} مقفل | المقفلة: {n}",
+      "lock": "قفل: لا يمكن لأي Harness تغيير هذا",
+      "unlock": "فتح القفل: يمكن لأي Harness تغيير هذا",
+      "adminOnly": "يمكن لمسؤولي المؤسسة فقط تغيير الافتراضي.",
+      "saved": "تم حفظ الافتراضي للمؤسسة"
+    },
+    "quick": {
+      "title": "تعديل Harness",
+      "edit": "تعديل",
+      "editNamed": "تعديل {name}",
+      "nothingChanged": "هذا الـ Harness لا يغيّر شيئًا بعد.",
+      "addSetting": "إضافة إعداد",
+      "openFull": "فتح المحرر الكامل",
+      "saveCopy": "حفظ كنسخة",
+      "copyName": "نسخة من {name}",
+      "usedByAgents": "تستخدمه المحادثات مع {names}",
+      "usedByEveryone": "يمكن لأي شخص اختيار هذا الـ Harness",
+      "usedByShared": "يستخدمه من تمت مشاركته معهم"
     }
   }
 }

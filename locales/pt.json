@@ -3060,7 +3060,8 @@
       "data_source": "Agente",
       "connection": "Conexão",
       "llm_model": "Modelo",
-      "folder": "Pasta"
+      "folder": "Pasta",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Pode usar",
@@ -6136,7 +6137,10 @@
     "harness.config_invalid": "Uma configuração do harness não é válida",
     "harness.agent_forbidden": "Você só pode associar agentes que gerencia",
     "harness.default_must_be_global": "Só um harness para todas as conversas pode ser o padrão da organização",
-    "harness.not_available": "Este harness não está disponível para esta conversa"
+    "harness.not_available": "Este harness não está disponível para esta conversa",
+    "harness.setting_locked": "Esta configuração está bloqueada pela sua organização",
+    "harness.setting_looser": "Só um administrador da organização pode deixar esta configuração menos restrita que a organização",
+    "harness.publish_forbidden": "Só quem gerencia todos os harnesses pode oferecer um a todos"
   },
   "email": {
     "dashboardShare": {
@@ -9957,19 +9961,15 @@
     "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
   },
   "harnesses": {
-    "title": "Harnesses",
     "subtitle": "Um harness é um conjunto nomeado de configurações de IA. As conversas usam as configurações da organização, a menos que um harness as altere.",
     "new": "Novo harness",
     "newTitle": "Novo harness",
     "untitled": "Harness sem título",
     "create": "Criar harness",
     "loadFailed": "Não foi possível carregar os harnesses.",
-    "emptyTitle": "Ainda não há harnesses",
-    "emptyHint": "Crie um para dar a alguns agentes ou pessoas limites, configurações de segurança ou comportamento diferentes.",
     "defaultBadge": "Padrão",
     "changedCount": "Nenhuma configuração alterada | {n} configuração alterada | {n} configurações alteradas",
     "appliesAgents": "Para {names}",
-    "appliesDefault": "Todas as conversas, a menos que outro harness se aplique",
     "appliesPublic": "Qualquer pessoa pode escolher",
     "appliesShared": "Só as pessoas com quem ele foi compartilhado podem escolher",
     "notFound": "Este harness não existe ou você não pode editá-lo.",
@@ -9990,17 +9990,15 @@
       "title": "Onde se aplica",
       "description": "Um harness vale para todas as conversas ou para agentes específicos.",
       "global": "Todas as conversas",
-      "globalHint": "As pessoas o escolhem na caixa de mensagem, ou ele se aplica como padrão da organização.",
+      "globalHint": "As pessoas o escolhem na caixa de mensagem.",
       "forAgents": "Agentes específicos",
       "forAgentsHint": "As conversas com estes agentes o usam automaticamente.",
       "public": "Qualquer pessoa pode escolher",
       "publicHint": "Quando desativado, só as pessoas e os grupos com quem você o compartilha podem escolher.",
-      "default": "Padrão da organização",
-      "defaultHint": "Toda conversa sem outro harness o usa.",
-      "defaultNeedsAdmin": "Só quem gerencia todos os harnesses pode definir o padrão.",
       "agents": "Agentes",
       "agentsHint": "Você pode associar os agentes que gerencia.",
-      "agentsPlaceholder": "Escolher agentes"
+      "agentsPlaceholder": "Escolher agentes",
+      "publicNeedsManager": "Só quem gerencia todos os harnesses pode oferecer um a todos. Compartilhe abaixo com pessoas, grupos ou funções."
     },
     "settings": {
       "title": "Configurações",
@@ -10014,7 +10012,9 @@
       "noLimit": "Sem limite",
       "changedInGroup": "Alteradas: {n}",
       "textPlaceholder": "Escreva em palavras simples",
-      "notSet": "Não definido"
+      "notSet": "Não definido",
+      "lockedByAdmin": "Bloqueado pelos administradores da sua organização",
+      "tightenOnly": "Você pode deixar isto mais restrito que a organização, não mais permissivo"
     },
     "groups": {
       "decisions": "Decisões",
@@ -10049,9 +10049,13 @@
       "canManage": "Pode gerenciar",
       "levelFor": "Nível de acesso de {name}",
       "remove": "Remover {name}",
-      "addPlaceholder": "Adicionar uma pessoa ou um grupo",
+      "addPlaceholder": "Adicionar uma pessoa, um grupo ou uma função",
       "add": "Adicionar",
-      "saveFailed": "Não foi possível atualizar o acesso"
+      "saveFailed": "Não foi possível atualizar o acesso",
+      "kinds": {
+        "group": "Grupo",
+        "role": "Função"
+      }
     },
     "picker": {
       "title": "Harness",
@@ -10069,6 +10073,29 @@
       "behaviour": "Acompanhamentos, avaliação de qualidade e execuções em segundo plano",
       "safety": "Acesso à web, isolamento do sandbox e limites de linhas",
       "limits": "Prompts que cada pessoa pode enviar. 0 significa sem limite"
+    },
+    "orgDefault": {
+      "name": "Padrão da organização",
+      "appliesTo": "Toda conversa parte destes valores",
+      "description": "Estas são as configurações de IA da sua organização. Cada harness parte delas e altera só o que precisa. Bloqueie uma configuração para impedir que qualquer harness a altere.",
+      "lockedCount": "Nenhuma configuração bloqueada | {n} bloqueada | {n} bloqueadas",
+      "lock": "Bloquear: nenhum harness pode alterar",
+      "unlock": "Desbloquear: os harnesses podem alterar",
+      "adminOnly": "Só os administradores da organização podem alterar o padrão.",
+      "saved": "Padrão da organização salvo"
+    },
+    "quick": {
+      "title": "Editar harness",
+      "edit": "Editar",
+      "editNamed": "Editar {name}",
+      "nothingChanged": "Este harness ainda não altera nada.",
+      "addSetting": "Adicionar uma configuração",
+      "openFull": "Abrir o editor completo",
+      "saveCopy": "Salvar como cópia",
+      "copyName": "Cópia de {name}",
+      "usedByAgents": "Usado pelas conversas com {names}",
+      "usedByEveryone": "Qualquer pessoa pode escolher este harness",
+      "usedByShared": "Usado pelas pessoas com quem foi compartilhado"
     }
   }
 }

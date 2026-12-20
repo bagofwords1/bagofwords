@@ -2321,6 +2321,9 @@ function buildSubmitPayload() {
         ],
         mode: mode.value,                 // 'chat' | 'training'
         model_id: modelIdForPayload.value,    // backend model id ('auto' → null → router engages)
+        // The pick travels with the prompt too, so whatever stores the prompt
+        // (a schedule, an automation) keeps the harness it was composed with.
+        harness_id: selectedHarness.value || null,
         reasoning_effort: selectedEffort.value,  // null = Default
         permission_mode: permissionMode.value,   // null = the org default
         files: imageFiles                 // image files for immediate display in chat

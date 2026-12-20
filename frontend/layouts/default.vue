@@ -960,6 +960,8 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     'manage_llm',
     'view_audit_logs',
     'manage_identity_providers',
+    // Harness builders manage their harnesses under Admin > Harnesses.
+    'create_harnesses',
   ]
   const canAccessAdminArea = computed(() =>
     adminAreaPermissions.some(permission => useCan(permission)) || isScopedManagerOnly.value
@@ -979,8 +981,6 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     { href: 'notifications', action: 'notifications', icon: 'heroicons-bell', label: 'nav.notifications' },
     { href: '/agents', icon: 'heroicons-cube', label: 'nav.agents', gapBefore: true },
     { href: '/prompts', icon: 'heroicons-book-open', label: 'nav.prompts' },
-    // Only for people who build harnesses; everyone else just picks one in the prompt box.
-    { href: '/harnesses', icon: 'heroicons-adjustments-horizontal', label: 'nav.harnesses', canView: useCanAccessHarnesses },
     { href: '/files', icon: 'heroicons-document-duplicate', label: 'nav.files', hidden: true },
     // Monitoring is no longer admin-only: an agent manager gets the same console
     // scoped to the agents they manage (see useCanAccessMonitoring).

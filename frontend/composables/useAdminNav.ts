@@ -68,6 +68,9 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   // `manage_llm` org-wide, or as the manager of at least one LLM provider.
   { name: 'models', label: 'settings.llm', icon: 'i-heroicons-cpu-chip', permission: 'manage_llm', resourceType: 'llm_provider', description: 'settings.adminPages.models', width: 'wide' },
   { name: 'ai_settings', label: 'settings.aiSettings', icon: 'i-heroicons-adjustments-horizontal', permission: 'manage_settings', description: 'settings.aiSettingsPage.subtitle', width: 'narrow' },
+  // Harnesses: named changes to the AI settings, for all conversations or for
+  // agents. `create_harnesses` (which `manage_harnesses` and admins include).
+  { name: 'harnesses', label: 'nav.harnesses', icon: 'i-heroicons-adjustments-vertical', permission: 'create_harnesses', description: 'harnesses.subtitle', width: 'narrow' },
   // Agent sandboxes. `manage_sandboxes` is its own permission, separate from
   // `manage_settings`.
   {

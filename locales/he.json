@@ -3570,7 +3570,8 @@
       "data_source": "סוכן",
       "connection": "חיבור",
       "llm_model": "מודל",
-      "folder": "תיקייה"
+      "folder": "תיקייה",
+      "harness": "Harness"
     },
     "levels": {
       "use": "שימוש",
@@ -7865,7 +7866,10 @@
     "harness.config_invalid": "אחת מהגדרות ה-Harness אינה תקינה",
     "harness.agent_forbidden": "אפשר לצרף רק סוכנים שאתם מנהלים",
     "harness.default_must_be_global": "רק Harness לכל השיחות יכול להיות ברירת המחדל של הארגון",
-    "harness.not_available": "ה-Harness הזה אינו זמין לשיחה הזו"
+    "harness.not_available": "ה-Harness הזה אינו זמין לשיחה הזו",
+    "harness.setting_locked": "ההגדרה הזו נעולה על ידי הארגון שלכם",
+    "harness.setting_looser": "רק מנהל ארגון יכול להקל בהגדרה הזו ביחס לארגון",
+    "harness.publish_forbidden": "רק מי שמנהל את כל ה-Harness יכול להציע אחד לכולם"
   },
   "email": {
     "dashboardShare": {
@@ -12120,19 +12124,15 @@
     "timeoutHint": "השאירו ריק כדי להשתמש בברירת המחדל מהגדרות AI. 1 עד 1,440 דקות. רענון שנעצר שומר את הנתונים הקודמים."
   },
   "harnesses": {
-    "title": "Harness",
     "subtitle": "Harness הוא אוסף הגדרות AI בעל שם. שיחות פועלות עם הגדרות הארגון, אלא אם Harness משנה אותן.",
     "new": "Harness חדש",
     "newTitle": "Harness חדש",
     "untitled": "Harness ללא שם",
     "create": "יצירת Harness",
     "loadFailed": "לא ניתן היה לטעון את רשימת ה-Harness.",
-    "emptyTitle": "עדיין אין Harness",
-    "emptyHint": "צרו אחד כדי לתת לחלק מהסוכנים או האנשים מגבלות, הגדרות בטיחות או התנהגות שונות.",
     "defaultBadge": "ברירת מחדל",
     "changedCount": "לא שונו הגדרות | הגדרה {n} שונתה | {n} הגדרות שונו",
     "appliesAgents": "עבור {names}",
-    "appliesDefault": "כל שיחה, אלא אם חל Harness אחר",
     "appliesPublic": "כל אחד יכול לבחור בו",
     "appliesShared": "רק מי ששיתפו איתו יכול לבחור בו",
     "notFound": "ה-Harness הזה לא קיים, או שאין לכם אפשרות לערוך אותו.",
@@ -12153,17 +12153,15 @@
       "title": "היכן הוא חל",
       "description": "Harness מיועד לכל השיחות או לסוכנים מסוימים.",
       "global": "כל השיחות",
-      "globalHint": "אנשים בוחרים בו בתיבת ההודעה, או שהוא חל כברירת המחדל של הארגון.",
+      "globalHint": "בוחרים אותו בתיבת ההודעה.",
       "forAgents": "סוכנים מסוימים",
       "forAgentsHint": "שיחות עם הסוכנים האלה פועלות איתו אוטומטית.",
       "public": "כל אחד יכול לבחור בו",
       "publicHint": "כשהאפשרות כבויה, רק האנשים והקבוצות ששיתפתם איתם יכולים לבחור בו.",
-      "default": "ברירת המחדל של הארגון",
-      "defaultHint": "כל שיחה ללא Harness אחר פועלת איתו.",
-      "defaultNeedsAdmin": "רק מי שמנהל את כל ה-Harness יכול לקבוע את ברירת המחדל.",
       "agents": "סוכנים",
       "agentsHint": "אפשר לצרף את הסוכנים שאתם מנהלים.",
-      "agentsPlaceholder": "בחירת סוכנים"
+      "agentsPlaceholder": "בחירת סוכנים",
+      "publicNeedsManager": "רק מי שמנהל את כל ה-Harness יכול להציע אחד לכולם. שתפו אותו למטה עם אנשים, קבוצות או תפקידים."
     },
     "settings": {
       "title": "הגדרות",
@@ -12177,7 +12175,9 @@
       "noLimit": "ללא מגבלה",
       "changedInGroup": "שונו: {n}",
       "textPlaceholder": "כתבו זאת במילים פשוטות",
-      "notSet": "לא הוגדר"
+      "notSet": "לא הוגדר",
+      "lockedByAdmin": "ננעל על ידי מנהלי הארגון שלכם",
+      "tightenOnly": "אפשר להחמיר את ההגדרה הזו ביחס לארגון, אך לא להקל בה"
     },
     "groups": {
       "decisions": "החלטות",
@@ -12212,9 +12212,13 @@
       "canManage": "ניהול",
       "levelFor": "רמת הגישה של {name}",
       "remove": "הסרת {name}",
-      "addPlaceholder": "הוספת אדם או קבוצה",
+      "addPlaceholder": "הוספת אדם, קבוצה או תפקיד",
       "add": "הוספה",
-      "saveFailed": "לא ניתן היה לעדכן את הגישה"
+      "saveFailed": "לא ניתן היה לעדכן את הגישה",
+      "kinds": {
+        "group": "קבוצה",
+        "role": "תפקיד"
+      }
     },
     "picker": {
       "title": "Harness",
@@ -12232,6 +12236,29 @@
       "behaviour": "שאלות המשך, הערכת איכות והרצות ברקע",
       "safety": "גישה לאינטרנט, בידוד ארגז החול ומגבלות שורות",
       "limits": "הודעות שכל אדם רשאי לשלוח. 0 פירושו ללא מגבלה"
+    },
+    "orgDefault": {
+      "name": "ברירת המחדל של הארגון",
+      "appliesTo": "כל שיחה מתחילה מהערכים האלה",
+      "description": "אלה הגדרות ה-AI של הארגון שלכם. כל Harness מתחיל מהן ומשנה רק את מה שהוא צריך. נעלו הגדרה כדי למנוע מכל Harness לשנות אותה.",
+      "lockedCount": "אין הגדרות נעולות | {n} נעולה | {n} נעולות",
+      "lock": "נעילה: אף Harness לא יוכל לשנות זאת",
+      "unlock": "ביטול נעילה: Harness יוכלו לשנות זאת",
+      "adminOnly": "רק מנהלי הארגון יכולים לשנות את ברירת המחדל.",
+      "saved": "ברירת המחדל של הארגון נשמרה"
+    },
+    "quick": {
+      "title": "עריכת Harness",
+      "edit": "עריכה",
+      "editNamed": "עריכת {name}",
+      "nothingChanged": "ה-Harness הזה עדיין לא משנה דבר.",
+      "addSetting": "הוספת הגדרה",
+      "openFull": "פתיחת העורך המלא",
+      "saveCopy": "שמירה כעותק",
+      "copyName": "עותק של {name}",
+      "usedByAgents": "בשימוש בשיחות עם {names}",
+      "usedByEveryone": "כל אחד יכול לבחור ב-Harness הזה",
+      "usedByShared": "בשימוש האנשים ששיתפו איתם"
     }
   }
 }

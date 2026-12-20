@@ -3611,7 +3611,8 @@
       "data_source": "Agent",
       "connection": "Connection",
       "llm_model": "Model",
-      "folder": "Folder"
+      "folder": "Folder",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Can use",
@@ -7940,7 +7941,10 @@
     "harness.config_invalid": "A harness setting is not valid",
     "harness.agent_forbidden": "You can only attach agents you manage",
     "harness.default_must_be_global": "Only a harness for all conversations can be the organization default",
-    "harness.not_available": "This harness is not available for this conversation"
+    "harness.not_available": "This harness is not available for this conversation",
+    "harness.setting_locked": "This setting is locked by your organization",
+    "harness.setting_looser": "Only an organization admin can make this setting less strict than the organization",
+    "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone"
   },
   "email": {
     "dashboardShare": {
@@ -12129,19 +12133,15 @@
     "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
   },
   "harnesses": {
-    "title": "Harnesses",
     "subtitle": "A harness is a named set of AI settings. Conversations run with the organization's settings unless a harness changes them.",
     "new": "New harness",
     "newTitle": "New harness",
     "untitled": "Untitled harness",
     "create": "Create harness",
     "loadFailed": "Harnesses could not be loaded.",
-    "emptyTitle": "No harnesses yet",
-    "emptyHint": "Create one to give some agents or people different limits, safety settings or behaviour.",
     "defaultBadge": "Default",
     "changedCount": "No settings changed | {n} setting changed | {n} settings changed",
     "appliesAgents": "For {names}",
-    "appliesDefault": "Every conversation, unless another harness applies",
     "appliesPublic": "Anyone can pick it",
     "appliesShared": "Only people it is shared with can pick it",
     "notFound": "This harness does not exist, or you cannot edit it.",
@@ -12162,17 +12162,15 @@
       "title": "Where it applies",
       "description": "A harness is either for all conversations or for specific agents.",
       "global": "All conversations",
-      "globalHint": "People pick it in the prompt box, or it applies as the organization default.",
+      "globalHint": "People pick it in the prompt box.",
       "forAgents": "Specific agents",
       "forAgentsHint": "Conversations with these agents run with it automatically.",
       "public": "Anyone can pick it",
       "publicHint": "When off, only the people and groups you share it with can pick it.",
-      "default": "Organization default",
-      "defaultHint": "Every conversation without another harness runs with it.",
-      "defaultNeedsAdmin": "Only people who manage all harnesses can set the default.",
       "agents": "Agents",
       "agentsHint": "You can attach the agents you manage.",
-      "agentsPlaceholder": "Choose agents"
+      "agentsPlaceholder": "Choose agents",
+      "publicNeedsManager": "Only people who manage all harnesses can offer one to everyone. Share it with people, groups or roles below."
     },
     "settings": {
       "title": "Settings",
@@ -12186,7 +12184,9 @@
       "noLimit": "No limit",
       "changedInGroup": "{n} changed",
       "textPlaceholder": "Write it in plain words",
-      "notSet": "Not set"
+      "notSet": "Not set",
+      "lockedByAdmin": "Locked by your organization's admins",
+      "tightenOnly": "You can make this stricter than the organization, not looser"
     },
     "groups": {
       "decisions": "Decisions",
@@ -12221,9 +12221,13 @@
       "canManage": "Can manage",
       "levelFor": "Access level for {name}",
       "remove": "Remove {name}",
-      "addPlaceholder": "Add a person or group",
+      "addPlaceholder": "Add a person, group or role",
       "add": "Add",
-      "saveFailed": "Access could not be updated"
+      "saveFailed": "Access could not be updated",
+      "kinds": {
+        "group": "Group",
+        "role": "Role"
+      }
     },
     "picker": {
       "title": "Harness",
@@ -12241,6 +12245,29 @@
       "behaviour": "Follow-ups, quality judging and background runs",
       "safety": "Web access, sandbox isolation and row limits",
       "limits": "Prompts each person may send. 0 means no limit"
+    },
+    "orgDefault": {
+      "name": "Organization default",
+      "appliesTo": "Every conversation starts from these values",
+      "description": "These are your organization's AI settings. Every harness starts from them and changes only what it needs. Lock a setting to stop any harness from changing it.",
+      "lockedCount": "No settings locked | {n} locked | {n} locked",
+      "lock": "Lock it: no harness can change this",
+      "unlock": "Unlock it: harnesses may change this",
+      "adminOnly": "Only organization admins can change the default.",
+      "saved": "Organization default saved"
+    },
+    "quick": {
+      "title": "Edit harness",
+      "edit": "Edit",
+      "editNamed": "Edit {name}",
+      "nothingChanged": "This harness changes nothing yet.",
+      "addSetting": "Add a setting",
+      "openFull": "Open full editor",
+      "saveCopy": "Save as copy",
+      "copyName": "{name} copy",
+      "usedByAgents": "Used by conversations with {names}",
+      "usedByEveryone": "Anyone can pick this harness",
+      "usedByShared": "Used by the people it is shared with"
     }
   }
 }

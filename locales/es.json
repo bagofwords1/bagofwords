@@ -3570,7 +3570,8 @@
       "data_source": "Agente",
       "connection": "Conexión",
       "llm_model": "Modelo",
-      "folder": "Carpeta"
+      "folder": "Carpeta",
+      "harness": "Arnés"
     },
     "levels": {
       "use": "Puede usar",
@@ -7865,7 +7866,10 @@
     "harness.config_invalid": "Un ajuste del arnés no es válido",
     "harness.agent_forbidden": "Solo puedes asociar agentes que gestionas",
     "harness.default_must_be_global": "Solo un arnés para todas las conversaciones puede ser el predeterminado de la organización",
-    "harness.not_available": "Este arnés no está disponible para esta conversación"
+    "harness.not_available": "Este arnés no está disponible para esta conversación",
+    "harness.setting_locked": "Este ajuste está bloqueado por tu organización",
+    "harness.setting_looser": "Solo un administrador de la organización puede hacer este ajuste menos estricto que la organización",
+    "harness.publish_forbidden": "Solo quien gestiona todos los arneses puede ofrecer uno a todo el mundo"
   },
   "email": {
     "dashboardShare": {
@@ -12100,19 +12104,15 @@
     "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
   },
   "harnesses": {
-    "title": "Arneses",
     "subtitle": "Un arnés es un conjunto de ajustes de IA con nombre. Las conversaciones usan los ajustes de la organización salvo que un arnés los cambie.",
     "new": "Nuevo arnés",
     "newTitle": "Nuevo arnés",
     "untitled": "Arnés sin título",
     "create": "Crear arnés",
     "loadFailed": "No se pudieron cargar los arneses.",
-    "emptyTitle": "Aún no hay arneses",
-    "emptyHint": "Crea uno para dar a algunos agentes o personas límites, ajustes de seguridad o comportamiento distintos.",
     "defaultBadge": "Predeterminado",
     "changedCount": "Ningún ajuste cambiado | {n} ajuste cambiado | {n} ajustes cambiados",
     "appliesAgents": "Para {names}",
-    "appliesDefault": "Todas las conversaciones, salvo que se aplique otro arnés",
     "appliesPublic": "Cualquiera puede elegirlo",
     "appliesShared": "Solo pueden elegirlo las personas con las que se comparte",
     "notFound": "Este arnés no existe o no puedes editarlo.",
@@ -12133,17 +12133,15 @@
       "title": "Dónde se aplica",
       "description": "Un arnés es para todas las conversaciones o para agentes concretos.",
       "global": "Todas las conversaciones",
-      "globalHint": "Las personas lo eligen en el cuadro de mensajes, o se aplica como predeterminado de la organización.",
+      "globalHint": "Las personas lo eligen en el cuadro de mensajes.",
       "forAgents": "Agentes concretos",
       "forAgentsHint": "Las conversaciones con estos agentes lo usan automáticamente.",
       "public": "Cualquiera puede elegirlo",
       "publicHint": "Si está desactivado, solo pueden elegirlo las personas y los grupos con los que lo compartes.",
-      "default": "Predeterminado de la organización",
-      "defaultHint": "Todas las conversaciones sin otro arnés lo usan.",
-      "defaultNeedsAdmin": "Solo quienes gestionan todos los arneses pueden establecer el predeterminado.",
       "agents": "Agentes",
       "agentsHint": "Puedes asociar los agentes que gestionas.",
-      "agentsPlaceholder": "Elegir agentes"
+      "agentsPlaceholder": "Elegir agentes",
+      "publicNeedsManager": "Solo quienes gestionan todos los arneses pueden ofrecer uno a todo el mundo. Compártelo abajo con personas, grupos o roles."
     },
     "settings": {
       "title": "Ajustes",
@@ -12157,7 +12155,9 @@
       "noLimit": "Sin límite",
       "changedInGroup": "Cambiados: {n}",
       "textPlaceholder": "Escríbelo con palabras sencillas",
-      "notSet": "Sin definir"
+      "notSet": "Sin definir",
+      "lockedByAdmin": "Bloqueado por los administradores de tu organización",
+      "tightenOnly": "Puedes hacerlo más estricto que la organización, no más permisivo"
     },
     "groups": {
       "decisions": "Decisiones",
@@ -12192,9 +12192,13 @@
       "canManage": "Puede gestionar",
       "levelFor": "Nivel de acceso de {name}",
       "remove": "Quitar a {name}",
-      "addPlaceholder": "Añadir una persona o un grupo",
+      "addPlaceholder": "Añadir una persona, un grupo o un rol",
       "add": "Añadir",
-      "saveFailed": "No se pudo actualizar el acceso"
+      "saveFailed": "No se pudo actualizar el acceso",
+      "kinds": {
+        "group": "Grupo",
+        "role": "Rol"
+      }
     },
     "picker": {
       "title": "Arnés",
@@ -12212,6 +12216,29 @@
       "behaviour": "Seguimientos, evaluación de calidad y ejecuciones en segundo plano",
       "safety": "Acceso web, aislamiento del sandbox y límites de filas",
       "limits": "Mensajes que puede enviar cada persona. 0 significa sin límite"
+    },
+    "orgDefault": {
+      "name": "Predeterminado de la organización",
+      "appliesTo": "Todas las conversaciones parten de estos valores",
+      "description": "Estos son los ajustes de IA de tu organización. Cada arnés parte de ellos y cambia solo lo que necesita. Bloquea un ajuste para impedir que ningún arnés lo cambie.",
+      "lockedCount": "Ningún ajuste bloqueado | {n} bloqueado | {n} bloqueados",
+      "lock": "Bloquear: ningún arnés puede cambiarlo",
+      "unlock": "Desbloquear: los arneses pueden cambiarlo",
+      "adminOnly": "Solo los administradores de la organización pueden cambiar el predeterminado.",
+      "saved": "Predeterminado de la organización guardado"
+    },
+    "quick": {
+      "title": "Editar arnés",
+      "edit": "Editar",
+      "editNamed": "Editar {name}",
+      "nothingChanged": "Este arnés todavía no cambia nada.",
+      "addSetting": "Añadir un ajuste",
+      "openFull": "Abrir el editor completo",
+      "saveCopy": "Guardar como copia",
+      "copyName": "Copia de {name}",
+      "usedByAgents": "Lo usan las conversaciones con {names}",
+      "usedByEveryone": "Cualquiera puede elegir este arnés",
+      "usedByShared": "Lo usan las personas con las que se comparte"
     }
   }
 }

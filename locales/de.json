@@ -3060,7 +3060,8 @@
       "data_source": "Agent",
       "connection": "Verbindung",
       "llm_model": "Modell",
-      "folder": "Ordner"
+      "folder": "Ordner",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Darf nutzen",
@@ -6136,7 +6137,10 @@
     "harness.config_invalid": "Eine Harness-Einstellung ist ungültig",
     "harness.agent_forbidden": "Sie können nur Agenten zuordnen, die Sie verwalten",
     "harness.default_must_be_global": "Nur ein Harness für alle Unterhaltungen kann der Standard der Organisation sein",
-    "harness.not_available": "Dieses Harness ist für diese Unterhaltung nicht verfügbar"
+    "harness.not_available": "Dieses Harness ist für diese Unterhaltung nicht verfügbar",
+    "harness.setting_locked": "Diese Einstellung ist von Ihrer Organisation gesperrt",
+    "harness.setting_looser": "Nur ein Administrator der Organisation kann diese Einstellung weniger streng als die Organisation machen",
+    "harness.publish_forbidden": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten"
   },
   "email": {
     "dashboardShare": {
@@ -9957,19 +9961,15 @@
     "instructionGone": "Diese Anweisung existiert nicht mehr oder Sie können sie nicht anzeigen."
   },
   "harnesses": {
-    "title": "Harnesses",
     "subtitle": "Ein Harness ist ein benannter Satz von KI-Einstellungen. Unterhaltungen laufen mit den Einstellungen der Organisation, sofern kein Harness sie ändert.",
     "new": "Neues Harness",
     "newTitle": "Neues Harness",
     "untitled": "Unbenanntes Harness",
     "create": "Harness erstellen",
     "loadFailed": "Harnesses konnten nicht geladen werden.",
-    "emptyTitle": "Noch keine Harnesses",
-    "emptyHint": "Erstellen Sie eines, um einigen Agenten oder Personen andere Limits, Sicherheitseinstellungen oder ein anderes Verhalten zu geben.",
     "defaultBadge": "Standard",
     "changedCount": "Keine Einstellung geändert | {n} Einstellung geändert | {n} Einstellungen geändert",
     "appliesAgents": "Für {names}",
-    "appliesDefault": "Jede Unterhaltung, sofern kein anderes Harness gilt",
     "appliesPublic": "Jeder kann es auswählen",
     "appliesShared": "Nur Personen, mit denen es geteilt ist, können es auswählen",
     "notFound": "Dieses Harness existiert nicht oder Sie können es nicht bearbeiten.",
@@ -9990,17 +9990,15 @@
       "title": "Wo es gilt",
       "description": "Ein Harness gilt entweder für alle Unterhaltungen oder für bestimmte Agenten.",
       "global": "Alle Unterhaltungen",
-      "globalHint": "Nutzer wählen es im Eingabefeld aus, oder es gilt als Standard der Organisation.",
+      "globalHint": "Wird im Eingabefeld ausgewählt.",
       "forAgents": "Bestimmte Agenten",
       "forAgentsHint": "Unterhaltungen mit diesen Agenten laufen automatisch damit.",
       "public": "Jeder kann es auswählen",
       "publicHint": "Wenn aus, können es nur die Personen und Gruppen auswählen, mit denen Sie es teilen.",
-      "default": "Standard der Organisation",
-      "defaultHint": "Jede Unterhaltung ohne anderes Harness läuft damit.",
-      "defaultNeedsAdmin": "Nur wer alle Harnesses verwaltet, kann den Standard festlegen.",
       "agents": "Agenten",
       "agentsHint": "Sie können die Agenten zuordnen, die Sie verwalten.",
-      "agentsPlaceholder": "Agenten auswählen"
+      "agentsPlaceholder": "Agenten auswählen",
+      "publicNeedsManager": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten. Teilen Sie es unten mit Personen, Gruppen oder Rollen."
     },
     "settings": {
       "title": "Einstellungen",
@@ -10014,7 +10012,9 @@
       "noLimit": "Kein Limit",
       "changedInGroup": "{n} geändert",
       "textPlaceholder": "In einfachen Worten schreiben",
-      "notSet": "Nicht festgelegt"
+      "notSet": "Nicht festgelegt",
+      "lockedByAdmin": "Von den Administratoren Ihrer Organisation gesperrt",
+      "tightenOnly": "Sie können dies strenger als die Organisation einstellen, nicht lockerer"
     },
     "groups": {
       "decisions": "Entscheidungen",
@@ -10049,9 +10049,13 @@
       "canManage": "Darf verwalten",
       "levelFor": "Zugriffsstufe für {name}",
       "remove": "{name} entfernen",
-      "addPlaceholder": "Person oder Gruppe hinzufügen",
+      "addPlaceholder": "Person, Gruppe oder Rolle hinzufügen",
       "add": "Hinzufügen",
-      "saveFailed": "Der Zugriff konnte nicht aktualisiert werden"
+      "saveFailed": "Der Zugriff konnte nicht aktualisiert werden",
+      "kinds": {
+        "group": "Gruppe",
+        "role": "Rolle"
+      }
     },
     "picker": {
       "title": "Harness",
@@ -10069,6 +10073,29 @@
       "behaviour": "Rückfragen, Qualitätsbewertung und Hintergrundläufe",
       "safety": "Webzugriff, Sandbox-Isolierung und Zeilenlimits",
       "limits": "Prompts, die jede Person senden darf. 0 bedeutet kein Limit"
+    },
+    "orgDefault": {
+      "name": "Standard der Organisation",
+      "appliesTo": "Jede Unterhaltung startet mit diesen Werten",
+      "description": "Dies sind die KI-Einstellungen Ihrer Organisation. Jedes Harness geht von ihnen aus und ändert nur, was es braucht. Sperren Sie eine Einstellung, damit kein Harness sie ändern kann.",
+      "lockedCount": "Keine Einstellung gesperrt | {n} gesperrt | {n} gesperrt",
+      "lock": "Sperren: Kein Harness kann dies ändern",
+      "unlock": "Entsperren: Harnesses dürfen dies ändern",
+      "adminOnly": "Nur Administratoren der Organisation können den Standard ändern.",
+      "saved": "Standard der Organisation gespeichert"
+    },
+    "quick": {
+      "title": "Harness bearbeiten",
+      "edit": "Bearbeiten",
+      "editNamed": "{name} bearbeiten",
+      "nothingChanged": "Dieses Harness ändert noch nichts.",
+      "addSetting": "Einstellung hinzufügen",
+      "openFull": "Vollständigen Editor öffnen",
+      "saveCopy": "Als Kopie speichern",
+      "copyName": "Kopie von {name}",
+      "usedByAgents": "Verwendet von Unterhaltungen mit {names}",
+      "usedByEveryone": "Jeder kann dieses Harness auswählen",
+      "usedByShared": "Verwendet von den Personen, mit denen es geteilt ist"
     }
   }
 }

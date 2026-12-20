@@ -3060,7 +3060,8 @@
       "data_source": "Agente",
       "connection": "Connessione",
       "llm_model": "Modello",
-      "folder": "Cartella"
+      "folder": "Cartella",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Può usare",
@@ -6136,7 +6137,10 @@
     "harness.config_invalid": "Un'impostazione dell'harness non è valida",
     "harness.agent_forbidden": "Puoi associare solo gli agenti che gestisci",
     "harness.default_must_be_global": "Solo un harness per tutte le conversazioni può essere il predefinito dell'organizzazione",
-    "harness.not_available": "Questo harness non è disponibile per questa conversazione"
+    "harness.not_available": "Questo harness non è disponibile per questa conversazione",
+    "harness.setting_locked": "Questa impostazione è bloccata dalla tua organizzazione",
+    "harness.setting_looser": "Solo un amministratore dell'organizzazione può rendere questa impostazione meno rigida rispetto all'organizzazione",
+    "harness.publish_forbidden": "Solo chi gestisce tutti gli harness può offrirne uno a tutti"
   },
   "email": {
     "dashboardShare": {
@@ -9957,19 +9961,15 @@
     "instructionGone": "Questa istruzione non esiste più o non puoi visualizzarla."
   },
   "harnesses": {
-    "title": "Harness",
     "subtitle": "Un harness è un insieme di impostazioni IA con un nome. Le conversazioni usano le impostazioni dell'organizzazione, a meno che un harness non le modifichi.",
     "new": "Nuovo harness",
     "newTitle": "Nuovo harness",
     "untitled": "Harness senza titolo",
     "create": "Crea harness",
     "loadFailed": "Impossibile caricare gli harness.",
-    "emptyTitle": "Ancora nessun harness",
-    "emptyHint": "Creane uno per dare ad alcuni agenti o persone limiti, impostazioni di sicurezza o un comportamento diversi.",
     "defaultBadge": "Predefinito",
     "changedCount": "Nessuna impostazione modificata | {n} impostazione modificata | {n} impostazioni modificate",
     "appliesAgents": "Per {names}",
-    "appliesDefault": "Ogni conversazione, a meno che non si applichi un altro harness",
     "appliesPublic": "Chiunque può sceglierlo",
     "appliesShared": "Possono sceglierlo solo le persone con cui è condiviso",
     "notFound": "Questo harness non esiste o non puoi modificarlo.",
@@ -9990,17 +9990,15 @@
       "title": "Dove si applica",
       "description": "Un harness vale per tutte le conversazioni oppure per agenti specifici.",
       "global": "Tutte le conversazioni",
-      "globalHint": "Le persone lo scelgono nella casella dei messaggi, oppure si applica come predefinito dell'organizzazione.",
+      "globalHint": "Le persone lo scelgono nella casella dei messaggi.",
       "forAgents": "Agenti specifici",
       "forAgentsHint": "Le conversazioni con questi agenti lo usano automaticamente.",
       "public": "Chiunque può sceglierlo",
       "publicHint": "Se disattivato, possono sceglierlo solo le persone e i gruppi con cui lo condividi.",
-      "default": "Predefinito dell'organizzazione",
-      "defaultHint": "Ogni conversazione senza un altro harness lo usa.",
-      "defaultNeedsAdmin": "Solo chi gestisce tutti gli harness può impostare il predefinito.",
       "agents": "Agenti",
       "agentsHint": "Puoi associare gli agenti che gestisci.",
-      "agentsPlaceholder": "Scegli agenti"
+      "agentsPlaceholder": "Scegli agenti",
+      "publicNeedsManager": "Solo chi gestisce tutti gli harness può offrirne uno a tutti. Condividilo qui sotto con persone, gruppi o ruoli."
     },
     "settings": {
       "title": "Impostazioni",
@@ -10014,7 +10012,9 @@
       "noLimit": "Nessun limite",
       "changedInGroup": "Modificate: {n}",
       "textPlaceholder": "Scrivilo con parole semplici",
-      "notSet": "Non impostato"
+      "notSet": "Non impostato",
+      "lockedByAdmin": "Bloccato dagli amministratori della tua organizzazione",
+      "tightenOnly": "Puoi renderla più rigida rispetto all'organizzazione, non più permissiva"
     },
     "groups": {
       "decisions": "Decisioni",
@@ -10049,9 +10049,13 @@
       "canManage": "Può gestire",
       "levelFor": "Livello di accesso per {name}",
       "remove": "Rimuovi {name}",
-      "addPlaceholder": "Aggiungi una persona o un gruppo",
+      "addPlaceholder": "Aggiungi una persona, un gruppo o un ruolo",
       "add": "Aggiungi",
-      "saveFailed": "Impossibile aggiornare l'accesso"
+      "saveFailed": "Impossibile aggiornare l'accesso",
+      "kinds": {
+        "group": "Gruppo",
+        "role": "Ruolo"
+      }
     },
     "picker": {
       "title": "Harness",
@@ -10069,6 +10073,29 @@
       "behaviour": "Domande di approfondimento, valutazione della qualità ed esecuzioni in background",
       "safety": "Accesso web, isolamento della sandbox e limiti di righe",
       "limits": "Prompt che ogni persona può inviare. 0 significa nessun limite"
+    },
+    "orgDefault": {
+      "name": "Predefinito dell'organizzazione",
+      "appliesTo": "Ogni conversazione parte da questi valori",
+      "description": "Queste sono le impostazioni IA della tua organizzazione. Ogni harness parte da qui e modifica solo ciò che gli serve. Blocca un'impostazione per impedire a qualsiasi harness di modificarla.",
+      "lockedCount": "Nessuna impostazione bloccata | {n} bloccata | {n} bloccate",
+      "lock": "Blocca: nessun harness può modificarla",
+      "unlock": "Sblocca: gli harness possono modificarla",
+      "adminOnly": "Solo gli amministratori dell'organizzazione possono modificare il predefinito.",
+      "saved": "Predefinito dell'organizzazione salvato"
+    },
+    "quick": {
+      "title": "Modifica harness",
+      "edit": "Modifica",
+      "editNamed": "Modifica {name}",
+      "nothingChanged": "Questo harness non modifica ancora nulla.",
+      "addSetting": "Aggiungi un'impostazione",
+      "openFull": "Apri l'editor completo",
+      "saveCopy": "Salva come copia",
+      "copyName": "Copia di {name}",
+      "usedByAgents": "Usato dalle conversazioni con {names}",
+      "usedByEveryone": "Chiunque può scegliere questo harness",
+      "usedByShared": "Usato dalle persone con cui è condiviso"
     }
   }
 }
