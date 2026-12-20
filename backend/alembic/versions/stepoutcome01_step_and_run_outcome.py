@@ -1,7 +1,7 @@
 """add outcome to tool_executions and agent_executions
 
 Revision ID: stepoutcome01
-Revises: entformer01
+Revises: bcastwa01
 Create Date: 2026-12-20 12:00:00.000000
 
 A tool call's status says only whether the call itself failed. A call that
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 
 
 revision: str = 'stepoutcome01'
-down_revision: Union[str, Sequence[str], None] = 'entformer01'
+down_revision: Union[str, Sequence[str], None] = 'bcastwa01'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

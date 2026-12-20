@@ -4,6 +4,7 @@
 - Added WhatsApp as a broadcast channel: sent inside the 24-hour window, otherwise when the person next writes, then by the next channel (#2233) — AI settings → Broadcasts, "WhatsApp wait (days)" (default 7)
 - Added warnings before removing or deleting a connection that published dashboards use, and a notice to each dashboard's owner with Fix with the agent (#2234)
 - Added custom table refresh on weekdays, chosen days, monthly or every N hours, and a load-once option (#2235) — Cache tab, "Refresh automatically"
+- Added an outcome for each step and run in monitoring data: a call that returned an error or no rows is no longer counted as a success, and shows as failed in the trace (#2237) — query keys `outcome`, `tool.outcome`
 - Added changing the organization's branding from chat, confirmed on a card that lists every change (#2231) — admins only
 - Changed Link connection on an agent to a picker inside the same dialog, with search and multi-select (#2230)
 - Fixed the "Thinking…" label in reports and shared links being smaller than the text around it and never translated (#2230)
