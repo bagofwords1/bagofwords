@@ -1,14 +1,10 @@
-import asyncio
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_stale_openai_preset(org_id):

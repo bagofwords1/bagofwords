@@ -20,7 +20,6 @@ Run:
 """
 from __future__ import annotations
 
-import asyncio
 import uuid
 from pathlib import Path
 
@@ -38,12 +37,9 @@ from app.models.report_data_source_association import report_data_source_associa
 from app.models.user import User
 
 from scripts.gen_network_dir_fixtures import generate
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _end(agen):

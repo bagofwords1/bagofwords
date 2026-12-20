@@ -9,7 +9,6 @@ every current name and before any partial match. The identity-taint analysis
 resolves refs the same way, so a step reading an identity-scoped saved query
 by its old name is still run per viewer.
 """
-import asyncio
 
 import pytest
 
@@ -20,12 +19,9 @@ from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
 from tests.e2e.test_loadables import _grid, _load, _seed
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _rename(entity_id, **values):

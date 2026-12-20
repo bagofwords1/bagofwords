@@ -11,7 +11,6 @@ Run:
     cd backend
     TESTING=true uv run pytest tests/e2e/test_deleted_artifact_counts.py --db=sqlite
 """
-import asyncio
 
 import pytest
 
@@ -19,10 +18,7 @@ from app.dependencies import async_session_maker
 from app.models.report import Report
 from tests.fixtures.artifact import seed_artifact
 from tests.fixtures.http import auth_headers as _auth
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_dashboard(report_id):

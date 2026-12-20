@@ -7,7 +7,6 @@ trace; evidence is filled by code; entries the user typed are protected unless
 the user's message directly asks for the change; search_memory excludes
 entries already injected this turn.
 """
-import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -19,13 +18,10 @@ from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.user import User
 from app.services.memory_service import memory_service
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.db  # opens real sessions — see tests/unit/conftest.py
 
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

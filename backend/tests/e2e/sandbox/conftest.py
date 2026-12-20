@@ -33,7 +33,6 @@ def sandbox_cast(bootstrap_admin, invite_user_to_org):
 # run a coroutine to completion per step (the pattern other e2e modules use
 # for service calls). Sandboxes run on the fake compute.
 
-import asyncio
 import uuid
 
 from app.schemas.sandbox_schema import SandboxComputeCreate, SandboxEnvironmentCreate
@@ -43,11 +42,7 @@ from app.services.sandbox import environments as environment_service
 from app.services.sandbox.drivers.fake import reset_fake_computes
 from app.services.sandbox.service import ReportRef, SandboxService
 from app.services.sandbox.settings import load_settings, save_settings
-
-
-def run(coro):
-    """Run one coroutine to completion on a fresh event loop."""
-    return asyncio.run(coro)
+from tests.fixtures.aio import run
 
 
 class SandboxWorld:

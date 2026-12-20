@@ -16,7 +16,6 @@ the dream runtime and the DB — with only the boundaries stubbed:
 """
 from __future__ import annotations
 
-import asyncio
 import functools
 import re
 import uuid
@@ -34,10 +33,7 @@ from app.models.organization_settings import OrganizationSettings
 from app.services.dreams.runtime import DreamRuntime
 from app.services.dreams.user_dream import run_user_dream
 from tests.fixtures.http import auth_headers as _h
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 class _Agent:

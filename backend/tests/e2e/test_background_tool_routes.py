@@ -14,7 +14,6 @@ Access contract:
 """
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 import uuid
 
@@ -26,6 +25,7 @@ from app.models.completion import Completion
 from app.models.tool_execution import ToolExecution
 from tests.e2e.org_isolation._cast import two_orgs  # noqa: F401  (fixture)
 from tests.fixtures.http import auth_headers as _h
+from tests.fixtures.aio import run as _run
 
 
 def _url(report_id, te_id, action):
@@ -70,10 +70,6 @@ async def _seed_row(ae_id, **values):
 async def _get_row(te_id):
     async with async_session_maker() as db:
         return await db.get(ToolExecution, te_id)
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

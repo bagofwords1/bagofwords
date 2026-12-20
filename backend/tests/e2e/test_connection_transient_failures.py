@@ -17,7 +17,6 @@ mid-reload for part of every night) but implemented for every connector:
 
 Only the network client is faked; services, models and the DB run for real.
 """
-import asyncio
 import uuid
 from pathlib import Path
 
@@ -37,13 +36,10 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.services.connection_service import ConnectionService
 from app.services.data_source_service import DataSourceService
+from tests.fixtures.aio import run as _run
 
 
 CHINOOK_DB = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _table(name):

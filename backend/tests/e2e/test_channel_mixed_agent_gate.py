@@ -25,7 +25,6 @@ Run:
       python -m pytest tests/e2e/test_channel_mixed_agent_gate.py -v -s
 """
 import uuid
-import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -36,10 +35,7 @@ from app.models.connection import Connection
 from app.models.data_source import DataSource
 from app.models.domain_connection import domain_connection
 from app.services.data_source_service import DataSourceService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _agent(org_id, name, policies, base):

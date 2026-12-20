@@ -18,7 +18,6 @@ idempotent fire, report archive, and the TraceModal payload.
 """
 from __future__ import annotations
 
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -30,6 +29,7 @@ import app.services.checkin_service as cs
 from app.dependencies import async_session_maker
 from app.models.agent_checkin import AgentCheckin
 from tests.fixtures.http import auth_headers as _h
+from tests.fixtures.aio import run as _run
 
 # Tuesday, inside Mon–Fri 09:00–18:00 (org timezone defaults to UTC).
 FIXED_NOW = datetime(2026, 10, 6, 10, 0)
@@ -49,10 +49,6 @@ JUDGE_SKIP = (
     'and concluded; nothing the note depends on changed since.", "focus": ""}'
 )
 NOTIFY_OK = {"subject": "Churn crossed 4% after the Oct refresh", "body": "Total churn is 4.3% (was 3.8%). Next: review Enterprise renewals."}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 # ── boundary stubs ──────────────────────────────────────────────────────────

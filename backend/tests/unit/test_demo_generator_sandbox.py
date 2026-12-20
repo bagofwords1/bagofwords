@@ -7,7 +7,6 @@ The LLM is the only stubbed boundary.
 """
 from __future__ import annotations
 
-import asyncio
 from datetime import date
 
 import pandas as pd
@@ -15,13 +14,10 @@ import pytest
 
 from app.schemas.demo_dataset_schema import DemoDatasetSpec
 from app.services.demo_data.generator import DemoDatasetGenerator, TableGenerationError, run_generator
+from tests.fixtures.aio import run as _run
 
 TODAY = date(2026, 10, 8)
 START, END = pd.Timestamp("2025-01-01"), pd.Timestamp("2025-12-31 23:59:59")
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _spec():

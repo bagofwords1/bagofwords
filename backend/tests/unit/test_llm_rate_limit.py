@@ -16,10 +16,7 @@ import pytest
 from app.ai.llm import rate_limit
 from app.ai.llm.decisions import DecisionError, parse_retry_after
 from app.ai.llm.rate_limit import Limiter, call_with_retries, get_limiter
-
-
-def run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run
 
 
 def test_never_more_than_max_concurrency_in_flight():

@@ -16,7 +16,6 @@ Contract asserted here:
 Run:
     cd backend && uv run pytest tests/e2e/test_run_query_params.py -v
 """
-import asyncio
 import uuid
 
 import pytest
@@ -31,10 +30,7 @@ from app.models.step_user_result import StepUserResult
 from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # Mirrors what the agent generates: params is a real argument and the value

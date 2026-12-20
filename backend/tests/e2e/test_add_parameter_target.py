@@ -14,7 +14,6 @@ The code rewrite is an LLM call; only the provider boundary is faked.
 Run:
     cd backend && uv run pytest tests/e2e/test_add_parameter_target.py -v
 """
-import asyncio
 import uuid
 
 import pytest
@@ -28,10 +27,7 @@ from app.models.step import Step
 from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 CODE = """

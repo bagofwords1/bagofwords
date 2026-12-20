@@ -15,7 +15,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_query_manage.py -v
 """
-import asyncio
 import re
 import uuid
 from datetime import datetime, timedelta
@@ -32,10 +31,7 @@ from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
 from tests.fixtures.http import auth_headers as _auth
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_query(report_id, *, failing_rerun: bool, data_model=None):

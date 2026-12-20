@@ -15,7 +15,6 @@ Run:
     cd backend
     uv run pytest tests/unit/test_viewer_result_lookup.py -v
 """
-import asyncio
 import uuid
 from datetime import datetime
 
@@ -26,12 +25,9 @@ from app.dependencies import async_session_maker
 from app.models.report import Report
 from app.models.step import Step
 from app.services.viewer_result_store import find_viewer_result, store_viewer_result
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.db  # opens real sessions — see tests/unit/conftest.py
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _frame(n):
