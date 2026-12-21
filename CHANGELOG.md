@@ -5,6 +5,7 @@
 - Added User Headers to Custom API connections: each call carries the signed-in user's email, name, id, role or a directory attribute as HTTP headers (#2240)
 - Added Claude Opus 5.6 to the Anthropic models; Claude Opus 5.5 is off by default (#2249) — Opus 5.6 requires 30-day data retention
 - Added WhatsApp, Google Chat and Excel to the instruction channel picker, down to one WhatsApp number when several are connected (#2250)
+- Added questions about photos on WhatsApp: photos sent together become one question with one answer, and voice notes or videos get a reply saying they can't be read (#2253)
 - Changed the agent-trace button on a report to show for everyone who can open the trace, including the author of a folder conversation (#2241)
 - Changed durations, file sizes, relative times, numbers and dates to one format on every screen, with dates in the organization timezone (#2232)
 - Changed 184 backend `print` messages to INFO log lines with timestamp, level and logger name (#2232)

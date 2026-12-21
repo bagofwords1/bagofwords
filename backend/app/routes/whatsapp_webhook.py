@@ -132,7 +132,7 @@ async def _handle_message(db: AsyncSession, platform: ExternalPlatform, event: d
     # Dedupe by message id
     message_id = message.get("id")
     if message_id and message_id in processed_message_ids:
-        print(f"WhatsApp message {message_id} already processed, skipping")
+        logger.info(f"WhatsApp message {message_id} already processed, skipping")
         return None
     if message_id:
         if len(processed_message_ids) >= 1000:
@@ -141,7 +141,7 @@ async def _handle_message(db: AsyncSession, platform: ExternalPlatform, event: d
 
     kind = message_kind(message)
     if kind == IGNORED:
-        print(f"Ignoring WhatsApp message type: {message.get('type')}")
+        logger.info(f"Ignoring WhatsApp message type: {message.get('type')}")
         return None
     if kind == TEXT and not (message.get("text") or {}).get("body", "").strip():
         return None
