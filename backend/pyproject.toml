@@ -14,9 +14,12 @@ dependencies = [
     "uvicorn[standard]>=0.31.1,<0.32",
     # starlette < 1.11.0 is affected by SNYK-PYTHON-STARLETTE-24583851 (High,
     # Allocation of Resources Without Limits / DoS in MultiPartParser.parse),
-    # fixed in 1.11.0. Bumped to the fix; fastapi 0.163.2 (needs starlette
-    # >=0.46.0) and fastapi-mail (<2.0.0) both allow it — verified by booting
-    # the app, both health probes, and the backend suite.
+    # fixed in 1.11.0. A second Allocation-of-Resources DoS,
+    # SNYK-PYTHON-STARLETTE-24633707 (High), was then fixed in 1.11.2, so the
+    # lock is pinned to 1.11.2 (still within this range). Bumped to the fix;
+    # fastapi 0.163.2 (needs starlette >=0.46.0) and fastapi-mail (<2.0.0) both
+    # allow it — verified by booting the app, both health probes, and the
+    # backend suite.
     "starlette>=1.11.0,<1.12",
     "pydantic>=2.13.4,<2.14",
     "pydantic-settings>=2.14.2,<2.15",
