@@ -3501,6 +3501,10 @@ class StreamingCodeExecutor:
                             if retries < max_retries:
                                 yield {"type": "progress", "payload": {"stage": "retry", "attempt": retries, "timing": False}}
                             continue
+                        # Name each saved query loaded by id (a comment only),
+                        # so the stored code says which one it reads.
+                        from app.ai.code_execution.entity_ref_labels import label_entity_refs
+                        final_code = label_entity_refs(final_code, resolved.get("entity_titles") or {})
                 except Exception as e:
                     msg = f"Loadable resolution error: {str(e)}"
                     yield {"type": "stdout", "payload": msg}

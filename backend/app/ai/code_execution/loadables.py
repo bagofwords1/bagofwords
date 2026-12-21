@@ -419,6 +419,8 @@ class LoadablesResolver:
                 )
                 continue
             result["entities"][key] = grid_to_df(data)
+            # Its title, to name it beside the ref in the code (entity_ref_labels).
+            result.setdefault("entity_titles", {})[key] = entity.title or ""
             if getattr(entity, "protected_read", None) and key == str(entity.id):
                 result.setdefault("protected_entities", {})[key] = result["entities"][key]
             # An older query's marker, or the monitoring access of the run
