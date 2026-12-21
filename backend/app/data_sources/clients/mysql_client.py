@@ -1,3 +1,4 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients._tables_fallback import get_tables_with_fallback
@@ -19,6 +20,8 @@ from functools import cached_property
 from app.data_sources.clients._sa_url import (
     MYSQL_DENIED_OPTIONS, MYSQL_PATH_OPTIONS, build_url, render, split_database_options,
 )
+
+logger = logging.getLogger(__name__)
 
 # The driver must never answer a server's request for a local file, whatever
 # the connection fields contain.
@@ -106,7 +109,7 @@ class MysqlClient(DataSourceClient):
                 df = read_sql_exact(sql, conn)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     # Enriched catalog query first, the basic listing if it fails.
@@ -180,7 +183,7 @@ class MysqlClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("SQL catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
     def get_schema(self, table_id: str) -> Table:

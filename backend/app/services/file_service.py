@@ -738,15 +738,15 @@ class FileService:
                 db.add(report) # Add the modified report to the session if needed
                 await db.commit()
                 await db.refresh(report) # Refresh report to potentially load the updated relationship
-                print(f"Association created between Report {report_id} and File {file_id}")
+                logger.info(f"Association created between Report {report_id} and File {file_id}")
                 return True # Indicate association was created
             except Exception as e:
                 await db.rollback()
-                print(f"Error creating association: {e}") # Log the specific error
+                logger.info(f"Error creating association: {e}") # Log the specific error
                 # Consider raising a specific exception or HTTPException
                 raise HTTPException(status_code=500, detail=f"Failed to create association: {e}")
         else:
-            print(f"Association already exists between Report {report_id} and File {file_id}")
+            logger.info(f"Association already exists between Report {report_id} and File {file_id}")
             return False # Indicate association already existed
         
 

@@ -1,3 +1,4 @@
+import logging
 import hmac
 import hashlib
 import os
@@ -7,6 +8,8 @@ import httpx
 from typing import Dict, Any, Optional
 from .base_adapter import PlatformAdapter
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _graph_base_url() -> str:
@@ -146,14 +149,14 @@ class WhatsAppAdapter(PlatformAdapter):
         """POST to /messages; the HTTP status, or None when it never got one."""
         phone_number_id = self._phone_number_id()
         if not phone_number_id or not self._access_token():
-            print("WhatsApp: missing phone_number_id or access_token")
+            logger.info("WhatsApp: missing phone_number_id or access_token")
             return None
         url = f"{_graph_base_url()}/{phone_number_id}/messages"
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.post(url, headers=self._auth_headers(), json=payload)
         except Exception as e:
-            print(f"Error posting WhatsApp message: {e}")
+            logger.info(f"Error posting WhatsApp message: {e}")
             return None
         if resp.status_code == 200:
             # A message (not a reaction or read receipt) dismisses the
@@ -163,7 +166,7 @@ class WhatsAppAdapter(PlatformAdapter):
                 from . import whatsapp_typing
                 whatsapp_typing.note_outbound(phone_number_id, payload["to"])
         else:
-            print(f"WhatsApp API error: {resp.status_code} - {resp.text}")
+            logger.info(f"WhatsApp API error: {resp.status_code} - {resp.text}")
         return resp.status_code
 
     async def _post_message(self, payload: Dict[str, Any]) -> bool:
@@ -200,7 +203,7 @@ class WhatsAppAdapter(PlatformAdapter):
             if msg_type != "text":
                 # For v1 we only support inbound text. Non-text messages are
                 # acknowledged but not routed to the agent.
-                print(f"WhatsApp: unsupported inbound message type: {msg_type}")
+                logger.info(f"WhatsApp: unsupported inbound message type: {msg_type}")
                 return None
 
             wa_id = msg.get("from")
@@ -242,7 +245,7 @@ class WhatsAppAdapter(PlatformAdapter):
                 "profile_name": profile_name,
             }
         except Exception as e:
-            print(f"Error processing WhatsApp message: {e}")
+            logger.info(f"Error processing WhatsApp message: {e}")
             return None
 
     async def send_response(self, message_data: Dict[str, Any]) -> bool:
@@ -250,7 +253,7 @@ class WhatsAppAdapter(PlatformAdapter):
         to = message_data.get("channel") or message_data.get("channel_id") or message_data.get("to")
         text = message_data.get("text") or message_data.get("content") or ""
         if not to or not text:
-            print("WhatsApp: send_response missing 'to' or 'text'")
+            logger.info("WhatsApp: send_response missing 'to' or 'text'")
             return False
 
         # Normalize markdown the agent may emit into WhatsApp's own conventions
@@ -301,7 +304,7 @@ class WhatsAppAdapter(PlatformAdapter):
             ).hexdigest()
             return hmac.compare_digest(expected, signature)
         except Exception as e:
-            print(f"Error verifying WhatsApp signature: {e}")
+            logger.info(f"Error verifying WhatsApp signature: {e}")
             return False
 
     async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
@@ -393,7 +396,7 @@ class WhatsAppAdapter(PlatformAdapter):
         if not phone_number_id or not access_token:
             return None
         if not os.path.exists(file_path):
-            print(f"WhatsApp: file not found at {file_path}")
+            logger.info(f"WhatsApp: file not found at {file_path}")
             return None
         mime, _ = mimetypes.guess_type(file_path)
         mime = mime or "application/octet-stream"
@@ -413,10 +416,10 @@ class WhatsAppAdapter(PlatformAdapter):
                     )
                 if resp.status_code == 200:
                     return resp.json().get("id")
-                print(f"WhatsApp media upload failed: {resp.status_code} - {resp.text}")
+                logger.info(f"WhatsApp media upload failed: {resp.status_code} - {resp.text}")
                 return None
         except Exception as e:
-            print(f"Error uploading WhatsApp media: {e}")
+            logger.info(f"Error uploading WhatsApp media: {e}")
             return None
 
     async def send_file_in_thread(

@@ -374,7 +374,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                 df = pd.DataFrame.from_records(rows, columns=columns)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     # Enriched catalog query first, the basic listing if it fails.

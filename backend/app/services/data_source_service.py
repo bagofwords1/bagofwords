@@ -4259,7 +4259,7 @@ class DataSourceService:
         except HTTPException:
             raise
         except Exception as e:
-            print(f"Error getting data source schema: {e}")
+            logger.info(f"Error getting data source schema: {e}")
             raise HTTPException(status_code=500, detail=f"Error getting data source schema: {redact_error(e)}")
     
     async def get_data_source_schema(self, db: AsyncSession, data_source_id: str, include_inactive: bool = False, organization: Organization = None, current_user: User = None, with_stats: bool = False):
@@ -6733,7 +6733,7 @@ class DataSourceService:
                 await self._select_active_tables_sql(db, str(data_source.id), self.ONBOARDING_MAX_TABLES)
 
         except Exception as e:
-            print(f"Error saving tables: {e}")
+            logger.info(f"Error saving tables: {e}")
             raise HTTPException(status_code=500, detail=f"Failed to save database tables: {redact_error(e)}")
 
         # Return full schema including inactive for downstream context

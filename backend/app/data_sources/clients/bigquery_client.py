@@ -1,3 +1,4 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients._tables_fallback import get_tables_with_fallback
@@ -20,6 +21,8 @@ from typing import List, Generator, Optional
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
 from contextlib import contextmanager
+
+logger = logging.getLogger(__name__)
 
 
 def _bigquery_extraction_source(client):
@@ -174,7 +177,7 @@ class BigqueryClient(DataSourceClient):
                 df = result.to_dataframe()
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise e
 
     # Enriched catalog query first, the basic listing if it fails.
@@ -271,7 +274,7 @@ class BigqueryClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("bigquery catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
     def get_schema(self, table_id: str) -> Table:

@@ -1,3 +1,4 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.elasticsearch_guardrails import parse_duration_seconds
 from app.data_sources.clients.search_frames import SEARCH_KEYS, SEARCH_GUIDE, reject_unknown, search_body, search_frame
@@ -11,6 +12,8 @@ import re
 import pandas as pd
 from app.core.egress import pinned_request
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class OpenSearchClient(DataSourceClient):
@@ -188,7 +191,7 @@ class OpenSearchClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("opensearch catalog", e)
-            print(f"Error retrieving OpenSearch mappings: {e}")
+            logger.info(f"Error retrieving OpenSearch mappings: {e}")
             return []
 
         streams = self._discover_data_streams()

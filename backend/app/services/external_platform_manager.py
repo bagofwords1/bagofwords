@@ -1,3 +1,4 @@
+import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Dict, Any, Optional, Tuple
 from app.models.external_platform import ExternalPlatform
@@ -11,6 +12,8 @@ from app.services.organization_service import OrganizationService
 from app.services.completion_service import CompletionService
 from app.services.data_source_service import DataSourceService
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 # Sending one of these words — and nothing else — starts a fresh conversation
@@ -106,7 +109,7 @@ class ExternalPlatformManager:
             )
             
         except Exception as e:
-            print(f"Error handling incoming message: {e}")
+            logger.info(f"Error handling incoming message: {e}")
             return {"success": False, "error": str(e)}
     
     async def _whatsapp_window_opened(self, db: AsyncSession, user_mapping: ExternalUserMapping) -> None:
@@ -126,7 +129,7 @@ class ExternalPlatformManager:
             from app.services.broadcast_service import broadcast_service
             await broadcast_service.flush_whatsapp(org_id, user_id)
         except Exception as e:  # noqa: BLE001
-            print(f"Broadcast WhatsApp flush failed: {e}")
+            logger.info(f"Broadcast WhatsApp flush failed: {e}")
 
     async def _get_or_create_user_mapping(
         self, 
@@ -202,7 +205,7 @@ class ExternalPlatformManager:
                         },
                     )
                 except Exception as e:
-                    print(f"Failed to audit ignored email: {e}")
+                    logger.info(f"Failed to audit ignored email: {e}")
                 return None
             if auto_link_enabled:
                 # Auto-verify: link immediately (DMARC-gated convenience).
@@ -254,7 +257,7 @@ class ExternalPlatformManager:
                         auto_linked_email = email
                         auto_linked_name = display_name
             except Exception as e:
-                print(f"Auto-link by email failed, falling back to verification: {e}")
+                logger.info(f"Auto-link by email failed, falling back to verification: {e}")
 
         if block_message:
             # Email from a non-member: ignore it (no reply — avoid backscatter to
@@ -275,12 +278,12 @@ class ExternalPlatformManager:
                         },
                     )
                 except Exception as e:
-                    print(f"Failed to audit ignored email: {e}")
+                    logger.info(f"Failed to audit ignored email: {e}")
                 return None
             try:
                 await adapter.send_dm(external_user_id, block_message)
             except Exception as e:
-                print(f"Failed to send block DM: {e}")
+                logger.info(f"Failed to send block DM: {e}")
             return None
 
         mapping_data = ExternalUserMappingCreate(
@@ -311,10 +314,10 @@ class ExternalPlatformManager:
                         f"If this isn't you, contact your admin.",
                     )
                 except Exception as e:
-                    print(f"Failed to send auto-link notice DM: {e}")
+                    logger.info(f"Failed to send auto-link notice DM: {e}")
             return mapping
         except Exception as e:
-            print(f"Error creating mapping: {e}")
+            logger.info(f"Error creating mapping: {e}")
             return None
     
     async def _handle_unverified_user(
@@ -443,7 +446,7 @@ class ExternalPlatformManager:
                 channel_id=response_channel,
             )
         except Exception as e:  # noqa: BLE001 — the refusal stands either way
-            print(f"{platform_type.upper()}: rate-limit reply failed: {e}")
+            logger.info(f"{platform_type.upper()}: rate-limit reply failed: {e}")
         return {
             "success": False,
             "action": "rate_limited",
@@ -711,7 +714,7 @@ class ExternalPlatformManager:
                     "Ask your admin to re-invite you if this is a mistake.",
                 )
             except Exception as e:
-                print(f"Failed to send access-revoked DM: {e}")
+                logger.info(f"Failed to send access-revoked DM: {e}")
             return {"success": False, "error": "User is not a member of this organization"}
 
         # An app user uses the apps shared with them, not the workspace: the
@@ -725,7 +728,7 @@ class ExternalPlatformManager:
                     "Ask your admin for full access.",
                 )
             except Exception as e:
-                print(f"Failed to send no-workspace-access DM: {e}")
+                logger.info(f"Failed to send no-workspace-access DM: {e}")
             return {"success": False, "error": "Workspace access is required"}
 
         # The message is handled as this member in this organization.
@@ -772,7 +775,7 @@ class ExternalPlatformManager:
                     name_fetcher=_resolve_channel_name if name_fetcher else None,
                 )
             except Exception as e:
-                print(f"record_seen_channel failed (non-fatal): {e}")
+                logger.info(f"record_seen_channel failed (non-fatal): {e}")
 
         # Per-user prompt rate limit (AI settings): refuse before any report is
         # created, and tell the person why in their own thread. The prompt is
@@ -788,9 +791,9 @@ class ExternalPlatformManager:
         # Add eyes reaction to show we're processing
         if channel_id and message_ts:
             platform_label = processed_data.get("platform_type", "slack").upper()
-            print(f"{platform_label}: Adding eyes reaction to channel={channel_id}, message_ts={message_ts}")
+            logger.info(f"{platform_label}: Adding eyes reaction to channel={channel_id}, message_ts={message_ts}")
             result = await adapter.add_reaction(channel_id, message_ts, "eyes")
-            print(f"{platform_label}: Eyes reaction result: {result}")
+            logger.info(f"{platform_label}: Eyes reaction result: {result}")
 
         # Determine report: Thread reply -> find existing, Top-level -> create new
         report = None
@@ -856,7 +859,7 @@ class ExternalPlatformManager:
                         )
                         await broadcast_service.attach_to_report(db, broadcast_delivery, report.id, str(user.id), platform_type)
             except Exception as e:  # noqa: BLE001
-                print(f"Broadcast reply matching failed: {e}")
+                logger.info(f"Broadcast reply matching failed: {e}")
                 broadcast_delivery = None
 
         if report is not None:
@@ -948,7 +951,7 @@ class ExternalPlatformManager:
                 from app.services.broadcast_service import broadcast_service
                 await broadcast_service.attach_recent_whatsapp(organization.id, str(user.id), str(report.id))
             except Exception as e:  # noqa: BLE001
-                print(f"Broadcast WhatsApp attach failed: {e}")
+                logger.info(f"Broadcast WhatsApp attach failed: {e}")
 
         # Teams reuses a single report per 1:1 conversation for up to the
         # org-configured window (default 5 days), so
@@ -996,7 +999,7 @@ class ExternalPlatformManager:
                     )
                     saved_names.append(saved.filename)
                 except Exception as e:
-                    print(f"Failed to save email attachment {att.get('filename')}: {e}")
+                    logger.info(f"Failed to save email attachment {att.get('filename')}: {e}")
 
         # Note attached / skipped files in the prompt so the agent is aware.
         note_lines = []

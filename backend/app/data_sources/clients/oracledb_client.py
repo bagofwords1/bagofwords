@@ -208,7 +208,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
                 df = read_sql_exact(sql, conn)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     # Enriched catalog query first, the basic listing if it fails.
@@ -371,7 +371,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("oracledb catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
     def get_schema(self, table_id: str) -> Table:

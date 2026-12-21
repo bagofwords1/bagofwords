@@ -849,7 +849,7 @@ class CompletionService:
         count_as_user_prompt: bool = True,
     ):
         try:
-            print("CompletionService: Starting create_completion (v2, non-stream)")
+            logger.info("CompletionService: Starting create_completion (v2, non-stream)")
 
             # Membership invariant: the acting user must still belong to the org.
             # This is the service-layer chokepoint for callers that bypass the

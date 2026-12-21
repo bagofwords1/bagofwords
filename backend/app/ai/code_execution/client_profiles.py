@@ -190,7 +190,7 @@ _ID = "positional id, not query text"
 
 PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("elasticsearch_client", "ElasticsearchClient", f"{_JSON}, elasticsearch_client.py:1153"),
-    _refused("opensearch_client", "OpenSearchClient", f"{_JSON}, opensearch_client.py:308"),
+    _refused("opensearch_client", "OpenSearchClient", f"{_JSON}, opensearch_client.py:311"),
     _refused("brocade_client", "BrocadeClient", f"{_JSON}, brocade_client.py:448"),
     _refused("appdynamics_client", "AppDynamicsClient", f"{_JSON}, appdynamics_client.py:881"),
     _refused("aria_operations_client", "AriaOperationsClient", f"{_JSON}, aria_operations_client.py:634"),
@@ -302,7 +302,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # Read-only rules at the dispatch point (P5c).
     _exempt("mongodb_client", "MongodbClient", f"{_DISPATCH}: read stages and no server JavaScript, mongodb_client.py:226"),
     _exempt("azure_data_explorer_client", "AzureDataExplorerClient",
-            f"{_DISPATCH}: management commands refused, azure_data_explorer_client.py:122"),
+            f"{_DISPATCH}: management commands refused, azure_data_explorer_client.py:125"),
     _exempt("aws_cost_client", "AwsCostClient", f"{_DISPATCH}: get_, list_ and describe_ operations only, aws_cost_client.py:159"),
     _exempt("zabbix_client", "ZabbixClient", f"{_DISPATCH}: <object>.get methods only, zabbix_client.py:362"),
     _exempt("xmla_base", "XmlaClient", f"{_DISPATCH}: read verbs only, configured catalog only, xmla_base.py:477"),
@@ -320,8 +320,8 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "'#' anywhere but at the start or after a space, a tab or a line end; "
             "'@{' refused anywhere, oracle_bi_client.py:666"),
     _exempt("opensearch_client", "OpenSearchClient",
-            f"{_DISPATCH}: known envelope keys only (opensearch_client.py:327), an index to _search, "
-            "or one parsed SQL SELECT before the SQL plugin, opensearch_client.py:370"),
+            f"{_DISPATCH}: known envelope keys only (opensearch_client.py:330), an index to _search, "
+            "or one parsed SQL SELECT before the SQL plugin, opensearch_client.py:373"),
     _exempt("sisense_client", "SisenseClient",
             f"{_DISPATCH}: one parsed SQL SELECT before any request, the table lookup included, "
             "sisense_client.py:448"),

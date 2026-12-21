@@ -1,4 +1,6 @@
 import logging
+
+logger = logging.getLogger(__name__)
 """WhatsApp Cloud API webhook.
 
 Mirrors slack_webhook.py's style:
@@ -130,7 +132,7 @@ async def whatsapp_webhook(
 
         platform = await _find_platform_by_phone_number_id(db, phone_number_id)
         if not platform:
-            print(f"No WhatsApp platform found for phone_number_id: {phone_number_id}")
+            logger.info(f"No WhatsApp platform found for phone_number_id: {phone_number_id}")
             return {"ok": True}
 
         # Signature verification
@@ -155,7 +157,7 @@ async def whatsapp_webhook(
         # Dedupe by message id
         message_id = messages[0].get("id")
         if message_id and message_id in processed_message_ids:
-            print(f"WhatsApp message {message_id} already processed, skipping")
+            logger.info(f"WhatsApp message {message_id} already processed, skipping")
             return {"ok": True}
         if message_id:
             processed_message_ids.add(message_id)
@@ -164,7 +166,7 @@ async def whatsapp_webhook(
 
         # Only text messages flow to the agent in v1
         if messages[0].get("type") != "text":
-            print(f"Ignoring non-text WhatsApp message type: {messages[0].get('type')}")
+            logger.info(f"Ignoring non-text WhatsApp message type: {messages[0].get('type')}")
             return {"ok": True}
 
         if not (messages[0].get("text") or {}).get("body", "").strip():
