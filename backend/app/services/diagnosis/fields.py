@@ -106,6 +106,10 @@ FIELDS: List[FieldSpec] = [
     FieldSpec("turn", "number", RUN, "Position of the run in its report (1 = first prompt)", sortable=True),
     FieldSpec("report_id", "id", RUN, "Report id", builder=False),
     FieldSpec("run_id", "id", RUN, "Run id", builder=False),
+    # The ids the Trace and links show. completion_id matches the run's reply
+    # or the user message it answered. builder=False: they serve queries.
+    FieldSpec("completion_id", "id", RUN, "Completion id: the run's reply, or the user message it answered",
+              builder=False),
     FieldSpec("version", "text", RUN, "BOW version that ran it", facetable=True, builder=False),
     FieldSpec("created", "date", RUN, "When the run started", sortable=True),
     FieldSpec("eval", "boolean", RUN, "Runs spawned by evals (hidden unless mentioned)", builder=False),
@@ -122,6 +126,8 @@ FIELDS: List[FieldSpec] = [
     FieldSpec("table", "text", TOOL, "Table the tool call queried (schema.table or table)", facetable=True),
     FieldSpec("tool.args", "text", TOOL, "Text anywhere in the tool call's arguments"),
     FieldSpec("tool.output", "text", TOOL, "Text in the tool call's result summary"),
+    FieldSpec("call_id", "id", TOOL, "Tool call id (the tool execution id)", builder=False),
+    FieldSpec("step_id", "id", TOOL, "Id of the step (data result) the call created", builder=False),
 ]
 
 # Built-in quick filters, in display order. The chip is active when every term
