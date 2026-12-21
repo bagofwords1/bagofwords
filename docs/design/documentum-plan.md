@@ -1,8 +1,8 @@
 # Documentum Connector — Delivery Plan
 
 **Status:** Plan only. Consolidates the four research documents:
-[analysis](documentum-connector-analysis.md) · [lab access](documentum-lab-access.md) ·
-[auth design](documentum-auth.md) · (this file). Dates are relative to a go decision.
+[analysis](documentum-connector-analysis.md) · [lab access](../documentum-lab-access.md) ·
+[auth design](../documentum-auth.md) · (this file). Dates are relative to a go decision.
 
 ## Decision summary
 - Build a **native `documentum` connector, `data_shape="files"`**, over Documentum REST Services (`/dctm-rest`), modeled on `sharepoint_onprem` + `network_dir`. No MCP preset, no third-party library, plain `requests`.

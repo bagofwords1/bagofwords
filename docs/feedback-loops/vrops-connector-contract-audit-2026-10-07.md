@@ -48,7 +48,7 @@ This patch fixes the reproduced query failures and contract mismatches; it does 
 
 ## Evidence and limits
 
-Read the client end to end, its config/registry, unit tests, mock API, the VROps sections of `docs/vmware-aria-storage-connectors-analysis.md` (especially §§3 and 6e), and `docs/feedback-loops/aria-operations-connector.md`.
+Read the client end to end, its config/registry, unit tests, mock API, the VROps sections of `docs/design/vmware-aria-storage-connectors-analysis.md` (especially §§3 and 6e), and `docs/feedback-loops/aria-operations-connector.md`.
 
 Retrieved the official [VCF Operations OpenAPI specification](https://github.com/vmware/vcf-api-specs/blob/main/specifications/vcf-operations/vcf-operations-openapi.json). The retrieved specification identifies itself as version **9.1.1.0**. Also read Broadcom's [alert-definition query](https://developer.broadcom.com/xapis/vcf-operations-api/latest/suite-api/api/alertdefinitions/query/post/), [Top-N](https://developer.broadcom.com/xapis/vcf-operations-api/latest/suite-api/api/resources/stats/topn/get/), [symptom query](https://developer.broadcom.com/xapis/vcf-operations-api/latest/suite-api/api/symptoms/query/post/), and [alert query](https://developer.broadcom.com/xapis/vmware-vrealize-operations-api/latest/api/alerts/query/post/) references. The referenced 8.18 programming-guide pages returned HTTP 403 to this research session; they were not freshly verified. No real appliance was accessed for this audit.
 

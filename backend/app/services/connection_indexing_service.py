@@ -532,7 +532,7 @@ class ConnectionIndexingService:
         #
         # This leaves a known defect in place: such a runner stops `cancelled`
         # after committing the catalog but before syncing agents (P2.2 in
-        # docs/mssql-indexing-stale-reap-analysis.md). Removing the signal
+        # docs/design/mssql-indexing-stale-reap-analysis.md). Removing the signal
         # fixes that, but a reaped-yet-live runner then continues through warm
         # and agent sync while `get_active` reports nothing active, so a
         # replacement run admitted by `start()` can overlap it inside one

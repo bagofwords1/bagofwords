@@ -250,7 +250,7 @@ replace a password in DFC; using one as the Basic password against REST is plaus
 unverified. Not needed for v1.
 
 **Per-user delegated auth, ranked for BOW** (superseded by the fuller design in
-[`documentum-auth.md`](documentum-auth.md), which adds OTDS impersonation as the primary option):
+[`documentum-auth.md`](../documentum-auth.md), which adds OTDS impersonation as the primary option):
 1. Per-user Basic (repository or OTDS-synced username/password) — `scopes=["system","user"]`, exactly today's SharePoint Server "User-required NTLM" UX. Security trimming is then done by Content Server ACLs on every call, for free.
 2. OTDS OAuth2 authorization-code per user via the existing `OAuthDelegatedCredentials` flow — only when the customer has OTDS OAuth clients configured for REST (`oauth2` mode). Needs a lab to validate token transport (`Authorization: Bearer` vs `access_token` param).
 3. Shared service account (Basic or Kerberos keytab) — simplest, but every BOW user sees whatever the service account sees. Flag in the UI exactly as `sharepoint_onprem` does for Kerberos service mode.
@@ -391,7 +391,7 @@ not needed.
 with REST Services exposed (they almost always have one: REST ships with the server and
 D2 depends on it), or obtain partner access. Until then, build against recorded fixtures.
 The routes, costs, legal constraints and a week-by-week plan are worked out in
-[`documentum-lab-access.md`](documentum-lab-access.md).
+[`documentum-lab-access.md`](../documentum-lab-access.md).
 
 ---
 

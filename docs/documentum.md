@@ -78,5 +78,5 @@ been exercised; the items to confirm there are listed in
 `docs/documentum-auth.md` §7. See the
 [feedback loop](feedback-loops/documentum-connector.md).
 
-References: `docs/documentum-connector-analysis.md`, `docs/documentum-auth.md`,
+References: `docs/design/documentum-connector-analysis.md`, `docs/documentum-auth.md`,
 `docs/documentum-lab-access.md`.

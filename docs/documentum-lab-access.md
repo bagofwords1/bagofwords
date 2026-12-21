@@ -1,7 +1,7 @@
 # Getting a Documentum Lab — How to Obtain a Test Environment
 
 **Status:** Research / analysis only — no implementation.
-**Companion to:** [`documentum-connector-analysis.md`](documentum-connector-analysis.md) (§7 there flagged the
+**Companion to:** [`documentum-connector-analysis.md`](design/documentum-connector-analysis.md) (§7 there flagged the
 missing lab as the main schedule risk; this document answers "so how do we get one?").
 **Researched:** 2026-09-08. Every claim carries a source; §8 lists what could not be verified.
 Forum quotes were extracted from the JSON embedded in forums.opentext.com pages; PDFs were read directly.

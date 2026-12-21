@@ -275,7 +275,7 @@ A simulator can cover inventory/auth behavior if access is available; a real rep
 
 ## Corrections to the earlier repository proposal
 
-This version-specific plan supersedes the NetApp assumptions in `docs/vmware-aria-storage-connectors-analysis.md` section 6f for this target:
+This version-specific plan supersedes the NetApp assumptions in `docs/design/vmware-aria-storage-connectors-analysis.md` section 6f for this target:
 
 - Use this frozen 9.14.1 inventory, not the earlier 587-path latest-spec count.
 - Qtree history is absent in this specification.

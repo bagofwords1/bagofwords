@@ -13,7 +13,7 @@ doc answers: what APIs exist, what each would let the agent see, how they map
 onto our infra-connector pattern, and what to build first.
 
 Date: 2026-09-03. Companion docs with the same shape:
-`docs/priority-erp-connector-analysis.md`, `docs/sap-connector-analysis.md`.
+`docs/design/priority-erp-connector-analysis.md`, `docs/design/sap-connector-analysis.md`.
 
 ---
 
