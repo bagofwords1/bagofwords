@@ -250,8 +250,8 @@ async def has_console_access(db: AsyncSession, organization: Organization, user:
     return any(resolved.has_org_permission(p) for p in CONSOLE_ADMIN_PERMISSIONS) or bool(_managed_agent_ids(resolved))
 
 
-async def can_view_report_trace(db: AsyncSession, organization: Organization, user: User, report) -> bool:
-    """Whether the report page should offer ``user`` the agent trace of ``report``.
+async def can_view_report_trace(db: AsyncSession, organization: Organization, user: User, report_id: str) -> bool:
+    """Whether the report page should offer ``user`` the agent trace of report ``report_id``.
 
     Mirrors the trace routes (``trace_identity`` + the report gates of
     ``ConsoleScope``) without their side effects: no access-denied audit entry
@@ -276,15 +276,23 @@ async def can_view_report_trace(db: AsyncSession, organization: Organization, us
         from app.services.folder_monitoring import ScopeIds
         managed = ScopeIds(ids, owner_id=user.id)
 
+    from sqlalchemy.orm import lazyload
     from app.services.folder_monitoring import historic_folder_reports, can_open
     from app.models.report import Report
+    from app.models.report_data_source_association import report_data_source_association as pins
+    report = await db.scalar(select(Report).options(lazyload("*")).where(
+        Report.id == report_id, Report.organization_id == organization.id))
+    if report is None:
+        return False
     is_folder = await db.scalar(select(Report.id).where(
         Report.id == report.id, Report.id.in_(historic_folder_reports())))
     if is_folder:
         return await can_open(db, report, user, organization, managed)
     if managed is None or (report.user_id and str(report.user_id) == str(user.id)):
         return True
-    pinned = {str(ds.id) for ds in (report.data_sources or [])}
+    # Every pinned agent, live or not: the trace route counts them all.
+    pinned = {str(i) for i in await db.scalars(
+        select(pins.c.data_source_id).where(pins.c.report_id == report.id))}
     return bool(pinned) and pinned <= set(managed)
 
 

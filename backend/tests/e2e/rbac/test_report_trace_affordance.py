@@ -97,3 +97,13 @@ def test_trace_button_on_agent_reports_follows_managed_agents(world, seed_agent_
         }])
         assert _trace_opens(world, author, run) is expected, agents
         assert _button_shown(world, author, report_id) is expected, agents
+
+
+def test_only_the_report_detail_carries_the_trace_flag(world):
+    """The flag is about one viewer and one report: it stays off the list
+    (and the public /r page, which shares the list's schema)."""
+    report_id = world.api(world.admin, "POST", "reports", {"title": "chat"}).json()["id"]
+    assert "viewer_can_view_trace" in world.api(world.admin, "GET", f"reports/{report_id}").json()
+    listed = world.api(world.admin, "GET", "reports").json()
+    rows = listed.get("reports", listed) if isinstance(listed, dict) else listed
+    assert rows and all("viewer_can_view_trace" not in r for r in rows)

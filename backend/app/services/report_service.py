@@ -1027,12 +1027,6 @@ class ReportService:
 
         # Enrich fork lineage
         await self._enrich_fork_lineage(db, report, report_schema)
-        # The debugger button: decided by the trace's own rules, which the page
-        # cannot reproduce for folder conversations (no pinned agents).
-        if current_user is not None:
-            from app.core.console_access import can_view_report_trace
-            report_schema.viewer_can_view_trace = await can_view_report_trace(
-                db, organization, current_user, report)
         # Phase 9: what the conversation's dashboard now holds (sharing, schedule).
         from app.services import conversation_dashboard
         return await conversation_dashboard.as_report_schema(db, report, report_schema)
