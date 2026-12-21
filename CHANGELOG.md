@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.659 (December 21, 2026)
+- Added IBM Cognos Analytics as a data source: query data modules and packages, run saved reports with prompt values, with reports and dashboards indexed
+
 ## Version 0.0.658 (December 20, 2026)
 - Added harnesses: named changes to the AI settings for all conversations or for specific agents, with their own permissions and locked settings, picked in the prompt box (#2225) — Admin → Harnesses
 - Added decisions: a decision model makes the agent's opening choices in one fast call, and optionally before each step (#2225) — AI settings, "Default decision model"
