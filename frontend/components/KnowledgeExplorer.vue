@@ -1279,7 +1279,7 @@ import ReviewFeed from '~/components/ReviewFeed.vue'
 import AgentAutomationSettings from '~/components/AgentAutomationSettings.vue'
 import AgentInstructionPreview from '~/components/instructions/AgentInstructionPreview.vue'
 import DiffMatchPatch from 'diff-match-patch'
-import { useCan, useCanAny, useCanAccessMonitoring } from '~/composables/usePermissions'
+import { useCan, useCanAny, useCanAccessMonitoring, usePermissionsLoaded } from '~/composables/usePermissions'
 // No useConnectionSignIn here: the landing's sign-in button opens AgentCardModal,
 // which owns the OAuth-only direct-redirect path (see its triggerUserSignIn call).
 import { getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
@@ -2035,6 +2035,14 @@ const baseChannelOpts = computed(() => [{ value: 'app', label: t('agentsPage.opt
 const APP_CHANNEL_PREFIX = 'connected_app:'
 const appTargets = ref<{ id: string; name: string; enabled: boolean; agent_ids: string[] | null }[]>([])
 async function fetchAppTargets() {
+  // The endpoint needs manage_instructions (org-wide or on any agent). Without
+  // it the call is refused and leaves an access.denied row in the audit log on
+  // every visit, so don't send it. Permissions not loaded yet: send it anyway,
+  // as before, rather than hide the picker from someone who may hold it.
+  if (usePermissionsLoaded().value && !useCanAny('manage_instructions', 'data_source')) {
+    appTargets.value = []
+    return
+  }
   try {
     const { data } = await useMyFetch<any>('/api/instructions/application-targets', { method: 'GET' })
     appTargets.value = Array.isArray(data.value) ? data.value : []
