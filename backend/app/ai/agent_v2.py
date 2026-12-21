@@ -8383,6 +8383,7 @@ class AgentV2:
                                     mode=self._instruction_mode,
                                     channel=getattr(self.context_hub, "instruction_channel", None),
                                     application_id=getattr(self.context_hub, "application_id", None),
+                                    platform_id=getattr(self.context_hub, "instruction_platform_id", None),
                                 )
                                 # On demand: reuse the run-start query so the
                                 # catalog keeps its match ordering. Off: the

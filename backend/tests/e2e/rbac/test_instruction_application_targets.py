@@ -1,4 +1,4 @@
-"""Who may list connected applications for the instruction channel picker.
+"""Who may list channels and connected applications for the instruction channel picker.
 
 Anyone who may edit instructions somewhere (org-level or on one agent) sees
 the org's app names, so a per-agent manager can scope their rules to an app;
@@ -32,8 +32,12 @@ def test_instruction_editors_list_application_targets_without_settings_access(
         r = test_client.get("/api/instructions/application-targets", headers=_hdr(who["token"], org_id))
         assert r.status_code == 200, r.text
         assert app.json()["id"] in {a["id"] for a in r.json()}
+        r = test_client.get("/api/instructions/channel-targets", headers=_hdr(who["token"], org_id))
+        assert r.status_code == 200 and r.json(), r.text
 
     assert test_client.get("/api/connected_applications",
                            headers=_hdr(manager["token"], org_id)).status_code == 403
     assert test_client.get("/api/instructions/application-targets",
+                           headers=_hdr(member["token"], org_id)).status_code == 403
+    assert test_client.get("/api/instructions/channel-targets",
                            headers=_hdr(member["token"], org_id)).status_code == 403

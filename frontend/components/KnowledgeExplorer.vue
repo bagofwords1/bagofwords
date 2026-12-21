@@ -2027,7 +2027,50 @@ const modeScope = computed<string>({
   get: () => (draft.applicable_modes || []).length === 1 ? draft.applicable_modes[0] : '',
   set: (v: string) => { draft.applicable_modes = v ? [v] : [] },
 })
-const baseChannelOpts = computed(() => [{ value: 'app', label: t('agentsPage.optChannelApp') }, { value: 'slack', label: t('agentsPage.optChannelSlack') }, { value: 'teams', label: t('agentsPage.optChannelTeams') }, { value: 'email', label: t('agentsPage.optChannelEmail') }, { value: 'mcp', label: t('agentsPage.optChannelMcp') }])
+// Every channel comes from the server, with the org's connections of each: one
+// channel can have several (WhatsApp numbers), and an instruction can target the
+// channel ('whatsapp') or one connection of it ('whatsapp:<id>'). The labels
+// double as the list for a viewer who may not read the targets.
+interface ChannelTarget { key: string; name: string; instances: { value: string; name: string | null; detail: string | null; enabled: boolean }[] }
+const CHANNEL_LABELS: Record<string, string> = {
+  app: 'optChannelApp', slack: 'optChannelSlack', teams: 'optChannelTeams', whatsapp: 'optChannelWhatsapp',
+  google_chat: 'optChannelGoogleChat', email: 'optChannelEmail', mcp: 'optChannelMcp', excel: 'optChannelExcel',
+}
+const channelTargets = ref<ChannelTarget[] | null>(null)
+async function fetchChannelTargets() {
+  try {
+    const { data } = await useMyFetch<any>('/api/instructions/channel-targets', { method: 'GET' })
+    channelTargets.value = Array.isArray(data.value) ? data.value : null
+  } catch { channelTargets.value = null }
+}
+const channelName = (key: string) =>
+  CHANNEL_LABELS[key] ? t(`agentsPage.${CHANNEL_LABELS[key]}`) : (channelTargets.value?.find(c => c.key === key)?.name || key)
+const instanceLabel = (value: string, short = false) => {
+  const key = value.split(':')[0]
+  // Not loaded (no access to the list): it's one connection, we can't say which.
+  if (!channelTargets.value) return t('agentsPage.optChannelOne', { channel: channelName(key) })
+  const inst = channelTargets.value.find(c => c.key === key)?.instances.find(i => i.value === value)
+  if (!inst) return t('agentsPage.optChannelDisconnected', { channel: channelName(key) })
+  const name = inst.name || value.slice(key.length + 1, key.length + 9)
+  const label = [channelName(key), name, short ? null : inst.detail].filter(Boolean).join(' · ')
+  return inst.enabled ? label : t('agentsPage.optChannelAppDisabled', { name: label })
+}
+// Connections are offered once a channel has more than one; those already
+// selected always stay listed (disconnected ones too) so they can be removed.
+const baseChannelOpts = computed(() => {
+  const selected = (draft.applicable_channels || []) as string[]
+  const targets = channelTargets.value || Object.keys(CHANNEL_LABELS).map(key => ({ key, name: key, instances: [] }) as ChannelTarget)
+  return targets.flatMap((c) => {
+    const many = c.instances.length > 1
+    const values = c.instances.filter(i => many || selected.includes(i.value)).map(i => i.value)
+    for (const v of selected) if (v.startsWith(`${c.key}:`) && !values.includes(v)) values.push(v)
+    const label = channelName(c.key)
+    return [
+      { value: c.key, label: values.length ? t('agentsPage.optChannelAll', { channel: label }) : label },
+      ...values.map(value => ({ value, label: instanceLabel(value), shortLabel: instanceLabel(value, true) })),
+    ]
+  })
+})
 // Connected applications (embeds, OAuth/MCP clients) are channels too: an
 // instruction listing 'connected_app:<id>' loads only in conversations that
 // came through that app.
@@ -2067,13 +2110,11 @@ const channelOpts = computed(() => {
 })
 const modeLabel = (v: string) => modeOpts.value.find(o => o.value === v)?.label || v
 const channelLabel = (v: string) => {
-  const base = baseChannelOpts.value.find(o => o.value === v)
-  if (base) return base.label
   if (v.startsWith(APP_CHANNEL_PREFIX)) {
     const app = appTargets.value.find(a => APP_CHANNEL_PREFIX + a.id === v)
     return app ? appOption(app).label : t('agentsPage.optChannelAppDeleted')
   }
-  return v
+  return v.includes(':') ? instanceLabel(v) : channelName(v)
 }
 // Reference options come from the selected agents' tables and their enabled
 // connection tools (overlay-resolved by /data_sources/{id}/tools).
@@ -4800,7 +4841,7 @@ onMounted(async () => {
   // Lazy tree: load agents + aggregate counts only (no instruction rows). Each
   // group's rows load on first expand. fetchCounts also feeds the pending dots
   // and the "N pending" badge, so fetchPendingMap is no longer on the hot path.
-  await Promise.all([fetchAgents(), fetchConnections(), fetchAppTargets(), fetchCounts(), fetchQueryCounts(), fetchListCounts(), fetchLabels(), fetchCategories(), fetchGitStatus(), fetchReviewCount()])
+  await Promise.all([fetchAgents(), fetchConnections(), fetchAppTargets(), fetchChannelTargets(), fetchCounts(), fetchQueryCounts(), fetchListCounts(), fetchLabels(), fetchCategories(), fetchGitStatus(), fetchReviewCount()])
   instrLoading.value = false
   // fetchCounts already populated the per-row "pending" dot set from its own
   // response, so no separate org-wide /pending-changes sweep is needed here.
