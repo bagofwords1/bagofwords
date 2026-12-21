@@ -280,7 +280,7 @@ async def _tell_file_not_delivered(
             question = asked.prompt.get("content")
     except Exception as e:
         # These only pick the language.
-        print(f"Error reading the language for completion {completion.id}: {e}")
+        logger.info(f"Error reading the language for completion {completion.id}: {e}")
     url = f"{settings.bow_config.base_url}/reports/{completion.report_id}"
     text = file_not_delivered_text(status_locale(question, org_locale), name, url)
     try:
@@ -288,7 +288,7 @@ async def _tell_file_not_delivered(
             completion.external_user_id, text, thread_ts, channel_id=response_channel,
         )
     except Exception as e:
-        print(f"Error sending the undelivered-file notice for completion {completion.id}: {e}")
+        logger.info(f"Error sending the undelivered-file notice for completion {completion.id}: {e}")
 
 
 async def _send_attached_files_for_block(

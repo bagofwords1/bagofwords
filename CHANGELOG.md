@@ -11,6 +11,7 @@
 - Fixed multi-select dashboard filters failing with "Refused by access rules" on connections with access rules (#2243)
 - Fixed instructions set for MCP not loading in MCP clients, and web-app instructions loading there (#2250)
 - Fixed chat tables in Hebrew and Arabic answers aligning text to the left, and the expanded table ignoring the answer's direction (#2248)
+- Fixed files the agent makes not arriving on WhatsApp; a file WhatsApp refuses is followed by a notice with a link to the report (#2252)
 - Fixed the account verification page showing Slack and "Unknown error" for WhatsApp and Teams links (#2239)
 - Fixed the Knowledge screen writing an access-denied audit entry for members who can't manage instructions (#2239)
 - Fixed a request denial-of-service by updating `starlette` to 1.11.2 (#2238)
