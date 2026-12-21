@@ -142,6 +142,9 @@ class ReportSchema(ReportBase):
     # The broadcast message this conversation follows up on, shown on its
     # first prompt. Set only for the message's recipient (GET /reports/{id}).
     broadcast_message: Optional[dict] = None
+    # Whether the viewer may open this conversation's agent trace (the
+    # debugger button). Set only by GET /reports/{id}; null elsewhere.
+    viewer_can_view_trace: Optional[bool] = None
 
     @field_validator("mode", mode="before")
     @classmethod
