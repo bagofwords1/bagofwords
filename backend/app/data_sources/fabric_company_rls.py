@@ -495,15 +495,54 @@ def _unsupported(what):
     return PolicyRefusal(f"{what} isn't supported on a connection with access rules. Rewrite the query without it.")
 
 
+def _param_position(node, query_params):
+    """Where a reader's `:name` may stand, or None. Only in WHERE, and only as:
+    `col <op> :p` ("compare"), `col IN :p` ("in_list": a list, expanded to one
+    bind per item), `col IN (:p, ...)` ("in_item": one value each) or
+    `:p IS [NOT] NULL` ("is_null": decided at compile time, nothing bound)."""
+    if not isinstance(node, exp.Placeholder) or node.name not in query_params \
+            or not node.find_ancestor(exp.Where):
+        return None
+    parent = node.parent
+    if isinstance(parent, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE)):
+        if parent.expression is node and isinstance(parent.this, exp.Column):
+            return "compare"
+    elif isinstance(parent, exp.In) and isinstance(parent.this, exp.Column):
+        if parent.args.get("field") is node:
+            return "in_list"
+        if node in (parent.expressions or []):
+            return "in_item"
+    elif isinstance(parent, exp.Is) and parent.this is node and isinstance(parent.expression, exp.Null):
+        return "is_null"
+    return None
+
+
+def _misplaced_param(node, query_params):
+    """A reader's parameter outside the positions `_param_position` allows."""
+    name = node.name
+    if name not in query_params:
+        return PolicyRefusal(f"Parameter :{name} isn't declared on this query. Declare it, or remove it from the SQL.")
+    return PolicyRefusal(
+        f"Parameter :{name} can't be used there on a connection with access rules. Use it only in WHERE, "
+        f"against a column: column = :{name} (or <>, <, >), column IN :{name}, or :{name} IS NULL.")
+
+
 def _validate(tree, query_params=(), dialect=None):
     for node in tree.walk():
-        if isinstance(node, exp.Placeholder) and node.name in query_params:
-            parent = node.parent
-            if (isinstance(parent, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE))
-                    and parent.expression is node and isinstance(parent.this, exp.Column)
-                    and node.find_ancestor(exp.Where)):
-                continue
+        if _param_position(node, query_params):
+            continue
+        if isinstance(node, exp.Placeholder):
+            raise _misplaced_param(node, query_params)
         fields = _ALLOWED.get(node.key)
+        # `col IN :p`: sqlglot hangs a bare placeholder on In.field.
+        if isinstance(node, exp.In) and node.args.get("field") is not None:
+            field = node.args["field"]
+            if _param_position(field, query_params) == "in_list":
+                fields = fields | {"field"}
+            elif isinstance(field, exp.Placeholder):
+                raise _misplaced_param(field, query_params)
+            else:
+                raise _unsupported("IN without parentheses")
         if fields is None and isinstance(node, exp.Anonymous) and isinstance(node.this, str) \
                 and node.this.upper() in _SCALAR_FUNCTIONS:
             fields = {"this", "expressions"}
@@ -731,11 +770,30 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
             return exp.Parameter(this=exp.Var(this=name))
         return exp.Placeholder(this=name)
 
-    for marker in placeholders:
-        value = supplied[marker.name]
+    def scalar(value):
         if value is not None and not isinstance(value, (str, int, float, bool)):
             raise ValueError("Unsupported protected parameter")
-        marker.replace(bind(value))
+        return value
+
+    for marker in placeholders:
+        value = supplied[marker.name]
+        position = _param_position(marker, supplied)
+        if position == "is_null":
+            # Fold `:p IS NULL` to a constant: an untyped NULL bind is not
+            # portable (ODBC, Oracle) and a list value has no single bind.
+            # An empty list is no value, as the unprotected renderer reads it.
+            empty = value is None or (isinstance(value, (list, tuple)) and not value)
+            marker.parent.replace(exp.Literal.number(1).eq(exp.Literal.number(1 if empty else 0)))
+        elif position == "in_list":
+            items = list(value) if isinstance(value, (list, tuple)) else [] if value is None else [value]
+            if len(items) > 256:
+                raise ValueError("Too many protected parameter values")
+            in_node = marker.parent
+            in_node.set("field", None)
+            # An empty list (or None) matches no row, as the unprotected path renders it.
+            in_node.set("expressions", [bind(scalar(item)) for item in items] or [exp.Null()])
+        else:
+            marker.replace(bind(scalar(value)))
 
     def supported_key(value):
         # SQLite storage classes belong to values. A BLOB must never inherit
