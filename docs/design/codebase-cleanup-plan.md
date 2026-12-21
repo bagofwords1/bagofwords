@@ -1,6 +1,6 @@
 # BoW codebase cleanup and simplification plan
 
-**Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
+**Status:** ACTIVE, approved 2026-12-15; every scheduled step is done or closed except P1.12 (set aside), and #2232 is ready for review · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
 **Progress:** 67 / 82 steps done, 14 more closed without a change (`⊘`, reason in each row), 1 open (P1.12, the lint job in CI, set aside for now) · **PRs:** #2194 (steps 1–36, merged 2026-12-19) and #2232 (remaining steps, one branch; see "Pull requests") · **Open decisions:** D1, D5 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
@@ -55,6 +55,9 @@ that stops the cleaned-up categories from growing back.
 7. **Reuse before adding.** A shared helper goes into an existing module when one fits
    (`backend/app/utils/`, `frontend/composables/useFormatDate.ts`, `useRelativeTime`,
    `useErrorMessage`, `utils/fileTree.ts`); a new module only when none does.
+   Since D11 there is one formatter per kind of value in the frontend: `useFormatDuration`,
+   `useFormatDate` (`formatDate` / `formatDateTime`), `formatBytes`, `useRelativeTime`,
+   `useFormatNumber`, `truncateText`. Do not write a local one.
 
 ## Per-step procedure
 
@@ -271,12 +274,12 @@ after Phases 1–7 and are tracked as their own tables when opened.
 | D2 | Remove planner v2 (`BOW_PLANNER=v2`) and the deprecated prompt builder? | **Decided 2026-12-15: yes.** No deployment sets `BOW_PLANNER=v2`. |
 | D3 | Remove the `pages/old_agents` island? | **Decided 2026-12-15: yes.** `pages/old_agents` is not a supported route. |
 | D4 | Prune one-off scripts in `backend/scripts` and `tools/agent`? | **Decided 2026-12-15: yes**, for scripts no doc or skill references. |
-| D5 | `media/pr` is 674 MB of PR screenshots in git (no LFS). | Out of scope for this plan; needs a storage policy (LFS or external bucket). Flagged only. |
+| D5 | `media/pr` is 674 MB of PR screenshots in git (no LFS). | Out of scope for this plan; needs a storage policy (LFS or external bucket). Flagged only. #2232 itself adds four small images there (136 KB), as the `ui-evidence` skill requires. |
 | D6 | Add CI gates so cleaned categories stay clean (P1.12 backend ruff subset, P5.10 frontend ESLint unused rules)? | **Decided 2026-12-15: yes.** |
 | D7 | Make the backend unit-test job blocking (it is `continue-on-error: true` today, so a broken unit test still shows green)? | **Decided 2026-12-15: no.** The job stays `continue-on-error`; steps keep comparing against the baseline by hand. |
 | D8 | Two different files shared the skill name `sandbox-feedback-loop` (8 lines in common). Which one is the source of truth? | **Decided 2026-12-15:** the `.claude` version. It becomes the `.agents/skills` copy and `.claude/skills` keeps a stub that points to it (P7.5). |
 | D9 | P7.3: which loose docs move to `docs/design/`? | **Decided 2026-12-21:** move only the ten `*-plan` / `*-analysis` / `*-audit` / `*-gap` files. Done in P7.3. |
-| D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | **Decided 2026-12-15:** keep `.repro/`; delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. |
+| D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | **Decided 2026-12-15:** keep `.repro/`; delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. **2026-12-21:** both configs and their five specs stay, so earlier screenshot runs keep working (P5.9 closed). |
 | D11 | Phase 6 formatters (P6.1–P6.5): the "copies" are different implementations (`formatDate` 26 definitions / 23 bodies, `formatBytes` 9 / 7, `formatDuration` 6 / 5, `timeAgo` 5 / 5, `formatNumber` 7 / 7). One shared function changes what those screens show (a zero byte count is `0 B`, `0 KB` or blank today). Pick one canonical format per formatter? | **Decided 2026-12-21:** one canonical format per formatter. Done in P6.1–P6.5; this is an intended visible change (durations, sizes, relative times, numbers and dates read the same on every screen). |
 | D12 | P3.13: replace 203 `print(` calls with loggers? Output moves from stdout to the logging config (levels, format, filtering), which changes what operators see. | **Decided 2026-12-21:** replace them, each `print` becomes `logger.info`. Done in P3.13. |
 | D13 | P6.12: route every error toast through `getErrorMessage`? 454 red toasts, 273 different call shapes; about half already do. The rest show the server's raw `detail` or a fixed text, so users would see different (localized) messages on those screens. | **Decided 2026-12-21:** as recommended: a product change per page group with the texts reviewed, not part of this cleanup. P6.12 closed under this plan. |
@@ -286,7 +289,8 @@ after Phases 1–7 and are tracked as their own tables when opened.
 Alembic migrations, locale catalogs and their key drift, `CHANGELOG.md`/`VERSION`, the
 `any` count in the frontend (4,977), `except Exception: pass` sites (~830), raw
 `datetime.utcnow()` calls, a redundancy audit of the ~18,000 existing test functions, and any
-behaviour or UI change.
+behaviour or UI change other than the two decided on 2026-12-21 (D11: one format per
+formatter; D12: prints become INFO log lines).
 
 ## Suggested order
 
@@ -298,8 +302,9 @@ as decisions land → Phase 8 by separate design.
 | PR | Contains | State |
 |---|---|---|
 | #2194 | Steps 1–36 | **Merged to `main` on 2026-12-19** as a merge commit, so each step can still be reverted on its own |
-| #2232 | The remaining steps, on `claude/cleanup-remaining-steps` | Open; grows one commit per step |
+| #2232 | The remaining steps, on `claude/cleanup-remaining-steps` | Open, **ready for review since 2026-12-21**. Holds every remaining step except P1.12. Further commits only for review findings or a merge of `main` |
 
+- **What is left after #2232 merges:** P1.12 (a workflow that runs `ruff check --config ruff-gate.toml app` and `yarn lint`; needs a token with the `workflow` scope or a maintainer), decisions D1 and D5, and the Phase 8 backlog.
 - **No PR per step.** New steps are commits on the open branch.
 - **The lint gate stays off for now** (decided 2026-12-16). `backend/ruff-gate.toml` is on `main` and passes on the open branch, but no workflow runs it. The YAML is in #2186's description. Three unused imports reached `main` in the day after #2194 merged; they are removed in #2232.
 - **Updating the branch from `main`:** merge, then run `ruff check --config ruff-gate.toml app` and import the app. A merge with no conflicts has twice hidden a break (see Appendix B).
@@ -387,6 +392,7 @@ The table below is the review record for #2194.
 | 2026-12-21 | P6.6–P6.12 | #2232 | Phase 6 closed as far as it can be without a decision: P6.9 and P6.10 done (one chart card, one integration-settings composable; ≈590 lines removed), P6.6 already done on `main`, P6.7, P6.8, P6.11 measured and skipped, P6.12 waits on D13 |
 | 2026-12-21 | verification of #2232 | #2232 | Backend unit 44,704 passed / 50 failed: 44 from the baseline and 6 that fail the same way on a clean `main` in this DevBox (see Appendix A). Frontend unit 284 / 284; `yarn lint` clean; `yarn build` ok; gate config passes |
 | 2026-12-21 | P3.13, P7.3, P6.1–P6.5; P5.9, P6.12 closed | #2232 | Decisions D9, D11, D12, D13 and P5.9 taken. 184 prints now log through module loggers; ten design docs moved; one canonical format for durations, sizes, relative times, numbers and dates (81 frontend files, ≈370 lines removed net). Backend unit: 49 failures, all in the baseline or devbox-only list. Frontend: unit 286/286, lint clean, build passes; page text compared before and after on 18 pages, only the intended format changes differ |
+| 2026-12-21 | #2232 ready for review | #2232 | Marked ready after the decisions were applied. Open after this PR: P1.12 (set aside), D1, D5, Phase 8 |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -437,7 +443,7 @@ fixtures work; P1.11 must not "fix" those), F401 376, F841 71, F821 3.
 | `test_client_classification.py` | 1 | source-line citation drifted |
 | `test_connector_egress.py` | 1 | a connector on `requests` has no row in the egress matrix |
 | `test_connected_application_upgrade.py` | 1 | released-database upgrade |
-| `test_query_concurrency.py` | 1 | timing (burst ordering) |
+| `test_query_concurrency.py` | 1 | timing (burst ordering); failed in one of the two full runs on 2026-12-21 |
 | `test_splunk_client.py` | 1 | timing (linear-time check) |
 
 A step's run is compared against this list; the two timing tests may flip either way.
@@ -501,6 +507,9 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | Ruff ignores `_names` for F841 | Deleting `x = _obj.render()` leaves `_obj = …` dead and unreported | Re-read the block by hand after an F841 pass |
 | ESLint and several findings in one statement | Two unused names in one destructuring produce overlapping edits | Apply from the end of the file and re-run until a pass changes nothing |
 | Hot files in a wide automated pass | The first P5.11 commit touched the four frontend hot files with 72 others | The next commit put them back to `main` and they got their own; keep the hot list in the tool, not in memory |
+| A unit test that evaluates a component's script | `tests/unit/affectedDashboardsConnection.mjs` extracts functions from `AffectedDashboards.vue` and runs them with a fixed scope; a new composable call inside them is undefined there. The date it formats goes into a prompt text, not onto the screen | Run the whole `tests/unit` suite after a wide frontend pass, not only the tests of the new helpers; leave text built for the model alone |
+| The full backend unit suite next to the running app | The DevBox backend stopped answering HTTP once while the suite ran (scheduler jobs kept logging); `bow-stack restart backend` fixed it, cause not found | A blank page with no console error: check `bow-stack status` before suspecting the change |
+| Stashing new composables under the dev server | Before/after captures with `git stash -u` remove and re-add auto-imported files | `bow-stack restart frontend` after the stash and again after the pop |
 
 ## Appendix C — Vulture triage (P2.10)
 
