@@ -167,6 +167,12 @@ DATA_SOURCES = [
     #               "username": "BWUSER", "password": "...", "catalog": "0D_NW_C01"}}
     "businessobjects",
     "sap_bw",
+    # Remote mode: no redistributable Cognos Analytics server exists, so
+    # integrations.json points at a live server or at the simulator
+    # `tools/cognos/docker-compose.yaml` (mock_cognos_server.py):
+    #   {"cognos": {"enabled": true, "server_url": "http://localhost:9300",
+    #               "namespace": "CognosEx", "username": "admin", "password": "admin123"}}
+    "cognos",
     # Remote mode: no redistributable Documentum Content Server exists (licensed
     # OpenText binaries), so integrations.json points at either a live
     # `/dctm-rest` + OTDS pair or the spec-shaped simulator:

@@ -223,6 +223,8 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
              "Metrics / Logs Insights spec with no declared renderer, aws_cloudwatch_client.py:685"),
+    _refused("cognos_client", "CognosClient",
+             "query spec (fields, filters, prompt values), not query text, cognos_client.py:1562"),
     _refused("businessobjects_client", "BusinessObjectsClient",
              "result-object list, not query text, businessobjects_client.py:347"),
     _refused("timbr_a2a_client", "TimbrA2aClient", "natural-language prompt, not query text, timbr_a2a_client.py:224"),
@@ -352,6 +354,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("aria_operations_client", "AriaOperationsClient", f"{_SPEC}: table to a _q_ read handler, aria_operations_client.py:660"),
     _exempt("azure_cost_client", "AzureCostClient", f"{_SPEC}: Cost Management query / forecast APIs, azure_cost_client.py:728"),
     _exempt("brocade_client", "BrocadeClient", f"{_SPEC}: GET allow-list plus login / logout, brocade_client.py:161"),
+    _exempt("cognos_client", "CognosClient",
+            f"{_SPEC}: fields and filters to a report specification the client builds and runs, or a saved "
+            "report run with prompt values. A model query keeps its specification in a temporary report in "
+            "the caller's own My content for the length of the run, cognos_client.py:1890"),
     _exempt("businessobjects_client", "BusinessObjectsClient",
             f"{_SPEC}: result-object names to a universe query the client builds, businessobjects_client.py:381"),
     _exempt("checkpoint_client", "CheckPointClient", f"{_SPEC}: allow-listed show-* commands only, checkpoint_client.py:296"),
