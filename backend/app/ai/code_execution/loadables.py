@@ -268,14 +268,20 @@ def _summary_has_shape(summary: Any) -> bool:
 
 
 def _record_saved_query(result: Dict, entity, mode: str, *, params: Optional[dict] = None,
-                        rows: Optional[int] = None) -> None:
+                        rows: Optional[int] = None, ran_at=None) -> None:
     """Note a saved query this code read, for the result card and the trace.
 
     ``mode``: "snapshot" (its stored rows, as of ``refreshed_at``), "live"
-    (read live from the source now) or "run" (run now with ``params``).
+    (read live from the source now) or "run" (run with ``params``, as of
+    ``ran_at``: now, or when the cached run for these values ran).
     Recorded only after resolution and its access checks succeed, so the
     caller already may read the saved query it names."""
-    refreshed = getattr(entity, "last_refreshed_at", None) if mode == "snapshot" else None
+    if mode == "snapshot":
+        refreshed = getattr(entity, "last_refreshed_at", None)
+    elif mode == "run":
+        refreshed = ran_at or datetime.now(timezone.utc)
+    else:
+        refreshed = None
     entry = {
         "id": str(entity.id),
         "title": entity.title or "",
@@ -617,7 +623,8 @@ class LoadablesResolver:
             return
         frame = grid_to_df(run.get("data") or {})
         result["entities"][key] = frame
-        _record_saved_query(result, entity, "run", params=dict(values), rows=len(frame))
+        _record_saved_query(result, entity, "run", params=dict(values), rows=len(frame),
+                            ran_at=run.get("ran_at"))
         if getattr(entity, "protected_read", None):
             result.setdefault("protected_entities", {})[key] = frame
         await self._mark_entity_access(frame, entity, run.get("bow_source"))

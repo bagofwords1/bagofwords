@@ -496,7 +496,8 @@ class EntityService:
             and (refreshed_at is None or row.last_run_at is None or row.last_run_at >= refreshed_at)
             and is_fresh(entity, row.last_run_at)
         ):
-            return {"data": row.data or {}, "applied_params": resolved, "cached": True}
+            return {"data": row.data or {}, "applied_params": resolved, "cached": True,
+                    "ran_at": row.last_run_at}
 
         # Execute with the caller's credentials and identity binding, then
         # cache the slice.

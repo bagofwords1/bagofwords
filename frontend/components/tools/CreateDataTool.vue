@@ -46,16 +46,31 @@
 
         <!-- Saved queries the code read (load_entity): which one, and how fresh
              its rows are. Same card in the chat and in the trace. -->
-        <div v-for="sq in savedQueries" :key="sq.key" class="flex items-center flex-wrap gap-x-1" data-testid="create-data-saved-query">
-          <Icon name="heroicons-bookmark" class="w-3 h-3 shrink-0 text-ink-muted" />
-          <span>{{ t('tools.createData.savedQuery') }}</span>
-          <NuxtLink :to="`/queries/${sq.id}`" class="text-gray-700 dark:text-gray-300 hover:underline truncate max-w-[22rem]" :title="sq.title"><bdi>{{ sq.title }}</bdi></NuxtLink>
-          <span v-if="sq.mode === 'snapshot'" :class="sq.stale ? 'text-amber-600 dark:text-amber-400' : ''" data-testid="create-data-saved-query-age">
-            · {{ sq.refreshedLabel ? t('tools.createData.savedQueryDataFrom', { date: sq.refreshedLabel }) : t('tools.createData.savedQuerySnapshot') }}
-          </span>
-          <span v-else-if="sq.mode === 'live'">· {{ t('tools.createData.savedQueryLive') }}</span>
-          <span v-else-if="sq.mode === 'run'">· {{ sq.paramsLabel ? t('tools.createData.savedQueryRanWith', { params: sq.paramsLabel }) : t('tools.createData.savedQueryRan') }}</span>
-          <span v-if="sq.rows != null">· {{ t('tools.common.rows', { n: sq.rows }) }}</span>
+        <div v-for="sq in savedQueries" :key="sq.key" data-testid="create-data-saved-query">
+          <!-- One line, as before: the saved query's name, and a small note when it ran with values.
+               The chevron opens the values and how fresh the rows are. -->
+          <div class="flex items-center gap-x-1 min-w-0">
+            <Icon name="heroicons-bookmark" class="w-3 h-3 shrink-0 text-ink-muted" />
+            <span class="shrink-0">{{ t('tools.createData.savedQuery') }}</span>
+            <span class="min-w-0 truncate max-w-[22rem] text-gray-700 dark:text-gray-300" :title="sq.title"><bdi>{{ sq.title }}</bdi></span>
+            <span v-if="sq.params.length" class="shrink-0" data-testid="create-data-saved-query-params-count">· {{ t('tools.createData.savedQueryParams', { n: sq.params.length }) }}</span>
+            <button type="button" class="shrink-0 p-0.5 hover:text-gray-700 dark:hover:text-gray-300"
+                    :aria-expanded="!!savedQueryOpen[sq.key]" data-testid="create-data-saved-query-toggle"
+                    @click="savedQueryOpen[sq.key] = !savedQueryOpen[sq.key]">
+              <Icon :name="savedQueryOpen[sq.key] ? 'heroicons-chevron-down' : 'heroicons-chevron-right'" class="w-3 h-3 rtl-flip" aria-hidden="true" />
+            </button>
+          </div>
+          <div v-if="savedQueryOpen[sq.key]" class="ms-4 mt-0.5 space-y-0.5" data-testid="create-data-saved-query-details">
+            <div v-for="p in sq.params" :key="p.name" class="flex gap-x-1 min-w-0">
+              <bdi class="shrink-0">{{ p.name }}:</bdi><bdi class="truncate text-gray-700 dark:text-gray-300" :title="p.value">{{ p.value }}</bdi>
+            </div>
+            <div data-testid="create-data-saved-query-age">
+              <template v-if="sq.mode === 'live'">{{ t('tools.createData.savedQueryLive') }}</template>
+              <template v-else-if="sq.refreshedLabel">{{ t('tools.createData.savedQueryDataFrom', { date: sq.refreshedLabel }) }}<span v-if="sq.relative"> ({{ sq.relative }})</span></template>
+              <template v-else>{{ t('tools.createData.savedQuerySnapshot') }}</template>
+              <span v-if="sq.rows != null"> · {{ t('tools.common.rows', { n: sq.rows }) }}</span>
+            </div>
+          </div>
         </div>
 
         <!-- Failed attempts (persisted in result_json.errors, survive refresh).
@@ -242,9 +257,15 @@ const codeContent = computed(() =>
 )
 
 // Saved queries the code read (result_json.saved_queries, set by create_data).
-// A stored snapshot older than a day is flagged: a question about "now" asked
-// of old rows is how a run comes back with 0 rows and no error.
-const SAVED_QUERY_STALE_MS = 24 * 60 * 60 * 1000
+// Opening one shows the values it ran with and when its rows are from.
+const savedQueryOpen = reactive<Record<string, boolean>>({})
+function relativeAge(when: Date): string {
+  const secs = (when.getTime() - Date.now()) / 1000
+  if (Math.abs(secs) < 60) return ''
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
+  const [unit, size] = units.find(([, s]) => Math.abs(secs) >= s)!
+  try { return new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' }).format(Math.round(secs / size), unit) } catch { return '' }
+}
 const savedQueries = computed(() => {
   const list = (props.toolExecution.result_json as any)?.saved_queries
   if (!Array.isArray(list)) return []
@@ -252,8 +273,8 @@ const savedQueries = computed(() => {
     const when = sq.refreshed_at ? new Date(sq.refreshed_at) : null
     const valid = when && !isNaN(when.getTime())
     const params = sq.params && typeof sq.params === 'object'
-      ? Object.entries(sq.params).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')
-      : ''
+      ? Object.entries(sq.params).map(([k, v]) => ({ name: k, value: typeof v === 'object' ? JSON.stringify(v) : String(v) }))
+      : []
     return {
       key: `${sq.id}-${i}`,
       id: String(sq.id),
@@ -261,8 +282,8 @@ const savedQueries = computed(() => {
       mode: sq.mode,
       rows: typeof sq.rows === 'number' ? sq.rows : null,
       refreshedLabel: valid ? when!.toLocaleString(locale.value, { dateStyle: 'short', timeStyle: 'short' }) : '',
-      stale: valid ? Date.now() - when!.getTime() > SAVED_QUERY_STALE_MS : false,
-      paramsLabel: params.length > 120 ? params.slice(0, 119) + '…' : params,
+      relative: valid ? relativeAge(when!) : '',
+      params,
     }
   })
 })

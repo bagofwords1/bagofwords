@@ -7,6 +7,7 @@ on the saved query of tests/e2e/rbac/test_load_entity_params.py: a snapshot
 stored while the source held 13.12 only, declaring a time window parameter.
 """
 import asyncio
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -72,13 +73,23 @@ def test_a_snapshot_read_names_the_saved_query_and_its_age(world):
     assert abs((datetime.now(timezone.utc) - when).total_seconds()) < 600
 
 
-def test_a_run_with_values_names_the_values_not_a_snapshot_age(world):
+def test_a_run_with_values_names_the_values_and_when_it_ran(world):
     ent = world["entity"]
     done = _run(world, _code(f'load_entity("{ent["title"]}", params={WINDOW!r})'))
     assert not done["errors"], done["errors"]
     [sq] = done["saved_queries"]
     assert (sq["id"], sq["mode"], sq["params"]) == (ent["id"], "run", WINDOW)
-    assert sq["refreshed_at"] is None and sq["rows"] == len(IN_WINDOW)
+    assert sq["rows"] == len(IN_WINDOW)
+    first = datetime.fromisoformat(sq["refreshed_at"])
+    assert first.tzinfo is not None
+    assert abs((datetime.now(timezone.utc) - first).total_seconds()) < 600
+
+    # The same values again are served from the cached run: the age is that
+    # run's, not the moment of this read.
+    time.sleep(1.5)
+    again = _run(world, _code(f'load_entity("{ent["title"]}", params={WINDOW!r})'))
+    [sq2] = again["saved_queries"]
+    assert abs((datetime.fromisoformat(sq2["refreshed_at"]) - first).total_seconds()) < 1
 
 
 def test_each_way_a_saved_query_is_read_is_listed_once(world):

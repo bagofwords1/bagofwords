@@ -132,7 +132,7 @@
 		<TurnNavigator :turns="navTurns" :container="scrollContainer" :content="transcriptContent" @jump="jumpToTurn" />
 
 		<!-- Messages -->
-		<div class="flex-1 overflow-y-auto mt-4 pb-4 chat-messages" :class="{ 'compact-messages': isExcel }" ref="scrollContainer" @scroll.passive="onScroll" @wheel.passive="onFollowWheel" @touchstart.passive="endPinHold">
+		<div class="flex-1 overflow-y-auto mt-4 pb-4 chat-messages" :class="{ 'compact-messages': isExcel }" ref="scrollContainer" @scroll.passive="onScroll" @wheel.passive="onFollowWheel" @touchstart.passive="endPinHold" @click.capture="onTranscriptToggleClick">
 			<div ref="transcriptContent" data-testid="transcript" class="ps-3 pe-3 sm:px-4 pb-[3px] max-w-chat w-full mx-auto" :style="pinMinHeightPx ? { minHeight: pinMinHeightPx + 'px' } : undefined">
 
 				<!-- Forked queries panel (shown for forked reports) — fetched
@@ -4107,6 +4107,17 @@ function onFollowWheel(event: WheelEvent) {
   if (event.deltaY >= 0) return
   const container = scrollContainer.value
   if (!container || nestedScrollerOwnsUpwardWheel(event.target, container)) return
+  isFollowing.value = false
+  forceNextScroll = false
+}
+
+// Opening or closing a block in the conversation (the generated code, a saved
+// query's values, thinking) keeps the view where the reader clicked: without
+// this, a reader at the bottom is followed down to the end of what opened.
+// Scrolling back to the bottom, or the jump pill, resumes following.
+function onTranscriptToggleClick(event: MouseEvent) {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target?.closest('[aria-expanded]')) return
   isFollowing.value = false
   forceNextScroll = false
 }
