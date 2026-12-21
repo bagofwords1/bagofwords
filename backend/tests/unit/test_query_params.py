@@ -3689,3 +3689,35 @@ def test_a_list_nested_too_deeply_is_refused_at_the_wrapper_captured_and_timed(m
     assert client.received == []
     assert [str(q) for q in queries] == ["SELECT * FROM t WHERE a IN :v"]
     assert len(timings) == 1 and "nested" in timings[0]["error"]
+
+
+@pytest.mark.parametrize("sql, value, expected", [
+    # After IN, every value is a parenthesised list.
+    ("WHERE g IN :g", None, "WHERE g IN (NULL)"),
+    ("WHERE g IN :g", "a", "WHERE g IN ('a')"),
+    ("WHERE g in :g", 7, "WHERE g in (7)"),
+    ("WHERE g NOT IN :g", "a", "WHERE g NOT IN ('a')"),
+    ("WHERE g IN (:g)", "a", "WHERE g IN ('a')"),
+    # Before IS NULL, a list only says whether a value was given.
+    ("WHERE (:g IS NULL OR g IN :g)", ["a", "b"], "WHERE (1 IS NULL OR g IN ('a', 'b'))"),
+    ("WHERE (:g IS NULL OR g IN :g)", [], "WHERE (NULL IS NULL OR g IN (NULL))"),
+    ("WHERE (:g IS NULL OR g IN :g)", None, "WHERE (NULL IS NULL OR g IN (NULL))"),
+    ("WHERE :g is not null AND g IN :g", ["a"], "WHERE 1 is not null AND g IN ('a')"),
+    # Scalars elsewhere are unchanged; a column named like IN is not IN.
+    ("WHERE (:g IS NULL OR g = :g)", "a", "WHERE ('a' IS NULL OR g = 'a')"),
+    ("WHERE t.in = :g", "a", "WHERE t.in = 'a'"),
+    ("WHERE login :g", "a", "WHERE login 'a'"),
+])
+def test_render_in_and_is_null_context(sql, value, expected):
+    assert render_sql_with_params(sql, {"g": value}) == expected
+
+
+@pytest.mark.parametrize("family", ["MsFabricClient", "MSSQLClient", "PostgresqlClient", "OracledbClient"])
+def test_optional_list_filter_parses_after_render(family):
+    import sqlglot
+    from app.ai.code_execution.query_params import renderer_for_name
+    dialect = {"fabric": "fabric", "tsql": "tsql", "postgres": "postgres", "oracle": "oracle"}.get(
+        renderer_for_name(family).name)
+    sql = "SELECT a FROM t WHERE (:g IS NULL OR g IN :g)"
+    for value in (None, [], ["a"], ["a", "b"], "a"):
+        sqlglot.parse_one(render_sql_with_params(sql, {"g": value}, client_type_name=family), read=dialect)
