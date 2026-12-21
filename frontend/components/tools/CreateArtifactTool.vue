@@ -326,11 +326,8 @@ const notRenderChecked = computed(() =>
   status.value === 'success' && (props.toolExecution.result_json as any)?.render_checked === false
 )
 
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 function openArtifact() {
   if (createdArtifact.value) {

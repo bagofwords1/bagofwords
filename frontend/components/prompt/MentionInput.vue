@@ -1402,23 +1402,8 @@ function setPlaceholder() {
 watch(i18nLocale, () => setPlaceholder())
 
 // Helper to format time ago
-function formatTimeAgo(dateStr: string | null): string {
-  if (!dateStr) return ''
-  try {
-    const date = new Date(dateStr)
-    const now = new Date()
-    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
-
-    if (seconds < 60) return t('mentionInput.time.justNow')
-    if (seconds < 3600) return t('mentionInput.time.minutesAgo', { n: Math.floor(seconds / 60) })
-    if (seconds < 86400) return t('mentionInput.time.hoursAgo', { n: Math.floor(seconds / 3600) })
-    if (seconds < 604800) return t('mentionInput.time.daysAgo', { n: Math.floor(seconds / 86400) })
-    if (seconds < 2592000) return t('mentionInput.time.weeksAgo', { n: Math.floor(seconds / 604800) })
-    return t('mentionInput.time.monthsAgo', { n: Math.floor(seconds / 2592000) })
-  } catch {
-    return ''
-  }
-}
+const { relativeTime } = useRelativeTime()
+const formatTimeAgo = (dateStr: string | null): string => relativeTime(dateStr)
 
 // Per-category item caches. Each category is sourced from its own dedicated
 // endpoint so a single failing endpoint never blanks the whole menu. The menu

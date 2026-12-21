@@ -852,7 +852,6 @@ const instructionsList = computed(() => {
   return list
 })
 
-
 const observations = computed(() => props.contextData?.warm?.observations || null)
 
 // Parsed observations data
@@ -1042,14 +1041,8 @@ function formatPrimitive(v: any): string {
   return String(v)
 }
 
-function formatNumber(value: number | null): string {
-  if (value === null || value === undefined) return '—'
-  try {
-    return value.toLocaleString()
-  } catch {
-    return String(value)
-  }
-}
+const { formatNumber: formatPlainNumber } = useFormatNumber()
+const formatNumber = (value: number | null): string => formatPlainNumber(value) || '—'
 
 function formatJson(v: any): string {
   try {
@@ -1086,12 +1079,6 @@ function formatObservationTime(timestamp: string): string {
   } catch {
     return timestamp
   }
-}
-
-function truncateText(text: string, maxLength: number): string {
-  if (!text) return ''
-  if (text.length <= maxLength) return text
-  return text.slice(0, maxLength) + '…'
 }
 
 function getOtherInputFields(input: any): Array<[string, any]> {

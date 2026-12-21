@@ -111,7 +111,6 @@
             <span v-else>{{ $t('queries.detail.rejectAction') }}</span>
           </button>
 
-
           <!-- One Run for every query. With editable parameters it lives in
                the parameter bar; otherwise here. Whether it refreshes the
                shared result or only the caller's is decided by the server
@@ -918,23 +917,8 @@ watch(openEdit, (v) => {
   }
 })
 
-function parseAsUTCIfNaive(s: string): Date {
-  // if string has no timezone, treat as UTC
-  const hasTZ = /Z|[+-]\d{2}:?\d{2}$/.test(s)
-  return new Date(hasTZ ? s : `${s}Z`)
-}
-
-function timeAgo(iso: string | Date | null | undefined) {
-  if (!iso) return '—'
-  const d = typeof iso === 'string' ? parseAsUTCIfNaive(iso) : iso
-  const diff = Math.max(0, Date.now() - (d?.getTime?.() || 0))
-  const mins = Math.floor(diff / 60000)
-  if (mins < 60) return t('queries.timeMinutesAgo', { n: mins })
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return t('queries.timeHoursAgo', { n: hrs })
-  const days = Math.floor(hrs / 24)
-  return t('queries.timeDaysAgo', { n: days })
-}
+const { relativeTime } = useRelativeTime()
+const timeAgo = (iso: string | Date | null | undefined) => relativeTime(iso) || '—'
 
 function dataSourceIcon(type?: string) {
   if (!type) return '/public/icons/database.png'

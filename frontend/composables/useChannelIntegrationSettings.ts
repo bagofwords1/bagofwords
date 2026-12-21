@@ -132,18 +132,9 @@ export function useChannelAutoLink(props: { integrationData?: any }, onUpdated: 
   return { autoLinkByEmail, savingAutoLink, saveAutoLinkByEmail }
 }
 
-/** "Connected at" and similar dates in the modals: short month, with time; "N/A" when missing. */
+/** "Connected at" and similar dates in the modals: the app's date-and-time format; "N/A" when missing. */
 export function useChannelDateFormat() {
   const { t } = useI18n()
   const df = useFormatDate()
-  return function formatDate(dateString: string | undefined) {
-    if (!dateString) return t(`${K}.na`)
-    return df.format(dateString, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  }
+  return (dateString: string | undefined) => df.formatDateTime(dateString) || t(`${K}.na`)
 }

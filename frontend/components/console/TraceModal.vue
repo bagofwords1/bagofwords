@@ -1812,7 +1812,6 @@ const selectLeftItem = (item: any) => {
     }
 }
 
-
 // Step duration = planner LLM + tool. Falls back to the block's own span for
 // blocks without planner/tool timing.
 function getItemDurationMs(item: any): number | null {
@@ -1838,14 +1837,7 @@ function formatCost(usd: number): string {
     return `$${usd.toFixed(2)}`
 }
 
-function formatDuration(ms: number): string {
-    if (ms < 1000) return `${Math.round(ms)} ms`
-    const seconds = ms / 1000
-    if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`
-    const minutes = seconds / 60
-    return `${minutes.toFixed(1)} m`
-}
-
+const { durationMs: formatDuration } = useFormatDuration()
 
 const getSelectedItemIcon = () => 'i-heroicons-cog-6-tooth'
 
@@ -1881,12 +1873,6 @@ const getLeftItemIconClass = (item: any) => {
     if (item.kind === 'feedback') return (item?.ref?.direction || 0) > 0 ? 'w-3 h-3 text-green-600' : 'w-3 h-3 text-red-600'
     const status = item?.ref?.status
     return getStatusIconClass(status || '')
-}
-
-const truncateText = (text: string, maxLength: number) => {
-    if (!text) return ''
-    if (text.length <= maxLength) return text
-    return text.slice(0, maxLength) + '…'
 }
 
 const _df = useFormatDate()

@@ -190,7 +190,6 @@
     @instructionSaved="handleInstructionEditorSaved"
   />
 
-
   </div>
 </template>
 
@@ -247,12 +246,6 @@ const paginatedInstructions = computed(() => {
   const start = (currentPage.value - 1) * PAGE_SIZE
   return allInstructions.value.slice(start, start + PAGE_SIZE)
 })
-
-// Text truncation
-function truncateText(text: string, maxLength: number): string {
-  if (!text || text.length <= maxLength) return text
-  return text.slice(0, maxLength) + '...'
-}
 
 // Open instruction in editor
 function openInstructionEditor(instruction: any) {

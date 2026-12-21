@@ -81,7 +81,7 @@
                                 ✓ {{ $t('settings.llms.reasoning.ranAs', { level: testResults[lvl].runs_as || '—' }) }}
                                 <template v-if="testResults[lvl].api"> · {{ testResults[lvl].api }}</template>
                                 <template v-if="testResults[lvl].reasoning_tokens"> · {{ testResults[lvl].reasoning_tokens }} {{ $t('settings.llms.reasoning.tokens') }}</template>
-                                · {{ ((testResults[lvl].latency_ms || 0) / 1000).toFixed(1) }}s
+                                · {{ durationMs(testResults[lvl].latency_ms || 0) }}
                             </template>
                             <template v-else>✗ <template v-if="testResults[lvl].api">{{ testResults[lvl].api }}: </template>{{ truncate(testResults[lvl].message) }}</template>
                         </span>
@@ -120,6 +120,7 @@ import { isOpenAICompatible } from '~/utils/llmProviderTypes'
 const props = defineProps<{ model: any }>()
 
 const { t } = useI18n()
+const { durationMs } = useFormatDuration()
 const LEVELS = ['low', 'medium', 'high', 'max'] as const
 
 const reasoning = computed(() => props.model?.reasoning || null)

@@ -200,9 +200,7 @@ const errorMessage = computed(() => {
 })
 
 // Helpers
-function formatNumber(n: number): string {
-  return new Intl.NumberFormat().format(n)
-}
+const { formatNumber } = useFormatNumber(useResponseI18n().locale)
 
 function toggleCode() {
   isCodeExpanded.value = !isCodeExpanded.value

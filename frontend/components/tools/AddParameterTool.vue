@@ -82,11 +82,8 @@ const defaultLabel = computed(() => {
   return String(v)
 })
 
-const formatDuration = computed(() => {
-  const ms = props.toolExecution.duration_ms
-  if (!ms) return ''
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 </script>
 
 <style scoped>

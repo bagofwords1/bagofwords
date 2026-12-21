@@ -404,13 +404,9 @@ function formatDate(iso?: string | null) {
     try { return _df.formatDateTime(iso) } catch { return '—' }
 }
 
+const { elapsed } = useFormatDuration()
 function formatDuration(start?: string | null, end?: string | null) {
-    if (!start) return '—'
-    const s = new Date(start).getTime()
-    const e = end ? new Date(end).getTime() : Date.now()
-    const secs = Math.round(Math.max(0, e - s) / 1000)
-    if (secs < 60) return `${secs}s`
-    return `${Math.floor(secs / 60)}m ${secs % 60}s`
+    return elapsed(start, end) || '—'
 }
 
 const CATEGORY_LABELS = computed<Record<string, string>>(() => ({

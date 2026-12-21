@@ -123,12 +123,10 @@ const showOutput = ref(true)
 const status = computed<string>(() => props.toolExecution?.status || '')
 const progressStage = computed<string>(() => (props.toolExecution as any)?.progress_stage || '')
 
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
 const duration = computed<string>(() => {
   const rj = props.toolExecution?.result_json || {}
-  const ms = rj.execution_duration_ms ?? props.toolExecution?.duration_ms
-  if (!ms) return ''
-  if (ms < 1000) return `${ms}ms`
-  return `${(ms / 1000).toFixed(1)}s`
+  return durationMs((rj.execution_duration_ms ?? props.toolExecution?.duration_ms) || null)
 })
 
 // Code: prefer final result, fall back to streamed progress code.

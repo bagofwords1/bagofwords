@@ -16,7 +16,7 @@ const fail = (detail) => ({ status: { value: 'error' }, data: { value: null }, e
 globalThis.useMyFetch = async (url, opts = {}) => { calls.push({ url, ...opts }); return respond(url, opts) }
 globalThis.useToast = () => ({ add: (toast) => toasts.push(toast) })
 globalThis.useI18n = () => ({ t: (key) => key })
-globalThis.useFormatDate = () => ({ format: (value, opts) => `formatted:${value}:${Object.keys(opts).join(',')}` })
+globalThis.useFormatDate = () => ({ formatDateTime: (value) => (value ? `formatted:${value}` : '') })
 
 const { useChannelOrgSettings, useChannelAutoLink, useChannelDateFormat } =
   await import('../../composables/useChannelIntegrationSettings.ts')
@@ -153,7 +153,7 @@ for (const platform of ['slack', 'teams', 'google_chat', 'whatsapp', 'email']) {
   const formatDate = useChannelDateFormat()
   assert.equal(formatDate(undefined), `${K}.na`)
   assert.equal(formatDate(''), `${K}.na`)
-  assert.equal(formatDate('2026-12-21T10:00:00Z'), 'formatted:2026-12-21T10:00:00Z:year,month,day,hour,minute')
+  assert.equal(formatDate('2026-12-21T10:00:00Z'), 'formatted:2026-12-21T10:00:00Z', 'the shared date-and-time format')
 }
 
 console.log('useChannelIntegrationSettings: org settings, auto-link and dates match the replaced copies')

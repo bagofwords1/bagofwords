@@ -1166,12 +1166,11 @@ const rowCount = computed(() => {
 const isHydratingStep = ref(false)
 
 // Execution duration for display
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
 const executionDuration = computed(() => {
   const ms = (props.toolExecution as any)?.duration_ms
   if (!ms || ms < 100) return null
-  if (ms < 1000) return `${ms}ms`
-  const seconds = (ms / 1000).toFixed(1)
-  return `${seconds}s`
+  return durationMs(ms)
 })
 
 const chartVisualTypes = new Set<string>([

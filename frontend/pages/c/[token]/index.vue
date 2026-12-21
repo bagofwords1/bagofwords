@@ -832,13 +832,14 @@ const citationChips = useCitationChips<any>({
 
 // The server's run time when the payload carries it, else the span of the
 // run's own blocks (first activity -> final message).
+const { durationMs: formatWholeSecondsMs } = useFormatDuration()
 function runFoldDuration(m: any): string {
     const ms = (typeof m.total_duration_ms === 'number' && m.total_duration_ms > 0)
         ? m.total_duration_ms
         : runFold(m)?.spanMs
     if (typeof ms !== 'number' || ms < 0) return ''
     const s = Math.max(1, Math.round(ms / 1000))
-    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+    return formatWholeSecondsMs(s * 1000)
 }
 
 // Fork state

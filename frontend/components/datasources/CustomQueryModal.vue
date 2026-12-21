@@ -510,15 +510,15 @@
         </div>
 
         <div v-if="editing && cq" class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-600 dark:text-gray-400 space-y-1">
-          <div>Last refreshed: <b>{{ cq.last_refreshed_at ? new Date(cq.last_refreshed_at + 'Z').toLocaleString() : 'never' }}</b>
+          <div>Last refreshed: <b>{{ cq.last_refreshed_at ? when(cq.last_refreshed_at) : 'never' }}</b>
             <span v-if="cq.last_refresh_ms != null"> ({{ cq.last_refresh_ms }} ms)</span></div>
           <div>Rows cached: <b>{{ (cq.no_rows || 0).toLocaleString() }}</b></div>
           <div v-if="cq.refresh_schedule_mode === 'none'" data-testid="cq-next-none">Next refresh: <b>only when you refresh it</b></div>
-          <div v-else-if="cq.next_run_at">Next refresh: <b>{{ new Date(cq.next_run_at).toLocaleString() }}</b></div>
+          <div v-else-if="cq.next_run_at">Next refresh: <b>{{ when(cq.next_run_at) }}</b></div>
           <div v-if="cq.artifact_bytes">Local size: <b>{{ humanBytes(cq.artifact_bytes) }}</b></div>
           <div v-if="cq.checkpoint" data-testid="cq-checkpoint">Loaded up to: <b>{{ cursorText(cq.checkpoint) }}</b>
             <span class="text-ink-muted"> — the next refresh reads from here</span></div>
-          <div v-if="cq.last_full_refresh_at">Last full refresh: <b>{{ new Date(cq.last_full_refresh_at + 'Z').toLocaleString() }}</b></div>
+          <div v-if="cq.last_full_refresh_at">Last full refresh: <b>{{ when(cq.last_full_refresh_at) }}</b></div>
           <div v-if="cq.load_progress" data-testid="cq-load-progress" class="text-amber-700 dark:text-amber-400">
             First load in progress: <b>{{ cq.load_progress.windows_done }} of {{ cq.load_progress.windows_total }}</b> chunks,
             {{ (cq.load_progress.rows || 0).toLocaleString() }}<span v-if="cq.load_progress.source_rows"> of {{ cq.load_progress.source_rows.toLocaleString() }}</span> rows.
@@ -1614,14 +1614,13 @@ async function openRun(run: any) {
   if (!error.value && data.value && selectedRun.value?.id === run.id) selectedRun.value = data.value
 }
 
+const _df = useFormatDate()
 function when(v: any) {
-  if (!v) return '—'
-  const s = String(v)
-  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z').toLocaleString()
+  return _df.formatDateTime(v) || '—'
 }
+const { durationMs } = useFormatDuration()
 function took(ms: any) {
-  if (ms == null) return '—'
-  return ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`
+  return durationMs(ms) || '—'
 }
 function num(v: any) { return v == null ? '—' : Number(v).toLocaleString() }
 function triggerLabel(t: string) {

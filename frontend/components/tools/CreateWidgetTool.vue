@@ -271,11 +271,8 @@ const actionLabel = computed(() => {
 })
 
 const showDuration = computed(() => props.toolExecution.duration_ms && props.toolExecution.duration_ms > 2000)
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 // Collapse DM and Code by default if each is completed
 watch([dmDone, codeDone, status], ([dmNow, codeNow, st]) => {

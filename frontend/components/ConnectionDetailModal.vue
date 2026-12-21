@@ -357,15 +357,8 @@ watch(() => props.modelValue, (open) => {
   fetchDetail()
 })
 
-function checkedAgo(ts: string | null | undefined) {
-  if (!ts) return null
-  const seconds = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
-  if (!Number.isFinite(seconds)) return null
-  if (seconds < 60) return t('data.justNow')
-  if (seconds < 3600) return t('data.minutesAgo', { n: Math.floor(seconds / 60) })
-  if (seconds < 86400) return t('data.hoursAgo', { n: Math.floor(seconds / 3600) })
-  return t('data.daysAgo', { n: Math.floor(seconds / 86400) })
-}
+const { relativeTime } = useRelativeTime()
+const checkedAgo = (ts: string | null | undefined) => relativeTime(ts) || null
 const headerCheckedDisplay = computed(() => checkedAgo(detail.value?.last_connection_checked_at || props.connection?.last_connection_checked_at
   || (!personalAccess.value ? detail.value?.last_checked_at || props.connection?.last_checked_at || userStatus.value?.last_checked_at : null)))
 const personalCheckedDisplay = computed(() => checkedAgo(userStatus.value?.last_checked_at || userStatus.value?.last_used_at))

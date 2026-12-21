@@ -389,8 +389,9 @@ const menuItems = computed(() => [[
 
 function stepTitle(id: string) { return bc.value?.step_titles?.[id] || t('broadcasts.panel.data') }
 function channelAllowed(c: string) { return c === 'in_app' || perms.value?.channels?.[c] !== false }
+const _df = useFormatDate()
 function fmtDate(iso: string) {
-  try { return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z')) } catch { return iso }
+  return _df.formatDateTime(iso)
 }
 
 function apply(data: any) {

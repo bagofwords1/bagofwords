@@ -331,10 +331,7 @@ function authLabel(authType?: string) {
 }
 
 const _df = useFormatDate()
-function formatDate(d: string | undefined) {
-  if (!d) return t('settings.integrations.channels.common.na')
-  return _df.format(d, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
+const formatDate = useChannelDateFormat()
 
 function buildBody() {
   const body: any = {

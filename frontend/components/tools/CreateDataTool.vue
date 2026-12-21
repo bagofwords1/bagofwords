@@ -359,18 +359,10 @@ const executionRowCount = computed(() => {
   return null
 })
 
-const formatExecutionDuration = computed(() => {
-  const ms = (props.toolExecution.result_json as any)?.execution_ms
-  if (!ms) return ''
-  const seconds = (ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatExecutionDuration = computed(() => durationMs((props.toolExecution.result_json as any)?.execution_ms || null))
 
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 
 // Cached (BOW custom table) relations — a tool call that read one never

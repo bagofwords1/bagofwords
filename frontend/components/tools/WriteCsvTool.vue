@@ -113,12 +113,8 @@ const statusLabel = computed(() => {
   return 'CSV written'
 })
 
-const formatDuration = computed(() => {
-  const ms = props.toolExecution?.duration_ms
-  if (!ms) return ''
-  if (ms < 1000) return `${ms}ms`
-  return `${(ms / 1000).toFixed(1)}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution?.duration_ms || null))
 
 // Build enhanced tool execution with synthetic step from result_json
 const enhancedToolExecution = computed(() => {

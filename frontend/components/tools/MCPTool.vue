@@ -467,12 +467,8 @@ const remoteOpLabel = (phase: 'running' | 'done') => {
   return server ? `${base} · ${isolate(server)}` : base
 }
 
-const duration = computed(() => {
-  const ms = props.toolExecution?.duration_ms
-  if (!ms) return ''
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  return `${Math.round(ms / 1000)}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const duration = computed(() => durationMs(props.toolExecution?.duration_ms || null))
 
 // Model-authored, human-readable label for this call (e.g. "Searching Notion
 // for churned customers"). When present it replaces the mechanical

@@ -160,11 +160,8 @@ const showDuration = computed(() => {
   return props.toolExecution.duration_ms && props.toolExecution.duration_ms > 2000
 })
 
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 function formatMemorySize(bytes: number): string {
   if (bytes === 0) return '0 B'

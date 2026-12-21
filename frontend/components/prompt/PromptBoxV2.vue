@@ -1368,13 +1368,6 @@ const hiddenQuotaConnectionCount = computed(() => {
     return Math.max((usageQuota.value?.connections || []).length - quotaConnections.value.length, 0)
 })
 
-function formatBytes(value: number): string {
-    if (value < 1024) return `${value} B`
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
-    if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
-    return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`
-}
-
 function formatQuotaMetric(metric: any, kind: 'count' | 'bytes' = 'count'): string {
     const used = kind === 'bytes' ? formatBytes(metric?.used || 0) : numberFormatter.format(metric?.used || 0)
     if (metric?.limit === null || metric?.limit === undefined) {
@@ -1739,7 +1732,6 @@ async function permissionModeSettled(): Promise<boolean> {
 // Use absolute strategy so transforms from split-screen don't affect placement
 const popperLegacy = computed(() => ({ strategy: 'absolute' as const, placement: 'bottom-start' as const, offset: [ 0, 8 ] }))
 
-
 async function loadModels() {
     try {
         await loadRouting()
@@ -1771,8 +1763,6 @@ async function loadModels() {
         selectedModel.value = 'default'
     }
 }
-
-
 
 async function hydrateReportDataSources(reportId?: string, { showSpinner = true } = {}) {
     // A box that does not persist its selection (the scheduled-task form)
@@ -2392,7 +2382,6 @@ async function submit() {
     }
 }
 
-
 function onFilesUploaded(files: any[]) {
     const prevPersisted = uploadedFiles.value.filter((f: any) => f?.id).length
     uploadedFiles.value = files || []
@@ -2499,7 +2488,6 @@ function handlePaste(e: ClipboardEvent) {
 const fileUploadRef = ref<any | null>(null)
 const instructionsListModalRef = ref<any | null>(null)
 const imagePreviewModalRef = ref<InstanceType<typeof ImagePreviewModal> | null>(null)
-
 
 const instance = getCurrentInstance()
 

@@ -88,9 +88,6 @@ const diffApplied = computed(() => props.toolExecution.result_json?.diff_applied
 const editsCount = computed(() => (props.toolExecution.arguments_json?.edits || []).length)
 const errorMessage = computed(() => toolErrorText(props.toolExecution.result_json?.error) || props.toolExecution.result_summary || '')
 
-const formatDuration = computed(() => {
-  const ms = props.toolExecution.duration_ms
-  if (!ms) return ''
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 </script>

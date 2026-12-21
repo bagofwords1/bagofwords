@@ -2889,7 +2889,7 @@ const pendingSourceIcon = (ins: Instruction) => {
 const pendingDate = (ins: Instruction) => {
   const raw = ins.pending_created_at || ins.updated_at
   if (!raw) return ''
-  try { return new Date(raw).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) } catch { return '' }
+  return _df.formatDate(raw)
 }
 const diff = ref<null | { title: string; label: string; original: string; modified: string; buildId?: string | null; versionId?: string | null }>(null)
 const activeSuggestion = ref<any | null>(null)
@@ -4309,7 +4309,7 @@ const exportAgentInstructions = async (agentId?: string) => {
   }
 }
 const _df = useFormatDate()
-const fmtDate = (s?: string) => { if (!s) return ''; try { return _df.format(s, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
+const fmtDate = (s?: string) => _df.formatDateTime(s)
 
 // ── Inline tree sub-components ──────────────────────────
 const TreeGroup = defineComponent({

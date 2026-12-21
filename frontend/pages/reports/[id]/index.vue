@@ -2921,10 +2921,9 @@ function runKey(m: ChatMessage): string {
 
 // Same format as the prompt box's live thinking timer (PromptBoxV2), so the
 // final number reads as the natural end of the counter the user just watched.
+const { durationMs: formatWholeSecondsMs } = useFormatDuration()
 function formatRunDuration(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000))
-	if (s < 60) return `${s}s`
-	return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+	return formatWholeSecondsMs(Math.max(0, Math.round(ms / 1000)) * 1000)
 }
 
 // Live elapsed time beside the working dot, ticking once a second while any

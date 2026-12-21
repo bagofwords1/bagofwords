@@ -1507,29 +1507,9 @@ const buildDisplayTitle = (build: any): string => {
 }
 
 const _df = useFormatDate()
-const formatDate = (dateStr: string) => {
-    try {
-        return _df.format(dateStr, {
-            month: 'short',
-            day: 'numeric'
-        })
-    } catch {
-        return dateStr
-    }
-}
+const formatDate = (dateStr: string) => _df.formatDate(dateStr)
 
-const formatDateTime = (dateStr: string) => {
-    try {
-        return _df.format(dateStr, {
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit'
-        })
-    } catch {
-        return dateStr
-    }
-}
+const formatDateTime = (dateStr: string) => _df.formatDateTime(dateStr)
 
 const copyBuildId = async () => {
     if (!selectedBuild.value?.id) return

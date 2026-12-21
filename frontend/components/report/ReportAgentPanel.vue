@@ -901,8 +901,7 @@ async function onInstructionSaved(savedInstruction?: any) {
 
 const _df = useFormatDate()
 function formatDate(dateStr: string): string {
-  if (!dateStr) return ''
-  return _df.format(dateStr, { month: 'short', day: 'numeric', year: 'numeric' })
+  return _df.formatDate(dateStr)
 }
 
 function promptPreview(promptJson: any): string {

@@ -124,7 +124,7 @@
                         <tr v-for="k in activeAccount.keys" :key="k.id">
                             <td>{{ k.name }}</td>
                             <td class="font-mono">{{ k.key_prefix }}…</td>
-                            <td>{{ k.last_used_at ? new Date(k.last_used_at).toLocaleString() : $t('serviceAccounts.never') }}</td>
+                            <td>{{ k.last_used_at ? _df.formatDateTime(k.last_used_at) : $t('serviceAccounts.never') }}</td>
                             <td class="text-end">
                                 <UButton size="xs" color="red" variant="ghost" icon="i-heroicons-trash" @click="revokeKey(k.id)" />
                             </td>
@@ -154,6 +154,7 @@ interface ServiceAccount {
 const props = defineProps<{ organization: { id: string; name?: string } }>()
 const organizationId = props.organization.id
 const { t } = useI18n()
+const _df = useFormatDate()
 const toast = useToast()
 
 const accounts = ref<ServiceAccount[]>([])

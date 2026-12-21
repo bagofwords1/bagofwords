@@ -373,7 +373,7 @@ watch([totalHunks, busy], ([total, b]) => emit('state', { total, busy: b }), { i
 // Suggestion creation time rendered in the ORG timezone (Settings → General),
 // falling back to the viewer's browser timezone when unset — via useFormatDate.
 const _df = useFormatDate()
-const fmtWhen = (s?: string) => { if (!s) return ''; try { return _df.format(s, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
+const fmtWhen = (s?: string) => _df.formatDateTime(s)
 
 // @mentions render as chips, like the normal instruction view. Both `@name` /
 // `@"label"` and the TipTap `<span data-type="mention" label="x">` HTML form

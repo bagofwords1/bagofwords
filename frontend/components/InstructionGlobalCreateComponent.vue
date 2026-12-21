@@ -1030,9 +1030,7 @@ const hasVersionDiff = computed(() => {
 const _df = useFormatDate()
 const formatVersionDate = (raw?: string | null) => {
     if (!raw) return ''
-    const d = new Date(raw.endsWith('Z') ? raw : raw + 'Z')
-    return _df.format(d, { month: 'short', day: 'numeric' }) + ' ' +
-        _df.format(d, { hour: '2-digit', minute: '2-digit' })
+    return _df.formatDateTime(raw)
 }
 
 async function loadVersionList() {
@@ -1247,8 +1245,7 @@ const canRevertInstructions = computed(() => useCan('manage_instructions'))
 const createdAtDisplay = computed(() => {
     const raw = (fullInstruction.value || props.instruction)?.created_at
     if (!raw) return null
-    const d = new Date(raw.endsWith('Z') ? raw : raw + 'Z')
-    return _df.format(d, { year: 'numeric', month: 'short', day: 'numeric' }) + ', ' + _df.format(d, { hour: '2-digit', minute: '2-digit' })
+    return _df.formatDateTime(raw)
 })
 
 // Get file path from instruction (git path only - title is shown separately)
