@@ -19,6 +19,7 @@ import asyncio
 import uuid
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 EMAIL = "jane.roe@contoso.com"
 PHONE = "415-555-0134"
@@ -39,10 +40,6 @@ def _force_pii_license():
         yield
     finally:
         ee_license._cached_license, ee_license._cache_initialized = saved
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

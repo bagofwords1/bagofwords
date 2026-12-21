@@ -278,7 +278,7 @@ import Spinner from '~/components/Spinner.vue'
 import ModelSelector from '~/components/prompt/ModelSelector.vue'
 import BroadcastRecipientList from '~/components/broadcast/BroadcastRecipientList.vue'
 import BroadcastChannelProgress from '~/components/broadcast/BroadcastChannelProgress.vue'
-import { sampleUsable, sampleFailReason } from '~/composables/useBroadcasts'
+import { sampleUsable } from '~/composables/useBroadcasts'
 import { useBroadcasts, announceBroadcastApproved, announceBroadcastSampled, BROADCAST_RUN_PROGRESS } from '~/composables/useBroadcasts'
 
 const props = defineProps<{ reportId: string, broadcastId?: string | null }>()
@@ -341,7 +341,6 @@ const messageChanged = computed(() => {
   return (draft.value.subject || '') !== (m.subject || '') || (draft.value.template || '') !== (m.template || '') || (draft.value.ai_prompt || '') !== (m.ai_prompt || '')
 })
 function usable(s: any) { return sampleUsable(s) }
-function failReason(s: any) { return sampleFailReason(s, t) }
 const failedSamples = computed(() => samples.value.filter(s => !usable(s)))
 // Approval waits until nothing written for review has failed.
 const blockedCount = computed(() => Math.max(failedSamples.value.length, listCounts.value.failed || 0))
@@ -390,8 +389,9 @@ const menuItems = computed(() => [[
 
 function stepTitle(id: string) { return bc.value?.step_titles?.[id] || t('broadcasts.panel.data') }
 function channelAllowed(c: string) { return c === 'in_app' || perms.value?.channels?.[c] !== false }
+const _df = useFormatDate()
 function fmtDate(iso: string) {
-  try { return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z')) } catch { return iso }
+  return _df.formatDateTime(iso)
 }
 
 function apply(data: any) {

@@ -498,7 +498,7 @@ class ExternalPlatformService:
             try:
                 name = await name_fetcher(channel_id)
             except Exception as e:
-                print(f"record_seen_channel name_fetcher failed (non-fatal): {e}")
+                logger.info(f"record_seen_channel name_fetcher failed (non-fatal): {e}")
 
         now = datetime.datetime.utcnow()
         if existing:

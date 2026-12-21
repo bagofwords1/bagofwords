@@ -12,10 +12,7 @@ import uuid
 
 import pytest
 from sqlalchemy import select
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _auth
 
 
 def _project_agent_ids(project_id):

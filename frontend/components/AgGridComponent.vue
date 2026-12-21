@@ -87,7 +87,6 @@ const agThemeClass = computed(() =>
   colorMode.value === 'dark' ? 'ag-theme-balham-dark' : 'ag-theme-balham'
 );
 
-const isLoading = ref(true);
 const { t, locale } = useI18n();
 
 // A cell whose whole value is an http(s) URL (SharePoint/Outlook web links,

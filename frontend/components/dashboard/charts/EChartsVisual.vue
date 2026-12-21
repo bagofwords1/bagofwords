@@ -90,18 +90,6 @@ function normalizeRows(rows: any[] | undefined): any[] {
   })
 }
 
-function getSafeValue(row: any, key: string | undefined, type: 'string' | 'number' | 'any' = 'any'): any {
-  if (!key) return null
-  const val = row[key.toLowerCase()]
-  if (val === null || val === undefined) return null
-  if (type === 'number') {
-    const num = parseFloat(String(val))
-    return isNaN(num) ? null : num
-  }
-  if (type === 'string') return String(val)
-  return val
-}
-
 // ---------------------------------------------------------------------------
 // Aggregation helpers
 // Applied when view.seriesStyles[i].aggregation, view.aggregation or

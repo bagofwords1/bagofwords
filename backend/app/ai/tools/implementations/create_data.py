@@ -1141,7 +1141,6 @@ class CreateDataTool(Tool):
 
         # Build column names list for reference
         column_names = [c.get("name", "") for c in profile.get("columns", [])]
-        row_count = profile.get("row_count", 0)
         
         # Build instructions block for prompt
         instructions_block = ""
@@ -2278,7 +2277,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 from app.ai.context.column_ranking import promote_mentioned_columns
                 promote_mentioned_columns(ctx, data.interpreted_prompt, data.user_prompt)
                 schemas_excerpt = ctx.render_combined(top_k_per_ds=20, index_limit=0, include_index=False)
-            except Exception as e:
+            except Exception:
                 # Fallback to keyword-based excerpt if resolution-based build fails
                 raw_text = (data.interpreted_prompt or data.user_prompt or "")
                 async with _excerpt_guard:
@@ -2286,37 +2285,6 @@ Do not use generic placeholders like "value" unless that is the actual column na
         else:
             # File-only mode: no database schemas needed
             schemas_excerpt = ""
-
-        # Static and warm sections for prompt grounding
-        _resources_section_obj = getattr(context_view.static, "resources", None) if context_view else None
-        resources_context = _resources_section_obj.render() if _resources_section_obj else ""
-        _files_section_obj = getattr(context_view.static, "files", None) if context_view else None
-        files_context = _files_section_obj.render() if _files_section_obj else ""
-        _instructions_section_obj = getattr(context_view.static, "instructions", None) if context_view else None
-        instructions_context = _instructions_section_obj.render() if _instructions_section_obj else ""
-        _messages_section_obj = getattr(context_view.warm, "messages", None) if context_view else None
-        messages_context = _messages_section_obj.render() if _messages_section_obj else ""
-        _mentions_section_obj = getattr(context_view.static, "mentions", None) if context_view else None
-        mentions_context = _mentions_section_obj.render() if _mentions_section_obj else "<mentions>No mentions for this turn</mentions>"
-        _entities_section_obj = getattr(context_view.warm, "entities", None) if context_view else None
-        entities_context = _entities_section_obj.render() if _entities_section_obj else ""
-
-        # Past observations and history summary
-        past_observations = []
-        last_observation = None
-        if context_hub and getattr(context_hub, "observation_builder", None):
-            try:
-                past_observations = context_hub.observation_builder.tool_observations or []
-                last_observation = context_hub.observation_builder.get_latest_observation()
-            except Exception:
-                past_observations = []
-                last_observation = None
-        history_summary = ""
-        if context_hub and hasattr(context_hub, "get_history_summary"):
-            try:
-                history_summary = context_hub.get_history_summary()
-            except Exception:
-                history_summary = ""
 
         # Code generation and execution with retries
         run_span.add_event("context_built")
@@ -2435,7 +2403,6 @@ Do not use generic placeholders like "value" unless that is the actual column na
         )
 
         # Combine schemas with files for additional grounding (keep previous semantics)
-        schemas = (codegen_context.schemas_excerpt or "") + ("\n\n" + codegen_context.files_context if codegen_context.files_context else "")
 
         code_errors = []
         generated_code = None

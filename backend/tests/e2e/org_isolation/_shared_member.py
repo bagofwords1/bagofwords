@@ -2,7 +2,6 @@
 
 Not a conftest on purpose (see ``_cast``): modules import what they need.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -10,11 +9,7 @@ import pytest
 from app.dependencies import async_session_maker
 
 from ._cast import h, two_orgs  # noqa: F401
-
-
-def run(coro):
-    """Run a direct-database step (states the API cannot produce)."""
-    return asyncio.run(coro)
+from tests.fixtures.aio import run
 
 
 def invite(test_client, *, admin_token, org_id, email, role="member"):

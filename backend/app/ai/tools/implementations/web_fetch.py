@@ -1,16 +1,14 @@
-import json
 import logging
 import re
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple, Type
+from typing import Any, AsyncIterator, Dict, List, Type
 from urllib.parse import urlparse, urljoin
 
 from curl_cffi import requests as cf_requests  # noqa: F401 - tests patch the shared curl_cffi module through this name
 from curl_cffi.requests.exceptions import RequestException, Timeout
 from pydantic import BaseModel
-from selectolax.parser import HTMLParser
 
 from app.ai.tools.base import Tool
-from app.ai.http.safe_client import is_safe_host, pinned_curl_get
+from app.ai.http.safe_client import is_safe_host, parse_html as _parse_html, pinned_curl_get
 from app.core.url_safety import UnsafeURLError
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.web_fetch import WebFetchInput, WebFetchOutput
@@ -21,6 +19,7 @@ from app.ai.tools.schemas import (
     ToolEndEvent,
 )
 from app.ee.audit.tool_audit import log_tool_audit
+from app.ai.http.safe_client import _content_type_matches
 
 logger = logging.getLogger(__name__)
 
@@ -54,109 +53,6 @@ def _is_safe_host(hostname: str) -> bool:
     addresses). Used to report a refused redirect with its target; the fetch
     itself is guarded and pinned by ``pinned_curl_get`` (app.core.egress)."""
     return is_safe_host(hostname)
-
-
-def _content_type_matches(content_type: str, prefixes: Tuple[str, ...]) -> bool:
-    ct = (content_type or "").lower()
-    return any(ct.startswith(p) for p in prefixes)
-
-
-def _truncate(text: Optional[str], limit: int) -> Optional[str]:
-    if text is None:
-        return None
-    if len(text) <= limit:
-        return text
-    return text[:limit]
-
-
-def _parse_html(html: str) -> Dict[str, Any]:
-    """Extract structured signal + readable text from an HTML document.
-
-    Returns a dict with title/description/metadata/json_ld/headings/text keys.
-    Any individual extraction failure is swallowed; the body text path is
-    best-effort so the model always gets *something* readable.
-    """
-    parsed: Dict[str, Any] = {
-        "title": None,
-        "description": None,
-        "metadata": {},
-        "json_ld": [],
-        "headings": [],
-        "text": "",
-    }
-    tree = HTMLParser(html)
-
-    title_node = tree.css_first("title")
-    if title_node is not None:
-        parsed["title"] = _truncate(title_node.text(strip=True), MAX_TITLE_CHARS)
-
-    metadata: Dict[str, str] = {}
-    for node in tree.css("meta"):
-        if len(metadata) >= MAX_META_ENTRIES:
-            break
-        attrs = node.attributes
-        key = attrs.get("property") or attrs.get("name") or attrs.get("itemprop")
-        value = attrs.get("content")
-        if not key or value is None:
-            continue
-        key = key.strip()[:120]
-        if not key or key in metadata:
-            continue
-        metadata[key] = _truncate(value.strip(), MAX_META_VALUE_CHARS) or ""
-    parsed["metadata"] = metadata
-    parsed["description"] = _truncate(
-        metadata.get("description") or metadata.get("og:description") or metadata.get("twitter:description"),
-        MAX_DESCRIPTION_CHARS,
-    )
-
-    json_ld_blocks: List[Dict[str, Any]] = []
-    json_ld_bytes = 0
-    for node in tree.css('script[type="application/ld+json"]'):
-        raw = node.text()
-        if not raw:
-            continue
-        try:
-            data = json.loads(raw)
-        except (json.JSONDecodeError, ValueError):
-            continue
-        try:
-            serialized = json.dumps(data, default=str)
-        except (TypeError, ValueError):
-            continue
-        if json_ld_bytes + len(serialized) > MAX_JSON_LD_BYTES:
-            break
-        json_ld_bytes += len(serialized)
-        if isinstance(data, list):
-            json_ld_blocks.extend(d for d in data if isinstance(d, dict))
-        elif isinstance(data, dict):
-            json_ld_blocks.append(data)
-    parsed["json_ld"] = json_ld_blocks
-
-    headings: List[str] = []
-    for node in tree.css("h1, h2"):
-        text = node.text(strip=True)
-        if not text:
-            continue
-        headings.append(_truncate(text, MAX_HEADING_CHARS))
-        if len(headings) >= MAX_HEADINGS:
-            break
-    parsed["headings"] = headings
-
-    body = tree.body or tree.root
-    if body is not None:
-        for tag in STRIP_TAGS:
-            for node in body.css(tag):
-                node.decompose()
-        try:
-            raw_text = body.text(separator="\n", strip=False)
-        except TypeError:
-            raw_text = body.text()
-        if raw_text:
-            lines = [_WHITESPACE_RE.sub(" ", ln).strip() for ln in raw_text.split("\n")]
-            collapsed = "\n".join(ln for ln in lines if ln)
-            parsed["text"] = _NEWLINE_RE.sub("\n\n", collapsed)
-
-    return parsed
 
 
 class WebFetchTool(Tool):

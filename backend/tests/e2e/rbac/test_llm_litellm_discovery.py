@@ -19,14 +19,11 @@ import httpx
 import pytest
 
 from tests.fixtures.litellm_proxy import deployment, group
+from tests.fixtures.http import auth_headers as _h
 
 BASE = "https://proxy.example"
 KEY = "dummy-proxy-key"
 SONNET = "bedrock/us.anthropic.claude-sonnet-5-5-v1:0"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

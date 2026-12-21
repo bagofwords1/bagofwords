@@ -584,7 +584,7 @@ const clientActionItems = computed<Record<string, any[][]>>(() => {
 
 const dateFormatter = useFormatDate()
 function formatDate(value: string) {
-  return dateFormatter.format(value, { month: 'short', day: 'numeric', year: 'numeric' })
+  return dateFormatter.formatDate(value)
 }
 
 function initials(name: string) {

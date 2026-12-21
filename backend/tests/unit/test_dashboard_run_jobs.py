@@ -27,12 +27,9 @@ from app.dependencies import async_session_maker
 from app.models.dashboard_run_job import DashboardRunJob, DashboardRunJobWatcher
 from app.services import dashboard_run_jobs as jobs
 from app.services import run_job_guard
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.db
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _people():

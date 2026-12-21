@@ -229,12 +229,9 @@ function bytes(b: number): string {
   if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(1)} MB`
   return `${Math.max(1, Math.round(b / 1024))} KB`
 }
+const { durationSeconds } = useFormatDuration()
 function duration(seconds: number | null | undefined): string {
-  if (seconds == null) return '—'
-  if (seconds < 60) return t('connectionIndexing.seconds', { n: seconds < 10 ? Math.round(seconds * 10) / 10 : Math.round(seconds) })
-  const m = Math.floor(seconds / 60)
-  if (m < 60) return t('connectionIndexing.minutes', { m, s: Math.round(seconds - m * 60) })
-  return t('connectionIndexing.hours', { h: Math.floor(m / 60), m: m % 60 })
+  return durationSeconds(seconds) || '—'
 }
 function liveSeconds(run: CacheRun): number | null {
   if (isActive(run) && run.started_at) {

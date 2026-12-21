@@ -11,12 +11,9 @@ import pytest
 from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
+from tests.fixtures.http import auth_headers as _h
 
 SECRET_HEADER = "Bearer sk-header-secret-do-not-leak"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

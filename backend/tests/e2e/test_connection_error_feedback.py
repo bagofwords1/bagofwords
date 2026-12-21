@@ -15,7 +15,6 @@ an internal id). The contract now:
 
 Only the network client is faked; services, models and the DB run for real.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -31,10 +30,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.services.connection_service import ConnectionService
 from app.services.data_source_service import DataSourceService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _identity():

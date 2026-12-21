@@ -45,7 +45,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 
 const { t } = useResponseI18n()
@@ -54,8 +54,6 @@ const props = defineProps<{
   toolExecution: { status: string; result_json?: any; arguments_json?: any }
   readonly?: boolean
 }>()
-
-const isExpanded = ref(false)
 
 const status = computed(() => props.toolExecution?.status || '')
 const isRunning = computed(() => status.value === 'running' || status.value === 'in_progress')

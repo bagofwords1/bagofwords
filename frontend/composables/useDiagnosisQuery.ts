@@ -4,6 +4,7 @@
 // happen only on commit (Enter, chip, builder, histogram click, time change,
 // URL load). A stale response never overwrites a newer one.
 import { tryParse, type ParseResult, type QueryError } from '~/utils/diagnosisQuery'
+import { formatDurationMs } from '~/utils/formatDuration'
 
 export interface Agent {
   id: string
@@ -268,12 +269,8 @@ export const useDiagnosisQuery = () => {
 }
 
 // --- formatting shared by the components --------------------------------------
-export function fmtDuration(ms: number | null | undefined): string {
-  if (ms == null) return '—'
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
-  if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)}m`
-  return `${(ms / 3_600_000).toFixed(1)}h`
+export function fmtDuration(ms: number | null | undefined, locale = 'en'): string {
+  return ms == null ? '—' : formatDurationMs(ms, locale)
 }
 
 export function fmtTokens(n: number | null | undefined): string {

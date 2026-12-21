@@ -190,7 +190,6 @@
     @instructionSaved="handleInstructionEditorSaved"
   />
 
-
   </div>
 </template>
 
@@ -202,10 +201,8 @@ import GitRepoModalComponent from '@/components/GitRepoModalComponent.vue'
 import InstructionModalComponent from '@/components/InstructionModalComponent.vue'
 import GitBranchIcon from '@/components/icons/GitBranchIcon.vue'
 import Spinner from '~/components/Spinner.vue'
-import { useCan } from '~/composables/usePermissions'
 
 const { getResourceType, getResourceTypeIcon, getResourceTypeTooltip, getResourceTypeFallbackIcon } = useInstructionHelpers()
-const canViewBuilds = computed(() => useCan('view_builds'))
 
 // Pagination
 const PAGE_SIZE = 7
@@ -233,8 +230,6 @@ const gitInstructions = ref<any[]>([])
 const isLoadingGitInstructions = ref(false)
 const isIndexingGit = computed(() => integration.value?.git_repository?.status === 'pending')
 
-// Build version selection
-const selectedBuildId = ref<string | null>(null)
 const availableBuilds = ref<{ value: string; label: string; buildNumber: number; status: string; createdAt: string; source: string }[]>([])
 const loadingBuilds = ref(false)
 
@@ -251,12 +246,6 @@ const paginatedInstructions = computed(() => {
   const start = (currentPage.value - 1) * PAGE_SIZE
   return allInstructions.value.slice(start, start + PAGE_SIZE)
 })
-
-// Text truncation
-function truncateText(text: string, maxLength: number): string {
-  if (!text || text.length <= maxLength) return text
-  return text.slice(0, maxLength) + '...'
-}
 
 // Open instruction in editor
 function openInstructionEditor(instruction: any) {
@@ -455,14 +444,6 @@ async function fetchBuilds() {
   } finally {
     loadingBuilds.value = false
   }
-}
-
-// Handle rollback - refresh builds and instructions
-async function handleRollback(newBuildId: string) {
-  await fetchBuilds()
-  selectedBuildId.value = null // Reset to main/latest
-  await fetchInstructions()
-  await fetchGitInstructions()
 }
 
 async function handleSave() {

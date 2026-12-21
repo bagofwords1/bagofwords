@@ -201,7 +201,7 @@ class SkillCatalogService:
             catalog_version=skill.version,
             data_source_ids=[],
         )
-        created = await self.instruction_service.create_instruction(
+        await self.instruction_service.create_instruction(
             db, payload, current_user, organization, force_global=True,
         )
         logger.info(

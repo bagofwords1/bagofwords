@@ -246,8 +246,6 @@ class UserDataSourceCredentialsService:
         what makes the agent-list endpoints scale with the workspace's agent
         count instead of staying flat.
         """
-        import logging
-        logger = logging.getLogger(__name__)
 
         auth_policy = connection.auth_policy or "system_only"
 

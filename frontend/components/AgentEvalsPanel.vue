@@ -404,13 +404,9 @@ function formatDate(iso?: string | null) {
     try { return _df.formatDateTime(iso) } catch { return '—' }
 }
 
+const { elapsed } = useFormatDuration()
 function formatDuration(start?: string | null, end?: string | null) {
-    if (!start) return '—'
-    const s = new Date(start).getTime()
-    const e = end ? new Date(end).getTime() : Date.now()
-    const secs = Math.round(Math.max(0, e - s) / 1000)
-    if (secs < 60) return `${secs}s`
-    return `${Math.floor(secs / 60)}m ${secs % 60}s`
+    return elapsed(start, end) || '—'
 }
 
 const CATEGORY_LABELS = computed<Record<string, string>>(() => ({
@@ -796,16 +792,6 @@ const reliabilityIcon = computed(() => {
     return 'i-heroicons-check-circle'
 })
 
-function triggerLabel(t?: string) {
-    return ({
-        table_change: 'Table change',
-        instruction_change: 'Instruction change',
-        global_change: 'Global change',
-        manual: 'Manual',
-        suggestion: 'Suggestion',
-        nightly: 'Nightly learning',
-    } as Record<string, string>)[t || ''] || t || '—'
-}
 function autoStatusClass(s?: string) {
     if (s === 'passed') return 'bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
     if (s === 'passed_pending') return 'bg-blue-100 text-blue-800 dark:bg-blue-500/10 dark:text-blue-400'
@@ -867,21 +853,6 @@ async function loadAutoRuns() {
         autoRuns.value = (res.data.value as any[]) || []
     } catch (e) { autoRuns.value = [] }
     finally { loadingAutoRuns.value = false }
-}
-
-async function runAutomationNow() {
-    const id = agentId.value
-    if (!id) return
-    triggering.value = true
-    try {
-        await useMyFetch(`/data_sources/${id}/automation/run`, { method: 'POST' })
-        toast.add({ title: 'Eval run started', color: 'green' })
-        // Give the background loop a moment, then refresh history — including
-        // the merged Runs table, which previously only updated on reopen.
-        setTimeout(() => { loadAutoRuns(); loadAutomation(); loadRuns() }, 1500)
-    } catch (e) {
-        toast.add({ title: 'Failed to start reliability check', color: 'red' })
-    } finally { triggering.value = false }
 }
 
 watch(agentId, (id) => {

@@ -4,7 +4,6 @@ The LLM is the only stubbed boundary: each stub returns the code a model
 would write for a table. Everything else — sandbox validation, execution,
 coercion, PK/FK/date checks, the retry loop and the SQLite writer — runs real.
 """
-import asyncio
 import os
 import sqlite3
 import uuid
@@ -15,6 +14,7 @@ import pytest
 from app.schemas.demo_dataset_schema import DemoDatasetSpec, generation_order, validate_spec
 from app.services.demo_data.generator import DemoDatasetGenerator, TableGenerationError, write_sqlite
 from app.services.demo_data.installer import DEMO_DATA_ROOT, emoji_token, remove_generated_file
+from tests.fixtures.aio import run as _run
 
 TODAY = date(2026, 10, 8)
 
@@ -87,10 +87,6 @@ def _stub(orders_attempts):
         return orders_attempts[i]
 
     return inference, calls
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 # ---------------------------------------------------------------- spec

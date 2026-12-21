@@ -15,15 +15,12 @@ import uuid
 import pytest
 
 from app.ai.agent_v2 import AgentV2
+from tests.fixtures.http import auth_headers as _headers
 
 # 1x1 transparent PNG
 _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

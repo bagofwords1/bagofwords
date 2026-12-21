@@ -331,7 +331,7 @@ and delegated-auth substrate, differing only in discovery + query protocol + ide
 > `businessobjects` (`/biprws` REST) and `sap_bw` (XMLA, subclassing `XmlaClient`),
 > with schema-driven forms, per-user auth variants, unit tests, and a full UI e2e
 > against mock SAP servers. See
-> [`docs/feedback-loops/sap-bo-bw-connectors.md`](feedback-loops/sap-bo-bw-connectors.md).
+> [`docs/feedback-loops/sap-bo-bw-connectors.md`](../feedback-loops/sap-bo-bw-connectors.md).
 > The one thing still requiring a live SAP system is validating server-side
 > per-user row-level security (Loop B).
 

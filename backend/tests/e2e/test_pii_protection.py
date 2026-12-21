@@ -21,6 +21,7 @@ import types
 import uuid
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 
 @pytest.fixture(autouse=True)
@@ -45,10 +46,6 @@ def _force_pii_license():
     finally:
         ee_license._cached_license = saved_cached
         ee_license._cache_initialized = saved_initialized
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _fake_model(org_id, provider_type="anthropic"):

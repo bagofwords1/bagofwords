@@ -82,8 +82,6 @@ class SuggestInstructions:
         schemas_excerpt = getattr(getattr(context_view, "static", None), "schemas", None)
         schemas_excerpt = schemas_excerpt.render() if schemas_excerpt else ""
 
-        resources_section = getattr(getattr(context_view, "static", None), "resources", None)
-        resources_context = resources_section.render() if resources_section else ""
 
         instructions_section = getattr(getattr(context_view, "static", None), "instructions", None)
         instructions_context = instructions_section.render() if instructions_section else ""

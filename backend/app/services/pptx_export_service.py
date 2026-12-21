@@ -147,7 +147,6 @@ class PptxExportService:
         # Calculate card layout
         num_metrics = min(len(metrics), 4)  # Max 4 metrics per slide
         card_width = Inches(2.8)
-        card_height = Inches(2)
         total_width = num_metrics * card_width + (num_metrics - 1) * Inches(0.3)
         start_x = (self.SLIDE_WIDTH - total_width) / 2
 

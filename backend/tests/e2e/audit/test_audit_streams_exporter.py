@@ -17,12 +17,9 @@ import pytest
 from app.ee.audit.streams import exporter
 from app.ee.audit.streams.destinations.http import HttpsDestination
 from tests.e2e.audit.conftest import h
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _tick(now: datetime):

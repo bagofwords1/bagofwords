@@ -226,8 +226,6 @@ const isRouteActive = (path: string) => {
   return p === path || p.startsWith(path + '/')
 }
 const onNavClick = (e: MouseEvent) => { e.preventDefault(); router.push('/agents') }
-const goToAgents = () => router.push('/agents')
-const goToAgent = (id: string) => router.push(`/agents?agent=${id}`)
 // Nav trigger reflects a single selected agent (like the old context selector),
 // else shows "Agents" with stacked icons.
 const navSelected = computed(() => (!isAllAgents.value && selectedAgentObjects.value.length === 1) ? selectedAgentObjects.value[0] : null)
@@ -340,48 +338,6 @@ const hideFlyoutNow = () => {
   }
   flyout.visible = false
   hoveredAgentId.value = null
-}
-
-const showFlyoutAtEvent = (evt: MouseEvent) => {
-  const el = evt.currentTarget as HTMLElement | null
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-
-  // Position to the right of the hovered row, with a small gap.
-  // Clamp to viewport height to avoid going off-screen.
-  const desiredLeft = rect.right + 12
-  const desiredTop = rect.top - 8
-  const maxTop = window.innerHeight - 720 // flyout approx height
-  flyout.left = Math.max(12, desiredLeft)
-  flyout.top = Math.max(12, Math.min(desiredTop, maxTop))
-  flyout.visible = true
-}
-
-const onAgentHover = (agentId: string, evt: MouseEvent) => {
-  if (flyoutHideTimer) {
-    clearTimeout(flyoutHideTimer)
-    flyoutHideTimer = null
-  }
-  if (typeof window !== 'undefined') showFlyoutAtEvent(evt)
-  hoveredAgentId.value = agentId
-}
-
-const onAgentHoverLeave = () => {
-  // Give the user time to move cursor from list → flyout
-  if (flyoutHideTimer) clearTimeout(flyoutHideTimer)
-  flyoutHideTimer = setTimeout(hideFlyoutNow, 120)
-}
-
-const onFlyoutEnter = () => {
-  if (flyoutHideTimer) {
-    clearTimeout(flyoutHideTimer)
-    flyoutHideTimer = null
-  }
-  flyout.visible = true
-}
-
-const onFlyoutLeave = () => {
-  onAgentHoverLeave()
 }
 
 const route = useRoute()

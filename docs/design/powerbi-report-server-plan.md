@@ -145,4 +145,4 @@ echo "Fixtures written to $OUT"
 `backend/app/data_sources/clients/powerbi_client.py` is the blueprint for shape/interface. Mirror its public surface (`connect`, `test_connection`, `get_schemas`, `get_schema`, `execute_query`, `prompt_schema`, `description`, `system_prompt`) and its multi-phase `test_connection` pattern (auth → list → sample → summary).
 
 ## Kickoff prompt for the new session
-> Read `docs/powerbi-report-server-plan.md` end-to-end. Then execute it: implement the client, write tests, iterate against the live PBIRS server via the fixtures harness and the live integration test, and do not stop until every item in "Definition of Done" is checked off. Credentials for the live server will be provided as env vars in the first user message.
+> Read `docs/design/powerbi-report-server-plan.md` end-to-end. Then execute it: implement the client, write tests, iterate against the live PBIRS server via the fixtures harness and the live integration test, and do not stop until every item in "Definition of Done" is checked off. Credentials for the live server will be provided as env vars in the first user message.

@@ -15,17 +15,13 @@ The promise:
 Everything is seeded through the real routes or directly in the DB — no
 external LLM calls, no provider credentials required.
 """
-import asyncio
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_provider_with_models(org_id, *, provider_type, is_preset, models):

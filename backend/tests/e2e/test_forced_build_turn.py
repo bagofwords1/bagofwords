@@ -23,6 +23,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.e2e import test_artifact_automatic_check as _tool_checks
+from tests.fixtures.http import auth_headers as _headers
 
 stub_render = _tool_checks.stub_render
 
@@ -110,10 +111,6 @@ def provider(monkeypatch):
     monkeypatch.setattr(LLM, "inference_stream", _stream)
     monkeypatch.setattr(LLM, "inference", lambda self, prompt, *a, **k: "[]")
     return p
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

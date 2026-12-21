@@ -117,19 +117,16 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const isExpanded = ref(false)
 const showCode = ref(false)
 const showOutput = ref(true)
 
 const status = computed<string>(() => props.toolExecution?.status || '')
 const progressStage = computed<string>(() => (props.toolExecution as any)?.progress_stage || '')
 
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
 const duration = computed<string>(() => {
   const rj = props.toolExecution?.result_json || {}
-  const ms = rj.execution_duration_ms ?? props.toolExecution?.duration_ms
-  if (!ms) return ''
-  if (ms < 1000) return `${ms}ms`
-  return `${(ms / 1000).toFixed(1)}s`
+  return durationMs((rj.execution_duration_ms ?? props.toolExecution?.duration_ms) || null)
 })
 
 // Code: prefer final result, fall back to streamed progress code.
@@ -178,21 +175,8 @@ const latestStdoutError = computed(() => {
 // Cached (BOW custom table) relations — a tool call that read one never
 // touched the source database. Names come from the agent list (fetched once
 // per page); the report payload doesn't carry them.
-const { ensureLoaded: ensureCachedNames, isCachedTable } = useCachedTableNames()
+const { ensureLoaded: ensureCachedNames } = useCachedTableNames()
 onMounted(() => { ensureCachedNames() })
-// Whether the read actually came from the cache. Two signals, and the second
-// is the one that holds up.
-//
-// `tables_by_source` is what the PLANNER said it would use, and it can name a
-// table that does not exist — in which case the name never matches a cached
-// relation and the badge silently doesn't render, even though the code that
-// ran read from the cache. The executed code is not a claim: a query issued
-// through a `…::fast` client provably did not touch the source.
-const executedOnCache = computed(() => {
-  const src = String(code.value || '')
-  return /ds_clients\[\s*["'][^"']*::fast["']\s*\]/.test(src)
-})
-const isCached = (n: string) => isCachedTable(n) || executedOnCache.value
 
 // The agents the backend attached to this tool execution — present in every
 // view, unlike the `dataSources` prop (report page only), which stays as a
@@ -217,12 +201,6 @@ const headerLabel = computed<string>(() => {
   const wait = running && slotWait.value ? ` · ${slotWaitLabel.value}` : ''
   return `${verb} ${object}${wait}`
 })
-
-function toggleExpanded() {
-  if (status.value !== 'running') {
-    isExpanded.value = !isExpanded.value
-  }
-}
 
 function toggleCode() {
   showCode.value = !showCode.value

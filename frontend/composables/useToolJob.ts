@@ -38,12 +38,7 @@ function parseUtc(value: string | null | undefined): number | null {
   return Number.isNaN(ms) ? null : ms
 }
 
-export function formatJobDuration(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds))
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
-  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
-}
+
 
 export function useToolJob(opts: {
   reportId: () => string | null | undefined
@@ -80,7 +75,8 @@ export function useToolJob(opts: {
     }
     return (now.value - startedMs.value) / 1000
   })
-  const elapsedLabel = computed(() => formatJobDuration(elapsedS.value))
+  const { durationSeconds } = useFormatDuration(useResponseI18n().locale)
+  const elapsedLabel = computed(() => durationSeconds(Math.max(0, Math.floor(elapsedS.value))))
 
   // What the tool itself reported (its message, or done/total). No percentage
   // or bar: a tool's total is often an estimate, so a bar would mislead.

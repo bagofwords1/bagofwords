@@ -13,7 +13,7 @@
         <div class="flex items-center gap-1 mt-1.5 text-2xs text-ink-muted">
           <UIcon :name="item.success ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle'" :class="item.success ? 'text-green-500' : 'text-red-500'" class="w-3 h-3" />
           <span>{{ t(item.success ? 'tableErd.successful' : 'tableErd.failed') }}</span>
-          <time class="ms-auto" :datetime="item.used_at">{{ new Date(item.used_at).toLocaleDateString(locale) }}</time>
+          <time class="ms-auto" :datetime="item.used_at">{{ _df.formatDate(item.used_at) }}</time>
         </div>
       </li>
     </ol>
@@ -25,7 +25,8 @@
 </template>
 <script setup lang="ts">
 const props = defineProps<{ agentId: string; tableId: string }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const _df = useFormatDate()
 type Prompt = { execution_id: string; prompt: string; used_at: string; success: boolean }
 const items = ref<Prompt[]>([])
 const nextOffset = ref<number | null>(0)

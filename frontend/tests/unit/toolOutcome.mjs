@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import assert from 'node:assert/strict'
-const code = ts.transpileModule(readFileSync('utils/toolOutcome.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText
+const code = ts.transpileModule(readFileSync(new URL('../../utils/toolOutcome.ts', import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText
 const {toolOutcome} = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
 const cases = [
  [{outcome:'cancelled'},'error','','','cancelled'],

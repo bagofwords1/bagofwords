@@ -31,7 +31,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_report_rerun_params.py -v
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -46,10 +45,7 @@ from app.models.step import Step
 from app.models.step_user_result import StepUserResult
 from app.models.visualization import Visualization
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # Exactly the shape the agent generates today: three-arg signature, direct

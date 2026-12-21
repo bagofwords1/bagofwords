@@ -93,7 +93,7 @@ class StopEvalRunTool(Tool):
             return
 
         try:
-            resolved = await resolve_permissions(db, str(user.id), str(organization.id))
+            await resolve_permissions(db, str(user.id), str(organization.id))
             # Admission only: org-level OR a grant on at least one agent, the
             # same test the routes apply. Testing has_org_permission alone
             # denied every per-agent eval manager — while the tool catalog,

@@ -14,10 +14,7 @@ Covers:
 """
 import pytest
 import uuid
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _setup_admin_and_member(create_user, login_user, whoami, test_client):

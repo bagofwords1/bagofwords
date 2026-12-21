@@ -23,6 +23,7 @@ accessible — the run_prompt_for fix), and the /run-for/targets endpoint the
 picker uses so it only offers targets that would actually run.
 """
 import pytest
+from tests.fixtures.http import auth_headers as _hdr
 
 
 @pytest.fixture
@@ -38,10 +39,6 @@ def stub_completion(monkeypatch):
     from app.services.completion_service import CompletionService
     monkeypatch.setattr(CompletionService, "create_completion", _fake)
     return calls
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

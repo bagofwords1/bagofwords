@@ -21,7 +21,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_report_refresh_on_view.py -v
 """
-import asyncio
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -36,10 +35,7 @@ from app.models.step import Step
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from app.services.report_service import REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # Deterministic — ds_clients is unused, so no data source or external boundary.

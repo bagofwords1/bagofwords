@@ -61,7 +61,7 @@
               <UIcon v-else :name="testIsError ? 'heroicons-exclamation-circle' : testWarning ? 'heroicons-exclamation-triangle' : lastResult?.success ? 'heroicons-check-circle' : 'heroicons-minus-circle'" class="w-4 h-4 shrink-0 mt-0.5" :class="testIsError ? 'text-red-600' : testWarning ? 'text-amber-600' : lastResult?.success ? 'text-green-600' : 'text-ink-muted'" />
               <p role="status" class="whitespace-pre-wrap break-words" :class="testIsError ? 'text-red-600' : testWarning ? 'text-amber-700 dark:text-amber-400' : ''">{{ state.busy ? $t('data.testing') : state.error || state.warning || (lastResult?.success && !testWarning ? $t('data.lastConnectionTestPassed') : state.message || lastResult?.message || $t('data.never')) }}</p>
             </div>
-            <p class="status-meta text-ink-muted ps-6">{{ $t('data.lastChecked') }} · {{ checkedAt ? new Date(checkedAt).toLocaleString(locale) : $t('data.never') }}</p>
+            <p class="status-meta text-ink-muted ps-6">{{ $t('data.lastChecked') }} · {{ checkedAt ? _df.formatDateTime(checkedAt) : $t('data.never') }}</p>
             <p v-if="state.settingsChanged" class="status-meta text-amber-700 dark:text-amber-400 ps-6">{{ $t('data.settingsNeedTest') }}</p>
           </div>
           <section class="space-y-2">
@@ -127,7 +127,8 @@ function confirmDiscard() {
   accessDirty.value = false
   emit('update:modelValue', false)
 }
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const _df = useFormatDate()
 // The Queries tab lists every query BOW sends to this connection and lets the
 // viewer kill one: connection managers only (the API enforces the same).
 const canSeeQueries = computed(() => !!props.connection?.id && useCan('manage_connection', { type: 'connection', id: String(props.connection.id) }))

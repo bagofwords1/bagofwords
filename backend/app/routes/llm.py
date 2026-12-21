@@ -354,7 +354,7 @@ async def update_model(
     organization: Organization = Depends(get_current_organization)
 ):
     """Update model settings"""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.updated")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.updated")
     updated = await llm_service.update_model(db, organization, current_user, model_id, model)
     try:
         await audit_service.log(
@@ -424,7 +424,7 @@ async def toggle_model_vision(
     organization: Organization = Depends(get_current_organization)
 ):
     """Manually enable/disable image (vision) support for a model."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.vision")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.vision")
     return await llm_service.toggle_vision(db, organization, current_user, model_id, enabled)
 
 @router.post("/llm/models/{model_id}/toggle_image_generation")
@@ -437,7 +437,7 @@ async def toggle_model_image_generation(
     organization: Organization = Depends(get_current_organization)
 ):
     """Manually mark/unmark a model as an image-generation model."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.image_generation")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.image_generation")
     return await llm_service.toggle_image_generation(db, organization, current_user, model_id, enabled)
 
 @router.post("/llm/models/{model_id}/set_temperature")
@@ -450,7 +450,7 @@ async def set_model_temperature(
     organization: Organization = Depends(get_current_organization)
 ):
     """Set a model's explicit sampling temperature (0-2). Omit to reset — no temperature is sent and the endpoint's default applies."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.temperature")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.temperature")
     return await llm_service.set_temperature(db, organization, current_user, model_id, temperature)
 
 @router.post("/llm/models/{model_id}/set_max_images")
@@ -463,7 +463,7 @@ async def set_model_max_images(
     organization: Organization = Depends(get_current_organization)
 ):
     """Set the most images the model accepts in one request (self-hosted endpoints). Omit to remove the limit."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.max_images")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.max_images")
     return await llm_service.set_max_images(db, organization, current_user, model_id, limit)
 
 @router.post("/llm/models/{model_id}/set_context_profile")
@@ -477,7 +477,7 @@ async def set_model_context_profile(
 ):
     """Set how much fixed prompt this model is sent: auto (the organization's
     setting), slim, compact or regular. See app/ai/context_profiles.py."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
     return await llm_service.set_context_profile(db, organization, current_user, model_id, profile)
 
 @router.get("/llm/models/{model_id}/context_profile")
@@ -489,7 +489,7 @@ async def get_model_context_profile(
     organization: Organization = Depends(get_current_organization)
 ):
     """The model's setting and the profile it resolves to (and why)."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
     return await llm_service.get_context_profile(db, organization, model_id)
 
 @router.post("/llm/models/{model_id}/set_context_window")
@@ -502,7 +502,7 @@ async def set_model_context_window(
     organization: Organization = Depends(get_current_organization)
 ):
     """Manually size a model's context window (tokens). Omit tokens to reset to the catalog default."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_window")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_window")
     return await llm_service.set_context_window(db, organization, current_user, model_id, tokens)
 
 @router.post("/llm/models/{model_id}/set_default")
@@ -556,7 +556,7 @@ async def set_model_reasoning(
 ):
     """Set a model's reasoning settings: mode (auto / behaves like / generic /
     custom / off), its default level, and raw request fields per level."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.reasoning")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.reasoning")
     return await llm_service.set_reasoning(db, organization, current_user, model_id, body)
 
 
@@ -571,7 +571,7 @@ async def test_model_reasoning(
 ):
     """Send one tool-calling request at the given level with the model's saved
     reasoning settings, and report what it ran as and what came back."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.test_reasoning")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.test_reasoning")
     return await llm_service.test_reasoning(db, organization, current_user, model_id, body.effort)
 
 
@@ -591,7 +591,7 @@ async def set_model_routing_hint(
 ):
     """Set/clear a model's Auto-router guidance (stored on config.routing_hint).
     A non-empty hint makes the model a routing target; empty clears it."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.routing_hint")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.routing_hint")
     return await llm_service.set_routing_hint(db, organization, current_user, model_id, body.hint)
 
 
@@ -623,7 +623,7 @@ async def set_model_decision_settings(
 ):
     """Set a decision model's wire settings (format, path, wire model id,
     question limits, timeout, keep_alive, prompt caching)."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.decision")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.decision")
     update = body.model_dump(exclude_unset=True)
     return await llm_service.update_decision_settings(db, organization, current_user, model_id, update)
 
@@ -637,7 +637,7 @@ async def test_model_decision(
     organization: Organization = Depends(get_current_organization)
 ):
     """Ask the decision model one yes/no question; returns its probability and latency."""
-    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.test_decision")
+    await _require_model_manage(db, current_user, organization, model_id, "llm_model.test_decision")
     return await llm_service.test_decision(db, organization, current_user, model_id)
 
 

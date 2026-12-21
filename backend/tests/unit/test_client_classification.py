@@ -357,9 +357,9 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "_property_list_xml", "_resolve_worker_url", "_rewrite_host", "_soap_call", "connect",
                    "description", "system_prompt", "test_connection"}),
         "overrides construction and the transport only: __init__ runs XmlaClient's and stores "
-        "the gateway settings (infor_olap_client.py:51), connect (infor_olap_client.py:95), _soap_call "
-        "adding a gateway token to the body it is given (infor_olap_client.py:153), "
-        "request context (infor_olap_client.py:217); XmlaClient.execute_query checks "
+        "the gateway settings (infor_olap_client.py:50), connect (infor_olap_client.py:94), _soap_call "
+        "adding a gateway token to the body it is given (infor_olap_client.py:152), "
+        "request context (infor_olap_client.py:216); XmlaClient.execute_query checks "
         "the statement before any of them runs"),
     (f"{_C}.git_repo_client", "GitHubRepoClient"): _GIT_REPO,
     (f"{_C}.git_repo_client", "GitLabRepoClient"): _GIT_REPO,
@@ -367,11 +367,11 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
     (f"{_C}.graph_drive_client", "SharepointClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_iter_listing_files", "alist_files_bounded", "list_files_bounded"}),
-        "__init__ presets the mode (graph_drive_client.py:1563) and the listing reads folders by GET "
-        "(graph_drive_client.py:1567); read_file is GraphDriveClient's"),
+        "__init__ presets the mode (graph_drive_client.py:1558) and the listing reads folders by GET "
+        "(graph_drive_client.py:1562); read_file is GraphDriveClient's"),
     (f"{_C}.graph_drive_client", "OnedriveClient"): (
         "GraphDriveClient", frozenset({"__init__"}),
-        "__init__ presets the mode and recursion only (graph_drive_client.py:1638)"),
+        "__init__ presets the mode and recursion only (graph_drive_client.py:1633)"),
     (f"{_C}.graph_onenote_client", "OnenoteClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_base", "_by_id", "_enforce_page_scope", "_get_all", "_group_chain",
@@ -381,9 +381,9 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "grep_files", "is_document_based", "list_files", "page_text", "read_file", "read_raw_bytes",
                    "search_files", "test_connection"}),
         "through GraphOneNoteClient: __init__ presets the mode and index tier and picks "
-        "the notebook source (graph_onenote_client.py:143), read_file reads one page by GET "
-        "(graph_onenote_client.py:520, graph_onenote_client.py:428), get_schemas "
-        "lists pages (graph_onenote_client.py:717)"),
+        "the notebook source (graph_onenote_client.py:142), read_file reads one page by GET "
+        "(graph_onenote_client.py:519, graph_onenote_client.py:427), get_schemas "
+        "lists pages (graph_onenote_client.py:716)"),
     (f"{_C}.graph_mail_client", "GraphMailClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_addr", "_collect", "_folder_path_by_id", "_messages_base", "_msg_to_item",
@@ -406,11 +406,11 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "action_list_calendar_events", "action_read_calendar_event",
                    "action_respond_to_calendar_event", "action_update_calendar_event"}),
         "__init__ presets the mode and stores the shared-mailbox and index settings "
-        "(graph_mail_client.py:275), read_file reads one message by GET (graph_mail_client.py:618), "
+        "(graph_mail_client.py:271), read_file reads one message by GET (graph_mail_client.py:614), "
         "get_schemas returns no tables and, with the index on, lists the shared mailbox's messages "
-        "by GET for the search index (graph_mail_client.py:790); the write actions "
-        "(graph_mail_client.py:909, graph_mail_client.py:962) and the calendar actions mixed in "
-        "at graph_mail_client.py:250 are connection tools run through call_tool, never through "
+        "by GET for the search index (graph_mail_client.py:786); the write actions "
+        "(graph_mail_client.py:905, graph_mail_client.py:958) and the calendar actions mixed in "
+        "at graph_mail_client.py:246 are connection tools run through call_tool, never through "
         "execute_query"),
     (f"{_C}.graph_teams_client", "GraphTeamsClient"): (
         "GraphDriveClient",
@@ -429,11 +429,11 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "_calendar_meetings", "_meeting_transcripts", "_meetings_state", "_online_meeting_id",
                    "list_meetings", "read_meeting_transcript"}),
         "__init__ presets the mode, the channels a post may target and empty caches "
-        "(graph_teams_client.py:265), "
+        "(graph_teams_client.py:257), "
         "read_file reads one thread or chat window by GET "
-        "(graph_teams_client.py:919, graph_teams_client.py:835), get_schemas "
-        "returns no tables (graph_teams_client.py:945); the write actions "
-        "(graph_teams_client.py:993, graph_teams_client.py:1017) and the meeting-transcript "
+        "(graph_teams_client.py:911, graph_teams_client.py:827), get_schemas "
+        "returns no tables (graph_teams_client.py:937); the write actions "
+        "(graph_teams_client.py:985, graph_teams_client.py:1009) and the meeting-transcript "
         "read actions (TeamsMeetingsMixin: Graph GETs only) are connection tools run through "
         "call_tool, never through execute_query"),
     (f"{_C}.mcp_client", "McpClient"): (

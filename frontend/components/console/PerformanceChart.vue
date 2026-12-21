@@ -1,6 +1,6 @@
 <template>
-    <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
-        <div class="p-6 border-b border-gray-50 dark:border-gray-800">
+    <ConsoleChartCard :is-loading="isLoading" :option="chartOptions">
+        <template #header>
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ $t('monitoring.charts.performanceTitle') }}</h3>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1 flex items-center">
                 <span>{{ $t('monitoring.charts.performanceSubtitle') }}</span>
@@ -8,35 +8,20 @@
                     <Icon name="heroicons-information-circle" class="w-4 h-4 ms-2 text-ink-muted cursor-help" />
                 </UTooltip>
             </p>
-        </div>
-        <div class="p-6">
-            <div class="h-80">
-                <div v-if="isLoading" class="flex items-center justify-center h-full">
-                    <div class="flex items-center space-x-2">
-                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-                        <span class="text-gray-600 dark:text-gray-400">Loading chart...</span>
-                    </div>
+        </template>
+        <template #empty>
+            <div class="flex items-center justify-center h-full">
+                <div class="text-center">
+                    <div class="text-ink-muted text-sm">No performance data available</div>
+                    <div class="text-ink-muted text-xs mt-1">No activity with performance metrics found</div>
                 </div>
-                <div v-else-if="!chartOptions" class="flex items-center justify-center h-full">
-                    <div class="text-center">
-                        <div class="text-ink-muted text-sm">No performance data available</div>
-                        <div class="text-ink-muted text-xs mt-1">No activity with performance metrics found</div>
-                    </div>
-                </div>
-                <VChart
-                    v-else
-                    :theme="colorMode.value === 'dark' ? 'dark' : undefined"
-                    class="chart"
-                    :option="chartOptions"
-                    autoresize
-                />
             </div>
-        </div>
-    </div>
+        </template>
+    </ConsoleChartCard>
 </template>
 
 <script setup lang="ts">
-const colorMode = useColorMode()
+import ConsoleChartCard from '~/components/console/ConsoleChartCard.vue'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
@@ -251,10 +236,3 @@ const chartOptions = computed((): EChartsOption | null => {
     }
 })
 </script>
-
-<style scoped>
-.chart {
-    width: 100%;
-    height: 100%;
-}
-</style>

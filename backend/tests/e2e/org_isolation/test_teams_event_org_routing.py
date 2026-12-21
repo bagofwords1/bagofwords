@@ -28,13 +28,10 @@ from app.routes import teams_webhook
 from app.services.external_platform_service import ExternalPlatformService
 from app.services.platform_adapters.teams_adapter import TeamsAdapter
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _h
 
 WEBHOOK = "/api/settings/integrations/teams/webhook"
 SERVICE_URL = "https://smba.example.invalid/teams/"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

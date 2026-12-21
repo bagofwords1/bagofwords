@@ -10,7 +10,7 @@ With the frontend dev server on port 3100:
 cd frontend
 node tests/instructions/knowledge-multi-signin.mjs
 SINGLE=1 node tests/instructions/knowledge-multi-signin.mjs
-node tests/data_sources/connection-signin-status.mjs
+node tests/unit/connectionSigninStatus.mjs
 ```
 
 The multi-connection script mounts the real KnowledgeExplorer on a temporary unauthenticated preview route, stubs only API boundaries, and removes the route when finished. No live credentials or external sign-ins are used. Before the fix, `BEFORE=1` recorded an immediate authorization request for the first of five connections. After the fix, no authorization starts until the user chooses a row.

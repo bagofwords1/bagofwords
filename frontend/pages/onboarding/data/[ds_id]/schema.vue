@@ -130,5 +130,4 @@ async function onSaved() {
   router.replace(target)
 }
 
-async function skipForNow() { await updateOnboarding({ dismissed: true }); router.push('/') }
 </script>

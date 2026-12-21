@@ -19,14 +19,11 @@ import uuid
 import pytest
 
 from tests.e2e.test_oauth_app import _allow_multiple_orgs, _issue_token  # noqa: F401 (fixture)
+from tests.fixtures.http import auth_headers as _auth
 
 pytestmark = pytest.mark.e2e
 
 PREFIX = "connected_app:"
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _admin(create_user, login_user, whoami):

@@ -184,7 +184,7 @@
   const SSO_ERROR_CODES = ['saml_login_failed', 'invitation_required', 'oauth_email_missing', 'oauth_login_failed', 'account_link_required', 'invite_link_required', 'account.disabled']
   const error_message = ref('')
   // Extract the signIn function from useAuth
-  const { signIn, getSession } = useAuth();
+  const { getSession } = useAuth();
 
   // Only honor redirects to same-origin paths to avoid open-redirect bugs
   function safeRedirectTarget(value: unknown): string | null {

@@ -11901,7 +11901,7 @@ class AgentV2:
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
                 span.record_exception(e)
-                print(f"Error emitting SSE event: {e}")
+                logger.info(f"Error emitting SSE event: {e}")
 
     async def _finalize_training_build(self):
         """Leave the training build in draft for the user to review and approve.

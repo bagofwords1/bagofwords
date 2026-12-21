@@ -195,5 +195,5 @@ paths, additive-not-replacing behaviour, malformed `metadata_json`, and explicit
 ## Why this matters beyond the five connectors
 
 The pattern — populate `metadata_json`, assume it reaches the model — is easy to repeat.
-It nearly shipped in the Priority ERP spec (`docs/priority-erp-connector-analysis.md` §6e)
+It nearly shipped in the Priority ERP spec (`docs/design/priority-erp-connector-analysis.md` §6e)
 for exactly this reason. A generic renderer removes the trap for future connectors.

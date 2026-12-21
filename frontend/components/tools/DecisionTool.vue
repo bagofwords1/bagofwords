@@ -23,7 +23,8 @@ import { computed, ref } from 'vue'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 
-const { t } = useResponseI18n()
+const { t, locale: responseLocale } = useResponseI18n()
+const { durationMs } = useFormatDuration(responseLocale)
 
 const props = defineProps<{
   toolExecution: {
@@ -136,7 +137,7 @@ const meta = computed<string>(() => {
   if (typeof r.check === 'number') parts.push(t('tools.decision.check', { pct: Math.round(r.check * 100) }))
   if (r.tokens_saved) parts.push(t('tools.decision.tokensSaved', { count: Number(r.tokens_saved).toLocaleString() }))
   if (r.decision_model) parts.push(t('tools.decision.decidedBy', { model: r.decision_model }))
-  if (typeof r.latency_ms === 'number' && r.latency_ms > 0) parts.push(`${r.latency_ms} ms`)
+  if (typeof r.latency_ms === 'number' && r.latency_ms > 0) parts.push(durationMs(r.latency_ms))
   return parts.join(' · ')
 })
 </script>

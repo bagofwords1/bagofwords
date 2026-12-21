@@ -1,11 +1,15 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._tables_fallback import get_tables_with_fallback
 
 import pandas as pd
 from contextlib import contextmanager
 from typing import Generator, List, Optional
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
+
+logger = logging.getLogger(__name__)
 
 # Schemas that belong to HANA itself (or SAP-delivered content), never to user
 # data. Filtered out of introspection unless the user scopes schemas explicitly.
@@ -107,7 +111,7 @@ class SapHanaClient(DataSourceClient):
                     cursor.close()
             return pd.DataFrame([tuple(r) for r in rows], columns=columns)
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     def _schema_filter(self, column: str) -> tuple:
@@ -126,14 +130,8 @@ class SapHanaClient(DataSourceClient):
             params.append(prefix.replace("_", "\\_") + "%")
         return " AND ".join(clauses), params
 
-    def get_tables(self) -> List[Table]:
-        """Get tables and views (Datasphere exposes views) with graceful fallback."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            return self._get_tables_basic()
+    # Enriched catalog query first, the basic listing if it fails.
+    get_tables = get_tables_with_fallback
 
     def _primary_keys(self, conn) -> dict:
         """Map (schema, table) -> ordered PK column names. Best-effort."""
@@ -244,7 +242,7 @@ class SapHanaClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("sap_hana catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
     def get_schema(self, table_id: str) -> Table:

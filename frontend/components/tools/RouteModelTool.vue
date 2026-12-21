@@ -47,16 +47,9 @@ const isFallback = computed<boolean>(() => rj.value.cause === 'fallback')
 const isDecision = computed<boolean>(() => rj.value.cause === 'decision')
 const confidencePct = computed<number | null>(() =>
   typeof rj.value.confidence === 'number' ? Math.round(rj.value.confidence * 100) : null)
-const decisionTooltip = computed<string>(() => {
-  const probs = Array.isArray(rj.value.probabilities) ? rj.value.probabilities.slice(0, 3) : []
-  const parts = probs.map((p: any) => `${p.value} ${Math.round((p.probability || 0) * 100)}%`).join(' · ')
-  const by = rj.value.decision_model ? t('tools.routeModel.decisionBy', { model: rj.value.decision_model }) : ''
-  return [parts, by].filter(Boolean).join(' — ')
-})
 const fromModel = computed<string | null>(() => rj.value.from_model || null)
 // Prefer the friendly model name; fall back to the provider model_id.
 const modelName = computed<string>(() => rj.value.model_name || rj.value.model || 'model')
-const providerType = computed<string | null>(() => rj.value.provider_type || null)
 
 const label = computed<string>(() => {
   if (status.value === 'running') return t('tools.routeModel.choosing')

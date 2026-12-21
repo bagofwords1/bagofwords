@@ -1,3 +1,4 @@
+import logging
 from sqlalchemy import Column, String, Integer, ForeignKey, DateTime, Float, UniqueConstraint, event, select, or_
 from sqlalchemy.orm import selectinload
 from .base import BaseSchema
@@ -15,6 +16,8 @@ from app.models.plan_decision import PlanDecision
 from app.services.slack_notification_service import send_step_result_to_slack
 from app.core.fire_and_forget import spawn
 from app.services.outbound_platform import resolve_outbound_platform
+
+logger = logging.getLogger(__name__)
 
 
 class CompletionBlock(BaseSchema):
@@ -142,7 +145,7 @@ async def _send_generated_image_for_block(
             channel_id=response_channel,
         )
     except Exception as e:
-        print(f"Error sending generated image {file_id} for block {block_id_str}: {e}")
+        logger.info(f"Error sending generated image {file_id} for block {block_id_str}: {e}")
     # Return True even on send failure: the attempt is made once and the dedupe
     # guard should not let a transient error trigger repeated re-uploads.
     return True
@@ -227,7 +230,7 @@ async def _send_dashboard_link_for_block(
             completion.external_user_id, message, thread_ts, channel_id=response_channel,
         )
     except Exception as e:
-        print(f"Error sending dashboard link for block {block_id_str}: {e}")
+        logger.info(f"Error sending dashboard link for block {block_id_str}: {e}")
     # Once per block, even if the send failed (same rule as generated images).
     return True
 
@@ -334,7 +337,7 @@ async def _send_attached_files_for_block(
                 filename=(file_row.filename or entry.get("name") or None),
             )
         except Exception as e:
-            print(f"Error sending attached file {session_file_id} for block {block_id_str}: {e}")
+            logger.info(f"Error sending attached file {session_file_id} for block {block_id_str}: {e}")
     # This block was an attach_file; the caller marks it handled so it is not
     # revisited (per-file dedupe above owns which files actually went out).
     return True
@@ -400,7 +403,7 @@ async def _send_doc_pdf_for_block(
     try:
         pdf_path = await ReportPdfService().generate_for_artifact(str(doc_id), viewer=viewer)
     except Exception as e:
-        print(f"Error rendering doc {doc_id} to PDF for block {block_id_str}: {e}")
+        logger.info(f"Error rendering doc {doc_id} to PDF for block {block_id_str}: {e}")
         pdf_path = None
     if not pdf_path or not os.path.isfile(pdf_path):
         # Render failed/unavailable: the block is still handled (the user has the
@@ -418,7 +421,7 @@ async def _send_doc_pdf_for_block(
             filename=f"{title}.pdf"[:240],
         )
     except Exception as e:
-        print(f"Error sending doc PDF {doc_id} for block {block_id_str}: {e}")
+        logger.info(f"Error sending doc PDF {doc_id} for block {block_id_str}: {e}")
     return True
 
 
@@ -551,7 +554,7 @@ async def send_completion_blocks_to_slack(completion_id: str):
                             ):
                                 _sent_block_tool_ids.add(block_id_str)
                         except Exception as e:
-                            print(f"Error sending tool result for block {block.id}: {e}")
+                            logger.info(f"Error sending tool result for block {block.id}: {e}")
 
             # Once the completion has finished, swap the processing reaction:
             # remove eyes, add checkmark. Guarded so repeated finish-updates
@@ -563,10 +566,10 @@ async def send_completion_blocks_to_slack(completion_id: str):
                     await adapter.add_reaction(channel_id, message_ts, "white_check_mark")
                 except Exception as e:
                     _swapped_completion_ids.discard(completion_id)
-                    print(f"Error updating reactions for completion {completion_id}: {e}")
+                    logger.info(f"Error updating reactions for completion {completion_id}: {e}")
 
         except Exception as e:
-            print(f"Error sending Slack DMs for completion {completion_id}: {e}")
+            logger.info(f"Error sending Slack DMs for completion {completion_id}: {e}")
 
 
 async def send_completion_error_to_slack(completion_id: str):
@@ -664,11 +667,11 @@ async def send_completion_error_to_slack(completion_id: str):
                     await adapter.add_reaction(channel_id, message_ts, "x")
                 except Exception as e:
                     _swapped_completion_ids.discard(completion_id)
-                    print(f"Error updating error reactions for completion {completion_id}: {e}")
+                    logger.info(f"Error updating error reactions for completion {completion_id}: {e}")
 
         except Exception as e:
             _error_sent_completion_ids.discard(completion_id)
-            print(f"Error sending Slack error DM for completion {completion_id}: {e}")
+            logger.info(f"Error sending Slack error DM for completion {completion_id}: {e}")
 
 
 async def _send_block_to_slack(block_id: str):
@@ -805,7 +808,7 @@ async def _send_block_to_slack(block_id: str):
                         _sent_block_tool_ids.add(block_id_str)
         except Exception as e:
             # Swallow errors to avoid interrupting transaction lifecycles
-            print(f"Error sending Slack DM for block {block_id}: {e}")
+            logger.info(f"Error sending Slack DM for block {block_id}: {e}")
 
 
 def after_insert_block(mapper, connection, target):

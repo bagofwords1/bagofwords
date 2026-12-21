@@ -187,7 +187,6 @@ const emit = defineEmits(['addWidget', 'refreshDashboard', 'toggleSplitScreen', 
 // Per-section collapsed state
 const dmCollapsed = ref(false)
 const codeCollapsed = ref(false)
-const resultsCollapsed = ref(false)
 
 const widgetTitle = computed(() => props.toolExecution.arguments_json?.widget_title || 'Widget')
 const status = computed(() => props.toolExecution.status)
@@ -272,11 +271,8 @@ const actionLabel = computed(() => {
 })
 
 const showDuration = computed(() => props.toolExecution.duration_ms && props.toolExecution.duration_ms > 2000)
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 // Collapse DM and Code by default if each is completed
 watch([dmDone, codeDone, status], ([dmNow, codeNow, st]) => {
@@ -291,13 +287,11 @@ watch([dmDone, codeDone, status], ([dmNow, codeNow, st]) => {
 
 function toggleDm() { dmCollapsed.value = !dmCollapsed.value }
 function toggleCode() { codeCollapsed.value = !codeCollapsed.value }
-function toggleResults() { resultsCollapsed.value = !resultsCollapsed.value }
 
 function onAddWidget(payload: { widget?: any, step?: any }) {
   emit('addWidget', payload)
 }
 
-const createdWidgetId = computed(() => props.toolExecution?.created_widget_id || props.toolExecution?.created_widget?.id || null)
 const initialStepId = computed(() => props.toolExecution?.created_step_id || props.toolExecution?.created_step?.id || null)
 
 // Prefer query from created_step if available; otherwise, from created_widget
@@ -323,21 +317,6 @@ async function openEditor() {
 
 const showEditor = ref(false)
 
-function onModalSaved(step: any) {
-  // update toolExecution with the new step id so next open shows latest
-  (props.toolExecution as any).created_step_id = step?.id
-  ;(props.toolExecution as any).created_step = step
-  emit('addWidget', { step })
-  // Ask parent page to refresh dashboard queries/layout so the latest step is shown
-  emit('refreshDashboard')
-  // Broadcast default step change to dashboard listeners for real-time tile updates
-  try {
-    const qid = createdQueryId.value
-    if (qid) {
-      window.dispatchEvent(new CustomEvent('query:default_step_changed', { detail: { query_id: qid, step } }))
-    }
-  } catch {}
-}
 </script>
 
 <style scoped>

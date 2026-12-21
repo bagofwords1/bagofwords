@@ -15,7 +15,6 @@ Run:
     cd backend
     TESTING=true uv run pytest tests/e2e/test_artifact_runtime_mistakes.py --db=sqlite
 """
-import asyncio
 import os
 import uuid
 from datetime import datetime, timedelta
@@ -31,6 +30,7 @@ from app.models.step import Step
 from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
+from tests.fixtures.aio import run as _run
 
 
 def _browser_stack_available() -> bool:
@@ -58,10 +58,6 @@ pytestmark = pytest.mark.skipif(
     not _browser_stack_available(),
     reason="needs Playwright + Chromium + the vendored JS libs (scripts/download-vendor-libs.sh)",
 )
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _make_report(create_report, create_user, login_user, whoami):

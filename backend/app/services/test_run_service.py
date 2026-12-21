@@ -2217,7 +2217,7 @@ class TestRunService:
                         async_session = create_async_session_factory()
                         async with async_session() as session:
                             from app.models.report import Report as _Report
-                            report_obj = await session.get(_Report, head.report_id)
+                            await session.get(_Report, head.report_id)
                             _run, result_row, case_row, expectations = await self.evaluator.resolve_by_run_and_report(
                                 session, str(run.id), str(head.report_id)
                             )

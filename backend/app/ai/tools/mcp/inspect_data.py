@@ -209,7 +209,6 @@ class InspectDataMCPTool(MCPTool):
 
         # Execute inspection
         output_log = ""
-        generated_code = ""
         success = False
         execution_error = None
         executed_queries = []
@@ -255,7 +254,6 @@ class InspectDataMCPTool(MCPTool):
                     _logger.debug("MCP inspect_data security audit failed", exc_info=True)
             elif e["type"] == "done":
                 success = True
-                generated_code = e["payload"].get("code") or ""
                 executed_queries = e["payload"].get("executed_queries") or []
                 if e["payload"].get("errors"):
                     success = False

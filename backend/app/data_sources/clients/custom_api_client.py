@@ -672,7 +672,6 @@ class CustomApiClient(ToolProviderClient):
         real signal. Treating a root 404 as failure here would wrongly roll back
         a valid token at the OAuth callback and block sign-in entirely.
         """
-        import httpx
 
         is_per_user_oauth = self.auth_type in self._PER_USER_OAUTH_TYPES
 

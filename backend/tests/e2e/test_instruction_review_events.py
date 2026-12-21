@@ -28,13 +28,10 @@ from app.ai.context.session_events import (
     INSTRUCTION_REJECTED,
     is_event_kind_llm_visible,
 )
+from tests.fixtures.http import auth_headers as _auth
 
 ORIGINAL = "Revenue excludes cancelled orders."
 ADDITION = "- Refunded orders are excluded from revenue as well."
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _new_admin(create_user, login_user, whoami):

@@ -6,7 +6,6 @@ The provider boundary is tests/mocks/fake_decision_server.py (an httpx
 transport): everything inside the app — routes, services, DB, the LLM wrapper —
 runs for real.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -14,6 +13,8 @@ import pytest
 from app.dependencies import async_session_maker
 from app.ee import license as ee_license
 from tests.mocks.fake_decision_server import FakeDecisionServer
+from tests.fixtures.http import auth_headers as _h
+from tests.fixtures.aio import run as _run
 
 
 # ── fixtures & helpers ─────────────────────────────────────────────────────
@@ -38,14 +39,6 @@ def fake_decisions(monkeypatch):
     server = FakeDecisionServer()
     monkeypatch.setattr(decisions, "TRANSPORT_OVERRIDE", server.transport())
     return server
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _create_chat_provider(client, t, org, n=3):

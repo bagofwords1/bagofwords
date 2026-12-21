@@ -12,7 +12,6 @@ serve a reader what the dashboard serves that reader:
 The row-withholding cases are in test_mcp_app_tools_user_scoped.py and
 tests/e2e/test_mcp_app_tools_viewer_data.py.
 """
-import asyncio
 import json
 
 import pytest
@@ -24,12 +23,9 @@ from tests.e2e.rbac.test_viewer_run_shared_artifacts import (
     _headers,
     _shared_report,
 )
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _call_payload(test_client, api_key, name, arguments) -> dict:
