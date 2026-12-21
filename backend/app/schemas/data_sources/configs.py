@@ -6242,6 +6242,18 @@ class CustomAPIConfig(BaseModel):
         description="Additional headers to send with every request (e.g., ontology, results-limit)",
         json_schema_extra={"ui:type": "keyvalue"}
     )
+    header_injection: list = Field(
+        default=[],
+        title="User Headers",
+        description=(
+            "Send the signed-in user's identity as HTTP headers on every tool call. "
+            "Each rule is {header, source} where source is a whitelisted expression "
+            "(user.email|name|id, membership.role, membership.attr:<key>, static:<text>). "
+            "A user header always wins over a static header or an endpoint header "
+            "parameter of the same name."
+        ),
+        json_schema_extra={"ui:type": "json"}
+    )
     endpoints: list = Field(
         default=[],
         title="Endpoints",
