@@ -59,7 +59,7 @@ def _refusal_categories(delta) -> list[str]:
 
 
 # Model families that reject sampling parameters (temperature/top_p/top_k)
-# with a 400. Sonnet 5 / Opus 5 / Opus 5.5 / Opus 4.7 / Opus 4.8 / Fable 5 removed them
+# with a 400. Sonnet 5 / Opus 5 / 5.5 / 5.6 / Opus 4.7 / Opus 4.8 / Fable 5 removed them
 # from the API — prompting is the steering mechanism there. Older models (4.6
 # and earlier) still accept temperature.
 _NO_SAMPLING_PARAM_TAGS = (
@@ -112,7 +112,7 @@ def _prefix_cache_control() -> dict[str, Any]:
 # the catalog notes in app/models/llm_model.py. Matched as substrings, like
 # _NO_SAMPLING_PARAM_TAGS, so dated or routed ids match too.
 # Version-qualified: Claude Fable 5 and Claude Mythos 5 still accept forcing.
-_REJECTS_FORCED_TOOL_CHOICE_TAGS = ("sonnet-5-5", "fable-5-1", "fable-5-2", "mythos-5-1", "mythos-5-2", "opus-5-5")
+_REJECTS_FORCED_TOOL_CHOICE_TAGS = ("sonnet-5-5", "fable-5-1", "fable-5-2", "mythos-5-1", "mythos-5-2", "opus-5-5", "opus-5-6")
 
 
 def _rejects_forced_tool_choice(model_id) -> bool:
