@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, lazyload, selectinload
+from sqlalchemy.orm import defer, lazyload
 
 from app.models.entity import Entity
 from app.models.query import Query

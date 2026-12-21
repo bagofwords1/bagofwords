@@ -242,12 +242,6 @@ const selectedPeriod = ref({ label: t('monitoring.overview.allTime'), value: 'al
 
 const orgSettings = useOrgSettings()
 
-const periodOptions = computed(() => [
-    { label: t('monitoring.overview.allTime'), value: 'all_time' },
-    { label: t('monitoring.overview.last30d'), value: '30_days' },
-    { label: t('monitoring.overview.last90d'), value: '90_days' },
-])
-
 // Replace the mock data state with real data state
 const tableUsageData = ref<TableUsageMetrics | null>(null)
 const tableJoinsData = ref<TableJoinsHeatmap | null>(null)
@@ -260,16 +254,7 @@ const toolUsageData = ref<ToolUsageMetrics | null>(null)
 const llmUsageData = ref<LlmUsageMetrics | null>(null)
 const isLoadingLlmUsage = ref(false)
 
-// Keep the other mock data for widgets that don't have backend yet
-const mockLeaderboardData = ref([
-    { name: 'Alice Johnson', role: 'Data Analyst', messages: 156, queries: 89, trend: 12 },
-    { name: 'Bob Smith', role: 'Business Analyst', messages: 134, queries: 76, trend: 8 },
-    { name: 'Carol Davis', role: 'Product Manager', messages: 98, queries: 54, trend: -3 },
-    { name: 'David Wilson', role: 'Data Scientist', messages: 87, queries: 62, trend: 15 },
-    { name: 'Eva Brown', role: 'Marketing', messages: 73, queries: 41, trend: 6 },
-])
-
-const mockPromptTypesData = ref([
+ref([
     { type: 'Data Analysis', count: 245 },
     { type: 'Report Generation', count: 189 },
     { type: 'Chart Creation', count: 156 },
@@ -281,48 +266,8 @@ const mockPromptTypesData = ref([
 
 // Remove mockFailedQueries since we now use real data from RecentQueries component
 
-const mockNegativeFeedback = ref([
-    {
-        description: 'Chart colors are too similar, hard to distinguish',
-        trace: 'dashboard_designer.create_chart',
-        user: 'Alice Johnson',
-        timestamp: '2024-01-15 15:20:30'
-    },
-    {
-        description: 'Query took too long to execute',
-        trace: 'data_source.execute_query',
-        user: 'Bob Smith',
-        timestamp: '2024-01-15 14:45:12'
-    },
-    {
-        description: 'Incorrect data aggregation in report',
-        trace: 'reporter.generate_report',
-        user: 'Carol Davis',
-        timestamp: '2024-01-15 13:30:45'
-    },
-    {
-        description: 'Missing data validation in form',
-        trace: 'excel.process_upload',
-        user: 'David Wilson',
-        timestamp: '2024-01-15 12:15:20'
-    },
-    {
-        description: 'Export functionality not working',
-        trace: 'completion.export_results',
-        user: 'Eva Brown',
-        timestamp: '2024-01-15 11:40:55'
-    }
-])
-
 // Helper functions for date range formatting
 const _df = useFormatDate()
-const formatDateRange = () => {
-    if (!dateRange.value.start || selectedPeriod.value.value === 'all_time') {
-        return ''
-    }
-
-    return `${_df.formatDate(dateRange.value.start)} - ${_df.formatDate(dateRange.value.end)}`
-}
 
 const initializeDateRange = () => {
     // Default to all time

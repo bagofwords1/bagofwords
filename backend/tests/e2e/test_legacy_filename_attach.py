@@ -27,7 +27,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_legacy_filename_attach.py -v
 """
-import asyncio
 import io
 import os
 import uuid
@@ -40,6 +39,7 @@ from starlette.datastructures import Headers
 from app.dependencies import async_session_maker
 from app.models.file import File
 from app.models.report import Report
+from tests.fixtures.aio import run as _run
 
 # A real name off the reported share, in the encoding the share stores it in.
 HEB_NAME = "הכנסות לווים + דפי חשבון בנק.pdf"
@@ -48,10 +48,6 @@ SURROGATE_NAME = HEB_NAME.encode("cp862").decode("utf-8", "surrogateescape")
 CP1255_NAME = "דוח משכנתא 2024.pdf"
 CP1255_SURROGATE = CP1255_NAME.encode("cp1255").decode("utf-8", "surrogateescape")
 PDF_BYTES = b"%PDF-1.4\n(scanned page, no text layer)\n%%EOF\n"
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _storable(s: str) -> bool:

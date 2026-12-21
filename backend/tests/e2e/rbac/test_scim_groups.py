@@ -24,14 +24,11 @@ from tests.mocks.entra_scim_provisioner import (
     EntraProvisioningApp,
     EntraTenant,
 )
+from tests.fixtures.http import auth_headers as _hdr
 
 SCIM_ERROR = "urn:ietf:params:scim:api:messages:2.0:Error"
 SCIM_GROUP = "urn:ietf:params:scim:schemas:core:2.0:Group"
 PATCH_OP = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _whoami_perms(whoami, token, org_id):

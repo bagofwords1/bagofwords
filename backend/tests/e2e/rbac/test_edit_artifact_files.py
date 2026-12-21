@@ -22,6 +22,7 @@ from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.http import auth_headers as _h
 
 CODE = "function App() { return <div><h1>Assistant</h1></div> }"
 
@@ -32,10 +33,6 @@ def _png() -> bytes:
     pixel = zlib.compress(b"\x00" + bytes((uuid.uuid4().bytes[0], 40, 40)))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", pixel) + chunk(b"IEND", b""))
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

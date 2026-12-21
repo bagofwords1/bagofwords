@@ -218,6 +218,14 @@ def _require_libs_dir() -> Path:
     return libs_dir
 
 
+def get_chart_image_scripts() -> str:
+    """ECharts, the chart image bundle and the typefaces, inlined for the
+    page chart_image_service draws in. Raises FileNotFoundError when missing."""
+    libs_dir = _require_libs_dir()
+    scripts = [_read_lib(libs_dir, name) for name in ("echarts-5.min.js", "chart-image.js")]
+    return "".join(f"<script>{js}</script>" for js in scripts) + get_inline_fonts_style()
+
+
 def get_export_vendor_scripts(include_pdf: bool = False) -> str:
     """Inline <script> tags for the standalone HTML export's vendor libs.
 

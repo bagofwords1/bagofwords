@@ -24,10 +24,7 @@ from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
 from app.ai.context.builders.entity_context_builder import EntityContextBuilder
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 CODE = "def generate_df(ds_clients, excel_files, params):\n    import pandas as pd\n    return pd.DataFrame({'a': [1]})\n"

@@ -114,8 +114,9 @@ import { copyText } from '~/utils/clipboard'
  * Set like a figure in a paper: no frame, the caption below ("Figure 1. …"),
  * text controls on hover. What it draws comes from create_data's own
  * inference (figureModel); bars, columns and lines are drawn here in one muted
- * accent (a small editorial palette for several series), any other type by
- * the existing renderer in the same frame. `highlight` puts the categories the
+ * accent (a small editorial palette for several series, or the colours the user asked
+ * for) by utils/figureChart, which also draws the chart images sent to chat
+ * channels; any other type by the existing renderer in the same frame. `highlight` puts the categories the
  * sentence is about in full colour and tints the rest. A single value is never
  * a figure.
  *
@@ -132,6 +133,7 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { SVGRenderer } from 'echarts/renderers'
 import RenderVisual from '~/components/RenderVisual.vue'
 import EntityCreateModal from '~/components/entity/EntityCreateModal.vue'
+import { alpha, barsHeight, buildFigureOption, figureLegend, SERIES_DARK, SERIES_LIGHT } from '~/utils/figureChart'
 import { FIGURE_CONTEXT, dataOf, figureModel, formatFigureValue, type FigureColumn } from '~/composables/figureModel'
 
 use([TooltipComponent, GridComponent, MarkPointComponent, BarChart, LineChart, SVGRenderer])
@@ -234,12 +236,10 @@ function readDir() { if (root.value) answerDir.value = getComputedStyle(root.val
 onMounted(() => { readDir(); requestAnimationFrame(readDir); setTimeout(readDir, 300); setTimeout(readDir, 1200) })
 const isRtl = computed(() => answerDir.value === 'rtl')
 
-// ── Palette: one muted accent; a small editorial set for several series ────
+// ── Palette: the chart's own colours, else the figure's (utils/figureChart) ─
 const dark = computed(() => colorMode.value === 'dark')
-const SERIES_LIGHT = ['#5F6AD9', '#D99A3B', '#3F8F86', '#C9677A', '#868EA3']
-const SERIES_DARK = ['#8B96F5', '#E8B25E', '#5BB3A8', '#E38A9C', '#A3AABD']
 const seriesColors = computed(() => (dark.value ? SERIES_DARK : SERIES_LIGHT))
-const accent = computed(() => seriesColors.value[0])
+const accent = computed(() => model.value.colors[0] || seriesColors.value[0])
 const ink = ref({ text: '#374151', muted: '#667085', grid: 'rgba(17,24,39,0.09)', bg: '#ffffff', tip: '#111827', tipInk: '#f9fafb' })
 function readInk() {
   const cs = getComputedStyle(document.documentElement)
@@ -255,11 +255,7 @@ function readInk() {
 }
 onMounted(readInk)
 watch(dark, () => requestAnimationFrame(readInk))
-const legend = computed(() => model.value.series.map((s, i) => ({ name: s.name, color: seriesColors.value[i % seriesColors.value.length] })))
-function alpha(hex: string, a: number) {
-  const n = parseInt(hex.slice(1), 16)
-  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`
-}
+const legend = computed(() => figureLegend(model.value, seriesColors.value))
 
 // ── Highlight: only values that exist in the result count ───────────────────
 const highlight = computed(() => {
@@ -274,7 +270,7 @@ const isHighlightedRow = (row: Record<string, any>) => anyHl.value && Object.val
 // ── Chart ───────────────────────────────────────────────────────────────────
 const fmt = (v: any, short = false) => formatFigureValue(v, model.value.format, model.value.currency, locale.value, short)
 const barCount = computed(() => Math.min(model.value.categories.length, MAX_BARS))
-const chartHeight = computed(() => (model.value.kind === 'bars' ? Math.max(84, barCount.value * 28) : 220))
+const chartHeight = computed(() => (model.value.kind === 'bars' ? barsHeight(model.value, MAX_BARS) : 220))
 const ghostCount = computed(() => (model.value.kind === 'bars' ? Math.max(3, barCount.value) : 16))
 function ghostStyle(i: number) {
   if (model.value.kind === 'bars') return { width: `${Math.max(14, 86 - i * (64 / Math.max(3, barCount.value)))}%` }
@@ -298,85 +294,22 @@ const chartOption = computed(() => {
     : { animation: false }
   const base = { ...motion, tooltip, textStyle: { fontFamily: font } }
 
-  if (m.kind === 'bars') {
-    const cats = m.categories.slice(0, MAX_BARS)
-    const values = m.series[0]?.values.slice(0, MAX_BARS) || []
-    return {
-      ...base,
-      grid: { left: isRtl.value ? 52 : 8, right: isRtl.value ? 8 : 52, top: 0, bottom: 0, containLabel: true },
-      xAxis: { type: 'value', show: false, axisLabel: { show: false }, splitLine: { show: false }, inverse: isRtl.value },
-      yAxis: {
-        type: 'category', inverse: true, position: isRtl.value ? 'right' : 'left', data: cats,
-        axisLine: { show: false }, axisTick: { show: false },
-        axisLabel: {
-          color: p.text, fontSize: 12, margin: 14, width: 128, overflow: 'truncate', align: isRtl.value ? 'left' : 'right',
-          formatter: (v: string) => (highlight.value.has(v) ? `{hl|${v}}` : v),
-          rich: { hl: { color: p.text, fontWeight: 600, fontSize: 12, fontFamily: font } },
-        },
-      },
-      series: [{
-        type: 'bar', barWidth: 10, barMinHeight: 2,
-        data: cats.map((c, i) => ({
-          value: values[i],
-          itemStyle: { color: !anyHl.value || highlight.value.has(c) ? accent.value : alpha(accent.value, 0.3), borderRadius: isRtl.value ? [2, 0, 0, 2] : [0, 2, 2, 0] },
-          label: { color: highlight.value.has(c) ? p.text : p.muted, fontWeight: highlight.value.has(c) ? 600 : 400 },
-        })),
-        label: { show: true, position: isRtl.value ? 'left' : 'right', distance: 8, fontSize: 12, formatter: (x: any) => fmt(x.value, true) },
-        emphasis: { disabled: true },
-      }],
-    }
-  }
-
-  const xAxis = {
-    type: 'category', data: m.categories, inverse: isRtl.value, boundaryGap: m.kind === 'columns',
-    axisLine: { show: true, lineStyle: { color: p.grid } }, axisTick: { show: false },
-    axisLabel: { color: p.muted, fontSize: 11, margin: 10, hideOverlap: true },
-  }
-  const yAxis = {
-    type: 'value', position: isRtl.value ? 'right' : 'left', splitNumber: 3,
-    axisLabel: { color: p.muted, fontSize: 11, formatter: (v: number) => fmt(v, true) },
-    splitLine: { lineStyle: { color: p.grid, type: [2, 4] } },
-  }
-  const grid = { left: 8, right: m.kind === 'line' ? 56 : 12, top: 12, bottom: 0, containLabel: true }
-  const tone = (name: string, color: string) => (!anyHl.value || highlight.value.has(name) ? color : alpha(color, 0.28))
-  if (m.kind === 'columns') {
-    return {
-      ...base, grid, xAxis, yAxis,
-      series: m.series.map((s, i) => ({
-        type: 'bar', name: s.name, stack: m.stacked ? 'total' : undefined,
-        barMaxWidth: m.series.length > 1 ? 12 : 18, barGap: '30%',
-        data: s.values.map((v, ci) => ({
-          value: v,
-          itemStyle: { color: m.series.length > 1 ? tone(s.name, legend.value[i].color) : tone(m.categories[ci], accent.value), borderRadius: [2, 2, 0, 0] },
-        })),
-        emphasis: { disabled: true },
-      })),
-    }
-  }
-  const single = m.series.length === 1
-  const lineMs = 700
-  return {
+  const option: any = {
     ...base,
-    ...(firstShow ? { animationDuration: lineMs, animationDelay: 80 } : {}),
-    grid, xAxis, yAxis,
-    series: m.series.map((s, i) => {
-      const color = tone(s.name, legend.value[i]?.color || accent.value)
-      const last = s.values.length - 1
-      return {
-        type: 'line', name: s.name, data: s.values, smooth: 0.25, showSymbol: false, connectNulls: true,
-        lineStyle: { color, width: anyHl.value && highlight.value.has(s.name) ? 2.25 : 1.75 }, itemStyle: { color },
-        areaStyle: single ? { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(legend.value[0]?.color || accent.value, 0.12) }, { offset: 1, color: alpha(legend.value[0]?.color || accent.value, 0) }] } } : undefined,
-        // The latest value, labelled where its line ends — after the line arrives.
-        markPoint: last >= 0 && s.values[last] != null ? {
-          symbol: 'circle', symbolSize: 6, itemStyle: { color, borderColor: p.bg, borderWidth: 2 },
-          label: { show: true, position: 'right', distance: 6, color, fontSize: 11, fontWeight: 600, formatter: () => fmt(s.values[last], true) },
-          data: [{ coord: [last, s.values[last]] }],
-          animation: firstShow, animationDelay: firstShow ? lineMs + 60 : 0, animationDuration: 260,
-        } : undefined,
-        emphasis: { disabled: true },
-      }
+    ...buildFigureOption(m, {
+      ink: p, colors: seriesColors.value, rtl: isRtl.value, locale: locale.value, font,
+      highlight: highlight.value, maxBars: MAX_BARS,
     }),
   }
+  if (m.kind === 'line') {
+    // The last value shows once its line has arrived.
+    const lineMs = 700
+    if (firstShow) Object.assign(option, { animationDuration: lineMs, animationDelay: 80 })
+    for (const s of option.series) {
+      if (s.markPoint) Object.assign(s.markPoint, { animation: firstShow, animationDelay: firstShow ? lineMs + 60 : 0, animationDuration: 260 })
+    }
+  }
+  return option
 })
 function esc(s: string) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)) }
 

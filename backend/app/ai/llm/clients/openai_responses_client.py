@@ -1,4 +1,3 @@
-import asyncio
 import json
 
 from app.ai.llm.pricing import is_gpt62_chat
@@ -19,7 +18,6 @@ from app.ai.llm.header_injection import IdentityHeaders, httpx_identity_hooks
 from app.ai.llm.clients.base import LLMClient
 from app.ai.llm.types import (
     ImageInput,
-    ImageOutput,
     LLMResponse,
     LLMStreamEvent,
     LLMUsage,
@@ -165,49 +163,8 @@ class OpenAIResponsesClient(LLMClient):
         # sends nothing).
         self.temperature = temperature
 
-    async def generate_image(
-        self,
-        model_id: str,
-        prompt: str,
-        *,
-        size: Optional[str] = None,
-        quality: Optional[str] = None,
-        images: Optional[list[ImageInput]] = None,
-    ) -> ImageOutput:
-        """Generate an image via the OpenAI Images API (e.g. gpt-image-2.5-sunburst).
-
-        Image generation is a separate endpoint from the Responses API, so this
-        mirrors the OpenAi client's implementation exactly.
-        """
-        params: dict[str, Any] = {"model": model_id, "prompt": prompt, "n": 1}
-        if size:
-            params["size"] = size
-        if quality:
-            params["quality"] = quality
-
-        def _call():
-            return self.client.images.generate(**params)
-
-        response = await asyncio.to_thread(_call)
-        item = response.data[0]
-        b64 = getattr(item, "b64_json", None)
-        if not b64:
-            raise RuntimeError("Image generation returned no base64 payload")
-
-        usage = LLMUsage()
-        raw_usage = getattr(response, "usage", None)
-        if raw_usage is not None:
-            usage = LLMUsage(
-                prompt_tokens=int(getattr(raw_usage, "input_tokens", 0) or 0),
-                completion_tokens=int(getattr(raw_usage, "output_tokens", 0) or 0),
-            )
-        self._set_last_usage(usage)
-        return ImageOutput(
-            data=b64,
-            media_type="image/png",
-            revised_prompt=getattr(item, "revised_prompt", None),
-            usage=usage,
-        )
+    # Image generation goes through the same Images API call as the chat client.
+    generate_image = OpenAi.generate_image
 
     @staticmethod
     def _build_chat_content(prompt: str, images: Optional[list[ImageInput]] = None):

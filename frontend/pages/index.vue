@@ -285,7 +285,7 @@ const getModels = async () => {
   }
 }
 
-const { signIn, signOut, data: currentUser, status, lastRefreshedAt, getSession } = useAuth()
+const { signOut, data: currentUser } = useAuth()
 const { organization, ensureOrganization } = useOrganization()
 const orgIconUrl = computed(() => {
   const orgId = organization.value?.id
@@ -318,22 +318,6 @@ definePageMeta({
   permissions: ['view_reports']
 })
 
-const textContent = ref('')
-const showOnboardingBanner = computed(() => {
-  // If onboarding info not yet fetched, fallback to model/data heuristics below
-  const steps = (onboarding.value as any)?.steps || {}
-  const llmStatus = steps.llm_configured?.status
-  const dataStatus = steps.data_source_created?.status
-  // Show when not both done: (no llm and no data) OR (llm yes but data not done)
-  if (llmStatus || dataStatus) {
-    const llmDone = llmStatus === 'done'
-    const dataDone = dataStatus === 'done'
-    return !(llmDone && dataDone)
-  }
-  // Heuristic fallback: if no enabled models → prompt onboarding
-  if (hasLoadedModels.value && models.value.filter(m => m.is_enabled).length === 0) return true
-  return false
-})
 
 
 const { t, locale } = useI18n()
@@ -478,7 +462,6 @@ const getReports = async () => {
 }
 
 
-const subscription = computed(() => (currentUser.value as any)?.organizations?.find((org: any) => org.id === organization.value.id)?.subscription)
 
 
 // Same as layouts/default.vue: redirect even when the logout call 401s

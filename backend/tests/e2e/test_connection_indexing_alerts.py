@@ -13,7 +13,6 @@ index, which leaves agents on a stale catalog with nobody told. The contract:
   - a connection already announced as down gets no indexing alert on top;
   - email follows the same switches as the down alert (org AND connection).
 """
-import asyncio
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -28,15 +27,12 @@ from app.models.connection_indexing import ConnectionIndexing
 from app.services.connection_alerts import notify_indexing_outcome
 from app.services.connection_indexing_service import ConnectionIndexingService
 from app.services.connection_service import ConnectionService
+from tests.fixtures.aio import run as _run
 
 CHINOOK_DB = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
 
 FAILED = "connection_indexing_failed"
 RECOVERED = "connection_indexing_recovered"
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 class _Outbox:

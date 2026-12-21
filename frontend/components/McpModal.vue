@@ -228,12 +228,7 @@ async function copy(text: string | undefined) {
 
 const _df = useFormatDate()
 function formatDate(dateStr: string) {
-    return _df.format(dateStr, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    })
+    return _df.formatDateTime(dateStr)
 }
 
 async function regenerateToken() {

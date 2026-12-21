@@ -360,24 +360,11 @@ const statusOptions: FilterOption[] = [
     { value: 'draft', label: 'Inactive' },
 ]
 
-const loadModeOptions: FilterOption[] = [
-    { value: null, label: 'All Load Rules' },
-    { value: 'always', label: 'Always' },
-    { value: 'intelligent', label: 'Smart' },
-    { value: 'disabled', label: 'Disabled' },
-]
-
 // Multi-select options (without the "All" option)
 const loadModeSelectOptions = [
     { value: 'always', label: 'Always' },
     { value: 'intelligent', label: 'Smart' },
     { value: 'disabled', label: 'Disabled' },
-]
-
-const categoryOptions: FilterOption[] = [
-    { value: null, label: 'All Categories' },
-    { value: 'general', label: 'General' },
-    { value: 'code', label: 'Code' },
 ]
 
 // Multi-select options (without the "All" option)

@@ -18,10 +18,7 @@ import pytest
 from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.user import User
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 # Reads from BOTH agents by their "<agent name>:<connection>" keys, exactly

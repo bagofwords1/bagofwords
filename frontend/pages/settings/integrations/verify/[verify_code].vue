@@ -12,11 +12,14 @@
         <img v-if="platformType === 'teams'" src="/icons/teams.png" alt="Teams" class="w-12 h-12" />
         <img v-else-if="platformType === 'whatsapp'" src="/icons/whatsapp.png" alt="WhatsApp" class="w-12 h-12" />
         <img v-else-if="platformType === 'google_chat'" src="/icons/google_chat.png" alt="Google Chat" class="w-12 h-12" />
-        <img v-else src="/icons/slack.png" alt="Slack" class="w-12 h-12" />
+        <img v-else-if="platformType === 'slack'" src="/icons/slack.png" alt="Slack" class="w-12 h-12" />
+        <!-- Channel unknown (the request failed before the server named it):
+             a neutral icon, never another channel's branding. -->
+        <Icon v-else name="heroicons:chat-bubble-left-right" class="w-12 h-12 text-gray-400" />
       </div>
-      <h1 class="font-bold text-lg mb-2">Verify your {{ platformLabel }} account</h1>
+      <h1 class="font-bold text-lg mb-2">{{ platformLabel ? `Verify your ${platformLabel} account` : 'Verify your account' }}</h1>
       <p class="mt-3 text-sm text-gray-700 dark:text-gray-300 text-center mb-6">
-        Please follow the instructions below to activate your {{ platformLabel }} integration.
+        {{ platformLabel ? `Please follow the instructions below to activate your ${platformLabel} integration.` : 'Please follow the instructions below to activate your chat integration.' }}
       </p>
       <div v-if="success && alreadyVerified" class="text-blue-600 font-medium text-center">
         <Icon name="heroicons:information-circle" class="inline w-6 h-6 me-1" />
@@ -49,12 +52,34 @@ const success = ref(false)
 const alreadyVerified = ref(false)
 const message = ref('')
 const error = ref('')
-const platformType = ref('slack')
+// Unknown until the server names it: never assume a channel.
+const platformType = ref(null)
 
 const platformLabel = computed(() => {
-  const labels = { slack: 'Slack', teams: 'Microsoft Teams', whatsapp: 'WhatsApp', google_chat: 'Google Chat' }
-  return labels[platformType.value] || 'Slack'
+  const labels = { slack: 'Slack', teams: 'Microsoft Teams', whatsapp: 'WhatsApp', google_chat: 'Google Chat', email: 'Email' }
+  return labels[platformType.value] || ''
 })
+
+// The request itself failed (no JSON answer): say why in words a user can act on.
+const httpErrorMessage = (err) => {
+  const status = err?.statusCode ?? err?.status ?? err?.response?.status
+  if (status === 401) return 'Your session has expired. Please sign in again and reopen the link.'
+  if (status === 403) return "You don't have permission to complete this verification."
+  if (status === 404) return 'This verification link was not found.'
+  const detail = err?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  return status ? `Server error (${status}). Please try again later.` : 'Could not reach the server. Please check your connection and try again.'
+}
+
+// When completing failed without naming the channel, ask the public
+// token endpoint which channel the link belongs to.
+const lookupPlatform = async () => {
+  if (platformType.value) return
+  try {
+    const res = await useMyFetch(`/api/settings/integrations/verify/${verifyCode}`, { method: 'GET' })
+    if (res.data.value?.platform_type) platformType.value = res.data.value.platform_type
+  } catch {}
+}
 
 const verify = async () => {
   loading.value = true
@@ -73,17 +98,19 @@ const verify = async () => {
       if (res.data.value.platform_type) {
         platformType.value = res.data.value.platform_type
       }
-    } else {
-      error.value = res.data.value?.error || 'Unknown error'
-      if (res.data.value?.platform_type) {
+    } else if (res.data.value) {
+      error.value = res.data.value.error || 'Verification could not be completed.'
+      if (res.data.value.platform_type) {
         platformType.value = res.data.value.platform_type
       }
+    } else {
+      error.value = httpErrorMessage(res.error?.value)
     }
   } catch (e) {
-    error.value = e?.message || 'Unknown error'
-  } finally {
-    loading.value = false
+    error.value = httpErrorMessage(e)
   }
+  if (error.value) await lookupPlatform()
+  loading.value = false
 }
 
 onMounted(verify)

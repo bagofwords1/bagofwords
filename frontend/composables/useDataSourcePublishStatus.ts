@@ -13,45 +13,6 @@
 
 export type PublishStatus = 'published' | 'draft' | 'disabled'
 
-export function publishStatusLabel(status?: string | null): string {
-  switch (status) {
-    case 'published':
-      return 'Published'
-    case 'draft':
-      return 'Draft'
-    case 'disabled':
-      return 'Disabled'
-    default:
-      return 'Published'
-  }
-}
-
-export function publishStatusBadgeClass(status?: string | null): string {
-  switch (status) {
-    case 'published':
-      return 'bg-green-50 text-green-700 border-green-200 dark:bg-green-500/10 dark:text-green-400 dark:border-green-500/30'
-    case 'draft':
-      return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30'
-    case 'disabled':
-      return 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700'
-    default:
-      return 'bg-green-50 text-green-700 border-green-200 dark:bg-green-500/10 dark:text-green-400 dark:border-green-500/30'
-  }
-}
-
-export function publishStatusDescription(status?: string | null): string {
-  switch (status) {
-    case 'published':
-      return 'Visible to everyone with access'
-    case 'draft':
-      return 'Visible only to people who can manage this agent'
-    case 'disabled':
-      return 'Turned off and hidden everywhere'
-    default:
-      return 'Visible to everyone with access'
-  }
-}
-
 // ── Unified agent lifecycle stage ────────────────────────────────────────────
 // The agent's status is two underlying fields — publish_status (manual
 // visibility) and reliability_status (ok|training|development). We surface them

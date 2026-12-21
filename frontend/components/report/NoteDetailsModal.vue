@@ -39,10 +39,7 @@ const isOpen = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
-function formatTime(ts?: string): string {
-  if (!ts) return ''
-  try { return new Date(ts).toLocaleString() } catch { return ts }
-}
+const { formatDateTime: formatTime } = useFormatDate()
 </script>
 
 <style scoped>

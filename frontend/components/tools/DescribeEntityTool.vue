@@ -139,8 +139,6 @@ interface Props {
 const props = defineProps<Props & { readonly?: boolean; canExpand?: boolean }>()
 const emit = defineEmits(['addWidget', 'toggleSplitScreen', 'editQuery', 'openDataPanel'])
 
-// Collapsed state
-const detailsCollapsed = ref(true)
 const profileCollapsed = ref(true)
 const codeCollapsed = ref(true)
 
@@ -209,11 +207,6 @@ const errors = computed<string[]>(() => {
 
 const hasErrors = computed<boolean>(() => errors.value.length > 0)
 
-const isSuccess = computed<boolean>(() => {
-  const rj = props.toolExecution?.result_json || {}
-  return rj.success === true
-})
-
 const statusLabel = computed<string>(() => {
   const title = entityTitle.value
   if (hasErrors.value) {
@@ -266,11 +259,6 @@ const hasPreview = computed<boolean>(() => {
   const hasData = !!(te?.result_json?.data?.rows)
   return hasStep || hasViz || hasData
 })
-
-// Toggle functions
-function toggleDetails() {
-  detailsCollapsed.value = !detailsCollapsed.value
-}
 
 function toggleProfile() {
   profileCollapsed.value = !profileCollapsed.value

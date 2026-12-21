@@ -54,6 +54,7 @@ from app.models.custom_table_run import (
 from app.services import custom_table_runs as runs
 from app.models.datasource_table import DataSourceTable
 from app.models.user import User
+from app.utils.jsonable import jsonable as _jsonable
 
 logger = logging.getLogger(__name__)
 
@@ -3223,22 +3224,6 @@ def _normalize_cls_policy(policy):
         grants.append(ng)
     out["grants"] = grants
     return out
-
-
-def _jsonable(v):
-    """Preview rows go straight to JSON; Decimal/datetime/bytes need coercing."""
-    import datetime as _dt
-    import decimal
-
-    if v is None or isinstance(v, (str, int, float, bool)):
-        return v
-    if isinstance(v, decimal.Decimal):
-        return float(v)
-    if isinstance(v, (_dt.datetime, _dt.date, _dt.time)):
-        return v.isoformat()
-    if isinstance(v, (bytes, bytearray)):
-        return v.decode("utf-8", "replace")
-    return str(v)
 
 
 custom_query_service = CustomQueryService()

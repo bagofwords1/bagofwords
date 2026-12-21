@@ -687,7 +687,7 @@ class ReadFileTool(Tool):
                         raw = await _asyncio.to_thread(client.read_raw_bytes, data.file_id)
                         raw_bytes = raw[0] if isinstance(raw, tuple) else raw
                     imgs, total = render_pdf_pages_images(raw_bytes, rng[0], rng[1])
-                except Exception as e:
+                except Exception:
                     imgs, total = [], paged.get("pages_total")
                 if imgs:
                     reason = (

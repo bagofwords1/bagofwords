@@ -19,10 +19,7 @@ import uuid
 import pytest
 
 from tests.e2e.test_triggers import _deliver, _stub_agent_run
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _org(test_client, create_user, login_user, whoami):

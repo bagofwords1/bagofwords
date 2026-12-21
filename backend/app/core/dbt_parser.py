@@ -1,8 +1,11 @@
+import logging
 import yaml
 import re
 from pathlib import Path
 from collections import defaultdict
 from app.core.git_file_walker import repo_glob
+
+logger = logging.getLogger(__name__)
 
 class DBTResourceExtractor:
     def __init__(self, project_dir):
@@ -55,12 +58,12 @@ class DBTResourceExtractor:
                     
                 # Handle case where yaml_contents is a string instead of a dictionary
                 if isinstance(yaml_contents, str):
-                    print(f"Warning: YAML file {yaml_file} contains a string instead of a dictionary")
+                    logger.info(f"Warning: YAML file {yaml_file} contains a string instead of a dictionary")
                     continue
                     
                 # Skip processing dbt_project.yml file differently
                 if yaml_file.name == 'dbt_project.yml':
-                    print(f"Processing dbt_project.yml with special handling")
+                    logger.info(f"Processing dbt_project.yml with special handling")
                     # You could extract project-level information here if needed
                     continue
                     
@@ -69,7 +72,7 @@ class DBTResourceExtractor:
                     for metric in yaml_contents['metrics']:
                         # Check if metric is a dictionary before accessing its attributes
                         if not isinstance(metric, dict):
-                            print(f"Warning: Metric in {yaml_file} is not a dictionary: {metric}")
+                            logger.info(f"Warning: Metric in {yaml_file} is not a dictionary: {metric}")
                             continue
                             
                         metric_name = metric.get('name', '')
@@ -121,11 +124,10 @@ class DBTResourceExtractor:
                 # Extract sources
                 if 'sources' in yaml_contents:
                     if not isinstance(yaml_contents['sources'], list):
-                        print(f"Warning: Sources in {yaml_file} is not a list")
+                        logger.info(f"Warning: Sources in {yaml_file} is not a list")
                         continue
                     for source in yaml_contents['sources']:
                         source_name = source.get('name', '')
-                        source_description = source.get('description', '')
                         
                         for table in source.get('tables', []):
                             table_name = table.get('name', '')
@@ -208,7 +210,7 @@ class DBTResourceExtractor:
                             self.docs_by_resource[f"doc.{doc_name}"] = doc_content
                         
             except Exception as e:
-                print(f"Error parsing {yaml_file}: {e}")
+                logger.info(f"Error parsing {yaml_file}: {e}")
     
     def _parse_sql_models(self):
         """Parse SQL files to find models"""
@@ -297,7 +299,7 @@ class DBTResourceExtractor:
                         'sql_content': content,  # Store raw file content
                     })
             except Exception as e:
-                print(f"Error parsing macro {macro_file}: {e}")
+                logger.info(f"Error parsing macro {macro_file}: {e}")
     
     def _find_seeds(self):
         """Find all seed files"""

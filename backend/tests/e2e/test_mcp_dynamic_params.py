@@ -33,6 +33,7 @@ import uvicorn
 
 import app.services.completion_service as completion_mod
 from tests.mocks import echo_mcp_http_server as echo
+from tests.fixtures.http import auth_headers as _h
 
 ECHO_TOOL = "query_production_orders"
 ALLOWED = {"chat_id": None, "ticket": None, "ctx": None, "env": "prod", "user_email": None}
@@ -114,10 +115,6 @@ class _ScriptedAgent:
         system.completion = {"content": "done"}
         system.status = "success"
         await db.commit()
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _config(echo_url, *, enabled=True, fields=FIXED, allowed=ALLOWED):

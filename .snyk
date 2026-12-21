@@ -35,7 +35,7 @@ ignore:
           production .output runtime. No fix installable: simple-git 4.0.0 fixes
           it but all @nuxt/devtools releases pin simple-git ^3.x and v4 breaks
           the build (default export removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGIT-20335531:
     - '*':
         reason: >-
@@ -43,7 +43,7 @@ ignore:
           production .output runtime. No fix installable: simple-git 4.0.0 fixes
           it but all @nuxt/devtools releases pin simple-git ^3.x and v4 breaks
           the build (default export removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGIT-20335540:
     - '*':
         reason: >-
@@ -51,7 +51,7 @@ ignore:
           production .output runtime. No fix installable: simple-git 4.0.0 fixes
           it but all @nuxt/devtools releases pin simple-git ^3.x and v4 breaks
           the build (default export removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGITARGVPARSER-20335528:
     - '*':
         reason: >-
@@ -60,7 +60,7 @@ ignore:
           @simple-git/argv-parser 2.0.1 (simple-git 4.x), but all @nuxt/devtools
           releases pin simple-git ^3.x and v4 breaks the build (default export
           removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-134815 — newly-disclosed Arbitrary Argument Injection in simple-git
   # / @simple-git/argv-parser (Critical, CVSS 9.2), re-issued under new Snyk IDs
   # (SNYK-JS-SIMPLEGIT-22804375 / SNYK-JS-SIMPLEGITARGVPARSER-22804374), tracked
@@ -83,7 +83,7 @@ ignore:
           simple-git 4.1.0 fixes it but all @nuxt/devtools releases pin
           simple-git ^3.x and v4 breaks the build (default export removed).
           Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGITARGVPARSER-22804374:
     - '*':
         reason: >-
@@ -94,7 +94,7 @@ ignore:
           (simple-git 4.x), but all @nuxt/devtools releases pin simple-git ^3.x
           and v4 breaks the build (default export removed). Re-review on Nuxt 4
           upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-147505 — Uncontrolled Recursion in diff (High, CVSS 8.7,
   # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-674). diff.applyPatches()
   # processes a multi-file patch with recursive synchronous callbacks, so a
@@ -129,7 +129,7 @@ ignore:
           (fixedIn []); the upstream fix is on master but unreleased, and the
           nuxt 4.7.0 upgrade path is blocked by devtools-wizard's diff ^8.0.4
           pin under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # NOTE: the SNYK-JS-NODEFORGE-19635204 ignore (Improper Verification of
   # Cryptographic Signature in node-forge, High, CVSS 8.7) was removed on its
   # 2026-12-07 expiry re-review. The dependency tree now resolves node-forge to
@@ -156,7 +156,7 @@ ignore:
           globbing via micromatch); not in the production .output runtime. No
           fixed braces version exists (all versions affected). Re-review on
           expiry or when the Nuxt 4 upgrade drops the chain.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Prototype Pollution in deepmerge (High). Build-time-only transitive:
   #   nuxt > nitropack > @rollup/plugin-node-resolve > deepmerge
   # deepmerge runs inside the Rollup/Nitro bundler during `nuxt build`, merging
@@ -172,7 +172,7 @@ ignore:
           the production .output runtime request path. No fixed deepmerge version
           exists (all versions affected). Re-review on expiry or when the Nuxt 4
           upgrade drops the chain.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Uncontrolled Recursion in ioredis (High). Pulled in transitively as an
   # OPTIONAL Nitro storage driver:
   #   nuxt > nitropack > ioredis
@@ -188,7 +188,7 @@ ignore:
           Dormant optional Nitro storage driver; no Redis storage is configured
           in this deployment, so ioredis is never loaded at runtime. Only fix is
           a pre-release (6.0.0-beta.1). Re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # NOTE: the five SNYK-PYTHON-THRIFT-* ignores (High DoS-class advisories in
   # the Apache Thrift Python library: 20417151, 20417194, 20571226, 20571816,
   # 20571817) were removed once they became remediable. The advisories are
@@ -224,7 +224,7 @@ ignore:
           fixed picomatch version exists (4.0.4 is latest, all versions
           affected). Re-review on expiry or when the Nuxt 4 upgrade drops the
           chain.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Files or Directories Accessible to External Parties in @nuxt/vite-builder
   # (High, CVSS 8.2, CVE-2026-119199 / GHSA-648h-gw55-m2g7). The flaw is in the
   # Vite DEV SERVER's filesystem access controls (packages/vite/src/vite.ts):
@@ -254,7 +254,7 @@ ignore:
           @nuxt/vite-builder 4.6.3 (the Nuxt 4 major upgrade) and cannot be
           forced under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on
           expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Allocation of Resources Without Limits or Throttling in flat (High,
   # CVSS 8.2, SNYK-JS-FLAT-22148819). Mirrors the frontend/.snyk entry.
   # flat.unflatten() sizes an array from the largest numeric segment of a key,
@@ -288,7 +288,7 @@ ignore:
           versions affected, 6.0.1 is latest; latest @nuxtjs/mdc / remark-mdc
           still pin flat ^6.0.1), so no upgrade or resolution remediates it.
           Re-review when upstream flat ships a fix.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-128070 — @nuxt/schema findWorkspaceDir resolves the workspace root
   # to a parent directory when a stray lockfile or settings-only workspace file
   # sits above the package, so `nuxt dev` adds that wider tree to the Vite dev
@@ -311,7 +311,7 @@ ignore:
           frontend/nuxt.config.ts (the advisory's workaround). Fix is
           @nuxt/schema 4.6.4 (the Nuxt 4 major upgrade) and cannot be forced
           under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-NUXTSCHEMA-22552451:
     - '*':
         reason: >-
@@ -322,7 +322,7 @@ ignore:
           frontend/nuxt.config.ts (the advisory's workaround). Fix is
           @nuxt/schema 4.6.4 (the Nuxt 4 major upgrade) and cannot be forced
           under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-142228 — Data Amplification in httpx (High, Snyk CVSS 4.0 8.2;
   # CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-409), disclosed 2026-12-02.
   # httpx's decompression decoders (GZip/Deflate/Brotli/ZStandard/Multi) inflate
@@ -358,7 +358,7 @@ ignore:
           fix is on master but unreleased, so no upgrade or patch remediates it.
           Re-review on expiry; bump httpx and drop this entry once a fixed
           release ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-142230 — Allocation of Resources Without Limits/Throttling in httpx2
   # (High, CVSS 4.0 8.2, CWE-770), disclosed in the same early-Dec 2026 batch as
   # the httpx entry above. httpx2 (pydantic's next-generation httpx) is pulled in
@@ -390,7 +390,7 @@ ignore:
           recoverable on restart; AC:H/AT:P. No fix exists (all versions affected,
           fixedIn []). Re-review on expiry; bump httpx2 and drop once a fixed
           release ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-144579 — Server-side Request Forgery (SSRF) in curl-cffi (Critical,
   # CVSS 4.0 9.2, CWE-918). The flaw is in curl-cffi's OWN allow_redirects='safe'
   # redirect-following: its is_internal_ip() omits 0.0.0.0 and IPv4-mapped IPv6
@@ -424,7 +424,7 @@ ignore:
           (verified), so the vulnerable 'safe' path is never used. No fixed version
           exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
           drop and bump once a fixed curl-cffi ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-120506 — Out-of-bounds Write in orjson (Critical, CVSS 4.0 9.3,
   # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CWE-787), disclosed 2026-12-08.
   # Heap overflow in orjson's Rust `NumpyF64Array::write`: it reserves only
@@ -469,7 +469,7 @@ ignore:
           on JSONEncodeError; trino uses orjson only for loads. No fix exists (all
           versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
           expiry; drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-111186 — Heap-based Buffer Overflow in orjson (Critical, CVSS 4.0
   # 9.2, CWE-122), disclosed 2026-12-10 (Trail of Bits). UNLIKE the NumPy-only
   # sibling above (CVE-2026-120506), this lives in orjson's DEFAULT compact
@@ -517,7 +517,7 @@ ignore:
           (route both sinks to the stdlib writer) regresses orjson-optimized hot
           paths and is left to a maintainer decision in the PR. Re-review on
           expiry; drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-111182 — Comparison Using Wrong Factors in orjson (High, CWE-697),
   # disclosed in the same Dec cohort (Trail of Bits). UNLIKE the two serializer
   # siblings above, this is a DESERIALIZE (loads) bug: orjson's loads() key cache
@@ -558,7 +558,7 @@ ignore:
           Step.data, not attacker-authored keys. No fix exists (all versions
           affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
           drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-152871 — Improper Verification of Cryptographic Signature in
   # python3-saml (Critical, CVSS 9.1) via OneLogin_Saml2_Utils.
   # validate_metadata_sign(), which fails to verify the XML Signature Reference
@@ -587,7 +587,7 @@ ignore:
           (process_response / validate_sign) not covered by this CVE. No fix
           exists (1.16.0 latest, all versions affected, fixedIn []). Re-review on
           expiry; drop and bump once a fixed python3-saml ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-148942 — Infinite Loop in pdfminer.six (High, CVSS 3.1 7.5 /
   # CVSS 4.0 8.7, CWE-835), disclosed Dec 2026. resolve1()/resolve_all() in
   # pdfminer/pdftypes.py follow a PDF's indirect-object references with no cycle
@@ -625,7 +625,7 @@ ignore:
           live PDF path (upload preview, data-source text, artifact PDF) uses pypdf,
           which is unaffected. Re-review on expiry; drop and bump once a fixed
           pdfminer.six ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'

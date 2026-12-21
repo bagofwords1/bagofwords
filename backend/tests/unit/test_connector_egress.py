@@ -91,6 +91,7 @@ CASES = [
     ("timbr", lambda u: _client("timbr_client", "TimbrClient")(host=u, ontology="o", api_key="k")),
     ("timbr_a2a", lambda u: _client("timbr_a2a_client", "TimbrA2aClient")(host=u, ontology="o", api_key="k")),
     ("businessobjects", lambda u: _client("businessobjects_client", "BusinessObjectsClient")(host=u, logon_token="t")),
+    ("cognos", lambda u: _client("cognos_client", "CognosClient")(server_url=u, api_key="k")),
     ("sap_datasphere", lambda u: _client("sap_datasphere_client", "SapDatasphereClient")(host=u, access_token="t")),
     # One-shot requests.
     ("elasticsearch", lambda u: _client("elasticsearch_client", "ElasticsearchClient")(host=u.split("://")[1].split(":")[0], port=int(u.rsplit(":", 1)[1]), secure=False, user="u", password="p")),

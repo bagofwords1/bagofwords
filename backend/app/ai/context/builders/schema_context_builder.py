@@ -88,7 +88,12 @@ def _prune_unresolvable_fks(normalized):
 # names columns, including ones an agent manager excluded or a member cannot
 # see: the title map, a subform table's column-origin map and access path, and
 # the mandatory-column list.
-_CLIENT_ONLY_METADATA = {"priority_erp": ("column_titles", "columns", "path", "mandatory")}
+_CLIENT_ONLY_METADATA = {
+    "priority_erp": ("column_titles", "columns", "path", "mandatory"),
+    # The name -> reference map of a model table: the client resolves query
+    # fields with it. The prompt already shows each column's reference.
+    "cognos": ("fields", "prompts"),
+}
 
 # Namespaces whose column metadata `title` is a fixed label (identical for every
 # user who can open the form), safe to carry into a per-user schema.

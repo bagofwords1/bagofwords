@@ -36,6 +36,7 @@ from app.models.connection_indexing import (
 )
 from app.services.connection_identity import catalog_requires_user_sign_in
 from app.services import indexing_units
+from app.utils.env import env_seconds as _env_seconds
 
 
 logger = logging.getLogger(__name__)
@@ -264,14 +265,6 @@ def _trim_events(events: list) -> list:
             "omitted": dropped,
         })
     return out
-
-
-def _env_seconds(name: str, default: float) -> float:
-    try:
-        value = float(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return value if value > 0 else default
 
 
 # Liveness. A run lives only in the process that started it, so a restart,
@@ -539,7 +532,7 @@ class ConnectionIndexingService:
         #
         # This leaves a known defect in place: such a runner stops `cancelled`
         # after committing the catalog but before syncing agents (P2.2 in
-        # docs/mssql-indexing-stale-reap-analysis.md). Removing the signal
+        # docs/design/mssql-indexing-stale-reap-analysis.md). Removing the signal
         # fixes that, but a reaped-yet-live runner then continues through warm
         # and agent sync while `get_active` reports nothing active, so a
         # replacement run admitted by `start()` can overlap it inside one

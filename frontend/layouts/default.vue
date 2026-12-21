@@ -1010,7 +1010,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   })
   
   // Agent management
-  const { initAgent, initAgentPreference, agents, hasAgents } = useAgent()
+  const { initAgent, initAgentPreference } = useAgent()
 
   // Projects (shared folders) shown above the recent reports list.
   const { projects, fetchProjects, createProject, updateProject, deleteProject, moveReport } = useProjects()
@@ -1046,7 +1046,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     'flex items-center text-gray-700 group min-w-0 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors',
     isCollapsed.value ? 'justify-center p-1' : 'gap-2 px-2.5 py-1',
   ])
-  const { signIn, signOut, token, data: currentUser, status, lastRefreshedAt, getSession } = useAuth()
+  const { signOut, data: currentUser, status } = useAuth()
   const { organization, setOrganization } = useOrganization()
   const { onboarding, fetchOnboarding } = useOnboarding()
   const canModifySettings = computed(() => useCan('manage_settings'))
@@ -1079,7 +1079,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
 
   // License expiry countdown banner. Shown to everyone (an expired license affects the
   // whole org), but only admins get the clickable link to the license settings page.
-  const { isExpired: licenseExpired, isExpiringSoon, daysUntilExpiry } = useEnterprise()
+  const { isExpired: licenseExpired, daysUntilExpiry } = useEnterprise()
   const licenseBannerText = computed<string>(() => {
     if (licenseExpired.value) return t('settings.licensePage.banner.expired')
     return t('settings.licensePage.banner.expiring', { days: daysUntilExpiry.value ?? 0 })

@@ -1,17 +1,36 @@
+import logging
 import hmac
 import hashlib
 import os
 import re
 import mimetypes
 import httpx
-from typing import Dict, Any, Optional
+import app.core.mime_types  # noqa: F401  registers .xlsx/.docx/.pptx
+from typing import Dict, Any, Optional, Tuple
+from urllib.parse import quote, urlsplit
 from .base_adapter import PlatformAdapter
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _graph_base_url() -> str:
     """Meta Graph API base URL. Overridable via env for sandbox / tests."""
     return os.environ.get("WHATSAPP_GRAPH_BASE_URL", "https://graph.facebook.com/v20.0")
+
+
+# WhatsApp takes a fixed list of types; of the text ones only text/plain. These
+# are plain text, so they are declared as such and keep their own file name.
+_SENT_AS_PLAIN_TEXT = {
+    "text/csv", "text/tab-separated-values", "text/markdown", "text/html",
+    "text/xml", "application/xml", "application/json",
+}
+
+
+def _media_type(file_path: str) -> str:
+    """The type to declare to WhatsApp for this file."""
+    mime = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+    return "text/plain" if mime in _SENT_AS_PLAIN_TEXT else mime
 
 
 # Markdown link: [label](url) -> capture label and url
@@ -110,6 +129,66 @@ def markdown_to_whatsapp(text: str) -> str:
     return "".join(p if i % 2 else _convert_prose(p) for i, p in enumerate(parts))
 
 
+# What the agent can do with an inbound message (message_kind).
+TEXT = "text"
+IMAGE = "image"
+UNSUPPORTED = "unsupported"  # tell the person we can't read it
+IGNORED = "ignored"          # reactions, stickers, system notices: no answer
+
+# Formats every vision model accepts.
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+_UNSUPPORTED_TYPES = {"audio", "video", "document", "location", "contacts"}
+
+MEDIA_TIMEOUT_SECONDS = 30.0
+# Meta caps photos at 5 MB, but a picture sent "as a file" can be larger.
+MAX_MEDIA_BYTES = 20 * 1024 * 1024
+_META_HOSTS = ("facebook.com", "fbsbx.com", "fbcdn.net", "whatsapp.net")
+
+
+def message_kind(msg: Dict[str, Any]) -> str:
+    msg_type = msg.get("type")
+    if msg_type in ("text", "image"):
+        return msg_type
+    # A picture sent "as a file" (often a screenshot, to keep its quality).
+    if msg_type == "document" and (msg.get("document") or {}).get("mime_type") in IMAGE_TYPES:
+        return IMAGE
+    return UNSUPPORTED if msg_type in _UNSUPPORTED_TYPES else IGNORED
+
+
+def _is_meta_url(url: str) -> bool:
+    """The access token goes with the download, so only to Meta (or to the
+    sandbox that WHATSAPP_GRAPH_BASE_URL points at)."""
+    target, graph = urlsplit(url), urlsplit(_graph_base_url())
+    if (target.scheme, target.netloc) == (graph.scheme, graph.netloc):
+        return True
+    host = target.hostname or ""
+    return target.scheme == "https" and any(host == h or host.endswith("." + h) for h in _META_HOSTS)
+
+
+async def _read_capped(client: httpx.AsyncClient, url: str, headers: Dict[str, str]) -> Optional[bytes]:
+    """The response body, or None when it is over MAX_MEDIA_BYTES."""
+    async with client.stream("GET", url, headers=headers) as resp:
+        resp.raise_for_status()
+        content = bytearray()
+        async for chunk in resp.aiter_bytes():
+            content += chunk
+            if len(content) > MAX_MEDIA_BYTES:
+                return None
+    return bytes(content)
+
+
+def _image_type(content: bytes) -> Optional[str]:
+    """The image's type from its first bytes: a mislabeled file would fail
+    the whole run at the model provider."""
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 class WhatsAppAdapter(PlatformAdapter):
     """WhatsApp Cloud API platform adapter.
 
@@ -146,14 +225,14 @@ class WhatsAppAdapter(PlatformAdapter):
         """POST to /messages; the HTTP status, or None when it never got one."""
         phone_number_id = self._phone_number_id()
         if not phone_number_id or not self._access_token():
-            print("WhatsApp: missing phone_number_id or access_token")
+            logger.info("WhatsApp: missing phone_number_id or access_token")
             return None
         url = f"{_graph_base_url()}/{phone_number_id}/messages"
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.post(url, headers=self._auth_headers(), json=payload)
         except Exception as e:
-            print(f"Error posting WhatsApp message: {e}")
+            logger.info(f"Error posting WhatsApp message: {e}")
             return None
         if resp.status_code == 200:
             # A message (not a reaction or read receipt) dismisses the
@@ -163,7 +242,7 @@ class WhatsAppAdapter(PlatformAdapter):
                 from . import whatsapp_typing
                 whatsapp_typing.note_outbound(phone_number_id, payload["to"])
         else:
-            print(f"WhatsApp API error: {resp.status_code} - {resp.text}")
+            logger.info(f"WhatsApp API error: {resp.status_code} - {resp.text}")
         return resp.status_code
 
     async def _post_message(self, payload: Dict[str, Any]) -> bool:
@@ -185,7 +264,9 @@ class WhatsAppAdapter(PlatformAdapter):
                                                        "text":{"body":"hi"},
                                                        "context":{"id":"wamid_parent"}}]}}]}]}
 
-        Returns None for statuses-only / unsupported payloads.
+        Photos are returned as ``media`` references (see ``download_media``);
+        message types the agent can't read as ``unsupported_types``. Returns
+        None when there is nothing to answer (statuses, reactions, stickers).
         """
         try:
             entry = (event_data.get("entry") or [{}])[0]
@@ -195,17 +276,28 @@ class WhatsAppAdapter(PlatformAdapter):
             if not messages:
                 # Status-only payload (delivered/read) or empty
                 return None
-            msg = messages[0]
-            msg_type = msg.get("type")
-            if msg_type != "text":
-                # For v1 we only support inbound text. Non-text messages are
-                # acknowledged but not routed to the agent.
-                print(f"WhatsApp: unsupported inbound message type: {msg_type}")
+            # Usually one message; several when photos sent together were
+            # grouped (whatsapp_inbound_buffer). They read as one message:
+            # captions and texts joined in order, all photos attached.
+            texts, media, unsupported = [], [], []
+            for m in messages:
+                kind = message_kind(m)
+                if kind == TEXT:
+                    texts.append((m.get("text") or {}).get("body", ""))
+                elif kind == IMAGE:
+                    item = m.get(m["type"]) or {}
+                    texts.append(item.get("caption") or "")
+                    media.append({"id": item.get("id"), "mime_type": item.get("mime_type")})
+                elif kind == UNSUPPORTED:
+                    unsupported.append(m.get("type"))
+            text = "\n".join(t for t in texts if t)
+            if not text and not media and not unsupported:
                 return None
 
+            # The newest message carries the reactions and "typing…".
+            msg = messages[-1]
             wa_id = msg.get("from")
             message_id = msg.get("id")
-            text = (msg.get("text") or {}).get("body", "")
             context_id = (msg.get("context") or {}).get("id")
 
             # Threading: if user replied to a previous message, use that id as
@@ -232,6 +324,8 @@ class WhatsAppAdapter(PlatformAdapter):
                 "channel_id": wa_id,
                 "channel_type": "im",
                 "message_text": text,
+                "media": media,
+                "unsupported_types": unsupported,
                 "message_type": "message",
                 "timestamp": msg.get("timestamp"),
                 "phone_number_id": metadata.get("phone_number_id"),
@@ -242,7 +336,7 @@ class WhatsAppAdapter(PlatformAdapter):
                 "profile_name": profile_name,
             }
         except Exception as e:
-            print(f"Error processing WhatsApp message: {e}")
+            logger.info(f"Error processing WhatsApp message: {e}")
             return None
 
     async def send_response(self, message_data: Dict[str, Any]) -> bool:
@@ -250,7 +344,7 @@ class WhatsAppAdapter(PlatformAdapter):
         to = message_data.get("channel") or message_data.get("channel_id") or message_data.get("to")
         text = message_data.get("text") or message_data.get("content") or ""
         if not to or not text:
-            print("WhatsApp: send_response missing 'to' or 'text'")
+            logger.info("WhatsApp: send_response missing 'to' or 'text'")
             return False
 
         # Normalize markdown the agent may emit into WhatsApp's own conventions
@@ -301,7 +395,7 @@ class WhatsAppAdapter(PlatformAdapter):
             ).hexdigest()
             return hmac.compare_digest(expected, signature)
         except Exception as e:
-            print(f"Error verifying WhatsApp signature: {e}")
+            logger.info(f"Error verifying WhatsApp signature: {e}")
             return False
 
     async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
@@ -386,6 +480,41 @@ class WhatsAppAdapter(PlatformAdapter):
         to = channel_id or user_id
         return await self.send_response({"to": to, "text": text, "thread_ts": thread_ts})
 
+    async def download_media(self, media_id: str) -> Optional[Tuple[bytes, str]]:
+        """Fetch a photo the user sent: ``(bytes, content type)``, or None.
+
+        Meta hands out a short-lived URL per media id (5 minutes), and the
+        URL needs our token too. A failed download is retried once with a
+        fresh URL, which is what Meta asks for.
+        """
+        if not media_id or not self._access_token():
+            return None
+        headers = {"Authorization": f"Bearer {self._access_token()}"}
+        async with httpx.AsyncClient(timeout=MEDIA_TIMEOUT_SECONDS) as client:
+            for _attempt in range(2):
+                try:
+                    lookup = await client.get(
+                        f"{_graph_base_url()}/{quote(str(media_id), safe='')}", headers=headers,
+                    )
+                    lookup.raise_for_status()
+                    url = lookup.json().get("url") or ""
+                    if not _is_meta_url(url):
+                        logger.warning("WhatsApp: media URL is not on a Meta host; not sending the token")
+                        return None
+                    content = await _read_capped(client, url, headers)
+                    if content is None:
+                        logger.warning("WhatsApp: media is over %d bytes; skipped", MAX_MEDIA_BYTES)
+                        return None
+                    content_type = _image_type(content)
+                    if content_type is None:
+                        logger.warning("WhatsApp: media is not a JPEG, PNG or WebP image; skipped")
+                        return None
+                    return content, content_type
+                except (httpx.HTTPError, ValueError) as e:
+                    # The type only: the message can carry the signed URL.
+                    logger.warning("WhatsApp: media download failed: %s", type(e).__name__)
+        return None
+
     async def _upload_media(self, file_path: str) -> Optional[str]:
         """Upload media and return its media id."""
         phone_number_id = self._phone_number_id()
@@ -393,10 +522,9 @@ class WhatsAppAdapter(PlatformAdapter):
         if not phone_number_id or not access_token:
             return None
         if not os.path.exists(file_path):
-            print(f"WhatsApp: file not found at {file_path}")
+            logger.info(f"WhatsApp: file not found at {file_path}")
             return None
-        mime, _ = mimetypes.guess_type(file_path)
-        mime = mime or "application/octet-stream"
+        mime = _media_type(file_path)
         url = f"{_graph_base_url()}/{phone_number_id}/media"
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
@@ -413,10 +541,10 @@ class WhatsAppAdapter(PlatformAdapter):
                     )
                 if resp.status_code == 200:
                     return resp.json().get("id")
-                print(f"WhatsApp media upload failed: {resp.status_code} - {resp.text}")
+                logger.info(f"WhatsApp media upload failed: {resp.status_code} - {resp.text}")
                 return None
         except Exception as e:
-            print(f"Error uploading WhatsApp media: {e}")
+            logger.info(f"Error uploading WhatsApp media: {e}")
             return None
 
     async def send_file_in_thread(
@@ -440,8 +568,7 @@ class WhatsAppAdapter(PlatformAdapter):
         media_id = await self._upload_media(file_path)
         if not media_id:
             return False
-        mime, _ = mimetypes.guess_type(file_path)
-        mime = mime or "application/octet-stream"
+        mime = _media_type(file_path)
         is_image = mime.startswith("image/")
         msg_type = "image" if is_image else "document"
         media_obj: Dict[str, Any] = {"id": media_id, "caption": title[:1024]}

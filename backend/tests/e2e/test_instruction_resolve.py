@@ -12,10 +12,7 @@ permission gate, promote path) for the simplest case (no source build): an
 accept that promotes, and a no-op that must not create a version.
 """
 import pytest
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _version_count(test_client, instruction_id, token, org_id):

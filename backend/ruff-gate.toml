@@ -23,21 +23,3 @@ select = ["F401", "F811", "F821"]
 [lint.per-file-ignores]
 # Generated protobuf code: its imports register descriptor dependencies.
 "app/services/sandbox/sandboxd_proto/*_pb2*.py" = ["F401"]
-# Fails to import today and is skipped by tool discovery; removing its unused
-# import would register a dormant tool. Goes away with the file (plan P2.5).
-"app/ai/tools/implementations/create_widget.py" = ["F401"]
-# app/ai/code_execution/client_profiles.py cites file:line positions in these
-# clients and tests check them. Removing a line above a cited position breaks
-# the citation, so their unused imports stay until the citations stop
-# depending on line numbers.
-"app/data_sources/clients/aws_cost_client.py" = ["F401"]
-"app/data_sources/clients/brocade_client.py" = ["F401"]
-"app/data_sources/clients/confluence_dc_client.py" = ["F401"]
-"app/data_sources/clients/custom_api_client.py" = ["F401"]
-"app/data_sources/clients/graph_drive_client.py" = ["F401"]
-"app/data_sources/clients/graph_onenote_client.py" = ["F401"]
-"app/data_sources/clients/infor_olap_client.py" = ["F401"]
-"app/data_sources/clients/kubernetes_client.py" = ["F401"]
-"app/data_sources/clients/mongodb_client.py" = ["F401"]
-"app/data_sources/clients/network_dir_client.py" = ["F401"]
-"app/data_sources/clients/timbr_a2a_client.py" = ["F401"]

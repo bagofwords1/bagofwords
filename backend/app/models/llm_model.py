@@ -355,9 +355,32 @@ LLM_MODEL_DETAILS = [
         "output_cost_per_million_tokens_usd": 10.00
     },
     {
+        # Successor to Claude Opus 5.5 at the same price, window and output
+        # limit. Selectable but not a default: moving an org's default is the
+        # admin's call. Requires 30-day data retention: an organization under
+        # zero data retention gets a 400 and should enable Claude Opus 5.5.
+        # https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+        #
+        # Same request rules as 5.5: ``opus-5`` in _NO_SAMPLING_PARAM_TAGS and
+        # _effort_to_thinking_config, plus ``opus-5-6`` in
+        # _REJECTS_FORCED_TOOL_CHOICE_TAGS, reasoning.claude_off_params and
+        # pricing._ANTHROPIC_READ_RATE_OVERRIDES (0.05x cache reads).
+        "name": "Claude Opus 5.6",
+        "model_id": "claude-opus-5-6",
+        "provider_type": "anthropic",
+        "is_preset": True,
+        "is_enabled": True,
+        "is_default": False,
+        "supports_vision": True,
+        "context_window_tokens": 1000000,
+        "max_output_tokens": 128000,
+        "input_cost_per_million_tokens_usd": 4.00,
+        "output_cost_per_million_tokens_usd": 20.00
+    },
+    {
         # Successor to Claude Opus 5, cheaper per token ($4/$20) with the same
-        # 1M window and 128K output. Selectable but not a default, like Fable
-        # 5.1: moving an org's default is the admin's call.
+        # 1M window and 128K output. Superseded by Claude Opus 5.6, so it ships
+        # disabled; Anthropic still serves it.
         #
         # Client handling rides on existing substring tags: ``opus-5`` in
         # _NO_SAMPLING_PARAM_TAGS drops temperature, and in agent_v2's
@@ -369,7 +392,7 @@ LLM_MODEL_DETAILS = [
         "model_id": "claude-opus-5-5",
         "provider_type": "anthropic",
         "is_preset": True,
-        "is_enabled": True,
+        "is_enabled": False,
         "is_default": False,
         "supports_vision": True,
         "context_window_tokens": 1000000,

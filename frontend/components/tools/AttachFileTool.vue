@@ -64,7 +64,7 @@ interface ToolExecution {
 
 const props = defineProps<{ toolExecution: ToolExecution; dataSources?: any[] }>()
 
-const connIcon = useToolConnectionIcon(
+useToolConnectionIcon(
   () => props.toolExecution,
   () => props.dataSources,
   { connectionTypes: FILE_SOURCE_TYPES },

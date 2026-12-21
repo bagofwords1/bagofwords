@@ -11,10 +11,7 @@ import asyncio
 import pytest
 
 from tests.e2e.rbac.conftest import invite_user_to_org as invite_user_to_org  # noqa: F401
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _set_source_kind(file_id, kind):

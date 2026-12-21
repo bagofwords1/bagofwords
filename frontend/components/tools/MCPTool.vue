@@ -402,11 +402,6 @@ const mcpApp = computed(() => {
 })
 
 const isExecuteMcp = computed(() => toolName.value === 'execute_mcp')
-// Every MCP-family row (tool discovery + execution) should get at least the MCP
-// logo when no brand icon resolves — not the generic server-stack glyph.
-const isMcpFamily = computed(() =>
-  ['execute_mcp', 'search_mcps', 'write_csv'].includes(toolName.value)
-)
 
 // The MCP/API connection this row is about — resolved from the report's data
 // sources via the shared resolver (handles execute_mcp's connection_name /
@@ -472,12 +467,8 @@ const remoteOpLabel = (phase: 'running' | 'done') => {
   return server ? `${base} · ${isolate(server)}` : base
 }
 
-const duration = computed(() => {
-  const ms = props.toolExecution?.duration_ms
-  if (!ms) return ''
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  return `${Math.round(ms / 1000)}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const duration = computed(() => durationMs(props.toolExecution?.duration_ms || null))
 
 // Model-authored, human-readable label for this call (e.g. "Searching Notion
 // for churned customers"). When present it replaces the mechanical

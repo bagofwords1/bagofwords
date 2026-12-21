@@ -346,7 +346,6 @@ class LookMLResourceExtractor:
                       # Assume format view_name.field_name or just field_name (implies same view)
                       parts = ref.split('.')
                       dep_view = parts[0] if len(parts) > 1 else view_name
-                      dep_field = parts[1] if len(parts) > 1 else parts[0]
                       # We depend on the view, not necessarily the specific field within it for graph simplicity
                       dep_resource = f"lookml_view.{dep_view}"
                       if dep_resource not in field_obj['depends_on']:

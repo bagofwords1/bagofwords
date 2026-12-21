@@ -85,6 +85,7 @@ from app.schemas.data_sources.configs import (
     IbmiConfig,
     SapDatasphereConfig,
     BusinessObjectsConfig,
+    CognosConfig,
     SapBwXmlaConfig,
     SnowflakeConfig,
     BigQueryConfig,
@@ -295,6 +296,10 @@ from app.schemas.data_sources.configs import (
     SapDatasphereCredentials,
     BusinessObjectsCredentials,
     BusinessObjectsTrustedCredentials,
+    CognosCredentials,
+    CognosApiKeyCredentials,
+    CognosWindowsCredentials,
+    CognosKerberosCredentials,
     SapBwXmlaCredentials,
     SnowflakeCredentials,
     SnowflakeKeypairCredentials,
@@ -883,6 +888,53 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             },
         ),
         client_path="app.data_sources.clients.businessobjects_client.BusinessObjectsClient",
+    ),
+    "cognos": DataSourceRegistryEntry(
+        type="cognos",
+        category="bi",
+        title="IBM Cognos Analytics",
+        description=(
+            "Query IBM Cognos Analytics data modules and packages with dimensions, measures and filters, and "
+            "run saved reports with prompt values. Indexes modules, packages, data sets, reports and dashboards "
+            "with their fields, calculations, relationships and lineage; Cognos security applies per signed-in user."
+        ),
+        config_schema=CognosConfig,
+        credentials_auth=AuthOptions(
+            default="userpass",
+            by_auth={
+                "userpass": AuthVariant(
+                    title="Username / Password",
+                    schema=CognosCredentials,
+                    scopes=["system", "user"],
+                ),
+                # The route for single sign-on namespaces (SAML, OpenID
+                # Connect) and Cognos Analytics on Cloud, where no password
+                # reaches the REST service. A key is its creator's identity.
+                "api_key": AuthVariant(
+                    title="API key (works with single sign-on)",
+                    schema=CognosApiKeyCredentials,
+                    scopes=["system", "user"],
+                ),
+                # Integrated Windows authentication is answered by the web
+                # gateway in front of Cognos, not by Cognos itself.
+                "windows": AuthVariant(
+                    title="Windows credentials (gateway single sign-on, NTLM)",
+                    schema=CognosWindowsCredentials,
+                    scopes=["system", "user"],
+                ),
+                # A keytab-backed service account mounted on the server: one
+                # identity for everyone, so system scope only.
+                "kerberos": AuthVariant(
+                    title="Kerberos service account (gateway single sign-on)",
+                    schema=CognosKerberosCredentials,
+                    scopes=["system"],
+                ),
+            },
+        ),
+        client_path="app.data_sources.clients.cognos_client.CognosClient",
+        # Catalog items are query subjects of modules and packages, plus
+        # reports and dashboards — not database tables.
+        catalog_nouns=("model item", "model items"),
     ),
     "sap_bw": DataSourceRegistryEntry(
         type="sap_bw",

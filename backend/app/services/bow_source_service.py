@@ -15,6 +15,14 @@ from app.services.folder_monitoring import execution_links, readable_reports
 from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
 from app.services.diagnosis.compiler import compile_query, tool_match_conditions, stale_clause
 from app.services.diagnosis.grammar import top_level_terms
+from app.services.memory_privacy import MEMORY_TOOL_NAMES
+
+
+def _not_memory(expr):
+    """A call's text, except a memory tool's: memory is private to its owner
+    (memory_privacy), so its entry text never leaves as a column, a group or
+    a metric. The Trace shows those calls by name and status only."""
+    return case((TE.tool_name.in_(MEMORY_TOOL_NAMES), None), else_=expr)
 from app.services.diagnosis.service import diagnosis_service, RunQueryParams, _utc_naive
 
 
@@ -42,9 +50,9 @@ TOOL_FIELDS = {
     "call_id": TE.id, "run_id": TE.agent_execution_id, "report_id": AE.report_id,
     "created_at": TE.created_at, "tool": TE.tool_name, "action": TE.tool_action,
     "attempt": TE.attempt_number, "duration_ms": TE.duration_ms,
-    "error": TE.error_message, "output_preview": TE.result_summary,
+    "error": TE.error_message, "output_preview": _not_memory(TE.result_summary),
     "outcome": TE.outcome, "action_index": TE.action_index, "started_at": TE.started_at,
-    "step_id": TE.created_step_id, "args_preview": cast(TE.arguments_json, String),
+    "step_id": TE.created_step_id, "args_preview": _not_memory(cast(TE.arguments_json, String)),
     # The code of the step the call created (create_data, ...). It is the
     # step's current code: a later rerun or edit of that step replaces it.
     "code": Step.code,
@@ -58,9 +66,14 @@ ROW_ONLY = {"code"}
 # worked on, failed calls included.
 DERIVED = {
     "runs": {"answer", "judge_reasoning", "instructions_loaded"},
-    "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number"},
+    "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number", "output"},
 }
 MAX_ANSWER_CHARS = 4000
+# output: a call's full result, as its Trace shows it. Read per named call
+# (call_id:/run_id:/step_id: in the query), never in bulk.
+MAX_OUTPUT_CHARS = 20_000
+MAX_OUTPUT_ROWS = 50
+OUTPUT_NAMING_FIELDS = ("call_id", "run_id", "step_id")
 MAX_CODE_CHARS = 20_000
 NUMERIC = {"cost_usd", "tokens", "input_tokens", "output_tokens", "cache_read_tokens", "duration_ms", "tool_count", "failed_tool_count", "turn",
            "error_step_count", "empty_step_count", "action_index", "step_number",
@@ -122,6 +135,97 @@ def _query_notices(q, ast):
                      'of the matching runs. To filter calls by their own result use "tool.status:" (did the call '
                      'fail) or "tool.outcome:" (ok / empty / error, error bodies included).')
     return notes
+
+
+def _empty_notices(ast, start, end):
+    """Why a query matched nothing, from what the service actually did. A
+    reader told only "0 rows" concludes the thing does not exist; these are
+    the other reasons, so the answer names the right one."""
+    from app.services.diagnosis.compiler import is_id
+    words = [t["s"] for t in top_level_terms(ast) if t["t"] == "text"] if ast else []
+    prose = [w for w in words if not is_id(w)]
+    notes = [f"Note: 0 rows. Searched {start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC only; runs outside "
+             "that window, in conversations this user cannot open, or in the current conversation (unless "
+             "named with report_id:/run_id:) are not searched. Say which of these may apply; do not say the "
+             "item does not exist."]
+    if prose:
+        notes.append('Bare words (' + ", ".join(repr(w) for w in prose[:3]) + ') search only the prompt, '
+                     'the run error and tool error messages. For a value inside a call use tool.args: or '
+                     'tool.output:; for a user, agent or tool use user:, agent:, tool:.')
+    if len(words) > 1 and ast and ast.get("root", {}).get("t") == "and":
+        notes.append("Words or ids separated by spaces must ALL match the same row (AND). To match any of them, "
+                     "join them with OR: (id1 OR id2).")
+    return notes
+
+
+# tool.output in the chat also searches calls' full results. They can be
+# encrypted at rest, so the service reads and searches them, bounded.
+MAX_RESULT_SCAN = 20_000
+
+
+def _output_terms(ast):
+    """(term, sibling tool terms) for each tool.output term that searches text.
+    Siblings are the other tool terms of the same top-level AND group: they
+    name the same call, so they narrow which results are read."""
+    from app.services.diagnosis import fields as F
+    root = (ast or {}).get("root")
+    if not root:
+        return []
+    top = root["c"] if root["t"] == "and" else [root]
+
+    def is_tool_term(n):
+        return n["t"] == "term" and F.resolve(n["field"]).entity == F.TOOL
+
+    out, stack = [], [root]
+    while stack:
+        node = stack.pop()
+        children = node.get("c")
+        stack.extend(children if isinstance(children, list) else [children] if isinstance(children, dict) else [])
+        if node["t"] == "term" and node["field"] == "tool.output" and node["op"] != "has":
+            at_top = any(c is node for c in top)
+            siblings = [c for c in top if at_top and c is not node and is_tool_term(c) and c["field"] != "tool.output"]
+            out.append((node, siblings))
+    return out
+
+
+def _text_matcher(op, values):
+    import re
+    if op == "wild":
+        pattern = ".*".join(re.escape(part) for part in values[0]["s"].lower().split("*"))
+        rx = re.compile(pattern, re.S)
+        return lambda text: bool(rx.search(text))
+    needles = [v["s"].lower() for v in values]
+    return lambda text: any(n in text for n in needles)
+
+
+async def _search_full_results(db, base, ast, ctx):
+    """Find each tool.output term's text inside calls' full results, and hand
+    the matching call ids to the compiler (ctx.output_matches).
+
+    Read here, not in SQL: result_json may be encrypted at rest, and then
+    only the application can read it. Results of calls that created a step
+    are left out (their rows follow the step's own visibility; their errors
+    are in tool.error), and so are memory calls (private to their owner)."""
+    import json
+    from app.services.diagnosis.compiler import _tool_condition
+    terms = _output_terms(ast)
+    if not terms:
+        return
+    ctx.output_matches = {}
+    for node, siblings in terms:
+        stmt = (diagnosis_service._from(select(TE.id, TE.result_json)).join(TE, TE.agent_execution_id == AE.id)
+                .where(*base, TE.result_json.isnot(None), TE.created_step_id.is_(None),
+                       TE.tool_name.notin_(MEMORY_TOOL_NAMES), *[_tool_condition(c, ctx) for c in siblings])
+                .limit(MAX_RESULT_SCAN + 1))
+        rows = (await db.execute(stmt)).all()
+        if len(rows) > MAX_RESULT_SCAN:
+            raise ValueError(f"tool.output reads each call's full result, and this query would read more than "
+                             f"{MAX_RESULT_SCAN:,} calls. Add tool:<name> (e.g. tool:execute_mcp) or narrow the "
+                             "time window.")
+        matches = _text_matcher(node["op"], node["values"])
+        ctx.output_matches[node.get("_pos")] = [
+            str(cid) for cid, result in rows
+            if result is not None and matches(json.dumps(result, ensure_ascii=False, default=str).lower())]
 
 
 def _instruction_label(item):
@@ -287,6 +391,50 @@ async def _fill_derived(db, dataset, derived, records):
             row["instructions_loaded"] = loaded.get(rid, [])
 
 
+async def _fill_output(db, organization, user, records):
+    """Fill ``output``: each call's full result, shaped as the Trace shows it
+    (serializers.completion_v2): rows bounded to the preview, the display
+    redactor applied, memory calls reduced to their status. Withheld where the
+    call's step is withheld from this reader, as ``code`` is (_redact_code)."""
+    import json
+    from app.ai.llm.pii.loader import load_redactor_for_org
+    from app.serializers.completion_v2 import project_tool_result_for_ui
+    from app.services.viewer_data_policy import resolve_step_data
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    ids = [r["_call_id"] for r in records if r.get("_call_id")]
+    results = {str(i): (name, res) for i, name, res in (await db.execute(
+        select(TE.id, TE.tool_name, TE.result_json).where(TE.id.in_(ids)))).all()} if ids else {}
+    try:
+        redactor = await load_redactor_for_org(str(organization.id), async_sessionmaker(db.bind, expire_on_commit=False))
+    except Exception:
+        redactor = None
+    withheld = {}
+    for row in records:
+        step_id, report_id = row.pop("_out_step_id", None), row.pop("_out_report_id", None)
+        name, result = results.get(str(row.get("_call_id")), (None, None))
+        if result is None:
+            row["output"] = None
+            continue
+        if step_id:
+            key = (step_id, report_id)
+            if key not in withheld:
+                step = await db.get(Step, step_id)
+                report = await db.get(Report, report_id) if report_id else None
+                withheld[key] = (step is None or report is None
+                                 or (await resolve_step_data(db, step, report, user)).withheld)
+            if withheld[key]:
+                row["output"] = None
+                continue
+        if name in MEMORY_TOOL_NAMES:
+            result = {"success": result.get("success")} if isinstance(result, dict) and "success" in result else {}
+        shaped = project_tool_result_for_ui(result)
+        if redactor is not None:
+            shaped = redactor.redact_deep(shaped)
+        text = json.dumps(shaped, ensure_ascii=False, default=str)
+        row["output"] = text if len(text) <= MAX_OUTPUT_CHARS else text[:MAX_OUTPUT_CHARS] + " …[truncated]"
+
+
 def _current_report_opt_in(ast, report_id):
     """What the query admits of the conversation that is running it, which
     is otherwise excluded (self-observation; see bow-training-source.md).
@@ -369,6 +517,7 @@ class BowSourceService:
                 raise ValueError(f"Query error: {detail.get('message') or exc}.{hint} Fix the query and run it again.") from exc
             raise
         ctx = diagnosis_service._ctx(p)
+        ctx.chat_source = True
         # A plain list: monitoring rows follow the agent scope alone (the
         # author exemption of the console views does not widen what a query
         # can read, so its access stays within the reader's scope).
@@ -389,6 +538,7 @@ class BowSourceService:
         # progress: included, with empty rollup columns. Indexing never blocks a
         # query; the scheduled sweep (diagnosis/sweep.py) bounds how long a run
         # can stay unindexed.
+        await _search_full_results(db, base, parsed.ast, ctx)
         clause = compile_query(parsed.ast, ctx)
         if clause is not None:
             base.append(clause)
@@ -424,11 +574,18 @@ class BowSourceService:
         if any(m.field in DERIVED[q.dataset] for m in q.metrics):
             raise ValueError("Derived row columns cannot be aggregated")
         list_fields = list_fields | derived
+        if "output" in derived and not any(
+                t["t"] == "term" and t["field"] in OUTPUT_NAMING_FIELDS and t["op"] in ("eq", "any")
+                for t in top_level_terms(parsed.ast)):
+            raise ValueError("output is a call's full result, read per call: add call_id:<id>, step_id:<id> or "
+                             "run_id:<id> to query (find the ids first with output_preview)")
         unknown = set(requested) - set(fields) - list_fields
         if q.metrics and (ROW_ONLY & set(requested) or any(m.field in ROW_ONLY for m in q.metrics)):
             raise ValueError("code is a row column; it cannot be grouped or aggregated")
         if unknown:
-            raise ValueError(f"Unknown {q.dataset} columns: {', '.join(sorted(unknown))}")
+            available = sorted(set(fields) | (DERIVED[q.dataset]) | ({"agent_ids", "agent_names"} if q.dataset == "runs" else set()))
+            raise ValueError(f"Unknown {q.dataset} columns: {', '.join(sorted(unknown))}. "
+                             f"Available: {', '.join(available)}")
         if len(set(requested)) != len(requested):
             raise ValueError("Duplicate columns are not supported")
         columns = [fields[k].label(k) for k in requested if k not in list_fields]
@@ -455,6 +612,8 @@ class BowSourceService:
             columns.append(AE.id.label("_run_id"))
         if q.dataset == "tool_calls" and derived:
             columns.append(TE.id.label("_call_id"))
+        if "output" in derived:
+            columns += [TE.created_step_id.label("_out_step_id"), AE.report_id.label("_out_report_id")]
         with_code = "code" in requested
         if with_code:
             # Identity of the step and its conversation, to withhold code per reader.
@@ -486,8 +645,13 @@ class BowSourceService:
             raise ValueError(f"Result exceeds {cap} rows; narrow the query, aggregate, or request an explicit limit")
         if q.limit:
             records = records[:q.limit]
+        if "output" in derived and len(records) > MAX_OUTPUT_ROWS:
+            raise ValueError(f"output is read per call: this query returns {len(records)} calls; name at most "
+                             f"{MAX_OUTPUT_ROWS} (call_id:<id> ...), or drop output and read output_preview")
         if derived:
             await _fill_derived(db, q.dataset, derived, records)
+        if "output" in derived:
+            await _fill_output(db, organization, user, records)
         if (list_fields - derived).intersection(requested):
             run_ids = {r.get("run_id", r.get("_run_id")) for r in records}
             agents = {}
@@ -521,6 +685,8 @@ class BowSourceService:
             "principal_id": str(user.id), "request": q.model_dump(mode="json"),
             "start": start.isoformat() + "Z", "end": end.isoformat() + "Z", "complete": True}
         notices = _query_notices(q, parsed.ast)
+        if not records:
+            notices += _empty_notices(parsed.ast, start, end)
         if notices:
             # code_execution.QUERY_NOTICE_ATTR: printed beside the code's output.
             df.attrs["bow_notice"] = " ".join(notices)

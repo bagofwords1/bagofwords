@@ -32,7 +32,7 @@ import { ref } from 'vue'
 import { useAuth } from '#imports'
 
 const pageReady = ref(false)
-const { organization, ensureOrganization, fetchOrganization } = useOrganization()
+const { fetchOrganization } = useOrganization()
 const { getSession } = useAuth()
 
 const name = ref('');

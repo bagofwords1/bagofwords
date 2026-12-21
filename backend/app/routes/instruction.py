@@ -53,7 +53,8 @@ from app.schemas.instruction_analysis_schema import (
     InstructionAnalysisResponse,
 )
 
-from app.services.connected_application_service import instruction_targets, validate_instruction_channels
+from app.services.connected_application_service import instruction_targets
+from app.services.instruction_channel_service import channel_targets, validate_instruction_channels
 
 router = APIRouter(tags=["instructions"])
 
@@ -88,6 +89,18 @@ async def list_instruction_application_targets(
     organization: Organization = Depends(get_current_organization)
 ):
     return await instruction_targets(db, organization.id)
+
+
+# Every channel an instruction can be scoped to, with the org's connections of
+# each (several WhatsApp numbers, say). Names only, like the applications above.
+@router.get("/instructions/channel-targets")
+@requires_permission('manage_instructions', resource_scoped=True)
+async def list_instruction_channel_targets(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    return await channel_targets(db, organization.id)
 
 
 class ScopedInstructionCreate(InstructionCreate):
@@ -964,7 +977,7 @@ async def update_instruction(
             await require_scope_authority(db, current_user, organization, agents)
     if instruction.applicable_channels:
         instruction.applicable_channels = await validate_instruction_channels(
-            db, organization.id, instruction.applicable_channels)
+            db, organization.id, instruction.applicable_channels, instruction_id)
     updated_instruction = await instruction_service.update_instruction(
         db, instruction_id, InstructionUpdate(**instruction.model_dump(exclude_unset=True, exclude={"folder_ids"})),
         organization, current_user, target_folder_ids=folder_ids

@@ -226,7 +226,7 @@ class GitService:
             await self._verify_data_source(db, git_repo.data_source_id, organization)
 
         try:
-            with tempfile.TemporaryDirectory() as temp_dir:
+            with tempfile.TemporaryDirectory():
                 # Use PAT for HTTPS or SSH key for SSH
                 if git_repo.access_token:
                     remote_refs = await self._ls_remote_with_pat(
@@ -738,9 +738,9 @@ class GitService:
 
         try:
             temp_dir = tempfile.mkdtemp()
-            repo = await self.clone_repository(repository, temp_dir)
+            await self.clone_repository(repository, temp_dir)
 
-            job = await self.metadata_indexing_job_service.start_indexing_background(
+            await self.metadata_indexing_job_service.start_indexing_background(
                 db=db,
                 repository_id=repository.id,
                 repo_path=temp_dir,

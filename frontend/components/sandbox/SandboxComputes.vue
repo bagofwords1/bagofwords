@@ -271,7 +271,7 @@ import SandboxComputeDeleteModal from '~/components/sandbox/SandboxComputeDelete
 import SandboxComputeEvacuateModal from '~/components/sandbox/SandboxComputeEvacuateModal.vue'
 import SandboxComputeResources from '~/components/sandbox/SandboxComputeResources.vue'
 
-const { t, te, locale } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
 const { call } = useSandboxApi()
 const { getErrorMessage } = useErrorMessage()
@@ -393,22 +393,9 @@ function bootstrapLook(compute: SandboxCompute) {
     }
 }
 
-// The API's timestamps are UTC without a zone suffix.
-function parseDate(value: string) {
-    return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`)
-}
-function formatDate(value: string) {
-    return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(parseDate(value))
-}
-function timeAgo(value: string) {
-    const seconds = Math.round((parseDate(value).getTime() - Date.now()) / 1000)
-    const format = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' })
-    const abs = Math.abs(seconds)
-    if (abs < 60) return format.format(Math.min(seconds, 0), 'second')
-    if (abs < 3600) return format.format(Math.round(seconds / 60), 'minute')
-    if (abs < 86400) return format.format(Math.round(seconds / 3600), 'hour')
-    return format.format(Math.round(seconds / 86400), 'day')
-}
+const { formatDateTime: formatDate } = useFormatDate()
+const { relativeTime } = useRelativeTime()
+const timeAgo = (value: string) => relativeTime(value)
 
 onMounted(load)
 </script>

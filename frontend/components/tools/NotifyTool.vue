@@ -43,7 +43,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string
@@ -54,8 +54,6 @@ interface ToolExecution {
 }
 
 const props = defineProps<{ toolExecution: ToolExecution }>()
-
-const isExpanded = ref(false)
 
 const status = computed<string>(() => props.toolExecution?.status || '')
 const isSuccess = computed(() => {
@@ -80,9 +78,6 @@ const errorMessage = computed(() => {
   return ''
 })
 
-function toggleExpanded() {
-  if (status.value !== 'running') isExpanded.value = !isExpanded.value
-}
 </script>
 
 <style scoped>

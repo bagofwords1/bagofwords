@@ -93,7 +93,7 @@ async def resolve_list(db, organization, list_id: Optional[str], list_ref: Optio
     m = re.fullmatch(r"bow\.([a-z0-9_]+)\.lists\.([a-z0-9_]+)", ref)
     if not m:
         raise ValueError("Pass list_id (preferred) or list as 'bow.<agent>.lists.<list>'")
-    agent_part, slug = m.group(1), m.group(2)
+    slug = m.group(2)
     candidates = (await db.execute(
         select(AgentList, DataSource).join(DataSource, DataSource.id == AgentList.data_source_id)
         .where(AgentList.organization_id == str(organization.id), AgentList.deleted_at.is_(None),

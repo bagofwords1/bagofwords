@@ -6,11 +6,12 @@ the agent calls when a create_data step finishes) with the SQL the step
 executed; feedback goes through ``POST /completions/{id}/feedback``; column
 counts are read back through ``GET /data_sources/{id}/full_schema``.
 """
-import asyncio
 import re
 from pathlib import Path
 
 import pytest
+from tests.fixtures.http import auth_headers as _hdr
+from tests.fixtures.aio import run as _run
 
 CHINOOK = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
 
@@ -22,14 +23,6 @@ SQL_TRACKS_BY_ALBUM = (
 )
 TRACK_COLS = {"AlbumId", "Milliseconds", "UnitPrice", "Composer"}
 ALBUM_COLS = {"AlbumId", "Title"}
-
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

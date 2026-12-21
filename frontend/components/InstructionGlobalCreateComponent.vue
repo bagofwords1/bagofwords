@@ -1030,9 +1030,7 @@ const hasVersionDiff = computed(() => {
 const _df = useFormatDate()
 const formatVersionDate = (raw?: string | null) => {
     if (!raw) return ''
-    const d = new Date(raw.endsWith('Z') ? raw : raw + 'Z')
-    return _df.format(d, { month: 'short', day: 'numeric' }) + ' ' +
-        _df.format(d, { hour: '2-digit', minute: '2-digit' })
+    return _df.formatDateTime(raw)
 }
 
 async function loadVersionList() {
@@ -1247,30 +1245,12 @@ const canRevertInstructions = computed(() => useCan('manage_instructions'))
 const createdAtDisplay = computed(() => {
     const raw = (fullInstruction.value || props.instruction)?.created_at
     if (!raw) return null
-    const d = new Date(raw.endsWith('Z') ? raw : raw + 'Z')
-    return _df.format(d, { year: 'numeric', month: 'short', day: 'numeric' }) + ', ' + _df.format(d, { hour: '2-digit', minute: '2-digit' })
+    return _df.formatDateTime(raw)
 })
 
 // Get file path from instruction (git path only - title is shown separately)
 const filePath = computed(() => {
     return props.instruction?.structured_data?.path || null
-})
-
-// Get file extension from git path
-const fileExtension = computed(() => {
-    const path = filePath.value || ''
-    const match = path.match(/\.([^.]+)$/)
-    return match ? match[1].toLowerCase() : null
-})
-
-// Determine if content should be rendered as markdown
-const shouldRenderAsMarkdown = computed(() => {
-    // Render as markdown if:
-    // 1. It's a .md file
-    // 2. OR it's not git-linked (manually created instruction)
-    if (fileExtension.value === 'md') return true
-    if (!props.isGitSourced) return true
-    return false
 })
 
 const dataSourceOptions = computed(() => {
@@ -1331,8 +1311,6 @@ const selectedLabelObjects = computed(() => {
     }, {})
     return selectedLabelIds.value.map(id => lookup[id]).filter(Boolean)
 })
-
-const labelModalTitle = computed(() => editingLabel.value?.id ? t('instructionGlobalCreate.labelModal.editTitle') : t('instructionGlobalCreate.labelModal.addTitle'))
 
 // Load mode options for dropdown
 const loadModeOptions = computed(() => [
@@ -1473,24 +1451,6 @@ const fetchDataSources = async () => {
     }
 }
 
-const handleDataSourceToggle = (dataSourceId: string) => {
-    if (dataSourceId === 'all') {
-        if (isAllDataSourcesSelected.value) {
-            selectedDataSources.value = selectedDataSources.value.filter(id => id !== 'all')
-        } else {
-            selectedDataSources.value = ['all']
-        }
-    } else {
-        selectedDataSources.value = selectedDataSources.value.filter(id => id !== 'all')
-        
-        if (selectedDataSources.value.includes(dataSourceId)) {
-            selectedDataSources.value = selectedDataSources.value.filter(id => id !== dataSourceId)
-        } else {
-            selectedDataSources.value.push(dataSourceId)
-        }
-    }
-}
-
 // Helper functions
 const formatStatus = (status: string) => {
     const statusMap = {
@@ -1594,17 +1554,6 @@ const handleReferencesChange = (ids: string[]) => {
     selectedReferences.value = filteredMentionableOptions.value
         .filter(m => idSet.has(m.id))
         .map(m => kept.get(m.id) || m)
-}
-
-// Toggle a single reference id from checkbox interaction
-const toggleReference = (id: string) => {
-    const currentIds = new Set(selectedReferenceIds.value.map(String))
-    if (currentIds.has(id)) {
-        currentIds.delete(id)
-    } else {
-        currentIds.add(id)
-    }
-    handleReferencesChange(Array.from(currentIds))
 }
 
 // Validate references when data sources change

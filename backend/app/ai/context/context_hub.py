@@ -353,6 +353,7 @@ class ContextHub:
         organization_settings=None,
         build_id: Optional[str] = None,
         mode: Optional[str] = None,
+        channel: Optional[str] = None,
     ):
         self.db = db
         # Guards `self.db` across the context builders. Every builder here is
@@ -364,14 +365,9 @@ class ContextHub:
         self.data_sources = data_sources
         self.report = report
         self.mode = mode if mode is not None else getattr(report, "mode", None)
-        # The connected application this conversation came through: the
-        # report's stamp (so follow-ups and background runs keep it), else the
-        # app the current request came through (MCP tools without a report).
-        self.application_id = getattr(report, "origin_app_id", None) if report is not None else None
-        if not self.application_id:
-            from app.core.request_origin import current as _request_origin
-            _origin = _request_origin()
-            self.application_id = _origin[1] if _origin else None
+        from app.core.request_origin import conversation_application_id
+        self.application_id = conversation_application_id(report)
+        self._surface = channel
         self.user = user
         self.head_completion = head_completion
         self.widget = widget
@@ -417,8 +413,14 @@ class ContextHub:
         # chat, which we represent as the 'app' channel.
         _mode = self.mode
         _external_platform = getattr(self.head_completion, 'external_platform', None) if self.head_completion else None
-        _channel = _external_platform or 'app'
+        # MCP tools have no head completion and name their channel instead.
+        _channel = self._surface or _external_platform or 'app'
         self.instruction_channel = _channel
+        # The connection the conversation arrived on. A web turn in a WhatsApp
+        # conversation is an 'app' turn, not one on that number.
+        self.instruction_platform_id = (
+            getattr(self.report, 'external_platform_id', None) if _channel != 'app' else None
+        )
         self.instruction_builder = InstructionContextBuilder(
             self.db,
             self.organization,
@@ -432,6 +434,7 @@ class ContextHub:
             mode=_mode,
             channel=_channel,
             application_id=self.application_id,
+            platform_id=self.instruction_platform_id,
         )
         self.code_builder = CodeContextBuilder(self.db, self.organization)
         self.resource_builder = ResourceContextBuilder(self.db, self.data_sources, self.organization, self.prompt_content)
@@ -994,12 +997,13 @@ class ContextHub:
             # Flipping the on-demand setting must apply on the next turn, not
             # after the cache entry expires.
             smart_instructions_on_demand(self.organization_settings),
-            # Instructions are scoped by mode, channel and connected app, so
+            # Instructions are scoped by mode, channel, connection and app, so
             # an in-app turn and a Slack or embedded-app turn with the same
             # prompt must not share an entry.
             getattr(self.instruction_builder, "mode", None),
             getattr(self.instruction_builder, "channel", None),
             getattr(self.instruction_builder, "application_id", None),
+            getattr(self.instruction_builder, "platform_id", None),
             self._settings_variant_key(),
         )
         exact_folder = getattr(self.instruction_builder, "folder_id", None)

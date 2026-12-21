@@ -870,7 +870,7 @@ def validate_python_code(code: str, extra_forbidden_modules: FrozenSet[str] = fr
     """
     try:
         tree = ast.parse(code)
-    except SyntaxError as e:
+    except SyntaxError:
         # Let syntax errors pass through - they'll fail at exec() time
         # with a more descriptive error
         return
@@ -2463,28 +2463,6 @@ def wrap_clients_for_capture(
         else:
             wrapped[key] = client
     return wrapped
-
-
-class CodeExecutionManager:
-    """
-    Deprecated shim. Use StreamingCodeExecutor instead.
-    Provides only minimal helpers to preserve imports.
-    """
-    def __init__(self, logger=None, project_manager=None, db=None, report=None, head_completion=None, widget=None, step=None, organization_settings: OrganizationSettingsConfig = None):
-        self.logger = logger
-        self.organization_settings = organization_settings
-        # Other params are ignored; legacy API compatibility only
-
-    async def generate_and_execute_with_retries(self, *args, **kwargs):
-        raise RuntimeError("CodeExecutionManager.generate_and_execute_with_retries is deprecated. Use StreamingCodeExecutor.generate_and_execute_stream.")
-
-    def execute_code(self, code: str, db_clients: Dict, excel_files: List, loadables: Optional[Dict] = None):
-        executor = StreamingCodeExecutor(organization_settings=self.organization_settings, logger=self.logger)
-        return executor.execute_code(code=code, ds_clients=db_clients, excel_files=excel_files, loadables=loadables)
-
-    def format_df_for_widget(self, df: pd.DataFrame, max_rows: Optional[int] = None) -> Dict:
-        executor = StreamingCodeExecutor(organization_settings=self.organization_settings, logger=self.logger)
-        return executor.format_df_for_widget(df=df, max_rows=max_rows)
 
 
 def _printed_from_the_data(stdout: str, queries: List[str], timings: List[dict], excel_files) -> bool:

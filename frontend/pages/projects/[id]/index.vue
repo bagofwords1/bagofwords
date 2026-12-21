@@ -815,12 +815,8 @@ const reportTypeIcon = (report: any): string => {
     return 'i-heroicons-chat-bubble-left-right'
 }
 
-const formatDate = (value: string | null) => {
-    if (!value) return ''
-    try {
-        return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    } catch { return '' }
-}
+const { formatDate: formatOrgDate } = useFormatDate()
+const formatDate = (value: string | null) => formatOrgDate(value)
 
 // Opens a draft scoped to this project; the report row is written only when
 // the user sends the first prompt, carrying ?project= through to the create

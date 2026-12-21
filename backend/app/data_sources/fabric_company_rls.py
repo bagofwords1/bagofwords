@@ -463,7 +463,9 @@ _SCALAR_FUNCTIONS = {"GETUTCDATE", "ISNUMERIC", "PATINDEX", "CHOOSE", "NCHAR", "
 # sqlglot's names for arguments a reader can't be expected to recognise.
 _CLAUSES = {"safe": "The TRY_ form of {name}", "style": "A style argument to {name}", "pivots": "PIVOT",
             "options": "OPTION (...)", "into": "SELECT INTO", "laterals": "LATERAL", "hint": "A query hint",
-            "hints": "A table hint", "sample": "TABLESAMPLE"}
+            "hints": "A table hint", "sample": "TABLESAMPLE",
+            # sqlglot's In.field: `x IN NULL`, `x IN 'a'`, `x IN col`.
+            "field": "IN without parentheses"}
 _CONSTRUCTS = {"lateral": "LATERAL", "unnest": "UNNEST", "pivot": "PIVOT", "into": "SELECT INTO",
                "tablesample": "TABLESAMPLE", "command": "this statement", "national": "An N'...' string",
                "datatypeparam": "A type length or precision", "collate": "COLLATE",

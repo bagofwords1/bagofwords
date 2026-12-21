@@ -1,5 +1,7 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._tables_fallback import get_tables_with_fallback
 
 import pandas as pd
 from contextlib import contextmanager
@@ -8,6 +10,8 @@ from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
 
 from databricks import sql as databricks_sql
+
+logger = logging.getLogger(__name__)
 
 
 class DatabricksSqlClient(DataSourceClient):
@@ -92,17 +96,11 @@ class DatabricksSqlClient(DataSourceClient):
                 df = pd.DataFrame(rows, columns=columns)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
-    def get_tables(self) -> List[Table]:
-        """Get tables with graceful fallback if enriched query fails."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            return self._get_tables_basic()
+    # Enriched catalog query first, the basic listing if it fails.
+    get_tables = get_tables_with_fallback
 
     def _get_tables_enriched(self) -> List[Table]:
         """Get tables with column/table comments. May fail on some Databricks configurations."""

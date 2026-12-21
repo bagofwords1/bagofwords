@@ -404,7 +404,7 @@ class UserManager(BaseUserManager[User, str]):
         await materialize_pending_rbac(session, membership, user_id)
 
     async def on_after_register(self, user: User, request: Optional[Request] = None):
-        print(f"User {user.id} has registered.")
+        logger.info(f"User {user.id} has registered.")
 
         # Get open memberships and attach user
         async with self.user_db.session as session:

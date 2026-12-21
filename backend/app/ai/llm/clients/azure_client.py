@@ -1,4 +1,3 @@
-import json
 
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
@@ -8,6 +7,7 @@ from app.ai.llm.header_injection import IdentityHeaders, httpx_identity_hooks
 from typing import AsyncGenerator, AsyncIterator, Any, Optional
 
 from app.ai.llm.clients.base import LLMClient
+from app.ai.llm.clients.openai_client import OpenAi
 from app.ai.llm.types import (
     ImageInput,
     LLMResponse,
@@ -99,24 +99,8 @@ class AzureClient(LLMClient):
             return self.temperature
         return 1.0 if "gpt-5" in model_id else 0.3
 
-    @staticmethod
-    def _build_content(prompt: str, images: Optional[list[ImageInput]] = None) -> str | list[dict[str, Any]]:
-        """Build message content, either as string or multimodal content array."""
-        if not images:
-            return prompt.strip()
-
-        content: list[dict[str, Any]] = [{"type": "text", "text": prompt.strip()}]
-        for img in images:
-            if img.source_type == "url":
-                image_url = img.data
-            else:
-                # base64 data URL format
-                image_url = f"data:{img.media_type};base64,{img.data}"
-            content.append({
-                "type": "image_url",
-                "image_url": {"url": image_url}
-            })
-        return content
+    # Same wire format as the OpenAI chat client: one implementation, in OpenAi.
+    _build_content = staticmethod(OpenAi._build_content)
 
     def inference(self, model_id: str, prompt: str, images: Optional[list[ImageInput]] = None,
                   system: Optional[str] = None, thinking: Optional[dict] = None) -> LLMResponse:
@@ -188,77 +172,8 @@ class AzureClient(LLMClient):
                 )
             )
 
-    @staticmethod
-    def _translate_messages(messages: list[Message]) -> list[dict]:
-        """Translate to Azure Chat Completions messages.
-
-        Mirrors the OpenAI Chat Completions translator, including the three
-        silent-loss fixes: text alongside tool_results is kept, every text block
-        survives (not just the first), and image blocks render as multipart
-        content instead of collapsing to an empty string.
-        """
-        out: list[dict] = []
-        for msg in messages:
-            if isinstance(msg.content, str):
-                out.append({"role": msg.role, "content": msg.content})
-                continue
-            blocks = msg.content
-            tool_calls = [b for b in blocks if b.get("type") == "tool_use"]
-            tool_results = [b for b in blocks if b.get("type") == "tool_result"]
-            text_blocks = [b for b in blocks if b.get("type") == "text"]
-            image_blocks = [b for b in blocks if b.get("type") == "image"]
-
-            for tr in tool_results:
-                content = tr.get("content", "")
-                if not isinstance(content, str):
-                    content = json.dumps(content, default=str)
-                out.append({
-                    "role": "tool",
-                    "tool_call_id": tr["tool_use_id"],
-                    "content": content,
-                })
-
-            if tool_calls:
-                oai_tool_calls = []
-                for tc in tool_calls:
-                    args = tc.get("input", {})
-                    oai_tool_calls.append({
-                        "id": tc["id"],
-                        "type": "function",
-                        "function": {
-                            "name": tc["name"],
-                            "arguments": json.dumps(args) if not isinstance(args, str) else args,
-                        },
-                    })
-                entry: dict = {"role": "assistant", "tool_calls": oai_tool_calls}
-                text_content = "\n".join(
-                    b.get("text", "") for b in text_blocks if b.get("text")
-                )
-                if text_content:
-                    entry["content"] = text_content
-                out.append(entry)
-                continue
-
-            content_parts: list[dict] = []
-            for b in text_blocks:
-                if b.get("text"):
-                    content_parts.append({"type": "text", "text": b["text"]})
-            for b in image_blocks:
-                src = b.get("source") or {}
-                if src.get("type") == "url":
-                    url = src.get("url", "")
-                else:
-                    url = f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"
-                content_parts.append({"type": "image_url", "image_url": {"url": url}})
-
-            if not content_parts:
-                continue
-            role = "user" if tool_results else msg.role
-            if len(content_parts) == 1 and content_parts[0]["type"] == "text":
-                out.append({"role": role, "content": content_parts[0]["text"]})
-            else:
-                out.append({"role": role, "content": content_parts})
-        return out
+    # Same wire format as the OpenAI chat client: one implementation, in OpenAi.
+    _translate_messages = staticmethod(OpenAi._translate_messages)
 
     @staticmethod
     def _translate_tools(tools: list[ToolSpec]) -> list[dict]:
@@ -274,32 +189,8 @@ class AzureClient(LLMClient):
             for t in tools
         ]
 
-    @staticmethod
-    def _attach_images(oai_messages: list[dict], images: list[ImageInput]) -> None:
-        """Fold standalone image inputs into the conversation, in place.
-
-        Chat Completions can only carry images on user messages — `tool`
-        messages cannot. Merge into a trailing user message when there is one;
-        otherwise (mid tool loop, where the tail is `tool` results) append a
-        new user turn so the images reach the model instead of being dropped.
-        """
-        parts: list[dict] = []
-        for img in images:
-            if img.source_type == "url":
-                url = img.data
-            else:
-                url = f"data:{img.media_type or 'image/png'};base64,{img.data}"
-            parts.append({"type": "image_url", "image_url": {"url": url}})
-        if not parts:
-            return
-        last = oai_messages[-1] if oai_messages else None
-        if last is not None and last.get("role") == "user":
-            content = last.get("content")
-            if isinstance(content, str):
-                content = [{"type": "text", "text": content}] if content else []
-            last["content"] = content + parts
-        else:
-            oai_messages.append({"role": "user", "content": parts})
+    # Same wire format as the OpenAI chat client: one implementation, in OpenAi.
+    _attach_images = staticmethod(OpenAi._attach_images)
 
     async def inference_stream_v2(
         self,

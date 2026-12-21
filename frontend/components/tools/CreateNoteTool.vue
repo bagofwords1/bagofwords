@@ -32,7 +32,7 @@ const toolHeaderExpanded = activityRef(false)
 
 const { t } = useResponseI18n()
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { MarkdownRender } from 'markstream-vue'
 
 interface Props {
@@ -46,7 +46,6 @@ interface Props {
 }
 const props = defineProps<Props>()
 
-const isExpanded = ref(false)
 const status = computed(() => props.toolExecution.status)
 const isSuccess = computed(() => status.value === 'success')
 const title = computed(() => props.toolExecution.result_json?.title || props.toolExecution.arguments_json?.title || '')

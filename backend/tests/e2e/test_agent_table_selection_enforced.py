@@ -10,7 +10,6 @@ Seeded with direct model writes, like the Power BI query-metadata test: the
 API has no route that creates a connection over a local SQLite file together
 with an indexed, partly-activated catalog.
 """
-import asyncio
 import sqlite3
 import uuid
 
@@ -28,12 +27,9 @@ from app.models.domain_connection import domain_connection
 from app.models.organization import Organization
 from app.models.user import User
 from app.services.data_source_service import DataSourceService
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _make_db(path, tables):

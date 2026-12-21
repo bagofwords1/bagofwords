@@ -9,12 +9,9 @@ import sqlite3
 import uuid
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 WAIT = {"wait": True}
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

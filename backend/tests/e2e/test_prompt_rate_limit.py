@@ -18,7 +18,6 @@ Contract (AI settings, community edition):
 Stubbed: AgentV2.main_execution (the LLM boundary) and chat-platform adapters.
 Real: routes, services, settings, the database.
 """
-import asyncio
 import json
 import math
 import uuid
@@ -39,16 +38,10 @@ from app.models.user import User
 from app.services import rate_limit_service
 from app.services.rate_limit_service import RateLimitExceeded, consume
 from app.services.webhook_service import WebhookService
+from tests.fixtures.http import auth_headers as _h
+from tests.fixtures.aio import run as _run
 
 LIMIT_KEYS = ("prompt_rate_limit_per_minute", "prompt_rate_limit_per_hour", "prompt_rate_limit_per_day")
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

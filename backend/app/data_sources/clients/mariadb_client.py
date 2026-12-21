@@ -1,5 +1,7 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients.mysql_client import MysqlClient
 
 import pandas as pd
 import sqlalchemy
@@ -12,12 +14,13 @@ from contextlib import contextmanager
 from typing import List, Generator
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
-from app.data_sources.routines import build_routine_tables, mysql_variants, with_routines
-from app.data_sources.fk_reflection import attach_foreign_keys
+from app.data_sources.routines import with_routines
 from functools import cached_property
 from app.data_sources.clients._sa_url import (
     MYSQL_DENIED_OPTIONS, MYSQL_PATH_OPTIONS, build_url, render, split_database_options,
 )
+
+logger = logging.getLogger(__name__)
 
 # The driver must never answer a server's request for a local file, whatever
 # the connection fields contain.
@@ -102,7 +105,7 @@ class MariadbClient(DataSourceClient):
                 df = read_sql_exact(sql, conn)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     def get_tables(self) -> List[Table]:
@@ -133,7 +136,7 @@ class MariadbClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("mariadb catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
     def get_schema(self, table_id: str) -> Table:
@@ -141,20 +144,8 @@ class MariadbClient(DataSourceClient):
         raise NotImplementedError(
             "get_schema() is not implemented in MariadbClient. Use get_tables() instead.")
 
-    def _attach_foreign_keys(self, conn, tables) -> None:
-        """Populate `fks` on the tables just collected.
-
-        This client addresses a single database and names tables bare, so both
-        the reference string and the dict key drop the schema. Passing the
-        default tuple key here would match nothing and silently yield no edges.
-        """
-        attach_foreign_keys(
-            conn,
-            tables,
-            None,
-            lambda schema, table: table,
-            key_fn=lambda schema, table: table,
-        )
+    # Same foreign-key lookup as MySQL: one implementation, in MysqlClient.
+    _attach_foreign_keys = MysqlClient._attach_foreign_keys
 
     @discovery_progress
     def get_schemas(self, progress_callback=None):
@@ -164,12 +155,8 @@ class MariadbClient(DataSourceClient):
         return with_routines(tables, lambda: self.get_routines(t.name for t in tables), source="mariadb",
                              client=self, enabled=self.index_routines)
 
-    def get_routines(self, table_names=()) -> List[Table]:
-        """Stored procedures and functions as schema entries. Tables are named
-        bare (one database per connection), so routines are too."""
-        with self.connect() as conn:
-            variants = mysql_variants(conn, self.database)
-        return build_routine_tables(variants, table_names, lambda schema, name: name)
+    # Same routine listing as MySQL.
+    get_routines = MysqlClient.get_routines
 
     def prompt_schema(self):
         schemas = self.get_schemas()

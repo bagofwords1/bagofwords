@@ -117,7 +117,6 @@ import {
 } from '~/utils/fileTree'
 
 const props = defineProps<{ dsId: string; connectionId: string; connectionType?: string }>()
-const { locale } = useI18n()
 
 // The endpoint walks the whole scope on every call, so fetch it once, up to
 // the server's cap, and navigate folders client-side.
@@ -159,11 +158,8 @@ const shownFiles = computed(() => {
 const fullPath = (f: BrowseFile) => pathSegments(f).join('/')
 const parentOf = (f: BrowseFile) => pathSegments(f).slice(0, -1)
 const isWebUrl = (u?: string | null) => !!u && /^https?:\/\//i.test(u)
-const formatDate = (v?: string | null) => {
-  if (!v) return ''
-  const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale.value, { year: 'numeric', month: 'short', day: 'numeric' })
-}
+const { formatDate: formatOrgDate } = useFormatDate()
+const formatDate = (v?: string | null) => formatOrgDate(v)
 
 function goTo(segs: string[]) {
   segments.value = segs

@@ -20,13 +20,7 @@ import pytest
 from unittest.mock import patch
 
 from tests.mocks.mock_mcp_server import MockToolProviderClient
-
-
-def _headers(token: str, org_id: str) -> dict:
-    return {
-        "Authorization": f"Bearer {token}",
-        "X-Organization-Id": str(org_id),
-    }
+from tests.fixtures.http import auth_headers as _headers
 
 
 @contextlib.contextmanager

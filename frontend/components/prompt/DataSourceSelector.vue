@@ -210,7 +210,6 @@ const dataSources = ref<DataSource[]>([])
 // and are never persisted to the report.
 const connectableDataSources = ref<DataSource[]>([])
 const isLoading = ref(true)
-const isOpen = ref(false)
 const containerRef = ref<HTMLElement | null>(null)
 const isCompact = ref(false)
 const isCompactFinal = computed(() => isCompact.value)

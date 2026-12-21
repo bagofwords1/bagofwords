@@ -196,5 +196,5 @@ async function revert(h: Revision) {
 }
 
 const _df = useFormatDate()
-const shortTime = (s?: string) => { if (!s) return ''; try { return _df.format(s, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
+const shortTime = (s?: string) => _df.formatDateTime(s)
 </script>

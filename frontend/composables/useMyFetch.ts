@@ -26,7 +26,7 @@ const cloneBody = (data: any) => {
 export const useMyFetch: typeof useFetch = async (request, opts?) => {
   const config = useRuntimeConfig()
   const { token } = useAuth()
-  const { organization, ensureOrganization } = useOrganization()
+  const { ensureOrganization } = useOrganization()
   // An embedded artifact acts as the host application's user (useEmbedCredential).
   const embed = useEmbedCredential().value
 

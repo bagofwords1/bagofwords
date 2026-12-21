@@ -1,3 +1,4 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 from app.ai.code_execution.sql_guard import ReadOnlyViolation
@@ -11,6 +12,8 @@ from typing import List, Generator
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
 from functools import cached_property
+
+logger = logging.getLogger(__name__)
 
 
 # Characters after which a new statement or line may start. Kusto separates
@@ -139,10 +142,10 @@ class AzureDataExplorerClient(DataSourceClient):
                     return pd.DataFrame()
                     
         except KustoServiceError as e:
-            print(f"Error executing KQL query: {e}")
+            logger.info(f"Error executing KQL query: {e}")
             raise
         except Exception as e:
-            print(f"Error executing KQL query: {e}")
+            logger.info(f"Error executing KQL query: {e}")
             raise
 
     def get_tables(self) -> List[Table]:
@@ -205,7 +208,7 @@ class AzureDataExplorerClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             # Fallback: try to get basic table list
             try:
                 with self.connect() as client:

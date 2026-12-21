@@ -1,7 +1,6 @@
 """Database-backed authorization contracts for internal artifact browsing."""
 from __future__ import annotations
 
-import asyncio
 import uuid
 
 import pytest
@@ -9,10 +8,7 @@ from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _new_owner(

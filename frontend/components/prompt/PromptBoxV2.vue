@@ -1067,13 +1067,6 @@ const pickProject = async (proj: any | null, close: () => void) => {
     }
 }
 
-// Whether the current user may publish/resolve instruction changes. Gates the
-// batch Accept/Reject controls; the server enforces the real permission.
-// Resource-scoped to the selected agent(s): an agent admin (per-DS `manage`,
-// which implies manage_instructions) can approve their own agent's build, not
-// just org admins.
-const canCreateInstructions = computed(() => canManageInstructionsForSelectedAgents.value)
-
 const { t, locale } = useI18n()
 const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
@@ -1375,13 +1368,6 @@ const hiddenQuotaConnectionCount = computed(() => {
     return Math.max((usageQuota.value?.connections || []).length - quotaConnections.value.length, 0)
 })
 
-function formatBytes(value: number): string {
-    if (value < 1024) return `${value} B`
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
-    if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
-    return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`
-}
-
 function formatQuotaMetric(metric: any, kind: 'count' | 'bytes' = 'count'): string {
     const used = kind === 'bytes' ? formatBytes(metric?.used || 0) : numberFormatter.format(metric?.used || 0)
     if (metric?.limit === null || metric?.limit === undefined) {
@@ -1411,8 +1397,6 @@ const contextIndicatorIcon = computed(() => {
 })
 
 // Popover state
-const showModeMenu = ref(false)
-const showModelMenu = ref(false)
 
 // Mode computed properties
 const modeLabel = computed(() => {
@@ -1748,7 +1732,6 @@ async function permissionModeSettled(): Promise<boolean> {
 // Use absolute strategy so transforms from split-screen don't affect placement
 const popperLegacy = computed(() => ({ strategy: 'absolute' as const, placement: 'bottom-start' as const, offset: [ 0, 8 ] }))
 
-
 async function loadModels() {
     try {
         await loadRouting()
@@ -1780,8 +1763,6 @@ async function loadModels() {
         selectedModel.value = 'default'
     }
 }
-
-
 
 async function hydrateReportDataSources(reportId?: string, { showSpinner = true } = {}) {
     // A box that does not persist its selection (the scheduled-task form)
@@ -2203,23 +2184,8 @@ function selectMode(m: 'chat' | 'training') {
     persistMode()
 }
 
-// Functions to select and close popovers
-function selectModeAndClose(m: 'chat' | 'training') {
-    selectMode(m)
-    showModeMenu.value = false
-}
-
-function selectModelAndClose(modelId: string) {
-    selectModel(modelId)
-    showModelMenu.value = false
-}
-
 function handleMentionsUpdate(mentions: any[]) {
     inlineMentions.value = mentions
-}
-
-function onInput() {
-    emit('update:modelValue', text.value)
 }
 
 // Only count successfully uploaded files for submit eligibility
@@ -2416,7 +2382,6 @@ async function submit() {
     }
 }
 
-
 function onFilesUploaded(files: any[]) {
     const prevPersisted = uploadedFiles.value.filter((f: any) => f?.id).length
     uploadedFiles.value = files || []
@@ -2523,8 +2488,6 @@ function handlePaste(e: ClipboardEvent) {
 const fileUploadRef = ref<any | null>(null)
 const instructionsListModalRef = ref<any | null>(null)
 const imagePreviewModalRef = ref<InstanceType<typeof ImagePreviewModal> | null>(null)
-
-const attrs = useAttrs()
 
 const instance = getCurrentInstance()
 

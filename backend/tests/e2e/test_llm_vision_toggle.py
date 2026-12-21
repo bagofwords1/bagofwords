@@ -12,7 +12,6 @@ Loop A is fully self-contained: the provider is seeded directly in the DB
 route -> service -> DB stack. The live-credentials leg lives in the
 feedback-loop doc (Loop B).
 """
-import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -22,10 +21,7 @@ from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
 from app.ai.llm.llm import LLM
 from app.ai.llm.types import ImageInput
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_anthropic_preset(org_id):

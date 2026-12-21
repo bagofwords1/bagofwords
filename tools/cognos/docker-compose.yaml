@@ -1,0 +1,18 @@
+# Simulated IBM Cognos Analytics REST service — see mock_cognos_server.py.
+# A Cognos Analytics server cannot be redistributed, so this serves the API
+# surface CognosClient touches, stdlib only.
+#
+#   docker compose up -d
+#   curl -X PUT http://localhost:9300/api/v1/session -H 'Content-Type: application/json' \
+#     -d '{"parameters":[{"name":"CAMNamespace","value":"CognosEx"},{"name":"CAMUsername","value":"admin"},{"name":"CAMPassword","value":"admin123"}]}'
+services:
+  cognos-mock:
+    image: python:3.13-slim
+    working_dir: /srv
+    volumes:
+      - ./mock_cognos_server.py:/srv/mock_cognos_server.py:ro
+    command: python mock_cognos_server.py
+    environment:
+      COGNOS_MOCK_PORT: "9300"
+    ports:
+      - "9300:9300"

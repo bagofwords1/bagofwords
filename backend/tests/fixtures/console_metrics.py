@@ -391,6 +391,7 @@ def seed_agent_executions():
                             tool_action=tool.get("action"),
                             arguments_json=tool.get("arguments") or {},
                             result_json=tool.get("result_json"),
+                            result_summary=tool.get("summary"),
                             status=status,
                             success=(status == "success"),
                             started_at=created_at + timedelta(seconds=i),

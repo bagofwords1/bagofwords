@@ -166,27 +166,7 @@ const sinceActivity = computed(() => props.indexing?.status === 'running' ? seco
 const NO_ACTIVITY_WARN_SECONDS = 5 * 60
 const looksStuck = computed(() => sinceActivity.value !== null && sinceActivity.value >= NO_ACTIVITY_WARN_SECONDS)
 
-function formatBytes(n?: number | null): string {
-    if (!n || n <= 0) return ''
-    const units = ['B', 'KB', 'MB', 'GB', 'TB']
-    let size = n
-    let i = 0
-    while (size >= 1024 && i < units.length - 1) {
-        size /= 1024
-        i++
-    }
-    return `${i === 0 ? Math.round(size) : size.toFixed(1)} ${units[i]}`
-}
-
-function formatDuration(seconds?: number | null): string {
-    if (seconds == null) return ''
-    if (seconds < 60) return `${Math.round(seconds)}s`
-    const m = Math.floor(seconds / 60)
-    const s = Math.round(seconds % 60)
-    if (m < 60) return s ? `${m}m ${s}s` : `${m}m`
-    const h = Math.floor(m / 60)
-    return `${h}h ${m % 60}m`
-}
+const { durationSeconds: formatDuration } = useFormatDuration()
 
 // Count + noun for the completed line. Newer runs carry the shape-aware noun
 // in stats (item_noun / item_noun_plural — "files", "model tables", "tools");

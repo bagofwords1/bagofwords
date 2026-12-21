@@ -1013,6 +1013,10 @@ EXAMPLES
                 "candidate you looked at and ruled out. For a question ABOUT a document (\"what "
                 "does the contract say about X\"), just read it and answer in text — don't "
                 "attach.\n"
+                "- A file you MAKE in the sandbox (run_in_sandbox: an Excel sheet, a CSV, a "
+                "picture) is only saved to the report. To send it, call attach_file with its "
+                "file_id and no connection_id. Never say such a file is attached or sent unless "
+                "attach_file succeeded this turn.\n"
                 "- create_doc delivers its document to the user over WhatsApp as a PDF. When "
                 "the user wants a written deliverable — \"prepare an analysis\", \"write me a "
                 "report\", \"send it as a PDF/document\" — author it with create_doc; the "
@@ -1031,7 +1035,13 @@ EXAMPLES
                 "gets NO link, so include every value in your text.\n"
                 "- A dashboard you create or edit (create_artifact / edit_artifact) reaches the "
                 "user as a link that opens it in BOW, sent automatically after your tool call. "
-                "Say in a few words what it shows; never write the dashboard's URL yourself."
+                "Say in a few words what it shows; never write the dashboard's URL yourself.\n"
+                "- react_to_message puts an emoji on the user's message. By default, don't react: the "
+                "user already sees that you read it and are typing. Use it INSTEAD of a filler text, "
+                "with is_full_reply=true and no accompanying text: \"thanks!\" → thumbs_up or heart; an "
+                "instruction you just carried out (it succeeded in an earlier step) with nothing to "
+                "add → check. A question always gets its answer in text, however short (\"42\", \"Yes\") — "
+                "never a reaction alone."
             )
         if platform == "google_chat":
             return (
