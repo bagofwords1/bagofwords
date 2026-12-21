@@ -148,7 +148,6 @@ class ReportSchema(ReportBase):
     # The broadcast message this conversation follows up on, shown on its
     # first prompt. Set only for the message's recipient (GET /reports/{id}).
     broadcast_message: Optional[dict] = None
-
     @field_validator("mode", mode="before")
     @classmethod
     def _coerce_retired_mode(cls, v):
@@ -374,3 +373,12 @@ class ReportActivitySchema(BaseModel):
 
 class ReportActivityResponse(BaseModel):
     activity: List[ReportActivitySchema]
+
+
+class ReportDetailSchema(ReportSchema):
+    """GET /reports/{id}: the report plus what its viewer may do with it.
+    Kept off ReportSchema, which also serves lists and the public /r page."""
+
+    # Whether the viewer may open this conversation's agent trace (the
+    # debugger button), by the trace routes' own rules.
+    viewer_can_view_trace: bool = False

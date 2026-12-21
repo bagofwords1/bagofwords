@@ -1611,7 +1611,12 @@ function responseModelPending(m: ChatMessage): boolean {
 // but a full org admin — including the agent's own owner, whom the backend
 // (ConsoleScope) does authorize. Gate on the real rule instead: org-wide
 // console, or `manage` on every agent this report draws on.
-const canViewTrace = computed(() => useCanViewReportTrace(report.value?.data_sources))
+// The server decides when it can (GET /reports/{id} → viewer_can_view_trace):
+// a folder conversation usually pins no agent, so the client-side rule hid
+// the button from its author and from managers the trace endpoint admits.
+const canViewTrace = computed(() => typeof report.value?.viewer_can_view_trace === 'boolean'
+	? report.value.viewer_can_view_trace
+	: useCanViewReportTrace(report.value?.data_sources))
 
 // Org settings (follow-up suggestions toggle)
 const { isFollowUpsEnabled, settings: responseOrgSettings } = useOrgSettings()
