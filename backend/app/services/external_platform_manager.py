@@ -785,8 +785,10 @@ class ExternalPlatformManager:
                 adapter, processed_data, user_mapping, channel_id, channel_type, thread_ts, limited,
             )
 
-        # Add eyes reaction to show we're processing
-        if channel_id and message_ts:
+        # Add eyes reaction to show we're processing. Not on WhatsApp: there the
+        # blue ticks and "typing…" say it (whatsapp_typing puts 👀 on only when
+        # the indicator can't show), and each reaction can buzz the phone.
+        if channel_id and message_ts and processed_data.get("platform_type") != "whatsapp":
             platform_label = processed_data.get("platform_type", "slack").upper()
             print(f"{platform_label}: Adding eyes reaction to channel={channel_id}, message_ts={message_ts}")
             result = await adapter.add_reaction(channel_id, message_ts, "eyes")
@@ -1038,9 +1040,8 @@ class ExternalPlatformManager:
                 adapter, channel_id, message_text, self._org_locale(organization),
             )
 
-        # WhatsApp: show "typing…" while the agent works, on top of the 👀
-        # reaction (the indicator is what WhatsApp users expect; the reaction
-        # stays as the fallback if WhatsApp refuses the indicator).
+        # WhatsApp: show "typing…" while the agent works (falls back to a 👀
+        # reaction if WhatsApp refuses the indicator).
         typing_run = None
         if platform_type == "whatsapp" and channel_id and message_ts:
             from app.services.platform_adapters import whatsapp_typing

@@ -2616,6 +2616,11 @@
       "statusActive": "Aktiv",
       "statusArchived": "Arkiverad"
     },
+    "reactToMessage": {
+      "reacting": "Reagerar…",
+      "reacted": "Reagerade med {emoji}",
+      "failed": "Det gick inte att reagera på meddelandet"
+    },
     "cancelWait": {
       "cancelling": "Avbryter väntan",
       "cancelledSingular": "Avbröt {count} väntande väntan",

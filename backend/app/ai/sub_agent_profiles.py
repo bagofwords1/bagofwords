@@ -26,7 +26,7 @@ BLOCKED_IN_SUB_AGENTS: FrozenSet[str] = frozenset({
     "create_instruction", "edit_instruction", "create_prompt", "edit_prompt",
     "create_memory", "edit_memory", "search_memory",
     "create_scheduled_task", "edit_scheduled_task", "cancel_scheduled_task",
-    "send_email", "notify", "attach_file",
+    "send_email", "notify", "attach_file", "react_to_message",
     "create_eval", "edit_eval", "move_evals", "run_eval", "stop_eval_run",
     "create_agent", "set_report_agents", "create_demo_dataset",
     "route_model", "generate_image", "write_officejs_code", "write_to_excel",

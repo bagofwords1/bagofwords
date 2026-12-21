@@ -505,62 +505,79 @@ async def send_completion_blocks_to_slack(completion_id: str):
             # the _sent_block_* dedupe sets make any overlap with the per-block
             # listener harmless. Waiting also keeps the eyes→checkmark swap
             # below AFTER the text lands, not before it.
-            blocks = []
-            for _ in range(20):  # up to ~10s
-                blocks_result = await db.execute(blocks_stmt)
+            # On WhatsApp the wait also covers blocks that say nothing (a search
+            # step whose answer isn't persisted yet): whether the user got any
+            # reply decides the ✅ below.
+            is_whatsapp = completion.external_platform == "whatsapp"
+            replied = False
+            for attempt in range(20):  # up to ~10s
+                if attempt:
+                    await asyncio.sleep(0.5)
+                blocks_result = await db.execute(blocks_stmt.execution_options(populate_existing=True))
                 blocks = blocks_result.scalars().all()
-                if blocks:
+
+                # Send each block as a separate message in the thread (no-op if none yet)
+                for block in blocks:
+                    block_id_str = str(block.id)
+                    lock = _block_locks.setdefault(block_id_str, asyncio.Lock())
+                    async with lock:
+                        content = (block.content or '').strip()
+                        # Send text for decision/final blocks once (in thread)
+                        if (block.source_type in ('decision', 'final') and
+                            content and
+                            block_id_str not in _sent_block_text_ids):
+                            # A chat channel has no source chips: citations go out as
+                            # numbered footnotes (app/ai/citations.py).
+                            from app.ai.citations import channel_text
+                            outgoing = await channel_text(db, completion.report_id, content)
+                            await adapter.send_dm_in_thread(completion.external_user_id, outgoing, thread_ts, channel_id=response_channel)
+                            _sent_block_text_ids.add(block_id_str)
+
+                        # If this block has a tool execution that produced output,
+                        # send it once: a step result (chart/table) or a generated
+                        # image file (generate_image stores a File, not a Step).
+                        if block.tool_execution_id and block_id_str not in _sent_block_tool_ids:
+                            try:
+                                te_stmt = select(ToolExecution).where(ToolExecution.id == block.tool_execution_id)
+                                te_result = await db.execute(te_stmt)
+                                te = te_result.scalar_one_or_none()
+                                if te and te.tool_name == "react_to_message" and te.success:
+                                    replied = True
+                                if await _send_tool_output_for_block(
+                                    db, completion, te, block_id_str, thread_ts, response_channel, org_id
+                                ):
+                                    _sent_block_tool_ids.add(block_id_str)
+                                elif await _send_attached_files_for_block(
+                                    db, completion, te, block_id_str, thread_ts, response_channel, org_id
+                                ):
+                                    _sent_block_tool_ids.add(block_id_str)
+                                elif await _send_doc_pdf_for_block(
+                                    db, completion, te, block_id_str, thread_ts, response_channel, org_id
+                                ):
+                                    _sent_block_tool_ids.add(block_id_str)
+                            except Exception as e:
+                                print(f"Error sending tool result for block {block.id}: {e}")
+                        if block_id_str in _sent_block_text_ids or block_id_str in _sent_block_tool_ids:
+                            replied = True
+                if blocks and (replied or not is_whatsapp):
                     break
-                await asyncio.sleep(0.5)
-
-            # Send each block as a separate message in the thread (no-op if none yet)
-            for block in blocks:
-                block_id_str = str(block.id)
-                lock = _block_locks.setdefault(block_id_str, asyncio.Lock())
-                async with lock:
-                    content = (block.content or '').strip()
-                    # Send text for decision/final blocks once (in thread)
-                    if (block.source_type in ('decision', 'final') and
-                        content and len(content) >= 10 and
-                        block_id_str not in _sent_block_text_ids):
-                        # A chat channel has no source chips: citations go out as
-                        # numbered footnotes (app/ai/citations.py).
-                        from app.ai.citations import channel_text
-                        outgoing = await channel_text(db, completion.report_id, content)
-                        await adapter.send_dm_in_thread(completion.external_user_id, outgoing, thread_ts, channel_id=response_channel)
-                        _sent_block_text_ids.add(block_id_str)
-
-                    # If this block has a tool execution that produced output,
-                    # send it once: a step result (chart/table) or a generated
-                    # image file (generate_image stores a File, not a Step).
-                    if block.tool_execution_id and block_id_str not in _sent_block_tool_ids:
-                        try:
-                            te_stmt = select(ToolExecution).where(ToolExecution.id == block.tool_execution_id)
-                            te_result = await db.execute(te_stmt)
-                            te = te_result.scalar_one_or_none()
-                            if await _send_tool_output_for_block(
-                                db, completion, te, block_id_str, thread_ts, response_channel, org_id
-                            ):
-                                _sent_block_tool_ids.add(block_id_str)
-                            elif await _send_attached_files_for_block(
-                                db, completion, te, block_id_str, thread_ts, response_channel, org_id
-                            ):
-                                _sent_block_tool_ids.add(block_id_str)
-                            elif await _send_doc_pdf_for_block(
-                                db, completion, te, block_id_str, thread_ts, response_channel, org_id
-                            ):
-                                _sent_block_tool_ids.add(block_id_str)
-                        except Exception as e:
-                            print(f"Error sending tool result for block {block.id}: {e}")
 
             # Once the completion has finished, swap the processing reaction:
             # remove eyes, add checkmark. Guarded so repeated finish-updates
             # (status flip, then transcript rebuild) don't re-swap.
+            # WhatsApp has no eyes to swap: the reply itself says "done", so ✅
+            # goes on only when the run left the user nothing at all.
             if channel_id and message_ts and completion_id not in _swapped_completion_ids:
                 _swapped_completion_ids.add(completion_id)
                 try:
-                    await adapter.remove_reaction(channel_id, message_ts, "eyes")
-                    await adapter.add_reaction(channel_id, message_ts, "white_check_mark")
+                    if is_whatsapp:
+                        if not replied:
+                            from app.services.platform_adapters import whatsapp_typing
+                            await whatsapp_typing.reaction_settled(message_ts)
+                            await adapter.add_reaction(channel_id, message_ts, "white_check_mark")
+                    else:
+                        await adapter.remove_reaction(channel_id, message_ts, "eyes")
+                        await adapter.add_reaction(channel_id, message_ts, "white_check_mark")
                 except Exception as e:
                     _swapped_completion_ids.discard(completion_id)
                     print(f"Error updating reactions for completion {completion_id}: {e}")
@@ -660,7 +677,12 @@ async def send_completion_error_to_slack(completion_id: str):
             if channel_id and message_ts and completion_id not in _swapped_completion_ids:
                 _swapped_completion_ids.add(completion_id)
                 try:
-                    await adapter.remove_reaction(channel_id, message_ts, "eyes")
+                    if completion.external_platform == "whatsapp":
+                        # No eyes to take off; ❌ replaces whatever is there.
+                        from app.services.platform_adapters import whatsapp_typing
+                        await whatsapp_typing.reaction_settled(message_ts)
+                    else:
+                        await adapter.remove_reaction(channel_id, message_ts, "eyes")
                     await adapter.add_reaction(channel_id, message_ts, "x")
                 except Exception as e:
                     _swapped_completion_ids.discard(completion_id)
@@ -752,33 +774,33 @@ async def _send_block_to_slack(block_id: str):
                         # Format a concise Slack message for decision/final blocks
                         content = (block.content or '').strip()
 
-                        # Skip very short content (likely partial streaming)
-                        if len(content) >= 10:
-                            # Debounce: wait for the row to stop changing (the
-                            # transcript rebuild touches blocks repeatedly).
-                            # Previously a single changed re-read DROPPED the
-                            # send and hoped a later event would retry — when
-                            # the last touch landed inside the wait window the
-                            # answer was never delivered. Retry until stable,
-                            # then send the freshest content; if it never
-                            # settles, send the latest anyway (the block is
-                            # already terminal) rather than dropping it.
-                            fresh_block = block
-                            last_seen = block.updated_at
-                            for _ in range(6):
-                                await asyncio.sleep(0.5)
-                                fresh_stmt = select(CompletionBlock).where(CompletionBlock.id == block_id)
-                                fresh_result = await db.execute(fresh_stmt)
-                                fresh_block = fresh_result.scalar_one_or_none() or fresh_block
-                                if fresh_block.updated_at == last_seen:
-                                    break
-                                last_seen = fresh_block.updated_at
-                            if block_id_str not in _sent_block_text_ids:
-                                _sent_block_text_ids.add(block_id_str)
-                                # Citations go out as numbered footnotes here too.
-                                from app.ai.citations import channel_text
-                                outgoing = await channel_text(db, completion.report_id, fresh_block.content or content)
-                                await adapter.send_dm_in_thread(completion.external_user_id, outgoing, thread_ts, channel_id=response_channel)
+                        # Any length counts: the block is terminal, so "42" is
+                        # the whole answer, not a fragment of one.
+                        # Debounce: wait for the row to stop changing (the
+                        # transcript rebuild touches blocks repeatedly).
+                        # Previously a single changed re-read DROPPED the
+                        # send and hoped a later event would retry — when
+                        # the last touch landed inside the wait window the
+                        # answer was never delivered. Retry until stable,
+                        # then send the freshest content; if it never
+                        # settles, send the latest anyway (the block is
+                        # already terminal) rather than dropping it.
+                        fresh_block = block
+                        last_seen = block.updated_at
+                        for _ in range(6):
+                            await asyncio.sleep(0.5)
+                            fresh_stmt = select(CompletionBlock).where(CompletionBlock.id == block_id)
+                            fresh_result = await db.execute(fresh_stmt)
+                            fresh_block = fresh_result.scalar_one_or_none() or fresh_block
+                            if fresh_block.updated_at == last_seen:
+                                break
+                            last_seen = fresh_block.updated_at
+                        if block_id_str not in _sent_block_text_ids:
+                            _sent_block_text_ids.add(block_id_str)
+                            # Citations go out as numbered footnotes here too.
+                            from app.ai.citations import channel_text
+                            outgoing = await channel_text(db, completion.report_id, fresh_block.content or content)
+                            await adapter.send_dm_in_thread(completion.external_user_id, outgoing, thread_ts, channel_id=response_channel)
 
                 # Tool-origin content: if a tool execution exists and finished,
                 # send its output (chart/table step, or a generated image file)

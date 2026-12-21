@@ -2616,6 +2616,11 @@
       "statusActive": "Active",
       "statusArchived": "Archivée"
     },
+    "reactToMessage": {
+      "reacting": "Réaction en cours…",
+      "reacted": "A réagi avec {emoji}",
+      "failed": "Impossible de réagir au message"
+    },
     "cancelWait": {
       "cancelling": "Annulation de l'attente",
       "cancelledSingular": "{count} attente en cours annulée",

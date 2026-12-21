@@ -2616,6 +2616,11 @@
       "statusActive": "Активно",
       "statusArchived": "В архиве"
     },
+    "reactToMessage": {
+      "reacting": "Реагирует…",
+      "reacted": "Отреагировал {emoji}",
+      "failed": "Не удалось отреагировать на сообщение"
+    },
     "cancelWait": {
       "cancelling": "Отмена ожидания",
       "cancelledSingular": "Отменено {count} ожидание",
