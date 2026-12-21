@@ -34,7 +34,7 @@ class InstructionVersion(BaseSchema):
     # Scoping snapshot: which agent run-modes and delivery channels this
     # instruction applies to. NULL or empty list => applies everywhere.
     applicable_modes = Column(JSON, nullable=True)      # e.g. ['chat', 'training']
-    applicable_channels = Column(JSON, nullable=True)   # e.g. ['app', 'slack', 'teams', 'email', 'mcp']
+    applicable_channels = Column(JSON, nullable=True)   # e.g. ['app', 'slack', 'whatsapp:<platform id>', 'connected_app:<id>']; values: services/instruction_channel_service.py
 
     # === Relationships as JSON (denormalized for immutable snapshots) ===
     # Format: [{"object_type": "...", "object_id": "...", "column_name": "...", "display_text": "..."}]

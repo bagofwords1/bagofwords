@@ -9,6 +9,8 @@ Contract:
 - read_instruction reads several ids in one call within a size budget; ids it
   could not fit are returned as not read. With report_id it only opens
   instructions in that report's scope, and records the read for the report.
+- Both apply the 'mcp' channel: a rule for MCP reaches the client and the data
+  tools, a rule for the web app only does not.
 - The MCP data tools take the instruction ids the client read, and their coder
   gets those instructions in full (scoped to the report like everything else).
 """
@@ -308,3 +310,20 @@ def test_data_tools_give_their_coder_the_instructions_the_client_read(world, sma
     text, coder = asyncio.run(_coder_instructions(world, [picked, out_of_scope]))
     assert f"PICKED-{tag}" in coder and f"PICKED-{tag}" in text
     assert f"OTHER-{tag}" not in coder
+
+
+@pytest.mark.e2e
+def test_mcp_applies_mcp_channel_rules_and_not_web_app_ones(world):
+    tag = uuid.uuid4().hex[:6]
+    ids = {}
+    for name, channels in {"MCP": ["mcp"], "WEB": ["app"], "BOTH": ["app", "mcp"], "ALL": None}.items():
+        r = world["http"].post("/api/instructions/global", headers=_auth(world["token"], world["org_id"]), json={
+            "text": f"{name}-{tag}", "status": "published", "load_mode": "always", "applicable_channels": channels})
+        assert r.status_code == 200, r.text
+        ids[name] = r.json()["id"]
+    applies = {"MCP", "BOTH", "ALL"}
+
+    listed = {i["id"] for i in _context(world)[0]["instructions"]}
+    assert {n for n, i in ids.items() if i in listed} == applies
+    text, _coder = asyncio.run(_coder_instructions(world, []))
+    assert {n for n in ids if f"{n}-{tag}" in text} == applies
