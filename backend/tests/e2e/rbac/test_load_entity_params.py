@@ -212,6 +212,27 @@ def generate_df(ds_clients, excel_files, load_entity):
 
 
 @pytest.mark.e2e
+def test_a_run_with_values_records_the_title_under_the_ref_as_written(world):
+    """A ref loaded only with params= still gets its title, so the code can
+    name the saved query beside it, as a plain load_entity(ref) does."""
+    from app.ai.code_execution.loadables import LoadablesResolver, extract_entity_calls
+
+    ref = world["entity"]["id"]
+    plain, calls = extract_entity_calls(AGENT_CODE_PARAMS.format(ref=ref))
+    assert not plain and calls
+
+    async def resolve():
+        async with async_session_maker() as db:
+            org = await db.get(Organization, world["org_id"])
+            user = await db.get(User, world["admin"]["user_id"])
+            return await LoadablesResolver(db, org, None, user).resolve([], plain, entity_calls=calls)
+
+    resolved = asyncio.run(resolve())
+    assert not resolved["errors"], resolved["errors"]
+    assert resolved["entity_titles"] == {ref: world["entity"]["title"]}
+
+
+@pytest.mark.e2e
 def test_params_that_are_not_a_literal_fail_clearly(world):
     code = f'''
 def generate_df(ds_clients, excel_files, load_entity):

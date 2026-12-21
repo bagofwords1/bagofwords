@@ -591,6 +591,9 @@ class LoadablesResolver:
             return
         frame = grid_to_df(run.get("data") or {})
         result["entities"][key] = frame
+        # Its title under the ref as written, like a plain load, so the code
+        # can name it beside load_entity(ref, params=...) (entity_ref_labels).
+        result.setdefault("entity_titles", {})[ref] = entity.title or ""
         if getattr(entity, "protected_read", None):
             result.setdefault("protected_entities", {})[key] = frame
         await self._mark_entity_access(frame, entity, run.get("bow_source"))
