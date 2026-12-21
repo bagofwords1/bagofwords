@@ -805,6 +805,7 @@ import InspectDataTool from '../tools/InspectDataTool.vue'
 import CreateInstructionTool from '../tools/CreateInstructionTool.vue'
 import EditInstructionTool from '../tools/EditInstructionTool.vue'
 import SendEmailTool from '../tools/SendEmailTool.vue'
+import ReactToMessageTool from '../tools/ReactToMessageTool.vue'
 import CreateNoteTool from '../tools/CreateNoteTool.vue'
 import SubmitListTool from '../tools/SubmitListTool.vue'
 import EditNoteTool from '../tools/EditNoteTool.vue'
@@ -1898,6 +1899,8 @@ function getToolComponent(toolName: string) {
             return EditInstructionTool
         case 'send_email':
             return SendEmailTool
+        case 'react_to_message':
+            return ReactToMessageTool
         case 'create_note':
             return CreateNoteTool
         case 'submit_list':

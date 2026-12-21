@@ -1035,7 +1035,13 @@ EXAMPLES
                 "gets NO link, so include every value in your text.\n"
                 "- A dashboard you create or edit (create_artifact / edit_artifact) reaches the "
                 "user as a link that opens it in BOW, sent automatically after your tool call. "
-                "Say in a few words what it shows; never write the dashboard's URL yourself."
+                "Say in a few words what it shows; never write the dashboard's URL yourself.\n"
+                "- react_to_message puts an emoji on the user's message. By default, don't react: the "
+                "user already sees that you read it and are typing. Use it INSTEAD of a filler text, "
+                "with is_full_reply=true and no accompanying text: \"thanks!\" → thumbs_up or heart; an "
+                "instruction you just carried out (it succeeded in an earlier step) with nothing to "
+                "add → check. A question always gets its answer in text, however short (\"42\", \"Yes\") — "
+                "never a reaction alone."
             )
         if platform == "google_chat":
             return (

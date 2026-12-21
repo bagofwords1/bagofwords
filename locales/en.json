@@ -2810,6 +2810,11 @@
       "newSuite": "New suite",
       "notMoved": "{n} not moved"
     },
+    "reactToMessage": {
+      "reacting": "Reacting…",
+      "reacted": "Reacted {emoji}",
+      "failed": "Couldn't react to the message"
+    },
     "cancelWait": {
       "cancelling": "Cancelling wait",
       "cancelledSingular": "Cancelled {count} pending wait",

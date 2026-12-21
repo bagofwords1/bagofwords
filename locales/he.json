@@ -2668,6 +2668,11 @@
       "newSuite": "חבילה חדשה",
       "notMoved": "{n} לא הועברו"
     },
+    "reactToMessage": {
+      "reacting": "מגיב…",
+      "reacted": "הגיב ב-{emoji}",
+      "failed": "לא ניתן היה להגיב להודעה"
+    },
     "cancelWait": {
       "cancelling": "מבטל המתנה",
       "cancelledSingular": "בוטלה המתנה ממתינה {count}",

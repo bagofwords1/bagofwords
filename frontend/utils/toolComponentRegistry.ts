@@ -54,6 +54,7 @@ import ManageArtifactResourcesTool from '~/components/tools/ManageArtifactResour
 import MemoryTool from '~/components/tools/MemoryTool.vue'
 import MessageSubAgentTool from '~/components/tools/MessageSubAgentTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
+import ReactToMessageTool from '~/components/tools/ReactToMessageTool.vue'
 import ReadArtifactActivityTool from '~/components/tools/ReadArtifactActivityTool.vue'
 import ReadArtifactTool from '~/components/tools/ReadArtifactTool.vue'
 import ReadExcelAsCsvTool from '~/components/tools/ReadExcelAsCsvTool.vue'
@@ -203,6 +204,8 @@ export function getToolComponent(toolName: string): any {
 			return EditInstructionTool
 		case 'send_email':
 			return SendEmailTool
+		case 'react_to_message':
+			return ReactToMessageTool
 		case 'notify':
 			return NotifyTool
 		case 'create_scheduled_task':

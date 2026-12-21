@@ -460,6 +460,7 @@ import MemoryTool from '~/components/tools/MemoryTool.vue'
 import CreateDashboardTool from '~/components/tools/CreateDashboardTool.vue'
 import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
+import ReactToMessageTool from '~/components/tools/ReactToMessageTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
 import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
@@ -1104,6 +1105,8 @@ function getToolComponent(toolName: string) {
             return CreateDashboardTool
         case 'send_email':
             return SendEmailTool
+        case 'react_to_message':
+            return ReactToMessageTool
         case 'notify':
             return NotifyTool
         case 'create_scheduled_task':

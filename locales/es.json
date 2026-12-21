@@ -2668,6 +2668,11 @@
       "newSuite": "Nueva suite",
       "notMoved": "{n} sin mover"
     },
+    "reactToMessage": {
+      "reacting": "Reaccionando…",
+      "reacted": "Reaccionó con {emoji}",
+      "failed": "No se pudo reaccionar al mensaje"
+    },
     "cancelWait": {
       "cancelling": "Cancelando espera",
       "cancelledSingular": "Se canceló {count} espera pendiente",

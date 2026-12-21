@@ -2622,6 +2622,11 @@
       "statusActive": "Ativa",
       "statusArchived": "Arquivada"
     },
+    "reactToMessage": {
+      "reacting": "Reagindo…",
+      "reacted": "Reagiu com {emoji}",
+      "failed": "Não foi possível reagir à mensagem"
+    },
     "cancelWait": {
       "cancelling": "Cancelando espera",
       "cancelledSingular": "{count} espera pendente cancelada",

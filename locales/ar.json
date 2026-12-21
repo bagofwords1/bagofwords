@@ -2622,6 +2622,11 @@
       "statusActive": "نشطة",
       "statusArchived": "مؤرشفة"
     },
+    "reactToMessage": {
+      "reacting": "جارٍ التفاعل…",
+      "reacted": "تفاعل بـ {emoji}",
+      "failed": "تعذّر التفاعل مع الرسالة"
+    },
     "cancelWait": {
       "cancelling": "إلغاء الانتظار",
       "cancelledSingular": "تم إلغاء {count} انتظار معلّق",

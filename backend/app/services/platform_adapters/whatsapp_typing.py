@@ -4,11 +4,18 @@ WhatsApp shows "typing…" under the bot's name (and a ••• bubble in the c
 when the Cloud API is sent a read receipt carrying ``typing_indicator`` for a
 received message. Meta dismisses it when the bot sends a message, or after 25
 seconds — a run usually takes longer, so it is re-sent every
-``REFRESH_SECONDS`` (timed from each send) until the run ends. It sits on top
-of the 👀 → ✅ reaction, which stays as is: if WhatsApp refuses the indicator
-(a 4xx), the loop stops and the reaction still shows the bot is working. A
+``REFRESH_SECONDS`` (timed from each send) until the run ends. It is the only
+"working on it" signal, so when it can't show — WhatsApp refuses it (a 4xx) or
+the run outlasts ``MAX_RUN_SECONDS`` — the loop stops and puts a 👀 reaction on
+every message still waiting; it is taken off when that message's run ends. A
 transient failure (network, timeout, 429, 5xx) just waits for the next
 refresh.
+
+WhatsApp keeps one reaction per sender per message, and removing "a" reaction
+removes whatever is there. So the 👀 must never land on, or be cleared from
+over, a reaction someone else put there: the agent's own reaction tool calls
+``claim_reaction`` first, and the finish hooks (✅ / ❌ in completion_block)
+wait for ``reaction_settled``.
 
 A chat is one user (wa_id) on one business number (phone_number_id): the same
 person messaging two of the org's numbers has two independent chats.
@@ -87,8 +94,9 @@ class _Chat:
 
 
 class _Run:
-    def __init__(self, key: ChatKey):
+    def __init__(self, key: ChatKey, message_id: str):
         self.key = key
+        self.message_id = message_id
         self.completion_id: Optional[str] = None
         # Bound to no completion id (the caller couldn't tell it): any later
         # end reported for this wa_id ends it — the pre-binding behaviour.
@@ -100,6 +108,10 @@ _runs: Dict[str, _Run] = {}
 _bound: Dict[str, str] = {}                                 # completion id -> run token
 _ended_ids: "OrderedDict[str, None]" = OrderedDict()        # ends already applied
 _early_ends: "OrderedDict[str, None]" = OrderedDict()       # ends for ids not bound (yet)
+# 👀 stand-in reactions, by message id: the send, then (run over) the removal.
+_eyes: Dict[str, asyncio.Task] = {}
+_clearing: Dict[str, asyncio.Task] = {}
+_claimed: "OrderedDict[str, None]" = OrderedDict()          # messages the agent reacted to
 
 
 def _remember(ids: "OrderedDict[str, None]", completion_id: str) -> None:
@@ -128,13 +140,15 @@ async def _keep_typing(chat: _Chat, first_delay: float = 0.0) -> None:
         while True:
             if _now() >= deadline:
                 chat.stopped = "deadline"
+                _show_eyes(chat)
                 return
             sent_at = _now()
             outcome = await chat.adapter.send_typing_indicator(chat.message_id)
             if outcome == REFUSED:
                 # WhatsApp refused it (API version, expired message id).
-                # Don't keep hammering it — the 👀 still shows.
+                # Don't keep hammering it — show 👀 instead.
                 chat.stopped = "refused"
+                _show_eyes(chat)
                 logger.info("WhatsApp typing indicator refused; stopping for this run")
                 return
             # Timed from the send, so a slow Graph round trip doesn't push
@@ -144,6 +158,37 @@ async def _keep_typing(chat: _Chat, first_delay: float = 0.0) -> None:
         raise
     except Exception:
         logger.exception("WhatsApp typing indicator loop failed")
+
+
+def _show_eyes(chat: _Chat) -> None:
+    """"typing…" can't show: put 👀 on every message still being worked on."""
+    for token in chat.runs:
+        message_id = _runs[token].message_id
+        if message_id not in _eyes and message_id not in _claimed:
+            _eyes[message_id] = spawn(chat.adapter.add_reaction(chat.key[1], message_id, "eyes"))
+
+
+def _clear_eyes(chat: _Chat, message_id: str) -> None:
+    shown = _eyes.pop(message_id, None)
+    if shown is None:
+        return
+
+    async def _remove():
+        try:
+            await _quietly(shown)
+            await chat.adapter.remove_reaction(chat.key[1], message_id, "eyes")
+        except Exception:
+            logger.exception("WhatsApp: could not remove the working reaction")
+        finally:
+            _clearing.pop(message_id, None)
+
+    _clearing[message_id] = spawn(_remove())
+
+
+async def _quietly(task: Optional[asyncio.Task]) -> None:
+    """Wait for ``task`` to be over, however it ended."""
+    if task is not None:
+        await asyncio.wait([task])
 
 
 def _finish_run(token: str) -> None:
@@ -156,6 +201,7 @@ def _finish_run(token: str) -> None:
     if chat is None:
         return
     chat.runs.discard(token)
+    _clear_eyes(chat, run.message_id)
     if not chat.runs:
         _cancel(chat)
         del _chats[run.key]
@@ -182,7 +228,7 @@ def start_run(adapter: Any, phone_number_id: Optional[str], chat_id: Optional[st
     chat.started_at = _now()
     chat.stopped = None
     token = uuid.uuid4().hex
-    _runs[token] = _Run(key)
+    _runs[token] = _Run(key, message_id)
     chat.runs.add(token)
     # (Re)start so the newest message gets the indicator right away.
     _restart(chat)
@@ -251,3 +297,16 @@ def note_outbound(phone_number_id: Optional[str], chat_id: Optional[str]) -> Non
     if chat is None or not chat.runs or chat.stopped:
         return
     _restart(chat, first_delay=AFTER_SEND_GRACE_SECONDS)
+
+
+async def claim_reaction(message_id: str) -> None:
+    """The agent is about to react to this message itself: from here on the 👀
+    stand-in neither goes on it nor gets taken off it."""
+    _remember(_claimed, message_id)
+    await _quietly(_eyes.pop(message_id, None))
+
+
+async def reaction_settled(message_id: Optional[str]) -> None:
+    """Wait until a 👀 being taken off this message is gone, so a reaction
+    added next isn't the one that gets removed."""
+    await _quietly(_clearing.get(message_id or ""))
