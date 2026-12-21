@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 58 / 82 steps done, 8 more closed without a change (`⊘`, reason in each row), 16 open · **PRs:** #2194 (steps 1–36, merged 2026-12-19) and #2232 (remaining steps, one branch; see "Pull requests") · **Open decisions:** D1, D5, D9, D11, D12, and a yes/no on P5.9 (see "Decisions needed")
+**Progress:** 60 / 82 steps done, 12 more closed without a change (`⊘`, reason in each row), 10 open · **PRs:** #2194 (steps 1–36, merged 2026-12-19) and #2232 (remaining steps, one branch; see "Pull requests") · **Open decisions:** D1, D5, D9, D11, D12, D13, and a yes/no on P5.9 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -54,7 +54,7 @@ that stops the cleaned-up categories from growing back.
 6. **Never touch** `backend/alembic/versions/**` or `tests/fixtures/released_migrations`.
 7. **Reuse before adding.** A shared helper goes into an existing module when one fits
    (`backend/app/utils/`, `frontend/composables/useFormatDate.ts`, `useRelativeTime`,
-   `useDebouncedRef`, `useErrorMessage`, `utils/fileTree.ts`); a new module only when none does.
+   `useErrorMessage`, `utils/fileTree.ts`); a new module only when none does.
 
 ## Per-step procedure
 
@@ -120,7 +120,7 @@ then review the diff. Rules:
 | P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
 | P1.10 | All F841 unused variables (109), by hand | ☑ | #2232 | 102 findings → 5. Outside the hot files: 28 `x = await f()` keep the call and drop the name, 63 assignments from an expression that calls nothing (or only pure helpers) are deleted, 7 `except … as e` lose the name, 11 sites by hand. `data_source_service.py` has its own commit. Left on purpose: 3 in `agent_v2.py` (two read ORM relationships, one calls the context hub) and 2 database queries whose result is never read (`ee/ldap/sync_service.py:444`, `models/completion_block.py:610`), which are the owners' call. A deleted computation can no longer raise: in `coder.py` and `create_data.py` a failing `render()` of a section nobody reads no longer aborts the prompt build |
 | P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0 (2 fixture imports kept); e2e and shared helpers 65 removed, 25 kept (fixtures, models, `from main import app` for its side effect). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
-| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2194 (config), #2186 (workflow text) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on #2194. **No workflow runs it yet, by decision (2026-12-16):** the YAML is in #2186's description. F841 and `backend/tests` are not covered **Update 2026-12-20 (#2232):** the exception list is down to the generated protobuf files (the 11 line-cited clients are clean, citations re-pointed by `tools/agent/repoint_client_citations.py`); F841 is at 5, all deliberate (P1.10), so it could join the gate with those five marked |
+| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2194 (config), #2186 (workflow text) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on #2194. **No workflow runs it yet, by decision (2026-12-16):** the YAML is in #2186's description. F841 and `backend/tests` are not covered **Update 2026-12-20 (#2232):** the exception list is down to the generated protobuf files (the 11 line-cited clients are clean, citations re-pointed by `tools/agent/repoint_client_citations.py`); F841 is at 5, all deliberate (P1.10), so it could join the gate with those five marked. **2026-12-21:** now 6, the sixth is `as refused` in `artifact_resource_service.py`, restored on purpose (`d353a9657`) |
 
 ## Phase 2 — Backend: dead code
 
@@ -226,13 +226,13 @@ a `tests/unit/*.mjs` test that pins the output of the local copies it replaces.
 | P6.3 | `formatDuration`: one util, replace 17 copies (10 in `components/tools/*Tool.vue`) | ☐ | | |
 | P6.4 | `formatBytes`: use the auto-imported `utils/fileTree.ts` version, delete 9 shadowing copies | ☐ | | |
 | P6.5 | `timeAgo` → `useRelativeTime` (6 files); `truncateText` (9) and `formatNumber` (7) → one util each | ◐ | #2232 | `utils/truncateText.ts` replaces the 6 identical copies (5 `*ResourceDisplay.vue`, `BuildExplorerModal.vue`) with a unit test. The other 3 `truncateText`, all 5 `timeAgo` and all 7 `formatNumber` are different implementations: unifying them changes what users see and needs a decision (see Decisions, D11) |
-| P6.6 | Clipboard: one `useClipboardCopy` composable (extend `useCodeBlockCopy` if it fits); migrate 40 direct `navigator.clipboard` call sites, per subfolder | ☐ | | |
-| P6.7 | Debounce: migrate ~24 hand-rolled timers to `useDebouncedRef`, per subfolder | ☐ | | |
-| P6.8 | Polling: one `usePolling` composable for the 14 `startPolling`/`stopPolling` pairs | ☐ | | |
-| P6.9 | Console charts: extract the shared card header + chart setup from the 7 `components/console/*Chart.vue` files | ☐ | | |
-| P6.10 | Integration modals: move the shared parts of Slack/Teams/GoogleChat/Email/WhatsApp modals onto `IntegrationConnectionForm.vue` (or a shared base), one modal per PR | ☐ | | |
-| P6.11 | Instruction create: extract a shared composable for the logic common to `InstructionGlobalCreateComponent.vue` and `InstructionPrivateCreateComponent.vue` (56% line overlap) | ☐ | | |
-| P6.12 | Error toasts: add one `useApiErrorToast` on top of `useErrorMessage`; adopt per subfolder (487 red toasts in 148 files; stop when remaining sites are genuinely bespoke) | ☐ | | |
+| P6.6 | Clipboard: one `useClipboardCopy` composable (extend `useCodeBlockCopy` if it fits); migrate 40 direct `navigator.clipboard` call sites, per subfolder | ⊘ |  | Already done on `main` outside this plan: `58d05c325` (2026-12-14) added `utils/clipboard.ts` (`copyText`, with a fallback for plain-http installs) and moved every call site onto it. No direct `navigator.clipboard` call is left |
+| P6.7 | Debounce: migrate ~24 hand-rolled timers to `useDebouncedRef`, per subfolder | ⊘ | #2232 | Not real duplication: the 9 hand-rolled debounces are 3 or 4 lines each, with different delays, and most clear their timer from a second place (unmount, close, a newer request). `useDebouncedRef` cannot cancel and had no user; it is deleted, with its line in `frontend/AGENTS.md` |
+| P6.8 | Polling: one `usePolling` composable for the 14 `startPolling`/`stopPolling` pairs | ⊘ |  | Not real duplication: the 10 start/stop pairs have 9 different bodies (`setInterval` or a re-armed `setTimeout`, with or without an immediate first call, generation counters, different stop conditions). The one identical pair (`RunEvalTool`, `GetEvalRunTool`) is 12 lines in two otherwise different components |
+| P6.9 | Console charts: extract the shared card header + chart setup from the 7 `components/console/*Chart.vue` files | ☑ | #2232 | `ConsoleChartCard.vue` holds the frame, spinner, chart element, empty state and style that 5 charts repeated (7 files: 320 lines removed, 111 added). `TopPromptTypesChart.vue` was rendered nowhere and is deleted; `DiagnosisActivityChart` has another layout and stays. Zero visual effect: same DOM and pixel-identical page on `/monitoring` |
+| P6.10 | Integration modals: move the shared parts of Slack/Teams/GoogleChat/Email/WhatsApp modals onto `IntegrationConnectionForm.vue` (or a shared base), one modal per PR | ☑ | #2232 | `composables/useChannelIntegrationSettings.ts` replaces the functions the 5 modals repeated with only the platform name changed (announce setting 4 copies, session window 3, auto-link 3, loaders 5, date format 3): 386 lines removed from the modals, with a unit test. Connect forms, texts and layouts stay per modal, so nothing moved onto `IntegrationConnectionForm.vue` (a data source form, unrelated). Driven in the browser before and after against a mocked API: same requests, toasts and DOM |
+| P6.11 | Instruction create: extract a shared composable for the logic common to `InstructionGlobalCreateComponent.vue` and `InstructionPrivateCreateComponent.vue` (56% line overlap) | ⊘ |  | Not real duplication at function level: of the 16 functions the two components share by name, 3 have the same body (30 lines) and 13 differ. The "56% line overlap" is template markup and similar-looking branches. Sharing more means redesigning the two forms as one, which is not a cleanup |
+| P6.12 | Error toasts: add one `useApiErrorToast` on top of `useErrorMessage`; adopt per subfolder (487 red toasts in 148 files; stop when remaining sites are genuinely bespoke) | ⏸ |  | Not started; needs D13. Measured: 454 red toasts in 142 files, 273 distinct call shapes (223 used once). 171 calls in 87 files already use `getErrorMessage`. Moving the rest onto it changes the text users see (the catalog message for the error code replaces the raw server `detail`) |
 
 ## Phase 7 — Repo hygiene
 
@@ -279,6 +279,7 @@ after Phases 1–7 and are tracked as their own tables when opened.
 | D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | **Decided 2026-12-15:** keep `.repro/`; delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. |
 | D11 | Phase 6 formatters (P6.1–P6.5): the "copies" are different implementations (`formatDate` 26 definitions / 23 bodies, `formatBytes` 9 / 7, `formatDuration` 6 / 5, `timeAgo` 5 / 5, `formatNumber` 7 / 7). One shared function changes what those screens show (a zero byte count is `0 B`, `0 KB` or blank today). Pick one canonical format per formatter? | Yes, but as a product change with before/after screenshots per screen, not as a cleanup. Only byte-identical groups are unified under this plan (`truncateText`, done). |
 | D12 | P3.13: replace 203 `print(` calls with loggers? Output moves from stdout to the logging config (levels, format, filtering), which changes what operators see. | Decide the level rule first (suggested: `logger.exception` inside `except`, `logger.info` for progress, delete debugging leftovers), then do it per package. |
+| D13 | P6.12: route every error toast through `getErrorMessage`? 454 red toasts, 273 different call shapes; about half already do. The rest show the server's raw `detail` or a fixed text, so users would see different (localized) messages on those screens. | Yes, as a product change per page group with the texts reviewed, not as a cleanup. Under this plan only add the helper when a page is touched anyway. |
 
 ## Out of scope
 
@@ -382,6 +383,9 @@ The table below is the review record for #2194.
 | 2026-12-20 | P4.1–P4.3, P4.6 | #2232 | 216 auth-header copies and 120 `asyncio.run` wrappers in tests replaced by `tests/fixtures/http.py` and `tests/fixtures/aio.py`; two offline frontend tests moved under `tests/unit` so CI runs them. P4.4, P4.5, P4.7 measured and skipped |
 | 2026-12-20 | P5.5, P5.6, P5.10, P5.11 | #2232 | Six unused frontend dependencies removed, seven used ones declared; ESLint with one rule added (`yarn lint`); its 241 findings cleared (≈1,600 lines of unreachable code), hot files in their own commit |
 | 2026-12-20 | P3.4, P3.5, P3.9–P3.12, P1.10 | #2232 | Duplicate scan 83 → 59 groups; shared helpers each with a test; `ruff-gate.toml` excepts only generated protobuf; F841 102 → 5. P3.2, P3.6–P3.8 measured and skipped |
+| 2026-12-21 | `main` merged into #2232 | #2232 | 38 commits, one textual conflict (`ReportBroadcastPanel.vue` imports). Three unused names that `main` brought in removed (1 frontend, 2 backend). All 1,520 `app` modules import; 169 mappers and 191 tables (`main` added the harness tables). CI on the previous head (`d353a9657`): 49 failing tests, every one also failing on `main` |
+| 2026-12-21 | P6.6–P6.12 | #2232 | Phase 6 closed as far as it can be without a decision: P6.9 and P6.10 done (one chart card, one integration-settings composable; ≈590 lines removed), P6.6 already done on `main`, P6.7, P6.8, P6.11 measured and skipped, P6.12 waits on D13 |
+| 2026-12-21 | verification of #2232 | #2232 | Backend unit 44,704 passed / 50 failed: 44 from the baseline and 6 that fail the same way on a clean `main` in this DevBox (see Appendix A). Frontend unit 284 / 284; `yarn lint` clean; `yarn build` ok; gate config passes |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -437,6 +441,10 @@ fixtures work; P1.11 must not "fix" those), F401 376, F841 71, F821 3.
 
 A step's run is compared against this list; the two timing tests may flip either way.
 
+**Update 2026-12-21.** Six more tests fail in the DevBox on a clean `main` and pass in CI:
+`test_browser_identity.py` (2; the DevBox Chromium reports `headlesschrome` in its brand list)
+and `test_network_dir_event_log_index.py` (4). They are environment failures, like the QVD ones.
+
 **Update 2026-12-16.** `main` has moved since the baseline:
 
 - `test_renderer_completeness` now fails on `main` itself: a commit there shifted a line in
@@ -484,6 +492,8 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | A token without the `workflow` scope | A push that adds or edits a file under `.github/workflows` is rejected (deleting one is allowed) | Put the workflow text in the PR description for a maintainer to add |
 | `yarn build` in the live checkout | It rewrites `.nuxt` under the running dev server, which then stops answering | Build in a `git worktree` with `node_modules` symlinked, or run `bow-stack restart frontend` afterwards |
 | A `git worktree` lacks downloaded vendor files | `frontend/public/libs` is filled at boot, so 9 Babel/PDF unit tests fail in a fresh worktree | Copy `frontend/public/libs/` into the worktree before running `tests/unit` |
+| Removing a `<style>` block under the dev server | Vite keeps requesting the old style module: 404s in the console and an error overlay that names a line of the script | `bow-stack restart frontend` before judging the page |
+| DOM and pixel comparison for a "zero visual effect" claim | The Nuxt devtools badge animates, so two shots of the same page always differ in one small box at the bottom | Compare the DOM (without `data-v-*`) and ignore that box; mock the API with Playwright `route` to reach states the DevBox has no data for |
 | Citations outside `client_profiles.py` | `tests/unit/test_client_classification.py` cites client lines in its reason strings and no test checks them: 20 went stale without any failure | Run `python tools/agent/repoint_client_citations.py` after editing any backend file (it covers `backend/app` and `backend/tests`, can be run repeatedly, and `--check` exits 1 if a citation would move). Older drift exists on `main` and is not fixed: e.g. `powerbi_client.py:2267` in `client_profiles.py` is 450 lines from the text it was written for |
 | A fix-up tool that is not idempotent | The first citation tool shifted already-corrected numbers when run twice; `test_renderer_completeness` caught it | Derive the target from the base revision every time, never from the number currently in the file |
 | An unused variable that keeps a query | `x = (await db.execute(...)).scalar…()` with `x` never read is either a dead query or a missing step; dropping the name hides which | Leave it and report it (two such sites, see P1.10) |
