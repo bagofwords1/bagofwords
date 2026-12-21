@@ -22,7 +22,6 @@ from fastapi.routing import APIRoute
 from app.routes.rbac import router as rbac_router
 from tests.fixtures.http import auth_headers as _hdr
 
-
 SA_WRITE_DETAIL = "Service accounts cannot manage identities, roles, or keys"
 
 
