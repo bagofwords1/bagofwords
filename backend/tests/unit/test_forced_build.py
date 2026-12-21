@@ -239,6 +239,8 @@ async def test_openai_requires_a_tool_call_when_asked():
     ("claude-mythos-5-1", "auto"),
     ("claude-mythos-5-2", "auto"),
     ("claude-opus-5-5", "auto"),
+    ("claude-opus-5-6", "auto"),
+    ("claude-opus-5", "any"),
     ("claude-fable-5", "any"),       # the 5.0 models still accept forcing
     ("claude-mythos-5", "any"),
 ])
