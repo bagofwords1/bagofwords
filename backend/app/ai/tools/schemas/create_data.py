@@ -28,6 +28,24 @@ VisualizationType = Literal[
 ]
 
 
+class ChartStyle(BaseModel):
+    """How a chart looks, when the user said so."""
+
+    colors: Optional[List[str]] = Field(
+        default=None,
+        description="Palette as hex colors, in series (or pie slice) order. One color paints a single-series chart.",
+    )
+    value_colors: Optional[Dict[str, str]] = Field(
+        default=None,
+        description=(
+            "Hex color per named category or series, spelled as in the result: "
+            "{\"North\": \"#dc2626\"}. The others keep the palette."
+        ),
+    )
+    orientation: Optional[Literal["horizontal", "vertical"]] = Field(default=None, description="Bar charts only.")
+    show_values: Optional[bool] = Field(default=None, description="Print (or hide) each value on a bar, line or area chart.")
+
+
 class CreateDataInput(BaseModel):
     """Input for code-first data creation (no explicit data model).
 
@@ -135,10 +153,50 @@ class CreateDataInput(BaseModel):
         ),
     )
 
+    style: Optional[ChartStyle] = Field(
+        default=None,
+        description=(
+            "Charts only, and only for a look the user asked for in words: a color, a bar "
+            "direction, value labels ('make it green', 'North in red', 'horizontal bars'). "
+            "Never choose colors yourself: without such a request leave this out, so the "
+            "chart keeps the product's own palette. To restyle a chart, call create_data "
+            "again with the same query and this set. Prefer mid-tone hex (green is #16a34a, "
+            "not #00ff00)."
+        ),
+    )
+
     @field_validator("tables_by_source", "source_file_ids", mode="before")
     @classmethod
     def _coerce_list_arguments(cls, value):
         return coerce_json_list(value)
+
+    @field_validator("style", mode="before")
+    @classmethod
+    def _coerce_style(cls, value):
+        # Presentation only: a malformed style must never fail the query. Bad
+        # fields are dropped here, bad colors by sanitize_chart_style.
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return None
+        if isinstance(value, ChartStyle):
+            return value
+        if not isinstance(value, dict):
+            return None
+        clean: Dict[str, Any] = {}
+        colors = value.get("colors")
+        if isinstance(colors, str):
+            colors = [colors]
+        if isinstance(colors, list):
+            clean["colors"] = [c for c in colors if isinstance(c, str)]
+        if isinstance(value.get("value_colors"), dict):
+            clean["value_colors"] = {str(k): v for k, v in value["value_colors"].items() if isinstance(v, str)}
+        if value.get("orientation") in ("horizontal", "vertical"):
+            clean["orientation"] = value["orientation"]
+        if isinstance(value.get("show_values"), bool):
+            clean["show_values"] = value["show_values"]
+        return clean or None
 
     @field_validator("column_formats", mode="before")
     @classmethod

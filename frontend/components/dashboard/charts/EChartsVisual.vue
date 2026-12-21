@@ -135,8 +135,9 @@ function resolveSeriesAggregation(viewV2: any, dm: any, seriesKey: string, serie
 // Get colors from view, theme, or fallback
 function getColors(): any[] {
   // Check view.view (new v2 schema)
-  const viewV2Colors = props.view?.view?.palette?.colors
-  if (Array.isArray(viewV2Colors) && viewV2Colors.length) return viewV2Colors
+  const viewV2Colors = props.view?.view?.palette
+  if (Array.isArray(viewV2Colors?.custom) && viewV2Colors.custom.length) return viewV2Colors.custom
+  if (Array.isArray(viewV2Colors?.colors) && viewV2Colors.colors.length) return viewV2Colors.colors
   
   // Check legacy view.options.colors
   const viewColors = (props.view?.options as any)?.colors
@@ -148,6 +149,11 @@ function getColors(): any[] {
   
   // Default fallback
   return ['#2563eb', '#16a34a', '#ea580c', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#84cc16']
+}
+
+// Colours chosen for named series or categories (view.valueColors)
+function valueColor(name: any): string | undefined {
+  return (props.view?.view as any)?.valueColors?.[String(name)]
 }
 
 function resolveColorInput(input: any): any {
@@ -272,7 +278,7 @@ function buildPieOptions(rows: any[], dm: any): EChartsOption {
       .map(([name, vals], i: number) => ({
         name,
         value: aggregateValues(vals, aggFn),
-        itemStyle: { color: resolveColorInput(colors[i % colors.length]) }
+        itemStyle: { color: resolveColorInput(valueColor(name) || colors[i % colors.length]) }
       }))
       .filter((d: any) => d.name != null && d.value != null && !Number.isNaN(d.value))
   } else {
@@ -280,7 +286,7 @@ function buildPieOptions(rows: any[], dm: any): EChartsOption {
       .map((r: any, i: number) => ({
         name: r[keyLower],
         value: Number(r[valLower]),
-        itemStyle: { color: resolveColorInput(colors[i % colors.length]) }
+        itemStyle: { color: resolveColorInput(valueColor(r[keyLower]) || colors[i % colors.length]) }
       }))
       .filter((d: any) => d.name != null && !Number.isNaN(d.value))
   }
@@ -363,7 +369,7 @@ function buildCartesianOptions(rows: any[], dm: any): EChartsOption {
 
       // Find series style override from v2 schema
       const styleOverride = viewV2?.seriesStyles?.find((s: any) => s.key === group)
-      const color = resolveColorInput(styleOverride?.color || colors[i % colors.length])
+      const color = resolveColorInput(styleOverride?.color || valueColor(group) || colors[i % colors.length])
 
       const base: any = {
         name: styleOverride?.label || group,
@@ -419,12 +425,15 @@ function buildCartesianOptions(rows: any[], dm: any): EChartsOption {
         })
 
         const styleOverride = viewV2?.seriesStyles?.find((st: any) => st.key === seriesKey)
-        const color = resolveColorInput(styleOverride?.color || colors[i % colors.length])
+        const color = resolveColorInput(styleOverride?.color || valueColor(seriesKey) || colors[i % colors.length])
         
         const base: any = {
           name: styleOverride?.label || s.name,
           type: chartType,
-          data,
+          // One bar series: a category may have a colour of its own.
+          data: chartType === 'bar' && dm.series.length === 1
+            ? data.map((value, ci) => (valueColor(categories[ci]) ? { value, itemStyle: { color: valueColor(categories[ci]) } } : value))
+            : data,
           itemStyle: barBorderRadius ? { color, borderRadius: barBorderRadius } : { color }
         }
         if (chartType === 'line' && (variant === 'area' || t === 'area_chart')) {
