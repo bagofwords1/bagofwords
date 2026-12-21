@@ -51,6 +51,12 @@ const countries = [{ country: 'USA', revenue: 523.06 }, { country: 'Canada', rev
   const m = figureModel(te('line_chart', rows, { x: 'm', y: ['a', 'b'], seriesStyles: [{ value: 'b', label: 'Bravo' }] }))
   assert.deepEqual(m.series.map((s) => s.name), ['a', 'Bravo'])
 }
+// Colours, value labels and direction chosen for the chart are read from its view.
+{
+  const m = figureModel(te('bar_chart', countries, { x: 'country', y: 'revenue', palette: { custom: ['#16a34a'] }, valueColors: { USA: '#dc2626' }, showValues: false, orientation: 'vertical' }))
+  assert.deepEqual([m.kind, m.colors, m.valueColors, m.showValues], ['columns', ['#16a34a'], { USA: '#dc2626' }, false])
+  assert.deepEqual(figureModel(te('bar_chart', countries, { x: 'country', y: 'revenue' })).colors, [])
+}
 // Never a figure: a count card, a one-cell result.
 assert.equal(figureModel(te('count', [{ total: 412 }])).kind, 'number')
 assert.equal(figureModel(te('table', [{ total: 412 }])).kind, 'number')
@@ -64,10 +70,12 @@ assert.equal(figureModel(te('pie_chart', countries, { category: 'country', value
   assert.equal(figureModel(t).partial, true)
   assert.equal(figureModel(t, { rows: countries }).partial, false)
 }
-// Units: currency, percent from either 0-1 or 0-100, compact for big numbers.
+// Units: currency, percent (the value already is one, as in every other chart), compact for big numbers.
 assert.equal(formatFigureValue(523.06, 'currency', 'USD', 'en'), '$523.06')
 assert.equal(formatFigureValue(60, 'currency', 'USD', 'en', true), '$60')
-assert.equal(formatFigureValue(0.224, 'percent'), '22.4%')
+assert.equal(formatFigureValue(0.8, 'percent'), '0.8%', 'growth of 0.8% is not 80%')
+assert.equal(formatFigureValue(-0.25, 'percent'), '-0.25%')
+assert.equal(formatFigureValue(4.58056, 'percent'), '4.6%')
 assert.equal(formatFigureValue(22.4, 'percent'), '22.4%')
 assert.equal(formatFigureValue(1250000, 'number', 'USD', 'en', true), '1.25M')
 console.log('PASS: figures follow create_data inference; single values are never figures')

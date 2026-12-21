@@ -4,7 +4,8 @@ import logging
 import re
 import time as _time
 from contextlib import nullcontext
-from typing import AsyncIterator, Dict, Any, Type, Optional, List, Union
+from typing import AsyncIterator, Dict, Any, Type, Optional, List, Tuple, Union
+from PIL import ImageColor
 from pydantic import BaseModel
 from app.services.artifact_payload import partial_rows_note
 from app.core.otel import get_tracer
@@ -43,6 +44,7 @@ from app.ai.llm import LLM
 from app.ai.llm.types import Message, TextDeltaEvent
 from app.dependencies import async_session_maker
 from app.services.usage_policy_service import UsageLimitContext
+from app.ai.tools.schemas.create_data import ChartStyle
 from app.ai.tools.schemas.create_data_model import normalize_group_by
 from app.ai.schemas.codegen import CodeGenRequest
 from app.ai.prompt_formatters import build_codegen_context
@@ -350,6 +352,63 @@ def sanitize_column_formats(
             if field not in formats and isinstance(dtype, str) and _NUMERIC_DTYPE_RE.match(dtype):
                 formats[field] = dict(wildcard)
     return formats, unknown
+
+
+def _hex_color(value: Any) -> Optional[str]:
+    """``#rrggbb`` for a hex or CSS-named color, else None."""
+    try:
+        rgb = ImageColor.getrgb(str(value).strip())
+    except ValueError:
+        return None
+    return "#{:02x}{:02x}{:02x}".format(*rgb[:3])
+
+
+def sanitize_chart_style(style: Optional[ChartStyle]) -> Tuple[Dict[str, Any], List[str]]:
+    """View fields for the style the user asked for, and the colors that were
+    not colors (reported back to the model)."""
+    if style is None:
+        return {}, []
+    fields: Dict[str, Any] = {}
+    bad: List[str] = []
+    colors = []
+    for raw in (style.colors or [])[:12]:
+        color = _hex_color(raw)
+        colors.append(color) if color else bad.append(str(raw))
+    if colors:
+        fields["colors"] = colors
+    value_colors = {}
+    for name, raw in list((style.value_colors or {}).items())[:50]:
+        color = _hex_color(raw)
+        if color:
+            value_colors[str(name)] = color
+        else:
+            bad.append(f"{name}: {raw}")
+    if value_colors:
+        fields["valueColors"] = value_colors
+    if style.orientation:
+        fields["orientation"] = style.orientation
+    if style.show_values is not None:
+        fields["showValues"] = style.show_values
+    return fields, bad
+
+
+def apply_chart_style(view_payload: Optional[Dict[str, Any]], fields: Dict[str, Any]) -> None:
+    """Write sanitized style fields into a chart's stored view (in place),
+    each only where that chart type has it."""
+    view = view_payload.get("view") if isinstance(view_payload, dict) else None
+    if not fields or not isinstance(view, dict):
+        return
+    kind = view.get("type")
+    cartesian = kind in ("bar_chart", "line_chart", "area_chart")
+    if fields.get("colors") and (cartesian or kind in ("pie_chart", "scatter_plot")):
+        view["palette"] = {**(view.get("palette") or {}), "custom": fields["colors"]}
+    if fields.get("valueColors") and (cartesian or kind == "pie_chart"):
+        view["valueColors"] = fields["valueColors"]
+    if fields.get("orientation") and kind == "bar_chart":
+        view["orientation"] = fields["orientation"]
+        view["horizontal"] = fields["orientation"] == "horizontal"
+    if "showValues" in fields and (cartesian or kind == "heatmap"):
+        view["showValues"] = fields["showValues"]
 
 
 COLUMN_FORMATS_CODE_DIRECTIVE = (
@@ -989,6 +1048,7 @@ class CreateDataTool(Tool):
         *,
         title: Optional[str],
         runtime_ctx: Dict[str, Any],
+        style_fields: Optional[Dict[str, Any]] = None,
     ):
         """Build the final ``data_model`` and ``view`` for a result.
 
@@ -1032,6 +1092,7 @@ class CreateDataTool(Tool):
         view_payload = view_schema.model_dump(exclude_none=True) if view_schema else None
         if not view_payload and final_dm.get("type"):
             view_payload = {"version": "v2", "view": {"type": final_dm.get("type")}}
+        apply_chart_style(view_payload, style_fields or {})
         return final_dm, view_payload, spec_meta
 
     async def _refine_visualization(
@@ -1044,6 +1105,7 @@ class CreateDataTool(Tool):
         allow_llm_see_data: bool,
         fallback_type: str,
         title: Optional[str],
+        style_fields: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Background half of a deferred inference.
 
@@ -1071,6 +1133,7 @@ class CreateDataTool(Tool):
         try:
             final_dm, view_payload, spec_meta = self._finalize_visualization(
                 fallback_type, inferred_dm, formatted, title=title, runtime_ctx=runtime_ctx,
+                style_fields=style_fields,
             )
         except Exception:
             logger.warning("create_data.viz_refine: finalization failed", exc_info=True)
@@ -2672,6 +2735,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         viz_messages_context = codegen_context.messages_context
         defer_viz = bool(runtime_ctx.get("defer_viz_inference")) and effective_type != "table"
         viz_pending = False
+        style_fields, bad_colors = sanitize_chart_style(data.style)
         if defer_viz:
             runtime_ctx["viz_refinement"] = asyncio.create_task(
                 self._refine_visualization(
@@ -2682,6 +2746,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     allow_llm_see_data=allow_llm_see_data,
                     fallback_type=fallback_type,
                     title=data.title,
+                    style_fields=style_fields,
                 ),
                 name="create_data.viz_refine",
             )
@@ -2726,6 +2791,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         current_step_id = runtime_ctx.get("current_step_id")
         final_dm, view_payload, spec_meta = self._finalize_visualization(
             fallback_type, inferred_dm, formatted, title=data.title, runtime_ctx=runtime_ctx,
+            style_fields=style_fields,
         )
         run_span.set_attribute("viz.spec_source", str(spec_meta.get("source")))
         run_span.set_attribute("viz.overrides_applied", len(spec_meta.get("applied") or []))
@@ -2779,6 +2845,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
                         f"column_formats skipped unknown columns: {', '.join(unknown_format_cols)} "
                         "(use the result's column names)"
                     )
+        if style_fields and is_table:
+            summary_parts.append("style ignored: it applies to charts only")
+        if bad_colors:
+            summary_parts.append(f"style skipped invalid colors: {', '.join(bad_colors)} (use hex)")
         result_summary = "; ".join(summary_parts) + "."
 
         observation = CreateDataTool.build_success_observation(
