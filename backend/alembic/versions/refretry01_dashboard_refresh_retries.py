@@ -55,7 +55,9 @@ def downgrade() -> None:
         with op.batch_alter_table("dashboard_refresh_runs") as batch:
             batch.drop_column("attempt")
     have = _columns("artifacts")
-    with op.batch_alter_table("artifacts") as batch:
-        for name in ("refresh_retry_at", "refresh_retry_attempt", "refresh_retry_delay_minutes", "refresh_retries"):
-            if name in have:
-                batch.drop_column(name)
+    # Native DROP COLUMN, not batch_alter_table: on SQLite batch mode rebuilds
+    # `artifacts`, and with foreign keys on, dropping the old table cascades
+    # into every child. Same as prerun01's downgrade.
+    for name in ("refresh_retry_at", "refresh_retry_attempt", "refresh_retry_delay_minutes", "refresh_retries"):
+        if name in have:
+            op.drop_column("artifacts", name)
