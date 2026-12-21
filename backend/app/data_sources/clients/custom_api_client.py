@@ -88,6 +88,7 @@ class CustomApiClient(ToolProviderClient):
         csrf_token_flow: bool = False,
         csrf_fetch_path: Optional[str] = None,
         verify_ssl: Any = True,
+        identity_headers: Optional[Dict[str, str]] = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.auth_type = auth_type
@@ -99,6 +100,10 @@ class CustomApiClient(ToolProviderClient):
         self.username = username
         self.password = password
         self.custom_headers = headers or {}
+        # The signed-in user's identity, resolved per call from the
+        # connection's ``header_injection`` rules (execute_mcp passes it). Sent
+        # last, so nothing else on the request can replace it.
+        self.identity_headers = dict(identity_headers or {})
         self.endpoints = endpoints or []
         # SAP Gateway-style CSRF handshake: write requests must carry a token
         # obtained via a GET with `X-CSRF-Token: Fetch`. The token is bound to
@@ -127,6 +132,22 @@ class CustomApiClient(ToolProviderClient):
             encoded = base64.b64encode(userpass.encode("utf-8")).decode("ascii")
             headers["Authorization"] = f"Basic {encoded}"
         headers.update(self.custom_headers)
+        return headers
+
+    def _request_headers(self, header_params: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        """Headers for one tool call: auth and static headers, then the
+        endpoint's header parameters, then the user's identity headers.
+
+        Identity goes last and replaces any same-named header whatever its
+        letter case: an endpoint header parameter is filled by the model, and
+        a model-supplied ``x-user-email`` must not stand in for the real user.
+        """
+        headers = self._build_headers()
+        headers.update(header_params or {})
+        if self.identity_headers:
+            taken = {name.lower() for name in self.identity_headers}
+            headers = {k: v for k, v in headers.items() if k.lower() not in taken}
+            headers.update(self.identity_headers)
         return headers
 
     def _endpoint_default_policy(self, ep: Dict[str, Any]) -> Optional[str]:
@@ -460,8 +481,7 @@ class CustomApiClient(ToolProviderClient):
             method, url, query_params, body, header_params = self._prepare_request(
                 ep, arguments or {}
             )
-            headers = self._build_headers()
-            headers.update(header_params)
+            headers = self._request_headers(header_params)
 
             def _send(client, hdrs):
                 if body is None:

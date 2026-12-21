@@ -62,6 +62,7 @@ class ErrorCode(str, Enum):
     MCP_DISABLED = "mcp.disabled"
     SHARING_PUBLIC_DISABLED = "sharing.public_disabled"
     MCP_DYNAMIC_PARAMS_INVALID = "mcp.dynamic_params_invalid"
+    CONNECTION_USER_HEADERS_INVALID = "connection.user_headers_invalid"
 
     # Host applications and embedded artifacts
     HOST_APP_NOT_FOUND = "host_app.not_found"

@@ -173,6 +173,9 @@ class ResolvedField:
 @dataclass
 class ResolvedContext:
     headers: Dict[str, str] = field(default_factory=dict)
+    # The subset of ``headers`` that came from ``header_injection`` rules (the
+    # user's identity), as opposed to the connection's static headers.
+    identity_headers: Dict[str, str] = field(default_factory=dict)
     argument_key: str = DEFAULT_ARGUMENT_KEY
     fields: List[ResolvedField] = field(default_factory=list)
     dynamic_params: Dict[str, Any] = field(default_factory=dict)
@@ -234,6 +237,7 @@ def build_plan(
         value = resolve_source(rule.get("source", ""), ctx)
         if value:  # omit empty headers — an empty header is noise, not context
             resolved.headers[header] = value
+            resolved.identity_headers[header] = value
 
     # --- metadata fields ---
     meta = config.get("metadata_injection") or {}
@@ -272,6 +276,58 @@ def build_plan(
             logger.info("dynamic params: dropped keys not allowed on this connection: %s", dropped)
 
     return resolved
+
+
+def identity_header_overrides(plan: Optional[ResolvedContext]) -> Dict[str, str]:
+    """The plan's identity headers as a client sends them.
+
+    For clients that take the user's identity apart from the static headers
+    (the Custom API client), so it can outrank anything else on the request.
+    Values are made header-safe the same way LLM provider headers are: line
+    breaks dropped, non-ASCII percent-encoded — a directory name with an
+    accent must not fail the call.
+    """
+    if plan is None or not plan.identity_headers:
+        return {}
+    from app.ai.llm.header_injection import _clean_header_value
+    out: Dict[str, str] = {}
+    for name, value in plan.identity_headers.items():
+        cleaned = _clean_header_value(value)
+        if cleaned:
+            out[name] = cleaned
+    return out
+
+
+def validate_header_forwarding(config: Dict[str, Any]) -> None:
+    """Reject malformed ``headers`` / ``header_injection`` before they are saved.
+
+    Raises ValueError with a message fit for the API response.
+    """
+    if not isinstance(config, dict):
+        return
+    rules = config.get("header_injection")
+    if rules is not None and not isinstance(rules, list):
+        raise ValueError("User headers must be a list of {header, source} rules.")
+    headers = config.get("headers")
+    from app.ai.llm.header_injection import validate_header_config
+    validate_header_config(headers if isinstance(headers, dict) else None, rules)
+    for rule in rules or []:
+        if not isinstance(rule, dict):
+            continue
+        source = str(rule.get("source") or "").strip()
+        if source and not _is_known_source(source):
+            raise ValueError(f"Unknown user header source: {source!r}")
+
+
+_PLAIN_SOURCES = ("user.email", "user.name", "user.id", "membership.role")
+
+
+def _is_known_source(source: str) -> bool:
+    if source.startswith("static:"):
+        return True
+    if source.startswith("membership.attr:"):
+        return bool(source.split(":", 1)[1].strip())
+    return source in _PLAIN_SOURCES
 
 
 def _connection_config(connection: Connection) -> Dict[str, Any]:
