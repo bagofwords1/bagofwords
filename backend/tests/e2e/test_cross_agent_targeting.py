@@ -15,10 +15,6 @@ from types import SimpleNamespace
 import pytest
 
 
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
 async def _seed_agent_with_table(org_id, name, table):
     from app.dependencies import async_session_maker
     from app.models.data_source import DataSource

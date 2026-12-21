@@ -20,10 +20,7 @@ from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
 from app.models.llm_usage_record import LLMUsageRecord
-
-
-def _headers(token: str, org_id: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 async def _seed_usage(org_id: str, records: list[dict]) -> dict:

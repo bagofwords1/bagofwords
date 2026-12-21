@@ -20,14 +20,11 @@ import httpx
 import pytest
 
 from tests.fixtures.litellm_proxy import group
+from tests.fixtures.http import auth_headers as _h
 
 BASE = "https://proxy.example"
 KEY = "dummy-proxy-key"
 SWITCHES = ("litellm_auto_sync", "litellm_auto_add", "litellm_auto_prune")
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _serve(proxy, *rows):

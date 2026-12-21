@@ -13,7 +13,6 @@ Covers the two bug classes fixed together:
    the planner context builders must not render it for other readers, and
    code-execution loadables must refuse it.
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -24,14 +23,8 @@ from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.widget import Widget
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.http import auth_headers as _hdr
+from tests.fixtures.aio import run as _run
 
 
 STEP_CODE = """

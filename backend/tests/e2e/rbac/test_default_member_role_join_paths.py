@@ -28,15 +28,12 @@ import pytest
 from sqlalchemy import select
 
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _headers
 
 # A permission the unassigned baseline does not grant, so holding it proves the
 # custom role's permissions — not just its name — reached the user.
 CUSTOM_PERMISSION = "create_reports"
 PASSWORD = "Test1234!"
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _xlsx(emails):

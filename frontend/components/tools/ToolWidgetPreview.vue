@@ -1166,12 +1166,11 @@ const rowCount = computed(() => {
 const isHydratingStep = ref(false)
 
 // Execution duration for display
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
 const executionDuration = computed(() => {
   const ms = (props.toolExecution as any)?.duration_ms
   if (!ms || ms < 100) return null
-  if (ms < 1000) return `${ms}ms`
-  const seconds = (ms / 1000).toFixed(1)
-  return `${seconds}s`
+  return durationMs(ms)
 })
 
 const chartVisualTypes = new Set<string>([
@@ -1649,15 +1648,6 @@ async function addToDashboard() {
   }
 }
 
-// Helper for external broadcasts
-function broadcastDefaultStep(step: any) {
-  try {
-    if (step?.query_id) {
-      window.dispatchEvent(new CustomEvent('query:default_step_changed', { detail: { query_id: step.query_id, step } }))
-    }
-  } catch {}
-}
-
 // Window listeners registered by THIS instance. Kept per instance (not on a
 // window global) because several previews live on a page at once — the
 // timeline cards plus the side-panel copy — and a shared slot would let the
@@ -1798,7 +1788,6 @@ async function addToSpreadsheet() {
   const step = effectiveStep.value
   if (!step?.data?.columns || !step?.data?.rows) return
   // Build a clean payload with columns (headerName + field) and rows keyed by field
-  const columns = step.data.columns
   const rows = step.data.rows
   // Also add lowercase keys to rows for backwards compatibility with cached taskpane
   const normalizedRows = rows.map((row: any) => {

@@ -309,7 +309,7 @@
                 </div>
                 <div class="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 px-4 py-3">
                   <div class="text-2xs uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ $t('profile.usage.data') }}</div>
-                  <div class="text-lg font-semibold text-gray-900 dark:text-gray-100 mt-1">{{ formatBytes(usage.data_bytes.used) }}</div>
+                  <div class="text-lg font-semibold text-gray-900 dark:text-gray-100 mt-1">{{ formatBytes(usage.data_bytes.used || 0) }}</div>
                   <div v-if="usage.data_bytes.limit" class="text-2xs text-ink-muted">/ {{ formatBytes(usage.data_bytes.limit) }}</div>
                   <div v-if="usage.daily.data_bytes.limit != null" class="mt-1 text-2xs" :class="(usage.daily.data_bytes.percent ?? 0) >= 100 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-ink-muted'" data-testid="usage-today-data_bytes">{{ $t('profile.usage.today', { used: formatBytes(usage.daily.data_bytes.used), limit: formatBytes(usage.daily.data_bytes.limit) }) }}</div>
                 </div>
@@ -934,7 +934,7 @@ const { personalKeysAllowed, loadPolicy } = useApiKeyPolicy()
 
 const _apiKeyDf = useFormatDate()
 function formatApiKeyDate(dateStr: string) {
-  return _apiKeyDf.format(dateStr, { year: 'numeric', month: 'short', day: 'numeric' })
+  return _apiKeyDf.formatDate(dateStr)
 }
 
 async function loadApiKeys() {
@@ -1010,7 +1010,7 @@ const mcpConfig = computed(() => {
   }, null, 2)
 })
 function mcpFormatDate(dateStr: string) {
-  return _apiKeyDf.format(dateStr, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return _apiKeyDf.formatDateTime(dateStr)
 }
 async function copyMcp(text: string | undefined) {
   if (!text) return
@@ -1156,18 +1156,8 @@ const usage = computed(() => {
   }
 })
 
-function formatNumber(n: number | null | undefined): string {
-  if (n == null) return '0'
-  return new Intl.NumberFormat().format(n)
-}
-function formatBytes(n: number | null | undefined): string {
-  if (!n) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let v = n
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
-  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`
-}
+const { formatNumber: formatPlainNumber } = useFormatNumber()
+const formatNumber = (n: number | null | undefined): string => formatPlainNumber(n ?? 0)
 
 // --- Appearance (color mode) ---
 const { forcedMode: forcedAppearance } = useBrandTheme()

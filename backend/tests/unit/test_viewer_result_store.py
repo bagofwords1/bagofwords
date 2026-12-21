@@ -17,7 +17,6 @@ Run:
     cd backend
     uv run pytest tests/unit/test_viewer_result_store.py -v
 """
-import asyncio
 import uuid
 from datetime import datetime
 
@@ -29,6 +28,7 @@ from app.models.report import Report
 from app.models.step import Step
 from app.models.step_user_result import StepUserResult
 from app.services.viewer_result_store import store_viewer_result
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.db  # opens real sessions — see tests/unit/conftest.py
 
@@ -37,10 +37,6 @@ pytestmark = pytest.mark.db  # opens real sessions — see tests/unit/conftest.p
 # is the relationship fan-out this guards against.
 def _other_tables(statements):
     return [s for s in statements if "step_user_results" not in s.lower()]
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _frame(n):

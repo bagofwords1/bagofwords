@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from app.services.external_platform_service import ExternalPlatformService
+from tests.fixtures.http import auth_headers as _headers
 
 
 @pytest.fixture
@@ -22,10 +23,6 @@ def mock_whatsapp_probe(monkeypatch):
                                           "verified_name": "Acme"}}
 
     monkeypatch.setattr(ExternalPlatformService, "_test_whatsapp_token", _ok)
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _connect_number(test_client, token, org_id):

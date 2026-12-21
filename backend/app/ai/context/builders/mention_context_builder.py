@@ -77,7 +77,6 @@ class MentionContextBuilder:
                     ent = await self._get_in_org(Entity, m.object_id)
                     if ent is None:
                         continue
-                    tags = (getattr(ent, "tags", None) or [])[:max_tags_preview]
                     # Derive columns and sample from the POLICY-resolved data:
                     # on a user-scoped source the cached snapshot is the
                     # owner's row slice and must not leak into another

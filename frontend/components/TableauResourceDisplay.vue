@@ -101,11 +101,6 @@ function getResourceIcon(resourceType: string): string {
   return iconMap[resourceType] || 'heroicons:document';
 }
 
-function truncateText(text: string, maxLength: number): string {
-  if (!text) return '';
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '...';
-}
 </script>
 
 

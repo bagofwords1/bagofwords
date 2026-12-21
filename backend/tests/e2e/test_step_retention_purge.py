@@ -22,7 +22,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_step_retention_purge.py -v
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -34,12 +33,9 @@ from app.models.widget import Widget
 from app.models.query import Query
 from app.models.step import Step
 from app.services.maintenance_service import purge_step_payloads_for_organization
+from tests.fixtures.aio import run as _run
 
 RETENTION_DAYS = 14
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed_report_with_stale_steps(org_id: str, user_id: str, **report_overrides):

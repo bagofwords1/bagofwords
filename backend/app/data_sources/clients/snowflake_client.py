@@ -313,7 +313,7 @@ class SnowflakeClient(DataSourceClient):
                 df.attrs[SOURCE_QUERY_ID_ATTR] = qid
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     def get_tables(self) -> List[Table]:

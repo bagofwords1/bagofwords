@@ -48,6 +48,8 @@ import DataSourceIcon from '~/components/DataSourceIcon.vue'
 interface KSelectOption {
   value: string
   label: string
+  // Shown on the button instead of `label`, which stays in the list.
+  shortLabel?: string
   type?: string
   connectorKey?: string | null
   iconToken?: string | null
@@ -87,7 +89,10 @@ const displayLabel = computed(() => {
   if (props.multiple) {
     const a = props.modelValue || []
     if (!a.length) return props.placeholder || 'Any'
-    const labels = a.map((v: string) => props.options.find(o => o.value === v)?.label || v)
+    const labels = a.map((v: string) => {
+      const o = props.options.find(o => o.value === v)
+      return o?.shortLabel || o?.label || v
+    })
     if (props.summarize && labels.length > 1) return `${labels[0]} +${labels.length - 1}`
     return labels.join(', ')
   }

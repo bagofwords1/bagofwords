@@ -171,7 +171,6 @@ async def dashboards_using_connection_anywhere(db, organization_id: str, connect
     dashboard. Each dashboard entry also carries ``agent_id`` and ``agent``
     (the agent of its first use); a dashboard sure through one agent is not
     "maybe" through another."""
-    from app.models.connection import Connection
     from app.models.domain_connection import domain_connection
 
     try:

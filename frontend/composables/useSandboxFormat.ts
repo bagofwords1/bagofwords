@@ -2,16 +2,16 @@
 // in the active locale.
 import type { Ref } from 'vue'
 import { parseSandboxDate } from '~/composables/useSandboxApi'
+import { formatDurationMs } from '~/utils/formatDuration'
 
 // `inLocale`: format in that locale instead of the app's (a tool block in a
 // report speaks the response's language, see useResponseI18n).
 export function useSandboxFormat(inLocale?: Ref<string>) {
   const locale = inLocale || useI18n().locale
 
-  function formatDate(value?: string | null) {
-    if (!value) return ''
-    return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(parseSandboxDate(value))
-  }
+  // Date and time in the app's one format and the organization's timezone (useFormatDate).
+  const orgDates = useFormatDate()
+  const formatDate = (value?: string | null) => orgDates.formatDateTime(value, {}, locale.value)
 
   // "3 minutes ago" / "in 29 days", relative to `now` (ms).
   function relative(value: string, now: number = Date.now()) {
@@ -26,19 +26,8 @@ export function useSandboxFormat(inLocale?: Ref<string>) {
     return format.format(Math.round(seconds / 86400), 'day')
   }
 
-  // A length of time in the two largest units: "0.4 s", "42 s", "3 min 05 s", "2 h 10 min".
-  function duration(ms: number) {
-    const unit = (value: number, name: 'second' | 'minute' | 'hour', digits = 0) =>
-      new Intl.NumberFormat(locale.value, {
-        style: 'unit', unit: name, unitDisplay: 'narrow', maximumFractionDigits: digits,
-      }).format(value)
-    const total = Math.max(0, ms) / 1000
-    if (total < 10) return unit(total, 'second', 1)
-    const seconds = Math.floor(total)
-    if (seconds < 60) return unit(seconds, 'second')
-    if (seconds < 3600) return `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`
-    return `${unit(Math.floor(seconds / 3600), 'hour')} ${unit(Math.floor((seconds % 3600) / 60), 'minute')}`
-  }
+  // A length of time in the app's one duration format (utils/formatDuration).
+  const duration = (ms: number) => formatDurationMs(ms, locale.value)
 
   function between(start?: string | null, end?: string | null, now: number = Date.now()) {
     if (!start) return ''

@@ -19,13 +19,10 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from tests.fixtures.http import auth_headers as _auth
 
 
 ORIGINAL = "Revenue excludes cancelled orders. Use net amounts for all metrics."
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _new_admin(create_user, login_user, whoami):

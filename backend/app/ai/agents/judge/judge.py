@@ -1,3 +1,4 @@
+import logging
 from app.ai.llm.pii.context import pii_context
 from app.ai.llm import LLM
 from app.models.llm_model import LLMModel
@@ -8,6 +9,8 @@ from typing import Callable, Optional
 import json
 from app.schemas.ai.planner import PlannerInput
 import asyncio
+
+logger = logging.getLogger(__name__)
 
 
 def judge_model_allowed(model) -> bool:
@@ -202,7 +205,7 @@ class Judge:
                 return 3, 3, ""
 
         except Exception as e:
-            print(f"Error in score_instructions_and_context: {e}")
+            logger.info(f"Error in score_instructions_and_context: {e}")
             return 3, 3, ""  # Default middle scores on error
 
     async def score_response_quality(self, original_prompt, messages_context, observation_data=None) -> tuple[int, str]:
@@ -293,7 +296,7 @@ class Judge:
                 return {"response_score": 3, "reasoning": "", "answered": None}
 
         except Exception as e:
-            print(f"Error in score_response_quality: {e}")
+            logger.info(f"Error in score_response_quality: {e}")
             return {"response_score": 3, "reasoning": "", "answered": None}  # Default middle score on error
 
     # --------------------------------------------------------------

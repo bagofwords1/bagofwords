@@ -7,11 +7,11 @@ Contracts (PO-scan review follow-up):
   run (multi-source scans: OneDrive then Drive).
 - Failed calls and unknown agents never change focus.
 """
-import asyncio
 from types import SimpleNamespace
 
 
 from app.ai.agent_v2 import AgentV2
+from tests.fixtures.aio import run as _run
 
 
 class _FakeDB:
@@ -40,10 +40,6 @@ def _agent(attached_ids, explicit_focus=None, used=(), set_by_use=False):
     a.loaded_agent_ids = set()
     a._focus_set_by_use = set_by_use
     return a
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def test_file_tool_use_sets_focus():

@@ -59,6 +59,7 @@ const notice = computed(() => {
   if (job.value?.status !== 'completed') return ''
   return t(partial.value ? 'schemaIdentity.partial' : 'schemaIdentity.updated')
 })
+const _df = useFormatDate()
 const refreshedLabel = computed(() => {
   // A credential's last_used_at is not a schema refresh timestamp.
   const value = job.value?.status === 'completed' ? job.value.finished_at : null
@@ -66,7 +67,7 @@ const refreshedLabel = computed(() => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return t('schemaIdentity.unknown')
   return t(partial.value ? 'schemaIdentity.attemptedAt' : 'schemaIdentity.refreshedAt', {
-    time: new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(date),
+    time: _df.formatDateTime(date),
   })
 })
 const timestamp = computed(() => {

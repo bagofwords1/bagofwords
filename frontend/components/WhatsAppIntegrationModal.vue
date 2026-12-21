@@ -312,43 +312,11 @@ async function loadUsers(id: string) {
   }
 }
 
-// ---- Session staleness (org-wide) ----
-const sessionMaxAgeHours = ref<number>(24)
-const savingSessionMaxAge = ref(false)
-
-async function loadSessionMaxAge() {
-  const res = await useMyFetch('/api/organization/settings')
-  if (res.status.value === 'success') {
-    const v = (res.data.value as any)?.config?.whatsapp_session_max_age_hours
-    if (typeof v === 'number' && v > 0) sessionMaxAgeHours.value = v
-  }
-}
-
-async function saveSessionMaxAge() {
-  const v = sessionMaxAgeHours.value
-  if (!Number.isInteger(v) || v < 1 || v > 720) {
-    toast.add({ title: t('settings.integrations.channels.common.sessionStalenessInvalid'), color: 'amber' })
-    return
-  }
-  savingSessionMaxAge.value = true
-  const res = await useMyFetch('/api/organization/settings', {
-    method: 'PUT',
-    body: { config: { whatsapp_session_max_age_hours: v } },
-  })
-  savingSessionMaxAge.value = false
-  if (res.status.value === 'success') {
-    toast.add({ title: t('settings.integrations.channels.common.sessionStalenessSaved'), color: 'green' })
-  } else {
-    toast.add({
-      title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-      description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-      color: 'red',
-    })
-  }
-}
+// ---- Session staleness (org-wide; the backend default for WhatsApp is 24 h) ----
+const { sessionMaxAgeHours, savingSessionMaxAge, loadOrgSettings, saveSessionMaxAge } = useChannelOrgSettings('whatsapp', 24)
 
 onMounted(() => {
-  if (instances.value.length) loadSessionMaxAge()
+  if (instances.value.length) loadOrgSettings()
 })
 
 // ---- Connect a new number ----

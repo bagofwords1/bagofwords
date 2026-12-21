@@ -22,6 +22,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from app.utils.stem import stem as _english_stem
+
 # Bump when tokenization or sectioning changes in a way that makes stored
 # sections disagree with fresh ones: files indexed under an older version are
 # re-indexed on the next run.
@@ -62,36 +64,6 @@ QUERY_STOPWORDS = frozenset({
     "אני", "אנחנו", "הם", "לא", "כן", "אם", "אבל", "כמו", "יש", "אין", "רק",
     "מה", "איפה", "איזה", "קובץ", "מסמך",
 })
-
-
-def _english_stem(word: str) -> str:
-    """Light suffix stripper: plurals, -ing, -ed. Applied to documents and
-    queries alike, so only consistency matters, not linguistic correctness.
-
-    Same rules as ``app.ai.context.keyword_match.stem`` (instruction/memory
-    matching); kept here so a file client does not import the agent context
-    package. Changing either changes what matches — bump
-    ``FULLTEXT_INDEX_VERSION`` when this one changes.
-    """
-    if len(word) <= 3:
-        return word
-    if word.endswith("ies") and len(word) > 4:
-        return word[:-3] + "y"
-    stemmed = word
-    if word.endswith("es") and len(word) - 2 >= 3 and (
-        word[-3] in "sxz" or word.endswith(("ches", "shes"))
-    ):
-        stemmed = word[:-2]
-    elif word.endswith("s") and not word.endswith("ss") and len(word) - 1 >= 3:
-        stemmed = word[:-1]
-    else:
-        for suffix in ("ing", "ed"):
-            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
-                stemmed = word[: -len(suffix)]
-                break
-    if len(stemmed) >= 4 and stemmed[-1] == stemmed[-2] and stemmed[-1] not in "aeiou":
-        stemmed = stemmed[:-1]
-    return stemmed
 
 
 @dataclass(frozen=True)

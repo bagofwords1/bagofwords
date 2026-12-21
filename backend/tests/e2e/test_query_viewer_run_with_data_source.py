@@ -26,7 +26,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_query_viewer_run_with_data_source.py -v
 """
-import asyncio
 import uuid
 from datetime import datetime
 
@@ -37,10 +36,7 @@ from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # Reports how many clients the run was handed, so a run that "succeeds" with

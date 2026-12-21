@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Iterable, Set
 
+from app.utils.stem import stem
+
 STOPWORDS = frozenset({
     "the", "a", "an", "of", "and", "for", "to", "in", "by", "with", "on",
     "is", "are", "be", "this", "that", "it", "as", "at", "from", "or",
@@ -35,35 +37,6 @@ def extract_keywords(text: str, stopwords: Iterable[str] = STOPWORDS, *, unicode
     stop = stopwords if isinstance(stopwords, (set, frozenset)) else set(stopwords)
     words = splitter.split((text or "").lower())
     return {w for w in words if w and len(w) >= 2 and w not in stop}
-
-
-def stem(word: str) -> str:
-    """Very light suffix stripper so morphological variants map to the same
-    stem (revenues/revenue, churned/churn, cancelling/cancel, matches/match).
-
-    Both query and document keywords go through this, so the only thing
-    that matters is consistency — not linguistic correctness.
-    """
-    if len(word) <= 3:
-        return word
-    if word.endswith("ies") and len(word) > 4:
-        return word[:-3] + "y"
-    stemmed = word
-    if word.endswith("es") and len(word) - 2 >= 3 and (
-        word[-3] in "sxz" or word.endswith(("ches", "shes"))
-    ):
-        stemmed = word[:-2]          # matches -> match, boxes -> box
-    elif word.endswith("s") and not word.endswith("ss") and len(word) - 1 >= 3:
-        stemmed = word[:-1]          # revenues -> revenue, sales -> sale
-    else:
-        for suffix in ("ing", "ed"):
-            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
-                stemmed = word[: -len(suffix)]
-                break
-    # Collapse a trailing double consonant (cancell -> cancel, plann -> plan)
-    if len(stemmed) >= 4 and stemmed[-1] == stemmed[-2] and stemmed[-1] not in "aeiou":
-        stemmed = stemmed[:-1]
-    return stemmed
 
 
 def score_text(searchable: str, keywords: Set[str], stopwords: Iterable[str] = STOPWORDS, *, unicode: bool = False) -> float:

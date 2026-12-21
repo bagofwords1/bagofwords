@@ -9,7 +9,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_client_key_survives_rename.py -v
 """
-import asyncio
 import uuid
 from datetime import datetime
 
@@ -20,10 +19,7 @@ from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _code(key: str, sql: str = "SELECT 7 AS n") -> str:

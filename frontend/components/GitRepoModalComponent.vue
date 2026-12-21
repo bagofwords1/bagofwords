@@ -966,12 +966,7 @@ function getProviderIcon(provider: string) {
 
 const _df = useFormatDate()
 function formatDate(dateStr: string) {
-    return _df.format(dateStr, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    })
+    return _df.formatDateTime(dateStr)
 }
 
 const { relativeTime: formatTimeAgo } = useRelativeTime()

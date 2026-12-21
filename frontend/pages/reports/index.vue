@@ -610,13 +610,7 @@ const visibleProject = (report: any) => {
 }
 
 const _df = useFormatDate()
-const formatDate = (iso: string) => {
-    if (!iso) return ''
-    const datePart = _df.format(iso, { month: 'short', day: 'numeric', year: 'numeric' })
-    if (!datePart) return ''
-    const timePart = _df.format(iso, { hour: 'numeric', minute: '2-digit', hour12: true })
-    return `${datePart} • ${timePart}`
-}
+const formatDate = (iso: string) => _df.formatDateTime(iso)
 
 const statusFilterOptions = computed(() => [
     { value: 'all', label: t('reports.filters.allStatus') },

@@ -29,6 +29,20 @@ from app.ai.llm.reasoning import (
 
 
 
+def hold_batched_reaction(outcomes: list) -> None:
+    """A reaction may end the turn only when it was the step's only call.
+
+    Batched with other calls, their results have not been read yet: ending
+    there would drop the answer they were fetched for, or leave a ✅ on work
+    that failed. The turn goes on and the planner decides with the results."""
+    if len(outcomes) < 2:
+        return
+    for outcome in outcomes:
+        observation = outcome.get("observation")
+        if outcome.get("tool_name") == "react_to_message" and isinstance(observation, dict):
+            observation.pop("analysis_complete", None)
+
+
 def repeated_call_action(actions: list, threshold: int) -> Optional[str]:
     """Escalation policy for identical successful tool calls in one turn.
 
@@ -8383,6 +8397,7 @@ class AgentV2:
                                     mode=self._instruction_mode,
                                     channel=getattr(self.context_hub, "instruction_channel", None),
                                     application_id=getattr(self.context_hub, "application_id", None),
+                                    platform_id=getattr(self.context_hub, "instruction_platform_id", None),
                                 )
                                 # On demand: reuse the run-start query so the
                                 # catalog keeps its match ordering. Off: the
@@ -10499,6 +10514,7 @@ class AgentV2:
                                 round_index=loop_index,
                                 outcomes=outcomes,
                             )
+                            hold_batched_reaction(outcomes)
                             for _o in outcomes:
                                 # Most skipped actions are non-events for breaker
                                 # accounting.  A policy may, however, reject an
@@ -11901,7 +11917,7 @@ class AgentV2:
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
                 span.record_exception(e)
-                print(f"Error emitting SSE event: {e}")
+                logger.info(f"Error emitting SSE event: {e}")
 
     async def _finalize_training_build(self):
         """Leave the training build in draft for the user to review and approve.

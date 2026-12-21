@@ -21,7 +21,7 @@ cd frontend
 node tests/instructions/agent-card.mjs
 node tests/instructions/knowledge-multi-signin.mjs
 SINGLE=1 node tests/instructions/knowledge-multi-signin.mjs
-node tests/data_sources/connection-signin-status.mjs
+node tests/unit/connectionSigninStatus.mjs
 ```
 
 Run preview scripts sequentially because Nuxt regenerates routes. They mount the real KnowledgeExplorer on temporary preview pages, intercept API boundaries with synthetic data, and clean up the pages afterward. No real provider login or customer credentials are used.

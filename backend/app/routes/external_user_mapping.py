@@ -154,7 +154,9 @@ async def verify_integration_user_token(
     # This would be handled by your frontend
     return {
         "token": token,
-        "verification_url": f"/settings/integrations/verify/{token}/complete"
+        "verification_url": f"/settings/integrations/verify/{token}/complete",
+        # Lets the verify page show the right channel when completing fails.
+        "platform_type": mapping.platform_type,
     }
 
 # Protected endpoint to complete verification after sign-in

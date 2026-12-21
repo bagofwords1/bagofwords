@@ -33,6 +33,8 @@ from app.services.query_service import QueryService
 from app.schemas.visualization_schema import VisualizationCreate
 from app.schemas.view_schema import ViewSchema
 
+logger = logging.getLogger(__name__)
+
 _DB_COMMIT_TIMEOUT_S = 35.0
 
 
@@ -880,7 +882,7 @@ class ProjectManager:
         await db.execute(stmt)
         await db.commit()
         # No object to refresh after deletion
-        print(f"Deleted existing text widgets for report {report_id}") # Optional logging
+        logger.info(f"Deleted existing text widgets for report {report_id}") # Optional logging
 
     async def append_block_to_active_dashboard_layout(self, db, report_id: str, block: dict):
         """Append or update a block in the active dashboard layout for the report.

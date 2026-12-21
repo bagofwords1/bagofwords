@@ -156,12 +156,6 @@ const windowLabel = computed<string>(() => {
   return ''
 })
 
-const expandable = computed(() => succeeded.value)
-
-const open = ref(false)
-function toggleOpen() {
-  if (expandable.value) open.value = !open.value
-}
 
 const outlineOpen = ref(false)
 

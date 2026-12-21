@@ -29,6 +29,8 @@ job is rejected before it runs rather than stopped partway.
 import logging
 from typing import Iterator, List, Tuple
 
+from app.utils.jsonable import jsonable as _jsonable
+
 logger = logging.getLogger(__name__)
 
 # Byte ceiling applied to every extraction job. BigQuery rejects a query whose
@@ -158,18 +160,3 @@ class BigQuerySource:
         except Exception:
             logger.debug("Could not cancel BigQuery job", exc_info=True)
 
-
-def _jsonable(v):
-    """Preview rows go straight to JSON; BigQuery hands back rich types."""
-    import datetime as _dt
-    import decimal
-
-    if v is None or isinstance(v, (str, int, float, bool)):
-        return v
-    if isinstance(v, decimal.Decimal):
-        return float(v)
-    if isinstance(v, (_dt.datetime, _dt.date, _dt.time)):
-        return v.isoformat()
-    if isinstance(v, (bytes, bytearray)):
-        return v.decode("utf-8", "replace")
-    return str(v)

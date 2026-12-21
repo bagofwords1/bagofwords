@@ -16,15 +16,12 @@ from app.dependencies import async_session_maker
 from app.services import memory_rules as R
 from app.services.memory_rules import MemoryValidationError
 from app.services.memory_service import memory_service
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.db  # opens real sessions — see tests/unit/conftest.py
 
 
 NOW = datetime(2026, 10, 6, 9, 0)
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

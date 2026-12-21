@@ -45,7 +45,6 @@ Run:
 
 Tune dataset size with BOW_REPRO_ROWS (rows per step version, default 15000).
 """
-import asyncio
 import json
 import os
 import re
@@ -66,16 +65,13 @@ from app.models.query import Query
 from app.models.step import Step
 from app.models.visualization import Visualization
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.aio import run as _run
 
 
 ROWS_PER_STEP = int(os.environ.get("BOW_REPRO_ROWS", "15000"))
 N_QUERIES = 4
 N_STEP_VERSIONS = 3        # each query was re-run 3 times
 N_ARTIFACT_VERSIONS = 3    # dashboard was edited 3 times
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 # ---------------------------------------------------------------------------

@@ -63,7 +63,7 @@ const toolHeaderExpanded = activityRef(false)
 
 const { t } = useResponseI18n()
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface Props {
   toolExecution: {
@@ -138,16 +138,6 @@ const codeContent = computed(() => {
   return props.toolExecution.result_json?.code || ''
 })
 
-const executionLog = computed(() => {
-  return props.toolExecution.result_json?.execution_log || ''
-})
-
-const dataPreview = computed(() => {
-  // Try multiple possible paths for data preview
-  return props.toolExecution.result_json?.data_preview?.rows ||
-         props.toolExecution.result_json?.widget_data?.rows || []
-})
-
 const rowCount = computed(() => {
   // Try multiple possible paths for row count
   const totalRows = props.toolExecution.result_json?.stats?.total_rows ||
@@ -170,24 +160,8 @@ const showDuration = computed(() => {
   return props.toolExecution.duration_ms && props.toolExecution.duration_ms > 2000
 })
 
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
-
-function formatCellValue(value: any): string {
-  if (value === null || value === undefined) {
-    return '—'
-  }
-  if (typeof value === 'number') {
-    return value.toLocaleString()
-  }
-  if (typeof value === 'string' && value.length > 50) {
-    return value.substring(0, 50) + '...'
-  }
-  return String(value)
-}
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 function formatMemorySize(bytes: number): string {
   if (bytes === 0) return '0 B'

@@ -110,7 +110,7 @@ async function submit() {
   success_message.value = ''
 
   try {
-    const response = await $fetch('/api/auth/forgot-password', {
+    await $fetch('/api/auth/forgot-password', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

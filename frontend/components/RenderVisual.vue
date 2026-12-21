@@ -22,6 +22,7 @@
 
 <script setup lang="ts">
 import { resolveAxisLabels } from '~/utils/chartAxisLabels';
+import { customColors } from '~/composables/figureModel'
 import { valueFormatter, latestWindowZoom, topSeriesSelection } from '~/utils/chartValueFormat'
 import { ref, watch } from 'vue'
 import type { EChartsOption, SeriesOption } from 'echarts'
@@ -156,9 +157,14 @@ const DEFAULT_PALETTE = ['#2563eb', '#16a34a', '#ea580c', '#dc2626', '#7c3aed', 
 
 // --- Helper: Get colors from view or default ---
 function getColors(): string[] {
-    const viewColors = props.view?.view?.palette?.colors
-    if (Array.isArray(viewColors) && viewColors.length) return viewColors
+    const viewColors = customColors(props.view?.view)
+    if (viewColors.length) return viewColors
     return DEFAULT_PALETTE
+}
+
+// --- Helper: colours chosen for named series or categories ---
+function valueColor(name: any): string | undefined {
+    return (props.view?.view as any)?.valueColors?.[String(name)]
 }
 
 // --- Helper: Base Options ---
@@ -244,7 +250,7 @@ function buildPieOptions(normalizedRows: DataRow[], dataModel: DataModel): EChar
     const seriesData = normalizedRows.map((row, i) => ({
         name: getSafeValue(row, seriesConfig.key, 'string') ?? 'Unknown',
         value: getSafeValue(row, seriesConfig.value, 'number') ?? 0,
-        itemStyle: { color: colors[i % colors.length] }
+        itemStyle: { color: valueColor(getSafeValue(row, seriesConfig.key, 'string')) || colors[i % colors.length] }
     })).filter(item => item.name !== 'Unknown' && item.value !== null);
 
     return {
@@ -351,7 +357,7 @@ function buildCartesianOptions(normalizedRows: DataRow[], dataModel: DataModel):
             });
 
             // Find series style override
-            const styleOverride = props.view?.view?.seriesStyles?.find(s => s.key === group)
+            const styleOverride = { color: valueColor(group), ...props.view?.view?.seriesStyles?.find(s => s.key === group) }
 
             const seriesEntry: SeriesOption = {
                 name: styleOverride?.label || group,
@@ -379,9 +385,14 @@ function buildCartesianOptions(normalizedRows: DataRow[], dataModel: DataModel):
                     seriesDataMap.set(cat, val);
                 }
             });
-            const seriesData = categories.map(cat => seriesDataMap.get(cat) ?? null);
+            // One bar series: a category may have a colour of its own.
+            const seriesData = categories.map(cat => {
+                const value = seriesDataMap.get(cat) ?? null
+                const own = chartType === 'bar' && dataModel.series.length === 1 ? valueColor(cat) : undefined
+                return own ? { value, itemStyle: { color: own } } : value
+            }) as any[];
 
-            const styleOverride = props.view?.view?.seriesStyles?.find(s => s.key === seriesConfig.name)
+            const styleOverride = { color: valueColor(seriesConfig.name), ...props.view?.view?.seriesStyles?.find(s => s.key === seriesConfig.name) }
 
             const seriesEntry: SeriesOption = {
                 name: styleOverride?.label || seriesConfig.name,

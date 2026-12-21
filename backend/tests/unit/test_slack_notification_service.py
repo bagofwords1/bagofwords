@@ -197,25 +197,46 @@ async def test_whatsapp_small_table_is_not_sent(n_rows):
     adapter.send_file_in_thread.assert_not_called()
 
 
-def test_create_plot_renders_bar_chart_to_png(tmp_path):
-    # A chart step must produce an image file WhatsApp can upload — this is the
-    # path that replaces the "chart not shown" text / useless CSV.
-    import os
-    dm = {"type": "bar_chart", "series": [{"key": "artist", "value": "revenue"}]}
-    data = {"rows": [{"artist": "A", "revenue": 10}, {"artist": "B", "revenue": 20}]}
-    path = svc.create_plot(dm, data, "Revenue by artist")
-    try:
-        assert path and os.path.exists(path)
-        assert path.endswith(".png")
-        assert os.path.getsize(path) > 0
-    finally:
-        if path and os.path.exists(path):
-            os.remove(path)
+def _make_chart_step():
+    step = _make_step("bar_chart", 3)
+    step.widget_id, step.query_id, step.view = "widget-1", "query-1", None
+    return step
 
 
-def test_create_plot_returns_none_on_empty_data():
-    dm = {"type": "bar_chart", "series": [{"key": "x", "value": "y"}]}
-    assert svc.create_plot(dm, {"rows": []}, "t") is None
+async def _send_chart(image_path, platform_type="whatsapp", user="U-chart"):
+    platform = SimpleNamespace(platform_type=platform_type, organization_id="org-1")
+    adapter = AsyncMock()
+    adapter.send_dm_in_thread = AsyncMock(return_value=True)
+    adapter.send_file_in_thread = AsyncMock(return_value=True)
+    with (
+        patch.object(svc, "create_async_session_factory", return_value=_patch_session_returning(_make_chart_step(), platform, widget_report_id="rep-chart")),
+        patch.object(svc.PlatformAdapterFactory, "create_adapter", return_value=adapter),
+        patch.object(svc, "render_chart_image", AsyncMock(return_value=image_path)),
+        patch.object(svc, "_org_locale", AsyncMock(return_value="en")),
+    ):
+        await svc.send_step_result_to_slack(
+            step_id="step-1", external_user_id=user, organization_id="org-1", platform_type=platform_type,
+        )
+    return adapter
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform_type", ["whatsapp", "slack"])
+async def test_chart_is_sent_as_an_image_and_cleaned_up(tmp_path, platform_type):
+    image = tmp_path / "chart.png"
+    image.write_bytes(b"png")
+    adapter = await _send_chart(str(image), platform_type)
+    adapter.send_file_in_thread.assert_called_once()
+    adapter.send_dm_in_thread.assert_not_called()
+    assert not image.exists()
+
+
+@pytest.mark.asyncio
+async def test_chart_without_an_image_is_sent_as_a_report_link():
+    # A radar chart, or a browser that failed: never silence.
+    adapter = await _send_chart(None, user="U-chart-link")
+    adapter.send_file_in_thread.assert_not_called()
+    assert "/reports/rep-chart" in adapter.send_dm_in_thread.call_args.args[1]
 
 
 @pytest.mark.asyncio

@@ -7,6 +7,8 @@ from app.services.platform_adapters.adapter_factory import PlatformAdapterFactor
 from app.models.external_platform import ExternalPlatform
 import json
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(tags=["teams-webhook"])
 
 platform_manager = ExternalPlatformManager()
@@ -29,7 +31,7 @@ async def teams_webhook(
         # Only process message activities; return 200 for everything else
         activity_type = activity.get("type")
         if activity_type != "message":
-            print(f"TEAMS: Ignoring activity type: {activity_type}")
+            logger.info(f"TEAMS: Ignoring activity type: {activity_type}")
             return {"ok": True}
 
         # Extract tenant ID to find the right platform
@@ -42,7 +44,7 @@ async def teams_webhook(
             db, tenant_id, _claimed_bot_app_ids(activity, auth_header)
         )
         if not platform:
-            print(f"TEAMS: No platform found for tenant_id: {tenant_id}")
+            logger.info(f"TEAMS: No platform found for tenant_id: {tenant_id}")
             return {"ok": True}
 
         # Verify JWT signature via adapter (audience = this platform's app id)
@@ -55,13 +57,13 @@ async def teams_webhook(
         from_id = activity.get("from", {}).get("id")
         app_id = platform.platform_config.get("app_id") or platform.decrypt_credentials().get("app_id")
         if from_id == app_id:
-            print("TEAMS: Ignoring bot's own message")
+            logger.info("TEAMS: Ignoring bot's own message")
             return {"ok": True}
 
         # Deduplication by activity ID
         activity_id = activity.get("id")
         if activity_id in processed_events:
-            print(f"TEAMS: Activity {activity_id} already processed, skipping")
+            logger.info(f"TEAMS: Activity {activity_id} already processed, skipping")
             return {"ok": True}
         processed_events.add(activity_id)
         if len(processed_events) > 1000:
@@ -70,7 +72,7 @@ async def teams_webhook(
         # Skip empty messages
         text = activity.get("text", "").strip()
         if not text:
-            print("TEAMS: Ignoring empty message")
+            logger.info("TEAMS: Ignoring empty message")
             return {"ok": True}
 
         # Persist serviceUrl and bot identity on platform_config if changed

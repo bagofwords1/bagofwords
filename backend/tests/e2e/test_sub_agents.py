@@ -26,6 +26,7 @@ import uuid
 import pytest
 
 from app.dependencies import async_session_maker
+from tests.fixtures.aio import run as _run
 
 HYPOTHESES = [
     ("Pricing change hypothesis", "Did the 2026-09-10 premium price change reduce paid orders?"),
@@ -251,10 +252,6 @@ def _sub_agents(client, report_id, headers):
     r = client.get(f"/api/reports/{report_id}/sub-agents", headers=headers)
     assert r.status_code == 200, r.text
     return r.json()
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

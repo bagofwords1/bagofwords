@@ -65,7 +65,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import ToolCallParams from '~/components/tools/ToolCallParams.vue'
 
 const { t } = useResponseI18n()
@@ -84,7 +84,6 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const isCollapsed = ref(true)
 
 const status = computed(() => props.toolExecution.status)
 const rj = computed<any>(() => props.toolExecution.result_json || {})
@@ -117,10 +116,6 @@ const windowLabel = computed<string>(() => {
 })
 
 const successLabel = computed(() => `Read "${reportTitle.value}"`)
-
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
 
 function truncate(text: string): string {
   const t = String(text || '')

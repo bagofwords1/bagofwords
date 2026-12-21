@@ -1369,12 +1369,11 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
-import GenericTool from '~/components/tools/GenericTool.vue'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
 import { useModelLabels } from '~/composables/useModelLabels'
 import ResponseLanguageScope from "~/components/report/ResponseLanguageScope.vue"
-import { ref, shallowRef, nextTick, onMounted, onUnmounted, onBeforeUnmount, provide, watch, computed, type ComponentPublicInstance } from 'vue'
+import { ref, shallowRef, nextTick, onMounted, onUnmounted, onBeforeUnmount, provide, watch, computed } from 'vue'
 import { computeBlockGroups } from '~/composables/useBlockGrouping'
 import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/useSteerPlacement'
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
@@ -1390,11 +1389,6 @@ import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
 import { adoptBuiltinToolName } from '~/utils/toolConfirmation'
 import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
-import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
-import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
-import InspectDataTool from '~/components/tools/InspectDataTool.vue'
-import MCPTool from '~/components/tools/MCPTool.vue'
-import WriteCsvTool from '~/components/tools/WriteCsvTool.vue'
 import InstructionSuggestions from '@/components/InstructionSuggestions.vue'
 import SubAgentWaveStrip from '~/components/report/SubAgentWaveStrip.vue'
 import SubAgentRunPanel from '~/components/report/SubAgentRunPanel.vue'
@@ -1611,7 +1605,12 @@ function responseModelPending(m: ChatMessage): boolean {
 // but a full org admin — including the agent's own owner, whom the backend
 // (ConsoleScope) does authorize. Gate on the real rule instead: org-wide
 // console, or `manage` on every agent this report draws on.
-const canViewTrace = computed(() => useCanViewReportTrace(report.value?.data_sources))
+// The server decides when it can (GET /reports/{id} → viewer_can_view_trace):
+// a folder conversation usually pins no agent, so the client-side rule hid
+// the button from its author and from managers the trace endpoint admits.
+const canViewTrace = computed(() => typeof report.value?.viewer_can_view_trace === 'boolean'
+	? report.value.viewer_can_view_trace
+	: useCanViewReportTrace(report.value?.data_sources))
 
 // Org settings (follow-up suggestions toggle)
 const { isFollowUpsEnabled, settings: responseOrgSettings } = useOrgSettings()
@@ -1664,7 +1663,6 @@ const hasMore = ref<boolean>(true)
 const isLoadingMore = ref<boolean>(false)
 const cursorBefore = ref<string | null>(null)
 let initialLoadRetries = 0
-const promptText = ref<string>('')
 const isStreaming = ref<boolean>(false)
 // Tracks whether the main completion (analysis) is still running.
 // Flips to false on completion.finished/error, even though isStreaming stays true
@@ -2928,10 +2926,9 @@ function runKey(m: ChatMessage): string {
 
 // Same format as the prompt box's live thinking timer (PromptBoxV2), so the
 // final number reads as the natural end of the counter the user just watched.
+const { durationMs: formatWholeSecondsMs } = useFormatDuration()
 function formatRunDuration(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000))
-	if (s < 60) return `${s}s`
-	return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+	return formatWholeSecondsMs(Math.max(0, Math.round(ms / 1000)) * 1000)
 }
 
 // Live elapsed time beside the working dot, ticking once a second while any
@@ -3930,10 +3927,6 @@ watch(rightPanelView, (view) => {
     // Summary keeps the sidebar; every other view wants the horizontal room.
     if (view !== 'summary') collapseSidebar()
 })
-
-function goBack() {
-	if (history.length > 1) history.back()
-}
 
 function toggleReasoning(messageId: string) {
 	const wasCollapsed = isReasoningCollapsed(messageId)

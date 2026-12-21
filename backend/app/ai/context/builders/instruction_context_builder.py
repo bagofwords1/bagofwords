@@ -18,6 +18,7 @@ from app.models.instruction_reference import InstructionReference
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.connected_application import application_channel
+from app.models.external_platform import platform_channel
 from app.core.main_build import resolve_main_build
 
 from app.ai.context.sections.instructions_section import InstructionsSection, InstructionItem, InstructionLabelItem, SkillCatalogItem
@@ -96,7 +97,7 @@ class InstructionContextBuilder:
     # Untitled catalog entries show this many chars of the body as their title.
     CATALOG_SNIPPET_LEN = 140
 
-    def __init__(self, db: AsyncSession, organization: Organization, current_user: Optional[User] = None, organization_settings=None, data_source_ids: Optional[List[str]] = None, mode: Optional[str] = None, channel: Optional[str] = None, application_id: Optional[str] = None, folder_id: str | list[str] | None = None):
+    def __init__(self, db: AsyncSession, organization: Organization, current_user: Optional[User] = None, organization_settings=None, data_source_ids: Optional[List[str]] = None, mode: Optional[str] = None, channel: Optional[str] = None, application_id: Optional[str] = None, platform_id: Optional[str] = None, folder_id: str | list[str] | None = None):
         self.db = db
         self.organization = organization
         self.current_user = current_user
@@ -113,6 +114,10 @@ class InstructionContextBuilder:
         # OAuth/MCP client), if any. Instructions can target one with an
         # ``application_channel(id)`` entry in applicable_channels.
         self.application_id = str(application_id) if application_id else None
+        # Connection the conversation arrived on (one of several WhatsApp
+        # numbers, say), if any. Instructions can target one with a
+        # ``platform_channel(channel, id)`` entry in applicable_channels.
+        self.platform_id = str(platform_id) if platform_id else None
         # Resolved per build() from the org setting (see smart_instructions_on_demand).
         self._on_demand = False
         self._catalog_limit = self.CATALOG_LIMIT
@@ -162,8 +167,11 @@ class InstructionContextBuilder:
 
     def _current_channels(self) -> List[str]:
         """The channel values this conversation matches: its delivery channel
-        plus, when it came through a connected application, that app."""
+        plus the connection it arrived on and, when it came through a connected
+        application, that app."""
         current = [self.channel]
+        if self.platform_id:
+            current.append(platform_channel(self.channel, self.platform_id))
         if self.application_id:
             current.append(application_channel(self.application_id))
         return current

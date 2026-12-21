@@ -1,5 +1,27 @@
 # Release Notes
 
+## Version 0.0.659 (December 21, 2026)
+- Added IBM Cognos Analytics as a data source: query data modules and packages, run saved reports with prompt values, with reports and dashboards indexed (#2247)
+- Added User Headers to Custom API connections: each call carries the signed-in user's email, name, id, role or a directory attribute as HTTP headers (#2240)
+- Added Claude Opus 5.6 to the Anthropic models; Claude Opus 5.5 is off by default (#2249) — Opus 5.6 requires 30-day data retention
+- Added WhatsApp, Google Chat and Excel to the instruction channel picker, down to one WhatsApp number when several are connected (#2250)
+- Added questions about photos on WhatsApp: photos sent together become one question with one answer, and voice notes or videos get a reply saying they can't be read (#2253)
+- Added chart colours on request, in reports and in chart images (#2254)
+- Changed chart images sent to WhatsApp and Slack to be drawn like the figures in a report, with number formats, column titles and right-to-left (#2254)
+- Changed WhatsApp replies to drop the automatic 👀 and ✅ reactions; the agent can react to a message itself, such as 👍 to a thanks (#2255)
+- Changed the agent-trace button on a report to show for everyone who can open the trace, including the author of a folder conversation (#2241)
+- Changed durations, file sizes, relative times, numbers and dates to one format on every screen, with dates in the organization timezone (#2232)
+- Changed 184 backend `print` messages to INFO log lines with timestamp, level and logger name (#2232)
+- Fixed multi-select dashboard filters failing with "Refused by access rules" on connections with access rules (#2243)
+- Fixed instructions set for MCP not loading in MCP clients, and web-app instructions loading there (#2250)
+- Fixed chat tables in Hebrew and Arabic answers aligning text to the left, and the expanded table ignoring the answer's direction (#2248)
+- Fixed files the agent makes not arriving on WhatsApp; a file WhatsApp refuses is followed by a notice with a link to the report (#2252)
+- Fixed report figures showing percentages of 1 or less 100 times too high (#2254)
+- Fixed answers under 10 characters not being sent to Slack, Teams, WhatsApp and Google Chat (#2255)
+- Fixed the account verification page showing Slack and "Unknown error" for WhatsApp and Teams links (#2239)
+- Fixed the Knowledge screen writing an access-denied audit entry for members who can't manage instructions (#2239)
+- Fixed a request denial-of-service by updating `starlette` to 1.11.2 (#2238)
+
 ## Version 0.0.658 (December 20, 2026)
 - Added harnesses: named changes to the AI settings for all conversations or for specific agents, with their own permissions and locked settings, picked in the prompt box (#2225) — Admin → Harnesses
 - Added decisions: a decision model makes the agent's opening choices in one fast call, and optionally before each step (#2225) — AI settings, "Default decision model"

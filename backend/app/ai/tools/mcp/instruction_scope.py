@@ -12,13 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.report import report_folder_ids
 from app.ai.context.builders.instruction_context_builder import InstructionContextBuilder
+from app.core.request_origin import conversation_application_id
 from app.models.organization import Organization
 from app.models.user import User
 
-# How the MCP data tools' ContextHub resolves the delivery channel: it is built
-# without a head completion, so it uses 'app' (see ContextHub._init_builders).
-# Kept identical here so get_context lists what those tools apply.
-MCP_INSTRUCTION_CHANNEL = "app"
+# The delivery channel of every MCP tool call. The data tools' ContextHub is
+# given the same value (see context.py), so get_context lists what they apply.
+MCP_INSTRUCTION_CHANNEL = "mcp"
 
 
 async def report_data_sources(db: AsyncSession, report, user: User, organization: Organization) -> List[Any]:
@@ -52,5 +52,6 @@ def instruction_builder(
         data_source_ids=[str(ds.id) for ds in data_sources],
         mode=getattr(report, "mode", None),
         channel=MCP_INSTRUCTION_CHANNEL,
+        application_id=conversation_application_id(report),
     )
 

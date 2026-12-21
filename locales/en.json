@@ -744,6 +744,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "AI mailbox",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (all)",
+    "optChannelDisconnected": "{channel} (disconnected)",
+    "optChannelOne": "{channel} (one connection)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Active",
@@ -2803,6 +2809,11 @@
       "failed": "Evals not moved",
       "newSuite": "New suite",
       "notMoved": "{n} not moved"
+    },
+    "reactToMessage": {
+      "reacting": "Reacting…",
+      "reacted": "Reacted {emoji}",
+      "failed": "Couldn't react to the message"
     },
     "cancelWait": {
       "cancelling": "Cancelling wait",
@@ -7281,6 +7292,9 @@
     "customHeadersHint": "sent with every request",
     "headerName": "Header name",
     "addHeader": "+ Add header",
+    "userHeaders": "User Headers",
+    "userHeadersHint": "resolved per signed-in user",
+    "addUserHeader": "+ Add user header",
     "endpoints": "Endpoints",
     "endpointsHint": "operations exposed as tools",
     "visualEditor": "Visual editor",
@@ -7978,6 +7992,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Select channels connected to this organization",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Could not fetch the server key. Check the hostname, port and network access, or enter a trusted key under Advanced.",

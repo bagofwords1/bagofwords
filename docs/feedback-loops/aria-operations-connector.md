@@ -1,7 +1,7 @@
 # Feedback loop: VMware Aria Operations connector — full sandbox pass (real LLM + Playwright)
 
 Date: 2026-09-03 · Branch: `claude/rca-vmware-aria-connectors-t4udpe`
-Research/design doc: `docs/vmware-aria-storage-connectors-analysis.md` (§6e is the build plan)
+Research/design doc: `docs/design/vmware-aria-storage-connectors-analysis.md` (§6e is the build plan)
 Evidence: `media/pr/aria-operations-connector/`
 
 ## What was built

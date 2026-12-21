@@ -1,7 +1,6 @@
 import asyncio
 import functools
 import re
-import time
 import logging
 import uuid
 from typing import AsyncIterator, Dict, Any, Type, List
@@ -244,7 +243,6 @@ Arguments:
         execution_error = None
         result_df = None
         query_stopped = False
-        execution_start = time.monotonic()
 
         async for e in streamer.generate_and_execute_stream_v2(
             # No explicit retries: fall back to the org's `limit_code_retries`
@@ -281,7 +279,6 @@ Arguments:
                 if full_log and len(full_log) > len(output_log):
                     output_log = full_log
 
-        execution_duration_ms = int((time.monotonic() - execution_start) * 1000)
 
         if query_stopped:
             # User pressed Stop; the in-flight query was cancelled — no CSV.

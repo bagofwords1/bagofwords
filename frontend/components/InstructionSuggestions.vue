@@ -145,8 +145,6 @@ const showInstructionModal = ref(false)
 const editingInstruction = ref<any>(null)
 const modalInitialType = ref<'global' | 'private'>('private')
 const isPublishingBuild = ref(false)
-const isRemoving = ref(false)
-const removingIndex = ref(-1)
 const localPublishOverride = ref(false) // Used to show published state immediately after publishing
 const selectedIds = ref<Set<string>>(new Set())
 const instructionDetails = ref<Record<string, any | null>>({})
@@ -379,43 +377,6 @@ const handleEdit = async (draft: InstructionDraft, _index: number) => {
   // Determine modal type based on permissions
   modalInitialType.value = canManageDraft(draft) ? 'global' : 'private'
   showInstructionModal.value = true
-}
-
-const handleRemove = async (draft: InstructionDraft, index: number) => {
-  if (!draft.id || !buildId.value) return
-
-  isRemoving.value = true
-  removingIndex.value = index
-
-  try {
-    // Remove instruction from the build
-    const response = await useMyFetch(`/builds/${buildId.value}/contents/${draft.id}`, {
-      method: 'DELETE'
-    })
-
-    if (response.status.value === 'success') {
-      // Update local view
-      const rj: any = (props as any).toolExecution?.result_json || {}
-      const arr: any[] = Array.isArray(rj.drafts) ? rj.drafts : (Array.isArray(rj.instructions) ? rj.instructions : [])
-      if (Array.isArray(arr)) {
-        const idx = typeof index === 'number' ? index : arr.findIndex((x: any) => x?.id === draft.id)
-        if (idx > -1) {
-          arr.splice(idx, 1)
-          if (rj.drafts) rj.drafts = [...arr]
-          if (rj.instructions) rj.instructions = [...arr]
-        }
-      }
-      toast.add({ title: 'Removed', description: 'Instruction removed from build', color: 'orange' })
-    } else {
-      throw new Error('Failed to remove instruction')
-    }
-  } catch (error) {
-    console.error('Error removing instruction:', error)
-    toast.add({ title: 'Error', description: 'Failed to remove instruction', color: 'red' })
-  } finally {
-    isRemoving.value = false
-    removingIndex.value = -1
-  }
 }
 
 const handleInstructionSaved = (data: any) => {

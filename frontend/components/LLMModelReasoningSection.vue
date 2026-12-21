@@ -81,7 +81,7 @@
                                 ✓ {{ $t('settings.llms.reasoning.ranAs', { level: testResults[lvl].runs_as || '—' }) }}
                                 <template v-if="testResults[lvl].api"> · {{ testResults[lvl].api }}</template>
                                 <template v-if="testResults[lvl].reasoning_tokens"> · {{ testResults[lvl].reasoning_tokens }} {{ $t('settings.llms.reasoning.tokens') }}</template>
-                                · {{ ((testResults[lvl].latency_ms || 0) / 1000).toFixed(1) }}s
+                                · {{ durationMs(testResults[lvl].latency_ms || 0) }}
                             </template>
                             <template v-else>✗ <template v-if="testResults[lvl].api">{{ testResults[lvl].api }}: </template>{{ truncate(testResults[lvl].message) }}</template>
                         </span>
@@ -120,6 +120,7 @@ import { isOpenAICompatible } from '~/utils/llmProviderTypes'
 const props = defineProps<{ model: any }>()
 
 const { t } = useI18n()
+const { durationMs } = useFormatDuration()
 const LEVELS = ['low', 'medium', 'high', 'max'] as const
 
 const reasoning = computed(() => props.model?.reasoning || null)
@@ -146,7 +147,7 @@ const levelOptions = computed(() => [
 // Suggestions for "behaves like": the catalog ids people usually deploy.
 const likeSuggestions = [
     'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna',
-    'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.2', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-opus-5-5',
+    'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.2', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-opus-5-6', 'claude-opus-5-5',
     'claude-opus-4-8', 'claude-haiku-5-5', 'claude-haiku-4-5', 'gemini-3.6-flash', 'gemini-3.1-pro-preview',
 ]
 

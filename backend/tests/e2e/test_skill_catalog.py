@@ -16,14 +16,11 @@ from app.ai.skills.catalog import (
     list_default_skills,
     list_prebuilt_skills,
 )
+from tests.fixtures.http import auth_headers as _auth
 
 # A new org here gets the default_enabled skills, as it does in production
 # (the suite-wide no_default_skills fixture turns that off elsewhere).
 pytestmark = pytest.mark.default_skills
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _new_admin(create_user, login_user, whoami):

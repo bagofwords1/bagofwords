@@ -9,7 +9,6 @@ Contracts:
 
 Run: cd backend && uv run pytest tests/unit/test_note_tools.py -v
 """
-import asyncio
 import uuid
 
 import pytest
@@ -19,10 +18,7 @@ from app.models.note import Note
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _run_tool(tool, tool_input: dict, report_id: str, runtime_extra: dict | None = None):

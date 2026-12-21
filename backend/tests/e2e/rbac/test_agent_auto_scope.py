@@ -16,10 +16,7 @@ Auto into a full-roster pin before saving, which also froze the roster and made
 import uuid
 
 import pytest
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _auth
 
 
 def _create_report(test_client, token, org_id, data_sources):

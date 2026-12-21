@@ -15,7 +15,6 @@ a client has to hold the same line:
 Service-layer tests against a real database, as in
 test_kerberos_sso_member_overlay.py: the directory is the only thing replaced.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -40,6 +39,7 @@ from app.services.data_source_service import DataSourceService
 from app.services.user_data_source_credentials_service import UserDataSourceCredentialsService
 from app.settings.bow_config import LDAPConfig
 from app.settings.config import settings
+from tests.fixtures.aio import run as _run
 
 # Fields that select an identity the member does not own.
 BORROWED = {"use_kerberos", "kerberos_impersonate", "kerberos_expected_sid", "kerberos_principal"}
@@ -55,10 +55,6 @@ CONNECTORS = {
     "neo4j": ({"uri": "bolt://localhost:1"},
               {"userpass": {"username": "mallory", "password": "her-own"}}),
 }
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture(autouse=True)

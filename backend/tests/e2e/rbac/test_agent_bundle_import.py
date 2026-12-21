@@ -21,10 +21,7 @@ import pytest
 import yaml
 
 from tests.e2e.rbac.conftest import CHINOOK_PATH
-
-
-def _h(token: str, org_id: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _wait_indexed(test_client, connection_id, hdr):

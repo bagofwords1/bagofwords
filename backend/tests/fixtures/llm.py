@@ -163,8 +163,8 @@ def create_anthropic_provider_and_models(test_client):
                 "credentials": {"api_key": str(anthropic_api_key)},
                 "models": [
                     {
-                        "model_id": "claude-opus-5-5",
-                        "name": "Claude Opus 5.5",
+                        "model_id": "claude-opus-5-6",
+                        "name": "Claude Opus 5.6",
                         "is_custom": False,
                     },
                     {

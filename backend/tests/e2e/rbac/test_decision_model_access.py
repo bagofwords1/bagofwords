@@ -11,7 +11,6 @@ and the MCP tool-safety judge falls back to the small model the same way.
 The provider boundary is tests/mocks/fake_decision_server.py; everything
 inside the app runs for real.
 """
-import asyncio
 import types
 import uuid
 
@@ -19,14 +18,8 @@ import pytest
 
 from app.dependencies import async_session_maker
 from tests.mocks.fake_decision_server import FakeDecisionServer
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.http import auth_headers as _h
+from tests.fixtures.aio import run as _run
 
 
 LICENSE_FEATURES = ["model_routing", "llm_fallback", "llm_access_control", "custom_roles", "audit_logs"]

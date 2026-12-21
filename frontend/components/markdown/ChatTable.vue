@@ -1,8 +1,8 @@
 <template>
-  <div class="chat-markdown-table min-w-0 max-w-full">
+  <div ref="root" class="chat-markdown-table min-w-0 max-w-full">
     <div class="chat-table-tools mb-1 flex justify-end gap-1">
       <UButton color="gray" variant="ghost" size="xs" :icon="copied ? 'i-heroicons-check' : 'i-heroicons-square-2-stack'" :aria-label="t(copied ? 'common.copied' : 'common.copy')" :title="t(copied ? 'common.copied' : 'common.copy')" @click="copyTable" />
-      <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-arrows-pointing-out" :aria-label="t('tools.common.expand')" :title="t('tools.common.expand')" @click="expanded = true" />
+      <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-arrows-pointing-out" :aria-label="t('tools.common.expand')" :title="t('tools.common.expand')" @click="expand" />
     </div>
     <ChatTableView :node="node" :custom-id="customId" :index-key="indexKey" />
     <UModal v-model="expanded" :ui="{ width: 'sm:max-w-7xl', margin: 'sm:my-8', padding: 'p-3 sm:p-6' }">
@@ -14,7 +14,11 @@
             <UButton color="gray" variant="ghost" icon="i-heroicons-x-mark" :aria-label="t('common.close')" @click="expanded = false" />
           </div>
         </div>
-        <ChatTableView :node="node" :custom-id="customId" :index-key="`${indexKey}-expanded`" expanded />
+        <!-- Teleported out of the answer: carry the table's direction along,
+             or the dialog falls back to the UI language's. -->
+        <div class="markdown-wrapper" :dir="tableDir" :data-response-dir="tableDir">
+          <ChatTableView :node="node" :custom-id="customId" :index-key="`${indexKey}-expanded`" expanded />
+        </div>
       </div>
     </UModal>
   </div>
@@ -22,12 +26,20 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import type { TextDir } from '~/utils/textDirection'
 import { onBeforeUnmount, ref } from 'vue'
 import ChatTableView from './ChatTableView.vue'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ node: any; customId?: string; indexKey?: string | number }>()
 const { t } = useI18n()
+const root = ref<HTMLElement | null>(null)
 const expanded = ref(false)
+const tableDir = ref<TextDir>('ltr')
+function expand() {
+  const table = root.value?.querySelector('table')
+  if (table) tableDir.value = getComputedStyle(table).direction as TextDir
+  expanded.value = true
+}
 const copied = ref(false)
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 async function copyTable() {

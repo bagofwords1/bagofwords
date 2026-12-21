@@ -14,10 +14,7 @@ import pytest
 from app.dependencies import async_session_maker
 from app.ee.encryption import types as enc
 from tests.fixtures.artifact import seed_artifact
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 @pytest.fixture
