@@ -3489,7 +3489,14 @@ class StreamingCodeExecutor:
                 try:
                     step_refs, entity_refs = extract_loadable_refs(final_code)
                     if step_refs or entity_refs:
-                        resolved = await loadable_resolver_fn(step_refs, entity_refs)
+                        from app.ai.code_execution.loadables import extract_entity_calls
+                        plain_entity_refs, entity_calls = extract_entity_calls(final_code)
+                        # Only code that passes values needs the third
+                        # argument, so a two-argument resolver keeps working.
+                        resolved = await (
+                            loadable_resolver_fn(step_refs, plain_entity_refs, entity_calls=entity_calls)
+                            if entity_calls else loadable_resolver_fn(step_refs, plain_entity_refs)
+                        )
                         from app.ai.code_execution.loadables import ViewerLoadables
                         loadables = ViewerLoadables(resolved)
                         resolve_errors = resolved.get("errors") or []

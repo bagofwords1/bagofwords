@@ -729,8 +729,9 @@ class Coder:
                 "               - `load_step(\"<id or name>\")` returns a pandas DataFrame for a prior step in THIS report. Choose one from the `<available_steps>` section above (match its `id`, `slug`, or `title` exactly).\n"
                 "               - Do NOT reload a prior step's data with `pd.read_csv(...)` or by reading from `excel_files` — those are for user-uploaded files only. To reuse a previous step, use `load_step(...)`.\n"
                 "               - `load_entity(\"<id or name>\")` returns a pandas DataFrame for a published catalog entity from the `<entities>` section.\n"
+                "               - **Saved queries with parameters:** when the entity in `<entities>` has a `<parameters>` block, its stored snapshot answers only the values of its last run (see `refreshed_at`) — it may not contain the dates/accounts the user asked about. When the ask sets any of those parameters, pass them and the saved query is run for them: `load_entity(\"<id or name>\", params={\"from_date\": \"2026-01-01\", \"to_date\": \"2026-01-31\"})`. Do NOT load the snapshot and filter it down to the requested values instead. `params` must be a literal dict of declared parameter names written in the call.\n"
                 "               - **The argument MUST be a string literal** (e.g. `load_step(\"Customer Sales\")`), not a variable — it is pre-resolved before your code runs.\n"
-                "               - Returned data is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining.\n"
+                "               - Returned data (without `params`) is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining.\n"
                 "               - Example — add a column to a prior step without touching the database:\n"
                 '                 `def generate_df(ds_clients, excel_files, load_step):`\n'
                 '                 `    df = load_step("Customer Sales")`\n'
@@ -748,8 +749,9 @@ class Coder:
             "               - When the user refers to a published catalog entity from the `<entities>` section, you MUST load it with `load_entity` rather than re-querying or inventing it. **NEVER fabricate, hardcode, or randomly generate rows** to stand in for real data.\n"
             "               - To use it, add the parameter to your signature, e.g. `def generate_df(ds_clients, excel_files, load_entity):`.\n"
             "               - `load_entity(\"<id or name>\")` returns a pandas DataFrame for a published catalog entity from the `<entities>` section.\n"
+            "               - **Saved queries with parameters:** when the entity in `<entities>` has a `<parameters>` block, its stored snapshot answers only the values of its last run (see `refreshed_at`) — it may not contain the dates/accounts the user asked about. When the ask sets any of those parameters, pass them and the saved query is run for them: `load_entity(\"<id or name>\", params={\"from_date\": \"2026-01-01\", \"to_date\": \"2026-01-31\"})`. Do NOT load the snapshot and filter it down to the requested values instead. `params` must be a literal dict of declared parameter names written in the call.\n"
             "               - **The argument MUST be a string literal** (e.g. `load_entity(\"Monthly Revenue Model\")`), not a variable — it is pre-resolved before your code runs.\n"
-            "               - Returned data is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining."
+            "               - Returned data (without `params`) is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining."
         )
         return signature_hint, section
 
