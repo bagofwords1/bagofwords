@@ -3485,6 +3485,7 @@ class StreamingCodeExecutor:
             # regenerates (same path as a bad column), rather than failing the
             # sandbox call.
             loadables = None
+            saved_queries: list = []
             if loadable_resolver_fn is not None and final_code:
                 try:
                     step_refs, entity_refs = extract_loadable_refs(final_code)
@@ -3499,6 +3500,8 @@ class StreamingCodeExecutor:
                         )
                         from app.ai.code_execution.loadables import ViewerLoadables
                         loadables = ViewerLoadables(resolved)
+                        # The saved queries this attempt reads, for the result card.
+                        saved_queries = list(resolved.get("saved_queries") or [])
                         resolve_errors = resolved.get("errors") or []
                         if resolve_errors:
                             msg = "Loadable resolution failed: " + " | ".join(resolve_errors)
@@ -3713,6 +3716,7 @@ class StreamingCodeExecutor:
                         "code": final_code,
                         "errors": [],
                         "attempt_errors": code_and_error_messages,
+                        "saved_queries": saved_queries,
                         "execution_log": execution_log,
                         "executed_queries": executed_queries,
                         "query_timings": query_timings,

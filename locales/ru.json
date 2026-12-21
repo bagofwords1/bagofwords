@@ -2042,6 +2042,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Сохранённый запрос:",
+      "savedQueryDataFrom": "данные от {date}",
+      "savedQuerySnapshot": "сохранённый снимок",
+      "savedQueryLive": "в реальном времени",
+      "savedQueryRanWith": "выполнен с {params}",
+      "savedQueryRan": "выполнен сейчас",
       "creating": "Создание данных",
       "created": "Данные созданы",
       "create": "Создать данные",

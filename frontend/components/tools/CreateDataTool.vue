@@ -44,6 +44,20 @@
 
         <span v-if="formatDuration" class="nums ms-2">{{ formatDuration }}</span>
 
+        <!-- Saved queries the code read (load_entity): which one, and how fresh
+             its rows are. Same card in the chat and in the trace. -->
+        <div v-for="sq in savedQueries" :key="sq.key" class="flex items-center flex-wrap gap-x-1" data-testid="create-data-saved-query">
+          <Icon name="heroicons-bookmark" class="w-3 h-3 shrink-0 text-ink-muted" />
+          <span>{{ t('tools.createData.savedQuery') }}</span>
+          <NuxtLink :to="`/queries/${sq.id}`" class="text-gray-700 dark:text-gray-300 hover:underline truncate max-w-[22rem]" :title="sq.title"><bdi>{{ sq.title }}</bdi></NuxtLink>
+          <span v-if="sq.mode === 'snapshot'" :class="sq.stale ? 'text-amber-600 dark:text-amber-400' : ''" data-testid="create-data-saved-query-age">
+            · {{ sq.refreshedLabel ? t('tools.createData.savedQueryDataFrom', { date: sq.refreshedLabel }) : t('tools.createData.savedQuerySnapshot') }}
+          </span>
+          <span v-else-if="sq.mode === 'live'">· {{ t('tools.createData.savedQueryLive') }}</span>
+          <span v-else-if="sq.mode === 'run'">· {{ sq.paramsLabel ? t('tools.createData.savedQueryRanWith', { params: sq.paramsLabel }) : t('tools.createData.savedQueryRan') }}</span>
+          <span v-if="sq.rows != null">· {{ t('tools.common.rows', { n: sq.rows }) }}</span>
+        </div>
+
         <!-- Failed attempts (persisted in result_json.errors, survive refresh).
              `failedAttempts` resolves empty without `view_code` because the
              server nulls `errors` — a failed attempt's message routinely quotes
@@ -226,6 +240,32 @@ const codeContent = computed(() =>
   || (props.toolExecution as any).progress_code
   || ''
 )
+
+// Saved queries the code read (result_json.saved_queries, set by create_data).
+// A stored snapshot older than a day is flagged: a question about "now" asked
+// of old rows is how a run comes back with 0 rows and no error.
+const SAVED_QUERY_STALE_MS = 24 * 60 * 60 * 1000
+const savedQueries = computed(() => {
+  const list = (props.toolExecution.result_json as any)?.saved_queries
+  if (!Array.isArray(list)) return []
+  return list.filter((sq: any) => sq && sq.id).map((sq: any, i: number) => {
+    const when = sq.refreshed_at ? new Date(sq.refreshed_at) : null
+    const valid = when && !isNaN(when.getTime())
+    const params = sq.params && typeof sq.params === 'object'
+      ? Object.entries(sq.params).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')
+      : ''
+    return {
+      key: `${sq.id}-${i}`,
+      id: String(sq.id),
+      title: sq.title || String(sq.id),
+      mode: sq.mode,
+      rows: typeof sq.rows === 'number' ? sq.rows : null,
+      refreshedLabel: valid ? when!.toLocaleString(locale.value, { dateStyle: 'short', timeStyle: 'short' }) : '',
+      stale: valid ? Date.now() - when!.getTime() > SAVED_QUERY_STALE_MS : false,
+      paramsLabel: params.length > 120 ? params.slice(0, 119) + '…' : params,
+    }
+  })
+})
 
 // Failed attempts from result_json.errors: [[code, error], ...]
 // This data survives refresh since it's persisted in tool execution result_json

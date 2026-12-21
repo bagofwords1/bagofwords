@@ -2042,6 +2042,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Sparad fråga:",
+      "savedQueryDataFrom": "data från {date}",
+      "savedQuerySnapshot": "sparad ögonblicksbild",
+      "savedQueryLive": "live",
+      "savedQueryRanWith": "körd med {params}",
+      "savedQueryRan": "körd nu",
       "creating": "Skapar data",
       "created": "Data skapad",
       "create": "Skapa data",

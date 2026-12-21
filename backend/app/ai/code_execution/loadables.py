@@ -267,6 +267,30 @@ def _summary_has_shape(summary: Any) -> bool:
     )
 
 
+def _record_saved_query(result: Dict, entity, mode: str, *, params: Optional[dict] = None,
+                        rows: Optional[int] = None) -> None:
+    """Note a saved query this code read, for the result card and the trace.
+
+    ``mode``: "snapshot" (its stored rows, as of ``refreshed_at``), "live"
+    (read live from the source now) or "run" (run now with ``params``).
+    Recorded only after resolution and its access checks succeed, so the
+    caller already may read the saved query it names."""
+    refreshed = getattr(entity, "last_refreshed_at", None) if mode == "snapshot" else None
+    entry = {
+        "id": str(entity.id),
+        "title": entity.title or "",
+        "mode": mode,
+        "refreshed_at": refreshed.replace(tzinfo=timezone.utc).isoformat()
+        if refreshed is not None and refreshed.tzinfo is None
+        else (refreshed.isoformat() if refreshed is not None else None),
+        "params": params or None,
+        "rows": rows,
+    }
+    sources = result.setdefault("saved_queries", [])
+    if entry not in sources:
+        sources.append(entry)
+
+
 class LoadablesResolver:
     """Resolves load_step / load_entity references for a single report turn."""
 
@@ -537,6 +561,8 @@ class LoadablesResolver:
             note = None if is_live(entity) else _snapshot_note(key, entity)
             if note:
                 result["notes"][key] = note
+            _record_saved_query(result, entity, "live" if is_live(entity) else "snapshot",
+                                rows=len(result["entities"][key]))
 
         for ref, values in (entity_calls or [])[:MAX_ENTITY_PARAM_CALLS]:
             await self._resolve_entity_call(result, str(ref), values)
@@ -591,6 +617,7 @@ class LoadablesResolver:
             return
         frame = grid_to_df(run.get("data") or {})
         result["entities"][key] = frame
+        _record_saved_query(result, entity, "run", params=dict(values), rows=len(frame))
         if getattr(entity, "protected_read", None):
             result.setdefault("protected_entities", {})[key] = frame
         await self._mark_entity_access(frame, entity, run.get("bow_source"))
