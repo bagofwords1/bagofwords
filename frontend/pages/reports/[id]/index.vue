@@ -999,6 +999,7 @@
 					:initialSelectedDataSources="report?.data_sources || []"
 					:initialMode="report?.mode || 'chat'"
 					:initialModel="report?.model_id || ''"
+					:initialHarness="report?.harness_id || ''"
 					:initialEffort="report?.reasoning_effort || ''"
 					:initialPermissionMode="report?.permission_mode || ''"
 					:textareaContent="prefillText"
@@ -6348,6 +6349,7 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 					mentions: data.mentions || [],
 					mode: data.mode || 'chat',
 					model_id: data.model_id || null,
+			harness_id: (data as any).harness_id || null,
 					reasoning_effort: data.reasoning_effort || null,
 					platform: isExcel.value ? 'excel' : null,
 					artifact_version_id: openVersion.value?.version_id || null,
@@ -6672,6 +6674,7 @@ function onSubmitCompletion(data: { text: string, mentions: any[]; mode?: string
 			mentions: data.mentions || [],
 			mode: data.mode || 'chat',
 			model_id: data.model_id || null,
+			harness_id: (data as any).harness_id || null,
 			reasoning_effort: data.reasoning_effort || undefined,
 			file_ids: data.file_ids ?? undefined,
 		},
@@ -6702,6 +6705,7 @@ function onSubmitCompletion(data: { text: string, mentions: any[]; mode?: string
 			mentions: data.mentions || [],
 			mode: data.mode || 'chat',
 			model_id: data.model_id || null,
+			harness_id: (data as any).harness_id || null,
 			reasoning_effort: data.reasoning_effort || null,
 			platform: isExcel.value ? 'excel' : null,
 			artifact_version_id: openVersion.value?.version_id || null,

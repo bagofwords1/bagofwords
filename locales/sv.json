@@ -812,7 +812,8 @@
     "agent": "Agent",
     "agents": "Agenter",
     "viewAllAgents": "Visa alla agenter →",
-    "apps": "Appar"
+    "apps": "Appar",
+    "harnesses": "Selar"
   },
   "notifications": {
     "title": "Aviseringar",
@@ -970,6 +971,16 @@
         "body_entity_several": "De sparade frågorna {entity} som dashboarden läser har ändrats. Detaljerna visar var och en.",
         "title_entity_several_fail": "\"{dashboard}\" läser sparade frågor som har ändrats: nästa uppdatering misslyckas",
         "body_entity_several_fail": "De sparade frågorna {entity} som dashboarden läser har ändrats. Nästa uppdatering misslyckas; detaljerna visar var och en."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" använder en anslutning som har tagits bort",
+        "body": "Anslutningen \"{connection}\" har tagits bort. Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_unlinked": "\"{dashboard}\" använder en anslutning som togs bort från dess agent",
+        "body_unlinked": "Anslutningen \"{connection}\" togs bort från agenten \"{agent}\". Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_deleted": "\"{dashboard}\" använder en anslutning som har raderats",
+        "body_deleted": "Anslutningen \"{connection}\" har raderats. Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_several": "\"{dashboard}\" använder anslutningar som har tagits bort",
+        "body_several": "Anslutningarna {connections} som den här dashboarden använder har tagits bort. Dess nästa uppdatering kommer att misslyckas; detaljerna listar var och en."
       }
     },
     "checkin": {
@@ -1102,7 +1113,23 @@
         "currentCode": "Dess nuvarande kod (\"{entity}\"):",
         "stepDraft": "#. Dina ändringar i den här konversationen förblir ett utkast: den publicerade dashboarden ändras inte förrän någon publicerar den. Publicera inte."
       },
-      "notUpdating": "Uppdateras inte"
+      "notUpdating": "Uppdateras inte",
+      "connection": {
+        "unlinked": "{query}: använder anslutningen {connection}, som togs bort från agenten {agent}",
+        "deleted": "{query}: använder anslutningen {connection}, som har raderats"
+      },
+      "connectionPrompt": {
+        "intro": "I dashboarden \"{dashboard}\" använder frågan {queries} anslutningen \"{connection}\" hos agenten \"{agent}\". | I dashboarden \"{dashboard}\" använder frågorna {queries} anslutningen \"{connection}\" hos agenten \"{agent}\".",
+        "what": {
+          "unlinked": "Den togs bort från agenten ({when}). Dashboardens nästa uppdatering kommer att misslyckas.",
+          "deleted": "Den raderades ({when}). Dashboardens nästa uppdatering kommer att misslyckas."
+        },
+        "key": "Koden når den som ds_clients[\"{ref}\"].",
+        "remaining": "Agentens andra anslutningar: {names}.",
+        "noneLeft": "Agenten har ingen annan anslutning.",
+        "stepOther": "#. Om en annan anslutning hos agenten har tabellerna som dessa frågor läser, byt till den. Visa mig vilka tabeller du skulle använda och hur de skiljer sig, och använd dem inte innan jag godkänner.",
+        "stepNone": "#. Om ingen anslutning har dem, säg till: gissa inte en ersättning."
+      }
     },
     "filterBroadcasts": "Utskick"
   },
@@ -1901,7 +1928,8 @@
       "otherColumns": "{count} andra kolumner",
       "usedTimes": "använd {count}×",
       "score": "poäng {score}"
-    }
+    },
+    "preHook": "Före första steget"
   },
   "reportView": {
     "runFold": {
@@ -2928,6 +2956,30 @@
       "on": "På",
       "off": "Av",
       "none": "Ingen"
+    },
+    "decision": {
+      "deciding": "Avgör…",
+      "focusedOn": "Fokuserar på",
+      "keptAgents": "Alla agenter behölls",
+      "hidAndSummarized": "Dolde {hidden} och sammanfattade {summarized} av {total} tidigare resultat",
+      "hid": "Dolde {hidden} av {total} tidigare resultat",
+      "summarized": "Sammanfattade {summarized} av {total} tidigare resultat",
+      "keptResults": "Behöll alla {total} tidigare resultat",
+      "matchedSavedQuery": "Sparad fråga hittad",
+      "noSavedQuery": "Ingen sparad fråga matchade",
+      "loadedInstructions": "Instruktioner laddade",
+      "noInstructions": "Inga fler instruktioner behövs",
+      "needs": "kräver {pct} %",
+      "check": "kontroll {pct} %",
+      "tokensSaved": "{count} token sparade",
+      "decidedBy": "avgjort av {model}",
+      "levelFull": "behållen",
+      "levelSummary": "sammanfattning",
+      "levelHidden": "dold",
+      "addedAgents": "Tillagda",
+      "guardStopped": "Stoppad: villkoret är inte uppfyllt",
+      "guardContinues": "Villkoret är uppfyllt, fortsätter",
+      "stopsBelow": "stoppar under {pct} %"
     }
   },
   "entityCreate": {
@@ -3051,7 +3103,9 @@
       "access_api": "Använd BOW via API:t",
       "create_broadcasts": "Skapa utskick",
       "send_broadcasts": "Skicka utskick",
-      "manage_broadcasts": "Hantera utskick"
+      "manage_broadcasts": "Hantera utskick",
+      "create_harnesses": "Skapa selar",
+      "manage_harnesses": "Hantera selar"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -3073,7 +3127,8 @@
       "admin": "Administration",
       "other": "Övrigt",
       "workspace": "Arbetsyta",
-      "broadcasts": "Utskick"
+      "broadcasts": "Utskick",
+      "harnesses": "Selar"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -3094,7 +3149,9 @@
       "access_api": "Använd BOW från ett program med en API-nyckel eller OAuth-token, som en medlem. I webbläsaren ser de fortfarande bara apparna som delats med dem.",
       "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
-      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
+      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick",
+      "create_harnesses": "Skapa selar och hantera dem de själva har skapat",
+      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard"
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -3107,7 +3164,8 @@
       "data_source": "Agent",
       "connection": "Anslutning",
       "llm_model": "Modell",
-      "folder": "Mapp"
+      "folder": "Mapp",
+      "harness": "Sele"
     },
     "levels": {
       "use": "Kan använda",
@@ -4500,6 +4558,42 @@
         "broadcast_require_source_access": {
           "name": "Mottagare behöver dataåtkomst",
           "description": "Skicka bara till medlemmar som kan använda rapportens agenter."
+        },
+        "decision_choose_model": {
+          "name": "Välj modell",
+          "description": "Väljer modell för förfrågan bland kandidaterna för automatisk routning. ”Varje steg” låter ett svårt steg använda en starkare modell och ett lätt steg en billigare, på bekostnad av promptcachen varje gång modellen byts."
+        },
+        "decision_pick_agents": {
+          "name": "Välj agenter",
+          "description": "Fokuserar konversationen på de agenter som förfrågan behöver. ”En gång per tur” gäller bara så länge ingen agent är i fokus. ”Varje steg” kan också lägga till en agent som arbetet visar sig behöva, och tar aldrig bort någon."
+        },
+        "decision_load_instructions": {
+          "name": "Ladda instruktioner",
+          "description": "Laddar de smarta instruktioner som förfrågan behöver i sin helhet, i stället för att agenten läser dem ett steg i taget. ”Varje steg” laddar också dem som ett senare steg visar sig behöva."
+        },
+        "decision_saved_query": {
+          "name": "Kör en sparad fråga",
+          "description": "När en sparad fråga redan besvarar förfrågan körs den som första steg."
+        },
+        "decision_clean_context": {
+          "name": "Rensa kontext",
+          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort."
+        },
+        "decision_guard": {
+          "name": "Fortsätt eller stoppa",
+          "description": "Kontrollerar villkoret nedan och stoppar körningen när det tydligt inte är uppfyllt. ”En gång per tur” kontrollerar förfrågan. ”Varje steg” kontrollerar också vad agenten har hittat hittills."
+        },
+        "decision_guard_condition": {
+          "name": "Fortsätt så länge",
+          "description": "Villkoret, med enkla ord, som måste vara uppfyllt för att körningen ska fortsätta. Till exempel: förfrågan gäller vårt företags data."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Skicka via WhatsApp",
+          "description": "Utskick får levereras via WhatsApp. WhatsApp tillåter det bara inom 24 timmar från personens senaste meddelande till boten; annars väntar meddelandet tills personen skriver och går efter väntetiden via nästa kanal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "WhatsApp-väntetid (dagar)",
+          "description": "Hur länge ett utskick väntar på att personen skriver på WhatsApp innan det går via nästa kanal (1 till 30 dagar)."
         }
       },
       "retention": {
@@ -6175,7 +6269,17 @@
     "theme.background_too_light": "Bakgrunden är för ljus för läsbar text. Välj en mörkare färg.",
     "theme.image_unsupported": "Använd en bild i PNG, JPEG eller WebP.",
     "theme.image_too_large": "Bilden är för stor. Använd en under 5 MB.",
-    "theme.image_invalid": "Filen är ingen giltig bild."
+    "theme.image_invalid": "Filen är ingen giltig bild.",
+    "harness.not_found": "Selen hittades inte",
+    "harness.forbidden": "Du kan inte ändra den här selen",
+    "harness.name_taken": "Det finns redan en sele med det här namnet",
+    "harness.config_invalid": "En inställning i selen är ogiltig",
+    "harness.agent_forbidden": "Du kan bara koppla agenter som du hanterar",
+    "harness.default_must_be_global": "Bara en sele för alla konversationer kan vara organisationens standard",
+    "harness.not_available": "Den här selen är inte tillgänglig för den här konversationen",
+    "harness.setting_locked": "Den här inställningen är låst av din organisation",
+    "harness.setting_looser": "Bara en organisationsadministratör kan göra den här inställningen mindre strikt än organisationens",
+    "harness.publish_forbidden": "Bara den som hanterar alla selar kan erbjuda en till alla"
   },
   "email": {
     "dashboardShare": {
@@ -9810,7 +9914,8 @@
     "channels": {
       "in_app": "I appen",
       "email": "E-post",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Bilagan misslyckades",
@@ -9958,7 +10063,8 @@
         "edited": "Redigerade",
         "sent": "Skickade",
         "not_sent": "Inte skickade",
-        "left_out": "Utelämnade"
+        "left_out": "Utelämnade",
+        "queued": "Väntar på WhatsApp"
       },
       "writeAll": "Inget att skriva | Skriv den sista förhandsvisningen | Skriv alla {n} förhandsvisningar",
       "writingAll": "Skriver… | Skriver 1 förhandsvisning… | Skriver {n} förhandsvisningar…",
@@ -9977,7 +10083,8 @@
       "leaveOut": "Utelämna",
       "leaveOutHint": "Ta bort den här personen från det här utskicket",
       "putBack": "Lägg tillbaka",
-      "leftOutNote": "{reason}. Den här personen får inte meddelandet."
+      "leftOutNote": "{reason}. Den här personen får inte meddelandet.",
+      "waitingWhatsApp": "Väntar på att personen skriver på WhatsApp (24-timmarsregeln); den {date} via nästa kanal"
     },
     "blocked": {
       "title": "Det finns ingen att skicka till.",
@@ -9992,6 +10099,12 @@
       "not_sent_jump": "Andelen som inte nås ökade från {before} % till {now} %",
       "shared_empty": "Den delade datan ”{title}” är tom",
       "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
+    },
+    "progress": {
+      "received": "{n} av {total} har fått det",
+      "waiting": "{n} väntar på att de skriver (till {date}) | {n} väntar på att personen skriver (till {date}) | {n} väntar på att de skriver (till {date})",
+      "expired": "{n} skrev inte i tid | {n} skrev inte i tid | {n} skrev inte i tid",
+      "failed": "{n} misslyckades | {n} misslyckades | {n} misslyckades"
     }
   },
   "buildExplorer": {
@@ -10134,7 +10247,8 @@
       "edit": "Spara ändringarna i den sparade frågan?",
       "unpublish": "Avpublicera den sparade frågan?",
       "suggest": "Skicka den sparade frågan för godkännande?",
-      "delete": "Ta bort den sparade frågan?"
+      "delete": "Ta bort den sparade frågan?",
+      "unlink": "Ta bort den här anslutningen från agenten?"
     },
     "usedBy": "Används av {n} publicerade dashboards.",
     "hidden": "Och {n} till som du inte har åtkomst till",
@@ -10144,8 +10258,147 @@
       "edit": "Spara ändå",
       "unpublish": "Avpublicera ändå",
       "suggest": "Skicka ändå",
-      "delete": "Ta bort"
+      "delete": "Ta bort",
+      "unlink": "Ta bort"
     },
-    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort."
+    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort.",
+    "maybe": "{n} fler dashboards kan använda den: deras kod säger inte vilken anslutning den använder."
+  },
+  "harnesses": {
+    "subtitle": "En sele är en namngiven uppsättning AI-inställningar. Konversationer körs med organisationens inställningar om inte en sele ändrar dem.",
+    "new": "Ny sele",
+    "newTitle": "Ny sele",
+    "untitled": "Namnlös sele",
+    "create": "Skapa sele",
+    "loadFailed": "Selarna kunde inte läsas in.",
+    "defaultBadge": "Standard",
+    "changedCount": "Inga inställningar ändrade | {n} inställning ändrad | {n} inställningar ändrade",
+    "appliesAgents": "För {names}",
+    "appliesPublic": "Alla kan välja den",
+    "appliesShared": "Bara de som den delas med kan välja den",
+    "notFound": "Den här selen finns inte, eller så kan du inte redigera den.",
+    "backToList": "Tillbaka till selar",
+    "saved": "Selen har sparats",
+    "saveFailed": "Selen kunde inte sparas",
+    "deleted": "Selen har tagits bort",
+    "deleteFailed": "Selen kunde inte tas bort",
+    "delete": "Ta bort sele",
+    "deleteConfirm": "Ta bort ”{name}”? Konversationer som använder den går tillbaka till organisationens inställningar.",
+    "fields": {
+      "name": "Namn",
+      "namePlaceholder": "Till exempel: Snabba svar",
+      "description": "Beskrivning",
+      "descriptionPlaceholder": "Vad den här selen är till för"
+    },
+    "scope": {
+      "title": "Var den gäller",
+      "description": "En sele gäller antingen alla konversationer eller vissa agenter.",
+      "global": "Alla konversationer",
+      "globalHint": "Väljs i inmatningsrutan.",
+      "forAgents": "Vissa agenter",
+      "forAgentsHint": "Konversationer med de här agenterna körs med den automatiskt.",
+      "public": "Alla kan välja den",
+      "publicHint": "När det är av kan bara de personer och grupper du delar den med välja den.",
+      "agents": "Agenter",
+      "agentsHint": "Du kan koppla de agenter du hanterar.",
+      "agentsPlaceholder": "Välj agenter",
+      "publicNeedsManager": "Bara de som hanterar alla selar kan erbjuda en till alla. Dela den nedan med personer, grupper eller roller."
+    },
+    "settings": {
+      "title": "Inställningar",
+      "description": "Ändra bara det som ska skilja sig. Allt annat följer organisationens AI-inställningar.",
+      "organizationValue": "Organisation: {value}",
+      "change": "Ändra",
+      "reset": "Använd organisationens värde",
+      "locked": "Låst av din organisation",
+      "on": "På",
+      "off": "Av",
+      "noLimit": "Ingen gräns",
+      "changedInGroup": "Ändrade: {n}",
+      "textPlaceholder": "Skriv det med enkla ord",
+      "notSet": "Inte angivet",
+      "lockedByAdmin": "Låst av organisationens administratörer",
+      "tightenOnly": "Du kan göra detta striktare än organisationen, inte mindre strikt"
+    },
+    "groups": {
+      "decisions": "Beslut",
+      "context": "Kontext",
+      "loop": "Agentloop",
+      "sub_agents": "Underagenter",
+      "behaviour": "Beteende",
+      "safety": "Säkerhet",
+      "limits": "Hastighetsgränser"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Slimmad",
+      "compact": "Kompakt",
+      "regular": "Normal",
+      "proactive": "Proaktiv",
+      "explicit": "Bara på begäran",
+      "default": "Standard",
+      "yes": "Ja",
+      "no": "Nej",
+      "off": "Av",
+      "turn": "En gång per tur",
+      "step": "Varje steg"
+    },
+    "access": {
+      "title": "Åtkomst",
+      "descriptionPublic": "Alla kan välja den här selen. Lägg till de personer eller grupper som också får redigera den.",
+      "descriptionPrivate": "Bara de här personerna och grupperna kan välja den här selen.",
+      "descriptionAgents": "Alla som använder de här agenterna kör med den här selen. Lägg till de personer eller grupper som får redigera den.",
+      "owner": "Ägare",
+      "canUse": "Kan använda",
+      "canManage": "Kan hantera",
+      "levelFor": "Åtkomstnivå för {name}",
+      "remove": "Ta bort {name}",
+      "addPlaceholder": "Lägg till en person, grupp eller roll",
+      "add": "Lägg till",
+      "saveFailed": "Åtkomsten kunde inte uppdateras",
+      "kinds": {
+        "group": "Grupp",
+        "role": "Roll"
+      }
+    },
+    "picker": {
+      "title": "Sele",
+      "tooltip": "Sele: {name}",
+      "menuTitle": "Sele och kopplingar"
+    },
+    "groupHints": {
+      "decisions": "Snabba val som görs före agentens första steg",
+      "context": "Hur mycket schema, instruktioner och verktyg modellen får",
+      "loop": "Steg, nya försök, parallella anrop och tidsgräns för frågor",
+      "sub_agents": "Om och hur agenten delegerar arbete",
+      "behaviour": "Följdfrågor, kvalitetsbedömning och bakgrundskörningar",
+      "safety": "Webbåtkomst, sandlådeisolering och radgränser",
+      "limits": "Promptar som varje person får skicka. 0 betyder ingen gräns"
+    },
+    "orgDefault": {
+      "name": "Organisationens standard",
+      "appliesTo": "Alla konversationer utgår från de här värdena",
+      "description": "Det här är organisationens AI-inställningar. Varje sele utgår från dem och ändrar bara det den behöver. Lås en inställning för att hindra alla selar från att ändra den.",
+      "lockedCount": "Inga inställningar låsta | {n} låst | {n} låsta",
+      "lock": "Lås: ingen sele kan ändra detta",
+      "unlock": "Lås upp: selar får ändra detta",
+      "adminOnly": "Bara organisationens administratörer kan ändra standarden.",
+      "saved": "Organisationens standard har sparats"
+    },
+    "quick": {
+      "title": "Redigera sele",
+      "edit": "Redigera",
+      "editNamed": "Redigera {name}",
+      "openFull": "Öppna hela redigeraren",
+      "saveCopy": "Spara som kopia",
+      "copyName": "Kopia av {name}",
+      "usedByAgents": "Används av konversationer med {names}",
+      "usedByEveryone": "Alla kan välja den här selen",
+      "usedByShared": "Används av de personer den delas med",
+      "hint": "Ändra bara det som ska skilja sig. Allt annat följer organisationen.",
+      "find": "Hitta en inställning",
+      "findPlaceholder": "Sök inställningar",
+      "noMatch": "Ingen inställning matchar."
+    }
   }
 }

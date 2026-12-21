@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -375,6 +375,55 @@ def markdown_table(rows: List[Dict[str, Any]], limit: int = MAX_INLINE_ROWS) -> 
     return "\n".join(lines)
 
 
+# ── WhatsApp ──────────────────────────────────────────────────────────────
+
+# A business may send free text only within 24 hours of the person's last
+# message to it; outside that window the copy waits, at most this long.
+WHATSAPP_WINDOW = timedelta(hours=24)
+WHATSAPP_WAIT_DAYS = 7        # org setting broadcast_whatsapp_wait_days, 1..30
+WHATSAPP_WAIT_BOUNDS = (1, 30)
+
+
+def whatsapp_wait(days) -> timedelta:
+    """How long a WhatsApp copy waits for the person to write: the org's
+    setting, kept within bounds; the default when unset or not a number."""
+    try:
+        n = int(days)
+    except (TypeError, ValueError):
+        n = WHATSAPP_WAIT_DAYS
+    if isinstance(days, bool):
+        n = WHATSAPP_WAIT_DAYS
+    lo, hi = WHATSAPP_WAIT_BOUNDS
+    return timedelta(days=min(max(n, lo), hi))
+WHATSAPP_MAX_CHARS = 4096
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+
+
+def in_whatsapp_window(last_inbound_at: Optional[datetime], now: datetime) -> bool:
+    return bool(last_inbound_at and now - last_inbound_at < WHATSAPP_WINDOW)
+
+
+def whatsapp_text(subject: Optional[str], body: Optional[str]) -> str:
+    """The message as WhatsApp shows it: no tables (each row becomes a line of
+    values), *single-asterisk* bold, the subject in bold on top, at most
+    4,096 characters."""
+    lines = []
+    for line in (body or "").splitlines():
+        if _TABLE_RULE.match(line):
+            continue
+        if line.count("|") >= 1 and line.strip():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            line = " · ".join(c for c in cells if c)
+        lines.append(line)
+    text = re.sub(r"\*\*(.+?)\*\*", r"*\1*", "\n".join(lines)).strip()
+    subject = re.sub(r"\*+", "", subject or "").strip()
+    if subject:
+        text = f"*{subject}*\n\n{text}" if text else f"*{subject}*"
+    if len(text) > WHATSAPP_MAX_CHARS:
+        text = text[: WHATSAPP_MAX_CHARS - 1].rstrip() + "…"
+    return text
+
+
 def in_send_window(window: Optional[str], now: datetime) -> bool:
     """``window`` is "HH-HH" in UTC (wrapping past midnight allowed)."""
     if not window or not str(window).strip():
@@ -385,3 +434,22 @@ def in_send_window(window: Optional[str], now: datetime) -> bool:
     a, b = int(m.group(1)) % 24, int(m.group(2)) % 24
     h = now.hour
     return (a <= h < b) if a < b else (h >= a or h < b) if a != b else True
+
+
+def channel_counts(rows) -> Dict[str, Dict[str, Any]]:
+    """Per channel, how many messages were sent, are waiting, failed, or ran
+    out of WhatsApp wait. ``rows`` are (channel_results, queued_until) of the
+    run's deliveries. ``until`` is when the last waiting message stops
+    waiting (UTC ISO)."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for results, until in rows:
+        for channel, r in (results or {}).items():
+            status = (r or {}).get("status")
+            if status not in ("sent", "queued", "failed", "expired"):
+                continue
+            c = out.setdefault(channel, {"sent": 0, "queued": 0, "failed": 0, "expired": 0, "until": None})
+            c[status] += 1
+            if status == "queued" and until is not None:
+                iso = until.isoformat()
+                c["until"] = max(c["until"] or iso, iso)
+    return out

@@ -46,13 +46,19 @@ DELIVERY_DRAFTED = "drafted"          # text written, checks passed
 DELIVERY_SENT = "sent"
 DELIVERY_FAILED = "failed"
 DELIVERY_LEFT_OUT = "left_out"        # a reviewer took this person out of the send
+# Nothing reached the person yet: their WhatsApp copy waits for them to write
+# to the bot (the 24-hour window), then falls back to the next channel.
+DELIVERY_QUEUED = "queued"
 # Rows that are not going out in this run.
 DELIVERY_HELD = (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, DELIVERY_LEFT_OUT)
 
 CHANNEL_IN_APP = "in_app"
 CHANNEL_EMAIL = "email"
 CHANNEL_SLACK = "slack"
-CHANNELS = (CHANNEL_IN_APP, CHANNEL_EMAIL, CHANNEL_SLACK)
+CHANNEL_WHATSAPP = "whatsapp"
+CHANNELS = (CHANNEL_IN_APP, CHANNEL_EMAIL, CHANNEL_SLACK, CHANNEL_WHATSAPP)
+# External channels reach a person one at a time, in the broadcast's order.
+EXTERNAL_CHANNELS = (CHANNEL_EMAIL, CHANNEL_SLACK, CHANNEL_WHATSAPP)
 
 
 class Broadcast(BaseSchema):
@@ -114,6 +120,10 @@ class BroadcastRun(BaseSchema):
     failed = Column(Integer, nullable=False, default=0)
     skipped = Column(Integer, nullable=False, default=0)
     unreachable = Column(Integer, nullable=False, default=0)
+    queued = Column(Integer, nullable=False, default=0)       # WhatsApp copies waiting for the window
+    # Per channel: {channel: {sent, queued, failed, expired, until}}. A person
+    # may be reached on several channels, so these count messages, not people.
+    channel_counts = Column(JSON, nullable=True)
 
     approved_by_user_id = Column(String(36), nullable=True)
     approvals = Column(JSON, nullable=True)       # [{user_id, at}] (second approver)
@@ -168,6 +178,10 @@ class BroadcastDelivery(BaseSchema):
     attachments = Column(JSON, nullable=True)  # [{file_id?, path, filename, rows}]
     external_message_id = Column(String, nullable=True, index=True)  # email Message-ID
     slack_ts = Column(String, nullable=True, index=True)             # Slack DM message ts
+    # WhatsApp: set while the copy waits for the person's 24-hour window (the
+    # fallback deadline); cleared once it is sent, replaced or fallen back.
+    queued_until = Column(DateTime, nullable=True, index=True)
+    whatsapp_sent_at = Column(DateTime, nullable=True)
     channel_results = Column(JSON, nullable=True)  # {channel: {status, error}}
     notification_id = Column(String(36), nullable=True)
     sent_at = Column(DateTime, nullable=True)

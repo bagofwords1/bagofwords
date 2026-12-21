@@ -494,6 +494,13 @@ class AgentYamlService:
         }
         to_link = desired_conn_ids - current_conn_ids
         to_unlink = current_conn_ids - desired_conn_ids
+        # A connection dropped from the manifest breaks the published
+        # dashboards that use it through this agent, as an unlink does: found
+        # now, their owners told once the apply is committed.
+        unlink_notices = await self._dashboards_losing_connections(
+            db, organization, current_user, ds, to_unlink,
+            remaining=[name for name in manifest.connections],
+        ) if to_unlink else []
         if to_link or to_unlink:
             ds.connections = [
                 resolved.connections[name] for name in manifest.connections
@@ -530,7 +537,33 @@ class AgentYamlService:
 
         await db.commit()
         await db.refresh(ds)
+        if unlink_notices:
+            from app.services import connection_dependencies as conn_deps
+            for notice in unlink_notices:
+                await conn_deps.tell_owners(db, str(organization.id), **notice)
         return ds, diff, warnings
+
+    async def _dashboards_losing_connections(
+        self, db: AsyncSession, organization: Organization, current_user: User,
+        ds: DataSource, connection_ids: set, *, remaining: List[str],
+    ) -> List[Dict[str, Any]]:
+        """The owner notices for the connections an apply removes from
+        ``ds``, as plain values (the commit expires the rows)."""
+        from sqlalchemy import inspect as sa_inspect
+
+        from app.services import connection_dependencies as conn_deps
+
+        identity = sa_inspect(current_user).identity if current_user is not None else None
+        actor_id = str(identity[0]) if identity else None
+        names = {str(c.id): c.name for c in (ds.connections or [])}
+        notices: List[Dict[str, Any]] = []
+        for cid in sorted(connection_ids):
+            found = await conn_deps.dashboards_using_connection(db, str(organization.id), str(ds.id), cid)
+            if found["sure"]:
+                notices.append(dict(
+                    dashboards=found["sure"], kind=conn_deps.UNLINKED, agent_name=ds.name,
+                    connection_name=names.get(cid, ""), remaining=list(remaining), actor_id=actor_id))
+        return notices
 
     # ----- field patches --------------------------------------------------
 

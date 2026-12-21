@@ -603,11 +603,18 @@ class SubAgentService:
             from app.services.conversation_surface import parent_app_surface
             from app.services.machine_turn import unattended_origin
             surface = await parent_app_surface(db, wave.parent_completion_id)
+            # A child runs with its parent's harness: the same limits and
+            # safety settings apply to the whole turn.
+            from app.models.completion import Completion
+            parent_harness_id = (await db.execute(
+                select(Completion.harness_id).where(Completion.id == wave.parent_completion_id)
+            )).scalar_one_or_none()
             prompt = PromptSchema(
                 **surface,
                 content=_child_prompt(row),
                 mode="subagent",
                 model_id=str(row.model_id) if row.model_id else None,
+                harness_id=str(parent_harness_id) if parent_harness_id else None,
                 sub_agent_id=str(row.id),
             )
             try:

@@ -359,7 +359,13 @@ class PromptBuilderV3:
                 "Use agent_names for one row per run; scalar agent_name expands rows per agent. "
                 "Use exact agent names or a wildcard (agent:sap*) in the server query. "
                 "State the time window in the table description and answer; defaults cover 30 days. "
-                "For all-history requests use the supported maximum 366-day window and disclose it.\n"
+                "For all-history requests use the supported maximum 366-day window and disclose it. "
+                "Failed or empty steps are tool.outcome:error / tool.outcome:empty (error bodies included); "
+                "tool.status:error misses calls that returned an error body, and status: is the run's status. "
+                "tool.outcome was decided from each call's full result when it ran (output_preview is only a "
+                "summary): trust it, and never re-run tools to check past calls. For one specific conversation "
+                "or value, query it (tool.args:<value>) instead of guessing. "
+                "End an answer from this source with one line: 'Based on: <time window>, <N runs or calls>, <query>'.\n"
                 "Curation:\n"
                 "- When the user supplies the correct answers to learn from (labels, expected "
                 "results, a reference report) for rows or files, read the matching skill in "
@@ -1241,7 +1247,7 @@ EXAMPLES
         parts.append(f"  <platform>{planner_input.external_platform or 'default'}</platform>")
         parts.append(f"  {pii_context(PromptParts._format_platform_context(planner_input))}")
         for attr in (
-            "project_context", "instructions", "agents_roster", "schemas_combined",
+            "project_context", "monitoring_context", "instructions", "agents_roster", "schemas_combined",
             "files_context", "resources_combined", "tools_context",
         ):
             if attr == "instructions" and "<folder_routing>" in (getattr(planner_input, "agents_roster", None) or ""):
@@ -1534,6 +1540,8 @@ EXAMPLES
         # guidance and sibling awareness precede everything they should shape.
         if getattr(planner_input, "project_context", None):
             parts.append(f"  {pii_context(planner_input.project_context)}")
+        if getattr(planner_input, "monitoring_context", None):
+            parts.append(f"  {pii_context(planner_input.monitoring_context)}")
         if planner_input.instructions:
             parts.append(f"  {pii_context(planner_input.instructions)}")
         visibility = PromptBuilderV3._data_visibility_block(planner_input)

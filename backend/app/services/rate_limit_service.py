@@ -307,14 +307,36 @@ async def consume(
     raise RateLimitExceeded(scope=scope, window=window, limit=limits[window], retry_after=retry_after)
 
 
-async def check_prompt_rate_limit(db: AsyncSession, organization, user) -> None:
+def _with_overrides(limits: Dict[str, int], overrides: Optional[Dict[str, int]]) -> Dict[str, int]:
+    """``limits`` with a harness's values applied: a window it sets replaces
+    the organization's, and 0 lifts that window's limit."""
+    if not overrides:
+        return limits
+    out = dict(limits)
+    for window, value in overrides.items():
+        if window not in _WINDOW_SECONDS:
+            continue
+        if value and value > 0:
+            out[window] = min(int(value), MAX_RATE_LIMIT)
+        else:
+            out.pop(window, None)
+    return out
+
+
+async def check_prompt_rate_limit(db: AsyncSession, organization, user,
+                                  overrides: Optional[Dict[str, int]] = None) -> None:
     """Enforce the organization's per-user prompt limits for ``user``.
+
+    ``overrides`` are the limits of the harness this prompt runs with
+    (app.ai.harness.rate_limit_overrides): ``{window: limit}``, 0 = no limit
+    for that window. The count stays per person, whatever harness they use, so
+    switching harness does not reset it.
 
     Call it before the caller writes anything in ``db``'s transaction and
     commit soon after (the PostgreSQL lock on this user is held until then)."""
     if organization is None or user is None or getattr(user, "id", None) is None:
         return
-    limits = await prompt_limits(db, organization)
+    limits = _with_overrides(await prompt_limits(db, organization), overrides)
     if not limits:
         return
     await consume(db, scope=SCOPE_PROMPT, organization_id=str(organization.id),

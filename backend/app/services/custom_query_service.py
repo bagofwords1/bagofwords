@@ -58,6 +58,17 @@ from app.utils.jsonable import jsonable as _jsonable
 
 logger = logging.getLogger(__name__)
 
+# How a custom table refreshes. 'interval' and 'time' are the original two
+# (every N minutes / daily at HH:MM); 'cron' is any 5-field cron in the
+# organization's timezone (what the schedule picker writes: every N minutes or
+# hours, daily, weekdays, chosen weekdays, monthly); 'none' loads the table
+# once and leaves it until someone presses "Refresh now".
+SCHEDULE_INTERVAL = "interval"
+SCHEDULE_TIME = "time"
+SCHEDULE_CRON = "cron"
+SCHEDULE_NONE = "none"
+SCHEDULE_MODES = (SCHEDULE_INTERVAL, SCHEDULE_TIME, SCHEDULE_CRON, SCHEDULE_NONE)
+
 # Connector types where acceleration is offered. Everything else simply does not
 # show the option — extraction is `execute_query`-shaped, so adding a type is
 # dialect + streaming verification rather than a new interface.
@@ -861,7 +872,8 @@ class CustomQueryService:
         meta["generated_description"] = column_metadata.describe_table(
             enriched.columns, sources=enriched.sources, connection_name=connection.name,
             schedule=column_metadata.schedule_text(
-                cq.refresh_schedule_mode, cq.refresh_interval_minutes, cq.refresh_at_time),
+                cq.refresh_schedule_mode, cq.refresh_interval_minutes, cq.refresh_at_time,
+                getattr(cq, "refresh_cron", None)),
             aggregated=enriched.aggregated,
         )
         meta["lineage"] = {"sources": enriched.sources, "rls_sources": enriched.rls_sources,
@@ -1097,7 +1109,7 @@ class CustomQueryService:
                 enriched.columns, sources=enriched.sources, connection_name=connection.name,
                 schedule=column_metadata.schedule_text(
                     schedule.get("refresh_schedule_mode"), schedule.get("refresh_interval_minutes"),
-                    schedule.get("refresh_at_time")),
+                    schedule.get("refresh_at_time"), schedule.get("refresh_cron")),
                 aggregated=enriched.aggregated,
             ),
             "sources": enriched.sources,
@@ -1285,6 +1297,7 @@ class CustomQueryService:
         refresh_schedule_mode: str = "interval",
         refresh_interval_minutes: int = 60,
         refresh_at_time: str = None,
+        refresh_cron: str = None,
         current_user: User = None,
         organization=None,
         activate_for_datasource_id: str = None,
@@ -1304,6 +1317,9 @@ class CustomQueryService:
 
         if not (definition_sql or "").strip():
             raise HTTPException(status_code=400, detail="Query cannot be empty")
+        refresh_schedule_mode = refresh_schedule_mode or SCHEDULE_INTERVAL
+        refresh_cron = self.validate_schedule(
+            refresh_schedule_mode, refresh_interval_minutes, refresh_at_time, refresh_cron)
         await self._check_definition(db, connection, definition_sql)
         refresh_config = dict(refresh_config or {})
         # New tables get the row-drop guard unless the admin said otherwise
@@ -1321,6 +1337,7 @@ class CustomQueryService:
             refresh_schedule_mode=refresh_schedule_mode,
             refresh_interval_minutes=refresh_interval_minutes,
             refresh_at_time=refresh_at_time,
+            refresh_cron=refresh_cron,
             columns=[],
             pks=[],
             fks=[],
@@ -1362,6 +1379,7 @@ class CustomQueryService:
                     "connection_type": connection.type,
                     "refresh_schedule_mode": refresh_schedule_mode,
                     "refresh_interval_minutes": refresh_interval_minutes,
+                    "refresh_cron": refresh_cron,
                     "refresh_mode": config.mode,
                     "has_description": bool((description or "").strip()),
                 },
@@ -1441,6 +1459,7 @@ class CustomQueryService:
         refresh_schedule_mode: str = None,
         refresh_interval_minutes: int = None,
         refresh_at_time: str = None,
+        refresh_cron: str = None,
         current_user: User = None,
         organization_timezone: str = "UTC",
         target: dict = ...,
@@ -1479,6 +1498,15 @@ class CustomQueryService:
             cq.refresh_interval_minutes = refresh_interval_minutes
         if refresh_at_time is not None:
             cq.refresh_at_time = refresh_at_time
+        if refresh_cron is not None:
+            cq.refresh_cron = refresh_cron or None
+        if refresh_schedule_mode is not None or refresh_interval_minutes is not None \
+                or refresh_at_time is not None or refresh_cron is not None:
+            # Checked as the schedule now stands, so a mode switch without its
+            # cron (or a cron without its mode) is caught, not half-applied.
+            cq.refresh_cron = self.validate_schedule(
+                cq.refresh_schedule_mode or SCHEDULE_INTERVAL, cq.refresh_interval_minutes,
+                cq.refresh_at_time, cq.refresh_cron)
         if refresh_mode is not None or refresh_config is not None:
             merged = {**before.to_dict(), **(refresh_config or {})}
             config = self.refresh_settings(refresh_mode or before.mode, merged, cq.definition_sql,
@@ -2721,6 +2749,11 @@ class CustomQueryService:
             if not conn or not cq:
                 self._unschedule(cq_id)
                 return
+            if trigger != TRIGGER_RESUME and cq.refresh_schedule_mode == SCHEDULE_NONE:
+                # A job left over from before the table was set to "no schedule"
+                # (another replica, an older version): it has nothing to do.
+                self._unschedule(cq_id)
+                return
             try:
                 # Queued like any other refresh: it can be stopped, is watched
                 # and is retried. A table already refreshing keeps its run.
@@ -2768,9 +2801,66 @@ class CustomQueryService:
         except (JobLookupError, Exception):
             pass
 
+    @staticmethod
+    def validate_schedule(mode: str, interval_minutes, at_time, cron) -> Optional[str]:
+        """The schedule the admin sent, checked; returns the cron to store
+        (normalized, or None when the mode does not use one). A 400 when the
+        mode is unknown or its own field is missing or malformed.
+
+        'none' means the table is loaded once (on create) and then only when
+        someone asks for it: no scheduler job at all."""
+        if mode not in SCHEDULE_MODES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown refresh schedule '{mode}': use one of {', '.join(SCHEDULE_MODES)}")
+        if mode == SCHEDULE_CRON:
+            expression = " ".join((cron or "").split())
+            if not expression:
+                raise HTTPException(status_code=400, detail="A cron schedule needs a cron expression")
+            if len(expression.split()) != 5:
+                raise HTTPException(
+                    status_code=400,
+                    detail="The cron expression needs 5 fields: minute hour day month weekday")
+            from app.services.dashboard_refresh import parse_cron
+            try:
+                parse_cron(expression)
+            except (ValueError, TypeError) as e:
+                raise HTTPException(status_code=400, detail=f"Invalid cron expression: {e}")
+            return expression
+        if mode == SCHEDULE_TIME:
+            hh, _, mm = (at_time or "").partition(":")
+            if not (hh.isdigit() and mm.isdigit() and int(hh) < 24 and int(mm) < 60):
+                raise HTTPException(status_code=400, detail="A daily schedule needs a time as HH:MM")
+        if mode == SCHEDULE_INTERVAL and interval_minutes is not None and int(interval_minutes) < 1:
+            raise HTTPException(status_code=400, detail="The refresh interval must be at least 1 minute")
+        return None
+
     def _schedule(self, connection_id: str, cq: ConnectionTable, timezone: str = "UTC") -> None:
         self._unschedule(cq.id)
         try:
+            if cq.refresh_schedule_mode == SCHEDULE_NONE:
+                # Loaded once; refreshed only from "Refresh now".
+                return
+            if cq.refresh_schedule_mode == SCHEDULE_CRON and cq.refresh_cron:
+                from app.services.dashboard_refresh import parse_cron
+
+                fields = parse_cron(cq.refresh_cron)
+                if fields is None:
+                    return
+                scheduler.add_job(
+                    func=self.scheduled_refresh,
+                    trigger="cron",
+                    # The admin's 08:00 is 08:00 in the organization's timezone.
+                    timezone=timezone or "UTC",
+                    id=self._job_id(cq.id),
+                    args=[connection_id, cq.id],
+                    replace_existing=True,
+                    # Spread replicas and tables that share a schedule, but never by more
+                    # than a minute-level cron could tolerate.
+                    jitter=60 if fields.get("minute", "").startswith("*") else 300,
+                    **fields,
+                )
+                return
             if cq.refresh_schedule_mode == "time" and cq.refresh_at_time:
                 hh, mm = cq.refresh_at_time.split(":")
                 scheduler.add_job(

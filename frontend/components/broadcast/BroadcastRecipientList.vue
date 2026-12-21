@@ -196,7 +196,7 @@
             <Icon name="heroicons-paper-airplane" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.test') }}
           </button>
           <button
-            v-if="current.status !== 'sent'"
+            v-if="current.status !== 'sent' && current.status !== 'queued'"
             class="ms-auto text-ink-muted hover:text-red-600 inline-flex items-center gap-1 disabled:opacity-50"
             :disabled="!!busy"
             :title="$t('broadcasts.review.leaveOutHint')"
@@ -239,7 +239,7 @@ const api = useBroadcasts()
 const ROW = 52
 const PAGE = 100
 const MENU_HEIGHT = 360
-const FILTERS = ['all', 'ready', 'failed', 'pending', 'edited', 'left_out', 'sent', 'not_sent']
+const FILTERS = ['all', 'ready', 'failed', 'pending', 'edited', 'left_out', 'sent', 'queued', 'not_sent']
 
 const rootEl = ref<HTMLElement | null>(null)
 const menuEl = ref<HTMLElement | null>(null)
@@ -292,23 +292,30 @@ const estimateText = computed(() => {
 })
 
 function fmtNum(n: number) { return new Intl.NumberFormat(locale.value).format(n) }
+// When a WhatsApp copy stops waiting (server times are UTC without a zone).
+function waitEnd(iso: string) {
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
+  return new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short' }).format(d)
+}
 function isWritten(d: any) { return d && !['pending', 'skipped', 'unreachable'].includes(d.status) }
 function statusIcon(d: any) {
   return {
     drafted: 'heroicons-check-circle', failed: 'heroicons-x-circle',
     pending: 'heroicons-ellipsis-horizontal-circle', sent: 'heroicons-paper-airplane',
     skipped: 'heroicons-minus-circle', unreachable: 'heroicons-minus-circle', left_out: 'heroicons-user-minus',
+    queued: 'heroicons-clock',
   }[d.status as string] || 'heroicons-ellipsis-horizontal-circle'
 }
 function statusColor(d: any) {
   return {
-    drafted: 'text-emerald-600', failed: 'text-red-500', sent: 'text-blue-500',
+    drafted: 'text-emerald-600', failed: 'text-red-500', sent: 'text-blue-500', queued: 'text-amber-500',
   }[d.status as string] || 'text-gray-300 dark:text-gray-600'
 }
 function rowLine(d: any) {
   if (d.status === 'failed') return sampleFailReason(d, t)
   if (d.status === 'pending') return writingIds.value.has(d.id) ? t('broadcasts.review.writing') : t('broadcasts.failed.notWritten')
   if (['skipped', 'unreachable', 'left_out'].includes(d.status)) return d.skip_reason || ''
+  if (d.queued_until) return t('broadcasts.review.waitingWhatsApp', { date: waitEnd(d.queued_until) })
   return d.preview || d.subject || ''
 }
 function channelLabels(c: string) {

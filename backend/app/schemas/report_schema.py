@@ -38,6 +38,9 @@ class ReportCreate(ReportBase):
     # Reasoning level picked with the model (low|medium|high|max). Omitted /
     # None = Default.
     reasoning_effort: Optional[str] = None
+    # Harness picked in the composer. Omitted / None = whichever harness
+    # applies (the agents', else the organization's default).
+    harness_id: Optional[str] = None
     # Permission mode for tool calls (auto|ask|allow_all). Omitted / None =
     # the org default. allow_all needs the org switch (checked in the service).
     permission_mode: Optional[Literal["auto", "ask", "allow_all"]] = None
@@ -76,6 +79,9 @@ class ReportUpdate(BaseModel):
     # Reasoning level stored beside model_id. Sentinel-aware the same way:
     # omit to leave unchanged, "" or "default" to clear back to Default.
     reasoning_effort: Optional[str] = None
+    # Harness picked for the conversation. Sentinel-aware like model_id: omit
+    # to leave unchanged, a harness id to set, "" to clear back to automatic.
+    harness_id: Optional[str] = None
     # Permission mode for tool calls. Omit to leave unchanged, "" to clear back
     # to the org default. allow_all needs the org switch.
     permission_mode: Optional[Literal["", "auto", "ask", "allow_all"]] = None
@@ -159,6 +165,8 @@ class ReportSchema(ReportBase):
     model_id: Optional[str] = None
     # Reasoning level stored beside model_id (null = Default)
     reasoning_effort: Optional[str] = None
+    # Harness picked for the conversation (null = automatic)
+    harness_id: Optional[str] = None
     # Permission mode for tool calls (null = the org default)
     permission_mode: Optional[str] = None
     # Per-conversation API opt-outs (null = the org setting decides)

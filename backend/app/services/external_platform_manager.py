@@ -95,6 +95,9 @@ class ExternalPlatformManager:
                     db, adapter, processed_data, user_mapping
                 )
                 return {"success": True, "action": "verification_sent"}
+
+            if platform.platform_type == "whatsapp":
+                await self._whatsapp_window_opened(db, user_mapping)
             
             # Process verified message
             return await self._process_verified_message(
@@ -106,6 +109,25 @@ class ExternalPlatformManager:
             print(f"Error handling incoming message: {e}")
             return {"success": False, "error": str(e)}
     
+    async def _whatsapp_window_opened(self, db: AsyncSession, user_mapping: ExternalUserMapping) -> None:
+        """A verified person wrote to the bot on WhatsApp: for the next 24
+        hours a business may send them free text. Record it, and send the
+        broadcast messages that were waiting for it, before their own message
+        is answered. Never blocks handling their message."""
+        import datetime
+        org_id, user_id = user_mapping.organization_id, user_mapping.app_user_id
+        user_mapping.last_inbound_at = datetime.datetime.utcnow()
+        await db.commit()
+        if not user_id:
+            return
+        try:
+            # Its own session: a failure here leaves this message's session
+            # (and the objects it holds) untouched.
+            from app.services.broadcast_service import broadcast_service
+            await broadcast_service.flush_whatsapp(org_id, user_id)
+        except Exception as e:  # noqa: BLE001
+            print(f"Broadcast WhatsApp flush failed: {e}")
+
     async def _get_or_create_user_mapping(
         self, 
         db: AsyncSession, 
@@ -918,6 +940,15 @@ class ExternalPlatformManager:
                     thread_ts,
                     channel_id=response_channel
                 )
+
+        # A WhatsApp message right after a broadcast message we sent there is
+        # about it: attach that delivery so the agent answers with it in view.
+        if platform_type == "whatsapp" and report is not None:
+            try:
+                from app.services.broadcast_service import broadcast_service
+                await broadcast_service.attach_recent_whatsapp(organization.id, str(user.id), str(report.id))
+            except Exception as e:  # noqa: BLE001
+                print(f"Broadcast WhatsApp attach failed: {e}")
 
         # Teams reuses a single report per 1:1 conversation for up to the
         # org-configured window (default 5 days), so

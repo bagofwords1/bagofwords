@@ -20,10 +20,20 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # Idempotent: the dashboard test corpus applies it on its own, unstamped
+    # (tests/fixtures/dashboard_corpus/alembic_at.py), before `upgrade head`.
+    have = {c["name"] for c in sa.inspect(op.get_bind()).get_columns('connection_tools')}
+    columns = [
+        sa.Column('policy_locked', sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column('effect', sa.String(), nullable=True),
+        sa.Column('source', sa.String(), nullable=True),
+    ]
+    missing = [c for c in columns if c.name not in have]
+    if not missing:
+        return
     with op.batch_alter_table('connection_tools') as batch:
-        batch.add_column(sa.Column('policy_locked', sa.Boolean(), nullable=False, server_default=sa.false()))
-        batch.add_column(sa.Column('effect', sa.String(), nullable=True))
-        batch.add_column(sa.Column('source', sa.String(), nullable=True))
+        for column in missing:
+            batch.add_column(column)
 
 
 def downgrade() -> None:

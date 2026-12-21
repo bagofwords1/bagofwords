@@ -405,11 +405,13 @@ class OrganizationSettingsService:
                                                 detail="Choose an enabled decision model of this organization.")
                         else:
                             value_update = {'value': new_value}
-                    # LLM functions in code: whole numbers within their bounds.
-                    if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days'):
+                    # Whole-number settings within their bounds (LLM functions in code, WhatsApp wait).
+                    if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days',
+                               'broadcast_whatsapp_wait_days'):
                         bounds = {'sandbox_llm_max_values': (1, 50_000),
                                   'sandbox_llm_max_values_background': (1, 2_000_000),
-                                  'sandbox_llm_cache_days': (0, 3650)}[key]
+                                  'sandbox_llm_cache_days': (0, 3650),
+                                  'broadcast_whatsapp_wait_days': (1, 30)}[key]
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
                         if isinstance(new_value, bool) or not isinstance(new_value, int) \
                                 or not (bounds[0] <= new_value <= bounds[1]):

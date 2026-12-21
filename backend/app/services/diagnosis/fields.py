@@ -96,6 +96,12 @@ FIELDS: List[FieldSpec] = [
     FieldSpec("first_token", "duration", RUN, "Time to first streamed token", sortable=True, builder=False),
     FieldSpec("tools", "number", RUN, "Tool calls in the run", sortable=True),
     FieldSpec("tools.failed", "number", RUN, "Failed tool calls in the run", sortable=True),
+    # Monitoring outcome (app/services/step_outcome.py). builder=False keeps them
+    # out of the console's filter builder: they serve queries, not the screen.
+    FieldSpec("outcome", "enum", RUN, "Did the run answer the request (judge when it ran, else rules)",
+              values=("answered", "partial", "unanswered"), builder=False),
+    FieldSpec("tools.error", "number", RUN, "Tool calls whose result was an error, error bodies included", builder=False),
+    FieldSpec("tools.empty", "number", RUN, "Tool calls that returned no rows", builder=False),
     FieldSpec("report", "text", RUN, "Report title"),
     FieldSpec("turn", "number", RUN, "Position of the run in its report (1 = first prompt)", sortable=True),
     FieldSpec("report_id", "id", RUN, "Report id", builder=False),
@@ -108,6 +114,8 @@ FIELDS: List[FieldSpec] = [
     FieldSpec("tool", "text", TOOL, "Tool name", aliases=("tool.name",), facetable=True),
     FieldSpec("tool.action", "text", TOOL, "Tool action", facetable=True),
     FieldSpec("tool.status", "enum", TOOL, "Tool call outcome", values=("success", "error", "in_progress", "stopped"), facetable=True),
+    FieldSpec("tool.outcome", "enum", TOOL, "What the call returned: ok, empty (no rows) or error (failed, or its result says it failed)",
+              values=("ok", "empty", "error"), builder=False),
     FieldSpec("tool.attempt", "number", TOOL, "Attempt number (retries start at 2)"),
     FieldSpec("tool.duration", "duration", TOOL, "Tool call wall time"),
     FieldSpec("tool.error", "text", TOOL, "Tool error message"),

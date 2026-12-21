@@ -258,6 +258,7 @@ AGENT_DELETE_CLEARS = frozenset({
     "dream_runs",                        # explicit delete (nightly-learning log)
     "entity_data_source_association",    # _delete_agent_scoped_entities
     "git_repositories",                  # explicit delete
+    "harness_data_sources",              # explicit detach (Harness-side M2M)
     "instruction_data_source_association",  # _delete_agent_scoped_instructions
     "instruction_directories",           # _delete_agent_scoped_instructions
     "metadata_indexing_jobs",            # explicit delete
@@ -340,6 +341,19 @@ def _visible_column_stats(stats_by_col, columns):
     visible = {str((c or {}).get("name") or "").lower() for c in (columns or []) if isinstance(c, dict)}
     out = {k: v for k, v in stats_by_col.items() if k.lower() in visible}
     return out or None
+
+
+def _identity_id(row) -> str | None:
+    """A loaded row's primary key, read without touching the database (an
+    expired row would lazy-load it: MissingGreenlet under asyncpg)."""
+    if row is None:
+        return None
+    from sqlalchemy import inspect as sa_inspect
+    try:
+        identity = sa_inspect(row).identity
+    except Exception:
+        identity = None
+    return str(identity[0]) if identity else None
 
 
 class DataSourceService:
@@ -2461,6 +2475,17 @@ class DataSourceService:
         await db.execute(
             delete(project_data_source_association).where(
                 project_data_source_association.c.data_source_id == data_source_id
+            )
+        )
+
+        #     The same for harnesses attached to it (Harness.data_sources). The
+        #     harness stays; one left with no agent is a private harness for
+        #     all conversations (never public, never the default), which its
+        #     managers can re-attach or delete.
+        from app.models.harness import harness_data_source_association
+        await db.execute(
+            delete(harness_data_source_association).where(
+                harness_data_source_association.c.data_source_id == data_source_id
             )
         )
 
@@ -7648,9 +7673,18 @@ class DataSourceService:
         connection_id: str,
         organization: Organization,
         current_user: User,
+        notice_kind: str | None = None,
+        deferred_notices: list | None = None,
     ):
         """
         Remove a connection from an agent.
+
+        The owners of the published dashboards that use the connection
+        through this agent are told afterwards (connection_dependencies):
+        ``notice_kind`` says what happened to it, removed from the agent
+        (the default) or deleted (ConnectionService.delete_connection).
+        With ``deferred_notices`` the notice is appended there instead, for
+        the caller to send once its own change is committed.
         """
         # Verify domain exists
         data_source = await db.execute(
@@ -7678,6 +7712,21 @@ class DataSourceService:
                 detail="A connector needs its connection. Delete the connector instead of unlinking it.",
             )
 
+        # The dashboards that use it, found before the link goes (after it,
+        # the client key no longer names a connection of the agent).
+        # Plain values: the commit below expires the ORM rows, and touching
+        # them after it would lazy-load (MissingGreenlet under asyncpg).
+        from app.services import connection_dependencies as conn_deps
+        organization_id = str(organization.id)
+        affected = await conn_deps.dashboards_using_connection(
+            db, organization_id, str(data_source_id), str(connection_id))
+        agent_name = data_source.name
+        connection_name = next((c.name for c in data_source.connections if str(c.id) == str(connection_id)), "")
+        remaining = [c.name for c in data_source.connections if str(c.id) != str(connection_id)]
+        # From the identity key, not current_user.id: a caller's commit (the
+        # connection delete removes connectors first) may have expired it.
+        actor_id = _identity_id(current_user)
+
         # Every stage runs in one transaction. A failure rolls it all back and
         # says which stage failed and why (SQLSTATE, constraint, table), so
         # a refused unlink can be diagnosed from the message alone.
@@ -7691,6 +7740,14 @@ class DataSourceService:
         except Exception as exc:
             await db.rollback()
             raise _unlink_error(exc, stage["name"], data_source_id, connection_id) from exc
+        if affected["sure"]:
+            notice = dict(dashboards=affected["sure"], kind=notice_kind or conn_deps.UNLINKED,
+                          agent_name=agent_name, connection_name=connection_name, remaining=remaining,
+                          actor_id=actor_id)
+            if deferred_notices is not None:
+                deferred_notices.append(notice)
+            else:
+                await conn_deps.tell_owners(db, organization_id, **notice)
         return {"message": "Connection removed from agent"}
 
     async def _remove_connection_rows(

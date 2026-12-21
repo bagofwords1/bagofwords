@@ -29,8 +29,8 @@ from sqlalchemy.orm import lazyload
 
 from app.errors import AppError, ErrorCode
 from app.models.broadcast import (
-    CHANNEL_EMAIL, CHANNEL_IN_APP, CHANNEL_SLACK, CHANNELS,
-    DELIVERY_DRAFTED, DELIVERY_FAILED, DELIVERY_PENDING, DELIVERY_SENT,
+    CHANNEL_EMAIL, CHANNEL_IN_APP, CHANNEL_SLACK, CHANNEL_WHATSAPP, CHANNELS, EXTERNAL_CHANNELS,
+    DELIVERY_DRAFTED, DELIVERY_FAILED, DELIVERY_PENDING, DELIVERY_QUEUED, DELIVERY_SENT,
     DELIVERY_HELD, DELIVERY_LEFT_OUT, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE,
     RUN_APPROVED, RUN_CANCELLED, RUN_EXPIRED, RUN_FAILED, RUN_OPEN_STATUSES, RUN_PARTIALLY_SENT,
     RUN_SAMPLED, RUN_SENDING, RUN_SENT, RUN_WAITING_APPROVAL, RUN_WRITING,
@@ -40,6 +40,9 @@ from app.models.broadcast import (
 from app.services import broadcast_engine as eng
 
 logger = logging.getLogger(__name__)
+
+OVERDUE_PER_TICK = 500  # WhatsApp copies falling back per minute; the rest next tick
+FALLBACK_RETRY = timedelta(minutes=10)  # a fallback that raised is tried again after this
 
 PENDING_TTL = timedelta(hours=48)
 STALE_DATA = timedelta(hours=6)
@@ -250,6 +253,8 @@ class BroadcastService:
                 raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, "Email is not allowed for broadcasts in this organization.")
             if c == CHANNEL_SLACK and not _cfg(settings, "broadcast_allow_slack", True):
                 raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, "Slack is not allowed for broadcasts in this organization.")
+            if c == CHANNEL_WHATSAPP and not _cfg(settings, "broadcast_allow_whatsapp", True):
+                raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, "WhatsApp is not allowed for broadcasts in this organization.")
             out.append(c)
         return out or [CHANNEL_IN_APP]
 
@@ -687,20 +692,30 @@ class BroadcastService:
                     p.detail_rows[d["step_id"]] = index.get(eng.key_of(p.key), [])[: d["limit"]]
         return people
 
-    async def _slack_mapping(self, db, organization_id, user_id):
+    async def _platform_mapping(self, db, organization_id, user_id, platform_type: str):
+        """(platform, the person's verified mapping on it); either is None when
+        the platform is off or the person never linked their account."""
         from app.services.external_platform_service import ExternalPlatformService
         from app.services.external_user_mapping_service import ExternalUserMappingService
-        platform = await ExternalPlatformService().get_platform_by_type(db, str(organization_id), "slack")
+        platform = await ExternalPlatformService().get_platform_by_type(db, str(organization_id), platform_type)
         if not platform or not getattr(platform, "is_active", False):
             return None, None
-        mapping = await ExternalUserMappingService().get_mapping_by_app_user(db, str(organization_id), "slack", str(user_id))
+        mapping = await ExternalUserMappingService().get_mapping_by_app_user(db, str(organization_id), platform_type, str(user_id))
         if not mapping or not mapping.is_verified or not mapping.external_user_id:
             return platform, None
         return platform, mapping
 
+    async def _slack_mapping(self, db, organization_id, user_id):
+        return await self._platform_mapping(db, organization_id, user_id, "slack")
+
+    async def _whatsapp_mapping(self, db, organization_id, user_id):
+        return await self._platform_mapping(db, organization_id, user_id, "whatsapp")
+
     async def _channels_for(self, db, b, p, settings) -> List[str]:
         """The channels this person will get: in-app (members) plus the first
-        reachable external channel in the broadcast's order."""
+        reachable external channel in the broadcast's order. WhatsApp reaches
+        anyone with a verified WhatsApp account: outside their 24-hour window
+        the copy waits for them (see deliver)."""
         out = []
         chans = list(b.channels or [CHANNEL_IN_APP])
         if CHANNEL_IN_APP in chans and p.user is not None:
@@ -710,6 +725,11 @@ class BroadcastService:
                 _pl, mapping = await self._slack_mapping(db, b.organization_id, p.user.id)
                 if mapping is not None:
                     out.append(CHANNEL_SLACK)
+                    break
+            if c == CHANNEL_WHATSAPP and p.user is not None and _cfg(settings, "broadcast_allow_whatsapp", True):
+                _pl, mapping = await self._whatsapp_mapping(db, b.organization_id, p.user.id)
+                if mapping is not None:
+                    out.append(CHANNEL_WHATSAPP)
                     break
             if c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True):
                 out.append(CHANNEL_EMAIL)
@@ -1076,7 +1096,10 @@ class BroadcastService:
         except Exception:  # noqa: BLE001
             return None
 
-    async def _recount(self, db, run):
+    async def _recount(self, db, run, channels: bool = False):
+        """Run totals from its deliveries. ``channels`` also refreshes the
+        per-channel counts, which read every delivery's results: callers ask
+        for it once per batch, not per delivery."""
         rows = (await db.execute(select(BroadcastDelivery.status, func.count()).where(
             BroadcastDelivery.run_id == run.id).group_by(BroadcastDelivery.status))).all()
         c = {s: n for s, n in rows}
@@ -1084,8 +1107,42 @@ class BroadcastService:
         run.failed = c.get(DELIVERY_FAILED, 0)
         run.skipped = c.get(DELIVERY_SKIPPED, 0) + c.get(DELIVERY_LEFT_OUT, 0)
         run.unreachable = c.get(DELIVERY_UNREACHABLE, 0)
-        run.written = c.get(DELIVERY_DRAFTED, 0) + c.get(DELIVERY_SENT, 0) + c.get(DELIVERY_FAILED, 0)
+        run.written = (c.get(DELIVERY_DRAFTED, 0) + c.get(DELIVERY_SENT, 0) + c.get(DELIVERY_FAILED, 0)
+                       + c.get(DELIVERY_QUEUED, 0))
         run.to_send = run.total - run.skipped - run.unreachable
+        run.queued = int(await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.queued_until.isnot(None))) or 0)
+        if channels:
+            tried = (await db.execute(select(BroadcastDelivery.channel_results, BroadcastDelivery.queued_until).where(
+                BroadcastDelivery.run_id == run.id,
+                BroadcastDelivery.status.in_([DELIVERY_SENT, DELIVERY_FAILED, DELIVERY_QUEUED])))).all()
+            run.channel_counts = eng.channel_counts(tried)
+
+    @staticmethod
+    def _settle_run(run):
+        """A finished run's status after copies waiting for WhatsApp went out
+        or fell back."""
+        if run.error:
+            return  # it stopped partway; its status says so
+        if run.status in (RUN_SENT, RUN_PARTIALLY_SENT, RUN_FAILED):
+            run.status = RUN_SENT if not run.failed else (
+                RUN_FAILED if run.sent == 0 and not run.queued and run.to_send else RUN_PARTIALLY_SENT)
+
+    async def _claim(self, db, d: BroadcastDelivery) -> bool:
+        """Take a waiting WhatsApp copy so only one sender handles it (two
+        inbound messages at once, or a message racing the fallback). Commits
+        the claim; the caller puts the deadline back if sending fails."""
+        res = await db.execute(update(BroadcastDelivery).where(
+            BroadcastDelivery.id == d.id, BroadcastDelivery.queued_until.isnot(None))
+            .values(queued_until=None).execution_options(synchronize_session=False))
+        await db.commit()
+        if (res.rowcount or 0) != 1:
+            return False
+        # The session keeps loaded state across commits: record what the row
+        # now holds, so putting the deadline back is written.
+        from sqlalchemy.orm.attributes import set_committed_value
+        set_committed_value(d, "queued_until", None)
+        return True
 
     async def _run_warnings(self, db, b, run, inputs, people) -> List[Dict[str, str]]:
         sendable = [p for p in people if p.status == DELIVERY_PENDING]
@@ -1226,7 +1283,10 @@ class BroadcastService:
         edited = await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
             BroadcastDelivery.run_id == run.id, BroadcastDelivery.edited.is_(True))) or 0
         not_sent = sum(c.get(st, 0) for st in DELIVERY_HELD)
+        queued = await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.queued_until.isnot(None))) or 0
         return {
+            "queued": int(queued),
             "all": sum(c.values()) - not_sent, "ready": c.get(DELIVERY_DRAFTED, 0),
             "failed": c.get(DELIVERY_FAILED, 0),
             "pending": c.get(DELIVERY_PENDING, 0), "sent": c.get(DELIVERY_SENT, 0),
@@ -1377,6 +1437,16 @@ class BroadcastService:
                 results[CHANNEL_SLACK] = "sent" if ts else "failed"
             else:
                 results[CHANNEL_SLACK] = "not_linked"
+        if CHANNEL_WHATSAPP in (b.channels or []):
+            platform, mapping = await self._whatsapp_mapping(db, b.organization_id, user.id)
+            if mapping is None:
+                results[CHANNEL_WHATSAPP] = "not_linked"
+            elif not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
+                # A test is not queued: write to the bot, then test again.
+                results[CHANNEL_WHATSAPP] = "outside_window"
+            else:
+                ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
+                results[CHANNEL_WHATSAPP] = "sent" if ok else "failed"
         return {"delivery_id": d.id, "results": results}
 
     async def latest_run(self, db, b) -> Optional[BroadcastRun]:
@@ -1549,13 +1619,14 @@ class BroadcastService:
                         await db.commit()
                 run.status = RUN_SENDING
                 await db.commit()
-                for d in deliveries:
+                for i, d in enumerate(deliveries):
                     if d.status == DELIVERY_DRAFTED:
                         await self.deliver(db, b, org, settings, report, d)
-                        await self._recount(db, run)
+                        await self._recount(db, run, channels=i % 25 == 0)
                         await db.commit()
-                await self._recount(db, run)
-                run.status = RUN_SENT if not run.failed else (RUN_FAILED if run.sent == 0 and run.to_send else RUN_PARTIALLY_SENT)
+                await self._recount(db, run, channels=True)
+                run.status = RUN_SENT if not run.failed else (
+                    RUN_FAILED if run.sent == 0 and not run.queued and run.to_send else RUN_PARTIALLY_SENT)
                 run.finished_at = _now()
                 b.consecutive_expired = 0
                 await db.commit()
@@ -1589,8 +1660,11 @@ class BroadcastService:
 
     async def deliver(self, db, b, org, settings, report, d: BroadcastDelivery):
         chans = (d.channel or "").split("+") if d.channel else []
+        if d.user_id:
+            await self._replace_waiting(db, d)
         results = dict(d.channel_results or {})
         ok_any = False
+        wait_for_whatsapp = False
         for c in chans:
             try:
                 if c == CHANNEL_IN_APP and d.user_id:
@@ -1616,15 +1690,168 @@ class BroadcastService:
                     if ts:
                         d.slack_ts = ts
                         ok_any = True
+                elif c == CHANNEL_WHATSAPP and d.user_id:
+                    platform, mapping = await self._whatsapp_mapping(db, b.organization_id, d.user_id)
+                    if mapping is None:
+                        results[c] = {"status": "failed", "error": "WhatsApp account not linked"}
+                        continue
+                    if not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
+                        # WhatsApp refuses free text outside the window: wait
+                        # for the person to write (flush_whatsapp) or fall back.
+                        results[c] = {"status": "queued"}
+                        wait_for_whatsapp = True
+                        continue
+                    if await self._send_whatsapp(platform, mapping, d):
+                        results[c] = {"status": "sent"}
+                        d.whatsapp_sent_at = _now()
+                        ok_any = True
+                    else:
+                        results[c] = {"status": "failed", "error": "WhatsApp did not accept the message"}
             except Exception as e:  # noqa: BLE001
                 logger.warning("broadcast: %s delivery failed: %s", c, e)
                 results[c] = {"status": "failed", "error": str(e)[:300]}
         d.channel_results = results
+        if wait_for_whatsapp:
+            d.queued_until = _now() + eng.whatsapp_wait(_cfg(settings, "broadcast_whatsapp_wait_days", eng.WHATSAPP_WAIT_DAYS))
+            if ok_any:
+                d.status, d.sent_at, d.error = DELIVERY_SENT, _now(), None
+            else:
+                d.status, d.error = DELIVERY_QUEUED, None
+            return
         if ok_any:
             d.status, d.sent_at, d.error = DELIVERY_SENT, _now(), None
         else:
             d.status = DELIVERY_FAILED
             d.error = "; ".join(f"{k}: {v.get('error') or v.get('status')}" for k, v in results.items()) or "No channel"
+
+    async def _send_whatsapp(self, platform, mapping, d: BroadcastDelivery, *, subject: Optional[str] = None,
+                             body: Optional[str] = None) -> bool:
+        """The message as WhatsApp text, then each file as a document."""
+        from app.services.platform_adapters.adapter_factory import PlatformAdapterFactory
+        adapter = PlatformAdapterFactory.create_adapter(platform)
+        text = eng.whatsapp_text(subject if subject is not None else d.subject,
+                                 body if body is not None else d.body)
+        if not await adapter.send_dm(mapping.external_user_id, text):
+            return False
+        for a in d.attachments or []:
+            if not (a.get("path") and os.path.exists(a["path"])):
+                continue
+            try:
+                await adapter.send_file_in_dm(mapping.external_user_id, a["path"], a["filename"])
+            except Exception:  # noqa: BLE001
+                logger.warning("broadcast: whatsapp attachment failed")
+        return True
+
+    async def _replace_waiting(self, db, d: BroadcastDelivery):
+        """A newer run of the same broadcast replaces this person's copy still
+        waiting for WhatsApp: they get the latest message, not a backlog."""
+        older = (await db.execute(select(BroadcastDelivery).where(
+            BroadcastDelivery.broadcast_id == d.broadcast_id, BroadcastDelivery.user_id == d.user_id,
+            BroadcastDelivery.queued_until.isnot(None), BroadcastDelivery.run_id != d.run_id))).scalars().all()
+        runs = set()
+        for o in older:
+            if not await self._claim(db, o):
+                continue  # they wrote just now and it went out
+            o.queued_until = None
+            o.channel_results = {**(o.channel_results or {}), CHANNEL_WHATSAPP: {"status": "replaced"}}
+            if o.status == DELIVERY_QUEUED:
+                o.status, o.skip_reason = DELIVERY_SKIPPED, "Replaced by a newer run before they wrote on WhatsApp"
+            runs.add(o.run_id)
+        for rid in runs:
+            r = await db.get(BroadcastRun, rid)
+            if r is not None:
+                await self._recount(db, r, channels=True)
+
+    async def flush_whatsapp(self, organization_id, user_id) -> int:
+        """The person just wrote to the bot on WhatsApp, which opens the
+        window: send every broadcast message waiting for it. Runs in its own
+        session so nothing here can disturb the handling of their message.
+        Returns how many went out."""
+        from app.dependencies import async_session_maker
+        async with async_session_maker() as db:
+            waiting = (await db.execute(select(BroadcastDelivery).where(
+                BroadcastDelivery.organization_id == str(organization_id), BroadcastDelivery.user_id == str(user_id),
+                BroadcastDelivery.queued_until.isnot(None)).order_by(BroadcastDelivery.created_at))).scalars().all()
+            if not waiting:
+                return 0
+            _org, settings = await self._org_and_settings(db, organization_id)
+            if not _cfg(settings, "broadcast_allow_whatsapp", True):
+                return 0  # turned off: they wait for the fallback
+            platform, mapping = await self._whatsapp_mapping(db, organization_id, user_id)
+            if mapping is None:
+                return 0
+            sent, runs = 0, set()
+            for d in waiting:
+                deadline = d.queued_until
+                if not await self._claim(db, d):
+                    continue  # another message or the fallback took it
+                runs.add(d.run_id)
+                try:
+                    b = await db.get(Broadcast, d.broadcast_id)
+                    if b is None or b.deleted_at is not None:
+                        self._drop_waiting(d, "The broadcast was deleted")
+                    elif await self._send_whatsapp(platform, mapping, d):
+                        d.channel_results = {**(d.channel_results or {}), CHANNEL_WHATSAPP: {"status": "sent"}}
+                        d.queued_until, d.whatsapp_sent_at = None, _now()
+                        if d.status == DELIVERY_QUEUED:
+                            d.status, d.sent_at, d.error = DELIVERY_SENT, _now(), None
+                        sent += 1
+                    else:
+                        d.queued_until = deadline  # try again next time, or fall back
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("broadcast: whatsapp flush of %s failed: %s", d.id, e)
+                    d.queued_until = deadline  # never leave a claimed copy unowned
+                await db.commit()
+            for rid in runs:
+                run = await db.get(BroadcastRun, rid)
+                if run is not None:
+                    await self._recount(db, run, channels=True)
+                    self._settle_run(run)
+            await db.commit()
+            return sent
+
+    @staticmethod
+    def _drop_waiting(d: BroadcastDelivery, why: str):
+        d.queued_until = None
+        d.channel_results = {**(d.channel_results or {}), CHANNEL_WHATSAPP: {"status": "skipped", "error": why}}
+        if d.status == DELIVERY_QUEUED:
+            d.status, d.skip_reason = DELIVERY_SKIPPED, why
+
+    async def fall_back(self, db, b, org, settings, d: BroadcastDelivery):
+        """The WhatsApp copy waited its full time: send it by the broadcast's
+        other external channel (email, Slack), or mark it not sent."""
+        if b is None or b.deleted_at is not None:
+            self._drop_waiting(d, "The broadcast was deleted")
+            return
+        why = "Did not write on WhatsApp within the wait"
+        results = {**(d.channel_results or {}), CHANNEL_WHATSAPP: {"status": "expired", "error": why}}
+        reached = False
+        for c in b.channels or []:
+            if c not in EXTERNAL_CHANNELS or c == CHANNEL_WHATSAPP or reached:
+                continue
+            try:
+                if c == CHANNEL_EMAIL and d.email and _cfg(settings, "broadcast_allow_email", True):
+                    r = await self._send_email(db, b, org, d, to=d.email, subject=d.subject or b.title, body=d.body or "")
+                    results[c] = r
+                    reached = r.get("status") == "sent"
+                elif c == CHANNEL_SLACK and d.user_id and _cfg(settings, "broadcast_allow_slack", True):
+                    _pl, mapping = await self._slack_mapping(db, b.organization_id, d.user_id)
+                    if mapping is None:
+                        continue
+                    link = f"{self._base_url()}{self.open_link(d)}"
+                    ts = await self._send_slack(db, b, d, mapping, f"*{d.subject}*\n{d.body}\n\n<{link}|Ask a follow-up question>")
+                    results[c] = {"status": "sent" if ts else "failed"}
+                    if ts:
+                        d.slack_ts, reached = ts, True
+            except Exception as e:  # noqa: BLE001
+                logger.warning("broadcast: fallback %s failed: %s", c, e)
+                results[c] = {"status": "failed", "error": str(e)[:300]}
+        d.channel_results = results
+        d.queued_until = None
+        if reached and d.status == DELIVERY_QUEUED:
+            d.status, d.sent_at, d.error = DELIVERY_SENT, _now(), None
+        elif not reached and d.status == DELIVERY_QUEUED:
+            d.status, d.error = DELIVERY_FAILED, f"{why}, and no other channel reached them"
 
     async def _email_platform(self, db, organization_id):
         from app.services.external_platform_service import ExternalPlatformService
@@ -1806,6 +2033,30 @@ class BroadcastService:
                                            title=f"“{b.title}” was paused after {MAX_CONSECUTIVE_EXPIRED} runs nobody approved",
                                            link=self.panel_link(b), group_key=f"broadcast-paused:{b.id}:{r.id}")
             await db.commit()
+            # WhatsApp copies that waited their full time go by the next channel.
+            overdue = (await db.execute(select(BroadcastDelivery).where(
+                BroadcastDelivery.queued_until.isnot(None), BroadcastDelivery.queued_until < now)
+                .order_by(BroadcastDelivery.queued_until).limit(OVERDUE_PER_TICK))).scalars().all()
+            orgs, runs = {}, set()
+            for d in overdue:
+                if not await self._claim(db, d):
+                    continue  # they wrote just now and it went out on WhatsApp
+                runs.add(d.run_id)
+                try:
+                    if d.organization_id not in orgs:
+                        orgs[d.organization_id] = await self._org_and_settings(db, d.organization_id)
+                    org, settings = orgs[d.organization_id]
+                    await self.fall_back(db, await db.get(Broadcast, d.broadcast_id), org, settings, d)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning("broadcast: whatsapp fallback of %s failed: %s", d.id, e)
+                    d.queued_until = now + FALLBACK_RETRY  # try again shortly
+                await db.commit()
+            for rid in runs:
+                run = await db.get(BroadcastRun, rid)
+                if run is not None:
+                    await self._recount(db, run, channels=True)
+                    self._settle_run(run)
+            await db.commit()
             due = (await db.execute(select(BroadcastRun).where(BroadcastRun.status == RUN_APPROVED))).scalars().all()
             for r in due:
                 if r.send_at and r.send_at > now:
@@ -1910,6 +2161,24 @@ class BroadcastService:
             return
         db.add(BroadcastDeliveryReport(delivery_id=d.id, report_id=str(report_id), user_id=user_id, channel=channel))
         await db.commit()
+
+    async def attach_recent_whatsapp(self, organization_id, user_id: str, report_id: str) -> Optional[str]:
+        """The person's latest broadcast message sent to them on WhatsApp in
+        the last 24 hours, attached to the WhatsApp conversation their reply
+        lands in (WhatsApp has no threads to match a reply on). Its own
+        session, so a failure can't spoil the caller's."""
+        from app.dependencies import async_session_maker
+        since = _now() - eng.WHATSAPP_WINDOW
+        async with async_session_maker() as db:
+            d = (await db.execute(select(BroadcastDelivery).where(
+                BroadcastDelivery.organization_id == str(organization_id), BroadcastDelivery.user_id == str(user_id),
+                BroadcastDelivery.whatsapp_sent_at.isnot(None), BroadcastDelivery.whatsapp_sent_at >= since)
+                .order_by(BroadcastDelivery.whatsapp_sent_at.desc()).limit(1))).scalars().first()
+            if d is None:
+                return None
+            await self.attach_to_report(db, d, report_id, user_id, CHANNEL_WHATSAPP)
+            await db.commit()
+            return d.id
 
     async def reports_for_delivery(self, db, delivery_id, user_id) -> List[str]:
         rows = await db.execute(select(BroadcastDeliveryReport.report_id).where(

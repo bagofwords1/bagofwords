@@ -36,6 +36,18 @@
                 <p v-if="impact.connectors_deleted_with_it.length" class="text-red-700 dark:text-red-300 font-medium mt-2" data-testid="delete-removes-connectors">
                   {{ $t('connectionlessAgent.deleteRemovesConnectors', { names: impact.connectors_deleted_with_it.join(', ') }) }}
                 </p>
+                <!-- The published dashboards that use it: their next refresh fails. -->
+                <div v-if="dashboards.total || dashboards.maybe" class="mt-2 flex flex-col gap-1" data-testid="delete-dashboards">
+                  <p v-if="dashboards.total" class="text-red-700 dark:text-red-300 font-medium">{{ $t('entityDashboards.usedBy', { n: dashboards.total }) }}</p>
+                  <ul v-if="dashboards.dashboards.length" class="flex flex-col gap-0.5">
+                    <li v-for="d in dashboards.dashboards" :key="d.id">
+                      <a :href="d.link" target="_blank" class="font-medium text-amber-800 hover:underline" dir="auto">{{ d.title }}</a>
+                    </li>
+                  </ul>
+                  <p v-if="dashboards.hidden" class="text-amber-600">{{ $t('entityDashboards.hidden', { n: dashboards.hidden }) }}</p>
+                  <p v-if="dashboards.maybe" class="text-amber-700" data-testid="delete-dashboards-maybe">{{ $t('entityDashboards.maybe', { n: dashboards.maybe }) }}</p>
+                  <p v-if="dashboards.total" class="text-amber-600">{{ $t('entityDashboards.ownersTold') }}</p>
+                </div>
               </div>
             </div>
           </div>
@@ -76,6 +88,10 @@ const canManage = computed(() => useCan('manage_connection', { type: 'connection
 // carries which connectors go with it). Delete stays disabled until it is in.
 type Impact = { agent_count: number; agent_names: string[]; connectors_deleted_with_it: string[] }
 const impact = ref<Impact | null>(null)
+// The published dashboards that use it, through any of its agents: names
+// only of those this person may open. Best-effort: a failure lists none.
+type Dashboards = { dashboards: { id: string; title: string; link: string }[]; hidden: number; total: number; maybe?: number }
+const dashboards = ref<Dashboards>({ dashboards: [], hidden: 0, total: 0, maybe: 0 })
 const loadingImpact = ref(false)
 const impactError = ref(false)
 // Agents are kept; only connectors whose sole connection this is are deleted.
@@ -89,9 +105,15 @@ async function loadImpact() {
   loadingImpact.value = true
   impactError.value = false
   impact.value = null
+  dashboards.value = { dashboards: [], hidden: 0, total: 0, maybe: 0 }
+  // Fetched alongside, and in before Delete is offered.
+  const dashboardsRequest = useMyFetch<Dashboards>(`/connections/${props.connection.id}/dashboards`, { method: 'GET' })
+    .then(({ data }) => { if (data.value) dashboards.value = data.value })
+    .catch(() => {})
   try {
     const { data, error } = await useMyFetch<any>(`/connections/${props.connection.id}`, { method: 'GET' })
     if (error.value || !data.value) { impactError.value = true; return }
+    await dashboardsRequest
     impact.value = {
       agent_count: data.value.agent_count || 0,
       agent_names: data.value.agent_names || [],

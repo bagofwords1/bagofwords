@@ -58,6 +58,10 @@ class Action(BaseModel):
     id: Optional[str] = None
     signature: Optional[str] = None
     provider: Optional[str] = None
+    # "prehook" when the harness issued this call before the planner's first
+    # step (app.ai.prehook); None for a call the planner made. Recorded on
+    # ToolExecution.trigger, never sent to a provider.
+    trigger: Optional[str] = None
 
 
 class PlannerDecision(BaseModel):
@@ -130,6 +134,9 @@ class PlannerInput(BaseModel):
     # early in the per-turn user message (never in the cached system prefix,
     # which must stay free of per-conversation data).
     project_context: Optional[str] = None
+    # One line for a regular chat whose user could read run history in
+    # Training mode, saying that is where it is (bow_client.monitoring_hint).
+    monitoring_context: Optional[str] = None
     # Rendered <steering_updates> block: user instructions injected into the
     # RUNNING completion (Codex-style steer). Placed at the end of the prompt,
     # next to last_observation — the position the planner actually drives from —

@@ -199,6 +199,35 @@ COST_SERIES_MAX_POINTS = 400
 from app.models.completion import sees_rewound_completions
 
 
+async def mark_failed_outcomes(db, block_schemas) -> None:
+    """Show a call whose result says it failed as failed, in the trace only.
+
+    A call that returned an error body is recorded with status 'success'
+    (status says only whether the call itself failed) and its outcome
+    'error'. The trace marks it failed. Only outcomes recorded as the call
+    finished ('live'): old calls keep the mark they always had, whatever the
+    backfill found. The stored row and the chat view are unchanged.
+    """
+    ids = [str(b.tool_execution.id) for b in block_schemas
+           if getattr(b, "tool_execution", None) is not None and b.tool_execution.status == "success"]
+    if not ids:
+        return
+    failed = set(str(i) for i in (await db.execute(
+        select(ToolExecution.id).where(
+            ToolExecution.id.in_(ids),
+            ToolExecution.outcome == "error",
+            ToolExecution.outcome_source == "live",
+        )
+    )).scalars().all())
+    for b in block_schemas:
+        te = getattr(b, "tool_execution", None)
+        if te is not None and str(te.id) in failed:
+            te.status = "error"
+            te.success = False
+            if getattr(b, "status", None) == "completed":
+                b.status = "error"
+
+
 # The console reports on runs that really happened: messages, feedback, judge
 # scores and traces of turns a user later rewound still count and still open.
 @sees_rewound_completions
@@ -1953,6 +1982,7 @@ class ConsoleService:
         block_schemas: List[CompletionBlockV2Schema] = []
         for b in blocks:
             block_schemas.append(await serialize_block_v2(db, b))
+        await mark_failed_outcomes(db, block_schemas)
 
         usage_rows = (await db.execute(
             select(
@@ -2438,6 +2468,7 @@ class ConsoleService:
                 lst = blocks_by_ae.get(str(b.agent_execution_id))
                 if lst is not None:
                     lst.append(await serialize_block_v2(db, b))
+            await mark_failed_outcomes(db, [blk for lst in blocks_by_ae.values() for blk in lst])
 
         # Tool counts + ordered tool names per AE.
         te_counts = {str(a): {'total': 0, 'success': 0, 'failed': 0} for a in ae_ids}

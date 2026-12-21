@@ -890,6 +890,18 @@ class ContextHub:
         except Exception:
             pass
 
+    def _settings_variant_key(self) -> Optional[str]:
+        """What a harness changes about this run's settings, for the process
+        caches: None without one, else its overrides (so an edit to the harness
+        applies on the next turn instead of when the entry expires)."""
+        overrides = getattr(self.organization_settings, "overrides", None)
+        if not overrides:
+            return None
+        try:
+            return json.dumps(overrides, sort_keys=True, default=str)
+        except Exception:
+            return str(getattr(self.organization_settings, "harness_id", "") or "")
+
     async def prime_static(self, query: str | None = None) -> None:
         """Build and cache static sections once (schemas, instructions, code, resources).
 
@@ -936,6 +948,9 @@ class ContextHub:
             # A request that disabled execute_mcp builds its sections without
             # MCP tools; it must neither be served nor seed the shared entry.
             self.schema_builder.hide_mcp_tools,
+            # A harness can change how much schema is rendered, so a run with
+            # one must not share an entry with a run without it.
+            self._settings_variant_key(),
         )
         now = time.monotonic()
         held = getattr(self.organization, "withhold_unverified_company_content", False) is True
@@ -985,6 +1000,7 @@ class ContextHub:
             getattr(self.instruction_builder, "mode", None),
             getattr(self.instruction_builder, "channel", None),
             getattr(self.instruction_builder, "application_id", None),
+            self._settings_variant_key(),
         )
         exact_folder = getattr(self.instruction_builder, "folder_id", None)
         instr_cached = None if exact_folder else _INSTRUCTIONS_CACHE.get(instr_key)

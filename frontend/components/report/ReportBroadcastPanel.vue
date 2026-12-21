@@ -206,10 +206,7 @@
               </button>
             </div>
             <div v-if="inProgress || run.status === 'sent' || run.status === 'partially_sent'" data-testid="broadcast-panel-progress">
-              <div class="flex justify-between text-gray-600 dark:text-gray-300 mb-1">
-                <span>{{ $t('tools.createBroadcast.progress', { sent: run.sent || 0, total: run.to_send || 0 }) }}</span>
-                <span v-if="run.failed" class="text-red-500">{{ $t('tools.createBroadcast.failedCount', { n: run.failed }, run.failed) }}</span>
-              </div>
+              <BroadcastChannelProgress :run="run" class="text-gray-600 dark:text-gray-300 mb-1" />
               <div class="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><div class="h-full bg-blue-500 transition-all duration-500" :style="{ width: pct + '%' }"></div></div>
             </div>
             <div v-if="(run.approvals || []).length && run.status === 'waiting_approval'" class="text-ink-muted">{{ $t('broadcasts.panel.firstApproval') }}</div>
@@ -280,6 +277,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import ModelSelector from '~/components/prompt/ModelSelector.vue'
 import BroadcastRecipientList from '~/components/broadcast/BroadcastRecipientList.vue'
+import BroadcastChannelProgress from '~/components/broadcast/BroadcastChannelProgress.vue'
 import { sampleUsable } from '~/composables/useBroadcasts'
 import { useBroadcasts, announceBroadcastApproved, announceBroadcastSampled, BROADCAST_RUN_PROGRESS } from '~/composables/useBroadcasts'
 
@@ -314,12 +312,15 @@ const setupOpen = ref(false)
 const listRef = ref<any>(null)
 const listCounts = ref<Record<string, number>>({})
 
-const allChannels = ['in_app', 'email', 'slack']
+const allChannels = ['in_app', 'email', 'slack', 'whatsapp']
 const canEdit = computed(() => ['owner', 'manage', 'edit'].includes(bc.value?.role))
 const isOwnerOrManager = computed(() => ['owner', 'manage'].includes(bc.value?.role))
 const hasSlack = computed(() => (bc.value?.channels || []).includes('slack'))
 const inProgress = computed(() => run.value && BROADCAST_RUN_PROGRESS.includes(run.value.status))
-const pct = computed(() => run.value?.to_send ? Math.min(100, Math.round(((run.value.sent || 0) + (run.value.failed || 0)) / run.value.to_send * 100)) : 0)
+// A finished run has done its sending, even while WhatsApp copies wait for
+// the person to write (the WhatsApp line says so).
+const pct = computed(() => ['sent', 'partially_sent', 'failed'].includes(run.value?.status) ? 100
+  : run.value?.to_send ? Math.min(100, Math.round(((run.value.sent || 0) + (run.value.failed || 0)) / run.value.to_send * 100)) : 0)
 const approveCount = computed(() => run.value?.to_send || 0)
 const warnings = computed<any[]>(() => run.value?.warnings || [])
 // Nobody to send to (an empty table, an empty audience, no one reachable).

@@ -812,7 +812,8 @@
     "agent": "Agent",
     "agents": "Agents",
     "viewAllAgents": "Voir tous les agents →",
-    "apps": "Applications"
+    "apps": "Applications",
+    "harnesses": "Harnais"
   },
   "notifications": {
     "title": "Notifications",
@@ -970,6 +971,16 @@
         "body_entity_several": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Le détail les liste une par une.",
         "title_entity_several_fail": "« {dashboard} » lit des requêtes enregistrées qui ont changé : sa prochaine actualisation échouera",
         "body_entity_several_fail": "Les requêtes enregistrées {entity} que lit ce dashboard ont changé. Sa prochaine actualisation échouera ; le détail les liste une par une."
+      },
+      "dashboard_connection_removed": {
+        "title": "« {dashboard} » utilise une connexion qui a été retirée",
+        "body": "La connexion « {connection} » a été retirée. La prochaine actualisation du dashboard échouera.",
+        "title_unlinked": "« {dashboard} » utilise une connexion retirée de son agent",
+        "body_unlinked": "La connexion « {connection} » a été retirée de l'agent « {agent} ». La prochaine actualisation du dashboard échouera.",
+        "title_deleted": "« {dashboard} » utilise une connexion qui a été supprimée",
+        "body_deleted": "La connexion « {connection} » a été supprimée. La prochaine actualisation du dashboard échouera.",
+        "title_several": "« {dashboard} » utilise des connexions qui ont été retirées",
+        "body_several": "Les connexions {connections} qu'utilise ce dashboard ont été retirées. Sa prochaine actualisation échouera ; le détail les liste une à une."
       }
     },
     "checkin": {
@@ -1102,7 +1113,23 @@
         "currentCode": "Son code actuel (« {entity} ») :",
         "stepDraft": "#. Tes modifications dans cette conversation restent un brouillon : le dashboard publié ne change pas tant que personne ne le publie. Ne publie pas."
       },
-      "notUpdating": "Ne se met plus à jour"
+      "notUpdating": "Ne se met plus à jour",
+      "connection": {
+        "unlinked": "{query} : utilise la connexion {connection}, retirée de l'agent {agent}",
+        "deleted": "{query} : utilise la connexion {connection}, qui a été supprimée"
+      },
+      "connectionPrompt": {
+        "intro": "Dans le dashboard « {dashboard} », la requête {queries} utilise la connexion « {connection} » de l'agent « {agent} ». | Dans le dashboard « {dashboard} », les requêtes {queries} utilisent la connexion « {connection} » de l'agent « {agent} ».",
+        "what": {
+          "unlinked": "Elle a été retirée de l'agent ({when}). La prochaine actualisation du dashboard échouera.",
+          "deleted": "Elle a été supprimée ({when}). La prochaine actualisation du dashboard échouera."
+        },
+        "key": "Le code y accède par ds_clients[\"{ref}\"].",
+        "remaining": "Les autres connexions de l'agent : {names}.",
+        "noneLeft": "L'agent n'a pas d'autre connexion.",
+        "stepOther": "#. Si une autre connexion de l'agent contient les tables que lisent ces requêtes, bascule-les dessus. Montre-moi quelles tables tu utiliserais et en quoi elles diffèrent, et ne les utilise pas avant mon accord.",
+        "stepNone": "#. Si aucune connexion ne les contient, dis-le-moi : ne devine pas de remplacement."
+      }
     },
     "filterBroadcasts": "Diffusions"
   },
@@ -1901,7 +1928,8 @@
       "otherColumns": "{count} autres colonnes",
       "usedTimes": "utilisée {count}×",
       "score": "score {score}"
-    }
+    },
+    "preHook": "Avant la première étape"
   },
   "reportView": {
     "runFold": {
@@ -2928,6 +2956,30 @@
       "on": "Activé",
       "off": "Désactivé",
       "none": "Aucun"
+    },
+    "decision": {
+      "deciding": "Décision en cours…",
+      "focusedOn": "Focalisé sur",
+      "keptAgents": "Tous les agents sont conservés",
+      "hidAndSummarized": "{hidden} masqués et {summarized} résumés sur {total} résultats précédents",
+      "hid": "{hidden} masqués sur {total} résultats précédents",
+      "summarized": "{summarized} résumés sur {total} résultats précédents",
+      "keptResults": "Les {total} résultats précédents sont conservés",
+      "matchedSavedQuery": "Requête enregistrée trouvée",
+      "noSavedQuery": "Aucune requête enregistrée ne correspond",
+      "loadedInstructions": "Instructions chargées",
+      "noInstructions": "Aucune autre instruction nécessaire",
+      "needs": "requiert {pct} %",
+      "check": "vérification {pct} %",
+      "tokensSaved": "{count} jetons économisés",
+      "decidedBy": "décidé par {model}",
+      "levelFull": "conservé",
+      "levelSummary": "résumé",
+      "levelHidden": "masqué",
+      "addedAgents": "Ajoutés",
+      "guardStopped": "Arrêté : la condition n'est pas remplie",
+      "guardContinues": "Condition remplie, poursuite",
+      "stopsBelow": "s'arrête en dessous de {pct} %"
     }
   },
   "entityCreate": {
@@ -3051,7 +3103,9 @@
       "access_api": "Utiliser BOW via l'API",
       "create_broadcasts": "Créer des diffusions",
       "send_broadcasts": "Envoyer des diffusions",
-      "manage_broadcasts": "Gérer les diffusions"
+      "manage_broadcasts": "Gérer les diffusions",
+      "create_harnesses": "Créer des harnais",
+      "manage_harnesses": "Gérer les harnais"
     },
     "delete": "Supprimer",
     "duplicate": "Dupliquer",
@@ -3073,7 +3127,8 @@
       "admin": "Administration",
       "other": "Autres",
       "workspace": "Espace de travail",
-      "broadcasts": "Diffusions"
+      "broadcasts": "Diffusions",
+      "harnesses": "Harnais"
     },
     "permissionHints": {
       "create_data_source": "Créer des agents sur les connexions accessibles",
@@ -3094,7 +3149,9 @@
       "access_api": "Utiliser BOW depuis une application avec une clé API ou un jeton OAuth, comme un membre. Dans le navigateur, ils ne voient toujours que les applications partagées avec eux.",
       "create_broadcasts": "Préparer des diffusions et leurs exemples à partir des rapports dont ils sont propriétaires",
       "send_broadcasts": "Approuver et envoyer les diffusions qu'ils peuvent modifier",
-      "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions"
+      "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions",
+      "create_harnesses": "Créer des harnais et gérer ceux qu'ils ont créés",
+      "manage_harnesses": "Modifier, partager et supprimer tout harnais, et définir le défaut de l'organisation"
     },
     "fullAdminHint": "Peut tout faire dans l'organisation",
     "fullAdminAccessTab": "L'accès administrateur complet inclut tous les agents, connexions et modèles.",
@@ -3107,7 +3164,8 @@
       "data_source": "Agent",
       "connection": "Connexion",
       "llm_model": "Modèle",
-      "folder": "Dossier"
+      "folder": "Dossier",
+      "harness": "Harnais"
     },
     "levels": {
       "use": "Peut utiliser",
@@ -4500,6 +4558,42 @@
         "broadcast_require_source_access": {
           "name": "Accès aux données requis pour les destinataires",
           "description": "Envoyer uniquement aux membres qui peuvent utiliser les agents du rapport."
+        },
+        "decision_choose_model": {
+          "name": "Choisir le modèle",
+          "description": "Choisit le modèle de la requête parmi les candidats du routeur automatique. « À chaque étape » permet à une étape difficile d'utiliser un modèle plus puissant et à une étape facile un modèle moins cher, au prix du cache de prompts à chaque changement de modèle."
+        },
+        "decision_pick_agents": {
+          "name": "Choisir les agents",
+          "description": "Concentre la conversation sur les agents dont la requête a besoin. « Une fois par tour » ne s'applique que tant qu'aucun agent n'est ciblé. « À chaque étape » peut aussi ajouter un agent dont le travail se révèle avoir besoin, et n'en retire jamais."
+        },
+        "decision_load_instructions": {
+          "name": "Charger les instructions",
+          "description": "Charge en entier les instructions intelligentes dont la requête a besoin, au lieu que l'agent les lise une étape à la fois. « À chaque étape » charge aussi celles dont une étape ultérieure se révèle avoir besoin."
+        },
+        "decision_saved_query": {
+          "name": "Exécuter une requête enregistrée",
+          "description": "Lorsqu'une requête enregistrée répond déjà à la demande, elle est exécutée comme première étape."
+        },
+        "decision_clean_context": {
+          "name": "Nettoyer le contexte",
+          "description": "Affiche les résultats précédents en entier, raccourcis ou masqués selon le besoin que la requête en a encore. « Une fois par tour » couvre les résultats des tours précédents. « À chaque étape » couvre aussi les résultats du tour en cours, une fois que l'agent les a lus. Rien n'est supprimé."
+        },
+        "decision_guard": {
+          "name": "Continuer ou arrêter",
+          "description": "Vérifie la condition ci-dessous et arrête l'exécution lorsqu'elle n'est clairement pas remplie. « Une fois par tour » vérifie la requête. « À chaque étape » vérifie aussi ce que l'agent a trouvé jusque-là."
+        },
+        "decision_guard_condition": {
+          "name": "Continuer tant que",
+          "description": "La condition, en mots simples, qui doit être remplie pour que l'exécution continue. Par exemple : la requête porte sur les données de notre entreprise."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Envoyer par WhatsApp",
+          "description": "Les diffusions peuvent être envoyées sur WhatsApp. WhatsApp ne le permet que dans les 24 heures suivant le dernier message de la personne au bot ; sinon le message attend qu'elle écrive et part par le canal suivant après l'attente WhatsApp."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "Attente WhatsApp (jours)",
+          "description": "Durée pendant laquelle un message de diffusion attend que la personne écrive sur WhatsApp avant de partir par le canal suivant (1 à 30 jours)."
         }
       },
       "retention": {
@@ -6175,7 +6269,17 @@
     "theme.background_too_light": "Cet arrière-plan est trop clair pour un texte lisible. Choisissez une couleur plus sombre.",
     "theme.image_unsupported": "Utilisez une image PNG, JPEG ou WebP.",
     "theme.image_too_large": "L'image est trop volumineuse. Utilisez-en une de moins de 5 Mo.",
-    "theme.image_invalid": "Ce fichier n'est pas une image valide."
+    "theme.image_invalid": "Ce fichier n'est pas une image valide.",
+    "harness.not_found": "Harnais introuvable",
+    "harness.forbidden": "Vous ne pouvez pas modifier ce harnais",
+    "harness.name_taken": "Un harnais portant ce nom existe déjà",
+    "harness.config_invalid": "Un paramètre du harnais n'est pas valide",
+    "harness.agent_forbidden": "Vous ne pouvez associer que les agents que vous gérez",
+    "harness.default_must_be_global": "Seul un harnais pour toutes les conversations peut être le défaut de l'organisation",
+    "harness.not_available": "Ce harnais n'est pas disponible pour cette conversation",
+    "harness.setting_locked": "Ce paramètre est verrouillé par votre organisation",
+    "harness.setting_looser": "Seul un administrateur de l'organisation peut rendre ce paramètre moins strict que l'organisation",
+    "harness.publish_forbidden": "Seule une personne qui gère tous les harnais peut en proposer un à tout le monde"
   },
   "email": {
     "dashboardShare": {
@@ -9810,7 +9914,8 @@
     "channels": {
       "in_app": "Dans l'app",
       "email": "E-mail",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Échec de la pièce jointe",
@@ -9958,7 +10063,8 @@
         "edited": "Modifiés",
         "sent": "Envoyés",
         "not_sent": "Non envoyés",
-        "left_out": "Exclus"
+        "left_out": "Exclus",
+        "queued": "En attente de WhatsApp"
       },
       "writeAll": "Rien à rédiger | Rédiger le dernier aperçu | Rédiger les {n} aperçus",
       "writingAll": "Rédaction… | Rédaction d'1 aperçu… | Rédaction de {n} aperçus…",
@@ -9977,7 +10083,8 @@
       "leaveOut": "Exclure",
       "leaveOutHint": "Retirer cette personne de cet envoi",
       "putBack": "Réintégrer",
-      "leftOutNote": "{reason}. Cette personne ne recevra pas ce message."
+      "leftOutNote": "{reason}. Cette personne ne recevra pas ce message.",
+      "waitingWhatsApp": "Attend que la personne écrive sur WhatsApp (règle des 24 heures) ; le {date}, par le canal suivant"
     },
     "blocked": {
       "title": "Personne à qui envoyer.",
@@ -9992,6 +10099,12 @@
       "not_sent_jump": "Personnes non jointes passées de {before} % à {now} %",
       "shared_empty": "Les données partagées « {title} » sont vides",
       "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
+    },
+    "progress": {
+      "received": "{n} sur {total} l'ont reçu",
+      "waiting": "{n} attendent qu'ils écrivent (jusqu'au {date}) | {n} attend que la personne écrive (jusqu'au {date}) | {n} attendent qu'ils écrivent (jusqu'au {date})",
+      "expired": "{n} n'ont pas écrit à temps | {n} n'a pas écrit à temps | {n} n'ont pas écrit à temps",
+      "failed": "{n} en échec | {n} en échec | {n} en échec"
     }
   },
   "buildExplorer": {
@@ -10134,7 +10247,8 @@
       "edit": "Enregistrer les modifications de cette requête enregistrée ?",
       "unpublish": "Dépublier cette requête enregistrée ?",
       "suggest": "Envoyer cette requête enregistrée pour approbation ?",
-      "delete": "Supprimer cette requête enregistrée ?"
+      "delete": "Supprimer cette requête enregistrée ?",
+      "unlink": "Retirer cette connexion de l'agent ?"
     },
     "usedBy": "Utilisée par {n} dashboards publiés.",
     "hidden": "Et {n} autres auxquels vous n'avez pas accès",
@@ -10144,8 +10258,147 @@
       "edit": "Enregistrer quand même",
       "unpublish": "Dépublier quand même",
       "suggest": "Envoyer quand même",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "unlink": "Retirer"
     },
-    "agentDelete": "{n} dashboards publiés lisent une requête enregistrée qui sera supprimée."
+    "agentDelete": "{n} dashboards publiés lisent une requête enregistrée qui sera supprimée.",
+    "maybe": "{n} autres dashboards l'utilisent peut-être : leur code ne dit pas quelle connexion il utilise."
+  },
+  "harnesses": {
+    "subtitle": "Un harnais est un ensemble nommé de paramètres IA. Les conversations utilisent les paramètres de l'organisation, sauf si un harnais les modifie.",
+    "new": "Nouveau harnais",
+    "newTitle": "Nouveau harnais",
+    "untitled": "Harnais sans titre",
+    "create": "Créer le harnais",
+    "loadFailed": "Impossible de charger les harnais.",
+    "defaultBadge": "Par défaut",
+    "changedCount": "Aucun paramètre modifié | {n} paramètre modifié | {n} paramètres modifiés",
+    "appliesAgents": "Pour {names}",
+    "appliesPublic": "Tout le monde peut le choisir",
+    "appliesShared": "Seules les personnes avec qui il est partagé peuvent le choisir",
+    "notFound": "Ce harnais n'existe pas ou vous ne pouvez pas le modifier.",
+    "backToList": "Retour aux harnais",
+    "saved": "Harnais enregistré",
+    "saveFailed": "Impossible d'enregistrer le harnais",
+    "deleted": "Harnais supprimé",
+    "deleteFailed": "Impossible de supprimer le harnais",
+    "delete": "Supprimer le harnais",
+    "deleteConfirm": "Supprimer « {name} » ? Les conversations qui l'utilisent reviennent aux paramètres de l'organisation.",
+    "fields": {
+      "name": "Nom",
+      "namePlaceholder": "Par exemple : Réponses rapides",
+      "description": "Description",
+      "descriptionPlaceholder": "À quoi sert ce harnais"
+    },
+    "scope": {
+      "title": "Où il s'applique",
+      "description": "Un harnais vaut soit pour toutes les conversations, soit pour des agents précis.",
+      "global": "Toutes les conversations",
+      "globalHint": "Les utilisateurs le choisissent dans la zone de saisie.",
+      "forAgents": "Agents précis",
+      "forAgentsHint": "Les conversations avec ces agents l'utilisent automatiquement.",
+      "public": "Tout le monde peut le choisir",
+      "publicHint": "Si cette option est désactivée, seuls les personnes et les groupes avec qui vous le partagez peuvent le choisir.",
+      "agents": "Agents",
+      "agentsHint": "Vous pouvez associer les agents que vous gérez.",
+      "agentsPlaceholder": "Choisir des agents",
+      "publicNeedsManager": "Seules les personnes qui gèrent tous les harnais peuvent en proposer un à tout le monde. Partagez-le ci-dessous avec des personnes, des groupes ou des rôles."
+    },
+    "settings": {
+      "title": "Paramètres",
+      "description": "Modifiez uniquement ce qui doit différer. Tout le reste suit les paramètres IA de l'organisation.",
+      "organizationValue": "Organisation : {value}",
+      "change": "Modifier",
+      "reset": "Utiliser la valeur de l'organisation",
+      "locked": "Verrouillé par votre organisation",
+      "on": "Activé",
+      "off": "Désactivé",
+      "noLimit": "Aucune limite",
+      "changedInGroup": "Modifiés : {n}",
+      "textPlaceholder": "Écrivez-le en mots simples",
+      "notSet": "Non défini",
+      "lockedByAdmin": "Verrouillé par les administrateurs de votre organisation",
+      "tightenOnly": "Vous pouvez le rendre plus strict que l'organisation, pas plus souple"
+    },
+    "groups": {
+      "decisions": "Décisions",
+      "context": "Contexte",
+      "loop": "Boucle de l'agent",
+      "sub_agents": "Sous-agents",
+      "behaviour": "Comportement",
+      "safety": "Sécurité",
+      "limits": "Limites de débit"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Allégé",
+      "compact": "Compact",
+      "regular": "Normal",
+      "proactive": "Proactif",
+      "explicit": "Seulement sur demande",
+      "default": "Par défaut",
+      "yes": "Oui",
+      "no": "Non",
+      "off": "Désactivé",
+      "turn": "Une fois par tour",
+      "step": "À chaque étape"
+    },
+    "access": {
+      "title": "Accès",
+      "descriptionPublic": "Tout le monde peut choisir ce harnais. Ajoutez les personnes ou les groupes qui peuvent aussi le modifier.",
+      "descriptionPrivate": "Seuls ces personnes et ces groupes peuvent choisir ce harnais.",
+      "descriptionAgents": "Toute personne qui utilise ces agents travaille avec ce harnais. Ajoutez les personnes ou les groupes qui peuvent le modifier.",
+      "owner": "Propriétaire",
+      "canUse": "Peut utiliser",
+      "canManage": "Peut gérer",
+      "levelFor": "Niveau d'accès de {name}",
+      "remove": "Retirer {name}",
+      "addPlaceholder": "Ajouter une personne, un groupe ou un rôle",
+      "add": "Ajouter",
+      "saveFailed": "Impossible de mettre à jour l'accès",
+      "kinds": {
+        "group": "Groupe",
+        "role": "Rôle"
+      }
+    },
+    "picker": {
+      "title": "Harnais",
+      "tooltip": "Harnais : {name}",
+      "menuTitle": "Harnais et connecteurs"
+    },
+    "groupHints": {
+      "decisions": "Choix rapides faits avant la première étape de l'agent",
+      "context": "Quantité de schéma, d'instructions et d'outils fournie au modèle",
+      "loop": "Étapes, nouvelles tentatives, appels parallèles et délai des requêtes",
+      "sub_agents": "Si l'agent délègue du travail, et comment",
+      "behaviour": "Relances, évaluation de la qualité et exécutions en arrière-plan",
+      "safety": "Accès web, isolation du sandbox et limites de lignes",
+      "limits": "Messages que chaque personne peut envoyer. 0 signifie aucune limite"
+    },
+    "orgDefault": {
+      "name": "Défaut de l'organisation",
+      "appliesTo": "Toutes les conversations partent de ces valeurs",
+      "description": "Ce sont les paramètres IA de votre organisation. Chaque harnais part de ces valeurs et ne modifie que ce dont il a besoin. Verrouillez un paramètre pour empêcher tout harnais de le modifier.",
+      "lockedCount": "Aucun paramètre verrouillé | {n} verrouillé | {n} verrouillés",
+      "lock": "Verrouiller : aucun harnais ne peut le modifier",
+      "unlock": "Déverrouiller : les harnais peuvent le modifier",
+      "adminOnly": "Seuls les administrateurs de l'organisation peuvent modifier le défaut.",
+      "saved": "Défaut de l'organisation enregistré"
+    },
+    "quick": {
+      "title": "Modifier le harnais",
+      "edit": "Modifier",
+      "editNamed": "Modifier {name}",
+      "openFull": "Ouvrir l'éditeur complet",
+      "saveCopy": "Enregistrer comme copie",
+      "copyName": "Copie de {name}",
+      "usedByAgents": "Utilisé par les conversations avec {names}",
+      "usedByEveryone": "Tout le monde peut choisir ce harnais",
+      "usedByShared": "Utilisé par les personnes avec qui il est partagé",
+      "hint": "Modifiez seulement ce qui doit différer. Le reste suit l'organisation.",
+      "find": "Trouver un paramètre",
+      "findPlaceholder": "Rechercher des paramètres",
+      "noMatch": "Aucun paramètre ne correspond."
+    }
   }
 }
