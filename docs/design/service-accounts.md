@@ -252,8 +252,19 @@ subset of the creator's own effective permissions (intersect with
 account warrants an explicit confirmation / separate guard.
 
 **Self-escalation guard (critical).** A request *authenticated as* a service
-account must be blocked from the privilege surface regardless of its role. The
-agent analysis enumerated the exact endpoints to deny:
+account must be blocked from *writing* to the privilege surface regardless of
+its role. Reads are not part of the guard: a service account may list roles,
+role assignments, groups, group members, resource grants and the permissions
+registry exactly as a human holding the same role may (`view_members`, plus
+group management for a group's members). Blocking reads protects nothing —
+`GET /organizations/{id}/members` already returns each member's roles to a
+service account — and it breaks agents that need to reason about who holds
+which role. Writes stay blocked even for an Admin-role service account because
+a leaked key must not be able to grant itself more, mint a sibling principal
+(self-replication), or plant access that outlives the key's revocation
+(persistence) — and a service account has no human owner who would be
+offboarded, so nothing else would ever clean that access up. The agent
+analysis enumerated the exact endpoints to deny:
 
 - Role CRUD & assignment — `rbac.py` `POST/PUT/DELETE /roles`,
   `POST/DELETE /role-assignments`, group CRUD & membership (`:57–192`).
@@ -263,11 +274,16 @@ agent analysis enumerated the exact endpoints to deny:
   mint more keys).
 - Service-account management — the new endpoints themselves (no self-replication).
 
-Cleanest enforcement: a `forbid_service_account_principal` dependency applied to
-those routers (detect `current_user.is_service_account`), so the deny is
-declarative and independent of the account's RBAC role. Resource-grant creation
-(`_require_resource_manage`) may stay *allowed* if desired, since it is already
-gated to resources the principal manages.
+Enforcement: a `forbid_service_account_principal` dependency (detects
+`current_user.is_service_account`), so the deny is declarative and independent
+of the account's RBAC role. It is attached **per write route**, never to a
+whole router, so reads stay governed by the role: in `rbac.py` every
+POST/PUT/DELETE carries `dependencies=SA_WRITE_GUARD` (covered route-by-route
+by `tests/e2e/rbac/test_service_account_rbac_access.py`, which iterates the
+router so a new write route is checked automatically); `organization.py` does
+the same for member writes. Resource-grant writes are blocked too, although
+they are already gated to resources the principal manages: the RBAC write
+surface is uniformly closed to service accounts.
 
 ### Ownership semantics
 

@@ -12,6 +12,7 @@
 - Changed the agent-trace button on a report to show for everyone who can open the trace, including the author of a folder conversation (#2241)
 - Changed durations, file sizes, relative times, numbers and dates to one format on every screen, with dates in the organization timezone (#2232)
 - Changed 184 backend `print` messages to INFO log lines with timestamp, level and logger name (#2232)
+- Changed service-account keys to read roles, groups, role assignments and resource grants when their role has `view_members`; changing them stays blocked
 - Fixed multi-select dashboard filters failing with "Refused by access rules" on connections with access rules (#2243)
 - Fixed instructions set for MCP not loading in MCP clients, and web-app instructions loading there (#2250)
 - Fixed chat tables in Hebrew and Arabic answers aligning text to the left, and the expanded table ignoring the answer's direction (#2248)

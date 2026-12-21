@@ -24,12 +24,18 @@ from app.schemas.rbac_schema import (
 
 from app.core.auth import forbid_service_account_principal
 
-# Service accounts must never manage roles, groups, assignments, or grants —
-# this is the self-escalation guard (a leaked SA key cannot grant itself more).
 router = APIRouter(
     tags=["rbac"],
-    dependencies=[Depends(forbid_service_account_principal), Depends(ensure_path_organization_matches)],
+    dependencies=[Depends(ensure_path_organization_matches)],
 )
+
+# Self-escalation guard: service accounts may *read* RBAC data (gated by
+# their role's permissions, like any user — the same roles are already visible
+# through GET /organizations/{id}/members), but must never *write* roles,
+# groups, memberships, assignments, or grants. A leaked SA key must not be
+# able to grant itself more, replicate itself, or persist access; an SA has no
+# human owner who would be offboarded. Attach this to every non-GET route.
+SA_WRITE_GUARD = [Depends(forbid_service_account_principal)]
 
 
 # ── Permission Registry ──────────────────────────────────────────────────
@@ -62,7 +68,7 @@ async def list_roles(
     return await rbac_service.list_roles(db, organization_id, actor_id=current_user.id)
 
 
-@router.post("/organizations/{organization_id}/roles", response_model=RoleSchema)
+@router.post("/organizations/{organization_id}/roles", response_model=RoleSchema, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("manage_members")
 async def create_role(
@@ -85,7 +91,7 @@ async def create_role(
     return role
 
 
-@router.put("/organizations/{organization_id}/roles/{role_id}", response_model=RoleSchema)
+@router.put("/organizations/{organization_id}/roles/{role_id}", response_model=RoleSchema, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("manage_members")
 async def update_role(
@@ -111,7 +117,7 @@ async def update_role(
     return role
 
 
-@router.delete("/organizations/{organization_id}/roles/{role_id}", status_code=204)
+@router.delete("/organizations/{organization_id}/roles/{role_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("manage_members")
 async def delete_role(
@@ -147,7 +153,7 @@ async def list_groups(
     return await rbac_service.list_groups(db, organization_id)
 
 
-@router.post("/organizations/{organization_id}/groups", response_model=GroupSchema)
+@router.post("/organizations/{organization_id}/groups", response_model=GroupSchema, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("manage_members")
 async def create_group(
@@ -170,7 +176,7 @@ async def create_group(
     return group
 
 
-@router.put("/organizations/{organization_id}/groups/{group_id}", response_model=GroupSchema)
+@router.put("/organizations/{organization_id}/groups/{group_id}", response_model=GroupSchema, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("manage_members")
 async def update_group(
@@ -194,7 +200,7 @@ async def update_group(
     return group
 
 
-@router.delete("/organizations/{organization_id}/groups/{group_id}", status_code=204)
+@router.delete("/organizations/{organization_id}/groups/{group_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("manage_members")
 async def delete_group(
@@ -234,7 +240,7 @@ async def list_group_members(
     return await rbac_service.list_group_members(db, organization_id, group_id)
 
 
-@router.post("/organizations/{organization_id}/groups/{group_id}/members", status_code=201)
+@router.post("/organizations/{organization_id}/groups/{group_id}/members", status_code=201, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("view_members")
 async def add_group_member(
@@ -266,7 +272,7 @@ async def add_group_member(
         pass
 
 
-@router.delete("/organizations/{organization_id}/groups/{group_id}/members/{principal_id}", status_code=204)
+@router.delete("/organizations/{organization_id}/groups/{group_id}/members/{principal_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("view_members")
 async def remove_group_member(
@@ -294,7 +300,7 @@ async def remove_group_member(
         pass
 
 
-@router.put("/organizations/{organization_id}/groups/{group_id}/managers/{user_id}", status_code=204)
+@router.put("/organizations/{organization_id}/groups/{group_id}/managers/{user_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("view_members")
 async def promote_group_manager(
@@ -324,7 +330,7 @@ async def promote_group_manager(
             pass
 
 
-@router.delete("/organizations/{organization_id}/groups/{group_id}/managers/{user_id}", status_code=204)
+@router.delete("/organizations/{organization_id}/groups/{group_id}/managers/{user_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 @require_enterprise(feature="custom_roles")
 @requires_permission("view_members")
 async def demote_group_manager(
@@ -366,7 +372,7 @@ async def list_role_assignments(
     return await rbac_service.list_role_assignments(db, organization_id, principal_type, principal_id)
 
 
-@router.post("/organizations/{organization_id}/role-assignments", response_model=RoleAssignmentSchema)
+@router.post("/organizations/{organization_id}/role-assignments", response_model=RoleAssignmentSchema, dependencies=SA_WRITE_GUARD)
 @requires_permission("manage_members")
 async def create_role_assignment(
     organization_id: str,
@@ -389,7 +395,7 @@ async def create_role_assignment(
     return assignment
 
 
-@router.delete("/organizations/{organization_id}/role-assignments/{assignment_id}", status_code=204)
+@router.delete("/organizations/{organization_id}/role-assignments/{assignment_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 @requires_permission("manage_members")
 async def delete_role_assignment(
     organization_id: str,
@@ -461,7 +467,7 @@ async def list_resource_grants(
     return [g for g in grants if g.resource_type != "folder" or rights.has_resource_permission("folder", g.resource_id, "manage")]
 
 
-@router.post("/organizations/{organization_id}/resource-grants", response_model=ResourceGrantSchema)
+@router.post("/organizations/{organization_id}/resource-grants", response_model=ResourceGrantSchema, dependencies=SA_WRITE_GUARD)
 async def create_resource_grant(
     organization_id: str,
     data: ResourceGrantCreate,
@@ -501,7 +507,7 @@ async def _load_grant_or_404(db: AsyncSession, org_id: str, grant_id: str) -> Re
     return grant
 
 
-@router.put("/organizations/{organization_id}/resource-grants/{grant_id}", response_model=ResourceGrantSchema)
+@router.put("/organizations/{organization_id}/resource-grants/{grant_id}", response_model=ResourceGrantSchema, dependencies=SA_WRITE_GUARD)
 async def update_resource_grant(
     organization_id: str,
     grant_id: str,
@@ -528,7 +534,7 @@ async def update_resource_grant(
     return updated
 
 
-@router.delete("/organizations/{organization_id}/resource-grants/{grant_id}", status_code=204)
+@router.delete("/organizations/{organization_id}/resource-grants/{grant_id}", status_code=204, dependencies=SA_WRITE_GUARD)
 async def delete_resource_grant(
     organization_id: str,
     grant_id: str,

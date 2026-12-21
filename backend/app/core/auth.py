@@ -1838,8 +1838,9 @@ async def forbid_service_account_principal(user: User = Depends(current_user)) -
 
     A service account must never be able to mint keys, create/assign roles,
     invite members, or manage other service accounts — otherwise a leaked key
-    could self-escalate. Applied to the RBAC, member-management, API-key, and
-    service-account routers regardless of the account's RBAC role.
+    could self-escalate. Applied regardless of the account's RBAC role: to the
+    API-key and service-account routers whole, and per write route on the RBAC
+    and member-management routers (their reads stay gated by the role alone).
     """
     if getattr(user, "is_service_account", False):
         raise HTTPException(
