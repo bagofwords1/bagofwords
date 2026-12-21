@@ -65,7 +65,7 @@ def protected_orders(migrated_corpus, corpus_rows, create_data_source, tmp_path)
     with sqlite3.connect(file) as db:
         db.executescript("""
             CREATE TABLE orders(company TEXT, logistic_company TEXT, amount INTEGER);
-            INSERT INTO orders VALUES ('101','111',1),('101','222',2),('101','333',4),('202','111',8);
+            INSERT INTO orders VALUES ('101','111',1),('101','222',2),('101','333',4),('202','111',8),('202','444',16);
             CREATE TABLE grants(employee TEXT, company TEXT);
         """)
         db.executemany("INSERT INTO grants VALUES (?,?)",
@@ -143,8 +143,8 @@ def test_builder_adds_a_multi_select_filter(migrated_corpus, test_client, create
     out = asyncio.run(_add_parameter(corpus.cast.org_id, owner.user_id, report["id"]))
     print("\nadd_parameter output:", out)
     assert out["success"] is True, out.get("error")
-    # Defaults (None = every company the owner may see): 111 (1+8), 222, 333.
-    assert out["row_count"] == 3
+    # Defaults (None = everything the owner may see): 111 (1+8), 222, 333, 444.
+    assert out["row_count"] == 4
 
 
 @pytest.mark.e2e
@@ -172,5 +172,55 @@ def test_reader_filters_inside_their_grants(migrated_corpus, corpus_rows, test_c
     assert response.status_code == 200, response.text
     body = response.json()
     rows = [(r["logistic_company"], r["total"]) for r in body["data"]["rows"]]
-    # Company 202's order (111, 8) is never in the member's totals.
+    # Company 202's orders (111: 8, 444: 16) never reach the member.
     assert rows == expected, body
+
+
+OPTIONS_SQL = "SELECT DISTINCT logistic_company FROM orders ORDER BY logistic_company"
+OPTIONS_CODE = f"def generate_df(ds_clients, excel_files):\n    return ds_clients[{NAME!r}].execute_query({OPTIONS_SQL!r})\n"
+
+
+@pytest.mark.e2e
+def test_filter_options_are_the_readers_own(migrated_corpus, corpus_rows, test_client, protected_orders):
+    """The dropdown's option query is a copy like any chart: the reader gets
+    the options their grants allow, never the publisher's snapshot."""
+    corpus = migrated_corpus
+    aid = own(corpus_rows, corpus, "refs_in_code/dash")
+    release = publish(aid)
+    assert share(test_client, corpus, aid, "internal").status_code == 200
+    copies = _rows(corpus_rows, "SELECT q.id, s.id AS step FROM queries q JOIN steps s ON s.id = q.default_step_id "
+                                "WHERE q.artifact_release_id = :r AND q.deleted_at IS NULL ORDER BY q.id", r=release)
+    assert len(copies) >= 2, copies
+    filtered, options = copies[0], copies[1]
+    # The publisher's snapshot of the options: what the owner's grants show.
+    owner_options = {"rows": [{"logistic_company": v} for v in ("111", "222", "333", "444")],
+                     "columns": [{"field": "logistic_company"}]}
+    corpus_rows.update("steps", options["step"], code=OPTIONS_CODE, data=owner_options)
+    corpus_rows.update("queries", options["id"], parameters=[])
+    spec = {**PARAM, "options_source": {"query_id": options["id"], "value_column": "logistic_company",
+                                        "label_column": "logistic_company"}}
+    corpus_rows.update("steps", filtered["step"], code=FILTERED_CODE)
+    corpus_rows.update("queries", filtered["id"], parameters=[spec])
+    corpus_rows.insert("artifact_release_data_source_association", artifact_release_id=release,
+                       data_source_id=protected_orders["id"])
+    headers = as_(corpus, "member")
+
+    def options_seen():
+        listed = test_client.get(f"/api/d/{aid}/queries_with_steps", headers=headers)
+        assert listed.status_code == 200, listed.text
+        step = {q["id"]: q["default_step"] for q in listed.json()}[options["id"]]
+        return step, sorted(r["logistic_company"] for r in (step.get("data") or {}).get("rows") or [])
+
+    before, seen = options_seen()
+    print("\noptions before the reader's run:", seen, {k: before.get(k) for k in ("status", "snapshot_withheld")})
+    assert "444" not in seen
+    ran = test_client.post(f"/api/d/{aid}/run", headers=headers)
+    print("reader run:", ran.status_code, ran.text[:300])
+    assert ran.status_code == 200, ran.text
+    after, seen = options_seen()
+    print("options after the reader's run:", seen)
+    assert seen == ["111", "222", "333"]
+    # Choosing a listed option filters inside the grants.
+    chosen = test_client.post(f"/api/d/{aid}/queries/{filtered['id']}/run", headers=headers,
+                              json={"params": {"logistic_company": ["111"]}})
+    assert [(r["logistic_company"], r["total"]) for r in chosen.json()["data"]["rows"]] == [("111", 1)]

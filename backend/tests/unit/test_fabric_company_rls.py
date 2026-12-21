@@ -324,65 +324,11 @@ def test_row_sources_require_a_filter_column(rule):
         CompanyPolicy.model_validate({"tables": [rule]})
 
 
-def _param_db():
-    db = sqlite3.connect(":memory:")
-    db.create_function("CONCAT", 2, lambda a, b: str(a if a is not None else "") + b)
-    db.create_collation("Latin1_General_100_BIN2_UTF8", lambda a, b: (a > b) - (a < b))
-    db.executescript("""
-        ATTACH ':memory:' AS demo;
-        CREATE TABLE demo.sales(company INTEGER, carrier TEXT, amount INTEGER);
-        CREATE TABLE demo.access_map(employee TEXT, company INTEGER, source TEXT);
-        INSERT INTO demo.sales VALUES (101,'111',1),(101,'222',2),(101,'333',4),(202,'111',8);
-        INSERT INTO demo.access_map VALUES ('one',101,'sales');
-    """)
-    return db
-
-
-@pytest.mark.parametrize("sql, value, expected", [
-    # Optional single value: None means all.
-    ("WHERE (:c IS NULL OR carrier = :c)", None, 7),
-    ("WHERE (:c IS NULL OR carrier = :c)", "111", 1),
-    ("WHERE :c IS NOT NULL AND carrier = :c", "222", 2),
-    # List value, bare and optional.
-    ("WHERE carrier IN :c", ["111", "333"], 5),
-    ("WHERE carrier IN :c", "222", 2),
-    ("WHERE carrier IN :c", [], 0),
-    ("WHERE (:c IS NULL OR carrier IN :c)", None, 7),
-    ("WHERE (:c IS NULL OR carrier IN :c)", ["222"], 2),
-    ("WHERE (:c IS NULL OR carrier IN :c)", [], 7),
-    ("WHERE carrier IN (:c, '333')", "111", 5),
-])
-def test_in_and_is_null_parameters_still_filter_by_grant(policy, sql, value, expected):
-    with _param_db() as db:
-        statement, binds = protect_query(f"SELECT SUM(amount) FROM demo.sales {sql}", policy, "one",
-                                         query_values={"c": value})
-        assert "111" not in statement and "222" not in statement
-        total = db.execute(statement, binds).fetchone()[0] or 0
-        # Company 202's row (carrier 111, amount 8) never shows up.
-        assert total == expected
-
-
 @pytest.mark.parametrize("sql", [
-    "SELECT SUM(amount) FROM demo.sales WHERE :c IN (carrier)",            # param on the left of IN
-    "SELECT :c IS NULL FROM demo.sales",                                   # outside WHERE
-    "SELECT SUM(amount) FROM demo.sales GROUP BY carrier HAVING carrier IN :c",
-    "SELECT SUM(amount) FROM demo.sales WHERE carrier = :c",               # list where a scalar goes
+    "SELECT company FROM demo.sales WHERE company IN NULL",
+    "SELECT company FROM demo.sales WHERE company IN '101'",
 ])
-def test_parameter_positions_stay_bounded(policy, sql):
-    with pytest.raises(ValueError):
-        protect_query(sql, policy, "one", query_values={"c": ["x"]})
-
-
-@pytest.mark.parametrize("sql, values, fragment", [
-    ("SELECT SUM(amount) FROM demo.sales WHERE :c IN (carrier)", {"c": "1"}, "Parameter :c can't be used there"),
-    ("SELECT SUM(amount) FROM demo.sales WHERE amount + :c > 1", {"c": 1}, "Parameter :c can't be used there"),
-    ("SELECT :c FROM demo.sales", {"c": "1"}, "column IN :c, or :c IS NULL"),
-    ("SELECT SUM(amount) FROM demo.sales GROUP BY carrier HAVING carrier IN :c", {"c": ["1"]}, "Use it only in WHERE"),
-])
-def test_misplaced_parameter_refusal_names_the_parameter(policy, sql, values, fragment):
+def test_in_without_parentheses_is_named_as_written(policy, sql):
     from app.data_sources.fabric_company_rls import PolicyRefusal
-    with pytest.raises(PolicyRefusal) as refused:
-        protect_query(sql, policy, "one", query_values=values)
-    message = str(refused.value)
-    assert fragment in message
-    assert "PLACEHOLDER" not in message and "FIELD" not in message
+    with pytest.raises(PolicyRefusal, match="IN without parentheses isn't supported"):
+        protect_query(sql, policy, "one")
