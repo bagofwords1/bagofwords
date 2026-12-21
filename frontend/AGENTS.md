@@ -31,7 +31,6 @@ Concise overview of `@frontend/` (Nuxt 3 SPA) with structure, key building block
   - `useMyFetch.ts`: Centralized fetch wrapper; uses `runtimeConfig.public.baseURL` (`/api`) so calls automatically go through the proxy to FastAPI.
   - `useOrganization.ts`, `usePermissions.ts`, `useOnboarding.ts`: Session/org context and gatekeeping helpers.
   - `useExcel.ts`: Helpers for Excel workflows.
-  - `useDebouncedRef.ts`: Utility for debounced local state.
 
 - **plugins/**
   - Client-only integrations (e.g., `vue-draggable-resizable.client.js`, `vue-flow.client.js`).
