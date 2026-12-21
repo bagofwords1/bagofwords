@@ -7913,6 +7913,8 @@ class DataSourceService:
         max_auto_select: int | None = None,
         *, commit: bool = True, after_commit: list | None = None,
         prior_active_tables: dict | None = None,
+        prior_inactive_names: set | None = None,
+        activate_new_tables: bool = False,
     ):
         """
         Create DataSourceTable (DomainTable) entries from ConnectionTable entries.
@@ -7921,6 +7923,12 @@ class DataSourceService:
         as they were before the caller re-discovered the connection. A table
         dropped upstream has already been pruned by then, so without it the
         schema-change diff could never report a removed table.
+        ``prior_inactive_names`` is the same for the tables the agent had off.
+
+        ``activate_new_tables`` lets the agent's own rule for new tables
+        (new_table_policy) switch on the ones it matches. Pass it only for a
+        catalog read with the connection's own identity: a table one person
+        found through their sign-in is not everyone's.
         Links domain tables to connection tables for schema access.
         
         Args:
@@ -7952,8 +7960,15 @@ class DataSourceService:
 
         logger.info(f"sync_domain_tables_from_connection: Found {len(conn_tables)} ConnectionTable records for connection {connection_id_str}")
 
+        from app.services.new_table_policy import RefreshRule
+        new_table_rule = await RefreshRule.load(
+            db, str(data_source.id), connection_id_str, may_activate=activate_new_tables)
+
         if not conn_tables:
             logger.warning(f"sync_domain_tables_from_connection: No ConnectionTable records found, cannot sync")
+            new_table_rule.finish(off_before=prior_inactive_names or (), names_now=())
+            if commit:
+                await db.commit()
             return
         
         # Get existing domain tables keyed by connection_table_id
@@ -8099,6 +8114,10 @@ class DataSourceService:
                     db.add(domain_table)
                 else:
                     # Create new domain table linked to connection table
+                    is_bow = getattr(conn_table, "kind", None) == "bow"
+                    # Seen for the first time by this agent: its rule for new
+                    # tables decides (never for a custom table, see below).
+                    rule_activates = not is_bow and new_table_rule.take(domain_name)
                     domain_table = DataSourceTable(
                         name=domain_name,
                         datasource_id=data_source.id,
@@ -8110,8 +8129,8 @@ class DataSourceService:
                         # widen what a brand-new agent can query.
                         is_active=(
                             False
-                            if getattr(conn_table, "kind", None) == "bow"
-                            else should_activate or (
+                            if is_bow
+                            else should_activate or rule_activates or (
                                 connection.type == "network_dir"
                                 and conn_table.name in {"packets", "events", "indexed_files"}
                                 and (conn_table.metadata_json or {}).get("network_dir_relation") is True
@@ -8222,6 +8241,9 @@ class DataSourceService:
                     .values(is_active=False)
                 )
 
+        new_table_rule.finish(off_before=prior_inactive_names or (), names_now=domain_names.values())
+        auto_activated = list(new_table_rule.activated)
+
         if commit:
             await db.commit()
         else:
@@ -8234,7 +8256,8 @@ class DataSourceService:
         # Detect a structural change vs. the pre-refresh snapshot and fire the
         # agent-reliability loop (debounced to one schedule per sync). Skipped on
         # the initial population (empty pre-snapshot) so onboarding doesn't storm
-        # the loop. Best-effort: never let trigger wiring break a schema sync.
+        # the loop, unless the agent's rule for new tables switched some on:
+        # nobody did that by hand, so the managers are told. Best-effort: never let trigger wiring break a schema sync.
         async def notify_schema_change():
             try:
                 post_rows = (await db.execute(
@@ -8244,11 +8267,15 @@ class DataSourceService:
                     )
                 )).scalars().all()
                 post_schema_sig = {t.name: self._column_signature(t.columns) for t in post_rows}
-                if pre_schema_sig:
+                if pre_schema_sig or auto_activated:
                     changed = sorted({
                         name for name in (set(pre_schema_sig) | set(post_schema_sig))
                         if pre_schema_sig.get(name) != post_schema_sig.get(name)
                     })
+                    if auto_activated:
+                        # The planner may hold the previous selection.
+                        from app.ai.context.context_hub import invalidate_schema_cache
+                        invalidate_schema_cache(str(data_source.organization_id))
                     if changed:
                         from app.services.agent_reliability_service import AgentReliabilityService
                         from app.models.agent_automation_run import TRIGGER_TABLE_CHANGE
@@ -8294,6 +8321,7 @@ class DataSourceService:
                             diff=diff, agent_name=getattr(data_source, "name", None),
                             connection_name=getattr(connection, "name", None),
                             connection_id=str(connection.id) if getattr(connection, "id", None) else None,
+                            auto_activated=auto_activated,
                         )
                         # The published dashboards that read what was removed:
                         # their owners and the managers hear which.
@@ -8319,7 +8347,7 @@ class DataSourceService:
                             logger.warning("sync_domain_tables: affected dashboards not notified", exc_info=True)
                             await db.rollback()
             except Exception:
-                logger.debug("sync_domain_tables: reliability trigger skipped", exc_info=True)
+                logger.warning("sync_domain_tables: schema change not reported", exc_info=True)
 
 
         if commit:

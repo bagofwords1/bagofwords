@@ -8,7 +8,8 @@ helpers are reused (license checks, folder rights, version hash, auto-publish
 check).
 
 Always carried over: the agent's settings, its connections (the same ones,
-linked), its tables (with their selection and hidden columns), its tool
+linked, with what the agent set for each: Slack channels, the rule for new
+tables), its tables (with their selection and hidden columns), its tool
 policies, its agent prompts and its files (the same files, shared).
 Instructions follow the caller's choice (copy / link / none) and so does
 access (same people / only me). The clone starts in Training.
@@ -29,6 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.types import TypeDecorator
 
 from app.models.data_source import DataSource
+from app.models.data_source_connection_setting import DataSourceConnectionSetting
 from app.models.data_source_connection_tool import DataSourceConnectionTool
 from app.models.data_source_file_association import data_source_file_association
 from app.models.data_source_membership import PRINCIPAL_TYPE_GROUP, PRINCIPAL_TYPE_USER, DataSourceMembership
@@ -357,6 +359,21 @@ async def _copy_tables(ctx: CloneContext) -> None:
     ctx.part("tables").copied = len(ctx.table_map)
 
 
+async def _copy_connection_settings(ctx: CloneContext) -> None:
+    # Without these the clone reads every Slack channel its source was narrowed
+    # away from, and stops taking (or forgets it must not take) new tables.
+    from app.services.new_table_policy import KEY
+    rows = (await ctx.db.execute(
+        select(DataSourceConnectionSetting).where(DataSourceConnectionSetting.data_source_id == ctx.source_id)
+    )).scalars().all()
+    for r in rows:
+        settings = dict(r.settings or {})
+        if isinstance(settings.get(KEY), dict):
+            # What the last refresh found is news about the source, not the clone.
+            settings[KEY] = {k: v for k, v in settings[KEY].items() if k != "last_found"}
+        ctx.db.add(DataSourceConnectionSetting(**copy_columns(r, data_source_id=ctx.clone_id, settings=settings)))
+
+
 async def _copy_tool_policies(ctx: CloneContext) -> None:
     # Without these the clone falls back to the connection defaults, so a tool
     # denied on the source would be allowed on the clone.
@@ -469,6 +486,7 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         await _create_agent(ctx)
         await _copy_tables(ctx)
         await load_mention_matcher(ctx)
+        await _copy_connection_settings(ctx)
         await _copy_tool_policies(ctx)
         await _set_access(ctx)
         # Later steps check the cloner's authority on the clone.

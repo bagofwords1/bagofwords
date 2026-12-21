@@ -2844,6 +2844,7 @@ class ConnectionService:
         """
         self.last_synced_domains = 0
         self._catalog_discovery_complete = False
+        self._catalog_authoritative = False
         notifications = []
         published = False
         try:
@@ -2859,6 +2860,8 @@ class ConnectionService:
                 # _refresh_schema, so the per-agent sync below could otherwise
                 # never report it as removed.
                 prior_active = await self._active_tables_by_agent(db, connection)
+                from app.services.new_table_policy import tables_off_by_agent
+                prior_off = await tables_off_by_agent(db, str(connection.id))
                 tables = await self._refresh_schema(
                     db, connection, current_user, progress_callback, introspection,
                     keep_fresh_tables, diagnostics_hook, **({"defer_file_conversion": True} if defer_file_conversion else {}),
@@ -2885,6 +2888,8 @@ class ConnectionService:
                         db, agent, connection, max_auto_select=None,
                         commit=False, after_commit=notifications,
                         prior_active_tables=prior_active.get(str(agent.id)),
+                        prior_inactive_names=prior_off.get(str(agent.id)),
+                        activate_new_tables=self._catalog_authoritative,
                     )
                     self.last_synced_domains += 1
                 if progress_callback:
@@ -3228,6 +3233,7 @@ class ConnectionService:
                     "non-authoritative; nothing is pruned.",
                     connection.id,
                 )
+            self._catalog_authoritative = authoritative
             self.last_fulltext_stats = None
             if section_sink is not None:
                 # Only a complete crawl as the connection's own identity may

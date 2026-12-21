@@ -19,6 +19,7 @@ from app.models.review_item import (
     SEVERITY_WARNING, SEVERITY_INFO,
 )
 from app.services.review_service import review_service
+from app.services.schema_diff import MAX_TABLES
 
 logger = logging.getLogger(__name__)
 
@@ -289,8 +290,13 @@ async def emit_schema_changed(db, organization_id: str, data_source_id: str, *,
                               summary: Optional[str] = None, agent_name: Optional[str] = None,
                               connection_name: Optional[str] = None,
                               connection_id: Optional[str] = None,
-                              diff: Optional[dict] = None) -> None:
+                              diff: Optional[dict] = None,
+                              auto_activated: Optional[list] = None) -> None:
     """Emit (or refresh) the agent's schema-change item.
+
+    ``auto_activated`` names the new tables the agent's own rule switched on
+    (new_table_policy). When that is all that happened, the item says so
+    instead of "schema changed": nothing the agent used has moved.
 
     ``diff`` is the structured change from ``schema_diff.compute_schema_diff``.
     While the item is still open, a new change replaces the current diff and
@@ -325,7 +331,14 @@ async def emit_schema_changed(db, organization_id: str, data_source_id: str, *,
         history.extend(prev.get("history") or [])
         history = history[:SCHEMA_HISTORY_MAX]
 
-    if agent_name and connection_name:
+    counts = (diff or {}).get("counts") or {}
+    auto = sorted(set(auto_activated or []))
+    only_auto = bool(auto) and counts.get("added") == len(auto) \
+        and not counts.get("removed") and not counts.get("modified")
+    if only_auto and agent_name and connection_name:
+        title = f"{agent_name}: {len(auto)} new table{'s' if len(auto) != 1 else ''} activated on {connection_name}"
+        title_variant = "activated"
+    elif agent_name and connection_name:
         title, title_variant = f"{agent_name}: schema changed on {connection_name}", "named"
     elif agent_name:
         title, title_variant = f"{agent_name}: schema changed", "agent"
@@ -333,13 +346,19 @@ async def emit_schema_changed(db, organization_id: str, data_source_id: str, *,
         title, title_variant = "Connection schema changed", None
 
     i18n: dict = {}
+    why = None
     if title_variant:
         i18n.update({"title_variant": title_variant, "agent": agent_name, "connection": connection_name})
     if diff:
-        counts = diff.get("counts") or {}
         i18n.update({"variant": "counts", "added": counts.get("added", 0),
                      "removed": counts.get("removed", 0), "modified": counts.get("modified", 0),
                      "total": diff.get("total", 0)})
+        if auto:
+            # `n` picks the singular/plural form in the viewer's catalogue.
+            i18n.update({"variant": "activated" if only_auto else "counts_activated", "n": len(auto)})
+            diff = {**diff, "auto_activated_tables": auto[:MAX_TABLES]}
+            why = ("Activated automatically because they match this agent's setting for new tables. "
+                   "Review them, or turn off the ones you don't want.") if only_auto else None
     elif summary:
         # A custom summary is dynamic copy — the "custom" variant has no
         # catalogue entry, so the frontend keeps the summary text as emitted
@@ -359,9 +378,11 @@ async def emit_schema_changed(db, organization_id: str, data_source_id: str, *,
     }
     await review_service.emit(
         db, organization_id=organization_id, type=TYPE_SCHEMA_CHANGED,
-        data_source_id=str(data_source_id), severity=SEVERITY_WARNING,
+        data_source_id=str(data_source_id),
+        # Tables that only joined are news; anything else may break an answer.
+        severity=SEVERITY_INFO if only_auto else SEVERITY_WARNING,
         title=title,
-        why=summary or "Tables or columns changed on this connection. Review it in training mode to keep instructions accurate.",
+        why=why or summary or "Tables or columns changed on this connection. Review it in training mode to keep instructions accurate.",
         group_key=group_key,
         subject=subject,
         # Every schema change is a new event, not a recurrence of the old one:

@@ -54,6 +54,10 @@ connections:                     # by name; org-unique via uq_connections_org_na
 tables:                          # one-shot filter applied to DataSourceTable.is_active
   include: ["postgres-prod.public.*"]
   exclude: ["*.staging_*"]
+  auto_activate_new:             # standing rule for tables that appear later, per connection
+    postgres-prod:               # must be listed under `connections`
+      include: ["public.*"]      # table names, without the connection prefix; empty = all
+      exclude: ["*_tmp"]         # wins over include; only `*` is a wildcard
 
 tools:                           # per-agent overlay, only for mcp / custom_api conns
   hubspot-mcp:

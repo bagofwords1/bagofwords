@@ -940,7 +940,10 @@
         "body": "Las tablas o columnas de esta conexión cambiaron. Revísalo en modo entrenamiento para mantener la precisión de las instrucciones.",
         "title_named": "{agent}: el esquema cambió en {connection}",
         "title_agent": "{agent}: el esquema cambió",
-        "body_counts": "Tablas añadidas: {added} · eliminadas: {removed} · modificadas: {modified}. Revisa las tablas y las instrucciones del agente."
+        "body_counts": "Tablas añadidas: {added} · eliminadas: {removed} · modificadas: {modified}. Revisa las tablas y las instrucciones del agente.",
+        "title_activated": "{agent}: {n} tabla nueva activada en {connection} | {agent}: {n} tablas nuevas activadas en {connection}",
+        "body_activated": "Se activaron automáticamente porque coinciden con el ajuste de tablas nuevas de este agente. Revísalas o desactiva las que no quieras.",
+        "body_counts_activated": "Tablas añadidas: {added} ({n} activadas automáticamente) · eliminadas: {removed} · modificadas: {modified}. Revisa las tablas y las instrucciones del agente."
       },
       "instruction_suggestion": {
         "body_ai": "Cambio de instrucción generado por IA pendiente de revisión.",
@@ -1113,7 +1116,8 @@
       "removedTables": "Tablas eliminadas",
       "changedTables": "Tablas modificadas",
       "newInactive": "Nuevas en la conexión, no activas para este agente",
-      "more": "+{n} tablas más"
+      "more": "+{n} tablas más",
+      "autoActivated": "Activadas automáticamente"
     },
     "clearHandled": "Borrar gestionados",
     "handled": {
@@ -8024,7 +8028,9 @@
     "harness.not_available": "Este arnés no está disponible para esta conversación",
     "harness.setting_locked": "Este ajuste está bloqueado por tu organización",
     "harness.setting_looser": "Solo un administrador de la organización puede hacer este ajuste menos estricto que la organización",
-    "harness.publish_forbidden": "Solo quien gestiona todos los arneses puede ofrecer uno a todo el mundo"
+    "harness.publish_forbidden": "Solo quien gestiona todos los arneses puede ofrecer uno a todo el mundo",
+    "data_source.new_tables_unsupported": "Esta conexión no tiene una lista compartida de tablas, así que no se pueden activar tablas nuevas.",
+    "data_source.new_tables_patterns_invalid": "Usa como máximo {max} patrones de hasta {length} caracteres cada uno."
   },
   "email": {
     "dashboardShare": {
@@ -10212,6 +10218,40 @@
     "usedHeader": "Usos",
     "usedTooltip": "Consultas ejecutadas que usaron esta columna (los intentos fallidos pesan menos en el ranking)",
     "sortedByUsage": "Las más usadas primero"
+  },
+  "newTables": {
+    "settings": "Ajustes de tablas nuevas",
+    "title": "Tablas nuevas",
+    "intro": "Elige qué ocurre cuando una actualización encuentra una tabla o vista que este agente no conocía.",
+    "tableCount": "{n} tabla | {n} tablas",
+    "toggleFor": "Activar las tablas nuevas de {name}",
+    "include": "Incluir",
+    "exclude": "Excluir",
+    "includePlaceholder": "Todas las tablas, o p. ej. analytics.*, fct_*",
+    "excludePlaceholder": "p. ej. *_tmp, *_staging",
+    "patternHint": "Separa los patrones con comas. * representa cualquier texto.",
+    "preview": "Coincide con {matching} de las {total} tablas que hay ahora.",
+    "backfill": "Activar también la {n} tabla coincidente que ahora está inactiva | Activar también las {n} tablas coincidentes que ahora están inactivas",
+    "manyTables": "Son más de {limit} tablas. El agente puede responder más despacio y con menos precisión.",
+    "personalSignIn": "Las tablas que solo se encuentran con la cuenta de una persona no se activan.",
+    "note": "Las tablas que desactives seguirán desactivadas. Todas las personas que usan este agente podrán consultar las tablas que añada.",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saved": "Ajustes de tablas nuevas guardados",
+    "saveFailed": "No se pudieron guardar los ajustes de tablas nuevas",
+    "loadFailed": "No se pudieron cargar las tablas",
+    "backfilled": "{n} tabla activada | {n} tablas activadas",
+    "summaryAll": "Las tablas nuevas de {connection} se activan automáticamente",
+    "summaryInclude": "Las tablas nuevas de {connection} que coinciden con {include} se activan automáticamente",
+    "summaryExclude": "Las tablas nuevas de {connection} se activan automáticamente, excepto {exclude}",
+    "summaryBoth": "Las tablas nuevas de {connection} que coinciden con {include} se activan automáticamente, excepto {exclude}",
+    "summaryMany": "Las tablas nuevas de {n} conexiones se activan automáticamente",
+    "found": "La actualización del {time} encontró {n} tabla nueva: {activated} activadas, {inactive} añadidas como inactivas. | La actualización del {time} encontró {n} tablas nuevas: {activated} activadas, {inactive} añadidas como inactivas.",
+    "showNew": "Mostrar solo las nuevas",
+    "showAll": "Mostrar todas",
+    "dismiss": "Descartar",
+    "tagNew": "nueva",
+    "tagActivated": "nueva, activada automáticamente"
   },
   "fork": {
     "preparing": "Preparando tu copia…",

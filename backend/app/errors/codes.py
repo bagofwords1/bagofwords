@@ -373,3 +373,5 @@ class ErrorCode(str, Enum):
     SLACK_CHANNELS_TOO_MANY = "connection.slack_channels_too_many"
     SLACK_CHANNELS_NOT_IDS = "connection.slack_channels_not_ids"
     SLACK_CHANNELS_UNAVAILABLE = "connection.slack_channels_unavailable"
+    NEW_TABLES_UNSUPPORTED = "data_source.new_tables_unsupported"
+    NEW_TABLES_PATTERNS_INVALID = "data_source.new_tables_patterns_invalid"

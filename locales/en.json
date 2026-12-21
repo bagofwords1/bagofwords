@@ -972,7 +972,10 @@
         "body": "Tables or columns changed on this connection. Review it in training mode to keep instructions accurate.",
         "title_named": "{agent}: schema changed on {connection}",
         "title_agent": "{agent}: schema changed",
-        "body_counts": "Tables added: {added} · removed: {removed} · changed: {modified}. Check the agent's tables and instructions."
+        "body_counts": "Tables added: {added} · removed: {removed} · changed: {modified}. Check the agent's tables and instructions.",
+        "title_activated": "{agent}: {n} new table activated on {connection} | {agent}: {n} new tables activated on {connection}",
+        "body_activated": "Activated automatically because they match this agent's setting for new tables. Review them, or turn off the ones you don't want.",
+        "body_counts_activated": "Tables added: {added} ({n} activated automatically) · removed: {removed} · changed: {modified}. Check the agent's tables and instructions."
       },
       "instruction_suggestion": {
         "body_ai": "AI instruction change awaiting review.",
@@ -1145,7 +1148,8 @@
       "removedTables": "Tables removed",
       "changedTables": "Tables changed",
       "newInactive": "New on the connection, not active for this agent",
-      "more": "+{n} more tables"
+      "more": "+{n} more tables",
+      "autoActivated": "Activated automatically"
     },
     "clearHandled": "Clear handled",
     "handled": {
@@ -8099,7 +8103,9 @@
     "harness.not_available": "This harness is not available for this conversation",
     "harness.setting_locked": "This setting is locked by your organization",
     "harness.setting_looser": "Only an organization admin can make this setting less strict than the organization",
-    "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone"
+    "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone",
+    "data_source.new_tables_unsupported": "This connection has no shared list of tables, so new tables can't be activated from it.",
+    "data_source.new_tables_patterns_invalid": "Use at most {max} patterns of up to {length} characters each."
   },
   "email": {
     "dashboardShare": {
@@ -10241,6 +10247,40 @@
     "usedHeader": "Used",
     "usedTooltip": "Executed queries that used this column (failed attempts count less in ranking)",
     "sortedByUsage": "Most used first"
+  },
+  "newTables": {
+    "settings": "New table settings",
+    "title": "New tables",
+    "intro": "Choose what happens when a refresh finds a table or view this agent hasn't seen before.",
+    "tableCount": "{n} table | {n} tables",
+    "toggleFor": "Activate new tables from {name}",
+    "include": "Include",
+    "exclude": "Exclude",
+    "includePlaceholder": "All tables, or e.g. analytics.*, fct_*",
+    "excludePlaceholder": "e.g. *_tmp, *_staging",
+    "patternHint": "Separate patterns with commas. * stands for any text.",
+    "preview": "Matches {matching} of the {total} tables here now.",
+    "backfill": "Also activate the {n} matching table that is inactive now | Also activate the {n} matching tables that are inactive now",
+    "manyTables": "That is more than {limit} tables. The agent may answer slower and less precisely.",
+    "personalSignIn": "Tables found only through a person's own sign-in are not activated.",
+    "note": "Tables you turn off stay off. Everyone who can use this agent can query the tables it adds.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "New table settings saved",
+    "saveFailed": "Could not save the new table settings",
+    "loadFailed": "Could not load the tables",
+    "backfilled": "{n} table activated | {n} tables activated",
+    "summaryAll": "New tables from {connection} are activated automatically",
+    "summaryInclude": "New tables from {connection} matching {include} are activated automatically",
+    "summaryExclude": "New tables from {connection} are activated automatically, except {exclude}",
+    "summaryBoth": "New tables from {connection} matching {include} are activated automatically, except {exclude}",
+    "summaryMany": "New tables from {n} connections are activated automatically",
+    "found": "The refresh on {time} found {n} new table: {activated} activated, {inactive} added as inactive. | The refresh on {time} found {n} new tables: {activated} activated, {inactive} added as inactive.",
+    "showNew": "Show new only",
+    "showAll": "Show all",
+    "dismiss": "Dismiss",
+    "tagNew": "new",
+    "tagActivated": "new, auto-activated"
   },
   "fork": {
     "preparing": "Preparing your copy…",

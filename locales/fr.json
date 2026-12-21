@@ -848,7 +848,10 @@
         "body": "Des tables ou colonnes ont changé sur cette connexion. Vérifiez-le en mode entraînement pour garder des instructions exactes.",
         "title_named": "{agent} : le schéma a changé sur {connection}",
         "title_agent": "{agent} : le schéma a changé",
-        "body_counts": "Tables ajoutées : {added} · supprimées : {removed} · modifiées : {modified}. Vérifiez les tables et les instructions de l'agent."
+        "body_counts": "Tables ajoutées : {added} · supprimées : {removed} · modifiées : {modified}. Vérifiez les tables et les instructions de l'agent.",
+        "title_activated": "{agent} : {n} nouvelle table activée sur {connection} | {agent} : {n} nouvelles tables activées sur {connection}",
+        "body_activated": "Activées automatiquement car elles correspondent au réglage des nouvelles tables de cet agent. Vérifiez-les ou désactivez celles dont vous ne voulez pas.",
+        "body_counts_activated": "Tables ajoutées : {added} ({n} activées automatiquement) · supprimées : {removed} · modifiées : {modified}. Vérifiez les tables et les instructions de l’agent."
       },
       "instruction_suggestion": {
         "body_ai": "Modification d'instruction générée par IA en attente de revue.",
@@ -1021,7 +1024,8 @@
       "removedTables": "Tables supprimées",
       "changedTables": "Tables modifiées",
       "newInactive": "Nouvelles sur la connexion, inactives pour cet agent",
-      "more": "+{n} autres tables"
+      "more": "+{n} autres tables",
+      "autoActivated": "Activées automatiquement"
     },
     "clearHandled": "Effacer les éléments traités",
     "handled": {
@@ -6294,7 +6298,9 @@
     "harness.not_available": "Ce harnais n'est pas disponible pour cette conversation",
     "harness.setting_locked": "Ce paramètre est verrouillé par votre organisation",
     "harness.setting_looser": "Seul un administrateur de l'organisation peut rendre ce paramètre moins strict que l'organisation",
-    "harness.publish_forbidden": "Seule une personne qui gère tous les harnais peut en proposer un à tout le monde"
+    "harness.publish_forbidden": "Seule une personne qui gère tous les harnais peut en proposer un à tout le monde",
+    "data_source.new_tables_unsupported": "Cette connexion n’a pas de liste de tables partagée ; ses nouvelles tables ne peuvent pas être activées.",
+    "data_source.new_tables_patterns_invalid": "Utilisez au plus {max} motifs de {length} caractères maximum chacun."
   },
   "email": {
     "dashboardShare": {
@@ -8455,6 +8461,40 @@
     "usedHeader": "Utilisations",
     "usedTooltip": "Requêtes exécutées ayant utilisé cette colonne (les échecs comptent moins dans le classement)",
     "sortedByUsage": "Les plus utilisées d'abord"
+  },
+  "newTables": {
+    "settings": "Paramètres des nouvelles tables",
+    "title": "Nouvelles tables",
+    "intro": "Choisissez ce qui se passe quand une actualisation trouve une table ou une vue que cet agent ne connaissait pas.",
+    "tableCount": "{n} table | {n} tables",
+    "toggleFor": "Activer les nouvelles tables de {name}",
+    "include": "Inclure",
+    "exclude": "Exclure",
+    "includePlaceholder": "Toutes les tables, ou p. ex. analytics.*, fct_*",
+    "excludePlaceholder": "p. ex. *_tmp, *_staging",
+    "patternHint": "Séparez les motifs par des virgules. * remplace n’importe quel texte.",
+    "preview": "Correspond à {matching} des {total} tables présentes.",
+    "backfill": "Activer aussi la {n} table correspondante actuellement inactive | Activer aussi les {n} tables correspondantes actuellement inactives",
+    "manyTables": "Cela fait plus de {limit} tables. L’agent risque de répondre plus lentement et moins précisément.",
+    "personalSignIn": "Les tables trouvées uniquement avec le compte d’une personne ne sont pas activées.",
+    "note": "Les tables que vous désactivez le restent. Toute personne pouvant utiliser cet agent pourra interroger les tables qu’il ajoute.",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "saved": "Paramètres des nouvelles tables enregistrés",
+    "saveFailed": "Impossible d’enregistrer les paramètres des nouvelles tables",
+    "loadFailed": "Impossible de charger les tables",
+    "backfilled": "{n} table activée | {n} tables activées",
+    "summaryAll": "Les nouvelles tables de {connection} sont activées automatiquement",
+    "summaryInclude": "Les nouvelles tables de {connection} correspondant à {include} sont activées automatiquement",
+    "summaryExclude": "Les nouvelles tables de {connection} sont activées automatiquement, sauf {exclude}",
+    "summaryBoth": "Les nouvelles tables de {connection} correspondant à {include} sont activées automatiquement, sauf {exclude}",
+    "summaryMany": "Les nouvelles tables de {n} connexions sont activées automatiquement",
+    "found": "L’actualisation du {time} a trouvé {n} nouvelle table : {activated} activées, {inactive} ajoutées inactives. | L’actualisation du {time} a trouvé {n} nouvelles tables : {activated} activées, {inactive} ajoutées inactives.",
+    "showNew": "Afficher seulement les nouvelles",
+    "showAll": "Tout afficher",
+    "dismiss": "Fermer",
+    "tagNew": "nouvelle",
+    "tagActivated": "nouvelle, activée automatiquement"
   },
   "fork": {
     "preparing": "Préparation de votre copie…",
