@@ -179,7 +179,7 @@ def test_the_console_search_keeps_its_meaning_for_bare_words(world):
     from app.services.diagnosis.grammar import parse
     ast = parse(world["mcp_call"]).ast
     screen = str(compile_query(ast, CompileContext(now=NOW)))
-    chat = str(compile_query(ast, CompileContext(now=NOW, ids_in_text=True)))
+    chat = str(compile_query(ast, CompileContext(now=NOW, chat_source=True)))
     assert "created_step_id" not in screen and "created_step_id" in chat
     assert "parent_id" not in screen and "parent_id" in chat
 
@@ -274,3 +274,77 @@ def test_memory_text_never_leaves_in_any_column(world):
                                         "group_by": ["args_preview", "output_preview"],
                                         "metrics": [{"op": "count", "name": "n"}]})
     assert secret not in grouped.to_json()
+
+
+# --- searching what calls returned -------------------------------------------
+
+def test_a_message_inside_a_calls_full_result_is_found(world):
+    """The remote server's message is in the call's full result, not in its
+    summary: tool.output finds it, and the query counts like any other."""
+    word = world["message"].split(": ")[1]
+    calls = _calls(world, "manager_b", f'tool:execute_mcp tool.output:"{word}"')
+    assert list(calls.call_id) == [world["mcp_call"]]
+    runs = _runs(world, "manager_b", f'tool.output:("{word}" OR "nothing-like-this")')
+    assert list(runs.run_id) == [world["runs"]["lookup"]]
+    counted = _service(world, "manager_b", {"dataset": "tool_calls", "query": f'tool.output:"{word}"',
+                                            "group_by": ["tool"], "metrics": [{"op": "count", "name": "n"}]})
+    assert counted.set_index("tool").n.to_dict() == {"execute_mcp": 1}
+    assert list(_calls(world, "manager_b", "tool.output:querying*found").call_id) == [world["mcp_call"]]
+
+
+def test_the_summary_is_still_searched(world):
+    assert list(_calls(world, "admin", f"tool.output:{world['ids']['file']}").call_id) == [world["mcp_call"]]
+
+
+def test_full_result_search_stays_in_scope_and_skips_private_and_step_results(world):
+    assert _calls(world, "manager_b", 'tool.output:"alpha"').empty
+    # Memory: private to its owner, even as a search hit.
+    assert _calls(world, "admin", f'tool.output:"{world["secret"]}"').empty
+    assert _calls(world, "admin", f'tool.args:"{world["secret"]}"').empty
+    # A call that created a data step: its rows follow the step's visibility.
+    _sql("update tool_executions set created_step_id = NULL where agent_execution_id = :r", r=world["runs"]["lookup"])
+    assert len(_calls(world, "admin", "tool.output:row_count")) >= 1
+    create_data = _sql("select id from tool_executions where agent_execution_id = :r and tool_name = 'create_data'",
+                       r=world["runs"]["lookup"])[0][0]
+
+    async def make_step(db):
+        from app.models.step import Step
+        step = Step(title="t", slug=f"s-{uuid.uuid4().hex}", code="select 1")
+        db.add(step)
+        await db.commit()
+        return str(step.id)
+    _sql("update tool_executions set created_step_id = :s where id = :c",
+         s=_service(world, "admin", None, after=make_step), c=create_data)
+    assert create_data not in set(_calls(world, "admin", "tool.output:row_count").call_id)
+
+
+def test_a_search_that_would_read_too_many_results_asks_to_narrow(world, monkeypatch):
+    from app.services import bow_source_service
+    monkeypatch.setattr(bow_source_service, "MAX_RESULT_SCAN", 1)
+    with pytest.raises(ValueError) as exc:
+        _calls(world, "admin", 'tool.output:"anything"')
+    assert "tool:" in str(exc.value)
+    # Narrowed by a tool term in the same group, it reads fewer results.
+    monkeypatch.setattr(bow_source_service, "MAX_RESULT_SCAN", 3)
+    word = world["message"].split(": ")[1]
+    assert list(_calls(world, "admin", f'tool:execute_mcp tool.output:"{word}"').call_id) == [world["mcp_call"]]
+
+
+def test_the_console_search_still_reads_summaries_only(world):
+    from app.services.diagnosis.compiler import CompileContext, compile_query
+    from app.services.diagnosis.grammar import parse
+    sql = str(compile_query(parse('tool.output:"x"').ast, CompileContext(now=NOW)))
+    assert "result_summary" in sql and "tool_executions.id IN" not in sql
+
+
+@pytest.fixture
+def encrypted(monkeypatch):
+    from app.ee.encryption import types
+    monkeypatch.setattr(types, "encryption_active", lambda: True)
+
+
+def test_full_results_encrypted_at_rest_are_still_searched(encrypted, world):
+    word = world["message"].split(": ")[1]
+    stored = _sql("select result_json from tool_executions where id = :c", c=world["mcp_call"])[0][0]
+    assert word not in str(stored)  # ciphertext in the database
+    assert list(_calls(world, "admin", f'tool.output:"{word}"').call_id) == [world["mcp_call"]]

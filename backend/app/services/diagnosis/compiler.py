@@ -36,15 +36,22 @@ from app.models.user import User
 from app.services.diagnosis import fields as F
 from app.services.diagnosis.constants import STALE_AFTER
 from app.services.diagnosis.grammar import QueryError
+from app.services.memory_privacy import MEMORY_TOOL_NAMES as _MEMORY_TOOLS
 
 
 @dataclass
 class CompileContext:
     now: datetime  # UTC naive
     tz_offset_minutes: int = 0
-    # A bare id (uuid) searches the id columns, not prose. Set by the chat's
-    # BOW source (bow_source_service); the console search keeps its behavior.
-    ids_in_text: bool = False
+    # The chat's BOW source (bow_source_service), not the console search:
+    # a bare id (uuid) searches the id columns, not prose; text searches skip
+    # memory calls (private to their owner). The console keeps its behavior.
+    chat_source: bool = False
+    # tool.output terms whose text the BOW source already found in calls'
+    # full results (decrypted and searched in the service; see
+    # bow_source_service._search_full_results): term position -> call ids.
+    # None (the console): tool.output searches the result summary only.
+    output_matches: Optional[Dict[int, List[str]]] = None
 
 
 def _escape_like(s: str) -> str:
@@ -377,6 +384,11 @@ def _table_name_clause(op: str, values: List[dict]):
 def _tool_condition(node: dict, ctx: CompileContext):
     field, op, values = node["field"], node["op"], node["values"]
     col, kind = _TOOL_COLUMNS[field]
+    if ctx.chat_source and field in ("tool.args", "tool.output") and op != "has":
+        # A hit inside a memory call would tell what its private text says.
+        text = and_(TE.tool_name.notin_(_MEMORY_TOOLS), _text_clause(col, kind, op, values))
+        found = (ctx.output_matches or {}).get(node.get("_pos")) if field == "tool.output" else None
+        return or_(text, TE.id.in_(found)) if found else text
     if kind == "table":
         q = select(TUE.id).where(TUE.step_id == TE.created_step_id)
         if op != "has":
@@ -450,7 +462,7 @@ def _text_search(s: str, ids: bool = False):
 def _compile_node(node: dict, ctx: CompileContext):
     t = node["t"]
     if t == "text":
-        return _text_search(node["s"], ctx.ids_in_text)
+        return _text_search(node["s"], ctx.chat_source)
     if t == "term":
         if _is_tool_term(node):
             return _tool_exists([_tool_condition(node, ctx)])
@@ -490,7 +502,7 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
     nodes = root["c"] if root["t"] == "and" else [root]
     out = [_tool_condition(n, ctx) for n in nodes if _is_tool_term(n)]
     for n in nodes:
-        if ctx.ids_in_text and n["t"] == "text" and is_id(n["s"]):
+        if ctx.chat_source and n["t"] == "text" and is_id(n["s"]):
             # A bare id on tool_calls returns the call it names; an id of the
             # run (run, conversation, completion) returns all of its calls.
             s = n["s"].lower()

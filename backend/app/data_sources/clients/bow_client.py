@@ -27,6 +27,10 @@ _AI_HELP = {
               "and returns every call of those runs",
     "tool.status": "did the call itself fail. A call whose result is an error body still reads success here",
     "tools.failed": "calls of the run whose tool.status is error",
+    "tool.output": "text in what the call returned: its result summary, and for calls that created no data step "
+                   "(MCP, search, read and other tools) its FULL result. Use it for a message a tool returned, e.g. "
+                   "tool:execute_mcp tool.output:\"not found\". Results of data steps are not searched (use "
+                   "tool.error), nor memory calls",
     "tool.outcome": "what the call returned, decided from its FULL result when it finished (not from output_preview, "
                     "which is only a summary): error = it threw or its result said it failed (error status or code, "
                     "isError, success:false...), empty = no rows, ok = result checked and fine. Trust it for counts; "
@@ -57,6 +61,9 @@ _GLOSSARY = """Words users say, and the query that means them (the organization'
   run_id:<id>, report_id:<id>, completion_id:<id> (the reply or the user message), call_id:<id> (tool execution
   id), step_id:<id>. Unsure: put the bare id in query; a bare id matches every one of those, and also a file or object id inside a call's
   arguments or result summary. On tool_calls a call's id returns that call; a run's id returns all its calls.
+- a message the user says a tool returned ("Object not found", "query failed", a code) -> search it:
+  tool:execute_mcp tool.output:"<message>" (several: tool.output:("<a>" OR "<b>")). It matches inside each
+  call's full result, so count and group the calls it returns; never filter output_preview in pandas instead.
 - what a call returned (the MCP message, the error text, the rows) -> request columns ["call_id","tool","outcome",
   "output"] with call_id:<id> (or run_id:<id>, up to 50 calls). output is the full result as the Trace shows it;
   output_preview is only the first 500 characters of a summary."""

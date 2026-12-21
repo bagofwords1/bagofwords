@@ -158,6 +158,76 @@ def _empty_notices(ast, start, end):
     return notes
 
 
+# tool.output in the chat also searches calls' full results. They can be
+# encrypted at rest, so the service reads and searches them, bounded.
+MAX_RESULT_SCAN = 20_000
+
+
+def _output_terms(ast):
+    """(term, sibling tool terms) for each tool.output term that searches text.
+    Siblings are the other tool terms of the same top-level AND group: they
+    name the same call, so they narrow which results are read."""
+    from app.services.diagnosis import fields as F
+    root = (ast or {}).get("root")
+    if not root:
+        return []
+    top = root["c"] if root["t"] == "and" else [root]
+
+    def is_tool_term(n):
+        return n["t"] == "term" and F.resolve(n["field"]).entity == F.TOOL
+
+    out, stack = [], [root]
+    while stack:
+        node = stack.pop()
+        children = node.get("c")
+        stack.extend(children if isinstance(children, list) else [children] if isinstance(children, dict) else [])
+        if node["t"] == "term" and node["field"] == "tool.output" and node["op"] != "has":
+            at_top = any(c is node for c in top)
+            siblings = [c for c in top if at_top and c is not node and is_tool_term(c) and c["field"] != "tool.output"]
+            out.append((node, siblings))
+    return out
+
+
+def _text_matcher(op, values):
+    import re
+    if op == "wild":
+        pattern = ".*".join(re.escape(part) for part in values[0]["s"].lower().split("*"))
+        rx = re.compile(pattern, re.S)
+        return lambda text: bool(rx.search(text))
+    needles = [v["s"].lower() for v in values]
+    return lambda text: any(n in text for n in needles)
+
+
+async def _search_full_results(db, base, ast, ctx):
+    """Find each tool.output term's text inside calls' full results, and hand
+    the matching call ids to the compiler (ctx.output_matches).
+
+    Read here, not in SQL: result_json may be encrypted at rest, and then
+    only the application can read it. Results of calls that created a step
+    are left out (their rows follow the step's own visibility; their errors
+    are in tool.error), and so are memory calls (private to their owner)."""
+    import json
+    from app.services.diagnosis.compiler import _tool_condition
+    terms = _output_terms(ast)
+    if not terms:
+        return
+    ctx.output_matches = {}
+    for node, siblings in terms:
+        stmt = (diagnosis_service._from(select(TE.id, TE.result_json)).join(TE, TE.agent_execution_id == AE.id)
+                .where(*base, TE.result_json.isnot(None), TE.created_step_id.is_(None),
+                       TE.tool_name.notin_(MEMORY_TOOL_NAMES), *[_tool_condition(c, ctx) for c in siblings])
+                .limit(MAX_RESULT_SCAN + 1))
+        rows = (await db.execute(stmt)).all()
+        if len(rows) > MAX_RESULT_SCAN:
+            raise ValueError(f"tool.output reads each call's full result, and this query would read more than "
+                             f"{MAX_RESULT_SCAN:,} calls. Add tool:<name> (e.g. tool:execute_mcp) or narrow the "
+                             "time window.")
+        matches = _text_matcher(node["op"], node["values"])
+        ctx.output_matches[node.get("_pos")] = [
+            str(cid) for cid, result in rows
+            if result is not None and matches(json.dumps(result, ensure_ascii=False, default=str).lower())]
+
+
 def _instruction_label(item):
     """An instruction as instructions_loaded lists it: its title, else the
     first line of its text, short."""
@@ -447,7 +517,7 @@ class BowSourceService:
                 raise ValueError(f"Query error: {detail.get('message') or exc}.{hint} Fix the query and run it again.") from exc
             raise
         ctx = diagnosis_service._ctx(p)
-        ctx.ids_in_text = True
+        ctx.chat_source = True
         # A plain list: monitoring rows follow the agent scope alone (the
         # author exemption of the console views does not widen what a query
         # can read, so its access stays within the reader's scope).
@@ -468,6 +538,7 @@ class BowSourceService:
         # progress: included, with empty rollup columns. Indexing never blocks a
         # query; the scheduled sweep (diagnosis/sweep.py) bounds how long a run
         # can stay unindexed.
+        await _search_full_results(db, base, parsed.ast, ctx)
         clause = compile_query(parsed.ast, ctx)
         if clause is not None:
             base.append(clause)
