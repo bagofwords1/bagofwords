@@ -978,6 +978,14 @@ class ConnectionService:
         member_bindings: Optional[dict] = None,
     ) -> Connection:
         """Create a new connection with validation."""
+        # The license first: without it, no config would be accepted.
+        from app.ee.license import is_datasource_allowed, is_enterprise_licensed
+        if not is_datasource_allowed(type):
+            raise HTTPException(
+                status_code=402,
+                detail=f"The {type} connector requires an enterprise license."
+            )
+
         config = normalize_connection_config(type, config)
         config, auth_policy, allowed_user_auth_modes = _sign_in_only_policy(
             type, config, auth_policy, allowed_user_auth_modes
@@ -989,14 +997,6 @@ class ConnectionService:
         _validate_connection_config(type, config)
         _check_query_tag_label(config)
         credentials = _prepare_auth_credentials(type, config, credentials)
-
-        # Check enterprise license for restricted data sources
-        from app.ee.license import is_datasource_allowed, is_enterprise_licensed
-        if not is_datasource_allowed(type):
-            raise HTTPException(
-                status_code=402,
-                detail=f"The {type} connector requires an enterprise license."
-            )
 
         # Per-user auth is free for integrations (tools/files/objects); Enterprise
         # only for tabular/warehouse OBO. See _user_auth_needs_enterprise.
