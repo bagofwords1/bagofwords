@@ -4,6 +4,7 @@ import os
 import re
 import mimetypes
 import httpx
+import app.core.mime_types  # noqa: F401  registers .xlsx/.docx/.pptx
 from typing import Dict, Any, Optional
 from .base_adapter import PlatformAdapter
 from app.settings.config import settings
@@ -12,6 +13,20 @@ from app.settings.config import settings
 def _graph_base_url() -> str:
     """Meta Graph API base URL. Overridable via env for sandbox / tests."""
     return os.environ.get("WHATSAPP_GRAPH_BASE_URL", "https://graph.facebook.com/v20.0")
+
+
+# WhatsApp takes a fixed list of types; of the text ones only text/plain. These
+# are plain text, so they are declared as such and keep their own file name.
+_SENT_AS_PLAIN_TEXT = {
+    "text/csv", "text/tab-separated-values", "text/markdown", "text/html",
+    "text/xml", "application/xml", "application/json",
+}
+
+
+def _media_type(file_path: str) -> str:
+    """The type to declare to WhatsApp for this file."""
+    mime = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+    return "text/plain" if mime in _SENT_AS_PLAIN_TEXT else mime
 
 
 # Markdown link: [label](url) -> capture label and url
@@ -395,8 +410,7 @@ class WhatsAppAdapter(PlatformAdapter):
         if not os.path.exists(file_path):
             print(f"WhatsApp: file not found at {file_path}")
             return None
-        mime, _ = mimetypes.guess_type(file_path)
-        mime = mime or "application/octet-stream"
+        mime = _media_type(file_path)
         url = f"{_graph_base_url()}/{phone_number_id}/media"
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
@@ -440,8 +454,7 @@ class WhatsAppAdapter(PlatformAdapter):
         media_id = await self._upload_media(file_path)
         if not media_id:
             return False
-        mime, _ = mimetypes.guess_type(file_path)
-        mime = mime or "application/octet-stream"
+        mime = _media_type(file_path)
         is_image = mime.startswith("image/")
         msg_type = "image" if is_image else "document"
         media_obj: Dict[str, Any] = {"id": media_id, "caption": title[:1024]}

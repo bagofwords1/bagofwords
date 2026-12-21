@@ -33,6 +33,8 @@ from app.settings.config import settings
 from app.core.tls import configure_process_tls
 configure_process_tls(strict_x509=settings.bow_config.security.tls_strict_x509)
 
+import app.core.mime_types  # noqa: F401  Office types, on every machine
+
 from fastapi import FastAPI, Request, Depends, Response
 from fastapi.responses import RedirectResponse
 from httpx_oauth.clients.google import GoogleOAuth2

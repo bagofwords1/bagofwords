@@ -8,7 +8,6 @@ from typing import Dict
 # Async DB + adapter imports used by event callbacks
 from app.settings.database import create_async_session_factory
 from app.services.platform_adapters.adapter_factory import PlatformAdapterFactory
-from app.models.external_platform import ExternalPlatform
 from app.models.completion import Completion
 from app.models.tool_execution import ToolExecution
 from app.models.plan_decision import PlanDecision
@@ -206,14 +205,10 @@ async def _send_dashboard_link_for_block(
     title = _whatsapp_plain(title or "")
     if not title or title == _UNTITLED_DASHBOARD:
         title = "Dashboard"
-    platform = (
-        await db.execute(
-            select(ExternalPlatform).where(
-                ExternalPlatform.organization_id == org_id,
-                ExternalPlatform.platform_type == completion.external_platform,
-            )
-        )
-    ).scalar_one_or_none()
+    platform = await resolve_outbound_platform(
+        db, org_id, completion.external_platform,
+        _report_platform_id(completion),
+    )
     if not platform:
         return False
     adapter = PlatformAdapterFactory.create_adapter(platform)
@@ -260,6 +255,39 @@ async def _send_tool_output_for_block(
     )
 
 
+async def _tell_file_not_delivered(
+    db, adapter, completion, name, thread_ts, response_channel, org_id
+):
+    """The chat refused a file: say so, with a link to the report that has it.
+
+    The agent has usually written "I attached the file" already, and a failed
+    send is not retried, so this is the only way the person learns of it.
+    """
+    from app.dependencies import _locale_from_org
+    from app.models.organization import Organization
+    from app.services.channel_file_strings import file_not_delivered_text
+    from app.services.teams_status_strings import status_locale
+    from app.settings.config import settings
+
+    question = org_locale = None
+    try:
+        org_locale = _locale_from_org(await db.get(Organization, str(org_id)))
+        asked = await db.get(Completion, str(completion.parent_id)) if completion.parent_id else None
+        if asked is not None and isinstance(asked.prompt, dict):
+            question = asked.prompt.get("content")
+    except Exception as e:
+        # These only pick the language.
+        print(f"Error reading the language for completion {completion.id}: {e}")
+    url = f"{settings.bow_config.base_url}/reports/{completion.report_id}"
+    text = file_not_delivered_text(status_locale(question, org_locale), name, url)
+    try:
+        await adapter.send_dm_in_thread(
+            completion.external_user_id, text, thread_ts, channel_id=response_channel,
+        )
+    except Exception as e:
+        print(f"Error sending the undelivered-file notice for completion {completion.id}: {e}")
+
+
 async def _send_attached_files_for_block(
     db, completion, te, block_id_str, thread_ts, response_channel, org_id
 ):
@@ -295,19 +323,16 @@ async def _send_attached_files_for_block(
     if not sendable:
         return False
 
-    platform = (
-        await db.execute(
-            select(ExternalPlatform).where(
-                ExternalPlatform.organization_id == org_id,
-                ExternalPlatform.platform_type == completion.external_platform,
-            )
-        )
-    ).scalar_one_or_none()
+    platform = await resolve_outbound_platform(
+        db, org_id, completion.external_platform,
+        _report_platform_id(completion),
+    )
     if not platform:
         return False
     adapter = PlatformAdapterFactory.create_adapter(platform)
 
     from app.models.file import File
+    from app.services import storage
     for entry in sendable:
         session_file_id = entry.get("session_file_id")
         key = f"{completion.id}:{session_file_id}"
@@ -322,8 +347,11 @@ async def _send_attached_files_for_block(
         # same large document on the next transcript rebuild.
         _sent_attached_file_keys.add(key)
         caption = (file_row.filename or entry.get("name") or "file").strip()[:200]
+        sent = False
         try:
-            await adapter.send_file_in_thread(
+            # A file from an earlier turn may have been saved by another pod.
+            await storage.aensure_local(file_row.path)
+            sent = await adapter.send_file_in_thread(
                 completion.external_user_id,
                 file_row.path,
                 caption,
@@ -335,6 +363,10 @@ async def _send_attached_files_for_block(
             )
         except Exception as e:
             print(f"Error sending attached file {session_file_id} for block {block_id_str}: {e}")
+        if not sent:
+            await _tell_file_not_delivered(
+                db, adapter, completion, caption, thread_ts, response_channel, org_id
+            )
     # This block was an attach_file; the caller marks it handled so it is not
     # revisited (per-file dedupe above owns which files actually went out).
     return True
@@ -372,14 +404,10 @@ async def _send_doc_pdf_for_block(
     if key in _sent_doc_pdf_keys:
         return True
 
-    platform = (
-        await db.execute(
-            select(ExternalPlatform).where(
-                ExternalPlatform.organization_id == org_id,
-                ExternalPlatform.platform_type == completion.external_platform,
-            )
-        )
-    ).scalar_one_or_none()
+    platform = await resolve_outbound_platform(
+        db, org_id, completion.external_platform,
+        _report_platform_id(completion),
+    )
     if not platform:
         return False
     adapter = PlatformAdapterFactory.create_adapter(platform)
@@ -392,6 +420,7 @@ async def _send_doc_pdf_for_block(
         from app.models.user import User
         viewer = (await db.get(User, str(completion.user_id))) or UNSCOPED
 
+    title = (result.get("title") or "document").strip() or "document"
     # Mark before the (expensive) render so a transcript rebuild can't render the
     # same document twice.
     _sent_doc_pdf_keys.add(key)
@@ -403,13 +432,16 @@ async def _send_doc_pdf_for_block(
         print(f"Error rendering doc {doc_id} to PDF for block {block_id_str}: {e}")
         pdf_path = None
     if not pdf_path or not os.path.isfile(pdf_path):
-        # Render failed/unavailable: the block is still handled (the user has the
-        # text answer and the doc in the report). Don't fall through to re-send.
+        # Render failed/unavailable: the block is still handled. Point the user
+        # to the document in the report; don't fall through to re-send.
+        await _tell_file_not_delivered(
+            db, adapter, completion, title[:200], thread_ts, response_channel, org_id
+        )
         return True
 
-    title = (result.get("title") or "document").strip() or "document"
+    sent = False
     try:
-        await adapter.send_file_in_thread(
+        sent = await adapter.send_file_in_thread(
             completion.external_user_id,
             pdf_path,
             title[:200],
@@ -419,6 +451,10 @@ async def _send_doc_pdf_for_block(
         )
     except Exception as e:
         print(f"Error sending doc PDF {doc_id} for block {block_id_str}: {e}")
+    if not sent:
+        await _tell_file_not_delivered(
+            db, adapter, completion, title[:200], thread_ts, response_channel, org_id
+        )
     return True
 
 
