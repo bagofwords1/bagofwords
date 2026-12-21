@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 0.0.659 (December 21, 2026)
+- Added a Monitoring level per connection: with "Metadata only", conversations that use it show who, when, tools and cost in Monitoring but not what was asked or answered, to admins too — Manage connection → Monitoring; personal mailboxes, chats and drives start there
+- Added an audited reveal of one private conversation for full admins — AI settings, "Full admins can view private content" (off by default)
+
 ## Version 0.0.658 (December 20, 2026)
 - Added harnesses: named changes to the AI settings for all conversations or for specific agents, with their own permissions and locked settings, picked in the prompt box (#2225) — Admin → Harnesses
 - Added decisions: a decision model makes the agent's opening choices in one fast call, and optionally before each step (#2225) — AI settings, "Default decision model"

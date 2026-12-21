@@ -460,6 +460,8 @@ class MCPTool(ABC):
             config_json={"source": "mcp", "tool": tool_name, "jsonrpc_id": _jsonrpc_id.get()},
             bow_version=settings.PROJECT_VERSION,
         )
+        from app.services.private_content import inherits_private
+        agent_execution.content_private = await inherits_private(db, report_id=str(report.id))
         db.add(agent_execution)
         await db.flush()
         
@@ -496,6 +498,8 @@ class MCPTool(ABC):
         agent_execution = tracking["agent_execution"]
         system_completion = tracking["system_completion"]
         now = datetime.datetime.utcnow()
+        from app.services.private_content import note_report_agents
+        await note_report_agents(db, agent_execution.id, agent_execution.report_id)
         
         # Create ToolExecution record
         tool_execution = ToolExecution(

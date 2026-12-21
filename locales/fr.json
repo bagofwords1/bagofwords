@@ -1906,6 +1906,16 @@
       "failed": "Impossible d'exporter la trace"
     },
     "hiddenTurns": "{count} tour suivant masqué : lui ou un tour précédent a utilisé un agent que vous ne gérez pas | {count} tours suivants masqués : eux ou un tour précédent ont utilisé un agent que vous ne gérez pas",
+    "privateContent": {
+      "title": "Contenu masqué : connexion privée",
+      "turnHint": "Ce tour a utilisé une connexion privée. Seule la personne qui l'a lancé peut le lire.",
+      "traceHint": "Vous voyez quels outils ont été exécutés, leur état, leur durée et leur coût. La question, la réponse, les entrées et les résultats des outils ne sont visibles que par la personne qui l'a lancé.",
+      "reveal": "Révéler le contenu",
+      "revealHint": "Affiche le contenu de cette exécution et écrit une entrée d'audit",
+      "revealed": "Révélé jusqu'à la fermeture de cette fenêtre. La révélation a été inscrite dans le journal d'audit.",
+      "revealFailed": "Impossible de révéler cette exécution.",
+      "conversationTitle": "Conversation privée"
+    },
     "contextColumns": {
       "ofTotal": "{shown} colonnes sur {total}",
       "allColumns": "{total} colonnes",
@@ -4594,6 +4604,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Attente WhatsApp (jours)",
           "description": "Durée pendant laquelle un message de diffusion attend que la personne écrive sur WhatsApp avant de partir par le canal suivant (1 à 30 jours)."
+        },
+        "allow_admin_private_content": {
+          "name": "Les administrateurs complets peuvent voir le contenu privé",
+          "description": "Les exécutions qui utilisent une connexion privée (une boîte mail, une messagerie ou un espace de fichiers personnels) n'affichent leur question, leur réponse et les résultats des outils dans la Supervision qu'à la personne qui les a lancées. Activez ce réglage pour permettre aux administrateurs complets de révéler une telle exécution, une à la fois. Chaque révélation est inscrite dans le journal d'audit, et chacun voit ce réglage en se connectant à une connexion privée."
         }
       },
       "retention": {
@@ -5894,6 +5908,22 @@
       "orgOffNote": "Les e-mails d'alerte de l'organisation sont désactivés (Paramètres → SMTP). Activez-les pour le gérer par connexion.",
       "saveFailed": "Impossible d'enregistrer le réglage."
     },
+    "monitoringLevel": {
+      "title": "Supervision",
+      "full": "Contenu complet",
+      "fullHint": "Les administrateurs et les responsables de l'agent peuvent ouvrir ces conversations dans la Supervision.",
+      "metadata": "Métadonnées uniquement",
+      "metadataHint": "La Supervision indique qui l'a lancée, quand, les outils utilisés, l'état et le coût. La question, la réponse et les résultats des outils restent chez la personne qui l'a lancée.",
+      "revealOff": "Les administrateurs complets ne peuvent pas ouvrir ces conversations. Un administrateur complet peut changer cela dans Paramètres → IA.",
+      "revealOn": "Les administrateurs complets peuvent révéler ces conversations une par une. Chaque révélation est inscrite dans le journal d'audit.",
+      "futureRuns": "S'applique aux conversations à partir de maintenant. Les précédentes gardent le niveau avec lequel elles ont été lancées.",
+      "saveFailed": "Impossible d'enregistrer le réglage de supervision."
+    },
+    "privacyNote": {
+      "full": "Les administrateurs et les responsables de cet agent peuvent voir dans la Supervision les conversations qui utilisent cette connexion.",
+      "metadata": "Privé : vous seul pouvez lire les conversations qui utilisent cette connexion. La Supervision montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit.",
+      "metadataReveal": "Privé : la Supervision montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit. Les administrateurs complets peuvent en révéler une si nécessaire, et chaque révélation est journalisée."
+    },
     "stopFailed": "Impossible d'arrêter l'indexation",
     "indexingProgressKept": "{n} élément(s) déjà lus sont conservés — la prochaine réindexation reprend à partir de là.",
     "indexingUnitsReused": "{n} réutilisés de la tentative précédente",
@@ -7147,6 +7177,9 @@
       "expandRow": "Afficher les appels d'outils",
       "pivotReport": "Afficher cette conversation",
       "openReport": "Ouvrir le rapport",
+      "privateContent": "Contenu privé",
+      "privateContentHelp": "Cette exécution a utilisé une connexion privée. Seule la personne qui l'a lancée peut lire la question et les résultats.",
+      "privateConversation": "Conversation privée",
       "turnOf": "tour {n} sur {m}",
       "nFailed": "{n} échoués",
       "feedbackPositive": "Positif",

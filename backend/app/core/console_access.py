@@ -96,6 +96,9 @@ class ConsoleScope:
 
         scoped._folder_report_ids = self.readable_folders
         scoped._owner_id = str(self.user.id) if self.user is not None and self.data_source_ids is not None else None
+        # Who is asking, org-wide callers included: a run private to someone
+        # else shows them its metadata only (app/services/private_content.py).
+        scoped._viewer_id = str(self.user.id) if self.user is not None else None
         return scoped
 
     async def assert_report_visible(self, db: AsyncSession, report_id: str) -> None:

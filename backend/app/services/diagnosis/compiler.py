@@ -40,6 +40,38 @@ from app.services.diagnosis.grammar import QueryError
 class CompileContext:
     now: datetime  # UTC naive
     tz_offset_minutes: int = 0
+    # Who is asking. A term that reads run content (prompt text, report title,
+    # tool arguments, results, errors, table names) never matches a run whose
+    # content is private to someone else, so a search cannot probe it. None =
+    # nobody's own runs: every private run is closed to content terms.
+    viewer_id: Optional[str] = None
+
+
+# Fields whose value is run content rather than run metadata; see
+# app/services/private_content.py for what stays visible.
+CONTENT_RUN_FIELDS = frozenset({"report"})
+CONTENT_TOOL_FIELDS = frozenset({"tool.args", "tool.output", "tool.error", "table"})
+
+
+def _content_visible(ctx: CompileContext):
+    from app.services.private_content import visible_clause
+    return visible_clause(ctx.viewer_id)
+
+
+def _tool_rows_visible(ctx: CompileContext):
+    """For conditions applied to ``tool_executions`` on their own: the call's
+    run is one whose content the viewer may read."""
+    from sqlalchemy.orm import aliased
+    from app.services.private_content import hidden_clause
+    run = aliased(AE)
+    return TE.agent_execution_id.notin_(select(run.id).where(hidden_clause(ctx.viewer_id, run)).correlate(None))
+
+
+def _reads_content(node: dict) -> bool:
+    if node["t"] != "term":
+        return False
+    spec = F.resolve(node["field"])
+    return spec is not None and spec.name in (CONTENT_RUN_FIELDS | CONTENT_TOOL_FIELDS)
 
 
 def _escape_like(s: str) -> str:
@@ -390,11 +422,14 @@ def _is_tool_term(node: dict) -> bool:
 # Bare text
 # ---------------------------------------------------------------------------
 
-def _text_search(s: str):
+def _text_search(s: str, ctx: CompileContext):
+    # The run's own error is metadata; its prompt and its tool errors are content.
     return or_(
-        _contains(AE.prompt_text, s),
         _contains(AE.error_text, s),
-        _tool_exists([_contains(TE.error_message, s)]),
+        and_(
+            _content_visible(ctx),
+            or_(_contains(AE.prompt_text, s), _tool_exists([_contains(TE.error_message, s)])),
+        ),
     )
 
 
@@ -405,11 +440,13 @@ def _text_search(s: str):
 def _compile_node(node: dict, ctx: CompileContext):
     t = node["t"]
     if t == "text":
-        return _text_search(node["s"])
+        return _text_search(node["s"], ctx)
     if t == "term":
         if _is_tool_term(node):
-            return _tool_exists([_tool_condition(node, ctx)])
-        return _run_term(node, ctx)
+            clause = _tool_exists([_tool_condition(node, ctx)])
+        else:
+            clause = _run_term(node, ctx)
+        return and_(clause, _content_visible(ctx)) if _reads_content(node) else clause
     if t == "not":
         return not_(_compile_node(node["c"], ctx))
     if t == "or":
@@ -420,6 +457,8 @@ def _compile_node(node: dict, ctx: CompileContext):
         parts = [_compile_node(c, ctx) for c in others]
         if tool_terms:
             parts.append(_tool_exists([_tool_condition(c, ctx) for c in tool_terms]))
+            if any(_reads_content(c) for c in tool_terms):
+                parts.append(_content_visible(ctx))
         return and_(*parts)
     raise QueryError(0, f"Unknown node {t}")  # pragma: no cover
 
@@ -443,4 +482,8 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
     if not root:
         return []
     nodes = root["c"] if root["t"] == "and" else [root]
-    return [_tool_condition(n, ctx) for n in nodes if _is_tool_term(n)]
+    terms = [n for n in nodes if _is_tool_term(n)]
+    conds = [_tool_condition(n, ctx) for n in terms]
+    if any(_reads_content(n) for n in terms):
+        conds.append(_tool_rows_visible(ctx))
+    return conds

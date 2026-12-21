@@ -249,7 +249,13 @@ async def is_org_admin(db, artifact: Artifact, user) -> bool:
     organization_id = str(artifact.organization_id)
     if not await principal_belongs_to_org(db, user, organization_id):
         return False
-    return FULL_ADMIN in (await resolve_permissions(db, str(user.id), organization_id)).org_permissions
+    if FULL_ADMIN not in (await resolve_permissions(db, str(user.id), organization_id)).org_permissions:
+        return False
+    # Except a dashboard whose conversation used someone else's private
+    # connection (app/services/private_content.py).
+    from app.services import private_content
+    report_id = getattr(artifact, "report_id", None)
+    return not (report_id and await private_content.admin_read_blocked(db, report_id, user))
 
 
 async def check_visibility(db, artifact: Artifact, user) -> None:

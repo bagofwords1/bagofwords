@@ -1906,6 +1906,16 @@
       "failed": "Impossibile esportare la traccia"
     },
     "hiddenTurns": "{count} turno successivo nascosto: questo o uno precedente ha usato un agente che non gestisci | {count} turni successivi nascosti: questi o uno precedente hanno usato un agente che non gestisci",
+    "privateContent": {
+      "title": "Contenuto nascosto: connessione privata",
+      "turnHint": "Questo turno ha usato una connessione privata. Può leggerlo solo chi l'ha eseguito.",
+      "traceHint": "Puoi vedere quali strumenti sono stati eseguiti, il loro stato, la durata e il costo. La domanda, la risposta e gli input e i risultati degli strumenti sono visibili solo a chi l'ha eseguito.",
+      "reveal": "Rivela contenuto",
+      "revealHint": "Mostra il contenuto di questa esecuzione e scrive una voce di audit",
+      "revealed": "Rivelato finché non chiudi questa finestra. La rivelazione è stata scritta nel registro di audit.",
+      "revealFailed": "Impossibile rivelare questa esecuzione.",
+      "conversationTitle": "Conversazione privata"
+    },
     "contextColumns": {
       "ofTotal": "{shown} di {total} colonne",
       "allColumns": "{total} colonne",
@@ -4594,6 +4604,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Attesa WhatsApp (giorni)",
           "description": "Quanto un messaggio broadcast attende che la persona scriva su WhatsApp prima di partire con il canale successivo (da 1 a 30 giorni)."
+        },
+        "allow_admin_private_content": {
+          "name": "Gli amministratori completi possono vedere il contenuto privato",
+          "description": "Le esecuzioni che usano una connessione privata (una casella di posta, una chat o un drive personali) mostrano domanda, risposta e risultati degli strumenti nel Monitoraggio solo a chi le ha eseguite. Attiva questa impostazione per consentire agli amministratori completi di rivelare una di queste esecuzioni, una alla volta. Ogni rivelazione viene scritta nel registro di audit, e le persone vedono questa impostazione quando accedono a una connessione privata."
         }
       },
       "retention": {
@@ -5894,6 +5908,22 @@
       "orgOffNote": "Le e-mail di avviso a livello di organizzazione sono disattivate (Impostazioni → SMTP). Attivale per gestirlo per connessione.",
       "saveFailed": "Impossibile salvare l'impostazione."
     },
+    "monitoringLevel": {
+      "title": "Monitoraggio",
+      "full": "Contenuto completo",
+      "fullHint": "Gli amministratori e i responsabili dell'agente possono aprire queste conversazioni nel Monitoraggio.",
+      "metadata": "Solo metadati",
+      "metadataHint": "Il Monitoraggio mostra chi l'ha eseguita, quando, gli strumenti usati, lo stato e il costo. La domanda, la risposta e i risultati degli strumenti restano a chi l'ha eseguita.",
+      "revealOff": "Gli amministratori completi non possono aprire queste conversazioni. Un amministratore completo può cambiarlo in Impostazioni → IA.",
+      "revealOn": "Gli amministratori completi possono rivelare queste conversazioni una alla volta. Ogni rivelazione viene scritta nel registro di audit.",
+      "futureRuns": "Vale per le conversazioni da ora in poi. Quelle precedenti mantengono il livello con cui sono state eseguite.",
+      "saveFailed": "Impossibile salvare l'impostazione di monitoraggio."
+    },
+    "privacyNote": {
+      "full": "Gli amministratori e i responsabili di questo agente possono vedere nel Monitoraggio le conversazioni che usano questa connessione.",
+      "metadata": "Privata: solo tu puoi leggere le conversazioni che usano questa connessione. Il Monitoraggio mostra agli altri che una conversazione è avvenuta, non cosa è stato detto.",
+      "metadataReveal": "Privata: il Monitoraggio mostra agli altri che una conversazione è avvenuta, non cosa è stato detto. Gli amministratori completi possono rivelarne una quando serve, e ogni rivelazione viene registrata."
+    },
     "stopFailed": "Impossibile interrompere l'indicizzazione",
     "indexingProgressKept": "{n} elementi già letti vengono conservati: la prossima reindicizzazione riparte da lì.",
     "indexingUnitsReused": "{n} riutilizzati dal tentativo precedente",
@@ -7147,6 +7177,9 @@
       "expandRow": "Mostra chiamate a strumenti",
       "pivotReport": "Mostra questa conversazione",
       "openReport": "Apri report",
+      "privateContent": "Contenuto privato",
+      "privateContentHelp": "Questa esecuzione ha usato una connessione privata. Solo chi l'ha eseguita può leggere la domanda e i risultati.",
+      "privateConversation": "Conversazione privata",
       "turnOf": "turno {n} di {m}",
       "nFailed": "{n} fallite",
       "feedbackPositive": "Positivo",

@@ -1906,6 +1906,16 @@
       "failed": "Det gick inte att exportera spårningen"
     },
     "hiddenTurns": "{count} senare tur dold: den eller en tidigare tur använde en agent du inte hanterar | {count} senare turer dolda: de eller en tidigare tur använde en agent du inte hanterar",
+    "privateContent": {
+      "title": "Innehållet är dolt: privat anslutning",
+      "turnHint": "Den här turen använde en privat anslutning. Bara den som körde den kan läsa den.",
+      "traceHint": "Du ser vilka verktyg som kördes, deras status, tid och kostnad. Frågan, svaret samt verktygens indata och resultat är bara synliga för den som körde den.",
+      "reveal": "Visa innehåll",
+      "revealHint": "Visar körningens innehåll och skriver en post i granskningsloggen",
+      "revealed": "Visas tills du stänger det här fönstret. Visningen skrevs till granskningsloggen.",
+      "revealFailed": "Det gick inte att visa den här körningen.",
+      "conversationTitle": "Privat konversation"
+    },
     "contextColumns": {
       "ofTotal": "{shown} av {total} kolumner",
       "allColumns": "{total} kolumner",
@@ -4594,6 +4604,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp-väntetid (dagar)",
           "description": "Hur länge ett utskick väntar på att personen skriver på WhatsApp innan det går via nästa kanal (1 till 30 dagar)."
+        },
+        "allow_admin_private_content": {
+          "name": "Fullständiga administratörer kan se privat innehåll",
+          "description": "Körningar som använder en privat anslutning (en personlig brevlåda, chatt eller lagringsyta) visar fråga, svar och verktygsresultat i Övervakning bara för den som körde dem. Slå på det här för att låta fullständiga administratörer visa en sådan körning, en i taget. Varje visning skrivs till granskningsloggen, och användare ser den här inställningen när de loggar in på en privat anslutning."
         }
       },
       "retention": {
@@ -5894,6 +5908,22 @@
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
     },
+    "monitoringLevel": {
+      "title": "Övervakning",
+      "full": "Fullständigt innehåll",
+      "fullHint": "Administratörer och agentens ansvariga kan öppna de här konversationerna i Övervakning.",
+      "metadata": "Endast metadata",
+      "metadataHint": "Övervakning visar vem som körde den, när, vilka verktyg som användes, status och kostnad. Frågan, svaret och verktygens resultat stannar hos den som körde den.",
+      "revealOff": "Fullständiga administratörer kan inte öppna de här konversationerna. En fullständig administratör kan ändra det i Inställningar → AI.",
+      "revealOn": "Fullständiga administratörer kan visa de här konversationerna en i taget. Varje visning skrivs till granskningsloggen.",
+      "futureRuns": "Gäller konversationer från och med nu. Tidigare behåller den nivå de kördes med.",
+      "saveFailed": "Det gick inte att spara övervakningsinställningen."
+    },
+    "privacyNote": {
+      "full": "Administratörer och den här agentens ansvariga kan se konversationer som använder anslutningen i Övervakning.",
+      "metadata": "Privat: bara du kan läsa konversationer som använder den här anslutningen. Övervakning visar andra att en konversation har körts, inte vad som sades.",
+      "metadataReveal": "Privat: Övervakning visar andra att en konversation har körts, inte vad som sades. Fullständiga administratörer kan visa en vid behov, och varje visning loggas."
+    },
     "stopFailed": "Det gick inte att stoppa indexeringen",
     "indexingProgressKept": "{n} redan lästa objekt sparas – nästa omindexering fortsätter därifrån.",
     "indexingUnitsReused": "{n} återanvända från föregående försök",
@@ -7147,6 +7177,9 @@
       "expandRow": "Visa verktygsanrop",
       "pivotReport": "Visa den här konversationen",
       "openReport": "Öppna rapport",
+      "privateContent": "Privat innehåll",
+      "privateContentHelp": "Den här körningen använde en privat anslutning. Bara den som körde den kan läsa frågan och resultaten.",
+      "privateConversation": "Privat konversation",
       "turnOf": "tur {n} av {m}",
       "nFailed": "{n} misslyckade",
       "feedbackPositive": "Positiv",

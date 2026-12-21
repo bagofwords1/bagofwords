@@ -199,6 +199,18 @@ class OrganizationSettingsService:
                 detail=f"These settings must be changed through their dedicated endpoints: {', '.join(protected)}",
             )
 
+        # Who may read private monitoring content is a full-admin decision:
+        # manage_settings alone must not widen it.
+        from app.services import private_content
+        private_content_before = None
+        if private_content.SETTING_KEY in (update_data.get('config') or {}):
+            if not await private_content.is_full_admin(db, current_user, organization):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only a full admin can change who may view private content",
+                )
+            private_content_before = await private_content.admins_may_reveal(db, organization.id)
+
         if 'config' in update_data and update_data['config']:
             # Use dict() to ensure we have a mutable copy
             current_config = dict(settings.config)
@@ -656,6 +668,21 @@ class OrganizationSettingsService:
                     )
                 except Exception:
                     pass
+                if private_content_before is not None:
+                    try:
+                        private_content_after = await private_content.admins_may_reveal(db, organization.id)
+                        if private_content_after != private_content_before:
+                            await audit_service.log(
+                                db=db,
+                                organization_id=str(organization.id),
+                                action=private_content.AUDIT_SETTING_CHANGED,
+                                user_id=str(current_user.id),
+                                resource_type="organization_settings",
+                                resource_id=str(settings.id),
+                                details={"from": private_content_before, "to": private_content_after},
+                            )
+                    except Exception:
+                        pass
                 # Policies decide what each provider receives, so each change
                 # gets its own audit entry (ids, names and changed settings only).
                 for _entry in pii_audit_entries:

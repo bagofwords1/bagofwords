@@ -37,6 +37,7 @@ from app.schemas.data_source_registry import (
     catalog_nouns_for,
 )
 from app.ee.audit.service import audit_service
+from app.services import private_content
 
 logger = logging.getLogger(__name__)
 
@@ -976,6 +977,7 @@ class ConnectionService:
         auth_policy: str = "system_only",
         allowed_user_auth_modes: list = None,
         member_bindings: Optional[dict] = None,
+        monitoring_level: Optional[str] = None,
     ) -> Connection:
         """Create a new connection with validation."""
         config = normalize_connection_config(type, config)
@@ -1061,6 +1063,13 @@ class ConnectionService:
             auth_policy=auth_policy,
             allowed_user_auth_modes=allowed_user_auth_modes,
             member_bindings=member_bindings or None,
+            # What Monitoring shows other people about runs on this connection.
+            # Unset: a personal mailbox, chat or drive each user signs in to
+            # starts at "metadata", everything else at "full".
+            monitoring_level=(
+                private_content.validate_level(monitoring_level) if monitoring_level
+                else private_content.default_monitoring_level(type, auth_policy)
+            ),
             organization_id=organization.id,
             is_active=True,
         )
@@ -1118,7 +1127,8 @@ class ConnectionService:
                 user_id=str(current_user.id),
                 resource_type="connection",
                 resource_id=str(connection.id),
-                details={"name": connection.name, "type": type, "auth_policy": auth_policy},
+                details={"name": connection.name, "type": type, "auth_policy": auth_policy,
+                         "monitoring_level": connection.monitoring_level},
             )
         except Exception:
             pass
@@ -1225,6 +1235,12 @@ class ConnectionService:
         _reject_unsafe_oauth_urls(updates.get("config"), updates.get("credentials"))
         _reject_unsafe_google_keys(updates.get("credentials"))
         connection = await self.get_connection(db, connection_id, organization)
+        previous_monitoring_level = connection.monitoring_level
+        if "monitoring_level" in updates:
+            if updates["monitoring_level"] is None:
+                updates.pop("monitoring_level")
+            else:
+                updates["monitoring_level"] = private_content.validate_level(updates["monitoring_level"])
         if connection.active_company_policy is not None and {"config", "auth_policy"}.intersection(updates):
             raise HTTPException(409, "The destination and authentication mode of a protected connection are fixed")
         from app.services.fabric_company_policy import POLICY_CONNECTORS
@@ -1519,6 +1535,21 @@ class ConnectionService:
                 )
             except Exception:
                 pass
+            # Who can read these runs in Monitoring changed: its own entry.
+            if connection.monitoring_level != previous_monitoring_level:
+                try:
+                    await audit_service.log(
+                        db=db,
+                        organization_id=str(organization.id),
+                        action=private_content.AUDIT_LEVEL_CHANGED,
+                        user_id=str(current_user.id),
+                        resource_type="connection",
+                        resource_id=str(connection_id),
+                        details={"name": connection.name, "from": previous_monitoring_level,
+                                 "to": connection.monitoring_level},
+                    )
+                except Exception:
+                    pass
 
             # Re-fetch with eager loading to avoid lazy load issues in async context
             return await self.get_connection(db, connection_id, organization)

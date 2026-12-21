@@ -655,6 +655,12 @@ class CompletionFeedbackService:
             config = org_settings.get_config("suggest_instructions")
             if config and config.value is False:
                 return []
+
+            # A turn that used a private connection (a personal mailbox, chat or
+            # drive) writes no instruction drafts: other people review those.
+            from app.services.private_content import completion_is_private
+            if await completion_is_private(db, completion_id):
+                return []
             
             # Load the completion
             completion_stmt = select(Completion).where(
@@ -928,6 +934,11 @@ class CompletionFeedbackService:
         organization = await db.get(_Org, organization_id)
         user = await db.get(_User, user_id) if user_id else None
         if not organization or not user:
+            return None
+        # A turn that used a private connection is never turned into an eval:
+        # the case would carry its prompt to everyone who manages evals.
+        from app.services.private_content import completion_is_private
+        if await completion_is_private(db, completion_id):
             return None
 
         completion_stmt = select(Completion).where(

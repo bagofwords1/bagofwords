@@ -1114,6 +1114,12 @@ class AgentV2:
             # Agents a tool actually OPERATED on this run (file resolvers and
             # data tools mark these) — drives focus-on-use.
             self.used_agent_ids: set = set()
+            # Connections a tool resolved this run, by id. Monitoring privacy
+            # reads it (app.services.private_content.note_tool_batch).
+            self.used_connection_ids: set = set()
+            # True once this run is private in Monitoring (it used a
+            # "metadata" connection, or continues a conversation that did).
+            self._content_private: bool = False
             # Per-run enumeration memory for list/search file tools (repeat-
             # enumeration guard) — shared into runtime_ctx each call.
             self._file_enum_seen: dict = {}
@@ -1939,6 +1945,44 @@ class AgentV2:
         rid = str(self.report_id)[:8] if self.report else "?"
         elapsed = f" +{(_time.monotonic() - t0) * 1000:.0f}ms" if t0 else ""
         logger.info(f"[agent:{rid}] {label}{elapsed}")
+
+    async def _run_is_private(self) -> bool:
+        """Whether this run is private in Monitoring, re-read from its row: a
+        sub-agent it delegated to may have marked it from another session."""
+        if self._content_private:
+            return True
+        execution = getattr(self, "current_execution", None)
+        if execution is None:
+            return False
+        try:
+            from app.models.agent_execution import AgentExecution as _AE
+            self._content_private = bool(await self.db.scalar(
+                select(_AE.content_private).where(_AE.id == str(execution.id))))
+        except Exception:
+            logger.exception("reading the run's private stamp failed; treating it as private")
+            return True
+        return self._content_private
+
+    async def _note_private_content(self, outcomes) -> None:
+        """Mark this run private in Monitoring once a tool call used a
+        connection whose monitoring level is "metadata" (a personal mailbox,
+        chat or drive). See app.services.private_content. A failure marks the
+        run private: content is never shown for want of a successful check."""
+        execution = getattr(self, "current_execution", None)
+        if execution is None or self._content_private:
+            return
+        from app.services import private_content
+        try:
+            self._content_private = await private_content.note_tool_batch(
+                self.db, execution.id, self.data_sources, outcomes, self.used_connection_ids)
+        except Exception:
+            logger.exception("private-content check failed; marking the run private")
+            try:
+                await self.db.rollback()
+                await private_content.mark_private(self.db, execution.id)
+                self._content_private = True
+            except Exception:
+                logger.exception("marking the run private failed")
 
     async def _record_exposure(self) -> None:
         """Record every agent this run has been given — its working set plus the
@@ -7758,6 +7802,7 @@ class AgentV2:
                 build_id=self.build_id,
                 is_eval_run=self.is_eval_run,
             )
+            self._content_private = bool(getattr(self.current_execution, "content_private", False))
             if getattr(self.report, "agent_folder_id", None):
                 self.current_execution.starting_folder_ids = report_folder_ids(self.report)
                 self.current_execution.starting_folder_id = self.report.agent_folder_id
@@ -9978,6 +10023,7 @@ class AgentV2:
                                         "read_session_maker": self._session_maker,
                                         "loaded_agent_ids": self.loaded_agent_ids,
                                         "used_agent_ids": self.used_agent_ids,
+                                        "used_connection_ids": self.used_connection_ids,
                                         "_file_enum_seen": self._file_enum_seen,
                                         "excel_files": self.analysis_files,
                                         "training_build_id": self.training_build_id,  # For training mode instruction creation
@@ -10739,6 +10785,7 @@ class AgentV2:
                             from app.services.folder_monitoring import record_used_agents
                             await record_used_agents(self.db, self.current_execution.id, self.data_sources,
                                                      outcomes, self.used_agent_ids)
+                            await self._note_private_content(outcomes)
                             # A tool may have attached an agent (set_report_agents,
                             # create_agent): it is part of the run's exposure now.
                             await self._record_exposure()
@@ -10980,7 +11027,9 @@ class AgentV2:
                 try:
                     res = (
                         {"decision": False}
-                        if completion_errored or self._request_disables("suggest_instructions")
+                        # A private run (personal mailbox, chat or drive) writes no
+                        # instruction drafts: those are reviewed by other people.
+                        if completion_errored or await self._run_is_private() or self._request_disables("suggest_instructions")
                         else await self._should_suggest_instructions(prev_tool_name_before_last_user)
                     )
                     if res.get("decision", False):

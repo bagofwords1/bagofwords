@@ -8,6 +8,9 @@ class MetricsQueryParams(BaseModel):
     _folder_report_ids: Optional[list[str]] = None
     # Server-set with the scope: whose own conversations stay visible to them.
     _owner_id: Optional[str] = None
+    # Server-set: who is asking, so a run private to someone else shows them
+    # its metadata only (app/services/private_content.py).
+    _viewer_id: Optional[str] = None
     start_date: Optional[datetime] = Field(None, description="Start date for metrics query")
     end_date: Optional[datetime] = Field(None, description="End date for metrics query")
     data_source_ids: Optional[str] = Field(None, description="Comma-separated data source IDs to filter by")
@@ -355,6 +358,9 @@ class AgentExecutionSummaryItem(BaseModel):
     report_id: str
     report_name: Optional[str] = None
     report_link: Optional[str] = None
+    # The run used a private connection and belongs to someone else: prompt,
+    # step titles and report name are withheld.
+    content_withheld: bool = False
 
 class AgentExecutionSummariesResponse(BaseModel):
     items: List[AgentExecutionSummaryItem]

@@ -565,12 +565,16 @@ class ReviewService:
             return out
         visible: Dict[str, bool] = {}
 
+        from app.services import private_content
+
         async def _can_see(report_id) -> bool:
             rid = str(report_id)
             if rid not in visible:
                 try:
                     await scope.assert_report_visible(db, rid)
-                    visible[rid] = True
+                    # Examples quote the question and the error: not from a
+                    # conversation that used someone else's private connection.
+                    visible[rid] = not await private_content.report_has_hidden(db, rid, str(user.id))
                 except HTTPException:
                     visible[rid] = False
             return visible[rid]

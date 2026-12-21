@@ -1906,6 +1906,16 @@
       "failed": "Não foi possível exportar o rastreamento"
     },
     "hiddenTurns": "{count} turno posterior oculto: ele ou um anterior usou um agente que você não gerencia | {count} turnos posteriores ocultos: eles ou um anterior usaram um agente que você não gerencia",
+    "privateContent": {
+      "title": "Conteúdo oculto: conexão privada",
+      "turnHint": "Este turno usou uma conexão privada. Só quem o executou pode lê-lo.",
+      "traceHint": "Você pode ver quais ferramentas foram executadas, o estado, a duração e o custo. A pergunta, a resposta e as entradas e resultados das ferramentas só são visíveis para quem o executou.",
+      "reveal": "Revelar conteúdo",
+      "revealHint": "Mostra o conteúdo desta execução e grava uma entrada de auditoria",
+      "revealed": "Revelado até você fechar esta janela. A revelação ficou no registro de auditoria.",
+      "revealFailed": "Não foi possível revelar esta execução.",
+      "conversationTitle": "Conversa privada"
+    },
     "contextColumns": {
       "ofTotal": "{shown} de {total} colunas",
       "allColumns": "{total} colunas",
@@ -4594,6 +4604,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Espera do WhatsApp (dias)",
           "description": "Quanto tempo uma mensagem de transmissão aguarda a pessoa escrever no WhatsApp antes de ir pelo próximo canal (de 1 a 30 dias)."
+        },
+        "allow_admin_private_content": {
+          "name": "Administradores totais podem ver conteúdo privado",
+          "description": "As execuções que usam uma conexão privada (uma caixa de e-mail, chat ou drive pessoal) mostram a pergunta, a resposta e os resultados das ferramentas no Monitoramento apenas a quem as executou. Ative para permitir que os administradores totais revelem uma dessas execuções, uma de cada vez. Cada revelação fica no registro de auditoria, e as pessoas veem esta configuração ao entrar em uma conexão privada."
         }
       },
       "retention": {
@@ -5894,6 +5908,22 @@
       "orgOffNote": "Os e-mails de alerta da organização estão desativados (Configurações → SMTP). Ative-os para controlar isso por conexão.",
       "saveFailed": "Não foi possível salvar a configuração."
     },
+    "monitoringLevel": {
+      "title": "Monitoramento",
+      "full": "Conteúdo completo",
+      "fullHint": "Os administradores e os gestores do agente podem abrir estas conversas no Monitoramento.",
+      "metadata": "Apenas metadados",
+      "metadataHint": "O Monitoramento mostra quem a executou, quando, as ferramentas usadas, o estado e o custo. A pergunta, a resposta e os resultados das ferramentas ficam com quem a executou.",
+      "revealOff": "Os administradores totais não podem abrir estas conversas. Um administrador total pode alterar isso em Configurações → IA.",
+      "revealOn": "Os administradores totais podem revelar estas conversas uma de cada vez. Cada revelação fica no registro de auditoria.",
+      "futureRuns": "Aplica-se às conversas a partir de agora. As anteriores mantêm o nível com que foram executadas.",
+      "saveFailed": "Não foi possível salvar a configuração de monitoramento."
+    },
+    "privacyNote": {
+      "full": "Os administradores e os gestores deste agente podem ver no Monitoramento as conversas que usam esta conexão.",
+      "metadata": "Privada: só você pode ler as conversas que usam esta conexão. O Monitoramento mostra aos outros que houve uma conversa, não o que foi dito.",
+      "metadataReveal": "Privada: o Monitoramento mostra aos outros que houve uma conversa, não o que foi dito. Os administradores totais podem revelar uma quando necessário, e cada revelação fica registrada."
+    },
     "stopFailed": "Não foi possível parar a indexação",
     "indexingProgressKept": "{n} item(ns) já lidos são mantidos — a próxima reindexação continua a partir daí.",
     "indexingUnitsReused": "{n} reaproveitados da tentativa anterior",
@@ -7147,6 +7177,9 @@
       "expandRow": "Mostrar chamadas de ferramentas",
       "pivotReport": "Mostrar esta conversa",
       "openReport": "Abrir relatório",
+      "privateContent": "Conteúdo privado",
+      "privateContentHelp": "Esta execução usou uma conexão privada. Só quem a executou pode ler a pergunta e os resultados.",
+      "privateConversation": "Conversa privada",
       "turnOf": "turno {n} de {m}",
       "nFailed": "{n} com falha",
       "feedbackPositive": "Positivo",

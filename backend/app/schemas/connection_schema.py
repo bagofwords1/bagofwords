@@ -21,6 +21,9 @@ class ConnectionCreate(BaseModel):
     allowed_user_auth_modes: Optional[list] = None
     # member_mapped per-user auth: {credential_field: member_attribute_key}
     member_bindings: Optional[Dict[str, str]] = None
+    # What Monitoring shows other people about runs that used this connection:
+    # "full" or "metadata". Unset = the default for the type and auth policy.
+    monitoring_level: Optional[str] = None
 
 
 class ConnectionUpdate(BaseModel):
@@ -53,6 +56,9 @@ class ConnectionUpdate(BaseModel):
     # Per-connection on/off switch for down/restored alert emails, gated under
     # the org toggle (effective = org AND this).
     alert_emails_enabled: Optional[bool] = None
+    # "full" | "metadata": what Monitoring shows other people about runs that
+    # used this connection. Applies to runs from now on.
+    monitoring_level: Optional[str] = None
 
     @validator("query_timeout_seconds")
     def _validate_query_timeout(cls, v):
@@ -108,6 +114,7 @@ class ConnectionSchema(BaseModel):
     type: str
     is_active: bool
     auth_policy: str
+    monitoring_level: str = "full"
     # User auth modes allowed for user_required connections (e.g. ["oauth"]).
     # The frontend uses this to skip the credentials modal and redirect
     # straight to the provider when OAuth is the only option.
@@ -155,6 +162,10 @@ class ConnectionDetailSchema(BaseModel):
     type: str
     is_active: bool
     auth_policy: str
+    monitoring_level: str = "full"
+    # The org setting that lets full admins reveal private runs, so the
+    # connection form can say who may read them.
+    admins_may_reveal_private: bool = False
     allowed_user_auth_modes: Optional[list] = None
     config: dict  # Non-sensitive connection parameters
     # member_mapped per-user auth: {credential_field: member_attribute_key}

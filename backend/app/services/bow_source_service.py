@@ -60,6 +60,14 @@ DERIVED = {
     "runs": {"answer", "judge_reasoning", "instructions_loaded"},
     "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number"},
 }
+# Columns that carry run content. For a run that used a private connection and
+# belongs to someone else they read as NULL, in rows, filters, groups and
+# aggregates alike (app/services/private_content.py); the row itself stays.
+CONTENT_COLUMNS = {
+    "runs": {"prompt", "report_title"},
+    "tool_calls": {"error", "output_preview", "args_preview", "code", "step_id"},
+}
+CONTENT_DERIVED = {"answer", "judge_reasoning"}
 MAX_ANSWER_CHARS = 4000
 MAX_CODE_CHARS = 20_000
 NUMERIC = {"cost_usd", "tokens", "input_tokens", "output_tokens", "cache_read_tokens", "duration_ms", "tool_count", "failed_tool_count", "turn",
@@ -204,7 +212,7 @@ async def _step_connections(db, call_ids):
     return out
 
 
-async def _fill_derived(db, dataset, derived, records):
+async def _fill_derived(db, dataset, derived, records, viewer_id=None):
     """Fill the DERIVED row columns in place. Reads only rows already admitted."""
     if not records:
         return
@@ -277,12 +285,14 @@ async def _fill_derived(db, dataset, derived, records):
                 label = _instruction_label(item)
                 if label and label not in bucket:
                     bucket.append(label)
+    from app.services.private_content import hidden_run_ids
+    withheld = await hidden_run_ids(db, run_ids, viewer_id) if derived & CONTENT_DERIVED else set()
     for row in records:
         rid = str(row.get("run_id") or row.get("_run_id"))
         if "answer" in derived:
-            row["answer"] = answers.get(rid)
+            row["answer"] = None if rid in withheld else answers.get(rid)
         if "judge_reasoning" in derived:
-            row["judge_reasoning"] = reasoning.get(rid)
+            row["judge_reasoning"] = None if rid in withheld else reasoning.get(rid)
         if "instructions_loaded" in derived:
             row["instructions_loaded"] = loaded.get(rid, [])
 
@@ -357,6 +367,8 @@ class BowSourceService:
         if not timedelta(0) < end - start <= timedelta(days=366):
             raise ValueError("Time range must be positive and at most 366 days")
         p = RunQueryParams(q=q.query, start=start, end=end, tz_offset_minutes=q.tz_offset_minutes)
+        # Content terms in the query never match a run private to someone else.
+        p.viewer_id = str(user.id)
         p.folder_report_ids = await readable_reports(db, organization, user, scope.data_source_ids)
         assoc = execution_links()
         try:
@@ -397,6 +409,11 @@ class BowSourceService:
         if len(source_reports) > MAX_ROWS:
             raise ValueError("Query spans too many reports; narrow the time window")
         fields = dict(RUN_FIELDS if q.dataset == "runs" else TOOL_FIELDS)
+        from sqlalchemy import null, type_coerce
+        from app.services.private_content import hidden_clause
+        withheld = hidden_clause(str(user.id))
+        for name in CONTENT_COLUMNS[q.dataset]:
+            fields[name] = type_coerce(case((withheld, null()), else_=fields[name]), fields[name].type)
         raw_status = AE.status if q.dataset == "runs" else TE.status
         status = case((raw_status == "completed", "success"), else_=raw_status)
         if q.dataset == "runs":
@@ -487,7 +504,7 @@ class BowSourceService:
         if q.limit:
             records = records[:q.limit]
         if derived:
-            await _fill_derived(db, q.dataset, derived, records)
+            await _fill_derived(db, q.dataset, derived, records, viewer_id=str(user.id))
         if (list_fields - derived).intersection(requested):
             run_ids = {r.get("run_id", r.get("_run_id")) for r in records}
             agents = {}
