@@ -132,6 +132,10 @@ in the generic edit form, as a JSON field next to Endpoints.
   gateway (`connection_tool_gateway.py`, used when BOW's own MCP server calls
   a connection tool) builds its client without the forwarding plan for MCP and
   Custom API alike, so calls through it carry static headers only.
-- Unrelated failures hit on this sandbox: unit tests that import the Fabric /
-  Sybase clients fail with `ImportError: libodbc.so.2` — same with the change
-  stashed.
+- Unrelated failures hit on this sandbox: a wider unit selection
+  (`-k "custom_api or mcp or header or connection or egress"`) ends
+  **50 failed, 3673 passed**, and two files fail at collection. The same 50
+  fail with `backend/app` checked out from the parent commit. They are in
+  `test_text_rules_policy`, `test_query_params` and the two collection errors
+  (`ImportError: libodbc.so.2`), `test_obo_stored_login_recovery`,
+  `test_sharepoint_*`, `test_egress` and `test_connector_egress`.
