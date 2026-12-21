@@ -321,7 +321,9 @@ def test_a_changed_model_endpoint_does_not_reuse_answers(world, fake_decisions):
 
 def test_429s_and_intermittent_errors_are_absorbed_without_failing_values(world, fake_decisions):
     _decision(world, max_concurrency=64)
-    fake_decisions.answer_with(_answer).limit_rps(150, retry_after=0.1).fail_every(9, 503)
+    # Retry-After matches the server's one-second window: a shorter one would be
+    # refused again and again within it, and use up a value's attempts.
+    fake_decisions.answer_with(_answer).limit_rps(150, retry_after=1.0).fail_every(9, 503)
     values = [r["text"] for r in _tickets(600)]
     res, helpers, _ = ask(world, "decide", values, {"questions": QUESTIONS})
     s = helpers.llm.summary()
