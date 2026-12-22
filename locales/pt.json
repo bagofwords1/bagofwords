@@ -656,6 +656,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "Caixa de e-mail de AI",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (todos)",
+    "optChannelDisconnected": "{channel} (desconectado)",
+    "optChannelOne": "{channel} (uma conexão)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Ativo",
@@ -2625,6 +2631,11 @@
       "statusDraft": "Rascunho",
       "statusActive": "Ativa",
       "statusArchived": "Arquivada"
+    },
+    "reactToMessage": {
+      "reacting": "Reagindo…",
+      "reacted": "Reagiu com {emoji}",
+      "failed": "Não foi possível reagir à mensagem"
     },
     "cancelWait": {
       "cancelling": "Cancelando espera",
@@ -5492,6 +5503,9 @@
     "customHeadersHint": "enviados com cada solicitação",
     "headerName": "Nome do cabeçalho",
     "addHeader": "+ Adicionar cabeçalho",
+    "userHeaders": "Cabeçalhos do usuário",
+    "userHeadersHint": "resolvidos por usuário conectado",
+    "addUserHeader": "+ Adicionar cabeçalho do usuário",
     "endpoints": "Endpoints",
     "endpointsHint": "operações expostas como ferramentas",
     "visualEditor": "Editor visual",
@@ -6226,6 +6240,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Selecione canais conectados a esta organização",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Não foi possível buscar a chave. Verifique host, porta e rede ou insira uma chave confiável nas configurações avançadas.",

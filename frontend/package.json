@@ -8,6 +8,7 @@
     "devs": "NODE_TLS_REJECT_UNAUTHORIZED=0 nuxt dev --https --ssl-cert localhost.pem --ssl-key localhost-key.pem",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
+    "lint": "eslint .",
     "postinstall": "patch-package --error-on-fail && nuxt prepare"
   },
   "dependencies": {
@@ -27,12 +28,18 @@
     "@tiptap/extension-table-cell": "^2.27.2",
     "@tiptap/extension-table-header": "^2.27.2",
     "@tiptap/extension-table-row": "^2.27.2",
+    "@tiptap/pm": "2.27.2",
+    "@tiptap/starter-kit": "2.27.2",
     "@tiptap/suggestion": "^2.27.2",
+    "@tiptap/vue-3": "2.27.2",
     "@vue-flow/core": "^1.41.4",
+    "@vueuse/core": "13.9.0",
     "ag-grid-vue3": "^31.3.2",
     "dagre-d3-es": "7.0.14",
     "diff-match-patch": "^1.0.5",
-    "gridstack": "^12.0.0",
+    "dompurify": "3.5.1",
+    "echarts": "5.6.0",
+    "markdown-it": "14.3.3",
     "markstream-vue": "^0.0.10-beta.0",
     "mermaid": "^11.4.1",
     "monaco-editor": "*",
@@ -91,19 +98,18 @@
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.0",
-    "@nuxt/types": "^2.17.3",
-    "@nuxt/typescript-build": "^3.0.2",
-    "@nuxt/typescript-runtime": "^3.0.2",
     "@playwright/test": "1.56.0",
     "@sidebase/nuxt-auth": "0.9.3",
     "@types/diff-match-patch": "^1.0.36",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
     "highlight.js": "^11.11.1",
-    "http-proxy": "^1.18.1",
     "nuxt-3-intercom": "^1.1.2",
     "patch-package": "8.0.0",
     "qs": "^6.16.1",
     "typescript": "^5.4.5",
-    "vue-draggable-resizable": "^3.0.0"
+    "typescript-eslint": "^8.76.0",
+    "vue-eslint-parser": "^10.5.1"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }

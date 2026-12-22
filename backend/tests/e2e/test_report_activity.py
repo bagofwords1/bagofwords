@@ -29,6 +29,7 @@ from tests.e2e.rbac.conftest import (
     add_user_to_group as add_user_to_group,
     enterprise_license as enterprise_license,
 )
+from tests.fixtures.http import auth_headers as _headers
 
 
 @pytest.fixture
@@ -43,10 +44,6 @@ def _allow_multiple_orgs():
         yield
     finally:
         flags.allow_multiple_organizations, flags.allow_uninvited_signups = saved
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _setup_org_with_model(monkeypatch, create_user, login_user, whoami, create_llm_provider_and_models):

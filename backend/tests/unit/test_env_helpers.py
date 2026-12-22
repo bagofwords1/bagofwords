@@ -80,3 +80,23 @@ def test_a_negative_float_is_kept_unless_non_negative_is_asked_for(setenv):
     setenv("-2.5")
     assert env_float(VAR, 9.0) == -2.5
     assert env_float(VAR, 9.0, non_negative=True) == 9.0
+
+
+# env_seconds replaces the _env_seconds copies in connection_indexing_service,
+# custom_table_jobs and indexing_units: a duration must be positive.
+
+@pytest.mark.parametrize("raw", [None, "", "  ", "soon", "0", "0.0", "-1", "-0.5", "nan"])
+def test_a_missing_non_numeric_or_non_positive_duration_gives_the_default(setenv, raw):
+    from app.utils.env import env_seconds
+
+    setenv(raw)
+    assert env_seconds(VAR, 30.0) == 30.0
+    assert env_seconds(VAR, 600) == 600
+
+
+@pytest.mark.parametrize("raw, expected", [("2", 2.0), ("0.25", 0.25), ("1e2", 100.0), (" 15 ", 15.0)])
+def test_a_positive_duration_is_read_as_seconds(setenv, raw, expected):
+    from app.utils.env import env_seconds
+
+    setenv(raw)
+    assert env_seconds(VAR, 30.0) == expected

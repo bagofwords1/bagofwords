@@ -20,104 +20,14 @@ language-settings:
 # too (for root-context runs); when any is changed on expiry/re-review, update
 # both files.
 ignore:
-  # Timing Attack in oauthlib (High). Fixed only in oauthlib 4.0.0, but that
-  # version is NOT installable in this tree: databricks-sql-connector hard-caps
-  # oauthlib<4.0.0,>=3.1.0 on every published version up to and including the
-  # latest (4.6.0), so no upgrade can remediate it without dropping the
-  # Databricks connector. The vulnerable code path is server-side OAuth
-  # signature/token *verification* (constant-time comparison when validating
-  # inbound requests). This backend uses oauthlib only as an OAuth1 *client* —
-  # requests_oauthlib.OAuth1 signs outbound requests in
-  # app/data_sources/clients/netsuite_client.py — and never verifies inbound
-  # OAuth signatures, so the vulnerable path is not reached. Databricks auth in
-  # this deployment uses a personal access token, not the oauthlib OAuth flow.
-  # Time-boxed; re-review when databricks-sql-connector relaxes its oauthlib cap.
-  SNYK-PYTHON-OAUTHLIB-20305255:
-    - '*':
-        reason: >-
-          No installable fix (fixed in oauthlib 4.0.0; databricks-sql-connector
-          hard-caps oauthlib<4.0.0 on all versions incl. latest 4.6.0). Vuln is
-          in server-side OAuth verification; this backend uses oauthlib only as
-          an OAuth1 client (outbound request signing in netsuite_client.py), so
-          the path is not reached. Re-review when the databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  # Multiple HIGH-severity DoS-class advisories in the Apache Thrift Python
-  # library, all fixed only in thrift 0.25.0:
-  #   - Improper Handling of Length Parameter Inconsistency (SNYK-PYTHON-THRIFT-20417151)
-  #   - Allocation of Resources Without Limits/Throttling — unbounded recursion
-  #     on skipped unknown fields (SNYK-PYTHON-THRIFT-20417194)
-  #   - Allocation of Resources Without Limits/Throttling — TJSONProtocol string
-  #     length not enforced (SNYK-PYTHON-THRIFT-20571226)
-  #   - Data Amplification — TZlibTransport decompression limit not enforced
-  #     (SNYK-PYTHON-THRIFT-20571816)
-  #   - Infinite loop — TNonblockingServer frame-boundary busy-loop
-  #     (SNYK-PYTHON-THRIFT-20571817)
-  # Pulled in ONLY as a transitive of the Databricks connector:
-  #   databricks-sql-connector > thrift
-  # thrift is reached exclusively by app/data_sources/clients/databricks_sql_client.py,
-  # which opens a CLIENT connection to a customer-configured Databricks SQL
-  # Warehouse (server_hostname + http_path, authenticated with the customer's own
-  # access token over HTTPS) and deserializes that warehouse's Thrift responses.
-  # This backend runs NO Thrift server, so the TNonblockingServer infinite-loop
-  # path (20571817) is never instantiated; the remaining advisories are Thrift
-  # protocol/transport deserialization of data received from that peer — the
-  # customer's own trusted Databricks endpoint over TLS, never attacker-
-  # controlled inbound request data to this backend. No installable fix exists
-  # in this tree: fixed only in thrift 0.25.0, but EVERY published
-  # databricks-sql-connector release — including the latest 4.6.0 — hard-caps
-  # thrift>=0.24.0,<0.25.0, so no upgrade can remediate it without dropping the
-  # Databricks connector. Directly analogous to the oauthlib/databricks entry
-  # above. Time-boxed; re-review when databricks-sql-connector relaxes its
-  # thrift cap.
-  SNYK-PYTHON-THRIFT-20417151:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). Reached
-          only via the Databricks connector deserializing responses from the
-          customer's own trusted Databricks SQL Warehouse over TLS, never
-          attacker-controlled inbound request data. Re-review when the databricks
-          cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20417194:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). Reached
-          only via the Databricks connector deserializing responses from the
-          customer's own trusted Databricks SQL Warehouse over TLS, never
-          attacker-controlled inbound request data. Re-review when the databricks
-          cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20571226:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). TJSONProtocol
-          string-length DoS reached only via the Databricks connector deserializing
-          responses from the customer's own trusted Databricks SQL Warehouse over
-          TLS, never attacker-controlled inbound request data. Re-review when the
-          databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20571816:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). TZlibTransport
-          data-amplification DoS reached only via the Databricks connector
-          deserializing responses from the customer's own trusted Databricks SQL
-          Warehouse over TLS, never attacker-controlled inbound request data.
-          Re-review when the databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20571817:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). Infinite-loop
-          DoS is in TNonblockingServer; this backend runs no Thrift server and uses
-          thrift only as a client via the Databricks connector, so the path is not
-          reached. Re-review when the databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
+  # NOTE: the former SNYK-PYTHON-OAUTHLIB-20305255 (Timing Attack in oauthlib,
+  # High) and the five SNYK-PYTHON-THRIFT-* ignores (20417151, 20417194,
+  # 20571226, 20571816, 20571817; High DoS-class advisories in Apache Thrift)
+  # were removed once they became remediable. databricks-sql-connector relaxed
+  # its oauthlib / thrift caps (4.7.0, the pinned floor, allows both), so
+  # oauthlib was upgraded to 4.0.1 and thrift to 0.25.0 (the fix versions) in
+  # uv.lock. No ignore needed — the backend pip scan now reports neither. This
+  # matches the equivalent NOTEs already in the repo-root .snyk.
   # CVE-2026-142228 — Data Amplification in httpx (High). Mirrors the repo-root
   # .snyk entry; duplicated here so the backend project's pip scan honors it
   # (snyk resolves the OSS policy relative to the manifest directory, so a scan
@@ -140,7 +50,7 @@ ignore:
           only. No fix exists (all httpx versions affected, fixedIn []); the
           upstream fix is on master but unreleased. Mirrors the repo-root .snyk
           entry. Re-review on expiry; bump httpx and drop once a fixed release ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-142230 — Allocation of Resources Without Limits/Throttling in httpx2
   # (High, CVSS 4.0 8.2, CWE-770). httpx2 (pydantic's next-generation httpx) is
   # pulled in transitively by the MCP SDK (mcp>=2.3.0 requires httpx2>=2.10.0).
@@ -171,7 +81,7 @@ ignore:
           recoverable on restart; AC:H/AT:P. No fix exists (all versions affected,
           fixedIn []). Re-review on expiry; bump httpx2 and drop once a fixed
           release ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-144579 — Server-side Request Forgery (SSRF) in curl-cffi (Critical,
   # CVSS 4.0 9.2, CWE-918). The flaw is in curl-cffi's OWN allow_redirects='safe'
   # redirect-following: its is_internal_ip() omits 0.0.0.0 and IPv4-mapped IPv6
@@ -204,7 +114,7 @@ ignore:
           (verified), so the vulnerable 'safe' path is never used. No fixed version
           exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
           drop and bump once a fixed curl-cffi ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-120506 — Out-of-bounds Write in orjson (Critical, CVSS 4.0 9.3,
   # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CWE-787), disclosed 2026-12-08.
   # The heap overflow is in orjson's Rust `NumpyF64Array::write`: it reserves only
@@ -256,7 +166,7 @@ ignore:
           JSONEncodeError; trino uses orjson only for loads. No fix exists (all
           versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
           expiry; drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-111186 — Heap-based Buffer Overflow in orjson (Critical, CVSS 4.0
   # 9.2, CWE-122), disclosed 2026-12-10 (Trail of Bits). UNLIKE the NumPy-only
   # sibling above (CVE-2026-120506), this lives in orjson's DEFAULT compact
@@ -303,7 +213,7 @@ ignore:
           (route both sinks to the stdlib writer) regresses orjson-optimized hot
           paths and is left to a maintainer decision in the PR. Re-review on
           expiry; drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-111182 — Comparison Using Wrong Factors in orjson (High, CWE-697),
   # disclosed in the same Dec cohort (Trail of Bits). UNLIKE the two serializer
   # siblings above, this is a DESERIALIZE (loads) bug: orjson's loads() key cache
@@ -344,7 +254,39 @@ ignore:
           Step.data, not attacker-authored keys. No fix exists (all versions
           affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
           drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
+  # CVE-2026-152871 — Improper Verification of Cryptographic Signature in
+  # python3-saml (Critical, CVSS 9.1) via OneLogin_Saml2_Utils.
+  # validate_metadata_sign(), which fails to verify the XML Signature Reference
+  # URI targets the trusted root element (signature-wrapping on signed IdP
+  # metadata). Mirrors the repo-root .snyk entry; duplicated here so the backend
+  # project's pip scan honors it (snyk resolves the OSS policy relative to the
+  # manifest directory). NOT reachable here: the SAML service never calls
+  # validate_metadata_sign — grep of backend/app finds zero call sites; the
+  # symbol exists only inside the onelogin library. IdP metadata is trusted by
+  # operator-configured HTTPS URL / pinned file plus a pinned entityID, parsed
+  # with OneLogin_Saml2_IdPMetadataParser.parse (backend/app/services/
+  # saml_service.py:104); this deployment never consumes IdP-signed metadata nor
+  # invokes signed-metadata verification. Login-time assertion/response
+  # signatures run through OneLogin_Saml2_Auth.process_response — a different
+  # path (validate_sign) that this CVE does not cover. No fix exists: 1.16.0 is
+  # the latest release and every version is flagged (fixedIn []). Time-boxed for
+  # re-review; drop and bump once a fixed python3-saml ships.
+  SNYK-PYTHON-PYTHON3SAML-24534788:
+    - '*':
+        reason: >-
+          Improper Verification of Cryptographic Signature (CVE-2026-152871) in
+          OneLogin_Saml2_Utils.validate_metadata_sign (signed-IdP-metadata
+          verification). Unreachable here: backend/app never calls
+          validate_metadata_sign (zero call sites); IdP metadata is trusted via
+          operator-configured HTTPS/pinned file + pinned entityID and parsed with
+          IdPMetadataParser.parse (saml_service.py:104), never via signed-metadata
+          verification. Login assertion signatures use a different path
+          (process_response / validate_sign) not covered by this CVE. No fix
+          exists (1.16.0 latest, all versions affected, fixedIn []). Re-review on
+          expiry; drop and bump once a fixed python3-saml ships. Mirrors the
+          repo-root .snyk entry.
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-148942 — Infinite Loop in pdfminer.six (High, CVSS 3.1 7.5 /
   # CVSS 4.0 8.7, CWE-835), disclosed Dec 2026. resolve1()/resolve_all() in
   # pdfminer/pdftypes.py follow a PDF's indirect-object references with no cycle
@@ -382,4 +324,4 @@ ignore:
           live PDF path (upload preview, data-source text, artifact PDF) uses pypdf,
           which is unaffected. Re-review on expiry; drop and bump once a fixed
           pdfminer.six ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z

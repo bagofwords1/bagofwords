@@ -1,3 +1,4 @@
+import logging
 import asyncio
 import json
 import time
@@ -6,6 +7,8 @@ from typing import Any, Dict, List, Optional
 
 from .base_adapter import PlatformAdapter
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 CHAT_API_BASE = "https://chat.googleapis.com/v1"
 CHAT_BOT_SCOPE = "https://www.googleapis.com/auth/chat.bot"
@@ -64,7 +67,7 @@ class GoogleChatAdapter(PlatformAdapter):
 
     async def _get_access_token(self) -> Optional[str]:
         if not self.service_account_info:
-            print("GOOGLE_CHAT: missing service_account_json credential")
+            logger.info("GOOGLE_CHAT: missing service_account_json credential")
             return None
         cache_key = self.service_account_info.get("client_email", "")
         cached = self._token_cache.get(cache_key)
@@ -91,7 +94,7 @@ class GoogleChatAdapter(PlatformAdapter):
             }
             return token
         except Exception as e:
-            print(f"GOOGLE_CHAT: error minting access token: {e}")
+            logger.info(f"GOOGLE_CHAT: error minting access token: {e}")
             return None
 
     # ── PlatformAdapter interface ────────────────────────────────────
@@ -188,17 +191,17 @@ class GoogleChatAdapter(PlatformAdapter):
                 )
                 if resp.status_code == 200:
                     return resp.json()
-                print(f"GOOGLE_CHAT: send failed {resp.status_code} - {resp.text[:300]}")
+                logger.info(f"GOOGLE_CHAT: send failed {resp.status_code} - {resp.text[:300]}")
                 return None
         except Exception as e:
-            print(f"GOOGLE_CHAT: error sending message: {e}")
+            logger.info(f"GOOGLE_CHAT: error sending message: {e}")
             return None
 
     async def send_response(self, message_data: Dict[str, Any]) -> bool:
         space = message_data.get("channel") or message_data.get("channel_id")
         text = message_data.get("content") or message_data.get("text") or ""
         if not space or not text:
-            print("GOOGLE_CHAT: send_response missing space or text")
+            logger.info("GOOGLE_CHAT: send_response missing space or text")
             return False
         thread = message_data.get("thread_ts")
         ok = True
@@ -262,7 +265,7 @@ class GoogleChatAdapter(PlatformAdapter):
             marker = self._marker_messages.pop(key, None)
             if marker:
                 deleted = await self._delete_message(marker)
-                print(f"GOOGLE_CHAT: working-marker cleanup for {key}: {deleted}")
+                logger.info(f"GOOGLE_CHAT: working-marker cleanup for {key}: {deleted}")
             return True
         return True
 
@@ -281,7 +284,7 @@ class GoogleChatAdapter(PlatformAdapter):
                 )
                 return resp.status_code == 200
         except Exception as e:
-            print(f"GOOGLE_CHAT: error deleting message: {e}")
+            logger.info(f"GOOGLE_CHAT: error deleting message: {e}")
             return False
 
     # ── Convenience methods (manager / notification pipeline) ────────
@@ -295,7 +298,7 @@ class GoogleChatAdapter(PlatformAdapter):
         """
         space = await self._find_direct_message_space(user_id)
         if not space:
-            print(f"GOOGLE_CHAT: no DM space found for {user_id}")
+            logger.info(f"GOOGLE_CHAT: no DM space found for {user_id}")
             return False
         return await self.send_response({"channel": space, "text": text})
 
@@ -320,7 +323,7 @@ class GoogleChatAdapter(PlatformAdapter):
                     return resp.json().get("name")
                 return None
         except Exception as e:
-            print(f"GOOGLE_CHAT: error finding DM space: {e}")
+            logger.info(f"GOOGLE_CHAT: error finding DM space: {e}")
             return None
 
     async def send_dm_in_thread(

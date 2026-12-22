@@ -844,6 +844,7 @@ import InspectDataTool from '../tools/InspectDataTool.vue'
 import CreateInstructionTool from '../tools/CreateInstructionTool.vue'
 import EditInstructionTool from '../tools/EditInstructionTool.vue'
 import SendEmailTool from '../tools/SendEmailTool.vue'
+import ReactToMessageTool from '../tools/ReactToMessageTool.vue'
 import CreateNoteTool from '../tools/CreateNoteTool.vue'
 import SubmitListTool from '../tools/SubmitListTool.vue'
 import EditNoteTool from '../tools/EditNoteTool.vue'
@@ -1010,52 +1011,6 @@ interface AgentExecutionTraceResponse {
     // timing only. can_reveal: this viewer may reveal it (audited).
     content_withheld?: boolean
     can_reveal?: boolean
-}
-
-interface TraceCompletionData {
-    completion_id: string
-    role: string
-    content?: string
-    reasoning?: string
-    created_at: string
-    status?: string
-    has_issue: boolean
-    issue_type?: string
-    instructions_effectiveness?: number
-    context_effectiveness?: number
-    response_score?: number
-}
-
-interface TraceStepData {
-    step_id: string
-    title: string
-    status: string
-    code?: string
-    data_model?: any
-    data?: any
-    created_at: string
-    completion_id: string
-    has_issue: boolean
-}
-
-interface TraceFeedbackData {
-    feedback_id: string
-    direction: number
-    message?: string
-    created_at: string
-    completion_id: string
-}
-
-interface TraceData {
-    report_id: string
-    head_completion: TraceCompletionData
-    completions: TraceCompletionData[]
-    steps: TraceStepData[]
-    feedbacks: TraceFeedbackData[]
-    issue_completion_id: string
-    issue_type: string
-    user_name: string
-    user_email?: string
 }
 
 interface ConversationTurn {
@@ -1401,7 +1356,6 @@ const platformBadge = computed(() => {
     }
 })
 
-const systemCompletions = computed(() => [])
 const harnessCollapsed = ref(true)
 const toggleHarnessCollapsed = () => { harnessCollapsed.value = !harnessCollapsed.value }
 const harnessCount = computed(() => blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness').length)
@@ -1903,13 +1857,6 @@ const statusChipClass = (status: string) => {
     return 'bg-green-50 text-green-700'
 }
 
-const assistantSnippet = (turn: ConversationTurn) => {
-    const raw = (turn.assistant_content || '').replace(/[*#`>_]/g, '').replace(/\s+/g, ' ').trim()
-    if (raw) return raw
-    if (turn.status === 'in_progress') return 'Running…'
-    return '—'
-}
-
 const hasTurnScores = (turn: ConversationTurn) => {
     return turn.instructions_effectiveness != null || turn.context_effectiveness != null || turn.response_score != null
 }
@@ -1940,10 +1887,6 @@ const assessmentRows = computed(() => {
     return rows
 })
 
-const selectItem = (item: any) => {
-    selectedItem.value = { ...item, id: item.completion_id || item.step_id || item.feedback_id }
-}
-
 const selectBlock = (block: any) => {
     selectedItem.value = { ...block, id: block.id }
     selectedItemType.value = 'block'
@@ -1966,7 +1909,6 @@ const selectLeftItem = (item: any) => {
     }
 }
 
-
 // Step duration = planner LLM + tool. Falls back to the block's own span for
 // blocks without planner/tool timing.
 function getItemDurationMs(item: any): number | null {
@@ -1975,12 +1917,6 @@ function getItemDurationMs(item: any): number | null {
     const block = item?.ref || item
     if (typeof block?.duration_ms === 'number') return block.duration_ms
     return null
-}
-
-function getTopStages(subTimings: any): Array<{ stage: string; ms: number }> {
-    const stages = subTimings?.stages
-    if (!Array.isArray(stages) || !stages.length) return []
-    return [...stages].sort((a, b) => b.ms - a.ms).slice(0, 2)
 }
 
 function humanizeStage(stage: string): string {
@@ -1998,50 +1934,7 @@ function formatCost(usd: number): string {
     return `$${usd.toFixed(2)}`
 }
 
-function formatDuration(ms: number): string {
-    if (ms < 1000) return `${Math.round(ms)} ms`
-    const seconds = ms / 1000
-    if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`
-    const minutes = seconds / 60
-    return `${minutes.toFixed(1)} m`
-}
-
-const getStepsForCompletion = (_completionId: string) => []
-const getFeedbackForCompletion = (_completionId: string) => []
-
-const getCompletionIcon = (completion: TraceCompletionData) => {
-    if (completion.has_issue) return 'i-heroicons-exclamation-triangle'
-    return completion.role === 'user' ? 'i-heroicons-user' : 'i-heroicons-cpu-chip'
-}
-
-const getCompletionIconClass = (completion: TraceCompletionData) => {
-    if (completion.has_issue) return 'w-4 h-4 text-red-600 mr-2'
-    return completion.role === 'user' ? 'w-4 h-4 text-blue-600 mr-2' : 'w-4 h-4 text-gray-600 mr-2'
-}
-
-const getCompletionLabel = (completion: TraceCompletionData) => {
-    if (completion.role === 'user') return 'User Input'
-    return 'System Response'
-}
-
-const getStepIcon = (step: TraceStepData) => {
-    if (step.has_issue) return 'i-heroicons-x-circle'
-    return step.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-clock'
-}
-
-const getStepIconClass = (step: TraceStepData) => {
-    if (step.has_issue) return 'w-3 h-3 text-red-600'
-    return step.status === 'success' ? 'w-3 h-3 text-green-600' : 'w-3 h-3 text-yellow-600'
-}
-
-const getIssueLabel = (issueType?: string) => {
-    switch (issueType) {
-        case 'failed_step': return 'Failed Step'
-        case 'negative_feedback': return 'Negative Feedback'
-        case 'both': return 'Multiple Issues'
-        default: return 'Issue'
-    }
-}
+const { durationMs: formatDuration } = useFormatDuration()
 
 const getSelectedItemIcon = () => 'i-heroicons-cog-6-tooth'
 
@@ -2057,15 +1950,6 @@ const getStatusIconClass = (status: string) => {
     if (status === 'error') return 'w-3 h-3 text-red-600'
     if (status === 'success' || status === 'completed') return 'w-3 h-3 text-green-600'
     return 'w-3 h-3 text-gray-500'
-}
-
-const getBlockTitle = (block: CompletionBlockV2) => {
-    if (block.title) return block.title
-    if ((block as any)?.tool_execution) {
-        const te = (block as any).tool_execution
-        return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
-    }
-    return 'Block'
 }
 
 const getLeftItemIcon = (item: any) => {
@@ -2088,25 +1972,9 @@ const getLeftItemIconClass = (item: any) => {
     return getStatusIconClass(status || '')
 }
 
-const truncateText = (text: string, maxLength: number) => {
-    if (!text) return ''
-    if (text.length <= maxLength) return text
-    return text.slice(0, maxLength) + '…'
-}
-
 const _df = useFormatDate()
 const formatDate = (dateString: string) => {
     return _df.formatDateTime(dateString)
-}
-
-const hasAnyScores = (item: any) => {
-    return item.instructions_effectiveness || item.context_effectiveness || item.response_score
-}
-
-const hasAnyCompletionScores = (completion: any) => {
-    return completion.instructions_effectiveness !== null || 
-           completion.context_effectiveness !== null || 
-           completion.response_score !== null
 }
 
 // Tool component helpers (matching index.vue)
@@ -2127,6 +1995,8 @@ function getToolComponent(toolName: string) {
             return EditInstructionTool
         case 'send_email':
             return SendEmailTool
+        case 'react_to_message':
+            return ReactToMessageTool
         case 'create_note':
             return CreateNoteTool
         case 'submit_list':

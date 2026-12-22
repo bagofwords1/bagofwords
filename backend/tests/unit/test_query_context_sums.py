@@ -13,7 +13,6 @@ write-through.
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from types import SimpleNamespace
 
@@ -32,14 +31,11 @@ from tests.unit.test_observation_sums import (
     api_query_creator,
     seed_default_step,
 )
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.db  # opens real sessions — see tests/unit/conftest.py
 
 NOTE_12 = "sum = sum of all 12 rows"
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

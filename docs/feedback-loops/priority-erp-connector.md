@@ -13,7 +13,7 @@ failures by which layer answered) — *not* a SQL client.
 
 Design background, including why a native connector rather than an MCP preset
 and why direct SQL to the Priority database was rejected, is in
-`docs/priority-erp-connector-analysis.md`.
+`docs/design/priority-erp-connector-analysis.md`.
 
 ## What was added
 
@@ -51,7 +51,7 @@ and why direct SQL to the Priority database was rejected, is in
   keep that honest.
 
 - **No table-level metadata block.** Following the rule set in
-  `docs/table-metadata-context-gap.md` — only surface what isn't recoverable —
+  `docs/design/table-metadata-context-gap.md` — only surface what isn't recoverable —
   Priority needs none: queries address the form name (which *is* `Table.name`),
   subforms are already in `fks`, and company is a connection property. Column
   titles reach the agent through the generic `description` attribute with no

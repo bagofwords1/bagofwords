@@ -10,7 +10,7 @@
   </div>
 </template>
 <script setup lang="ts">
-const { signIn, signOut, token, data: currentUser, status, lastRefreshedAt, getSession } = useAuth()
+const { getSession } = useAuth()
 const { $intercom } = useNuxtApp()
 const { environment, intercom } = useRuntimeConfig().public
 const { isMobile } = useMobile()

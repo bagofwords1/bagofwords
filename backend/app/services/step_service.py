@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from app.models.step import Step
 
@@ -15,6 +16,8 @@ from app.models.report import Report
 from app.services.exec_context import ExecContext
 from app.services.row_owner import step_report_id
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -213,7 +216,7 @@ class StepService:
             await db.refresh(step)
 
         except Exception as e:
-            print(f"Error creating Step object: {e}")
+            logger.info(f"Error creating Step object: {e}")
             raise
         
         step_schema = StepSchema.from_orm(step)

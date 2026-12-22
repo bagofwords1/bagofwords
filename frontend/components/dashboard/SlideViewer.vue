@@ -84,7 +84,7 @@
 const config = useRuntimeConfig();
 const token = useApiAuthorization();
 const embedCredential = useEmbedCredential();
-const { organization, ensureOrganization } = useOrganization();
+const { ensureOrganization } = useOrganization();
 const { t } = useI18n();
 
 const props = defineProps<{

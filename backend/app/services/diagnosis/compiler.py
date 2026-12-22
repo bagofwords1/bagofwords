@@ -15,6 +15,7 @@ Rules that keep this fast and safe:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
@@ -23,6 +24,7 @@ from sqlalchemy import String, and_, cast, exists, func, not_, or_, select
 from sqlalchemy.sql import ColumnElement
 
 from app.models.agent_execution import AgentExecution as AE
+from app.models.completion import Completion
 from app.models.data_source import DataSource
 from app.models.llm_usage_record import LLMUsageRecord as LUR
 from app.models.report import Report
@@ -34,6 +36,7 @@ from app.models.user import User
 from app.services.diagnosis import fields as F
 from app.services.diagnosis.constants import STALE_AFTER
 from app.services.diagnosis.grammar import QueryError
+from app.services.memory_privacy import MEMORY_TOOL_NAMES as _MEMORY_TOOLS
 
 
 @dataclass
@@ -45,6 +48,15 @@ class CompileContext:
     # content is private to someone else, so a search cannot probe it. None =
     # nobody's own runs: every private run is closed to content terms.
     viewer_id: Optional[str] = None
+    # The chat's BOW source (bow_source_service), not the console search:
+    # a bare id (uuid) searches the id columns, not prose; text searches skip
+    # memory calls (private to their owner). The console keeps its behavior.
+    chat_source: bool = False
+    # tool.output terms whose text the BOW source already found in calls'
+    # full results (decrypted and searched in the service; see
+    # bow_source_service._search_full_results): term position -> call ids.
+    # None (the console): tool.output searches the result summary only.
+    output_matches: Optional[Dict[int, List[str]]] = None
 
 
 # Fields whose value is run content rather than run metadata; see
@@ -140,6 +152,8 @@ _TOOL_COLUMNS: Dict[str, Tuple[Any, str]] = {
     # region anywhere in the call's arguments; never part of bare-word search.
     "tool.args": (cast(TE.arguments_json, String), "contains"),
     "tool.output": (TE.result_summary, "contains"),
+    "call_id": (TE.id, "exact"),
+    "step_id": (TE.created_step_id, "exact"),
     # Resolved in _tool_condition: the tables a call touched live in
     # table_usage_events, keyed by the step the call created.
     "table": (TUE.table_fqn, "table"),
@@ -346,6 +360,15 @@ def _run_term(node: dict, ctx: CompileContext):
                 parts.append(or_(AE.feedback_direction == 0, AE.feedback_direction.is_(None)))
         return parts[0] if len(parts) == 1 else or_(*parts)
 
+    if field == "completion_id":
+        # The run's own completion is the reply; the Trace also shows the user
+        # message it answered (the reply's parent). Either names the run.
+        if op == "has":
+            return AE.completion_id.isnot(None)
+        vals = [v["s"] for v in values]
+        replies = select(Completion.id).where(Completion.parent_id.in_(vals))
+        return or_(AE.completion_id.in_(vals), AE.completion_id.in_(replies))
+
     if field == "llm":
         # Any model the run called, not just the planner's (``model:``).
         q = select(LUR.id).where(LUR.agent_execution_id == AE.id)
@@ -393,6 +416,11 @@ def _table_name_clause(op: str, values: List[dict]):
 def _tool_condition(node: dict, ctx: CompileContext):
     field, op, values = node["field"], node["op"], node["values"]
     col, kind = _TOOL_COLUMNS[field]
+    if ctx.chat_source and field in ("tool.args", "tool.output") and op != "has":
+        # A hit inside a memory call would tell what its private text says.
+        text = and_(TE.tool_name.notin_(_MEMORY_TOOLS), _text_clause(col, kind, op, values))
+        found = (ctx.output_matches or {}).get(node.get("_pos")) if field == "tool.output" else None
+        return or_(text, TE.id.in_(found)) if found else text
     if kind == "table":
         q = select(TUE.id).where(TUE.step_id == TE.created_step_id)
         if op != "has":
@@ -422,8 +450,40 @@ def _is_tool_term(node: dict) -> bool:
 # Bare text
 # ---------------------------------------------------------------------------
 
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+
+
+def is_id(s: str) -> bool:
+    """A bare word that is an id (uuid): searched as an id, not as prose."""
+    return bool(_UUID.fullmatch(s or ""))
+
+
+def _id_run_clause(s: str):
+    """The run an id names: the run, its conversation, its completion or the
+    user message it answered."""
+    return or_(AE.id == s, AE.report_id == s, AE.completion_id == s,
+               AE.completion_id.in_(select(Completion.id).where(Completion.parent_id == s)))
+
+
+def _id_call_clause(s: str, content_visible):
+    """A call an id names: the call, the step it created, or an id the call
+    was given or reported (a file id in its result summary, an object id in
+    its arguments). Naming a call is metadata; what it was given or reported
+    is content, read only where ``content_visible`` holds."""
+    return or_(TE.id == s, TE.created_step_id == s,
+               and_(content_visible,
+                    or_(_contains(cast(TE.arguments_json, String), s), _contains(TE.result_summary, s))))
+
+
 def _text_search(s: str, ctx: CompileContext):
-    # The run's own error is metadata; its prompt and its tool errors are content.
+    # The run's own error is metadata; its prompt and its tool calls' text are content.
+    if ctx.chat_source and is_id(s):
+        # An id is looked up where ids live. Searched as prose it matched
+        # nothing, and zero rows read as "this id does not exist".
+        s = s.lower()
+        return or_(_id_run_clause(s), _tool_exists([_id_call_clause(s, _content_visible(ctx))]),
+                   _contains(AE.error_text, s),
+                   and_(_content_visible(ctx), _contains(AE.prompt_text, s)))
     return or_(
         _contains(AE.error_text, s),
         and_(
@@ -486,4 +546,13 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
     conds = [_tool_condition(n, ctx) for n in terms]
     if any(_reads_content(n) for n in terms):
         conds.append(_tool_rows_visible(ctx))
+    for n in nodes:
+        if ctx.chat_source and n["t"] == "text" and is_id(n["s"]):
+            # A bare id on tool_calls returns the call it names; an id of the
+            # run (run, conversation, completion) returns all of its calls.
+            # The BOW source joins the run, so its columns can be read here.
+            s = n["s"].lower()
+            conds.append(or_(_id_call_clause(s, _content_visible(ctx)), _id_run_clause(s),
+                             _contains(AE.error_text, s),
+                             and_(_content_visible(ctx), _contains(AE.prompt_text, s))))
     return conds

@@ -3590,7 +3590,7 @@ class InstructionService:
                 # Count as updated if anything changed
                 if content_modified or metadata_modified:
                     updated_count += 1
-            except Exception as e:
+            except Exception:
                 failed_ids.append(str(instruction.id))
         
         await db.commit()

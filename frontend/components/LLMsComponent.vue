@@ -464,7 +464,7 @@
 
 <script setup lang="ts">
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
-const props = defineProps({
+defineProps({
     organization: {
         type: Object,
         required: true,

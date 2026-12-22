@@ -743,6 +743,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "Buzón de AI",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (todos)",
+    "optChannelDisconnected": "{channel} (desconectado)",
+    "optChannelOne": "{channel} (una conexión)",
     "optChannelAppDisabled": "{name} (deshabilitada)",
     "optChannelAppDeleted": "Aplicación eliminada",
     "optStatusActive": "Activo",
@@ -2671,6 +2677,11 @@
       "failed": "Evaluaciones no movidas",
       "newSuite": "Nueva suite",
       "notMoved": "{n} sin mover"
+    },
+    "reactToMessage": {
+      "reacting": "Reaccionando…",
+      "reacted": "Reaccionó con {emoji}",
+      "failed": "No se pudo reaccionar al mensaje"
     },
     "cancelWait": {
       "cancelling": "Cancelando espera",
@@ -7199,6 +7210,9 @@
     "customHeadersHint": "se envían con cada solicitud",
     "headerName": "Nombre del encabezado",
     "addHeader": "+ Añadir encabezado",
+    "userHeaders": "Encabezados de usuario",
+    "userHeadersHint": "se resuelven por usuario conectado",
+    "addUserHeader": "+ Añadir encabezado de usuario",
     "endpoints": "Endpoints",
     "endpointsHint": "operaciones expuestas como herramientas",
     "visualEditor": "Editor visual",
@@ -7933,6 +7947,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "Esta aplicación ya tiene esta función",
     "APPLICATION_AGENTS_INVALID": "Selecciona agentes existentes en esta organización",
     "INSTRUCTION_APPLICATIONS_INVALID": "Selecciona aplicaciones existentes en esta organización",
+    "INSTRUCTION_CHANNELS_INVALID": "Selecciona canales conectados a esta organización",
     "APPLICATION_AGENT_FORBIDDEN": "La aplicación no tiene acceso a este agente",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Administra las aplicaciones directamente en BOW",
     "ssh.key_discovery_failed": "No se pudo obtener la clave. Compruebe el servidor, puerto y red, o introduzca una clave fiable en Avanzado.",

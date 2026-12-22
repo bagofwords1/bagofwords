@@ -7,7 +7,6 @@ showing them (filter option lists, load_step targets), with every reference
 pointing at the copies. A reference left pointing at the draft renders an
 empty chart without an error, so these tests look for any.
 """
-import asyncio
 import json
 import re
 from pathlib import Path
@@ -16,12 +15,9 @@ import pytest
 from sqlalchemy import select, text
 
 from app.dependencies import async_session_maker
+from tests.fixtures.aio import run as _run
 
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _copy(version_id: str):

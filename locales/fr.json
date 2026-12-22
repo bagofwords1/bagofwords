@@ -656,6 +656,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "Boîte mail AI",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (tous)",
+    "optChannelDisconnected": "{channel} (déconnecté)",
+    "optChannelOne": "{channel} (une connexion)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Actif",
@@ -2625,6 +2631,11 @@
       "statusDraft": "Brouillon",
       "statusActive": "Active",
       "statusArchived": "Archivée"
+    },
+    "reactToMessage": {
+      "reacting": "Réaction en cours…",
+      "reacted": "A réagi avec {emoji}",
+      "failed": "Impossible de réagir au message"
     },
     "cancelWait": {
       "cancelling": "Annulation de l'attente",
@@ -5492,6 +5503,9 @@
     "customHeadersHint": "envoyés avec chaque requête",
     "headerName": "Nom de l'en-tête",
     "addHeader": "+ Ajouter un en-tête",
+    "userHeaders": "En-têtes utilisateur",
+    "userHeadersHint": "résolus selon l'utilisateur connecté",
+    "addUserHeader": "+ Ajouter un en-tête utilisateur",
     "endpoints": "Points de terminaison",
     "endpointsHint": "opérations exposées comme outils",
     "visualEditor": "Éditeur visuel",
@@ -6226,6 +6240,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Sélectionnez des canaux connectés à cette organisation",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Impossible de récupérer la clé. Vérifiez l’hôte, le port et le réseau, ou saisissez une clé fiable dans les paramètres avancés.",

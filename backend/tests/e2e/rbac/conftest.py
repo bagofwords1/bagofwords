@@ -16,6 +16,7 @@ import pytest
 
 from app.ee import license as ee_license
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _headers
 
 
 # Path to the chinook SQLite fixture bundled with the repo.
@@ -37,13 +38,6 @@ def _rbac_relaxed_signup_flags(monkeypatch):
     flags = bow_settings.bow_config.features
     monkeypatch.setattr(flags, "allow_uninvited_signups", True)
     monkeypatch.setattr(flags, "allow_multiple_organizations", True)
-
-
-def _headers(token: str, org_id: str) -> dict:
-    return {
-        "Authorization": f"Bearer {token}",
-        "X-Organization-Id": str(org_id),
-    }
 
 
 # ────────────────────────────────────────────────────────────────────────

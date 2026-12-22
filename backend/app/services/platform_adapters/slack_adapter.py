@@ -1,3 +1,4 @@
+import logging
 import hmac
 import hashlib
 import httpx
@@ -7,6 +8,8 @@ from .base_adapter import PlatformAdapter
 
 from app.models.organization import Organization  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (connection, dashboard_layout_version, former_names, git_repository …)
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 class SlackAdapter(PlatformAdapter):
     """Slack platform adapter"""
@@ -40,7 +43,7 @@ class SlackAdapter(PlatformAdapter):
                 return None
                 
         except Exception as e:
-            print(f"Error getting bot user ID: {e}")
+            logger.info(f"Error getting bot user ID: {e}")
             return None
     
     async def process_incoming_message(self, event_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -55,7 +58,7 @@ class SlackAdapter(PlatformAdapter):
 
         # Check if this is a bot message
         if event.get("user") == bot_user_id:
-            print("Ignoring bot message in adapter")
+            logger.info("Ignoring bot message in adapter")
             return None
 
         # Extract message timestamp and thread context
@@ -104,7 +107,7 @@ class SlackAdapter(PlatformAdapter):
         try:
             bot_token = self.credentials.get("bot_token")
             if not bot_token:
-                print("No bot token available")
+                logger.info("No bot token available")
                 return False
             
             # Format message for Slack
@@ -121,15 +124,15 @@ class SlackAdapter(PlatformAdapter):
             if message_data.get("blocks"):
                 slack_message["blocks"] = message_data.get("blocks")
             
-            print(f"Sending Slack message: {slack_message}")
+            logger.info(f"Sending Slack message: {slack_message}")
             
             # Validate required fields
             if not slack_message["channel"]:
-                print("Error: No channel specified")
+                logger.info("Error: No channel specified")
                 return False
             
             if not slack_message["text"] and not slack_message.get("blocks"):
-                print("Error: No text or blocks specified")
+                logger.info("Error: No text or blocks specified")
                 return False
             
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -142,24 +145,24 @@ class SlackAdapter(PlatformAdapter):
                     json=slack_message
                 )
                 
-                print(f"Slack API response status: {response.status_code}")
+                logger.info(f"Slack API response status: {response.status_code}")
                 
                 if response.status_code == 200:
                     result = response.json()
-                    print(f"Slack API response: {result}")
+                    logger.info(f"Slack API response: {result}")
                     return result.get("ok", False)
                 else:
-                    print(f"Slack API error: {response.status_code} - {response.text}")
+                    logger.info(f"Slack API error: {response.status_code} - {response.text}")
                     return False
                     
         except httpx.ConnectTimeout:
-            print("Slack API connection timeout")
+            logger.info("Slack API connection timeout")
             return False
         except httpx.ReadTimeout:
-            print("Slack API read timeout")
+            logger.info("Slack API read timeout")
             return False
         except Exception as e:
-            print(f"Error sending Slack message: {e}")
+            logger.info(f"Error sending Slack message: {e}")
             return False
     
     async def get_user_info(self, external_user_id: str, conversation_id: Optional[str] = None) -> Dict[str, Any]:
@@ -190,7 +193,7 @@ class SlackAdapter(PlatformAdapter):
                 return {}
                 
         except Exception as e:
-            print(f"Error getting Slack user info: {e}")
+            logger.info(f"Error getting Slack user info: {e}")
             return {}
     
     async def get_channel_info(self, channel_id: str, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -230,12 +233,12 @@ class SlackAdapter(PlatformAdapter):
                             "name": f"#{name}" if name else None,
                             "is_private": ch.get("is_private", False),
                         }
-                    print(f"get_channel_info not ok for {channel_id}: {result.get('error')}")
+                    logger.info(f"get_channel_info not ok for {channel_id}: {result.get('error')}")
 
                 return {}
 
         except Exception as e:
-            print(f"Error getting Slack channel info: {e}")
+            logger.info(f"Error getting Slack channel info: {e}")
             return {}
 
     async def verify_webhook_signature(self, request_body: bytes, signature: str, timestamp: str) -> bool:
@@ -253,7 +256,7 @@ class SlackAdapter(PlatformAdapter):
             return hmac.compare_digest(expected_signature, signature)
             
         except Exception as e:
-            print(f"Error verifying Slack signature: {e}")
+            logger.info(f"Error verifying Slack signature: {e}")
             return False
     
     async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
@@ -278,12 +281,12 @@ class SlackAdapter(PlatformAdapter):
                 ]
             }
             
-            print(f"Sending verification message to channel {channel_id}")
-            print(f"Verification URL: {verification_url}")
+            logger.info(f"Sending verification message to channel {channel_id}")
+            logger.info(f"Verification URL: {verification_url}")
             return await self.send_response(message)
             
         except Exception as e:
-            print(f"Error sending verification message: {e}")
+            logger.info(f"Error sending verification message: {e}")
             return False
 
     async def _upload_file_v2(self, user_id: str, file_path: str, title: str) -> bool:
@@ -292,11 +295,11 @@ class SlackAdapter(PlatformAdapter):
         """
         bot_token = self.credentials.get("bot_token")
         if not bot_token:
-            print("No bot token available")
+            logger.info("No bot token available")
             return False
 
         if not os.path.exists(file_path):
-            print(f"File not found at {file_path}")
+            logger.info(f"File not found at {file_path}")
             return False
 
         try:
@@ -309,7 +312,7 @@ class SlackAdapter(PlatformAdapter):
                 )
                 open_data = open_resp.json()
                 if not open_data.get("ok"):
-                    print(f"Failed to open DM: {open_data}")
+                    logger.info(f"Failed to open DM: {open_data}")
                     return False
                 channel_id = open_data["channel"]["id"]
 
@@ -324,7 +327,7 @@ class SlackAdapter(PlatformAdapter):
                 )
                 get_url_data = get_url_resp.json()
                 if not get_url_data.get("ok"):
-                    print(f"Failed to get upload URL: {get_url_data}")
+                    logger.info(f"Failed to get upload URL: {get_url_data}")
                     return False
                 
                 upload_url = get_url_data["upload_url"]
@@ -339,7 +342,7 @@ class SlackAdapter(PlatformAdapter):
                     )
                 
                 if upload_resp.status_code != 200:
-                    print(f"Failed to upload file to URL. Status: {upload_resp.status_code}, Response: {upload_resp.text}")
+                    logger.info(f"Failed to upload file to URL. Status: {upload_resp.status_code}, Response: {upload_resp.text}")
                     return False
                 
                 # 4. Complete the upload
@@ -356,13 +359,13 @@ class SlackAdapter(PlatformAdapter):
 
                 complete_upload_data = complete_upload_resp.json()
                 if not complete_upload_data.get("ok"):
-                    print(f"Failed to complete file upload: {complete_upload_data}")
+                    logger.info(f"Failed to complete file upload: {complete_upload_data}")
                     return False
                 
                 return True
 
         except Exception as e:
-            print(f"Error in new file upload process: {e}")
+            logger.info(f"Error in new file upload process: {e}")
             return False
 
     async def send_dm(self, user_id: str, text: str) -> bool:
@@ -371,7 +374,7 @@ class SlackAdapter(PlatformAdapter):
         """
         bot_token = self.credentials.get("bot_token")
         if not bot_token:
-            print("No bot token available")
+            logger.info("No bot token available")
             return False
 
         try:
@@ -387,7 +390,7 @@ class SlackAdapter(PlatformAdapter):
                 )
                 open_data = open_resp.json()
                 if not open_data.get("ok"):
-                    print(f"Failed to open DM: {open_data}")
+                    logger.info(f"Failed to open DM: {open_data}")
                     return False
                 channel_id = open_data["channel"]["id"]
 
@@ -404,7 +407,7 @@ class SlackAdapter(PlatformAdapter):
                     }]
                 })
         except Exception as e:
-            print(f"Error sending DM: {e}")
+            logger.info(f"Error sending DM: {e}")
             return False
 
     async def send_dm_with_ts(self, user_id: str, text: str) -> Optional[str]:
@@ -432,7 +435,7 @@ class SlackAdapter(PlatformAdapter):
                 )).json()
                 return data.get("ts") if data.get("ok") else None
         except Exception as e:  # noqa: BLE001
-            print(f"Error sending DM: {e}")
+            logger.info(f"Error sending DM: {e}")
             return None
 
     async def send_image_in_dm(self, user_id: str, image_path: str, title: str) -> bool:
@@ -442,7 +445,7 @@ class SlackAdapter(PlatformAdapter):
         try:
             return await self._upload_file_v2(user_id, image_path, title)
         except Exception as e:
-            print(f"Error sending image in DM: {e}")
+            logger.info(f"Error sending image in DM: {e}")
             return False
 
     async def send_file_in_dm(self, user_id: str, file_path: str, title: str) -> bool:
@@ -452,17 +455,17 @@ class SlackAdapter(PlatformAdapter):
         try:
             return await self._upload_file_v2(user_id, file_path, title)
         except Exception as e:
-            print(f"Error sending file in DM: {e}")
+            logger.info(f"Error sending file in DM: {e}")
             return False
 
     async def add_reaction(self, channel_id: str, timestamp: str, emoji: str) -> bool:
         """Add an emoji reaction to a message."""
         bot_token = self.credentials.get("bot_token")
         if not bot_token:
-            print("No bot token available for reaction")
+            logger.info("No bot token available for reaction")
             return False
 
-        print(f"Adding reaction '{emoji}' to channel={channel_id}, ts={timestamp}")
+        logger.info(f"Adding reaction '{emoji}' to channel={channel_id}, ts={timestamp}")
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.post(
@@ -481,17 +484,17 @@ class SlackAdapter(PlatformAdapter):
                 if not result.get("ok"):
                     # already_reacted is not an error
                     if result.get("error") != "already_reacted":
-                        print(f"Failed to add reaction: {result}")
+                        logger.info(f"Failed to add reaction: {result}")
                 return result.get("ok", False) or result.get("error") == "already_reacted"
         except Exception as e:
-            print(f"Error adding reaction: {e}")
+            logger.info(f"Error adding reaction: {e}")
             return False
 
     async def remove_reaction(self, channel_id: str, timestamp: str, emoji: str) -> bool:
         """Remove an emoji reaction from a message."""
         bot_token = self.credentials.get("bot_token")
         if not bot_token:
-            print("No bot token available")
+            logger.info("No bot token available")
             return False
 
         try:
@@ -512,10 +515,10 @@ class SlackAdapter(PlatformAdapter):
                 if not result.get("ok"):
                     # no_reaction is not an error (reaction already removed or never existed)
                     if result.get("error") != "no_reaction":
-                        print(f"Failed to remove reaction: {result}")
+                        logger.info(f"Failed to remove reaction: {result}")
                 return result.get("ok", False) or result.get("error") == "no_reaction"
         except Exception as e:
-            print(f"Error removing reaction: {e}")
+            logger.info(f"Error removing reaction: {e}")
             return False
 
     # ── Agent experience (assistant threads) ─────────────────────────
@@ -539,10 +542,10 @@ class SlackAdapter(PlatformAdapter):
                 )
                 result = response.json()
                 if not result.get("ok"):
-                    print(f"Slack {method} failed: {result.get('error')}")
+                    logger.info(f"Slack {method} failed: {result.get('error')}")
                 return result.get("ok", False)
         except Exception as e:
-            print(f"Error calling {method}: {e}")
+            logger.info(f"Error calling {method}: {e}")
             return False
 
     async def set_assistant_status(self, channel_id: str, thread_ts: str, status: str) -> bool:
@@ -586,7 +589,7 @@ class SlackAdapter(PlatformAdapter):
         """
         bot_token = self.credentials.get("bot_token")
         if not bot_token:
-            print("No bot token available")
+            logger.info("No bot token available")
             return False
 
         try:
@@ -603,7 +606,7 @@ class SlackAdapter(PlatformAdapter):
                     )
                     open_data = open_resp.json()
                     if not open_data.get("ok"):
-                        print(f"Failed to open DM: {open_data}")
+                        logger.info(f"Failed to open DM: {open_data}")
                         return False
                     channel_id = open_data["channel"]["id"]
 
@@ -626,7 +629,7 @@ class SlackAdapter(PlatformAdapter):
 
             return await self.send_response(message_data)
         except Exception as e:
-            print(f"Error sending message in thread: {e}")
+            logger.info(f"Error sending message in thread: {e}")
             return False
 
     async def send_file_in_thread(self, user_id: str, file_path: str, title: str, thread_ts: str = None, channel_id: str = None) -> bool:
@@ -637,11 +640,11 @@ class SlackAdapter(PlatformAdapter):
         """
         bot_token = self.credentials.get("bot_token")
         if not bot_token:
-            print("No bot token available")
+            logger.info("No bot token available")
             return False
 
         if not os.path.exists(file_path):
-            print(f"File not found at {file_path}")
+            logger.info(f"File not found at {file_path}")
             return False
 
         try:
@@ -655,7 +658,7 @@ class SlackAdapter(PlatformAdapter):
                     )
                     open_data = open_resp.json()
                     if not open_data.get("ok"):
-                        print(f"Failed to open DM: {open_data}")
+                        logger.info(f"Failed to open DM: {open_data}")
                         return False
                     channel_id = open_data["channel"]["id"]
 
@@ -670,7 +673,7 @@ class SlackAdapter(PlatformAdapter):
                 )
                 get_url_data = get_url_resp.json()
                 if not get_url_data.get("ok"):
-                    print(f"Failed to get upload URL: {get_url_data}")
+                    logger.info(f"Failed to get upload URL: {get_url_data}")
                     return False
 
                 upload_url = get_url_data["upload_url"]
@@ -685,7 +688,7 @@ class SlackAdapter(PlatformAdapter):
                     )
 
                 if upload_resp.status_code != 200:
-                    print(f"Failed to upload file. Status: {upload_resp.status_code}")
+                    logger.info(f"Failed to upload file. Status: {upload_resp.status_code}")
                     return False
 
                 # 4. Complete the upload with thread context
@@ -707,11 +710,11 @@ class SlackAdapter(PlatformAdapter):
 
                 complete_upload_data = complete_upload_resp.json()
                 if not complete_upload_data.get("ok"):
-                    print(f"Failed to complete file upload: {complete_upload_data}")
+                    logger.info(f"Failed to complete file upload: {complete_upload_data}")
                     return False
 
                 return True
 
         except Exception as e:
-            print(f"Error in file upload with thread: {e}")
+            logger.info(f"Error in file upload with thread: {e}")
             return False

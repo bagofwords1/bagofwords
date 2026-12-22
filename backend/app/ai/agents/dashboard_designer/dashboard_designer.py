@@ -21,7 +21,6 @@ class DashboardDesigner:
             "blocks": [],
             "end_message": ""
         }
-        processed_block_ids = set()
 
         detailed_widgets_parts = []
         widget_map = {}
@@ -253,7 +252,7 @@ class DashboardDesigner:
                     yield current_design
                     last_yielded_design_str = current_design_str
 
-            except Exception as e:
+            except Exception:
                 # Log parsing errors if needed, but continue stream
                 # print(f"Partial JSON parsing error: {e}")
                 continue

@@ -14,7 +14,7 @@ objects, execute queries, and connect end-to-end through the real
 Add-Connection UI with the SAP icon — without a licensed SAP system.**
 
 Design rationale and the on-prem auth story live in
-[`docs/sap-connector-analysis.md`](../sap-connector-analysis.md) §11.
+[`docs/design/sap-connector-analysis.md`](../design/sap-connector-analysis.md) §11.
 
 ## What was built (validated facts, file:line)
 

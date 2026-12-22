@@ -15,6 +15,7 @@ class ErrorCode(str, Enum):
     APPLICATION_AGENT_FORBIDDEN = "APPLICATION_AGENT_FORBIDDEN"
     APPLICATION_MANAGEMENT_FORBIDDEN = "APPLICATION_MANAGEMENT_FORBIDDEN"
     INSTRUCTION_APPLICATIONS_INVALID = "INSTRUCTION_APPLICATIONS_INVALID"
+    INSTRUCTION_CHANNELS_INVALID = "INSTRUCTION_CHANNELS_INVALID"
     SAML_UNAVAILABLE = "saml_unavailable"
     SAML_LOGIN_FAILED = "saml_login_failed"
     ARTIFACT_RESOURCE_VALIDATION = "ARTIFACT_RESOURCE_VALIDATION"
@@ -62,6 +63,7 @@ class ErrorCode(str, Enum):
     MCP_DISABLED = "mcp.disabled"
     SHARING_PUBLIC_DISABLED = "sharing.public_disabled"
     MCP_DYNAMIC_PARAMS_INVALID = "mcp.dynamic_params_invalid"
+    CONNECTION_USER_HEADERS_INVALID = "connection.user_headers_invalid"
 
     # Host applications and embedded artifacts
     HOST_APP_NOT_FOUND = "host_app.not_found"

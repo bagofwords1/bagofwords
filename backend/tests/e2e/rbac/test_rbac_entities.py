@@ -9,10 +9,7 @@ This file builds two private DSes, attaches an entity to each, and
 walks every principal asserting both directions of the invariant.
 """
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 @pytest.fixture

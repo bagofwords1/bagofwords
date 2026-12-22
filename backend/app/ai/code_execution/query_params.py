@@ -1289,6 +1289,31 @@ def _check_spans(matches, placed, template_spans, rendered_spans, may_skip: bool
             raise _misread()
 
 
+# A placeholder right after IN takes a parenthesised list whatever it holds:
+# `IN NULL` and `IN 'a'` are not SQL. One right before IS [NOT] NULL asks
+# whether a value was given; a list there would render as a tuple, which no
+# engine compares with NULL. OData spells `in` with its own list syntax and
+# SPL/KQL have no IS NULL, so only SQL-shaped renderers are adjusted.
+_BEFORE_IN = re.compile(r"(?i)(?<![\w.])IN\s*$")
+_AFTER_IS_NULL = re.compile(r"(?i)\s*IS\s+(?:NOT\s+)?NULL(?!\w)")
+_NOT_SQL = frozenset({"odata", "spl", "kql"})
+
+
+def _in_context(sql: str, m: "re.Match[str]", value: Any, renderer: LiteralRenderer) -> Any:
+    if renderer.name in _NOT_SQL:
+        return value
+    if _BEFORE_IN.search(sql, 0, m.start()):
+        # None and [] both render as (NULL): a list that matches nothing.
+        if value is None:
+            return []
+        return value if isinstance(value, (list, tuple, set)) else [value]
+    if isinstance(value, (list, tuple, set)) and _AFTER_IS_NULL.match(sql, m.end()):
+        # Only "was a value given" is asked: an empty list stands for none
+        # (as it always rendered here, `(NULL) IS NULL`), any other list for one.
+        return 1 if value else None
+    return value
+
+
 def render_sql_with_params(
     sql: str,
     values: Dict[str, Any],
@@ -1345,7 +1370,7 @@ def render_sql_with_params(
     placed: List[Tuple[int, int, List[Tuple[int, int]]]] = []
     pos, length = 0, 0
     for m in matches:
-        text, spans = _rendered_value(values[m.group(1)], renderer)
+        text, spans = _rendered_value(_in_context(sql, m, values[m.group(1)], renderer), renderer)
         written = _separated(sql, m.start(), text, renderer)
         lead = len(written) - len(text)
         parts.append(sql[pos:m.start()])

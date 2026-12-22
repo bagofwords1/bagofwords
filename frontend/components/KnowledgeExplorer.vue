@@ -1279,7 +1279,7 @@ import ReviewFeed from '~/components/ReviewFeed.vue'
 import AgentAutomationSettings from '~/components/AgentAutomationSettings.vue'
 import AgentInstructionPreview from '~/components/instructions/AgentInstructionPreview.vue'
 import DiffMatchPatch from 'diff-match-patch'
-import { useCan, useCanAny, useCanAccessMonitoring } from '~/composables/usePermissions'
+import { useCan, useCanAny, useCanAccessMonitoring, usePermissionsLoaded } from '~/composables/usePermissions'
 // No useConnectionSignIn here: the landing's sign-in button opens AgentCardModal,
 // which owns the OAuth-only direct-redirect path (see its triggerUserSignIn call).
 import { getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
@@ -1447,7 +1447,6 @@ const agentLoaded = ref<Set<string>>(new Set())
 type Dir = { id: string; name: string; data_source_id: string | null; parent_id: string | null; position: number }
 const dirState = ref<Record<string, { dirs: Dir[]; placement: Record<string, string> }>>({})
 const GLOBAL_SCOPE = 'global'
-const scopeKey = (agentId?: string | null) => agentId || GLOBAL_SCOPE
 const dirsForScope = (scope: string): Dir[] => dirState.value[scope]?.dirs || []
 const placementFor = (scope: string): Record<string, string> => dirState.value[scope]?.placement || {}
 // Child folders of `parentId` (null = top level) within a scope, ordered.
@@ -2028,13 +2027,64 @@ const modeScope = computed<string>({
   get: () => (draft.applicable_modes || []).length === 1 ? draft.applicable_modes[0] : '',
   set: (v: string) => { draft.applicable_modes = v ? [v] : [] },
 })
-const baseChannelOpts = computed(() => [{ value: 'app', label: t('agentsPage.optChannelApp') }, { value: 'slack', label: t('agentsPage.optChannelSlack') }, { value: 'teams', label: t('agentsPage.optChannelTeams') }, { value: 'email', label: t('agentsPage.optChannelEmail') }, { value: 'mcp', label: t('agentsPage.optChannelMcp') }])
+// Every channel comes from the server, with the org's connections of each: one
+// channel can have several (WhatsApp numbers), and an instruction can target the
+// channel ('whatsapp') or one connection of it ('whatsapp:<id>'). The labels
+// double as the list for a viewer who may not read the targets.
+interface ChannelTarget { key: string; name: string; instances: { value: string; name: string | null; detail: string | null; enabled: boolean }[] }
+const CHANNEL_LABELS: Record<string, string> = {
+  app: 'optChannelApp', slack: 'optChannelSlack', teams: 'optChannelTeams', whatsapp: 'optChannelWhatsapp',
+  google_chat: 'optChannelGoogleChat', email: 'optChannelEmail', mcp: 'optChannelMcp', excel: 'optChannelExcel',
+}
+const channelTargets = ref<ChannelTarget[] | null>(null)
+async function fetchChannelTargets() {
+  try {
+    const { data } = await useMyFetch<any>('/api/instructions/channel-targets', { method: 'GET' })
+    channelTargets.value = Array.isArray(data.value) ? data.value : null
+  } catch { channelTargets.value = null }
+}
+const channelName = (key: string) =>
+  CHANNEL_LABELS[key] ? t(`agentsPage.${CHANNEL_LABELS[key]}`) : (channelTargets.value?.find(c => c.key === key)?.name || key)
+const instanceLabel = (value: string, short = false) => {
+  const key = value.split(':')[0]
+  // Not loaded (no access to the list): it's one connection, we can't say which.
+  if (!channelTargets.value) return t('agentsPage.optChannelOne', { channel: channelName(key) })
+  const inst = channelTargets.value.find(c => c.key === key)?.instances.find(i => i.value === value)
+  if (!inst) return t('agentsPage.optChannelDisconnected', { channel: channelName(key) })
+  const name = inst.name || value.slice(key.length + 1, key.length + 9)
+  const label = [channelName(key), name, short ? null : inst.detail].filter(Boolean).join(' · ')
+  return inst.enabled ? label : t('agentsPage.optChannelAppDisabled', { name: label })
+}
+// Connections are offered once a channel has more than one; those already
+// selected always stay listed (disconnected ones too) so they can be removed.
+const baseChannelOpts = computed(() => {
+  const selected = (draft.applicable_channels || []) as string[]
+  const targets = channelTargets.value || Object.keys(CHANNEL_LABELS).map(key => ({ key, name: key, instances: [] }) as ChannelTarget)
+  return targets.flatMap((c) => {
+    const many = c.instances.length > 1
+    const values = c.instances.filter(i => many || selected.includes(i.value)).map(i => i.value)
+    for (const v of selected) if (v.startsWith(`${c.key}:`) && !values.includes(v)) values.push(v)
+    const label = channelName(c.key)
+    return [
+      { value: c.key, label: values.length ? t('agentsPage.optChannelAll', { channel: label }) : label },
+      ...values.map(value => ({ value, label: instanceLabel(value), shortLabel: instanceLabel(value, true) })),
+    ]
+  })
+})
 // Connected applications (embeds, OAuth/MCP clients) are channels too: an
 // instruction listing 'connected_app:<id>' loads only in conversations that
 // came through that app.
 const APP_CHANNEL_PREFIX = 'connected_app:'
 const appTargets = ref<{ id: string; name: string; enabled: boolean; agent_ids: string[] | null }[]>([])
 async function fetchAppTargets() {
+  // The endpoint needs manage_instructions (org-wide or on any agent). Without
+  // it the call is refused and leaves an access.denied row in the audit log on
+  // every visit, so don't send it. Permissions not loaded yet: send it anyway,
+  // as before, rather than hide the picker from someone who may hold it.
+  if (usePermissionsLoaded().value && !useCanAny('manage_instructions', 'data_source')) {
+    appTargets.value = []
+    return
+  }
   try {
     const { data } = await useMyFetch<any>('/api/instructions/application-targets', { method: 'GET' })
     appTargets.value = Array.isArray(data.value) ? data.value : []
@@ -2060,13 +2110,11 @@ const channelOpts = computed(() => {
 })
 const modeLabel = (v: string) => modeOpts.value.find(o => o.value === v)?.label || v
 const channelLabel = (v: string) => {
-  const base = baseChannelOpts.value.find(o => o.value === v)
-  if (base) return base.label
   if (v.startsWith(APP_CHANNEL_PREFIX)) {
     const app = appTargets.value.find(a => APP_CHANNEL_PREFIX + a.id === v)
     return app ? appOption(app).label : t('agentsPage.optChannelAppDeleted')
   }
-  return v
+  return v.includes(':') ? instanceLabel(v) : channelName(v)
 }
 // Reference options come from the selected agents' tables and their enabled
 // connection tools (overlay-resolved by /data_sources/{id}/tools).
@@ -2890,13 +2938,11 @@ const pendingSourceIcon = (ins: Instruction) => {
 const pendingDate = (ins: Instruction) => {
   const raw = ins.pending_created_at || ins.updated_at
   if (!raw) return ''
-  try { return new Date(raw).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) } catch { return '' }
+  return _df.formatDate(raw)
 }
 const diff = ref<null | { title: string; label: string; original: string; modified: string; buildId?: string | null; versionId?: string | null }>(null)
 const activeSuggestion = ref<any | null>(null)
 const resolving = ref<any>(null)
-const approving = ref<string | null>(null)
-const discarding = ref<string | null>(null)
 // connection modals
 const showConnectionModal = ref(false)
 const showConnectionsModal = ref(false)
@@ -3282,16 +3328,6 @@ function computeBuildHunks(current: string, modified: string) {
   }
   return { ops, hunks }
 }
-function applyHunks(ops: any[], acceptIdxs: Set<number>) {
-  let out = '', h = -1, inHunk = false
-  for (const op of ops) {
-    if (op.type === 0) { out += op.text; inHunk = false; continue }
-    if (!inHunk) { h++; inHunk = true }
-    const acc = acceptIdxs.has(h)
-    if (op.type === 1) { if (acc) out += op.text } else { if (!acc) out += op.text }
-  }
-  return out
-}
 // True iff `big` equals `small` plus pure insertions (small fully preserved,
 // no deletions). Mirrors the backend `covers()` — used to recognise when one
 // text already contains another so we don't re-derive (and duplicate) it.
@@ -3347,45 +3383,6 @@ const reviewHunks = ref<{ total: number; busy: boolean }>({ total: 0, busy: fals
 const onReviewState = (s: { total: number; busy: boolean }) => { reviewHunks.value = s }
 const resolveAllHunks = (mode: 'accept' | 'reject') => trackedChangesRef.value?.resolveAll?.(mode)
 const reviewMode = computed(() => canReviewDetail.value && !!detail.value && !creating.value && !editing.value && !(diff.value && diff.value.versionId) && pendingBuilds.value.length > 0 && !reviewEmpty.value)
-const mergedReviewCount = computed(() => pendingViews.value.reduce((n: number, v: any) => n + v.hunks.length, 0))
-// Interleave every build's hunks onto the current text, ordered by position.
-const mergedSegments = computed(() => {
-  const cur = detail.value?.text || ''
-  const all: any[] = []
-  const n = pendingViews.value.length
-  pendingViews.value.forEach((v: any, vi: number) => {
-    // Recency rank — a newer suggestion wins when two overlap the same span.
-    // build_number is monotonic; fall back to list order (API returns newest
-    // first, so index 0 is the most recent).
-    const rank = v.build.build_number ?? (n - vi)
-    for (const h of v.hunks) all.push({ ...h, buildId: v.build.build_id, build: v.build, buildOps: v.ops, merged: v.merged, rank })
-  })
-  // Two suggestions touching the same span of current text can't both render
-  // cleanly (e.g. older word-swaps inside a line the newest suggestion deletes
-  // wholesale). Claim spans NEWEST-first so the latest intent wins, dropping the
-  // overlapping older hunks; then render what's kept in document order.
-  const kept: any[] = []
-  const claimed: [number, number][] = []
-  for (const h of [...all].sort((a, b) => (b.rank - a.rank) || (a.start - b.start))) {
-    const s = h.start, e = Math.max(h.end, h.start)
-    const isPoint = e === s
-    const clash = claimed.some(([cs, ce]) => (isPoint ? (s > cs && s < ce) : (s < ce && e > cs)))
-    if (clash) continue
-    claimed.push([s, e]); kept.push(h)
-  }
-  kept.sort((a, b) => a.start - b.start || 0)
-  const segs: any[] = []
-  let cursor = 0
-  for (const h of kept) {
-    if (h.start < cursor) continue
-    if (h.start > cursor) segs.push({ kind: 'context', text: cur.slice(cursor, h.start) })
-    segs.push({ kind: 'hunk', ...h })
-    cursor = Math.max(cursor, h.end)
-  }
-  if (cursor < cur.length) segs.push({ kind: 'context', text: cur.slice(cursor) })
-  return segs
-})
-const highlightBuild = ref<string | null>(null)
 const reloadAfterResolve = async () => {
   if (!detail.value) return
   const id = detail.value.id
@@ -3412,17 +3409,6 @@ const reloadAfterResolve = async () => {
 // Scroll container of the review/diff pane — preserved across resolve reloads so
 // accepting a change doesn't jump the page back to the top.
 const reviewScroll = ref<HTMLElement | null>(null)
-const doResolveFor = async (buildId: string, promoteText: string, remainingText: string, key: string) => {
-  if (!detail.value || resolving.value !== null) return
-  resolving.value = key
-  const prevScroll = reviewScroll.value?.scrollTop ?? 0
-  try {
-    const { error } = await useMyFetch(`/api/instructions/${detail.value.id}/resolve`, { method: 'POST', body: { build_id: buildId, promote_text: promoteText, remaining_text: remainingText } })
-    if (error.value) throw new Error((error.value as any)?.data?.detail || 'Failed')
-    await reloadAfterResolve()
-    restoreScroll(prevScroll)
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastApplyFailed'), description: e?.message, color: 'red' }) } finally { resolving.value = null }
-}
 // Restore the review pane's scroll across re-renders: once after Vue patches,
 // then again on the next frame after layout settles (content height changed).
 const restoreScroll = (top: number) => {
@@ -3431,54 +3417,8 @@ const restoreScroll = (top: number) => {
     requestAnimationFrame(() => { if (reviewScroll.value) reviewScroll.value.scrollTop = top })
   })
 }
-function hunkCountOf(ops: any[]) { let hc = 0, inH = false; for (const o of ops) { if (o.type === 0) inH = false; else { if (!inH) { hc++; inH = true } } } return hc }
-// Set of this build's hunks EXCEPT the one being acted on — what stays pending.
-function keepAllBut(ops: any[], idx: number) { const keep = new Set<number>(); const hc = hunkCountOf(ops); for (let i = 0; i < hc; i++) if (i !== idx) keep.add(i); return keep }
-// Hunks/ops are computed against the rebased ("merged") text.
-// Accept: promote = current + the accepted hunk; remaining = the build's FULL
-//   rebased target (merged). On reload the accepted hunk is already in current,
-//   so the rebase shows only the still-pending hunks (and a single-hunk build
-//   resolves out cleanly). Using "keep all but this hunk" here is WRONG: for a
-//   deletion it reverts the just-accepted removal and re-adds the text.
-// Reject: main is unchanged (promote = current); the build keeps proposing the
-//   OTHER hunks (keepAllBut) and drops the rejected one.
-const acceptMergedHunk = (seg: any) => doResolveFor(seg.buildId, applyHunks(seg.buildOps, new Set([seg.idx])), seg.merged ?? mergedTextFor(seg.build), `${seg.buildId}:${seg.idx}`)
-const rejectMergedHunk = (seg: any) => {
-  doResolveFor(seg.buildId, detail.value?.text || '', applyHunks(seg.buildOps, keepAllBut(seg.buildOps, seg.idx)), `${seg.buildId}:${seg.idx}`)
-}
-// Accept / reject every pending suggestion on this instruction. Resolve one at a
-// time (each reload re-rebases the rest onto the new current), newest first so a
-// later edit that supersedes an earlier one lands last.
-const bulkResolving = ref(false)
-const resolveAll = async (mode: 'accept' | 'reject') => {
-  if (bulkResolving.value || resolving.value !== null) return
-  bulkResolving.value = true
-  try {
-    let guard = 0
-    while (pendingViews.value.length && guard++ < 100) {
-      const v = pendingViews.value[0]
-      const cur = detail.value?.text || ''
-      if (mode === 'accept') await doResolveFor(v.build.build_id, v.merged, v.merged, `src:${v.build.build_id}`)
-      else await doResolveFor(v.build.build_id, cur, cur, `src:${v.build.build_id}`)
-    }
-  } finally { bulkResolving.value = false }
-}
-const acceptSource = (pb: any) => { const m = mergedTextFor(pb); closeDiff(); doResolveFor(pb.build_id, m, m, `src:${pb.build_id}`) }
-const rejectSource = (pb: any) => { closeDiff(); doResolveFor(pb.build_id, detail.value?.text || '', detail.value?.text || '', `src:${pb.build_id}`) }
-const scrollToBuild = (buildId: string) => {
-  highlightBuild.value = buildId
-  nextTick(() => {
-    document.getElementById(`rh-${buildId}-0`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    setTimeout(() => { if (highlightBuild.value === buildId) highlightBuild.value = null }, 1800)
-  })
-}
-// Clicking a suggestion always returns to the merged review (exit any version
-// compare so the inline hunks exist) and scrolls to it — fixes the "clicking a
-// suggestion while on a version does nothing" confusion.
-const locateSuggestion = (pb: any) => { closeDiff(); scrollToBuild(pb.build_id) }
 // Right panel: version history only, toggled via the clock button.
 const toggleHistory = () => { if (canEditDetail.value) showHistory.value = !showHistory.value }
-const sourceLabel = (pb: any) => pb?.source === 'ai' ? 'AI' : 'Proposed'
 
 // Agent trace: open the report/completion that produced this suggestion.
 // A suggestion carries only trace coordinates (report_id/completion_id), not
@@ -3532,32 +3472,6 @@ const viewSuggestion = (pb: any) => {
   // Reset any prior run view and lazily load eval suites for the run strip.
   evalActiveRun.value = null; evalResults.value = []; stopEvalPoll()
   fetchEvalSuites()
-}
-const approveSuggestion = async (pb: any) => {
-  if (!pb?.build_id) return
-  approving.value = pb.build_id
-  try {
-    await useMyFetch(`/api/builds/${pb.build_id}/publish`, { method: 'POST' })
-    toast.add({ title: t('agentsPage.toastApprovedPublished'), color: 'green' })
-    closeDiff()
-    await refreshLists()
-    const fresh = allInstructions.value.find(i => i.id === detail.value?.id)
-    if (fresh) openInstruction(fresh)
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' }) } finally { approving.value = null }
-}
-const discardSuggestion = async (pb: any) => {
-  if (!pb?.build_id || discarding.value) return
-  if (!window.confirm('Discard this suggested change? It will be rejected and removed from the review queue.')) return
-  discarding.value = pb.build_id
-  try {
-    const { error } = await useMyFetch(`/api/builds/${pb.build_id}/reject`, { method: 'POST', body: { reason: 'Discarded from the Agents review queue' } })
-    if (error.value) throw new Error((error.value as any)?.data?.detail || 'Reject failed')
-    toast.add({ title: t('agentsPage.toastSuggestionDiscarded'), color: 'gray' })
-    if (diff.value?.buildId === pb.build_id) closeDiff()
-    await refreshLists()
-    const fresh = allInstructions.value.find(i => i.id === detail.value?.id)
-    if (fresh) openInstruction(fresh)
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastDiscardFailed'), description: e?.message, color: 'red' }) } finally { discarding.value = null }
 }
 
 // ── Suggestion evals: run a test suite against the candidate (pending) build,
@@ -4443,9 +4357,8 @@ const exportAgentInstructions = async (agentId?: string) => {
     exportingInstructions.value = false
   }
 }
-const refLabel = (ref: any) => ref.display_text || ref.object?.name || ref.object_type
 const _df = useFormatDate()
-const fmtDate = (s?: string) => { if (!s) return ''; try { return _df.format(s, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
+const fmtDate = (s?: string) => _df.formatDateTime(s)
 
 // ── Inline tree sub-components ──────────────────────────
 const TreeGroup = defineComponent({
@@ -4928,7 +4841,7 @@ onMounted(async () => {
   // Lazy tree: load agents + aggregate counts only (no instruction rows). Each
   // group's rows load on first expand. fetchCounts also feeds the pending dots
   // and the "N pending" badge, so fetchPendingMap is no longer on the hot path.
-  await Promise.all([fetchAgents(), fetchConnections(), fetchAppTargets(), fetchCounts(), fetchQueryCounts(), fetchListCounts(), fetchLabels(), fetchCategories(), fetchGitStatus(), fetchReviewCount()])
+  await Promise.all([fetchAgents(), fetchConnections(), fetchAppTargets(), fetchChannelTargets(), fetchCounts(), fetchQueryCounts(), fetchListCounts(), fetchLabels(), fetchCategories(), fetchGitStatus(), fetchReviewCount()])
   instrLoading.value = false
   // fetchCounts already populated the per-row "pending" dot set from its own
   // response, so no separate org-wide /pending-changes sweep is needed here.

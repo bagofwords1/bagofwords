@@ -8,19 +8,15 @@ of reader in the corpus, and never serves their data or changes them. Only the
 The routes are taken from the application itself, so a route added later is
 covered without editing this file.
 """
-import asyncio
 
 import pytest
 from sqlalchemy import text
 
 from tests.e2e.dashboards.release_copies import MARKER, add_release_copy, copy_rows
 from tests.fixtures.dashboard_corpus.cast import ROLES
+from tests.fixtures.aio import run as _run
 
 ID_PARAMS = {"query_id": "query", "step_id": "step", "visualization_id": "viz"}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _routes_taking_a_copy_id():

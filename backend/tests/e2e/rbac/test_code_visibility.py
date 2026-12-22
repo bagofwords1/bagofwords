@@ -21,6 +21,7 @@ from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.widget import Widget
+from tests.fixtures.http import auth_headers as _hdr
 
 GENERATED_SQL = "SELECT region, SUM(revenue) FROM orders GROUP BY region"
 
@@ -102,10 +103,6 @@ def _strip_code_role(test_client, admin, member, create_role, assign_role):
     )
     assert assigned.status_code in (200, 201), assigned.text
     return role.json()["id"]
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _org(whoami, token, org_id):

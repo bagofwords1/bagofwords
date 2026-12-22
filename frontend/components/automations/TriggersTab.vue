@@ -991,7 +991,7 @@ async function save() {
   saving.value = true
   try {
     const body = { ...form.value, ...readRunSpec() }
-    const { data, error } = await useMyFetch(`/triggers/${current.value.id}`, { method: 'PUT', body })
+    const { error } = await useMyFetch(`/triggers/${current.value.id}`, { method: 'PUT', body })
     if (error.value) throw error.value
     isUnsavedDraft.value = false
     toast.add({ title: t('triggers.toastSaved'), color: 'green' })

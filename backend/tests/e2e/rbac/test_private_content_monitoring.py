@@ -532,3 +532,93 @@ def test_non_admins_never_had_the_bypass(test_client, world, who):
     for report in (w["private_report"], w["public_report"]):
         resp = test_client.get(f"/api/reports/{report}/completions", headers=_headers(w[who]["token"], w["org_id"]))
         assert resp.status_code == 403, resp.text
+
+
+# ---------------------------------------------------------------------------
+# The built-in monitoring source (what an agent reads when asked about runs)
+# ---------------------------------------------------------------------------
+
+def _source(world, who, request):
+    import asyncio
+    import os
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.bow_source_service import BowSourceService
+
+    async def go():
+        url = os.environ["TEST_DATABASE_URL"].replace("sqlite://", "sqlite+aiosqlite://", 1).replace(
+            "postgresql://", "postgresql+asyncpg://", 1)
+        engine = create_async_engine(url)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                user = await db.get(User, world[who]["user_id"])
+                org = await db.get(Organization, world["org_id"])
+                return await BowSourceService().query(db, org, user, request)
+        finally:
+            await engine.dispose()
+    return asyncio.run(go())
+
+
+RUN_CONTENT = ["prompt", "report_title", "answer", "judge_reasoning"]
+CALL_CONTENT = ["error", "args_preview", "output_preview", "output", "step_id"]
+
+
+def _blank(value) -> bool:
+    return value is None or value != value or value == ""  # None, NaN or empty
+
+
+@pytest.mark.parametrize("who", OTHERS)
+def test_monitoring_source_returns_private_runs_without_their_content(world, who):
+    w = world
+    runs = _source(w, who, {"dataset": "runs", "query": "",
+                            "columns": ["run_id", "user_id", "cost_usd", "tool_count", *RUN_CONTENT]})
+    rows = {r["run_id"]: r for r in runs.to_dict("records")}
+    assert set(rows) == {w["private"], w["public"]}
+    private = rows[w["private"]]
+    assert all(_blank(private[c]) for c in RUN_CONTENT), private
+    assert private["user_id"] == w["owner"]["user_id"] and private["tool_count"] == 3
+    assert private["cost_usd"] == pytest.approx(0.25)
+    assert rows[w["public"]]["prompt"] == PUBLIC_PROMPT and rows[w["public"]]["report_title"] == "Invoices"
+
+    calls = _source(w, who, {"dataset": "tool_calls", "query": f"run_id:{w['private']}",
+                             "columns": ["call_id", "run_id", "tool", "status", "duration_ms", *CALL_CONTENT]})
+    records = calls.to_dict("records")
+    assert sorted(r["tool"] for r in records) == ["read_email", "search_email", "search_email"]
+    for r in records:
+        assert all(_blank(r[c]) for c in CALL_CONTENT), r
+    for secret in EVERY_SECRET:
+        assert secret not in runs.to_json() and secret not in calls.to_json()
+
+
+def test_monitoring_source_gives_the_owner_their_own_content(world):
+    w = world
+    runs = _source(w, "owner", {"dataset": "runs", "query": f"run_id:{w['private']}",
+                                "columns": ["run_id", *RUN_CONTENT]}).to_dict("records")
+    assert runs[0]["prompt"] == SECRET_PROMPT and runs[0]["report_title"] == SECRET_TITLE
+    assert runs[0]["answer"] == SECRET_ANSWER
+    calls = _source(w, "owner", {"dataset": "tool_calls", "query": f"run_id:{w['private']}",
+                                 "columns": ["call_id", "tool", "error", "args_preview", "output_preview", "output"]})
+    text = calls.to_json()
+    assert "wombat" in text and "narwhal" in text and "Axolotl" in text
+
+
+@pytest.mark.parametrize("who", OTHERS)
+@pytest.mark.parametrize("query", ["tool.output:narwhal", "tool.args:wombat", "tool.error:Axolotl", "zebrafish"])
+def test_monitoring_source_search_cannot_probe_private_content(world, who, query):
+    """tool.output reads each call's full result; none of a private run's is read."""
+    w = world
+    for dataset in ("runs", "tool_calls"):
+        found = _source(w, who, {"dataset": dataset, "query": query, "columns": ["run_id"]})
+        assert w["private"] not in set(found["run_id"]), (dataset, query)
+        mine = _source(w, "owner", {"dataset": dataset, "query": query, "columns": ["run_id"]})
+        assert w["private"] in set(mine["run_id"]), (dataset, query)
+
+
+@pytest.mark.parametrize("who", OTHERS)
+def test_monitoring_source_cannot_group_private_prompts(world, who):
+    w = world
+    grouped = _source(w, who, {"dataset": "runs", "query": "", "group_by": ["prompt"],
+                               "metrics": [{"name": "n", "op": "count"}]})
+    assert SECRET_PROMPT not in grouped.to_json()
+    assert int(grouped["n"].sum()) == 2

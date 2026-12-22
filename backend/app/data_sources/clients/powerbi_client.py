@@ -3067,7 +3067,6 @@ latency directly; an unbounded scan of a large table can take minutes.
         Respects Retry-After when Power BI provides it. Returns the final
         response (does not raise on HTTP error status).
         """
-        import time
 
         resp = None
         for attempt in range(1, max_attempts + 1):

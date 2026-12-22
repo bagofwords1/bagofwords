@@ -26,7 +26,6 @@ Run:
       python -m pytest tests/e2e/test_powerbi_overlay_intersection_repro.py -v -s
 """
 import uuid
-import asyncio
 from datetime import datetime, timezone
 
 import pytest
@@ -44,10 +43,7 @@ from app.models.domain_connection import domain_connection
 from app.models.user_connection_credentials import UserConnectionCredentials
 from app.models.user_data_source_overlay import UserDataSourceTable as UserOverlayTable
 from app.services.data_source_service import DataSourceService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _table_payload(name, dataset_id, table_name):

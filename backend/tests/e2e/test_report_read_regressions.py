@@ -12,7 +12,6 @@ Covers two defects found in review of the read-scaling work:
    payload. The read path rebuilds them from the full JSON, and the migration
    upgrades them in place.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -30,10 +29,7 @@ from app.models.tool_execution import ToolExecution
 from app.models.completion_block import CompletionBlock
 from app.services.completion_service import CompletionService
 from app.ai.persisted_summary import CONTEXT_SUMMARY_VERSION
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _rows(n):

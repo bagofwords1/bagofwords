@@ -37,7 +37,7 @@ class ExternalUserMappingService:
         
         # Only verify app user if app_user_id is provided
         if mapping_data.app_user_id:
-            app_user = await self._verify_app_user(db, mapping_data.app_user_id, organization.id)
+            await self._verify_app_user(db, mapping_data.app_user_id, organization.id)
         
         # Create mapping
         mapping = ExternalUserMapping(
@@ -350,6 +350,7 @@ class ExternalUserMappingService:
             return {
                 "success": False,
                 "error": "Your account is not a member of the organization this link belongs to",
+                "platform_type": mapping.platform_type,
             }
 
         # Update mapping with user info
@@ -369,7 +370,7 @@ class ExternalUserMappingService:
 
             platform = await db.get(ExternalPlatform, mapping.platform_id)
             if not platform:
-                return {"success": False, "error": "Platform not found"}
+                return {"success": False, "error": "Platform not found", "platform_type": mapping.platform_type}
 
             adapter = PlatformAdapterFactory.create_adapter(platform)
             platform_name = mapping.platform_type.capitalize()

@@ -387,8 +387,6 @@ function lockCredentials() {
   clearTestResult()
 }
 
-const typeOptions = computed(() => available_ds.value || [])
-
 // Hidden when the type has no user-scoped auth variant (e.g. Kubernetes: one
 // system service-account token) — `supports_user_auth` from the fields
 // response; missing (older backend) means "don't hide".
@@ -696,12 +694,6 @@ function initFormDefaults(preserveExisting: boolean = false) {
   formData.credentials = nextCreds as any
 }
 
-function handleTypeChange() {
-  fields.value = { config: null, credentials: null, auth: null, credentials_by_auth: null }
-  selectedAuth.value = undefined
-  fetchFields()
-}
-
 function handleAuthChange() {
   // Preserve config values while resetting credentials for the new auth mode
   const keepConfig = { ...(formData.config as any) }
@@ -712,8 +704,6 @@ function handleAuthChange() {
   clearTestResult()
   emit('change:auth', selectedAuth.value ?? null)
 }
-
-const canSubmit = computed(() => !!selectedType.value && !submitting.value)
 
 // Strip empty-string credential values (e.g., optional oauth_client_id left blank)
 function cleanCredentials(creds: Record<string, any>): Record<string, any> {

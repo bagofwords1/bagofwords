@@ -27,10 +27,15 @@ _AI_HELP = {
               "and returns every call of those runs",
     "tool.status": "did the call itself fail. A call whose result is an error body still reads success here",
     "tools.failed": "calls of the run whose tool.status is error",
+    "tool.output": "text in what the call returned: its result summary, and for calls that created no data step "
+                   "(MCP, search, read and other tools) its FULL result. Use it for a message a tool returned, e.g. "
+                   "tool:execute_mcp tool.output:\"not found\". Results of data steps are not searched (use "
+                   "tool.error), nor memory calls",
     "tool.outcome": "what the call returned, decided from its FULL result when it finished (not from output_preview, "
                     "which is only a summary): error = it threw or its result said it failed (error status or code, "
-                    "isError, success:false...), empty = no rows, ok = result checked and fine. Trust it; the result "
-                    "bodies are not readable here and re-running tools cannot check history",
+                    "isError, success:false...), empty = no rows, ok = result checked and fine. Trust it for counts; "
+                    "to read one call's full result request the output column for that call (call_id:<id>). "
+                    "Re-running tools cannot check history",
 }
 
 _GLOSSARY = """Words users say, and the query that means them (the organization's own instructions override these):
@@ -51,12 +56,24 @@ _GLOSSARY = """Words users say, and the query that means them (the organization'
   execute_mcp; the server is in step_connection_names and the remote tool name in args_preview. A user
   naming a system or source by name means the connection: match it in step_connection_names, case-insensitively.
 - one specific conversation, order, customer or value -> query it (tool.args:<value>, or the run's prompt text)
-  and answer from its rows; never guess whether it was counted."""
+  and answer from its rows; never guess whether it was counted.
+- an id the user pastes (from the Trace, a link, a file name) -> use the key when you know what it is:
+  run_id:<id>, report_id:<id>, completion_id:<id> (the reply or the user message), call_id:<id> (tool execution
+  id), step_id:<id>. Unsure: put the bare id in query; a bare id matches every one of those, and also a file or object id inside a call's
+  arguments or result summary. On tool_calls a call's id returns that call; a run's id returns all its calls.
+- a message the user says a tool returned ("Object not found", "query failed", a code) -> search it:
+  tool:execute_mcp tool.output:"<message>" (several: tool.output:("<a>" OR "<b>")). It matches inside each
+  call's full result, so count and group the calls it returns; never filter output_preview in pandas instead.
+- what a call returned (the MCP message, the error text, the rows) -> request columns ["call_id","tool","outcome",
+  "output"] with call_id:<id> (or run_id:<id>, up to 50 calls). output is the full result as the Trace shows it;
+  output_preview is only the first 500 characters of a summary."""
 
 _REPORTING = """When answering from this source:
 - End with one line: "Based on: <time window>, <N runs or calls matched>, <query used>".
 - A query error names the bad key or value and often a suggestion: fix the query and run it again; never drop the
   filter, answer without it, or guess.
+- 0 rows comes with a note on what was searched. Answer from it (the window, the conversations searched); never
+  claim an id or record does not exist, is "in another layer" or "not indexed".
 - Count what the user asked about (calls vs runs) and say which one you counted."""
 
 
@@ -77,12 +94,29 @@ def query_reference() -> str:
             aliases = f" [also {', '.join(f.aliases)}]" if f.aliases else ""
             lines.append(f"- {f.name}{values}{aliases}: {help_text}")
     lines.append("Row-only columns (request in columns; no group_by/metrics): runs: answer (the reply text), "
-                 "judge_reasoning, instructions_loaded; tool_calls: step_agent_names, step_agent_ids, step_connection_names, step_number (position in the run, 1 = first), code. "
+                 "judge_reasoning, instructions_loaded; tool_calls: step_agent_names, step_agent_ids, step_connection_names, step_number (position in the run, 1 = first), code, "
+                 "output (full result; only with call_id:/run_id:/step_id: in query). "
                  "Also on runs: outcome, outcome_source (judge | rules), error_step_count, empty_step_count, "
                  "parent_run_id; on tool_calls: outcome, action_index (within one planner decision), started_at (calls come in run order).")
     lines.append(_GLOSSARY)
     lines.append(_REPORTING)
     return "\n".join(lines)
+
+
+def _validate_request(request):
+    """BowQuery, with a validation error said in the request's own terms:
+    which key is wrong and which keys exist, instead of pydantic's report."""
+    from pydantic import ValidationError
+    try:
+        return BowQuery.model_validate(request)
+    except ValidationError as exc:
+        extra = [".".join(str(p) for p in e["loc"]) for e in exc.errors() if e.get("type") == "extra_forbidden"]
+        if not extra:
+            raise
+        allowed = ", ".join(sorted(f.alias or n for n, f in BowQuery.model_fields.items()))
+        raise ValueError(f"Unknown request key(s): {', '.join(extra)}. The request takes only: {allowed}. "
+                         "Descriptions such as table_description go on the returned DataFrame, not in the "
+                         "request.") from None
 
 
 class BowClient:
@@ -92,6 +126,7 @@ class BowClient:
 Example: ds_clients["bow"].execute_query({"dataset":"runs", "query":"tool:create_data tool.status:error", "time_range":{"relative":"7d"}}).
 Datasets: runs (one row/run), tool_calls (one row/call). query uses the Diagnosis grammar: status:error, feedback:negative,
 judge.confidence:<3, agent:"Name", tool:create_data tool.status:error, table:customers, tool.args:region.
+Bare words search the prompt and error messages only; a bare id (uuid) searches the ids (see the id entry below).
 columns selects fields; omit it for defaults. Select only relevant columns, not the entire schema catalog.
 tool_calls has code: the code of the step the call created (create_data), not in the defaults. Request it explicitly,
 e.g. "columns":["call_id","run_id","tool","status","error","code"]; it is the step's current code, a row column only
@@ -140,7 +175,7 @@ The current conversation (current_report_id) is excluded unless query names it a
         self._record = record
 
     def execute_query(self, request):
-        parsed = BowQuery.model_validate(request)
+        parsed = _validate_request(request)
         future = asyncio.run_coroutine_threadsafe(self._execute(parsed), self._loop)
         # One deadline, owned by the async operation. Completion includes session
         # cleanup; the generic wrapper must not abandon a second timeout thread.

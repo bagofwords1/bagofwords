@@ -53,6 +53,7 @@ from app.models.instance_settings import InstanceSettings
 from app.models.external_platform import ExternalPlatform
 from app.models.external_user_mapping import ExternalUserMapping
 from app.models.external_platform_agent import ExternalPlatformAgent
+from app.models.whatsapp_inbound_message import WhatsAppInboundMessage
 from app.models.external_platform_channel import ExternalPlatformChannel
 from app.models.instruction import Instruction
 from app.models.instruction import instruction_data_source_association

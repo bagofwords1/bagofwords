@@ -34,7 +34,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { toolErrorText } from '~/utils/toolError'
 
 interface Props {
@@ -62,7 +62,6 @@ const props = defineProps<Props>()
 
 const { t } = useResponseI18n()
 
-const isCollapsed = ref(true)
 const status = computed(() => props.toolExecution.status)
 const param = computed(() => props.toolExecution.arguments_json?.parameter || {})
 const paramLabel = computed(() => param.value.label || param.value.name || '')
@@ -83,11 +82,8 @@ const defaultLabel = computed(() => {
   return String(v)
 })
 
-const formatDuration = computed(() => {
-  const ms = props.toolExecution.duration_ms
-  if (!ms) return ''
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 </script>
 
 <style scoped>

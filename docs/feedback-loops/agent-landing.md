@@ -14,7 +14,7 @@ Use the installed frontend dependencies and a running development frontend. The 
 
 ```sh
 node frontend/tests/instructions/agent-landing.mjs
-node frontend/tests/data_sources/connection-signin-status.mjs
+node frontend/tests/unit/connectionSigninStatus.mjs
 ```
 
 The harness temporarily creates an unauthenticated page containing the real `KnowledgeExplorer`, then removes that page in `finally`. It intercepts API boundaries with synthetic agents, instructions, permissions, activity and connection states. It does not use real credentials or change real agents. Run it sequentially with other dynamic-route evidence harnesses.

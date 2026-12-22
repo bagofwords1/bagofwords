@@ -14,10 +14,7 @@ the intended access on the very first request.
 import uuid
 
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _whoami_org(whoami, token, org_id):

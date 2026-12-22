@@ -20,10 +20,7 @@ from fastapi import HTTPException
 
 from tests.e2e.test_connection_file_browse import _agent_on_dir, _serve
 from tests.e2e.rbac.conftest import invite_user_to_org as invite_user_to_org  # noqa: F401
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _file_row(file_id):

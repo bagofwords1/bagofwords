@@ -18,15 +18,12 @@ import pytest
 
 import app.core.scheduler as scheduler_mod
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _headers
 
 
 pytestmark = pytest.mark.e2e
 
 CHINOOK_PATH = (Path(__file__).resolve().parents[2] / "config" / "chinook.sqlite").resolve()
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _add_member(test_client, admin, ds, member):

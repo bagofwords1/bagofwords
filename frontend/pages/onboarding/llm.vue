@@ -340,7 +340,6 @@ const organizationProviders = ref<OrgProvider[]>([])
 const models = ref<AvailableModel[]>([])
 
 const selectedProvider = ref<any | null>(null)
-const selectedModel = ref<any | null>(null)
 const customModels = ref<{ model_id: string; is_enabled: boolean }[]>([])
 const existingProviderCustomModels = ref<{ model_id: string; is_enabled: boolean }[]>([])
 const providerForm = ref<{ name: string; provider_type: string; credentials: Record<string, any>; models?: any[]}>({
@@ -374,8 +373,6 @@ onMounted(async () => {
     console.error('Failed to fetch data:', error)
   }
 })
-
-const providersWithNewOption = computed(() => [])
 
 // Helper to clean provider names by removing "(OpenAI Compatible)" suffix
 function cleanProviderName(name: string): string {
@@ -420,17 +417,6 @@ const credentialFieldsForNewProvider = computed<CredentialField[]>(() => {
   if (providerType === 'vertex') return filtered.filter(f => f.key === 'project_id' || f.key === 'location')
   return filtered
 })
-
-function selectOption(option: any) {
-  if (option.type === 'new_provider') {
-    selectedProvider.value = { type: 'new_provider', name: t('onboarding.llm.newProvider') } as any
-    providerForm.value = { name: '', provider_type: '', credentials: {}, models: [] } as any
-    customModels.value = []
-    showBaseUrlNew.value = false
-  } else {
-    selectedProvider.value = option
-  }
-}
 
 function goBackToProviderList() {
   selectedProvider.value = null

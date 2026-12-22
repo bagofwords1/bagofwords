@@ -30,6 +30,12 @@ export interface FigureModel {
   area: boolean
   format: FigureFormat
   currency: string
+  /** Colours chosen for this chart (view.palette); empty: the figure's own. */
+  colors: string[]
+  /** Colours for named series or categories (view.valueColors, seriesStyles). */
+  valueColors: Record<string, string>
+  /** Print each value on the chart; null leaves it to the renderer. */
+  showValues: boolean | null
   columns: FigureColumn[]
   rows: Record<string, any>[]
   /** Rows the server holds in total (the step may carry a preview). */
@@ -73,6 +79,12 @@ function dataModelOf(te: any): any {
   return te?.created_step?.data_model || te?.result_json?.data_model || {}
 }
 
+/** Colours stored with a chart: what the user asked for, else none. */
+export function customColors(view: any): string[] {
+  const list = view?.palette?.custom?.length ? view.palette.custom : view?.palette?.colors
+  return Array.isArray(list) ? list.filter((c: any) => typeof c === 'string' && c) : []
+}
+
 const asList = (v: any): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(String).filter(Boolean)
 
 /** Read a create_data result (optionally with fully loaded `data`). */
@@ -102,7 +114,9 @@ export function figureModel(te: any, loaded?: any): FigureModel {
 
   const base: FigureModel = {
     kind: 'table', type, categories: [], series: [], stacked: !!view.stacked, area: type === 'area_chart' || !!view.area,
-    format, currency, columns, rows, totalRows, partial,
+    format, currency, colors: customColors(view), valueColors: { ...(view.valueColors || {}) },
+    showValues: typeof view.showValues === 'boolean' ? view.showValues : null,
+    columns, rows, totalRows, partial,
   }
 
   // A single value is never a figure: the answer states it.
@@ -125,32 +139,44 @@ export function figureModel(te: any, loaded?: any): FigureModel {
   const num = (v: any) => (typeof v === 'number' && Number.isFinite(v) ? v : v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
 
   // Categories in the order the query returned them: the inference's sort.
-  const categories: string[] = []
-  for (const r of rows) { const c = String(r[x] ?? ''); if (!categories.includes(c)) categories.push(c) }
+  // One pass over the rows, first row of a category (and group) wins.
+  const byCategory = new Map<string, Record<string, any>>()
+  const groups = new Set<string>()
+  const byCell = new Map<string, Map<string, Record<string, any>>>()
+  const grouped = !!groupBy && groupBy !== x && rows.some((r) => groupBy in r)
+  for (const r of rows) {
+    const c = String(r[x] ?? '')
+    if (!byCategory.has(c)) byCategory.set(c, r)
+    if (!grouped) continue
+    const g = String(r[groupBy] ?? '')
+    groups.add(g)
+    const cells = byCell.get(c) || new Map<string, Record<string, any>>()
+    if (!cells.has(g)) cells.set(g, r)
+    byCell.set(c, cells)
+  }
+  const categories = [...byCategory.keys()]
   let series: FigureSeries[]
   // A breakdown only means something when groups share categories. When every
   // category belongs to one group (month 2021-01 is only in 2021), splitting
   // by it would cut one line into disjoint pieces: draw it as one series.
-  const overlaps = groupBy && groupBy !== x && rows.some((r) => groupBy in r)
-    && categories.some((c) => new Set(rows.filter((r) => String(r[x] ?? '') === c).map((r) => String(r[groupBy] ?? ''))).size > 1)
-  if (overlaps) {
-    const groups: string[] = []
-    for (const r of rows) { const g = String(r[groupBy] ?? ''); if (!groups.includes(g)) groups.push(g) }
+  if (grouped && [...byCell.values()].some((cells) => cells.size > 1)) {
     const measure = measures[0]
-    series = groups.map((g) => ({
+    series = [...groups].map((g) => ({
       name: g,
-      values: categories.map((c) => {
-        const hit = rows.find((r) => String(r[x] ?? '') === c && String(r[groupBy] ?? '') === g)
-        return hit ? num(hit[measure]) : null
-      }),
+      values: categories.map((c) => num(byCell.get(c)?.get(g)?.[measure])),
     }))
   } else {
-    series = measures.map((m) => ({ name: label(m), values: categories.map((c) => num(rows.find((r) => String(r[x] ?? '') === c)?.[m])) }))
+    series = measures.map((m) => ({ name: label(m), values: categories.map((c) => num(byCategory.get(c)?.[m])) }))
+  }
+  // A colour set per series in the chart editor, under the name drawn here.
+  for (const st of view.seriesStyles || []) {
+    const name = st?.color && (st.label || st.key)
+    if (name && !base.valueColors[name]) base.valueColors[name] = String(st.color)
   }
 
   const temporal = categories.length > 1 && categories.filter((c) => TEMPORAL_RE.test(c.trim())).length / categories.length >= 0.8
   let kind: FigureKind
-  if (type === 'bar_chart') kind = view.horizontal || (series.length === 1 && !temporal) ? 'bars' : 'columns'
+  if (type === 'bar_chart') kind = view.orientation !== 'vertical' && (view.horizontal || (series.length === 1 && !temporal)) ? 'bars' : 'columns'
   else kind = 'line'
   return { ...base, kind, categories, series }
 }
@@ -167,8 +193,8 @@ export function formatFigureValue(v: any, format: FigureFormat, currency = 'USD'
       return new Intl.NumberFormat(tag, { style: 'currency', currency, notation: short && Math.abs(v) >= 10000 ? 'compact' : 'standard', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v)
     }
     if (format === 'percent') {
-      // Shares arrive either as 0–1 or as 0–100.
-      return new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: 1 }).format(Math.abs(v) > 1 ? v / 100 : v)
+      // "percent" means the value already is one: 12.5 is 12.5%, 0.8 is 0.8%.
+      return new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: Math.abs(v) < 1 ? 2 : 1 }).format(v / 100)
     }
     return new Intl.NumberFormat(tag, { notation: format === 'compact' || (short && Math.abs(v) >= 10000) ? 'compact' : 'standard', maximumFractionDigits: 2 }).format(v)
   } catch {

@@ -122,6 +122,8 @@ async def test_a_whatsapp_question_shows_typing_until_its_run_ends(status):
     await _settle()
     assert res["action"] == "message_processed"
     assert adapter.typing_for == ["wamid.Q1"]
+    # "typing…" already says it; a reaction on every message is noise.
+    adapter.add_reaction.assert_not_awaited()
     assert _typing_is_on()
 
     _run_ended("sys-1", status)

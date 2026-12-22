@@ -258,10 +258,11 @@ function toolDetail(block: any): string {
 }
 
 // Sub-second calls are the norm; a "0.1s" on every line is just noise.
+const { durationMs } = useFormatDuration()
 function toolDuration(block: any): string {
     const ms = block.tool_execution?.duration_ms ?? block.duration_ms
     if (!ms || ms < 1000 || block.status === 'in_progress') return ''
-    return `${(ms / 1000).toFixed(1)}s`
+    return durationMs(ms)
 }
 
 function orderedBlocks(msg: any) {

@@ -191,14 +191,14 @@ async def test_process_incoming_status_payload_returns_none():
 
 
 @pytest.mark.asyncio
-async def test_process_incoming_non_text_returns_none():
+async def test_process_incoming_reaction_returns_none():
     a = make_adapter()
     payload = _inbound_text()
     payload["entry"][0]["changes"][0]["value"]["messages"][0] = {
         "from": "15551234567",
         "id": "wamid.IMG",
-        "type": "image",
-        "image": {"id": "media1"},
+        "type": "reaction",
+        "reaction": {"message_id": "wamid.X", "emoji": "\U0001F44D"},
     }
     out = await a.process_incoming_message(payload)
     assert out is None

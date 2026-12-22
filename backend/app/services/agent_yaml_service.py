@@ -114,7 +114,6 @@ class AgentYamlService:
         """``create_overrides`` are extra ``DataSourceCreate`` fields used only
         when the agent is created (e.g. ``folder_id`` / ``kind`` from the import
         wizard). They are not part of the manifest, so an update ignores them."""
-        errors: List[ApplyError] = []
         warnings: List[ApplyWarning] = []
 
         # 1. Parse YAML
@@ -426,7 +425,7 @@ class AgentYamlService:
         # create_data_source raises HTTPException on duplicate name —
         # we've already guarded that path, but let any other failure
         # propagate; the route handler turns it into an ApplyResult.
-        ds_schema = await self._ds_service.create_data_source(
+        await self._ds_service.create_data_source(
             db, organization, current_user, payload
         )
 
@@ -871,7 +870,6 @@ class AgentYamlService:
                 select(ConnectionTool).where(ConnectionTool.connection_id == str(conn.id))
             )
             conn_tools = list(ct_q.scalars().all())
-            tool_by_name = {t.name: t for t in conn_tools}
 
             for tool in conn_tools:
                 if any(_glob_match(g, tool.name) for g in overlay.deny):

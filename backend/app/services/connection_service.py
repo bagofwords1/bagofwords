@@ -948,10 +948,20 @@ def _sign_in_only_policy(conn_type, config, auth_policy, allowed_user_auth_modes
 
 
 def _check_mcp_forwarding(conn_type: Optional[str], config: Any) -> None:
-    """400 on a malformed MCP forwarding block (dynamic params) before saving."""
-    if conn_type != "mcp" or not isinstance(config, dict):
+    """400 on a malformed forwarding block before saving: an MCP connection's
+    dynamic params, a Custom API connection's user headers."""
+    if not isinstance(config, dict):
         return
     from app.errors import AppError, ErrorCode
+    if conn_type == "custom_api":
+        from app.services.mcp_context_injection import validate_header_forwarding
+        try:
+            validate_header_forwarding(config)
+        except ValueError as e:
+            raise AppError.bad_request(ErrorCode.CONNECTION_USER_HEADERS_INVALID, str(e))
+        return
+    if conn_type != "mcp":
+        return
     from app.services.mcp_context_injection import validate_dynamic_params
     try:
         validate_dynamic_params(config)

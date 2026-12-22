@@ -26,7 +26,6 @@ Needs Docker. CI does not collect tests/integrations.
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import logging
 import sqlite3
@@ -47,6 +46,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.services.data_source_service import DataSourceService
 from app.settings.config import settings
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.integration
 
@@ -63,10 +63,6 @@ def _docker() -> bool:
         return True
     except Exception:
         return False
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _set_enforced(monkeypatch, value: bool) -> None:

@@ -656,6 +656,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "صندوق بريد AI",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (الكل)",
+    "optChannelDisconnected": "{channel} (غير متصل)",
+    "optChannelOne": "{channel} (اتصال واحد)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "نشط",
@@ -2625,6 +2631,11 @@
       "statusDraft": "مسودة",
       "statusActive": "نشطة",
       "statusArchived": "مؤرشفة"
+    },
+    "reactToMessage": {
+      "reacting": "جارٍ التفاعل…",
+      "reacted": "تفاعل بـ {emoji}",
+      "failed": "تعذّر التفاعل مع الرسالة"
     },
     "cancelWait": {
       "cancelling": "إلغاء الانتظار",
@@ -5492,6 +5503,9 @@
     "customHeadersHint": "تُرسل مع كل طلب",
     "headerName": "اسم الترويسة",
     "addHeader": "+ إضافة ترويسة",
+    "userHeaders": "ترويسات المستخدم",
+    "userHeadersHint": "تُحدَّد حسب المستخدم المسجّل دخوله",
+    "addUserHeader": "+ إضافة ترويسة مستخدم",
     "endpoints": "نقاط النهاية",
     "endpointsHint": "عمليات معروضة كأدوات",
     "visualEditor": "المحرر المرئي",
@@ -6226,6 +6240,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "اختر قنوات متصلة بهذه المؤسسة",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "تعذر جلب المفتاح. تحقق من اسم الخادم والمنفذ والشبكة، أو أدخل مفتاحًا موثوقًا في الإعدادات المتقدمة.",

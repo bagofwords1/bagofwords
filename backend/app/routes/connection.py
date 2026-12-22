@@ -1341,8 +1341,6 @@ async def refresh_my_connection_schema(
     only what they can see, so a Fabric/OBO user can pull in tables they gained
     access to without an admin reindex.
     """
-    import logging
-    logger = logging.getLogger(__name__)
     connection = await connection_service.get_connection(db, connection_id, organization)
     await _ensure_can_read_connection(db, organization, current_user, connection)
 
@@ -1568,7 +1566,7 @@ async def cancel_connection_indexing(
     catalog sync (connection managers only). What the run finished is kept and
     the next reindex continues from it.
     """
-    connection = await connection_service.get_connection(db, connection_id, organization)
+    await connection_service.get_connection(db, connection_id, organization)
     row = await indexing_service.request_cancel(db, connection_id, user_id=user_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No active indexing to cancel")

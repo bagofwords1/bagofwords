@@ -72,8 +72,9 @@ def test_publish_with_last_data_keeps_only_the_charts_that_fail(corpus, corpus_r
     assert status["published"]["id"] == new
     (kept,) = status["published"]["step_failures"]
     assert kept["kept"] and "המקור לא זמין" in kept["reason"]
-    months = sorted(_months(c["data"]) for c in _copies(corpus_rows, new))
-    assert months == sorted([{"אחרון"}, {"טרי"}])  # the failed one kept its data, the other ran
+    # key=sorted: sets only compare as subsets, so a bare sort keeps row order.
+    months = sorted((_months(c["data"]) for c in _copies(corpus_rows, new)), key=sorted)
+    assert months == sorted([{"אחרון"}, {"טרי"}], key=sorted)  # the failed one kept its data, the other ran
 
 
 def test_a_chart_with_no_data_to_keep_still_fails_the_publish(corpus, corpus_rows, test_client, spawned):

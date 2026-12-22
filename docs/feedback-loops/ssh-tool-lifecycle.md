@@ -59,7 +59,7 @@ cd frontend
 PLAYWRIGHT_BASE_URL=http://localhost:3000 BOW_BASE_URL=http://localhost:8000 \
 BOW_TEST_EMAIL="$FIXTURE_EMAIL" BOW_TEST_PASSWORD="$FIXTURE_PASSWORD" \
   node tests/reports/remote-shell-evidence.mjs after
-node tests/reports/tool-outcome.mjs
+node tests/unit/toolOutcome.mjs
 PLAYWRIGHT_BASE_URL=http://localhost:3000 \
   npx playwright test --config=playwright.i18n.config.ts --workers=2
 ```

@@ -1,4 +1,6 @@
 import logging
+
+logger = logging.getLogger(__name__)
 """WhatsApp Cloud API webhook.
 
 Mirrors slack_webhook.py's style:
@@ -7,7 +9,8 @@ Mirrors slack_webhook.py's style:
   matches the inbound event's metadata.
 - GET handles Meta's verification handshake.
 - POST verifies X-Hub-Signature-256 (when an app_secret is configured), dedupes
-  by message id, then dispatches to ExternalPlatformManager.
+  by message id, then dispatches to ExternalPlatformManager. Photos first wait
+  a few seconds for the ones sent with them (whatsapp_inbound_buffer).
 """
 
 from fastapi import APIRouter, Request, HTTPException, Depends
@@ -20,6 +23,8 @@ import hashlib
 from app.dependencies import get_async_db
 from app.services.external_platform_manager import ExternalPlatformManager
 from app.services.external_platform_service import ExternalPlatformService
+from app.services import whatsapp_inbound_buffer
+from app.services.platform_adapters.whatsapp_adapter import IGNORED, IMAGE, TEXT, message_kind
 from app.models.external_platform import ExternalPlatform
 
 
@@ -104,6 +109,66 @@ async def whatsapp_webhook_verify(
     raise HTTPException(status_code=403, detail="Verify token mismatch")
 
 
+def _single_message_event(event_data: dict, message: dict) -> dict:
+    """The payload cut down to one of its messages, and that sender's contact."""
+    entry = event_data["entry"][0]
+    change = entry["changes"][0]
+    value = change["value"]
+    contacts = value.get("contacts") or []
+    own = [c for c in contacts if c.get("wa_id") == message.get("from")]
+    value = {**value, "messages": [message], "contacts": own or (contacts if len(contacts) == 1 else [])}
+    return {**event_data, "entry": [{**entry, "changes": [{**change, "value": value}]}]}
+
+
+async def _handle_grouped(db: AsyncSession, organization_id: str, event: dict, platform_id: str):
+    return await platform_manager.handle_incoming_message(
+        db, "whatsapp", organization_id, event, platform_id=platform_id,
+    )
+
+
+async def _handle_message(db: AsyncSession, platform: ExternalPlatform, event: dict, message: dict):
+    """Answer one message, or let it wait for the photos sent with it.
+    Returns the manager's result, None when nothing was handled now."""
+    # Dedupe by message id
+    message_id = message.get("id")
+    if message_id and message_id in processed_message_ids:
+        logger.info(f"WhatsApp message {message_id} already processed, skipping")
+        return None
+    if message_id:
+        if len(processed_message_ids) >= 1000:
+            processed_message_ids.clear()
+        processed_message_ids.add(message_id)
+
+    kind = message_kind(message)
+    if kind == IGNORED:
+        logger.info(f"Ignoring WhatsApp message type: {message.get('type')}")
+        return None
+    if kind == TEXT and not (message.get("text") or {}).get("body", "").strip():
+        return None
+
+    platform_id, wa_id = str(platform.id), message.get("from")
+    if message_id and wa_id:
+        try:
+            # Photos sent together arrive one webhook each: wait for the rest.
+            # Text joins photos that are already waiting, else goes right away.
+            if kind == IMAGE or (
+                kind == TEXT and await whatsapp_inbound_buffer.has_waiting(db, platform_id, wa_id)
+            ):
+                await whatsapp_inbound_buffer.add(
+                    db, organization_id=platform.organization_id, platform_id=platform_id,
+                    wa_id=wa_id, message_id=message_id, event=event, handler=_handle_grouped,
+                )
+                return None
+        except Exception:
+            # Not stored: let Meta's retry through.
+            processed_message_ids.discard(message_id)
+            raise
+
+    return await platform_manager.handle_incoming_message(
+        db, "whatsapp", platform.organization_id, event, platform_id=platform_id,
+    )
+
+
 @router.post("/api/settings/integrations/whatsapp/webhook")
 async def whatsapp_webhook(
     request: Request,
@@ -130,7 +195,7 @@ async def whatsapp_webhook(
 
         platform = await _find_platform_by_phone_number_id(db, phone_number_id)
         if not platform:
-            print(f"No WhatsApp platform found for phone_number_id: {phone_number_id}")
+            logger.info(f"No WhatsApp platform found for phone_number_id: {phone_number_id}")
             return {"ok": True}
 
         # Signature verification
@@ -152,29 +217,13 @@ async def whatsapp_webhook(
         if not messages:
             return {"ok": True}
 
-        # Dedupe by message id
-        message_id = messages[0].get("id")
-        if message_id and message_id in processed_message_ids:
-            print(f"WhatsApp message {message_id} already processed, skipping")
-            return {"ok": True}
-        if message_id:
-            processed_message_ids.add(message_id)
-            if len(processed_message_ids) > 1000:
-                processed_message_ids.clear()
-
-        # Only text messages flow to the agent in v1
-        if messages[0].get("type") != "text":
-            print(f"Ignoring non-text WhatsApp message type: {messages[0].get('type')}")
-            return {"ok": True}
-
-        if not (messages[0].get("text") or {}).get("body", "").strip():
-            return {"ok": True}
-
-        result = await platform_manager.handle_incoming_message(
-            db, "whatsapp", platform.organization_id, event_data,
-            platform_id=str(platform.id),
-        )
-        return {"ok": True, "result": result}
+        # Meta may put several messages in one payload.
+        response = {"ok": True}
+        for message in messages:
+            result = await _handle_message(db, platform, _single_message_event(event_data, message), message)
+            if result is not None:
+                response["result"] = result
+        return response
 
     except HTTPException:
         raise

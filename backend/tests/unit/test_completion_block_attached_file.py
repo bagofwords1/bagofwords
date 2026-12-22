@@ -56,7 +56,8 @@ def _completion(platform="whatsapp", user="+15551234567", cid=None):
     # Unique id per completion so the module-level per-file dedupe set does not
     # leak between tests.
     cid = cid or f"comp-{next(_COMPLETION_SEQ)}"
-    return SimpleNamespace(external_platform=platform, external_user_id=user, id=cid)
+    return SimpleNamespace(external_platform=platform, external_user_id=user, id=cid,
+                           parent_id=None, report_id="rep-1")
 
 
 def _file(fid="file-1", path="uploads/files/abc_lease.pdf", filename="lease.pdf",
@@ -227,6 +228,10 @@ async def test_adapter_send_failure_still_marks_handled():
     result, adapter, _ = await _run(db=db, adapter=adapter)
     assert result is True
     adapter.send_file_in_thread.assert_awaited_once()
+    # The user is told, with the report that holds the file.
+    adapter.send_dm_in_thread.assert_awaited_once()
+    text = adapter.send_dm_in_thread.call_args.args[1]
+    assert "lease.pdf" in text and "/reports/rep-1" in text
 
 
 def test_attach_file_tool_available_on_whatsapp():

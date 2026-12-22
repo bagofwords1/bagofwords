@@ -362,6 +362,147 @@ class BusinessObjectsTrustedCredentials(BaseModel):
     )
 
 
+# IBM Cognos Analytics (REST service)
+class CognosConfig(BaseModel):
+    server_url: str = Field(
+        ...,
+        title="Server URL",
+        description=(
+            "Base URL of the Cognos Analytics server, e.g. https://cognos.example.com:9300 or "
+            "https://cognos.example.com/ibmcognos. For single sign-on, use the gateway URL."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 1},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+            "with it off, the sign-in is sent to an unverified server, so adding the CA is preferred."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:order": 2},
+    )
+    content_paths: Optional[str] = Field(
+        None,
+        title="Folders",
+        description=(
+            "Optional folders under Team content to index, one per line or comma-separated "
+            "(e.g. Finance/Reporting). Leave empty to index everything the account can read."
+        ),
+        json_schema_extra={"ui:type": "textarea", "ui:order": 3},
+    )
+    include_my_content: bool = Field(
+        False,
+        title="Include My content",
+        description="Also index the signed-in account's personal folder.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 4},
+    )
+    index_reports: bool = Field(
+        True,
+        title="Index reports",
+        description="Index saved reports and report views: their columns, prompts and source model. They can then be run with prompt values.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 5},
+    )
+    index_dashboards: bool = Field(
+        True,
+        title="Index dashboards",
+        description="Index dashboards, stories and explorations: which fields each visualisation shows and which model feeds it.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 6},
+    )
+    adhoc_queries: bool = Field(
+        True,
+        title="Model queries",
+        description=(
+            "Let agents query data modules and packages directly (dimensions, measures, filters). Each query is "
+            "saved as a temporary report in the signed-in account's My content, run, and deleted. Turn off to "
+            "allow saved reports only."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:order": 7},
+    )
+    api_path: str = Field(
+        "/api/v1",
+        title="REST path",
+        description="Path of the REST service under the server URL. The default suits standard installations.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 10},
+    )
+    report_spec_version: str = Field(
+        "14.3",
+        title="Report specification version",
+        description=(
+            "Schema version written into the temporary report of a model query. Servers accept their own "
+            "version and older ones; raise it only if the server asks for a newer one."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+    )
+
+
+class CognosCredentials(BaseModel):
+    """Named-user sign-in to an authentication namespace. Content permissions
+    and data security of that user apply to everything indexed and queried."""
+    namespace: str = Field(
+        ...,
+        min_length=1,
+        title="Namespace",
+        description="Authentication namespace ID, as shown on the Cognos sign-in page (e.g. LDAP or an Active Directory namespace).",
+        json_schema_extra={"ui:type": "string"},
+    )
+    username: str = Field(..., min_length=1, title="Username", json_schema_extra={"ui:type": "string"})
+    password: str = Field(..., min_length=1, title="Password", json_schema_extra={"ui:type": "password"})
+
+
+class CognosApiKeyCredentials(BaseModel):
+    """An API login key stands in for the user who created it. It is the way in
+    when the namespace only signs users in through single sign-on (SAML,
+    OpenID Connect) and on Cognos Analytics on Cloud."""
+    api_key: str = Field(
+        ...,
+        min_length=1,
+        title="API key",
+        description="Created in Cognos under your profile > Profile and settings > My API keys. Shown once: copy it when it is generated.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class CognosWindowsCredentials(BaseModel):
+    """Windows credentials for a gateway with integrated authentication (NTLM / Negotiate)."""
+    windows_auth: bool = Field(True, json_schema_extra={"ui:hidden": True})
+    username: str = Field(
+        ...,
+        min_length=1,
+        title="Domain username",
+        description="DOMAIN\\username or user@domain. The gateway signs this account in to Cognos.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(..., min_length=1, title="Password", json_schema_extra={"ui:type": "password"})
+
+    @model_validator(mode="after")
+    def require_windows_auth(self):
+        if not self.windows_auth:
+            raise ValueError("Windows authentication must be enabled for this authentication variant.")
+        return self
+
+
+class CognosKerberosCredentials(BaseModel):
+    """Kerberos service account from a keytab or ticket cache mounted on the server."""
+    kerberos: bool = Field(True, json_schema_extra={"ui:hidden": True})
+    principal: str | None = Field(
+        None,
+        title="Service principal",
+        description=(
+            "Optional service-account principal (svc_bow@EXAMPLE.COM). Administrators mount krb5.conf and the "
+            "client keytab (KRB5_CLIENT_KTNAME) on the BOW server. Requests run as this account, not as the "
+            "signed-in user."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+
+    @model_validator(mode="after")
+    def require_kerberos(self):
+        if not self.kerberos:
+            raise ValueError("Kerberos must be enabled for this authentication variant.")
+        return self
+
+
 # SAP BW / BW4HANA (analytical access over the XMLA web service)
 class SapBwXmlaConfig(BaseModel):
     host: str = Field(
@@ -6241,6 +6382,18 @@ class CustomAPIConfig(BaseModel):
         title="Custom Headers",
         description="Additional headers to send with every request (e.g., ontology, results-limit)",
         json_schema_extra={"ui:type": "keyvalue"}
+    )
+    header_injection: list = Field(
+        default=[],
+        title="User Headers",
+        description=(
+            "Send the signed-in user's identity as HTTP headers on every tool call. "
+            "Each rule is {header, source} where source is a whitelisted expression "
+            "(user.email|name|id, membership.role, membership.attr:<key>, static:<text>). "
+            "A user header always wins over a static header or an endpoint header "
+            "parameter of the same name."
+        ),
+        json_schema_extra={"ui:type": "json"}
     )
     endpoints: list = Field(
         default=[],

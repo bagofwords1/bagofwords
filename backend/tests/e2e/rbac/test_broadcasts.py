@@ -28,10 +28,7 @@ from app.dependencies import async_session_maker
 from app.models.query import Query
 from app.models.step import Step
 from app.models.widget import Widget
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 async def _seed_step(report_id: str, user_id: str, org_id: str, rows: list, title: str = "Recipients") -> str:

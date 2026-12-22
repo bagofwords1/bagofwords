@@ -18,7 +18,6 @@ Run:
       python -m pytest tests/e2e/test_agent_last_used.py -v -s
 """
 import uuid
-import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -35,12 +34,9 @@ from app.models.report import Report
 from app.models.report_data_source_association import report_data_source_association
 from app.models.completion import Completion
 from app.services.data_source_service import DataSourceService
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed_org(agent_names):

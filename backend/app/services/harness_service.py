@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import harness as harness_rules
 from app.errors import AppError, ErrorCode
-from app.models.harness import Harness, harness_data_source_association
+from app.models.harness import Harness
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAgentRef, HarnessAvailable, HarnessCreate, HarnessGrant,
     HarnessOption, HarnessOrgDefault, HarnessOrgDefaultUpdate, HarnessPrincipal, HarnessSchema, HarnessUpdate,

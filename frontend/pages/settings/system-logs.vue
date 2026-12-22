@@ -183,7 +183,7 @@ type LogStatus = {
   dropped_lines: number
 }
 
-const { t, locale } = useI18n({ useScope: 'global' })
+const { t } = useI18n({ useScope: 'global' })
 const toast = useToast()
 const { getErrorMessage, getErrorCode } = useErrorMessage()
 
@@ -230,22 +230,6 @@ const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 function formatTimestamp(value: string): string {
   const d = parseUtc(value)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
-}
-
-function formatBytes(bytes: number): string {
-  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
-  let value = bytes
-  let i = 0
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024
-    i++
-  }
-  return new Intl.NumberFormat(locale.value, {
-    style: 'unit',
-    unit: units[i],
-    unitDisplay: 'short',
-    maximumFractionDigits: i >= 2 ? 1 : 0,
-  }).format(value)
 }
 
 const isError = (e: LogEntry) => e.stream === 'stderr' || e.level === 'ERROR' || e.level === 'CRITICAL'

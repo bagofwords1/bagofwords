@@ -83,7 +83,6 @@ interface ToolExecution {
 
 const props = defineProps<{ toolExecution: ToolExecution }>()
 
-const isExpanded = ref(false)
 const showSnapshot = ref(false)
 
 const status = computed(() => props.toolExecution?.status || '')
@@ -116,18 +115,7 @@ const doneLabel = computed(() => {
   if (isError.value) return t('tools.browser.failed')
   return args.value?.title || verb.value.done
 })
-const headerIcon = computed(() => rj.value?.evidence?.update_status === 'pending' ? 'heroicons-clock' : 'heroicons-globe-alt')
-const iconColor = computed(() => {
-  if (rj.value?.evidence?.errors?.length || rj.value?.evidence?.result_checks?.some((c: any) => c.status === 'inconclusive') || ['failed', 'parameter_mismatch', 'data_not_acknowledged', 'no_expected_request'].includes(rj.value?.evidence?.update_status)) return 'text-amber-500'
-  if (isError.value) return 'text-orange-500'
-  if (blockedReason.value) return 'text-amber-500'
-  if (rj.value?.evidence?.update_status === 'pending') return 'text-ink-muted'
-  return 'text-green-500'
-})
 
-function toggleExpanded() {
-  if (status.value !== 'running') isExpanded.value = !isExpanded.value
-}
 </script>
 
 <style scoped>

@@ -15,7 +15,6 @@ Run:
       tests/e2e/test_cost_metrics_attribution.py
 """
 import uuid
-import asyncio
 from datetime import datetime
 
 import pytest
@@ -33,10 +32,7 @@ from app.models.llm_model import LLMModel
 from app.models.llm_usage_record import LLMUsageRecord
 from app.schemas.console_schema import MetricsQueryParams
 from app.services.console_service import ConsoleService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed():

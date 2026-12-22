@@ -19,7 +19,6 @@ Run:
       python -m pytest tests/e2e/test_channel_availability.py -v -s
 """
 import uuid
-import asyncio
 
 import pytest
 
@@ -30,12 +29,9 @@ from app.models.connection import Connection
 from app.models.data_source import DataSource
 from app.models.domain_connection import domain_connection
 from app.services.data_source_service import DataSourceService
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed(channel_availability):

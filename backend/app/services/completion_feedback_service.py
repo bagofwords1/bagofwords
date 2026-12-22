@@ -555,7 +555,6 @@ class CompletionFeedbackService:
 
         # Capture details before deletion for audit
         feedback_id = str(feedback.id)
-        removed_report_id = feedback.completion_id  # for the event below
 
         await db.delete(feedback)
         await db.commit()

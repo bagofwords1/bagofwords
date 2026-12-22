@@ -1178,7 +1178,6 @@ async def run_fan_in(wave_id: str) -> None:
             summary += " · deadline reached"
         meta = {"wave_id": str(wave.id), "total": len(children), "counts": counts,
                 "timed_out": wave.status == WAVE_TIMED_OUT}
-        wave_id_str = str(wave.id)
 
         def _on_event(event):
             # Runs in the same session before the agent turn: bind the strip.
@@ -1472,7 +1471,6 @@ def _fan_in_prompt(wave: SubAgentWave, children: List[SubAgentRun]) -> str:
     ]
     for c in children:
         rec = c.result_json or {}
-        env = c.envelope_json or {}
         lines.append(
             f'  <sub_agent id="{c.id}" title="{_attr(c.title)}" profile="{c.profile}" status="{c.status}" '
             f'exit_reason="{c.exit_reason or ""}" outcome="{rec.get("outcome", "")}" confidence="{rec.get("confidence", "")}" '

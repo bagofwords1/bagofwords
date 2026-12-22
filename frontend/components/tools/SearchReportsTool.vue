@@ -46,7 +46,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string
@@ -65,10 +65,6 @@ interface Props {
 const props = defineProps<Props>()
 
 const status = computed<string>(() => props.toolExecution?.status || '')
-
-// Results are collapsed by default; the header chevron reveals them.
-const isCollapsed = ref(true)
-function toggleCollapsed() { isCollapsed.value = !isCollapsed.value }
 
 const queryLabel = computed<string>(() => {
   const rj = props.toolExecution?.result_json || {}

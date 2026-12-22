@@ -11,7 +11,7 @@ The Connections list classified Power BI set to Me, without a personal token, as
 From the repository root:
 
 ```sh
-node frontend/tests/data_sources/connection-signin-status.mjs
+node frontend/tests/unit/connectionSigninStatus.mjs
 ```
 
 Before: assertion failed, actual `error`, expected `sign_in_required`.

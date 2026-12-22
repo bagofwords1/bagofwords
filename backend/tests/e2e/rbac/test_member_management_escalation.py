@@ -14,13 +14,10 @@ Invariants:
 import uuid
 
 import pytest
+from tests.fixtures.http import auth_headers as _hdr
 
 
 PEOPLE_MANAGER_PERMS = ["view_members", "manage_members"]
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _uniq(prefix):

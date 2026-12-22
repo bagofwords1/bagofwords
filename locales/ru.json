@@ -656,6 +656,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "AI-почта",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (все)",
+    "optChannelDisconnected": "{channel} (отключено)",
+    "optChannelOne": "{channel} (одно подключение)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Активен",
@@ -2625,6 +2631,11 @@
       "statusDraft": "Черновик",
       "statusActive": "Активно",
       "statusArchived": "В архиве"
+    },
+    "reactToMessage": {
+      "reacting": "Реагирует…",
+      "reacted": "Отреагировал {emoji}",
+      "failed": "Не удалось отреагировать на сообщение"
     },
     "cancelWait": {
       "cancelling": "Отмена ожидания",
@@ -5492,6 +5503,9 @@
     "customHeadersHint": "отправляются с каждым запросом",
     "headerName": "Имя заголовка",
     "addHeader": "+ Добавить заголовок",
+    "userHeaders": "Заголовки пользователя",
+    "userHeadersHint": "определяются для вошедшего пользователя",
+    "addUserHeader": "+ Добавить заголовок пользователя",
     "endpoints": "Эндпоинты",
     "endpointsHint": "операции, доступные как инструменты",
     "visualEditor": "Визуальный редактор",
@@ -6226,6 +6240,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Выберите каналы, подключённые к этой организации",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Не удалось получить ключ. Проверьте адрес, порт и сеть или введите доверенный ключ в дополнительных настройках.",

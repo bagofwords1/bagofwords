@@ -1,6 +1,12 @@
 <template>
-    <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
-        <div class="p-6 border-b border-gray-50 dark:border-gray-800 flex flex-col gap-2">
+    <ConsoleChartCard
+        header-class="flex flex-col gap-2"
+        :is-loading="isLoading"
+        :option="chartOptions"
+        loading-text="Loading LLM usage..."
+        empty-text="No LLM usage data available"
+    >
+        <template #header>
             <div class="flex items-center justify-between">
                 <div>
                     <h3 class="text-lg font-semibold text-gray-900 dark:text-white">LLM Usage {{ hasEstimatedProvider ? 'Estimated Cost' : 'Cost' }}</h3>
@@ -42,31 +48,12 @@
                     </span>
                 </span>
             </div>
-        </div>
-        <div class="p-6">
-            <div class="h-80">
-                <div v-if="isLoading" class="flex items-center justify-center h-full">
-                    <div class="flex items-center space-x-2">
-                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-                        <span class="text-gray-600 dark:text-gray-400">Loading LLM usage...</span>
-                    </div>
-                </div>
-                <VChart
-                    v-else-if="chartOptions"
-                    :theme="colorMode.value === 'dark' ? 'dark' : undefined"
-                    class="chart"
-                    :option="chartOptions"
-                    autoresize
-                />
-                <div v-else class="flex items-center justify-center h-full text-gray-500 dark:text-gray-400">
-                    No LLM usage data available
-                </div>
-            </div>
-        </div>
-    </div>
+        </template>
+    </ConsoleChartCard>
 </template>
 
 <script setup lang="ts">
+import ConsoleChartCard from '~/components/console/ConsoleChartCard.vue'
 const colorMode = useColorMode()
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -254,10 +241,3 @@ const chartOptions = computed((): EChartsOption | null => {
     }
 })
 </script>
-
-<style scoped>
-.chart {
-    width: 100%;
-    height: 100%;
-}
-</style>
