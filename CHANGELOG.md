@@ -1,7 +1,7 @@
 # Release Notes
 
 ## Version 0.0.660 (December 22, 2026)
-- Added WhatsApp voice messages: transcribed with OpenAI and answered like a typed question (#2264) — Settings → LLM, "GPT Transcribe" (on by default with an OpenAI provider)
+- Added WhatsApp voice messages: transcribed with OpenAI or Azure Speech and answered like a typed question (#2264) — WhatsApp settings, "Voice messages" (Automatic by default; a model or Off)
 - Added automatic activation of new tables for an agent, per connection, with include and exclude patterns (#2258) — Tables page, cog next to Reload (off by default)
 - Added a schedule builder for broadcasts in place of raw cron, with the next send shown in the organization timezone (#2267)
 - Added a details window in Automations → Broadcasts, with every run and its recipients (#2268)
@@ -10,6 +10,7 @@
 - Added the saved queries a result read to its card and to the query editor: name, the values it ran with, the date of its rows and the row count (#2246)
 - Added Claude Sonnet 5.6 to the Anthropic models (#2271)
 - Added importing a `.md` file as an instruction into an agent or folder, from the arrow on the Add button (#2273)
+- Added saved query search for the agent, by title, description or former name, shown as a card in chat (#2261)
 - Added a warning when Email is chosen for a broadcast and no SMTP server is configured; people only email could reach count as unreachable (#2265)
 - Changed WhatsApp answers with several items to one item per line, with a 👀 reaction when the agent starts on real work (#2260)
 - Changed a broadcast's "Send me a test" to report each channel's outcome instead of failing with "Something went wrong" (#2265)
@@ -22,7 +23,7 @@
 - Fixed a weekly broadcast schedule showing its next send a day late and in the server's timezone (#2267)
 - Fixed collaborators on a broadcast getting an access error when opening it from Automations → Broadcasts (#2268)
 - Fixed answers built on a saved query with parameters filtering an old stored result; the agent runs the query with the values asked for (#2244)
-- Fixed the agent not finding saved queries for questions in Hebrew, Arabic and other non-Latin scripts, and one match hiding the other saved queries; it is offered 10 per turn, up from 5 (#2261)
+- Fixed the agent not finding saved queries for questions in Hebrew, Arabic and other non-Latin scripts: matches are shown in full and every other saved query is listed by title (#2261)
 - Fixed Run in the query editor failing with "was not pre-loaded" for code that reads a saved query (#2246)
 - Fixed the conversation jumping to the bottom when a block is opened or closed (#2246)
 - Fixed Claude Sonnet 5.5 cached reads being costed at twice the published rate; existing usage records are not recalculated (#2271)
