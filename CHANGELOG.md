@@ -8,6 +8,7 @@
 - Added broadcast scheduling from chat: the agent saves the schedule on the broadcast, not as a scheduled task (#2269)
 - Added a Broadcasts section to a conversation's Summary (#2265)
 - Added the saved queries a result read to its card and to the query editor: name, the values it ran with, the date of its rows and the row count (#2246)
+- Added Claude Sonnet 5.6 to the Anthropic models (#2271)
 - Added a warning when Email is chosen for a broadcast and no SMTP server is configured; people only email could reach count as unreachable (#2265)
 - Changed WhatsApp answers with several items to one item per line, with a 👀 reaction when the agent starts on real work (#2260)
 - Changed a broadcast's "Send me a test" to report each channel's outcome instead of failing with "Something went wrong" (#2265)
@@ -20,6 +21,7 @@
 - Fixed answers built on a saved query with parameters filtering an old stored result; the agent runs the query with the values asked for (#2244)
 - Fixed Run in the query editor failing with "was not pre-loaded" for code that reads a saved query (#2246)
 - Fixed the conversation jumping to the bottom when a block is opened or closed (#2246)
+- Fixed Claude Sonnet 5.5 cached reads being costed at twice the published rate; existing usage records are not recalculated (#2271)
 - Fixed dashboard charts with a filter value failing in background runs on PostgreSQL (#2256)
 - Fixed a PDF memory-exhaustion denial-of-service by updating `pypdf` to 7.4.2 (#2259)
 
