@@ -235,6 +235,8 @@
                 </p>
             </div>
 
+            <CopyLinkFallback v-if="copyFailed && folderUrl && !picked.length" :url="folderUrl" class="px-6 mt-2" />
+
             <!-- Footer: Cancel / Share while people are picked; else Copy link / Done. -->
             <div class="flex items-center justify-between gap-2 px-6 py-4 mt-2">
                 <template v-if="picked.length">
@@ -303,6 +305,9 @@ const saveError = ref('')
 // The server asked to confirm (creator-run dashboards reach new people): what to resend.
 const pendingConfirm = ref<{ count: number; retry: () => Promise<void> } | null>(null)
 const copied = ref(false)
+// The clipboard refused the link: show it to copy by hand.
+const copyFailed = ref(false)
+const folderUrl = computed(() => props.folder ? `${window.location.origin}/f/${props.folder.id}` : '')
 const transferOpen = ref(false)
 const newOwner = ref<Option | null>(null)
 const transferring = ref(false)
@@ -383,7 +388,7 @@ const load = async () => {
         loading.value = false
     }
 }
-watch(isOpen, (open) => { if (open) load() })
+watch(isOpen, (open) => { if (open) { copyFailed.value = false; load() } })
 
 const pick = (o: Option) => {
     picked.value.push(o)
@@ -457,13 +462,14 @@ const setOrgAccess = async (value: 'none' | 'view', confirm = false) => {
 }
 
 const copyLink = async () => {
-    if (!props.folder) return
+    if (!folderUrl.value) return
     try {
-        await copyText(`${window.location.origin}/f/${props.folder.id}`)
+        await copyText(folderUrl.value)
+        copyFailed.value = false
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
     } catch {
-        // clipboard blocked: nothing to copy to
+        copyFailed.value = true
     }
 }
 

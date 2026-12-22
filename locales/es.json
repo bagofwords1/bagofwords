@@ -7642,6 +7642,7 @@
     "sharingFailed": "No se pudo actualizar la configuración de compartir",
     "userNotFound": "Usuario no encontrado en la organización",
     "copyFailed": "No se pudo copiar",
+    "copyManually": "No se pudo copiar automáticamente. Copia el enlace desde aquí:",
     "includeDataTab": "Incluir pestaña de datos",
     "includeDataTabDesc": "Los destinatarios verán el historial completo de datos y el proceso utilizado para generar este informe",
     "bowCredit": "Insignia “Hecho con BOW”",

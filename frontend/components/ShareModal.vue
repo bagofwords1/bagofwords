@@ -293,6 +293,8 @@
                 </div>
             </div>
 
+            <CopyLinkFallback v-if="copyFailed && shareUrl && !pendingPrincipals.length" :url="shareUrl" class="px-6 mt-2" />
+
             <!-- Footer: Copy link / Done, or Cancel / Share while people are picked. -->
             <div class="flex items-center justify-between gap-2 px-6 py-4 mt-2">
                 <template v-if="pendingPrincipals.length">
@@ -382,6 +384,8 @@ const showEmail = ref(false)
 const pendingPrincipals = ref<{ kind: 'user' | 'group'; id?: string; name?: string; email?: string; memberCount?: number }[]>([])
 const sharedEntries = ref<any[]>([])
 const copied = ref(false)
+// The clipboard refused the link: show it to copy by hand.
+const copyFailed = ref(false)
 
 const currentVisibility = ref('none')
 const conversationShareToken = ref<string | null>(null)
@@ -893,10 +897,11 @@ const removeSharedEntry = async (entry: any) => {
 const copyLink = async () => {
     try {
         await copyText(shareUrl.value)
+        copyFailed.value = false
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
     } catch {
-        toast.add({ title: t('share.copyFailed'), color: 'red' })
+        copyFailed.value = true
     }
 }
 
@@ -943,6 +948,7 @@ const decideRequest = async (id: string, approve: boolean) => {
 const openModal = async () => {
     modalOpen.value = true
     showEmail.value = false
+    copyFailed.value = false
     pendingPrincipals.value = []
     if (dashboardMode.value) {
         currentVisibility.value = savedDashboardVisibility.value
