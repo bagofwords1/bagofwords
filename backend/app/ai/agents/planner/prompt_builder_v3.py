@@ -1389,6 +1389,15 @@ EXAMPLES
             f"  {pii_context(planner_input.entities_context) if planner_input.entities_context else '<entities>No entities matched</entities>'}"
         )
         if any(tag in (planner_input.entities_context or "") for tag in ("<entity ", "<saved_query_index ")):
+            # Named only when it can be called directly: it may be searchable
+            # (small models) or off in this run.
+            search = (
+                " To look further (descriptions, patterns), call search_saved_queries; when the index says "
+                "INCOMPLETE LIST, do so before you say that no saved query exists, or list them for the user."
+            ) if any(
+                t.name == "search_saved_queries" and not getattr(t, "deferred", False)
+                and t.name not in (planner_input.disabled_tools or [])
+                for t in (planner_input.tool_catalog or [])) else ""
             parts.append(
                 "  " + pii_context("<entities_guidance>Entities are saved, reviewed queries — the preferred way to "
                 "answer an ask they cover. Match on the QUESTION, not the wording: an ask that is "
@@ -1398,7 +1407,7 @@ EXAMPLES
                 "params={name: value} where name is the param's name= attribute exactly (not a "
                 "column name); omitted parameters keep their defaults. <saved_query_index> lists the "
                 "agents' other saved queries by title: read it too, since a query can answer the ask "
-                "under another wording or in another language. Do not write new code for "
+                "under another wording or in another language." + search + " Do not write new code for "
                 "data an entity already provides; reach for create_data only when no entity fits "
                 "or its rows must be transformed or combined with other data.</entities_guidance>")
             )

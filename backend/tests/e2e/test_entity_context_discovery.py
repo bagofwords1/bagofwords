@@ -32,13 +32,13 @@ from tests.fixtures.http import auth_headers as _hdr
 CODE = "def generate_df(ds_clients, excel_files, params):\n    import pandas as pd\n    return pd.DataFrame({'a': [1]})\n"
 
 
-def _entity(test_client, token, org_id, title, ds_ids, description=None, data=None):
+def _entity(test_client, token, org_id, title, ds_ids, description=None, data=None, **fields):
     resp = test_client.post(
         "/api/entities/global",
         json={"type": "model", "title": title, "slug": f"q-{uuid.uuid4().hex[:10]}",
               "description": description, "code": CODE, "data": data or {}, "status": "published",
               "parameters": [{"name": "genre", "type": "string", "source": "input", "default": None, "required": False}],
-              "data_source_ids": ds_ids},
+              "data_source_ids": ds_ids, **fields},
         headers=_hdr(token, org_id),
     )
     assert resp.status_code == 200, resp.text

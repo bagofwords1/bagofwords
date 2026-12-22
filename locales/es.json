@@ -2790,6 +2790,20 @@
       "queryThisAgent": "este agente",
       "queryAll": "todos los prompts"
     },
+    "searchSavedQueries": {
+      "searching": "Buscando consultas guardadas de {terms}…",
+      "searched": "Consultas guardadas buscadas de {terms} · {count}",
+      "searchingAll": "Buscando consultas guardadas…",
+      "listed": "Consultas guardadas listadas · {count}",
+      "page": "{from}–{to} de {total}",
+      "showMore": "Mostrar {count} más",
+      "parameter": "Parámetro",
+      "type": "Tipo",
+      "options": "Opciones",
+      "open": "Abrir consulta guardada",
+      "untitled": "Sin título",
+      "empty": "No hay consultas guardadas coincidentes."
+    },
     "listConnections": {
       "listing": "Listando conexiones…",
       "listed": "Conexiones listadas",

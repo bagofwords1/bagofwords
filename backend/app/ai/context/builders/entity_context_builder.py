@@ -30,7 +30,7 @@ class CatalogRow:
     description: str = ""
     slug: str = ""
     former_names: List[str] = field(default_factory=list)
-    parameters: List[str] = field(default_factory=list)
+    parameter_specs: List[dict] = field(default_factory=list)  # declared ParamSpec dicts
     agents: Dict[str, str] = field(default_factory=dict)  # id -> name
 
 
@@ -158,8 +158,7 @@ class EntityContextBuilder:
             CatalogRow(
                 id=str(r.id), title=r.title or "", type=r.type or "", description=r.description or "",
                 slug=r.slug or "", former_names=entity_former_names(r),
-                parameters=[str(p["name"]) for p in (r.parameters or [])
-                            if isinstance(p, dict) and p.get("name")],
+                parameter_specs=[p for p in (r.parameters or []) if isinstance(p, dict) and p.get("name")],
                 agents=agents.get(str(r.id), {}),
             )
             for r in found
@@ -232,7 +231,7 @@ class EntityContextBuilder:
         titles = Counter(r.title.casefold() for r in catalog)
         return [
             EntityIndexEntry(
-                title=r.title, parameters=r.parameters,
+                title=r.title, parameters=[str(p["name"]) for p in r.parameter_specs],
                 id=None if r.title.strip() and titles[r.title.casefold()] == 1 else r.id,
                 ds_names=[] if titles[r.title.casefold()] == 1 else [n for n in r.agents.values() if n],
             )

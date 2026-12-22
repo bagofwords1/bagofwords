@@ -17,6 +17,11 @@ from .read_artifact_activity import ReadArtifactActivityInput, ReadArtifactActiv
 from .read_query import ReadQueryInput, ReadQueryOutput, ReadQueryResult
 from .run_query import RunQueryInput, RunQueryOutput, MissingParam
 from .add_parameter import AddParameterInput, AddParameterOutput
+from .search_saved_queries import (
+    SearchSavedQueriesInput,
+    SearchSavedQueriesItem,
+    SearchSavedQueriesOutput,
+)
 from .search_reports import SearchReportsInput, SearchReportsOutput, SearchReportsItem
 from .read_report import (
     ReadReportInput,
@@ -80,6 +85,9 @@ __all__ = [
     "WaitOutput",
     "DescribeTablesInput",
     "DescribeTablesOutput",
+    "SearchSavedQueriesInput",
+    "SearchSavedQueriesItem",
+    "SearchSavedQueriesOutput",
     "DescribeEntityInput",
     "DescribeEntityOutput",
     "ReadResourcesInput",

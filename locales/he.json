@@ -2790,6 +2790,20 @@
       "queryThisAgent": "סוכן זה",
       "queryAll": "כל הפרומפטים"
     },
+    "searchSavedQueries": {
+      "searching": "מחפש שאילתות שמורות עבור {terms}…",
+      "searched": "חיפוש שאילתות שמורות עבור {terms} · {count}",
+      "searchingAll": "מחפש שאילתות שמורות…",
+      "listed": "רשימת השאילתות השמורות · {count}",
+      "page": "{from}–{to} מתוך {total}",
+      "showMore": "הצגת {count} נוספות",
+      "parameter": "פרמטר",
+      "type": "סוג",
+      "options": "אפשרויות",
+      "open": "פתיחת השאילתה השמורה",
+      "untitled": "ללא כותרת",
+      "empty": "לא נמצאו שאילתות שמורות תואמות."
+    },
     "listConnections": {
       "listing": "מציג חיבורים…",
       "listed": "החיבורים הוצגו",

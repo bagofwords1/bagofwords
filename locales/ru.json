@@ -2498,6 +2498,20 @@
       "queryThisAgent": "этот агент",
       "queryAll": "все промпты"
     },
+    "searchSavedQueries": {
+      "searching": "Поиск сохранённых запросов: {terms}…",
+      "searched": "Поиск сохранённых запросов: {terms} · {count}",
+      "searchingAll": "Поиск сохранённых запросов…",
+      "listed": "Список сохранённых запросов · {count}",
+      "page": "{from}–{to} из {total}",
+      "showMore": "Показать ещё {count}",
+      "parameter": "Параметр",
+      "type": "Тип",
+      "options": "Варианты",
+      "open": "Открыть сохранённый запрос",
+      "untitled": "Без названия",
+      "empty": "Нет подходящих сохранённых запросов."
+    },
     "listConnections": {
       "listing": "Список подключений…",
       "listed": "Подключения показаны",

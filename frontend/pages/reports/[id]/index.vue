@@ -4727,7 +4727,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						if ((payload.tool_name === 'create_prompt' || payload.tool_name === 'edit_prompt') && payload.arguments) {
 							;(lastBlock.tool_execution as any).arguments_json = payload.arguments
 						}
-						if (payload.tool_name === 'search_prompts' && payload.arguments) {
+						if ((payload.tool_name === 'search_prompts' || payload.tool_name === 'search_saved_queries') && payload.arguments) {
 							;(lastBlock.tool_execution as any).arguments_json = payload.arguments
 						}
 						if (payload.tool_name === 'clarify' && payload.arguments) {

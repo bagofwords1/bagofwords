@@ -886,6 +886,7 @@ ARTIFACT_CHAT_TOOL_ALLOWLIST = {
     "clarify",
     "describe_tables",
     "describe_entity",
+    "search_saved_queries",
     "create_data",       # run a fresh query inside the viewer's own thread
     "inspect_data",
     "read_query",
@@ -12498,7 +12499,7 @@ class AgentV2:
                         Visualization.report_id == report_id, Visualization.deleted_at.is_(None)))))
                 if not found:
                     unmet |= names & {"read_query", "run_query"}
-            if "describe_entity" in names:
+            if names & {"describe_entity", "search_saved_queries"}:
                 # The run's agents: the report's own, or in auto mode every
                 # agent the user can access, as describe_entity searches.
                 agent_ids = self._run_agent_ids()
@@ -12515,7 +12516,7 @@ class AgentV2:
                         Entity.data_sources.any(DataSource.id.in_(agent_ids)),
                     ))))
                 if not found:
-                    unmet.add("describe_entity")
+                    unmet |= names & {"describe_entity", "search_saved_queries"}
         except Exception:
             logger.warning("[agent] conditional tool check failed; offering them all", exc_info=True)
             return set()

@@ -20,8 +20,8 @@ unchanged. The set is fixed per mode and run kind, never per turn, so the
 tool list stays byte-stable for prompt caching.
 
 Conditional (``CONDITIONAL``): edit_artifact, edit_doc, edit_note,
-read_query and describe_entity are deferred only while there is nothing for
-them to act on (no artifact, doc, note or query in the conversation, no saved
+read_query, describe_entity and search_saved_queries are deferred only while
+there is nothing for them to act on (no artifact, doc, note or query in the conversation, no saved
 query on its agents), and join the tool list the step their condition holds.
 
 Not deferred:
@@ -85,6 +85,7 @@ CONDITIONAL = {
     "read_query": "a query exists in this conversation (after create_data)",
     "run_query": "a query exists in this conversation (after create_data)",
     "describe_entity": "the conversation's agents have saved queries",
+    "search_saved_queries": "the conversation's agents have saved queries",
 }
 
 # The tools that reach deferred ones. Without both, nothing is deferred.

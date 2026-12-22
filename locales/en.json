@@ -2932,6 +2932,20 @@
       "queryThisAgent": "this agent",
       "queryAll": "all prompts"
     },
+    "searchSavedQueries": {
+      "searching": "Searching saved queries for {terms}…",
+      "searched": "Searched saved queries for {terms} · {count}",
+      "searchingAll": "Searching saved queries…",
+      "listed": "Listed saved queries · {count}",
+      "page": "{from}–{to} of {total}",
+      "showMore": "Show {count} more",
+      "parameter": "Parameter",
+      "type": "Type",
+      "options": "Options",
+      "open": "Open saved query",
+      "untitled": "Untitled",
+      "empty": "No matching saved queries."
+    },
     "listConnections": {
       "listing": "Listing connections…",
       "listed": "Listed connections",

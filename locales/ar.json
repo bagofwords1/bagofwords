@@ -2498,6 +2498,20 @@
       "queryThisAgent": "هذا الوكيل",
       "queryAll": "كل المطالبات"
     },
+    "searchSavedQueries": {
+      "searching": "البحث في الاستعلامات المحفوظة عن {terms}…",
+      "searched": "تم البحث في الاستعلامات المحفوظة عن {terms} · {count}",
+      "searchingAll": "البحث في الاستعلامات المحفوظة…",
+      "listed": "تم عرض الاستعلامات المحفوظة · {count}",
+      "page": "{from}–{to} من {total}",
+      "showMore": "عرض {count} أخرى",
+      "parameter": "المعلمة",
+      "type": "النوع",
+      "options": "الخيارات",
+      "open": "فتح الاستعلام المحفوظ",
+      "untitled": "بدون عنوان",
+      "empty": "لا توجد استعلامات محفوظة مطابقة."
+    },
     "listConnections": {
       "listing": "جارٍ سرد الاتصالات…",
       "listed": "تم سرد الاتصالات",

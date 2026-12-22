@@ -2498,6 +2498,20 @@
       "queryThisAgent": "este agente",
       "queryAll": "todos os prompts"
     },
+    "searchSavedQueries": {
+      "searching": "Procurando consultas salvas por {terms}…",
+      "searched": "Consultas salvas pesquisadas por {terms} · {count}",
+      "searchingAll": "Procurando consultas salvas…",
+      "listed": "Consultas salvas listadas · {count}",
+      "page": "{from}–{to} de {total}",
+      "showMore": "Mostrar mais {count}",
+      "parameter": "Parâmetro",
+      "type": "Tipo",
+      "options": "Opções",
+      "open": "Abrir consulta salva",
+      "untitled": "Sem título",
+      "empty": "Nenhuma consulta salva correspondente."
+    },
     "listConnections": {
       "listing": "Listando conexões…",
       "listed": "Conexões listadas",

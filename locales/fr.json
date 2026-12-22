@@ -2498,6 +2498,20 @@
       "queryThisAgent": "cet agent",
       "queryAll": "tous les prompts"
     },
+    "searchSavedQueries": {
+      "searching": "Recherche de requêtes enregistrées pour {terms}…",
+      "searched": "Requêtes enregistrées recherchées pour {terms} · {count}",
+      "searchingAll": "Recherche de requêtes enregistrées…",
+      "listed": "Requêtes enregistrées listées · {count}",
+      "page": "{from}–{to} sur {total}",
+      "showMore": "Afficher {count} de plus",
+      "parameter": "Paramètre",
+      "type": "Type",
+      "options": "Options",
+      "open": "Ouvrir la requête enregistrée",
+      "untitled": "Sans titre",
+      "empty": "Aucune requête enregistrée correspondante."
+    },
     "listConnections": {
       "listing": "Liste des connexions…",
       "listed": "Connexions listées",

@@ -2498,6 +2498,20 @@
       "queryThisAgent": "den här agenten",
       "queryAll": "alla prompter"
     },
+    "searchSavedQueries": {
+      "searching": "Söker sparade frågor efter {terms}…",
+      "searched": "Sökte sparade frågor efter {terms} · {count}",
+      "searchingAll": "Söker sparade frågor…",
+      "listed": "Listade sparade frågor · {count}",
+      "page": "{from}–{to} av {total}",
+      "showMore": "Visa {count} till",
+      "parameter": "Parameter",
+      "type": "Typ",
+      "options": "Alternativ",
+      "open": "Öppna sparad fråga",
+      "untitled": "Namnlös",
+      "empty": "Inga matchande sparade frågor."
+    },
     "listConnections": {
       "listing": "Listar anslutningar…",
       "listed": "Anslutningar listade",
