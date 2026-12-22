@@ -1323,8 +1323,15 @@ class ContextHub:
             run = (await self.db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
                                          .order_by(BroadcastRun.created_at.desc()).limit(1))).scalars().first()
             last = f"{run.status}: {run.sent}/{run.to_send} sent, {run.failed} failed" if run else None
+            schedule = None
+            if b.scheduled_prompt_id:
+                from app.models.scheduled_prompt import ScheduledPrompt
+                sp = await self.db.get(ScheduledPrompt, b.scheduled_prompt_id)
+                if sp is not None and sp.deleted_at is None and sp.cron_schedule:
+                    how = "agent redoes the analysis" if sp.target_type == "prompt" else "reruns saved queries"
+                    schedule = f"{sp.cron_schedule} ({how}; org timezone)" + ("" if sp.is_active else " [paused]")
             items.append(BroadcastItem(id=b.id, title=b.title, status=b.status,
-                                       recipients_step_id=b.recipients_step_id, last_run=last))
+                                       recipients_step_id=b.recipients_step_id, last_run=last, schedule=schedule))
         if received is None and not items:
             return None
         return BroadcastSection(received=received, items=items)

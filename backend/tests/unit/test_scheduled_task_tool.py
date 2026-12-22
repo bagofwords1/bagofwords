@@ -146,7 +146,11 @@ async def test_create_happy_path():
     with patch(
         "app.services.scheduled_prompt_service.scheduled_prompt_service.create_scheduled_prompt",
         new=AsyncMock(return_value=fake_sp),
-    ) as mock_create:
+    ) as mock_create, patch(
+        # No broadcasts in this conversation (the tool looks them up first).
+        "app.ai.tools.implementations.create_scheduled_task._report_broadcasts",
+        new=AsyncMock(return_value=[]),
+    ):
         events = await _collect(
             tool,
             {

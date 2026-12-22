@@ -105,7 +105,9 @@ class CreateBroadcastTool(Tool):
                 "request changes, revise and call again with the same broadcast_id. Never claim it was sent unless "
                 "the result says sending. Don't ask before calling whether to review first (the card always shows "
                 "samples for approval; nothing is sent without it) or which channel to use (default in-app and "
-                "email; the user can change channels on the card's panel): once the data is ready, call this tool."
+                "email; the user can change channels on the card's panel): once the data is ready, call this tool. "
+                "To send it on a schedule ('every Thursday at 18:00'), pass `schedule`; for a broadcast that "
+                "already exists, use schedule_broadcast. Never use create_scheduled_task for a broadcast."
             ),
             category="action",
             version="1.0.0",
@@ -161,6 +163,12 @@ class CreateBroadcastTool(Tool):
         }
         if spec.run_as_recipient is not None:
             data["run_as_recipient"] = spec.run_as_recipient
+        if spec.schedule is not None:
+            from app.ai.tools.implementations.schedule_broadcast import cron_problem
+            if problem := cron_problem(spec.schedule.cron):
+                yield _end(CreateBroadcastOutput(success=False, status="invalid"), problem)
+                return
+        sched_note = ""
         try:
             if spec.broadcast_id:
                 b = await svc.get(db, spec.broadcast_id, organization.id)
@@ -173,6 +181,13 @@ class CreateBroadcastTool(Tool):
                 if getattr(chat_model, "id", None):
                     data["llm_model_id"] = str(chat_model.id)
                 b = await svc.create(db, organization, user, data)
+            if spec.schedule is not None:
+                # Saved on the broadcast (as the panel's Schedule does), not
+                # as a separate scheduled task.
+                from app.ai.tools.implementations.schedule_broadcast import apply_schedule, describe
+                res = await apply_schedule(db, b, user, spec.schedule.cron, spec.schedule.mode)
+                b = res["broadcast"]
+                sched_note = " " + describe(b.title, res["schedule"])
             run = await svc.start_run(db, b, user, trigger="tool")
         except AppError as e:
             code = getattr(e, "error_code", "")
@@ -184,10 +199,13 @@ class CreateBroadcastTool(Tool):
             yield _end(CreateBroadcastOutput(success=False, status="failed"), f"Could not prepare the broadcast: {e}")
             return
 
+        def _end_s(output: CreateBroadcastOutput, summary: str) -> ToolEndEvent:
+            return _end(output, summary + sched_note)
+
         summary = await run_summary(db, run, b)
         can_approve = await svc.can_approve(db, b, user)
         if summary["to_send"] == 0:
-            yield _end(CreateBroadcastOutput(success=False, status="draft", broadcast_id=b.id, run_id=run.id,
+            yield _end_s(CreateBroadcastOutput(success=False, status="draft", broadcast_id=b.id, run_id=run.id,
                                              skipped=run.skipped, unreachable=run.unreachable),
                        "Nobody can receive this broadcast: " + "; ".join(
                            f"{n['recipient']}: {n['reason']}" for n in summary["not_sent"][:5]))
@@ -196,7 +214,7 @@ class CreateBroadcastTool(Tool):
         samples = summary["samples"]
         if samples and summary["review"].get("samples_failed", 0) >= len(samples):
             reason = summary["review"].get("failure") or "The model did not return a message"
-            yield _end(CreateBroadcastOutput(success=False, status="failed", broadcast_id=b.id, run_id=run.id),
+            yield _end_s(CreateBroadcastOutput(success=False, status="failed", broadcast_id=b.id, run_id=run.id),
                        f"No sample could be written ({reason}). Nothing was shown or sent. Tell the user, and "
                        f"suggest trying again or picking another model in the Broadcast panel; to retry, call "
                        f"create_broadcast again with broadcast_id={b.id}.")
@@ -228,19 +246,19 @@ class CreateBroadcastTool(Tool):
                                                                 checks=s["checks"]) for s in summary["samples"]])
         if review.get("timed_out"):
             out.status = "timed_out"
-            yield _end(out, "The samples were not reviewed in time. The broadcast is saved as a draft in the "
+            yield _end_s(out, "The samples were not reviewed in time. The broadcast is saved as a draft in the "
                             "report's Broadcast panel, where the user can review and approve it.")
             return
         if decision.get("action") == "approved_in_panel":
             out.success, out.status = True, "sending"
-            yield _end(out, "The user approved the broadcast in the Broadcast panel; it is sending.")
+            yield _end_s(out, "The user approved the broadcast in the Broadcast panel; it is sending.")
             return
         if not review.get("approved"):
             out.status, out.feedback = "rejected", feedback
             msg = "The user asked for changes; nothing was sent."
             msg += (f" Their feedback: \"{feedback}\". Revise (the query, columns or ai_prompt) and call "
                     f"create_broadcast again with broadcast_id={b.id}.") if feedback else " Ask what they want changed."
-            yield _end(out, msg)
+            yield _end_s(out, msg)
             return
 
         # Approved on the card. The user may have remade samples in the panel
@@ -255,17 +273,17 @@ class CreateBroadcastTool(Tool):
             target = await svc.approve(db, target, user)
         except AppError as e:
             out.status = "permission_denied" if getattr(e, "status_code", 0) == 403 else "failed"
-            yield _end(out, f"Approval failed: {getattr(e, 'message', e)}")
+            yield _end_s(out, f"Approval failed: {getattr(e, 'message', e)}")
             return
         out.run_id = target.id
         if target.status == "waiting_approval":
             out.status = "waiting_approval"
-            yield _end(out, f"Approved once; sending to {target.to_send} people needs a second approver, who has been notified.")
+            yield _end_s(out, f"Approved once; sending to {target.to_send} people needs a second approver, who has been notified.")
             return
         if target.status == "approved":
             out.success, out.status = True, "scheduled"
-            yield _end(out, "Approved; it will send at the scheduled time / inside the send window.")
+            yield _end_s(out, "Approved; it will send at the scheduled time / inside the send window.")
             return
         out.success, out.status = True, "sending"
-        yield _end(out, f"Approved. Sending {target.to_send} messages in the background on {', '.join(b.channels)}. "
+        yield _end_s(out, f"Approved. Sending {target.to_send} messages in the background on {', '.join(b.channels)}. "
                         "Progress shows on the card and in the Broadcast panel.")

@@ -792,3 +792,132 @@ def test_a_reviewer_can_leave_one_person_out_and_put_them_back(cast, test_client
     # A sent run can't be changed.
     sent_row = test_client.get(f"/api/broadcasts/runs/{new['id']}/deliveries?filter=sent", headers=h).json()["items"][0]
     assert test_client.post(f"/api/broadcasts/deliveries/{sent_row['id']}/leave_out", headers=h).status_code == 400
+
+
+# ── scheduling a broadcast from the agent ────────────────────────────────
+#
+# Asked to "schedule it every Thursday at 18:00", the agent had no tool that
+# schedules a broadcast and made a create_scheduled_task: a separate job the
+# broadcast's panel showed as "Not scheduled". The schedule now goes on the
+# broadcast (schedule_broadcast, or create_broadcast's `schedule`), and
+# create_scheduled_task refuses in a conversation with broadcasts unless the
+# task is about something else.
+
+def _invoke_tool(tool, tool_input, c, who="admin", model=None):
+    """Run a tool as the agent does: real session, real principal."""
+    from app.models.organization import Organization
+    from app.models.report import Report
+    from app.models.user import User
+
+    async def _go():
+        async with async_session_maker() as db:
+            ctx = {"db": db, "user": await db.get(User, str(c[who]["user_id"])),
+                   "report": await db.get(Report, str(c["report"]["id"])),
+                   "organization": await db.get(Organization, str(c["org"])), "model": model}
+            return [e async for e in tool.run_stream(tool_input, ctx)]
+    events = asyncio.run(_go())
+    end = next(e for e in events if getattr(e, "type", "") == "tool.end")
+    return end.payload["output"], end.payload["observation"]["summary"]
+
+
+def _report_tasks(c):
+    from sqlalchemy import select
+    from app.models.scheduled_prompt import ScheduledPrompt
+
+    async def _q():
+        async with async_session_maker() as db:
+            rows = (await db.execute(select(ScheduledPrompt).where(
+                ScheduledPrompt.report_id == str(c["report"]["id"]), ScheduledPrompt.deleted_at.is_(None)))).scalars().all()
+            return [(r.cron_schedule, r.broadcast_id) for r in rows]
+    return asyncio.run(_q())
+
+
+def _schedule_of(test_client, c, bid):
+    return test_client.get(f"/api/broadcasts/{bid}", headers=_h(c["admin"]["token"], c["org"])).json()["broadcast"]["schedule"]
+
+
+@pytest.mark.e2e
+def test_the_agent_schedules_a_broadcast_on_the_broadcast_itself(cast, test_client):
+    from app.ai.tools.implementations.schedule_broadcast import ScheduleBroadcastTool
+    c = cast()
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    runs_before = len(test_client.get(f"/api/broadcasts/{bid}/runs", headers=_h(c["admin"]["token"], c["org"])).json()["items"])
+
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 18 * * 4"}, c)
+    assert out["success"] is True and out["cron"] == "0 18 * * 4" and out["mode"] == "saved"
+    assert "create_scheduled_task" not in summary or "Do not also create a scheduled task" in summary
+    sc = _schedule_of(test_client, c, bid)
+    assert sc["cron"] == "0 18 * * 4" and sc["mode"] == "saved"
+    # The only scheduled job on the report is the broadcast's own; nothing was
+    # sampled or sent.
+    assert _report_tasks(c) == [("0 18 * * 4", bid)]
+    assert len(test_client.get(f"/api/broadcasts/{bid}/runs", headers=_h(c["admin"]["token"], c["org"])).json()["items"]) == runs_before
+
+    out, _ = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 8 10 * *", "mode": "agent"}, c)
+    assert out["success"] and _schedule_of(test_client, c, bid)["mode"] == "agent"
+    assert _report_tasks(c) == [("0 8 10 * *", bid)]
+
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": None}, c)
+    assert out["success"] and "removed" in summary
+    assert _schedule_of(test_client, c, bid) is None and _report_tasks(c) == []
+
+
+@pytest.mark.e2e
+def test_schedule_broadcast_refuses_sub_hourly_and_people_who_cannot_edit(cast, test_client):
+    from app.ai.tools.implementations.schedule_broadcast import ScheduleBroadcastTool
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "*/15 * * * *"}, c)
+    assert out["success"] is False and "hourly" in summary
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 18 * * 4"}, c, who="rep1")
+    assert out["success"] is False
+    assert _schedule_of(test_client, c, bid) is None and _report_tasks(c) == []
+
+
+@pytest.mark.e2e
+def test_a_scheduled_task_in_a_conversation_with_a_broadcast_points_to_schedule_broadcast(cast, test_client):
+    from app.ai.tools.implementations.create_scheduled_task import CreateScheduledTaskTool
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    ask = {"title": "Weekly update", "task_prompt": "Send the weekly update to the center managers.",
+           "cron_schedule": "0 18 * * 4"}
+    out, summary = _invoke_tool(CreateScheduledTaskTool(), ask, c)
+    assert out["success"] is False
+    assert "schedule_broadcast" in summary and bid in summary and "0 18 * * 4" in summary
+    assert _report_tasks(c) == []
+
+    # Something else entirely may still be scheduled here.
+    out, _ = _invoke_tool(CreateScheduledTaskTool(), {**ask, "task_prompt": "Refresh the dashboard.", "not_a_broadcast": True}, c)
+    assert out["success"] is True
+    assert _report_tasks(c) == [("0 18 * * 4", None)]
+
+
+@pytest.mark.e2e
+def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monkeypatch):
+    """create_broadcast with `schedule`: saved on the new broadcast, and the
+    result says so. The review card is answered with a timeout here."""
+    import app.ai.tools.confirmation as confirmation
+    from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
+
+    async def _no_review(runtime_ctx, *, result, **kw):
+        result["timed_out"] = True
+        if False:
+            yield None
+    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    out, summary = _invoke_tool(CreateBroadcastTool(), {
+        "title": "Weekly update", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
+        "template": "Hi {{first_name}}, you closed {{closed_won}} of {{quota}}.",
+        "schedule": {"cron": "0 18 * * 4"}}, c)
+    assert out["status"] == "timed_out" and out["broadcast_id"]
+    assert "scheduled (0 18 * * 4" in summary
+    assert _schedule_of(test_client, c, out["broadcast_id"])["cron"] == "0 18 * * 4"
+    assert _report_tasks(c) == [("0 18 * * 4", out["broadcast_id"])]
+
+    out, summary = _invoke_tool(CreateBroadcastTool(), {
+        "title": "Too often", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
+        "template": "Hi", "schedule": {"cron": "*/10 * * * *"}}, c)
+    assert out["status"] == "invalid" and "hourly" in summary
