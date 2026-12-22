@@ -208,6 +208,10 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
                 t = await db.scalar(select(Step.title).where(Step.id == sid))
                 steps[sid] = t or "data"
         out["step_titles"] = steps
+        rep = await svc.report_brief(db, b, user)
+        if rep is not None:
+            rep["owner"] = await _user_brief(db, rep.pop("owner_id"))
+        out["report"] = rep
     return out
 
 

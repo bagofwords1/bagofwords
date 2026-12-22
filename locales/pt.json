@@ -10181,6 +10181,36 @@
       "waiting": "{n} aguardam que escrevam (até {date}) | {n} aguarda que escreva (até {date}) | {n} aguardam que escrevam (até {date})",
       "expired": "{n} não escreveram a tempo | {n} não escreveu a tempo | {n} não escreveram a tempo",
       "failed": "{n} falharam | {n} falhou | {n} falharam"
+    },
+    "details": {
+      "latestRun": "Última execução",
+      "noRuns": "Ainda não executada",
+      "sentOf": "{sent} de {n} enviados",
+      "lastCount": "{n} de {total} linhas na última execução",
+      "fromTable": "Cada linha de “{table}”, por {column}",
+      "openConversation": "Abrir na conversa",
+      "reviewInConversation": "Revisar e aprovar na conversa",
+      "noAccess": "Esta transmissão está em uma conversa de {name}. Para ler as mensagens, aprovar ou alterar, peça que compartilhe a conversa com você.",
+      "runs": "Execuções",
+      "failedN": "{n} com falha",
+      "more": "Mostrar mais {n}",
+      "waitingWhatsApp": "Aguardando que escrevam no WhatsApp",
+      "trigger": {
+        "manual": "Manual",
+        "scheduled": "Agendada",
+        "refresh": "Dados atualizados",
+        "tool": "Pelo chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Ainda não escrito",
+      "skipped": "Ignorado",
+      "unreachable": "Inalcançável",
+      "drafted": "Pronto",
+      "sent": "Enviado",
+      "failed": "Falhou",
+      "left_out": "Excluído",
+      "queued": "Aguardando WhatsApp"
     }
   },
   "buildExplorer": {

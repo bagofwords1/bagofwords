@@ -2205,6 +2205,52 @@ class BroadcastService:
                 pass
         b.scheduled_prompt_id = None
 
+    async def report_brief(self, db, b, user) -> Optional[Dict[str, Any]]:
+        """The conversation the broadcast lives in, and whether this person can
+        open it. A collaborator on the broadcast is not thereby a reader of its
+        conversation: the report page is owner-only. The rules mirror what
+        GET /reports/{id} lets through (permissions_decorator, owner_only +
+        allow_public): the owner, a full admin, a collaborator on its project,
+        or a report shared as public / internal / with this person."""
+        from app.models.report import Report
+        r = (await db.execute(select(Report).options(lazyload("*")).where(
+            Report.id == str(b.report_id), Report.organization_id == str(b.organization_id),
+            Report.deleted_at.is_(None)))).scalar_one_or_none()
+        if r is None:
+            return None
+        return {"id": r.id, "title": r.title, "owner_id": r.user_id,
+                "can_open": await self._can_open_report(db, r, user, b.organization_id)}
+
+    async def _can_open_report(self, db, r, user, organization_id) -> bool:
+        if str(r.user_id) == str(user.id):
+            return True
+        from app.core.permission_resolver import FULL_ADMIN, resolve_permissions
+        resolved = await resolve_permissions(db, str(user.id), str(organization_id))
+        if FULL_ADMIN in resolved.org_permissions:
+            return True
+        if not resolved.has_org_permission("view_reports"):
+            return False
+        if getattr(r, "project_id", None):
+            from app.models.project import Project
+            from app.services.project_service import project_service
+            proj = (await db.execute(select(Project).options(lazyload("*")).where(
+                Project.id == r.project_id, Project.organization_id == str(organization_id)))).scalar_one_or_none()
+            if proj is not None and await project_service.user_can_view_project(db, user, proj):
+                return True
+        vis = getattr(r, "artifact_visibility", "none") or "none"
+        if vis != "none":
+            from app.services.dashboard_legacy import is_link_taken_over
+            if await is_link_taken_over(db, r.id):
+                vis = "none"
+        if vis in ("public", "internal"):
+            return True
+        if vis == "shared":
+            from app.models.report_share import ReportShare
+            return bool(await db.scalar(select(ReportShare.id).where(
+                ReportShare.report_id == r.id, ReportShare.user_id == str(user.id),
+                ReportShare.share_type == "artifact", ReportShare.deleted_at.is_(None))))
+        return False
+
     async def schedule_of(self, db, b) -> Optional[Dict[str, Any]]:
         if not b.scheduled_prompt_id:
             return None

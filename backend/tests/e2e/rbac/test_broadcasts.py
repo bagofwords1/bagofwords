@@ -973,3 +973,65 @@ def test_the_next_send_is_on_the_right_weekday_in_the_org_timezone(cast, test_cl
                         headers=_h(c["admin"]["token"], c["org"]))
     nxt = datetime.fromisoformat(r.json()["broadcast"]["schedule"]["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
     assert (nxt.day, nxt.hour) == (10, 6)
+
+
+@pytest.mark.e2e
+def test_the_details_say_whether_the_conversation_opens_for_this_person(cast, test_client):
+    """A collaborator on a broadcast is not a reader of its conversation (the
+    report page is owner-only). The details say so, and agree with the report
+    page: closed while the report is private, open once it is shared internally."""
+    from app.models.report import Report
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    rid = c["report"]["id"]
+    r = test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "edit"},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+
+    def details(user):
+        rep = test_client.get(f"/api/broadcasts/{bid}", headers=_h(user["token"], c["org"])).json()["broadcast"]["report"]
+        page = test_client.get(f"/api/reports/{rid}", headers=_h(user["token"], c["org"])).status_code
+        return rep, page
+
+    rep, page = details(c["admin"])
+    assert rep["id"] == rid and rep["title"] == "Quota" and rep["can_open"] is True and page == 200
+    assert rep["owner"]["id"] == c["admin"]["user_id"]
+
+    rep, page = details(c["rep1"])
+    assert rep["can_open"] is False and page == 403
+
+    async def _share_internally():
+        async with async_session_maker() as db:
+            report = await db.get(Report, rid)
+            report.artifact_visibility = "internal"
+            await db.commit()
+    asyncio.run(_share_internally())
+    rep, page = details(c["rep1"])
+    assert rep["can_open"] is True and page == 200
+
+
+@pytest.mark.e2e
+def test_a_collaborator_reads_every_run_and_its_recipients_without_the_conversation(cast, test_client, launched):
+    """The details window lists the runs and who each went to. A collaborator
+    who can't open the conversation still reads them; someone with no role on
+    the broadcast doesn't."""
+    c = cast()
+    created = _personal(test_client, c)
+    bid, run1 = created["broadcast"]["id"], created["run"]["id"]
+    admin = _h(c["admin"]["token"], c["org"])
+    assert test_client.post(f"/api/broadcasts/runs/{run1}/approve", json={}, headers=admin).status_code == 200
+    launched()
+    run2 = test_client.post(f"/api/broadcasts/{bid}/sample", json={}, headers=admin).json()["run"]["id"]
+    test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "view"}, headers=admin)
+
+    rep1 = _h(c["rep1"]["token"], c["org"])
+    assert test_client.get(f"/api/reports/{c['report']['id']}", headers=rep1).status_code == 403
+    runs = test_client.get(f"/api/broadcasts/{bid}/runs", headers=rep1).json()["items"]
+    assert [r["id"] for r in runs] == [run2, run1]
+    sent = test_client.get(f"/api/broadcasts/runs/{run1}/deliveries?filter=sent", headers=rep1).json()
+    assert sent["total"] == 2 and {d["status"] for d in sent["items"]} == {"sent"}
+    held = test_client.get(f"/api/broadcasts/runs/{run1}/deliveries?filter=not_sent", headers=rep1).json()
+    assert held["total"] == 1 and held["items"][0]["skip_reason"]
+
+    plain = _h(c["plain"]["token"], c["org"])
+    assert test_client.get(f"/api/broadcasts/{bid}/runs", headers=plain).status_code in (403, 404)
