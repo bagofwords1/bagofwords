@@ -2253,6 +2253,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "שאילתה שמורה:",
+      "savedQueryDataFrom": "נתונים מ-{date}",
+      "savedQuerySnapshot": "תוצאה שמורה",
+      "savedQueryLive": "חי",
+      "savedQueryRan": "הורצה עם ערכים",
+      "savedQueryParams": "{n} פרמטרים",
       "creating": "יוצר נתונים",
       "created": "הנתונים נוצרו",
       "creatingTitled": "יוצר את ״{title}״…",

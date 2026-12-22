@@ -2052,6 +2052,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "استعلام محفوظ:",
+      "savedQueryDataFrom": "بيانات من {date}",
+      "savedQuerySnapshot": "لقطة مخزنة",
+      "savedQueryLive": "مباشر",
+      "savedQueryRan": "شُغّل بقيم",
+      "savedQueryParams": "{n} معاملات",
       "creating": "جارٍ إنشاء البيانات",
       "created": "تم إنشاء البيانات",
       "create": "إنشاء بيانات",

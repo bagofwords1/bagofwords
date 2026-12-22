@@ -93,6 +93,9 @@
             <!-- Results section - exactly half height, scrollable -->
             <div class="h-1/2 p-4 flex flex-col min-h-0">
               <div class="text-xs text-gray-600 dark:text-gray-400 mb-2 flex-shrink-0" v-if="preview?.info">Rows: {{ preview.info.total_rows?.toLocaleString?.() || preview.info.total_rows }}</div>
+              <!-- The saved queries this code read (load_entity), as the last Run/Save resolved them -->
+              <SavedQueryLine v-if="savedQueries.length" :items="savedQueries" variant="panel" testid="query-editor-saved-query"
+                              class="mb-2 flex-shrink-0 text-2xs" />
               <div class="flex-1 overflow-auto min-h-0">
                 <div v-if="preview && preview.columns && preview.rows" class="border rounded">
                   <table class="min-w-full text-xs">
@@ -244,6 +247,7 @@ import Spinner from '../Spinner.vue'
 import { resolveEntryByType } from '@/components/dashboard/registry'
 import VisualizationConfigEditor from './VisualizationConfigEditor.vue'
 import QueryParamsPanel from './QueryParamsPanel.vue'
+import SavedQueryLine from './SavedQueryLine.vue'
 import {
   cleanParamSpecs, collectTestValues, zeroRowsHint as zeroRowsHintFor,
 } from '~/composables/useQueryParams'
@@ -264,6 +268,8 @@ const props = defineProps<Props>()
 const route = useRoute()
 const emit = defineEmits(['close', 'stepCreated'])
 const { t } = useI18n()
+// Saved queries the code read, from the last Run/Save (load_entity names them).
+const savedQueries = ref<any[]>([])
 // Run and Save can be stopped while they run (the code sandbox and the query
 // at the source both stop; a stopped Save leaves no step).
 const run = useStoppableRun()
@@ -446,6 +452,7 @@ watch(() => props.visible, async (v) => {
     editorCode.value = props.initialCode || ''
     errorMsg.value = ''
     preview.value = null
+    savedQueries.value = []
     currentStepId.value = props.stepId || null
     if (!canViewCode.value) activeTab.value = 'visuals'
     appliedParams.value = null
@@ -645,6 +652,7 @@ async function previewRun() {
       return
     }
     preview.value = payload?.preview || null
+    savedQueries.value = Array.isArray(payload?.saved_queries) ? payload.saved_queries : []
     if (payload && 'applied_params' in payload) appliedParams.value = payload.applied_params || null
   } catch (e: any) {
     if (!run.end(handle, e)) errorMsg.value = e?.data?.detail || e?.message || 'Failed to run'
@@ -693,6 +701,7 @@ async function runNewStep() {
       return
     }
     preview.value = payload?.step?.data || null
+    savedQueries.value = Array.isArray(payload?.saved_queries) ? payload.saved_queries : []
     if (payload?.step && 'applied_params' in payload.step) {
       appliedParams.value = payload.step.applied_params || null
     }

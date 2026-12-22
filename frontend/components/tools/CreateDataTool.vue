@@ -44,6 +44,11 @@
 
         <span v-if="formatDuration" class="nums ms-2">{{ formatDuration }}</span>
 
+        <!-- Saved queries the code read (load_entity): which one, and how fresh
+             its rows are. Same card in the chat and in the trace. -->
+        <!-- Saved queries the code read (load_entity) -->
+        <SavedQueryLine :items="(toolExecution.result_json as any)?.saved_queries" response-locale testid="create-data-saved-query" />
+
         <!-- Failed attempts (persisted in result_json.errors, survive refresh).
              `failedAttempts` resolves empty without `view_code` because the
              server nulls `errors` — a failed attempt's message routinely quotes
@@ -159,6 +164,7 @@ const { t, locale } = useResponseI18n()
 import { useCachedTableNames } from '~/composables/useFastTable'
 import { groupToolTables, type ToolTableGroup } from '~/composables/useToolTables'
 import { computed, ref, reactive } from 'vue'
+import SavedQueryLine from './SavedQueryLine.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import Spinner from '~/components/Spinner.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
@@ -224,6 +230,7 @@ const codeContent = computed(() =>
   || (props.toolExecution as any).progress_code
   || ''
 )
+
 
 // Failed attempts from result_json.errors: [[code, error], ...]
 // This data survives refresh since it's persisted in tool execution result_json

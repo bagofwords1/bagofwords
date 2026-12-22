@@ -2472,6 +2472,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         exec_df = None
         output_log = ""
         executed_queries = []
+        saved_queries: list = []
         query_timings = []
         codegen_ms = None
         codegen_reasoning_ms = None
@@ -2584,6 +2585,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     output_log = e["payload"].get("execution_log") or ""
                     exec_df = e["payload"].get("df")
                     executed_queries = e["payload"].get("executed_queries") or []
+                    saved_queries = e["payload"].get("saved_queries") or []
                     query_timings = e["payload"].get("query_timings") or []
                     codegen_ms = e["payload"].get("codegen_ms")
                     execution_ms = e["payload"].get("execution_ms")
@@ -2912,6 +2914,9 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     "data_model": final_dm,
                     "view": view_payload,
                     "executed_queries": executed_queries,
+                    # Saved queries the code read (load_entity): which, and how
+                    # fresh - shown on the result card and in the trace.
+                    "saved_queries": saved_queries or None,
                     "query_timings": query_timings,
                     "codegen_ms": codegen_ms,
                     "codegen_reasoning_ms": codegen_reasoning_ms,

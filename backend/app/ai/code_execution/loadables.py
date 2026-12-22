@@ -227,6 +227,8 @@ class ViewerLoadables(dict):
                          notes=resolved.get("notes", {}))
         self.protected_entities = resolved.get("protected_entities", {})
         self.errors = list(resolved.get("errors") or [])
+        # The saved queries the code reads, for the query editor to name.
+        self.saved_queries = list(resolved.get("saved_queries") or [])
 
 
 async def resolve_loadables_for_code(
@@ -265,6 +267,36 @@ def _summary_has_shape(summary: Any) -> bool:
         and isinstance(summary.get("row_count"), int)
         and not isinstance(summary.get("row_count"), bool)
     )
+
+
+def _record_saved_query(result: Dict, entity, mode: str, *, params: Optional[dict] = None,
+                        rows: Optional[int] = None, ran_at=None) -> None:
+    """Note a saved query this code read, for the result card and the trace.
+
+    ``mode``: "snapshot" (its stored rows, as of ``refreshed_at``), "live"
+    (read live from the source now) or "run" (run with ``params``, as of
+    ``ran_at``: now, or when the cached run for these values ran).
+    Recorded only after resolution and its access checks succeed, so the
+    caller already may read the saved query it names."""
+    if mode == "snapshot":
+        refreshed = getattr(entity, "last_refreshed_at", None)
+    elif mode == "run":
+        refreshed = ran_at or datetime.now(timezone.utc)
+    else:
+        refreshed = None
+    entry = {
+        "id": str(entity.id),
+        "title": entity.title or "",
+        "mode": mode,
+        "refreshed_at": refreshed.replace(tzinfo=timezone.utc).isoformat()
+        if refreshed is not None and refreshed.tzinfo is None
+        else (refreshed.isoformat() if refreshed is not None else None),
+        "params": params or None,
+        "rows": rows,
+    }
+    sources = result.setdefault("saved_queries", [])
+    if entry not in sources:
+        sources.append(entry)
 
 
 class LoadablesResolver:
@@ -537,6 +569,8 @@ class LoadablesResolver:
             note = None if is_live(entity) else _snapshot_note(key, entity)
             if note:
                 result["notes"][key] = note
+            _record_saved_query(result, entity, "live" if is_live(entity) else "snapshot",
+                                rows=len(result["entities"][key]))
 
         for ref, values in (entity_calls or [])[:MAX_ENTITY_PARAM_CALLS]:
             await self._resolve_entity_call(result, str(ref), values)
@@ -591,6 +625,8 @@ class LoadablesResolver:
             return
         frame = grid_to_df(run.get("data") or {})
         result["entities"][key] = frame
+        _record_saved_query(result, entity, "run", params=dict(values), rows=len(frame),
+                            ran_at=run.get("ran_at"))
         # Its title under the ref as written, like a plain load, so the code
         # can name it beside load_entity(ref, params=...) (entity_ref_labels).
         result.setdefault("entity_titles", {})[ref] = entity.title or ""

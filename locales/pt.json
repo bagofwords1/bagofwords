@@ -2052,6 +2052,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Consulta salva:",
+      "savedQueryDataFrom": "dados de {date}",
+      "savedQuerySnapshot": "instantâneo salvo",
+      "savedQueryLive": "ao vivo",
+      "savedQueryRan": "executada com valores",
+      "savedQueryParams": "{n} parâmetros",
       "creating": "Criando dados",
       "created": "Dados criados",
       "create": "Criar dados",
