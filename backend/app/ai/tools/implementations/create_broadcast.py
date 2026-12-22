@@ -255,8 +255,16 @@ class CreateBroadcastTool(Tool):
                                                                 checks=s["checks"]) for s in summary["samples"]])
         if review.get("timed_out"):
             out.status = "timed_out"
-            yield _end(out, "The samples were not reviewed in time. The broadcast is saved as a draft in the "
-                            "report's Broadcast panel, where the user can review and approve it.")
+            # A customer run answered a timeout by building a static page that
+            # imitated the approval card, then told the user the broadcast had
+            # failed. Say plainly what happened and where to go.
+            yield _end(out, f"The broadcast was prepared correctly ({run.to_send} to send, {run.skipped} skipped, "
+                            f"{run.unreachable} unreachable); the review card closed because nobody answered it in "
+                            f"time. Nothing failed and nothing was sent. It is saved as a draft (broadcast_id={b.id}) "
+                            "in the report's Broadcast panel, where the user can review and approve it. Tell the "
+                            "user exactly that. Do not build a page, artifact or summary that imitates the approval "
+                            "card, do not call create_broadcast again unless the user asks for changes, and do not "
+                            "describe this as an error.")
             return
         if decision.get("action") == "approved_in_panel":
             out.success, out.status = True, "sending"
