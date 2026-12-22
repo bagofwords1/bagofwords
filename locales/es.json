@@ -7813,6 +7813,7 @@
     "entity.not_found": "Entidad no encontrada",
     "entity.run_failed": "La consulta guardada no se pudo ejecutar. Pide a su propietario que la revise.",
     "entity.monitoring_run_refused": "Esta consulta guardada lee datos de monitoreo (historial de ejecuciones). Para ejecutarla necesitas permiso de gestión en al menos un agente, o acceso a la consola de la organización.",
+    "entity.access_rule_refused": "Rechazado por las reglas de acceso: {reason}",
     "user.not_found": "Usuario no encontrado",
     "membership.not_found": "Membresía no encontrada",
     "role.not_found": "Rol no encontrado",

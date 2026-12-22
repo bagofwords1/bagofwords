@@ -49,6 +49,24 @@ def is_run_refusal(exc: Optional[BaseException]) -> bool:
         "RateLimitExceeded", "UsageLimitExceeded", "ConnectionBusyError")
 
 
+def _access_rule_refusal(exc: Optional[BaseException]) -> Optional[str]:
+    """The reason an access rule refused a run, or None for any other failure:
+    the refusal escaped the code (in-process, or by type name from the
+    sandbox child), or the code caught it and returned no rows."""
+    from app.ai.code_execution.code_execution import SwallowedQueryError
+    from app.ai.code_execution.sandbox.runner import SandboxExecutionError
+    from app.data_sources.fabric_company_rls import PolicyRefusal
+
+    if isinstance(exc, PolicyRefusal):
+        return exc.reason
+    if isinstance(exc, SwallowedQueryError):
+        return exc.access_refusal
+    if isinstance(exc, SandboxExecutionError) and exc.exc_type == "PolicyRefusal":
+        prefix = "Refused by access rules: "
+        return exc.message[len(prefix):] if exc.message.startswith(prefix) else exc.message
+    return None
+
+
 def publish_to_catalog(entity, explicit=None) -> None:
     """Make "published" mean what every reader sees: the catalog tier.
 
@@ -565,6 +583,15 @@ class EntityService:
                 raise AppError.forbidden(ErrorCode.ENTITY_MONITORING_RUN_REFUSED, _monitoring_refusal(e)) from None
             if isinstance(e, SandboxExecutionError) and e.exc_type == "ParamError":
                 raise ParamError(e.message) from None
+            refused = _access_rule_refusal(e)
+            if refused is not None:
+                # The reader's own refusal: an access rule declined the query
+                # for them. It names only their SQL or their missing access
+                # (fabric_company_rls.PolicyRefusal), so it reaches them; the
+                # owner's run is not refused and could not tell them why.
+                logger.info("Entity %s: a run with parameter values was refused by access rules", entity_id)
+                raise AppError.forbidden(ErrorCode.ENTITY_ACCESS_RULE_REFUSED,
+                                         f"Refused by access rules: {refused}", reason=refused) from None
             logger.warning("Entity %s: its saved code failed in a run with parameter values (%s): %s",
                            entity_id, getattr(e, "exc_type", None) or type(e).__name__, describe_for_log(e))
             raise AppError(ErrorCode.ENTITY_RUN_FAILED, "The saved query failed to run.",

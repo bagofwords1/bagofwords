@@ -613,6 +613,15 @@ class SwallowedQueryError(AppError):
             params={"query_errors": list(errors[:3])},
         )
         self.errors = list(errors)
+        # The reason of an access-rule refusal among them, if any (the
+        # text after "Refused by access rules: "), safe to show the reader.
+        self.access_refusal: Optional[str] = None
+
+
+def _access_refusal_reason(exc: BaseException) -> Optional[str]:
+    """The reason of an access rule's refusal (PolicyRefusal), else None."""
+    from app.data_sources.fabric_company_rls import PolicyRefusal
+    return exc.reason if isinstance(exc, PolicyRefusal) else None
 
 
 def resolve_query_timeout(client, organization_settings) -> int:
@@ -1745,6 +1754,10 @@ class QueryCapturingClientWrapper:
                     # The whole text, as the code loop reports a refusal
                     # that escapes.
                     **({"error_message": str(e)} if isinstance(e, UnsafeSQLError) else {}),
+                    # An access rule's refusal names only the reader's own
+                    # SQL or their missing access: a run that ends without
+                    # rows reports it to the reader (SwallowedQueryError).
+                    **({"access_refusal": _access_refusal_reason(e)} if _access_refusal_reason(e) else {}),
                     # A policy refusal of what the agent wrote ends the
                     # attempt even when the code catches it; the code loop
                     # reads this tag.
@@ -2874,9 +2887,12 @@ class StreamingCodeExecutor:
         query can correctly return no rows, and code can recover from a failed
         query and go on to return real data.
         """
+        access_refusal = next((t["access_refusal"] for t in (timings or [])
+                               if isinstance(t, dict) and t.get("access_refusal")), None)
         terminal_errors = [str(t["error"]) for t in (timings or []) if t.get("error") and t.get("terminal")]
         if terminal_errors:
             error = SwallowedQueryError(terminal_errors)
+            error.access_refusal = access_refusal
             error.terminal_execution_error = True
             raise error
         if df is None or not isinstance(df, pd.DataFrame) or not df.empty:
@@ -2890,7 +2906,9 @@ class StreamingCodeExecutor:
             return
         if span is not None:
             span.set_attribute("code_execution.swallowed_query_errors", len(errors))
-        raise SwallowedQueryError(errors)
+        error = SwallowedQueryError(errors)
+        error.access_refusal = access_refusal
+        raise error
 
     def _build_http_client(self) -> Optional["MeteredHttp"]:
         """Return the code's `http` client when `enable_sandbox_web_fetch` is
