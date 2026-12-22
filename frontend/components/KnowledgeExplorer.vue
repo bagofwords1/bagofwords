@@ -432,7 +432,7 @@
       <div v-if="isChart" v-show="!(isMobile && pendingView)" class="relative min-w-0 flex-1">
         <AgentChartView v-model:show-all="showAllAgents" :folders="folderExplorer?.folders || []" :agents="agents" :ready="chartReady" :failed="chartFailed"
           :can-show-all="canViewAllAgents" :active="paneShown ? paneOwner : null" :level="chartLevel" :inset="paneShown && !isMobile ? chartPaneWidth : 0"
-          @select="onChartSelect" @level="onChartLevel" @retry="fetchAgents(); folderExplorer?.reload()" />
+          @select="onChartSelect" @level="goToLevel" @retry="fetchAgents(); folderExplorer?.reload()" />
       </div>
 
       <!-- ── Pane 2: Detail ───────────────────────────── -->
@@ -3168,15 +3168,6 @@ const onChartSelect = (node: ChartNode | null) => {
   cancelPaneClose()
   openPaneTab(paneTabs.value.some(tab => tab.key === keep) ? keep : 'overview')
 }
-// An open pane follows the reader into a folder, and back out of it.
-const onChartLevel = (folderId: string | null) => {
-  const left = chartLevel.value
-  goToLevel(folderId)
-  const shown = paneShown.value ? paneOwner.value : null
-  if (!folderId || !shown || editing.value || creating.value) return
-  const goingUp = folderExplorer.value?.folders.find((f: any) => f.id === left)?.parent_id === folderId
-  if (goingUp ? shown.id === left : shown.id !== folderId) folderExplorer.value?.open(folderId)
-}
 // The content stays until the pane has slid away.
 let paneCloseTimer: ReturnType<typeof setTimeout> | undefined
 const cancelPaneClose = () => { clearTimeout(paneCloseTimer); paneClosing.value = false }
@@ -4822,6 +4813,13 @@ const chartLevel = computed(() => isChart.value && typeof route.query.in === 'st
 const goToLevel = (folderId: string | null) => {
   if (folderId !== chartLevel.value) navigateTo({ path: '/agents/chart', query: folderId ? { in: folderId } : {} })
 }
+// An open pane follows the reader into a folder, and back out of it.
+watch(chartLevel, (level, left) => {
+  const shown = paneShown.value ? paneOwner.value : null
+  if (!level || !shown || editing.value || creating.value) return
+  const goingUp = folderExplorer.value?.folders.find((f: any) => f.id === left)?.parent_id === level
+  if (goingUp ? shown.id === left : shown.id !== level) folderExplorer.value?.open(level)
+})
 const explorerUrl = () => {
   if (!isChart.value) return panePath()
   const pane = paneClosing.value ? '' : panePath().slice('/agents/'.length)

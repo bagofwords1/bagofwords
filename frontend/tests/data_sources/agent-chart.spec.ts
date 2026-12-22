@@ -57,11 +57,23 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     await expect(pane).toBeHidden()
     await page.goBack()
     await expect(page.getByTestId('chart-levels')).toHaveCount(0)
-    await parentCard.hover()
-    await parentCard.getByTestId('chart-enter').click()
+    // The button shows on hover; retry while the chart is still gliding.
+    await expect(async () => {
+      await page.mouse.move(0, 0)
+      await parentCard.hover()
+      await parentCard.getByTestId('chart-enter').click({ timeout: 1000 })
+    }).toPass()
     await page.getByTestId('chart-up').click()
     await expect(page.getByTestId('chart-levels')).toHaveCount(0)
     await expect(card).toBeVisible()
+
+    // An open pane follows the level, Back included.
+    await page.goto(`/agents/chart?in=${childId}&pane=folders/${childId}`)
+    await expect(pane.getByTestId('pane-header')).toContainText(child)
+    await page.getByTestId('chart-levels').getByRole('button', { name: parent }).click()
+    await expect(pane.getByTestId('pane-header')).toContainText(parent)
+    await page.goBack()
+    await expect(pane.getByTestId('pane-header')).toContainText(child)
   } finally {
     if (ruleId) await page.request.delete(`/api/instructions/${ruleId}`, { headers })
     // Innermost first: a folder must be empty to be deleted.
