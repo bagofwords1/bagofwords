@@ -627,6 +627,9 @@ class LoadablesResolver:
         result["entities"][key] = frame
         _record_saved_query(result, entity, "run", params=dict(values), rows=len(frame),
                             ran_at=run.get("ran_at"))
+        # Its title under the ref as written, like a plain load, so the code
+        # can name it beside load_entity(ref, params=...) (entity_ref_labels).
+        result.setdefault("entity_titles", {})[ref] = entity.title or ""
         if getattr(entity, "protected_read", None):
             result.setdefault("protected_entities", {})[key] = frame
         await self._mark_entity_access(frame, entity, run.get("bow_source"))
