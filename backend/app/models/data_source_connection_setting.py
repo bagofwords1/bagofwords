@@ -9,7 +9,9 @@ class DataSourceConnectionSetting(BaseSchema):
 
     A connection is shared by every agent linked to it; this row narrows what
     ONE agent reads through it, without a second connection (and a second
-    sign-in per user). Today it carries the Slack channel scope:
+    sign-in per user). It carries two independent things: the agent's rule for
+    tables that appear later, under ``new_tables`` (see ``new_table_policy``),
+    and the Slack channel scope:
 
         {"allowed_channels": [{"id": "C0123ABCD", "name": "support", "is_private": false}, ...],
          "include_direct_messages": true}

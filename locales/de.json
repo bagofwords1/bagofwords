@@ -848,7 +848,10 @@
         "body": "Tabellen oder Spalten dieser Verbindung haben sich geändert. Prüfen Sie ihn im Trainingsmodus, damit die Anweisungen korrekt bleiben.",
         "title_named": "{agent}: Schema in {connection} geändert",
         "title_agent": "{agent}: Schema geändert",
-        "body_counts": "Tabellen hinzugefügt: {added} · entfernt: {removed} · geändert: {modified}. Prüfen Sie die Tabellen und Anweisungen des Agenten."
+        "body_counts": "Tabellen hinzugefügt: {added} · entfernt: {removed} · geändert: {modified}. Prüfen Sie die Tabellen und Anweisungen des Agenten.",
+        "title_activated": "{agent}: {n} neue Tabelle auf {connection} aktiviert | {agent}: {n} neue Tabellen auf {connection} aktiviert",
+        "body_activated": "Automatisch aktiviert, weil sie zur Einstellung dieses Agenten für neue Tabellen passen. Prüfe sie oder schalte die aus, die du nicht willst.",
+        "body_counts_activated": "Tabellen hinzugefügt: {added} ({n} automatisch aktiviert) · entfernt: {removed} · geändert: {modified}. Prüfe die Tabellen und Anweisungen des Agenten."
       },
       "instruction_suggestion": {
         "body_ai": "KI-generierte Anweisungsänderung wartet auf Prüfung.",
@@ -1021,7 +1024,8 @@
       "removedTables": "Entfernte Tabellen",
       "changedTables": "Geänderte Tabellen",
       "newInactive": "Neu in der Verbindung, für diesen Agenten nicht aktiv",
-      "more": "+{n} weitere Tabellen"
+      "more": "+{n} weitere Tabellen",
+      "autoActivated": "Automatisch aktiviert"
     },
     "clearHandled": "Erledigte entfernen",
     "handled": {
@@ -6294,7 +6298,9 @@
     "harness.not_available": "Dieses Harness ist für diese Unterhaltung nicht verfügbar",
     "harness.setting_locked": "Diese Einstellung ist von Ihrer Organisation gesperrt",
     "harness.setting_looser": "Nur ein Administrator der Organisation kann diese Einstellung weniger streng als die Organisation machen",
-    "harness.publish_forbidden": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten"
+    "harness.publish_forbidden": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten",
+    "data_source.new_tables_unsupported": "Diese Verbindung hat keine gemeinsame Tabellenliste, daher lassen sich neue Tabellen nicht aktivieren.",
+    "data_source.new_tables_patterns_invalid": "Höchstens {max} Muster mit jeweils bis zu {length} Zeichen."
   },
   "email": {
     "dashboardShare": {
@@ -8455,6 +8461,40 @@
     "usedHeader": "Verwendungen",
     "usedTooltip": "Ausgeführte Abfragen, die diese Spalte verwendet haben (fehlgeschlagene Versuche zählen im Ranking weniger)",
     "sortedByUsage": "Meistgenutzte zuerst"
+  },
+  "newTables": {
+    "settings": "Einstellungen für neue Tabellen",
+    "title": "Neue Tabellen",
+    "intro": "Lege fest, was passiert, wenn eine Aktualisierung eine Tabelle oder View findet, die dieser Agent noch nicht kennt.",
+    "tableCount": "{n} Tabelle | {n} Tabellen",
+    "toggleFor": "Neue Tabellen aus {name} aktivieren",
+    "include": "Einschließen",
+    "exclude": "Ausschließen",
+    "includePlaceholder": "Alle Tabellen, oder z. B. analytics.*, fct_*",
+    "excludePlaceholder": "z. B. *_tmp, *_staging",
+    "patternHint": "Muster durch Kommas trennen. * steht für beliebigen Text.",
+    "preview": "Passt auf {matching} der {total} Tabellen, die jetzt hier sind.",
+    "backfill": "Auch die {n} passende Tabelle aktivieren, die jetzt inaktiv ist | Auch die {n} passenden Tabellen aktivieren, die jetzt inaktiv sind",
+    "manyTables": "Das sind mehr als {limit} Tabellen. Der Agent antwortet dann möglicherweise langsamer und ungenauer.",
+    "personalSignIn": "Tabellen, die nur über die eigene Anmeldung einer Person gefunden werden, werden nicht aktiviert.",
+    "note": "Tabellen, die du ausschaltest, bleiben aus. Alle, die diesen Agenten nutzen können, können die hinzugefügten Tabellen abfragen.",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saved": "Einstellungen für neue Tabellen gespeichert",
+    "saveFailed": "Einstellungen für neue Tabellen konnten nicht gespeichert werden",
+    "loadFailed": "Tabellen konnten nicht geladen werden",
+    "backfilled": "{n} Tabelle aktiviert | {n} Tabellen aktiviert",
+    "summaryAll": "Neue Tabellen aus {connection} werden automatisch aktiviert",
+    "summaryInclude": "Neue Tabellen aus {connection}, die auf {include} passen, werden automatisch aktiviert",
+    "summaryExclude": "Neue Tabellen aus {connection} werden automatisch aktiviert, außer {exclude}",
+    "summaryBoth": "Neue Tabellen aus {connection}, die auf {include} passen, werden automatisch aktiviert, außer {exclude}",
+    "summaryMany": "Neue Tabellen aus {n} Verbindungen werden automatisch aktiviert",
+    "found": "Die Aktualisierung vom {time} hat {n} neue Tabelle gefunden: {activated} aktiviert, {inactive} inaktiv hinzugefügt. | Die Aktualisierung vom {time} hat {n} neue Tabellen gefunden: {activated} aktiviert, {inactive} inaktiv hinzugefügt.",
+    "showNew": "Nur neue anzeigen",
+    "showAll": "Alle anzeigen",
+    "dismiss": "Ausblenden",
+    "tagNew": "neu",
+    "tagActivated": "neu, automatisch aktiviert"
   },
   "fork": {
     "preparing": "Deine Kopie wird vorbereitet…",

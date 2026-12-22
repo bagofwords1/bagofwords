@@ -848,7 +848,10 @@
         "body": "Tabeller eller kolumner har ändrats på den här anslutningen. Granska den i träningsläge för att hålla instruktionerna korrekta.",
         "title_named": "{agent}: schemat ändrades i {connection}",
         "title_agent": "{agent}: schemat ändrades",
-        "body_counts": "Tabeller tillagda: {added} · borttagna: {removed} · ändrade: {modified}. Kontrollera agentens tabeller och instruktioner."
+        "body_counts": "Tabeller tillagda: {added} · borttagna: {removed} · ändrade: {modified}. Kontrollera agentens tabeller och instruktioner.",
+        "title_activated": "{agent}: {n} ny tabell aktiverad på {connection} | {agent}: {n} nya tabeller aktiverade på {connection}",
+        "body_activated": "Aktiverades automatiskt eftersom de matchar agentens inställning för nya tabeller. Granska dem eller stäng av dem du inte vill ha.",
+        "body_counts_activated": "Tillagda tabeller: {added} ({n} aktiverade automatiskt) · borttagna: {removed} · ändrade: {modified}. Kontrollera agentens tabeller och instruktioner."
       },
       "instruction_suggestion": {
         "body_ai": "AI-genererad instruktionsändring väntar på granskning.",
@@ -1021,7 +1024,8 @@
       "removedTables": "Borttagna tabeller",
       "changedTables": "Ändrade tabeller",
       "newInactive": "Nya i anslutningen, inte aktiva för den här agenten",
-      "more": "+{n} tabeller till"
+      "more": "+{n} tabeller till",
+      "autoActivated": "Aktiverade automatiskt"
     },
     "clearHandled": "Rensa hanterade",
     "handled": {
@@ -6294,7 +6298,9 @@
     "harness.not_available": "Den här selen är inte tillgänglig för den här konversationen",
     "harness.setting_locked": "Den här inställningen är låst av din organisation",
     "harness.setting_looser": "Bara en organisationsadministratör kan göra den här inställningen mindre strikt än organisationens",
-    "harness.publish_forbidden": "Bara den som hanterar alla selar kan erbjuda en till alla"
+    "harness.publish_forbidden": "Bara den som hanterar alla selar kan erbjuda en till alla",
+    "data_source.new_tables_unsupported": "Anslutningen har ingen delad tabellista, så nya tabeller kan inte aktiveras från den.",
+    "data_source.new_tables_patterns_invalid": "Använd högst {max} mönster på upp till {length} tecken vardera."
   },
   "email": {
     "dashboardShare": {
@@ -8455,6 +8461,40 @@
     "usedHeader": "Användningar",
     "usedTooltip": "Körda frågor som använde kolumnen (misslyckade försök väger mindre i rankningen)",
     "sortedByUsage": "Mest använda först"
+  },
+  "newTables": {
+    "settings": "Inställningar för nya tabeller",
+    "title": "Nya tabeller",
+    "intro": "Välj vad som händer när en uppdatering hittar en tabell eller vy som agenten inte har sett förut.",
+    "tableCount": "{n} tabell | {n} tabeller",
+    "toggleFor": "Aktivera nya tabeller från {name}",
+    "include": "Inkludera",
+    "exclude": "Uteslut",
+    "includePlaceholder": "Alla tabeller, eller t.ex. analytics.*, fct_*",
+    "excludePlaceholder": "t.ex. *_tmp, *_staging",
+    "patternHint": "Skilj mönster åt med kommatecken. * står för valfri text.",
+    "preview": "Matchar {matching} av de {total} tabeller som finns här nu.",
+    "backfill": "Aktivera också den {n} matchande tabell som är inaktiv nu | Aktivera också de {n} matchande tabeller som är inaktiva nu",
+    "manyTables": "Det är fler än {limit} tabeller. Agenten kan svara långsammare och mindre exakt.",
+    "personalSignIn": "Tabeller som bara hittas via en persons egen inloggning aktiveras inte.",
+    "note": "Tabeller du stänger av förblir avstängda. Alla som kan använda agenten kan fråga mot tabellerna den lägger till.",
+    "cancel": "Avbryt",
+    "save": "Spara",
+    "saved": "Inställningarna för nya tabeller har sparats",
+    "saveFailed": "Det gick inte att spara inställningarna för nya tabeller",
+    "loadFailed": "Det gick inte att läsa in tabellerna",
+    "backfilled": "{n} tabell aktiverad | {n} tabeller aktiverade",
+    "summaryAll": "Nya tabeller från {connection} aktiveras automatiskt",
+    "summaryInclude": "Nya tabeller från {connection} som matchar {include} aktiveras automatiskt",
+    "summaryExclude": "Nya tabeller från {connection} aktiveras automatiskt, utom {exclude}",
+    "summaryBoth": "Nya tabeller från {connection} som matchar {include} aktiveras automatiskt, utom {exclude}",
+    "summaryMany": "Nya tabeller från {n} anslutningar aktiveras automatiskt",
+    "found": "Uppdateringen {time} hittade {n} ny tabell: {activated} aktiverade, {inactive} tillagda som inaktiva. | Uppdateringen {time} hittade {n} nya tabeller: {activated} aktiverade, {inactive} tillagda som inaktiva.",
+    "showNew": "Visa bara nya",
+    "showAll": "Visa alla",
+    "dismiss": "Stäng",
+    "tagNew": "ny",
+    "tagActivated": "ny, aktiverad automatiskt"
   },
   "fork": {
     "preparing": "Förbereder din kopia…",

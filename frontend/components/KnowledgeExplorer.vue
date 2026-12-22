@@ -680,6 +680,8 @@
                 :show-save="panelCanUpdate"
                 :show-stats="true"
                 max-height="calc(100vh - 240px)"
+                @saved="onAgentTablesChanged(panelView.agentId)"
+                @catalog-changed="onAgentTablesChanged(panelView.agentId)"
               >
                 <template #reload-left>
                   <button type="button" class="h-7 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1" :title="$t('agentsPage.manageConnections')" @click="openConnModal(panelView.agentId)"><UIcon name="i-heroicons-link" class="w-3.5 h-3.5 text-ink-muted" />{{ $t('agentsPage.connections') }}</button>
@@ -2692,6 +2694,9 @@ const reloadTables = async (id: string) => {
   tablesRefreshKey.value++  // force the open TablesSelector panel to re-fetch
   toast.add({ title: t('agentsPage.toastTablesReloaded'), color: 'green' })
 }
+// The open panel saved a selection or refreshed the catalog: the tree keeps its
+// own copy of the active tables, so bring it along.
+const onAgentTablesChanged = async (id: string) => { agentLoaded.value.delete(id); await loadAgentMeta(id) }
 const reloadTools = async (id: string) => {
   for (const c of (agents.value.find(a => a.id === id)?.connections || [])) { try { await useMyFetch(`/connections/${c.id}/refresh-tools`, { method: 'POST' }) } catch {} }
   agentLoaded.value.delete(id); await loadAgentMeta(id); toast.add({ title: t('agentsPage.toastToolsReloaded'), color: 'green' })

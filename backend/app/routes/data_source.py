@@ -1,7 +1,9 @@
 import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Body, Query, Request, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from app.dependencies import get_async_db, release_request_db
 from typing import Literal, Optional, List, Union
 
@@ -871,6 +873,146 @@ async def _callers_slack_channels(db: AsyncSession, conn, user) -> Optional[List
          "is_private": r.get("kind") == "private channel"}
         for r in rows if r.get("kind") in ("channel", "private channel")
     ]
+
+
+class NewTablesRuleIn(BaseModel):
+    """What a manager chose for tables that appear later on one connection."""
+    auto_activate: bool = False
+    include: List[str] = []
+    exclude: List[str] = []
+    # Also switch on the tables that match and are off now. One time, on save.
+    activate_matching: bool = False
+
+
+class NewTablesPreviewIn(BaseModel):
+    include: List[str] = []
+    exclude: List[str] = []
+
+
+def _new_table_patterns(body) -> dict:
+    from app.errors import AppError, ErrorCode
+    from app.services.new_table_policy import MAX_PATTERN_LENGTH, MAX_PATTERNS, clean_patterns
+    out = {"include": clean_patterns(body.include), "exclude": clean_patterns(body.exclude)}
+    if any(len(v) > MAX_PATTERNS or any(len(p) > MAX_PATTERN_LENGTH for p in v) for v in out.values()):
+        raise AppError.bad_request(
+            ErrorCode.NEW_TABLES_PATTERNS_INVALID,
+            f"At most {MAX_PATTERNS} patterns of up to {MAX_PATTERN_LENGTH} characters each",
+            max=MAX_PATTERNS, length=MAX_PATTERN_LENGTH)
+    return out
+
+
+def _require_stored_catalog(organization: Organization) -> None:
+    # Same rule as GET full_schema: these routes read the stored table list too.
+    if getattr(organization, "withhold_unverified_company_content", False) is True:
+        raise HTTPException(status_code=403, detail="Stored table catalog unavailable")
+
+
+async def _new_tables_connection(db: AsyncSession, data_source_id: str, connection_id: str, organization: Organization):
+    from app.errors import AppError, ErrorCode
+    from app.services.new_table_policy import supports
+    _require_stored_catalog(organization)
+    conn = await _attached_connection(db, data_source_id, connection_id, organization)
+    if not supports(conn):
+        raise AppError.bad_request(
+            ErrorCode.NEW_TABLES_UNSUPPORTED, "This connection has no shared list of tables")
+    return conn
+
+
+async def _matching_tables(db: AsyncSession, data_source_id: str, connection_id: str, patterns: dict, user: User) -> tuple:
+    """The agent's tables on the connection as (id, name, is_active), and the
+    ones among them the patterns take."""
+    from app.services.new_table_policy import NameMatcher, catalog_rows
+    data_source = (await db.execute(
+        select(DataSource).options(selectinload(DataSource.connections)).where(DataSource.id == data_source_id)
+    )).scalar_one()
+    rows = await catalog_rows(db, data_source, connection_id, user)
+    matcher = NameMatcher(patterns["include"], patterns["exclude"])
+    return rows, [r for r in rows if matcher.matches(r.name)]
+
+
+@router.get("/data_sources/{data_source_id}/new-tables")
+@requires_resource_permission('data_source', 'manage')
+async def get_new_tables_rules(
+    data_source_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    """Per connection with a shared list of tables: whether this agent
+    activates the tables that appear on it later, and which ones."""
+    from app.services.new_table_policy import get_rules, rule_of, supports
+    _require_stored_catalog(organization)
+    conns = await data_source_service.get_domain_connections(db, data_source_id, organization)
+    rules = await get_rules(db, data_source_id)
+    return [
+        {"connection_id": str(c.id), "connection_name": c.name, "connection_type": c.type,
+         # Tables found only through one person's sign-in are never activated.
+         "personal_sign_in": (c.auth_policy or "system_only") == "user_required",
+         **rules.get(str(c.id), rule_of(None))}
+        for c in sorted(conns, key=lambda c: ((c.name or "").lower(), str(c.id))) if supports(c)
+    ]
+
+
+@router.post("/data_sources/{data_source_id}/connections/{connection_id}/new-tables/preview")
+@requires_resource_permission('data_source', 'manage')
+async def preview_new_tables_rule(
+    data_source_id: str,
+    connection_id: str,
+    body: NewTablesPreviewIn,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    """How many of the tables here now the patterns would take. Saves nothing."""
+    await _new_tables_connection(db, data_source_id, connection_id, organization)
+    rows, matching = await _matching_tables(
+        db, data_source_id, connection_id, _new_table_patterns(body), current_user)
+    return {
+        "total": len(rows), "matching": len(matching),
+        "matching_inactive": sum(1 for r in matching if not r.is_active),
+        # Past this an agent answers slower and less precisely; a warning only.
+        "soft_limit": data_source_service.CONTEXT_TABLE_SOFT_LIMIT,
+    }
+
+
+@router.put("/data_sources/{data_source_id}/connections/{connection_id}/new-tables")
+@requires_resource_permission('data_source', 'manage')
+async def put_new_tables_rule(
+    data_source_id: str,
+    connection_id: str,
+    body: NewTablesRuleIn,
+    http_request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    """Set the rule. It concerns tables that appear from now on: tables the
+    agent already has keep their state, except the matching inactive ones when
+    `activate_matching` asks for them."""
+    from app.services.new_table_policy import set_rule
+    patterns = _new_table_patterns(body)
+    await _new_tables_connection(db, data_source_id, connection_id, organization)
+    saved = await set_rule(db, data_source_id, connection_id, auto_activate=body.auto_activate, **patterns)
+    activated = 0
+    if body.auto_activate and body.activate_matching:
+        _, matching = await _matching_tables(db, data_source_id, connection_id, patterns, current_user)
+        ids = [str(r.id) for r in matching if not r.is_active]
+        if ids:
+            result = await data_source_service.update_tables_status_delta(
+                db=db, data_source_id=data_source_id, organization=organization,
+                activate=ids, current_user=current_user)
+            activated = result.activated_count
+    try:
+        await audit_service.log(
+            db=db, organization_id=organization.id, action="data_source.new_tables_rule_updated",
+            user_id=current_user.id, resource_type="data_source", resource_id=str(data_source_id),
+            details={"connection_id": str(connection_id), "auto_activate": saved["auto_activate"],
+                     "include": saved["include"], "exclude": saved["exclude"], "activated_count": activated},
+            request=http_request,
+        )
+    except Exception:
+        pass
+    return {"connection_id": str(connection_id), **saved, "activated_count": activated}
 
 
 @router.get("/data_sources/{data_source_id}/connections/{connection_id}/channel-scope")

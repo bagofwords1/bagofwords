@@ -848,7 +848,10 @@
         "body": "Tabelas ou colunas mudaram nesta conexão. Revise-o no modo de treinamento para manter as instruções precisas.",
         "title_named": "{agent}: o esquema mudou em {connection}",
         "title_agent": "{agent}: o esquema mudou",
-        "body_counts": "Tabelas adicionadas: {added} · removidas: {removed} · alteradas: {modified}. Verifique as tabelas e as instruções do agente."
+        "body_counts": "Tabelas adicionadas: {added} · removidas: {removed} · alteradas: {modified}. Verifique as tabelas e as instruções do agente.",
+        "title_activated": "{agent}: {n} tabela nova ativada em {connection} | {agent}: {n} tabelas novas ativadas em {connection}",
+        "body_activated": "Ativadas automaticamente porque correspondem à definição de tabelas novas deste agente. Reveja-as ou desative as que não quer.",
+        "body_counts_activated": "Tabelas adicionadas: {added} ({n} ativadas automaticamente) · removidas: {removed} · alteradas: {modified}. Verifique as tabelas e as instruções do agente."
       },
       "instruction_suggestion": {
         "body_ai": "Alteração de instrução gerada por IA aguardando revisão.",
@@ -1021,7 +1024,8 @@
       "removedTables": "Tabelas removidas",
       "changedTables": "Tabelas alteradas",
       "newInactive": "Novas na conexão, inativas para este agente",
-      "more": "+{n} outras tabelas"
+      "more": "+{n} outras tabelas",
+      "autoActivated": "Ativadas automaticamente"
     },
     "clearHandled": "Limpar tratados",
     "handled": {
@@ -6294,7 +6298,9 @@
     "harness.not_available": "Este harness não está disponível para esta conversa",
     "harness.setting_locked": "Esta configuração está bloqueada pela sua organização",
     "harness.setting_looser": "Só um administrador da organização pode deixar esta configuração menos restrita que a organização",
-    "harness.publish_forbidden": "Só quem gerencia todos os harnesses pode oferecer um a todos"
+    "harness.publish_forbidden": "Só quem gerencia todos os harnesses pode oferecer um a todos",
+    "data_source.new_tables_unsupported": "Esta ligação não tem uma lista de tabelas partilhada, por isso não é possível ativar tabelas novas.",
+    "data_source.new_tables_patterns_invalid": "Use no máximo {max} padrões de até {length} caracteres cada."
   },
   "email": {
     "dashboardShare": {
@@ -8455,6 +8461,40 @@
     "usedHeader": "Usos",
     "usedTooltip": "Consultas executadas que usaram esta coluna (tentativas com falha pesam menos no ranking)",
     "sortedByUsage": "Mais usadas primeiro"
+  },
+  "newTables": {
+    "settings": "Definições de tabelas novas",
+    "title": "Tabelas novas",
+    "intro": "Escolha o que acontece quando uma atualização encontra uma tabela ou vista que este agente ainda não conhecia.",
+    "tableCount": "{n} tabela | {n} tabelas",
+    "toggleFor": "Ativar tabelas novas de {name}",
+    "include": "Incluir",
+    "exclude": "Excluir",
+    "includePlaceholder": "Todas as tabelas, ou p. ex. analytics.*, fct_*",
+    "excludePlaceholder": "p. ex. *_tmp, *_staging",
+    "patternHint": "Separe os padrões com vírgulas. * representa qualquer texto.",
+    "preview": "Corresponde a {matching} das {total} tabelas que existem agora.",
+    "backfill": "Ativar também a {n} tabela correspondente que está inativa agora | Ativar também as {n} tabelas correspondentes que estão inativas agora",
+    "manyTables": "São mais de {limit} tabelas. O agente pode responder mais devagar e com menos precisão.",
+    "personalSignIn": "As tabelas encontradas apenas com a conta de uma pessoa não são ativadas.",
+    "note": "As tabelas que desativar continuam desativadas. Todos os que podem usar este agente poderão consultar as tabelas que ele adicionar.",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saved": "Definições de tabelas novas guardadas",
+    "saveFailed": "Não foi possível guardar as definições de tabelas novas",
+    "loadFailed": "Não foi possível carregar as tabelas",
+    "backfilled": "{n} tabela ativada | {n} tabelas ativadas",
+    "summaryAll": "As tabelas novas de {connection} são ativadas automaticamente",
+    "summaryInclude": "As tabelas novas de {connection} que correspondem a {include} são ativadas automaticamente",
+    "summaryExclude": "As tabelas novas de {connection} são ativadas automaticamente, exceto {exclude}",
+    "summaryBoth": "As tabelas novas de {connection} que correspondem a {include} são ativadas automaticamente, exceto {exclude}",
+    "summaryMany": "As tabelas novas de {n} ligações são ativadas automaticamente",
+    "found": "A atualização de {time} encontrou {n} tabela nova: {activated} ativadas, {inactive} adicionadas como inativas. | A atualização de {time} encontrou {n} tabelas novas: {activated} ativadas, {inactive} adicionadas como inativas.",
+    "showNew": "Mostrar só as novas",
+    "showAll": "Mostrar todas",
+    "dismiss": "Dispensar",
+    "tagNew": "nova",
+    "tagActivated": "nova, ativada automaticamente"
   },
   "fork": {
     "preparing": "Preparando sua cópia…",

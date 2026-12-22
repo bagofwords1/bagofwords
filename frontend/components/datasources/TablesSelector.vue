@@ -12,7 +12,7 @@
         @busy-change="onSchemaBusyChange(connection.id, $event)"
         @finished="onSchemaRefreshFinished" />
     </div>
-    <div class="shrink-0 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="table-view-toolbar">
+    <div class="relative shrink-0 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="table-view-toolbar">
       <div class="flex items-center gap-4">
         <slot name="reload-left" />
         <div class="flex items-center gap-4" :aria-label="t('tableErd.view')" role="group">
@@ -70,6 +70,8 @@
             </button>
           </div>
         </div>
+        <NewTablesRules v-if="canUpdate && newTableRules.length" ref="newTablesPanel" :ds-id="dsId" :rules="newTableRules"
+          @saved="onNewTableRulesSaved" />
       </div>
     </div>
 
@@ -321,6 +323,21 @@
            ratio is always N/N — it reads as a stat but carries no information. -->
       <div v-if="canUpdate && (hasActiveFilters || tableView === 'table')" class="text-2xs text-gray-500 dark:text-gray-400">
         {{ draftSelectedCount }}/{{ totalTables }} active
+        <template v-if="newTablesSummary"> ·
+          <button type="button" data-testid="new-tables-summary" class="text-start hover:underline" @click.stop="newTablesPanel?.show()">{{ newTablesSummary }}</button>
+        </template>
+      </div>
+      <!-- What the last refresh found, kept until dismissed: the notification
+           links here, often long after the refresh ran. -->
+      <div v-if="found.length" role="status" data-testid="new-tables-found"
+        class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:bg-blue-500/10 dark:text-blue-300">
+        <span class="min-w-0 flex-1">{{ t('newTables.found', foundCounts) }}</span>
+        <button type="button" class="font-medium hover:underline disabled:opacity-50" :disabled="catalogLoading" :aria-pressed="newOnly" @click="toggleNewOnly">
+          {{ newOnly ? t('newTables.showAll') : t('newTables.showNew') }}
+        </button>
+        <button type="button" class="inline-flex" :aria-label="t('newTables.dismiss')" :title="t('newTables.dismiss')" @click="dismissFound">
+          <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
 
@@ -420,6 +437,10 @@
                     <span v-if="isRoutine(table) && routineMeta(table).definition_available === false" class="ms-2 text-2xs text-amber-600 dark:text-amber-400">{{ t('tableErd.routineSourceHidden') }}</span>
                     <span v-if="table.rls_enabled" class="ms-2 text-2xs text-blue-500">{{ t('tableErd.rowFiltered') }}</span>
                     <span v-if="table.last_refresh_status === 'error'" class="ms-2 text-2xs text-red-500">{{ t('tableErd.refreshFailed') }}</span>
+                    <span v-if="foundState(table)" :data-testid="`new-tag-${table.name}`"
+                      class="ms-2 whitespace-nowrap rounded bg-blue-50 px-1 py-0.5 text-2xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                      {{ foundState(table) === 'activated' && isTableActive(tableKey(table)) ? t('newTables.tagActivated') : t('newTables.tagNew') }}
+                    </span>
                     <span v-if="!isTableActive(tableKey(table)) && canUpdate" class="ms-2 text-2xs px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">inactive</span>
                     <span v-if="isTableDirty(tableKey(table))" class="ms-1 text-2xs px-1 py-0.5 rounded bg-yellow-100 dark:bg-yellow-950 text-yellow-700 dark:text-yellow-300">modified</span>
                     <UTooltip v-if="hiddenColumnCount(table)" :text="t('tableErd.columnsHiddenTooltip')">
@@ -759,9 +780,11 @@
 </template>
 
 <script setup lang="ts">
-import { useScrollLock, useEventListener } from '@vueuse/core'
+import { useScrollLock, useEventListener, useLocalStorage } from '@vueuse/core'
 import Spinner from '@/components/Spinner.vue'
 import SchemaIdentityStatus from './SchemaIdentityStatus.vue'
+import NewTablesRules from './NewTablesRules.vue'
+import { describeRules, freshFinds, type NewTablesRule } from '~/utils/newTables'
 import { useCan } from '~/composables/usePermissions'
 const TablesCanvas = defineAsyncComponent(() => import('./TablesCanvas.vue'))
 import { tableId, matchesTable } from '~/utils/tableGraph'
@@ -910,7 +933,7 @@ const props = withDefaults(defineProps<{
   connectionFilter: '',
 })
 
-const emit = defineEmits<{ (e: 'saved', tables: Table[]): void; (e: 'error', err: any): void; (e: 'fullscreen-change', expanded: boolean): void }>()
+const emit = defineEmits<{ (e: 'saved', tables: Table[]): void; (e: 'catalog-changed'): void; (e: 'error', err: any): void; (e: 'fullscreen-change', expanded: boolean): void }>()
 
 // Let a parent composite (CatalogSelector) drive save across several
 // per-connection grids with one button. onSave is a hoisted declaration below.
@@ -969,6 +992,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
 })
 onBeforeUnmount(() => { bodyLocked.value = false; restoreAppSurface() })
 const toast = useToast()
+const { formatDateTime } = useFormatDate()
 const route = useRoute()
 const { triggerUserSignIn, isOAuthOnly } = useConnectionSignIn()
 
@@ -1359,8 +1383,66 @@ const discoveryFilter = computed(() => ({
   schema: selectedSchemas.value,
   connection: selectedConnections.value.length ? selectedConnections.value : props.connectionFilter.split(',').filter(Boolean),
   selected_state: filters.value.selectedState,
+  new_only: newOnly.value,
 }))
-const catalogMatches = computed(() => catalog.value.filter(table => matchesTable(table, discoveryFilter.value, isTableActive(tableKey(table)))))
+
+// ---- Tables that appear later --------------------------------------------
+// The agent's rule per connection, and what the last refresh found.
+const allNewTableRules = ref<NewTablesRule[]>([])
+const newTableRules = computed(() => {
+  const ids = props.connectionFilter.split(',').filter(Boolean)
+  return allNewTableRules.value.filter(rule => !ids.length || ids.includes(rule.connection_id))
+})
+const newTablesPanel = ref<InstanceType<typeof NewTablesRules> | null>(null)
+const newTablesSummary = computed(() => describeRules(newTableRules.value, t))
+const dismissedFinds = useLocalStorage<Record<string, string>>(() => `bow.newTables.dismissed.${props.dsId}`, {})
+const found = computed(() => freshFinds(newTableRules.value, dismissedFinds.value))
+const foundCounts = computed(() => {
+  const activated = found.value.reduce((n, rule) => n + rule.last_found!.activated_count, 0)
+  const inactive = found.value.reduce((n, rule) => n + rule.last_found!.inactive_count, 0)
+  const latest = found.value.map(rule => rule.last_found!.at).sort().pop()
+  return { n: activated + inactive, activated, inactive, time: latest ? formatDateTime(new Date(latest)) : '' }
+})
+const foundStates = computed(() => {
+  const states = new Map<string, 'activated' | 'inactive'>()
+  for (const rule of found.value) {
+    for (const name of rule.last_found!.inactive) states.set(`${rule.connection_id}:${name}`, 'inactive')
+    for (const name of rule.last_found!.activated) states.set(`${rule.connection_id}:${name}`, 'activated')
+  }
+  return states
+})
+const foundState = (table: Table) => foundStates.value.get(`${table.connection_id}:${table.name}`)
+const newOnly = ref(false)
+watch(() => found.value.length, (n) => { if (!n) newOnly.value = false })
+let rulesRequest = 0
+async function loadNewTableRules() {
+  const request = ++rulesRequest
+  if (!props.dsId || !props.canUpdate) { allNewTableRules.value = []; return }
+  const { data, error } = await useMyFetch(`/data_sources/${props.dsId}/new-tables`, { method: 'GET' })
+  if (request === rulesRequest) allNewTableRules.value = error.value ? [] : ((data.value as NewTablesRule[]) || [])
+}
+async function onNewTableRulesSaved(activated: number) {
+  await loadNewTableRules()
+  if (activated) await reloadKnownCatalog()
+}
+// "New" isn't something the paginated endpoint filters by, so this narrows the
+// complete catalog, like the diagram and bulk selection do.
+async function toggleNewOnly() {
+  if (!newOnly.value && !await loadCatalog()) {
+    toast.add({ title: t('newTables.loadFailed'), color: 'red' })
+    return
+  }
+  newOnly.value = !newOnly.value
+  page.value = 1
+}
+function dismissFound() {
+  dismissedFinds.value = Object.fromEntries(found.value.map(rule => [rule.connection_id, rule.last_found!.at])
+    .concat(Object.entries(dismissedFinds.value).filter(([id]) => !found.value.some(rule => rule.connection_id === id))))
+}
+
+const inView = (table: Table, filter: Record<string, any>) =>
+  (!filter.new_only || !!foundState(table)) && matchesTable(table, filter, isTableActive(tableKey(table)))
+const catalogMatches = computed(() => catalog.value.filter(table => inView(table, discoveryFilter.value)))
 const canvasActiveIds = computed(() => new Set(catalog.value.filter(table => isTableActive(tableKey(table))).map(tableId)))
 const canvasMatchIds = computed(() => new Set(catalogMatches.value.map(tableId)))
 const draftSelectedCount = computed(() => catalogLoaded.value ? canvasActiveIds.value.size : selectedCount.value + [...currentActiveState.value].reduce((n, [key, value]) => n + Number(value) - Number(originalActiveState.value.get(key)), 0))
@@ -1425,7 +1507,8 @@ function invalidateCatalog() {
 async function reloadKnownCatalog() {
   const reloadGraph = catalogLoaded.value || erdOpened.value
   invalidateCatalog()
-  await fetchTables()
+  await Promise.all([fetchTables(), loadNewTableRules()])
+  emit('catalog-changed')
   if (reloadGraph) await loadCatalog()
 }
 async function loadCatalog(): Promise<boolean> {
@@ -1521,7 +1604,7 @@ const groupedSchemas = computed(() => {
 })
 
 const hasActiveFilters = computed(() => {
-  return searchDebounced.value.trim() !== '' || selectedSchemas.value.length > 0 || selectedConnections.value.length > 0 || filters.value.selectedState !== null
+  return searchDebounced.value.trim() !== '' || selectedSchemas.value.length > 0 || selectedConnections.value.length > 0 || filters.value.selectedState !== null || newOnly.value
 })
 
 const hasPendingChanges = computed(() => {
@@ -1710,6 +1793,7 @@ function clearAllFilters() {
   filters.value.selectedState = null
   selectedSchemas.value = []
   selectedConnections.value = []
+  newOnly.value = false
   filterMenuOpen.value = false
   page.value = 1
   fetchTables()
@@ -1866,7 +1950,7 @@ async function setAllMatching(active: boolean) {
   const filter = JSON.parse(JSON.stringify(discoveryFilter.value))
   try {
     if (!await loadCatalog()) return
-    const matching = catalog.value.filter(table => matchesTable(table, filter, isTableActive(tableKey(table))))
+    const matching = catalog.value.filter(table => inView(table, filter))
     for (const table of matching) onTableToggle(tableKey(table), active)
   } finally { bulkUpdating.value = false }
 }
@@ -1998,7 +2082,9 @@ watch(() => [props.dsId, props.schema, props.connectionFilter, props.canUpdate],
     originalExcluded.value.clear()
     currentExcluded.value.clear()
     tableByKey.clear()
+    newOnly.value = false
     fetchTables()
+    loadNewTableRules()
     loadAuthConnections()
   }
 }, { immediate: true })

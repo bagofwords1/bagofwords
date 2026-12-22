@@ -848,7 +848,10 @@
         "body": "Tabelle o colonne di questa connessione sono cambiate. Verificalo in modalità addestramento per mantenere accurate le istruzioni.",
         "title_named": "{agent}: schema modificato in {connection}",
         "title_agent": "{agent}: schema modificato",
-        "body_counts": "Tabelle aggiunte: {added} · rimosse: {removed} · modificate: {modified}. Controlla le tabelle e le istruzioni dell'agente."
+        "body_counts": "Tabelle aggiunte: {added} · rimosse: {removed} · modificate: {modified}. Controlla le tabelle e le istruzioni dell'agente.",
+        "title_activated": "{agent}: {n} nuova tabella attivata su {connection} | {agent}: {n} nuove tabelle attivate su {connection}",
+        "body_activated": "Attivate automaticamente perché corrispondono all’impostazione delle nuove tabelle di questo agente. Controllale o disattiva quelle che non vuoi.",
+        "body_counts_activated": "Tabelle aggiunte: {added} ({n} attivate automaticamente) · rimosse: {removed} · modificate: {modified}. Controlla le tabelle e le istruzioni dell’agente."
       },
       "instruction_suggestion": {
         "body_ai": "Modifica di istruzione generata dall'IA in attesa di revisione.",
@@ -1021,7 +1024,8 @@
       "removedTables": "Tabelle rimosse",
       "changedTables": "Tabelle modificate",
       "newInactive": "Nuove nella connessione, non attive per questo agente",
-      "more": "+{n} altre tabelle"
+      "more": "+{n} altre tabelle",
+      "autoActivated": "Attivate automaticamente"
     },
     "clearHandled": "Cancella gestiti",
     "handled": {
@@ -6294,7 +6298,9 @@
     "harness.not_available": "Questo harness non è disponibile per questa conversazione",
     "harness.setting_locked": "Questa impostazione è bloccata dalla tua organizzazione",
     "harness.setting_looser": "Solo un amministratore dell'organizzazione può rendere questa impostazione meno rigida rispetto all'organizzazione",
-    "harness.publish_forbidden": "Solo chi gestisce tutti gli harness può offrirne uno a tutti"
+    "harness.publish_forbidden": "Solo chi gestisce tutti gli harness può offrirne uno a tutti",
+    "data_source.new_tables_unsupported": "Questa connessione non ha un elenco di tabelle condiviso, quindi non è possibile attivarne di nuove.",
+    "data_source.new_tables_patterns_invalid": "Usa al massimo {max} pattern di {length} caratteri ciascuno."
   },
   "email": {
     "dashboardShare": {
@@ -8455,6 +8461,40 @@
     "usedHeader": "Utilizzi",
     "usedTooltip": "Query eseguite che hanno usato questa colonna (i tentativi falliti pesano meno nel ranking)",
     "sortedByUsage": "Le più usate per prime"
+  },
+  "newTables": {
+    "settings": "Impostazioni delle nuove tabelle",
+    "title": "Nuove tabelle",
+    "intro": "Scegli cosa succede quando un aggiornamento trova una tabella o una vista che questo agente non conosceva.",
+    "tableCount": "{n} tabella | {n} tabelle",
+    "toggleFor": "Attiva le nuove tabelle di {name}",
+    "include": "Includi",
+    "exclude": "Escludi",
+    "includePlaceholder": "Tutte le tabelle, o ad es. analytics.*, fct_*",
+    "excludePlaceholder": "ad es. *_tmp, *_staging",
+    "patternHint": "Separa i pattern con virgole. * sta per qualsiasi testo.",
+    "preview": "Corrisponde a {matching} delle {total} tabelle presenti ora.",
+    "backfill": "Attiva anche la {n} tabella corrispondente ora inattiva | Attiva anche le {n} tabelle corrispondenti ora inattive",
+    "manyTables": "Sono più di {limit} tabelle. L’agente potrebbe rispondere più lentamente e con meno precisione.",
+    "personalSignIn": "Le tabelle trovate solo con l’accesso personale di qualcuno non vengono attivate.",
+    "note": "Le tabelle che disattivi restano disattivate. Chiunque possa usare questo agente potrà interrogare le tabelle che aggiunge.",
+    "cancel": "Annulla",
+    "save": "Salva",
+    "saved": "Impostazioni delle nuove tabelle salvate",
+    "saveFailed": "Impossibile salvare le impostazioni delle nuove tabelle",
+    "loadFailed": "Impossibile caricare le tabelle",
+    "backfilled": "{n} tabella attivata | {n} tabelle attivate",
+    "summaryAll": "Le nuove tabelle di {connection} vengono attivate automaticamente",
+    "summaryInclude": "Le nuove tabelle di {connection} che corrispondono a {include} vengono attivate automaticamente",
+    "summaryExclude": "Le nuove tabelle di {connection} vengono attivate automaticamente, tranne {exclude}",
+    "summaryBoth": "Le nuove tabelle di {connection} che corrispondono a {include} vengono attivate automaticamente, tranne {exclude}",
+    "summaryMany": "Le nuove tabelle di {n} connessioni vengono attivate automaticamente",
+    "found": "L’aggiornamento del {time} ha trovato {n} nuova tabella: {activated} attivate, {inactive} aggiunte come inattive. | L’aggiornamento del {time} ha trovato {n} nuove tabelle: {activated} attivate, {inactive} aggiunte come inattive.",
+    "showNew": "Mostra solo le nuove",
+    "showAll": "Mostra tutte",
+    "dismiss": "Chiudi",
+    "tagNew": "nuova",
+    "tagActivated": "nuova, attivata automaticamente"
   },
   "fork": {
     "preparing": "Preparazione della tua copia…",
