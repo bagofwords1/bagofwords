@@ -250,6 +250,9 @@
                                         <UTooltip v-if="model.model_kind === 'transcription'" :text="$t('settings.llms.transcription.badgeTooltip')">
                                             <UBadge size="xs" color="teal" variant="subtle" data-testid="llm-transcription-badge">{{ $t('settings.llms.transcription.badge') }}</UBadge>
                                         </UTooltip>
+                                        <UTooltip v-if="voiceModelId === model.id" :text="$t('settings.llms.transcription.inUseTooltip')">
+                                            <UBadge size="xs" color="green" variant="subtle" data-testid="llm-voice-in-use-badge">{{ $t('settings.llms.transcription.inUse') }}</UBadge>
+                                        </UTooltip>
                                         <span
                                             v-for="g in groupDefaultsByModel[model.id] || []"
                                             :key="g"
@@ -580,7 +583,14 @@ const confirmAutoRouter = async (value: RoutingDecision) => {
     }
 };
 
-const addModelKind = ref<'chat' | 'decision'>('chat');
+const addModelKind = ref<'chat' | 'decision' | 'transcription'>('chat');
+// The transcription model voice messages go to right now (WhatsApp settings
+// choose it; see /settings/integrations), marked in the table.
+const voiceModelId = ref<string | null>(null);
+const loadVoice = async () => {
+    const res = await useMyFetch('/llm/voice', { method: 'GET' });
+    if (res.status.value === 'success') voiceModelId.value = (res.data.value as any)?.effective_model_id || null;
+};
 const openAddDecisionModel = () => {
     autoRouterModalOpen.value = false;
     addModelKind.value = 'decision';
@@ -845,6 +855,8 @@ const getModels = async () => {
   });
 
   models.value = (response.data.value as unknown as Model[]) || [];
+  // Enabling, disabling, adding or deleting a model can change the voice model.
+  if (models.value.some((m) => m.model_kind === 'transcription') || voiceModelId.value) await loadVoice();
 }
 
 const getProviders = async () => {
@@ -881,6 +893,11 @@ onMounted(async () => {
     // The fallback chain is org-wide and admin-only to read.
     if (isLlmAdmin.value) await loadFallback();
     await loadPii();
+    // /settings/models?add=transcription (the WhatsApp settings link here).
+    if (useRoute().query.add === 'transcription' && isLlmAdmin.value) {
+        addModelKind.value = 'transcription';
+        addModelModalOpen.value = true;
+    }
 });
 
 const handleProviderModalClose = async (value: boolean) => {

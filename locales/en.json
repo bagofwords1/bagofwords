@@ -4328,7 +4328,19 @@
           "connectedUsersCount": "{count} people",
           "usersSearchPlaceholder": "Search by name or number",
           "usersSearchEmpty": "No users match your search",
-          "webhookSharedNote": "The same webhook URL applies to all your numbers."
+          "webhookSharedNote": "The same webhook URL applies to all your numbers.",
+          "voiceTitle": "Voice messages",
+          "voiceDesc": "People can send voice messages to your numbers. The model chosen here turns them into text before the agent reads them. Applies to all numbers.",
+          "voiceAutomatic": "Automatic ({model})",
+          "voiceAutomaticNone": "Automatic",
+          "voiceOff": "Off",
+          "voiceUnavailableOption": "Chosen model (no longer available)",
+          "voiceStatusOn": "Voice messages are on, transcribed by {model}.",
+          "voiceStatusOff": "Voice messages are off. People who send one are asked to send text or a photo.",
+          "voiceStatusNone": "Voice messages are off: no transcription model is enabled.",
+          "voiceStatusUnavailable": "Voice messages are off: the chosen model was disabled or removed. Choose another one.",
+          "voiceAddModel": "Add a transcription model",
+          "voiceSaved": "Voice message setting saved"
         },
         "googleChat": {
           "title": "Google Chat Integration",
@@ -5907,7 +5919,17 @@
       "transcription": {
         "badge": "Transcription",
         "badgeTooltip": "A transcription model turns voice messages into text for the agent. It is never used for chat. Disable it to stop accepting voice messages.",
-        "perMinute": "Per minute"
+        "perMinute": "Per minute",
+        "addNote": "Turns voice messages into text for the agent. Available on OpenAI and Azure providers. The model is tested before it is saved.",
+        "noProvider": "Add an OpenAI or Azure provider first: transcription models run on those.",
+        "priceLabel": "Price per minute",
+        "priceTooltip": "USD per minute of audio. Used for the cost shown in monitoring.",
+        "priceInvalid": "Price per minute must be zero or more",
+        "testLabel": "Try it with a sample recording",
+        "testButton": "Test",
+        "testHeard": "Heard: “{text}”",
+        "inUse": "In use for voice",
+        "inUseTooltip": "Voice messages are transcribed by this model. Change it in the WhatsApp settings."
       },
       "decision": {
         "badge": "Decision",

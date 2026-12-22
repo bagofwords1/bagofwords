@@ -474,6 +474,22 @@ class OrganizationSettingsService:
                             )
                         # Normalize so a {'value': [...]} payload is stored as the bare list.
                         value_update = new_value
+                    # Voice messages on WhatsApp: automatic (empty), "off", or an
+                    # enabled transcription model of this organization.
+                    if key == 'whatsapp_voice_model_id':
+                        from app.services.voice_transcription import VOICE_OFF, enabled_transcription_models
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if new_value in (None, ''):
+                            value_update = None
+                        elif new_value == VOICE_OFF:
+                            value_update = VOICE_OFF
+                        elif not isinstance(new_value, str) or new_value not in {
+                            str(m.id) for m in await enabled_transcription_models(db, str(organization.id))
+                        }:
+                            raise HTTPException(status_code=400,
+                                                detail="Choose an enabled transcription model of this organization.")
+                        else:
+                            value_update = new_value
                     # Range check for the Teams/WhatsApp/Google Chat conversation
                     # reuse windows (plain-int settings, edited from the Channels page).
                     if key in ('teams_session_max_age_hours', 'whatsapp_session_max_age_hours', 'google_chat_session_max_age_hours'):

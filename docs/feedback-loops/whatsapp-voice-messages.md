@@ -29,7 +29,9 @@ TESTING=true ENVIRONMENT=production uv run pytest --db=sqlite -q \
   tests/e2e/rbac/test_transcription_models_not_chat.py
 ```
 
-Observed: `39 passed`. Before the change `tests/e2e/test_whatsapp_voice.py`
+Observed: `39 passed` for these three; with the Azure client and model-choice
+tests added later (`tests/unit/test_azure_speech_client.py`,
+`tests/e2e/rbac/test_voice_model_choice.py`) the count is in the PR. Before the change `tests/e2e/test_whatsapp_voice.py`
 cannot pass: there is no transcription model in the catalog for its
 `voice_models` fixture to find.
 
@@ -80,32 +82,107 @@ run on `OpenAIResponsesClient`, a separate class from `OpenAi`, and only the
 latter had the method. Fixed in `openai_responses_client.py` and pinned by the
 `[OpenAi, OpenAIResponsesClient]` parametrization in `test_transcription.py`.
 
+## Loop C — Azure, and choosing the model (real Azure Speech; Meta simulated)
+
+The same loop with an Azure resource that has Azure Speech:
+
+```bash
+OPENAI_API_KEY=... AZURE_SPEECH_ENDPOINT=https://<resource>.cognitiveservices.azure.com/ AZURE_SPEECH_KEY=... \
+  uv run --no-sync python ../tools/agent/whatsapp_voice_loop.py
+```
+
+It adds `mai-transcribe-2` and `mai-transcribe-2.5` to an Azure provider through
+`POST /api/llm/models` (the Add Model dialog's call, which really tests the
+model first), chooses each for voice in the WhatsApp settings and repeats the
+questions. Observed, 21 checks, all the product ones passing:
+
+```
+PASS an Azure model id that does not exist fails the test with the reason
+       The provider does not know this model id. Azure Speech answered 400: Requested MAI
+       transcription model 'not-a-model' is not supported.
+PASS mai-transcribe-2.5 is added to the Azure provider after a real test call
+PASS mai-transcribe-2: an English voice message is answered
+PASS mai-transcribe-2: a Hebrew voice message is answered in Hebrew
+PASS mai-transcribe-2.5: an English voice message is answered
+PASS mai-transcribe-2.5: a Hebrew voice message is answered in Hebrew
+PASS an M4A file is answered as unreadable while Azure is chosen
+PASS switched off in the WhatsApp settings, voice is answered as unreadable
+PASS the chosen model switched off: voice is off, not sent to another provider
+```
+
+(The one FAIL of that run, "automatic stays on the provider the organization
+chats on", was the script comparing against the wrong row; the API showed the
+automatic choice on OpenAI, the provider of the default chat model. The check
+is fixed.)
+
+`llm_usage_records` after it: `mai-transcribe-2` 13 s of audio, $0.00195
+($0.009 a minute); `mai-transcribe-2.5` 7 s at no price (preview, none
+published); every row carries the person's user id.
+
+The same was driven in the browser: `/settings/models?add=transcription` opens
+Add Model on Transcription; a wrong id shows Azure's refusal; the suggestion
+fills id, name and price; Test shows `Heard: “This is a test of voice
+messages.”`; the saved row shows "Per minute $0.009". In the WhatsApp settings
+the picker lists Automatic, each model and Off, and the models table moves its
+"In use for voice" marker with the choice. Screenshots:
+`media/pr/whatsapp-voice-messages/`.
+
+What was probed against the real service before writing the client:
+
+| Question | Observed |
+|---|---|
+| Which hostnames serve `/speechtotext/transcriptions:transcribe` | all three of the resource: `*.cognitiveservices.azure.com`, `*.openai.azure.com`, `*.services.ai.azure.com` |
+| Formats `mai-transcribe-2` reads | OGG/Opus, MP3, WAV, FLAC. Refused as `invalid_audio`: M4A, AAC, WebM |
+| No model named, no language | Hebrew comes back as English-sounding gibberish: the model is always named |
+| Model named, no language | language detected (`he`, `en`) |
+| Key in `api-key` instead of `Ocp-Apim-Subscription-Key` | 401 |
+| Silence | 200 with empty text |
+
 ## The change
 
 - **A third model kind, `transcription`.** `gpt-transcribe` joins the OpenAI
-  catalog (`llm_model.py`), so preset OpenAI providers get it at the next
-  catalog sync, enabled. Every query that picks a chat model now excludes
+  catalog (`llm_model.py`), so OpenAI providers get it at the next catalog
+  sync, enabled. Every query that picks a chat model now excludes
   `NON_CHAT_MODEL_KINDS`; the default, personal default, report model, explicit
   pick and fallback order refuse it.
-- **`LLM.transcribe`** (`llm.py`) over `OpenAi.transcribe`
-  (`/audio/transcriptions`). Usage is seconds of audio, recorded as prompt
-  tokens against a rate of $75 per million seconds.
+- **`LLM.transcribe`** (`llm.py`). OpenAI: `/audio/transcriptions`
+  (`OpenAi.transcribe`). Azure: Azure Speech fast transcription with a
+  MAI-Transcribe model (`azure_speech_client.py`), reached at the resource
+  root whatever chat endpoint the admin pasted. Usage is seconds of audio,
+  recorded as prompt tokens against a rate per million seconds.
+- **Azure models are added, not synced.** Azure Speech is not on every
+  resource or region, so the admin adds `mai-transcribe-2` in Add Model
+  (type Transcription), where known ids and the price are offered. A
+  transcription model is tested with a bundled 2.5-second recording
+  (`services/assets/voice_test.ogg`) when it is added and whenever it is
+  switched on, and is refused with the provider's reason when it does not
+  answer.
+- **The voice model is a WhatsApp setting** (`whatsapp_voice_model_id`):
+  a model, Off, or Automatic. Automatic prefers the provider of the default
+  chat model. A chosen model that is switched off or deleted turns voice off;
+  audio is never sent to a provider the admin did not choose.
 - **WhatsApp** (`whatsapp_adapter.py`, `external_platform_manager.py`): audio
-  in a format the API reads (OGG/Opus, MP3, M4A) is downloaded after the
-  rate-limit check and transcribed; the transcript is the message text from
-  there on. No enabled transcription model: the old "unsupported" reply.
-- **Settings**: the model shows with a "Transcription" badge and a per-minute
-  price, without the chat-only controls. Turning it off turns voice off.
+  the chosen model's provider reads (OGG/Opus and MP3 everywhere, M4A on
+  OpenAI only) is downloaded after the rate-limit check and transcribed; the
+  transcript is the message text from there on. Otherwise: the old
+  "unsupported" reply.
+- **Settings**: the model shows with a "Transcription" badge, a per-minute
+  price and, when it is the one in use, "In use for voice".
 
 ## What this proves / regression notes
 
-- Proven live: OGG/Opus goes to OpenAI as recorded; English and Hebrew are
-  transcribed and answered in kind; cost lands in the usage table.
+- Proven live: OGG/Opus goes to OpenAI and to Azure as recorded; English and
+  Hebrew are transcribed and answered in kind by `gpt-transcribe`,
+  `mai-transcribe-2` and `mai-transcribe-2.5`; cost lands in the usage table.
 - Not exercised against the real Meta: download of a real voice message. The
   simulator serves the bytes the same way the photo path already relies on.
-- Not covered: Azure, Bedrock and Anthropic have no transcription model in the
-  catalog, so organizations on those alone keep the "unsupported" reply. AAC
-  and AMR audio files are answered as unsupported (the API does not read them).
-- Related suites re-run with the change: 466 passed, 5 skipped (WhatsApp
-  adapter, webhook, photos, multi-number, reply signals; LLM providers, model
-  RBAC, group defaults, image models).
+- Not exercised live: Azure with Microsoft Entra ID sign-in (the client sends
+  `Authorization: Bearer`, as Microsoft documents; covered by a unit test
+  only), an Azure resource without Speech, and recordings longer than a few
+  seconds.
+- Not covered: Bedrock and Anthropic have no speech-to-text here, so
+  organizations on those alone keep the "unsupported" reply. AAC and AMR audio
+  files are answered as unsupported.
+- `mai-transcribe-2.5` is a preview with no published price; it is offered as
+  a suggestion without one. The `mai-transcribe-2` price ($0.54 per audio
+  hour) is from Microsoft's retail prices API, read 2026-12-22.
