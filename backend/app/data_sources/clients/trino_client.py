@@ -59,6 +59,7 @@ import re
 import tempfile
 import threading
 import time
+from app.core.egress import PinnedHTTPAdapter
 from app.utils.env import env_float, env_int
 
 logger = logging.getLogger(__name__)
@@ -86,8 +87,10 @@ def _split_list(value) -> List[str]:
     return out
 
 
-class _TrustPinnedSession(requests.Session):
-    """An HTTP session whose TLS trust is the connection's own setting.
+class _TrinoSession(requests.Session):
+    """The driver's HTTP session: every connection it opens is checked against
+    the outbound policy (`PinnedHTTPAdapter`), and its TLS trust is the
+    connection's own setting when it has one (`verify` not None).
 
     ``requests`` lets ``REQUESTS_CA_BUNDLE`` / ``CURL_CA_BUNDLE`` override a
     session's ``verify``: on a deployment that sets either (a corporate proxy
@@ -101,17 +104,22 @@ class _TrustPinnedSession(requests.Session):
     on the identity, and on this object only by its trust setting.)
     """
 
-    def __init__(self, verify):
+    def __init__(self, verify=None):
         super().__init__()
-        self.verify = verify
+        adapter = PinnedHTTPAdapter()
+        self.mount("http://", adapter)
+        self.mount("https://", adapter)
+        self._own_trust = verify is not None
+        if self._own_trust:
+            self.verify = verify
 
     def merge_environment_settings(self, url, proxies, stream, verify, cert):
-        if verify is None:
+        if verify is None and self._own_trust:
             verify = self.verify
         return super().merge_environment_settings(url, proxies, stream, verify, cert)
 
     def __repr__(self) -> str:
-        return f"TrinoSession(verify={self.verify!r})"
+        return f"TrinoSession(verify={self.verify if self._own_trust else None!r})"
 
 
 def _principal_forms(principal: str) -> set:
@@ -623,9 +631,11 @@ class TrinoClient(DataSourceClient):
 
     @cached_property
     def _http_session(self):
-        """Only when the connection states its own TLS trust (a pasted CA, or
-        verification off); otherwise the driver's default session is used."""
-        return _TrustPinnedSession(False if not self.verify_ssl else self._ca_bundle_path())
+        """Given to the driver always: its own default session would connect
+        without the outbound policy's check."""
+        if self.protocol != "https":
+            return _TrinoSession()
+        return _TrinoSession(False if not self.verify_ssl else self._ca_bundle_path() or None)
 
     def _connect_args(self) -> Dict[str, Any]:
         """DBAPI kwargs the SQLAlchemy URL cannot carry (`http_scheme` and
@@ -633,6 +643,7 @@ class TrinoClient(DataSourceClient):
         args: Dict[str, Any] = {
             "http_scheme": self.protocol,
             "source": QUERY_SOURCE,
+            "http_session": self._http_session,
         }
         if self.use_kerberos:
             args["auth"] = self._kerberos_auth
@@ -643,8 +654,6 @@ class TrinoClient(DataSourceClient):
                 ca = self._ca_bundle_path()
                 if ca:
                     args["verify"] = ca
-            if "verify" in args:
-                args["http_session"] = self._http_session
         if self.role:
             args["roles"] = {"system": self.role}
         if self.timezone:

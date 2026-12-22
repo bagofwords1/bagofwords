@@ -231,7 +231,7 @@ def test_a_refresh_keeps_waiting_for_input(corpus, corpus_rows, test_client, con
 
 
 @pytest.mark.e2e
-def test_a_refresh_marks_a_readers_rows_stale_on_a_waiting_step_and_their_next_run_waits_again(  # S15
+def test_a_refresh_marks_a_readers_rows_stale_on_a_waiting_step_and_their_next_run_keeps_their_value(  # S15
         corpus, corpus_rows, test_client, context_dash):
     aid, release = context_dash
     copies = _copies(corpus_rows, release)
@@ -253,9 +253,11 @@ def test_a_refresh_marks_a_readers_rows_stale_on_a_waiting_step_and_their_next_r
     assert after["data"]["rows"] == [] and after["data"]["info"]["needs_input"] == ["customer_id"]
 
     run = _run(test_client, corpus, aid)
-    assert run["steps_needing_input"] == 1 and run["steps_failed"] == 0, run
+    # The copy waits again; the reader's own last choice survives the refresh.
+    assert run["steps_needing_input"] == 0 and run["steps_failed"] == 0, run
     step = _step(test_client, corpus, aid, waiting["id"], "member")
-    assert step["viewer_result"]["needs_input"] == ["customer_id"] and step["data"]["rows"] == []
+    assert "needs_input" not in step["viewer_result"]
+    assert [r["לקוח"] for r in step["data"]["rows"]] == [14]
 
 
 # ── a wait is not access ─────────────────────────────────────────────────

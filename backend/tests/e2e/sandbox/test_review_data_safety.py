@@ -62,7 +62,7 @@ def test_a_running_sandbox_that_cannot_be_reached_is_not_recreated(world, report
     """A router outage with the server still reachable: the container is
     running, its health endpoint is not. Recreating would delete the workspace."""
     rep = report()
-    first = world.run_code(rep, world.admin_id, code("echo precious > /workspace/note.txt"))
+    first = world.run_code(rep, world.admin_id, code("echo precious > note.txt"))
     stub_id = _row(world, first.sandbox_id).driver_ref["stub_id"]
 
     async def no_answer(self):
@@ -70,7 +70,7 @@ def test_a_running_sandbox_that_cannot_be_reached_is_not_recreated(world, report
     with monkeypatch.context() as outage:
         outage.setattr(SandboxRuntimeClient, "health", no_answer)
         with pytest.raises(SandboxError) as refused:
-            world.run_code(rep, world.admin_id, code("cat /workspace/note.txt"))
+            world.run_code(rep, world.admin_id, code("cat note.txt"))
         assert refused.value.code == errors.UNAVAILABLE and refused.value.status == 503
         assert "Nothing in it was changed" in refused.value.message
 
@@ -84,7 +84,7 @@ def test_a_running_sandbox_that_cannot_be_reached_is_not_recreated(world, report
         assert _row(world, first.sandbox_id).state == "ready"
 
     # The outage ends: the same sandbox, with its file.
-    again = world.run_code(rep, world.admin_id, code("cat /workspace/note.txt"))
+    again = world.run_code(rep, world.admin_id, code("cat note.txt"))
     assert (again.sandbox_id, again.recreated, again.stdout) == (first.sandbox_id, False, "precious\n")
 
 
@@ -136,7 +136,7 @@ def test_two_overlapping_exports_of_one_sandbox_do_not_mix_their_bytes(world):
 
 def test_a_second_snapshot_request_waits_its_turn_instead_of_overlapping(world, report, test_client, admin, monkeypatch):
     rep = report()
-    sandbox_id = world.run_code(rep, world.admin_id, code("echo data > /workspace/f.txt")).sandbox_id
+    sandbox_id = world.run_code(rep, world.admin_id, code("echo data > f.txt")).sandbox_id
     seen = {}
     real_take = snapshots.take
 

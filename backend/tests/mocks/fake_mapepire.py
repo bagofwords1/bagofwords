@@ -104,6 +104,10 @@ class FakeMapepireServer:
             f.write(key_pem)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(cert_path, key_path)
+        # websockets reads and writes one TLS connection from two threads. A TLS
+        # 1.3 session ticket arrives right after the handshake, while the client
+        # writes its request, and now and then that breaks the connection.
+        ctx.num_tickets = 0
 
         self._server = serve(self._handle, self.host, self.port, ssl=ctx,
                              process_request=self._auth)
