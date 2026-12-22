@@ -1,11 +1,11 @@
 <template>
   <section class="relative flex h-full min-h-0 w-full flex-col" data-testid="folder-knowledge">
-    <header v-if="!bare || canTrain" class="flex shrink-0 items-center gap-2 px-4 text-sm" :class="bare ? 'absolute end-0 top-2.5' : 'h-11 border-b border-line'">
-      <button v-if="!bare" type="button" class="flex min-w-0 items-center gap-1.5 rounded text-start font-medium hover:bg-surface-muted" @click="emit('section')">
+    <header v-if="!bare" class="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4 text-sm">
+      <button type="button" class="flex min-w-0 items-center gap-1.5 rounded text-start font-medium hover:bg-surface-muted" @click="emit('section')">
         <UIcon name="i-heroicons-folder-open" class="size-4 shrink-0 text-ink-muted" />
         <span class="truncate">{{ folder.name }}</span>
       </button>
-      <template v-if="section && !bare">
+      <template v-if="section">
         <UIcon name="i-heroicons-chevron-right" class="size-3 shrink-0 text-ink-muted rtl:rotate-180" />
         <span class="text-ink-muted">{{ $t('agentsPage.' + section) }}</span>
       </template>
@@ -15,16 +15,22 @@
       </UButton>
     </header>
     <div class="min-h-0 flex-1 overflow-auto" :class="{'p-3': !section}">
-    <template v-if="!section">
+    <FolderSettingsPanel v-if="section === 'settings' && folder.can_manage" class="p-3" part="danger" :folder="folder" :folders="folders" :revision="accessRevision" :has-knowledge="kinds.some(k => items[k].length > 0)"
+      @deleted="emit('deleted')" />
+    <template v-else-if="!section">
+      <FolderSettingsPanel v-if="bare && folder.can_manage" class="mb-6 pt-1" part="people" :folder="folder" :folders="folders" :revision="accessRevision" has-knowledge @share="emit('share', $event)" />
       <section class="mb-4">
-        <h3 class="mb-1 px-2 text-xs font-medium text-ink-muted">{{ $t('nav.agents') }}</h3>
-        <p v-if="!agents.length" class="py-2 text-sm text-ink-muted">{{ $t('nav.noAgents') }}</p>
+        <h3 class="mb-1 px-2 text-xs font-medium text-ink-muted">{{ $t(bare ? 'agentChart.inside' : 'nav.agents') }}</h3>
+        <button v-for="child in bare ? subfolders : []" :key="child.id" type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm font-medium hover:bg-surface-muted" @click="emit('folder', child.id)">
+          <UIcon name="i-heroicons-folder" class="size-4 shrink-0 text-ink-muted" /><span class="truncate">{{ child.name }}</span>
+        </button>
+        <p v-if="!agents.length && !(bare && subfolders?.length)" class="py-2 text-sm text-ink-muted">{{ $t('nav.noAgents') }}</p>
         <button v-for="agent in agents" :key="agent.id" type="button"
           class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-start hover:bg-surface-muted" @click="emit('agent', agent.id)">
           <DataSourceIcon :type="agent.type" :connector-key="agent.connector_key" :icon="agent.icon" :icon-token="agent.icon_token" class="mt-0.5 size-4 shrink-0" />
           <span class="min-w-0">
             <span class="block break-words text-sm font-medium">{{ agent.name }}</span>
-            <span v-if="agent.description" class="mt-0.5 block break-words text-xs text-ink-muted">{{ agent.description }}</span>
+            <span v-if="agent.description" class="mt-0.5 break-words text-xs text-ink-muted" :class="bare ? 'line-clamp-1' : 'block'">{{ agent.description }}</span>
           </span>
         </button>
       </section>
@@ -36,7 +42,7 @@
           <UIcon name="i-heroicons-chevron-right" class="size-3 text-ink-muted rtl:rotate-180" />
         </button>
       </div>
-      <FolderSettingsPanel v-if="folder.can_manage" :folder="folder" :folders="folders" :revision="accessRevision" :has-knowledge="kinds.some(k => items[k].length > 0)"
+      <FolderSettingsPanel v-if="folder.can_manage && !bare" :folder="folder" :folders="folders" :revision="accessRevision" :has-knowledge="kinds.some(k => items[k].length > 0)"
         @share="emit('share', $event)" @deleted="emit('deleted')" @changed="emit('accessChanged')" />
     </template>
     <AgentFilesPanel v-else-if="section === 'files' && sections.includes('files')" class="px-6 py-4"
@@ -60,7 +66,7 @@
         </UDropdown>
       </template>
     </AgentEvalsPanel>
-    <p v-if="section && errors[section]" role="alert" class="px-3 text-sm text-red-600">{{errors[section]}}</p>
+    <p v-if="section && section !== 'settings' && errors[section]" role="alert" class="px-3 text-sm text-red-600">{{errors[section]}}</p>
     <p v-if="feedback && !show" role="status" class="text-sm text-ink-muted">{{ feedback }}</p>
     </div>
     <UModal v-model="show" :ui="{width:'sm:max-w-md'}">
@@ -80,14 +86,17 @@
 <script setup lang="ts">
 import AgentFilesPanel from "~/components/datasources/AgentFilesPanel.vue"
 type Kind = 'instructions' | 'files' | 'evals'
+type Section = Kind | 'settings'
 type Item = { id: string, name: string, owned?: boolean, text?: string }
-const props = defineProps<{suiteId?: string, section?: Kind,
+const props = defineProps<{suiteId?: string, section?: Section,
   agents: { id: string, name: string, description?: string, type?: string, connector_key?: string, icon?: string, icon_token?: string }[],
   /** The host already names the folder and its sections. */
   bare?: boolean,
+  /** Folders directly inside this one. */
+  subfolders?: {id: string, name: string}[],
   accessRevision:number, folders:{id:string,name:string,parent_id?:string | null,can_manage:boolean}[],
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
-const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], section: [kind?: Kind], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
+const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], folder: [id: string], section: [kind?: Section], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
 const { t } = useI18n()
 const { getErrorMessage } = useErrorMessage()
 const toast = useToast()
@@ -95,7 +104,7 @@ const { isTrainingModeEnabled } = useOrgSettings()
 const kinds: Kind[] = ['instructions', 'evals', 'files']
 const canEdit = (kind: Kind) => props.folder.capabilities.includes('manage_' + kind)
 const canTrain = computed(() => !props.section && canEdit('instructions') && isTrainingModeEnabled.value)
-const sections = computed(() => kinds.filter(k => (!props.section || props.section === k) && (canEdit(k) || (props.folder.can_query && k !== 'evals'))))
+const sections = computed(() => kinds.filter(k => (!props.section || props.section === 'settings' || props.section === k) && (canEdit(k) || (props.folder.can_query && k !== 'evals'))))
 const items = reactive<Record<Kind, Item[]>>({instructions: [], files: [], evals: []})
 const loaded = reactive(new Set<Kind>())
 const errors = reactive<Record<Kind, string>>({instructions: '', files: '', evals: ''})

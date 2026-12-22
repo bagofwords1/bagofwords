@@ -16,15 +16,15 @@
           {{ item.hidden ? t('agentChart.showMore', { n: item.hidden }) : t('agentChart.showLess') }}
         </button>
         <div v-else class="chart-node group absolute inset-0 cursor-pointer rounded-xl" :class="{ 'chart-node-dim': matches && !matches.has(item.id) && !trail.has(item.id) }"
-          role="treeitem" :tabindex="item.id === tabStop ? 0 : -1" :aria-label="`${item.node.name}, ${item.node.kind === 'agent' ? t('agentChart.agent') : chartSummary(item.node, t)}`"
-          :aria-level="item.node.depth + 1" :aria-selected="marked === item.id" :aria-expanded="item.kind === 'folder' ? isOpen(item.id) : undefined"
-          @click="pick(item.id)" @dblclick="canEnter(item.node) && enter(item.id)"
+          role="treeitem" :tabindex="item.id === tabStop ? 0 : -1" :aria-label="`${item.node.name}, ${item.node.kind === 'agent' ? t('agentChart.agent') : chartSummary(item.node, t)}${access[item.id] ? ', ' + audienceLabel(access[item.id]!, t).title : ''}`"
+          :aria-level="item.node.depth + 1" :aria-selected="marked === item.id" :aria-expanded="item.kind === 'folder' || item.kind === 'group' ? isOpen(item.id) : undefined"
+          @click="pick(item.id)"
           @pointerenter="hovered = item.id" @pointerleave="hovered = null" @focus="focused = item.id; reveal([item.id])">
-          <AgentChartCard :node="item.node" :open="isOpen(item.id)" :top="item.id === root.id" :selected="marked === item.id" :matched="!!matches?.has(item.id)" :far="far" :root-icon="rootIcon" @toggle="toggle(item.id)" />
-          <button v-if="canEnter(item.node) || (item.id === root.id && item.kind === 'folder')" type="button" tabindex="-1"
-            class="chart-level" :class="marked === item.id && 'chart-level-on'" :data-testid="item.id === root.id ? 'chart-up-card' : 'chart-enter'"
-            :title="levelLabel(item.node)" :aria-label="levelLabel(item.node)" @click.stop="item.id === root.id ? $emit('up') : enter(item.id)" @dblclick.stop>
-            <UIcon :name="item.id === root.id ? 'i-lucide-corner-left-up' : 'i-lucide-corner-right-down'" class="size-3.5 rtl:-scale-x-100" />
+          <AgentChartCard :node="item.node" :open="isOpen(item.id)" :top="item.id === root.id" :selected="marked === item.id" :matched="!!matches?.has(item.id)" :far="far" :root-icon="rootIcon" :access="access[item.id]" @toggle="toggle(item.id)" />
+          <!-- Sits where the chart grows from: on the card's lower edge. -->
+          <button v-if="addable(item.node)" type="button" tabindex="-1" class="chart-add" :class="[(marked === item.id || isBare(item.node)) && 'chart-add-on', isBare(item.node) && 'chart-add-named']"
+            data-testid="chart-add" :title="t('agentChart.addTo', { name: item.node.name })" :aria-label="t('agentChart.addTo', { name: item.node.name })" @click.stop="add(item.node, $event)">
+            <UIcon name="i-heroicons-plus" class="size-3.5" /><span v-if="isBare(item.node)">{{ t('agentChart.add') }}</span>
           </button>
         </div>
       </div>
@@ -43,6 +43,7 @@
 
 <script setup lang="ts">
 import { CARD, OPENING_ZOOM, ROOT_ID, chartLinkPath, chartPath, chartSummary, layoutAgentChart, type ChartLink, type ChartNode, type PlacedNode } from '~/utils/agentChart'
+import { audienceLabel, type Audience } from '~/utils/accessShare'
 import AgentChartCard from './AgentChartCard.vue'
 
 const props = defineProps<{
@@ -50,8 +51,12 @@ const props = defineProps<{
   selected: string | null; matches: Set<string> | null; current: string | null; rootIcon?: string | null
   /** Pixels covered by the details panel at the inline end. */
   panelInset: number
+  /** Who can use each card, by card id. */
+  access: Record<string, Audience>
+  /** Whether the reader can create something in a folder, or at the root. */
+  addable: (node: ChartNode) => boolean
 }>()
-const emit = defineEmits<{ toggle: [id: string]; full: [id: string]; select: [id: string | null]; enter: [id: string]; up: [] }>()
+const emit = defineEmits<{ toggle: [id: string]; full: [id: string]; select: [id: string | null]; enter: [id: string]; up: []; add: [node: ChartNode, at: { x: number; y: number }] }>()
 const { t, locale } = useI18n()
 
 const DURATION = 520
@@ -177,6 +182,7 @@ function apply() {
       flight = null
     }
   }
+  const left = top
   top = props.root.id
   // Cards enter from, and leave into, the closest card that stays on screen.
   const tuck = (at: { x: number; y: number; w: number; h: number }, w: number, h: number) => ({ x: at.x + (at.w - w) / 2, y: at.y + at.h - h - 4, o: 0 })
@@ -207,7 +213,12 @@ function apply() {
   nodes.value = [...next.nodes, ...leavers]
 
   if (first) fit(OPENING_ZOOM, 0)
-  else if (stepped) { touched = false; fit(OPENING_ZOOM) }
+  else if (stepped) {
+    touched = false
+    fit(OPENING_ZOOM)
+    // Going up, the folder just left stays in sight.
+    if (left && target.has(left)) reveal([left])
+  }
   else if (pinned && target.has(pinned.id)) {
     const at = target.get(pinned.id)!, k = camera.k
     const base = { k, x: pinned.x - at.x * k, y: pinned.y - at.y * k }
@@ -220,22 +231,18 @@ function apply() {
 }
 const isOpen = (id: string) => id === props.root.id || props.open.has(id)
 const canEnter = (node: ChartNode) => node.kind === 'folder' && node.id !== props.root.id && node.folders.length + node.agents.length > 0
-const levelLabel = (node: ChartNode) => node.id === props.root.id ? t('agentChart.levelUp') : t('agentChart.levelDown', { name: node.name })
 function toggle(id: string) { anchor = id; touched = true; emit('toggle', id) }
-// A folder's pane waits out a double click, which steps into the folder
-// instead; the card itself is marked at once.
-const pressed = ref<string | null>(null)
-let pressTimer: ReturnType<typeof setTimeout> | undefined
-const marked = computed(() => pressed.value || props.selected)
-function release() { clearTimeout(pressTimer); pressed.value = null }
-function pick(id: string, now = false) {
-  release()
-  if (id === ROOT_ID) { emit('select', null); fit(); return }
-  if (now || id === props.selected || !canEnter(props.byId.get(id)!)) { emit('select', id); return }
-  pressed.value = id
-  pressTimer = setTimeout(() => { release(); emit('select', id) }, 220)
+const marked = computed(() => props.selected)
+function pick(id: string) {
+  if (id === ROOT_ID) { emit('select', null); fit() }
+  else if (props.byId.get(id)?.kind === 'group') toggle(id)
+  else emit('select', id)
 }
-function enter(id: string) { release(); emit('enter', id) }
+const isBare = (node: ChartNode) => node.kind === 'folder' && !node.folders.length && !node.agents.length
+function add(node: ChartNode, e: MouseEvent) {
+  const button = (e.currentTarget as HTMLElement).getBoundingClientRect(), box = host.value!.getBoundingClientRect()
+  emit('add', node, { x: button.left + button.width / 2 - box.left, y: button.bottom - box.top })
+}
 
 // ── Frame loop: runs only while something moves ─────────────────────────
 let frame = 0
@@ -314,7 +321,10 @@ watch(layout, apply)
 watch([nodes, links, litLinks], () => { draw(); run() }, { flush: 'post' })
 watch(() => props.selected, id => { if (id) nextTick(() => reveal([id])) })
 // The pane is gone: take the room back, unless the reader framed the view.
-watch(() => props.panelInset, inset => { if (!inset && !touched) fit(OPENING_ZOOM) })
+watch(() => props.panelInset, inset => {
+  if (!inset && !touched) fit(OPENING_ZOOM)
+  else if (inset && props.selected) reveal([props.selected])
+})
 
 // ── Pointer, wheel and keyboard ─────────────────────────────────────────
 const pointers = new Map<number, { x: number; y: number }>()
@@ -382,14 +392,14 @@ function keyboard(e: KeyboardEvent) {
   const id = (e.target as HTMLElement).closest('[role=treeitem]')?.closest<HTMLElement>('[data-node]')?.dataset.node
   if (e.altKey) {
     if (e.key === 'ArrowUp') emit('up')
-    else if (e.key === 'ArrowDown' && id && canEnter(props.byId.get(id)!)) enter(id)
+    else if (e.key === 'ArrowDown' && id && canEnter(props.byId.get(id)!)) emit('enter', id)
     else return
   } else if (e.key === 'Escape') emit('select', null)
   else if (e.key === '+' || e.key === '=') zoomBy(1.3)
   else if (e.key === '-') zoomBy(1 / 1.3)
   else if (e.key === '0') fit()
-  else if (id && e.key === 'Enter') pick(id, true)
-  else if (id && e.key === ' ') canEnter(props.byId.get(id)!) ? toggle(id) : pick(id, true)
+  else if (id && e.key === 'Enter') pick(id)
+  else if (id && e.key === ' ') canEnter(props.byId.get(id)!) ? toggle(id) : pick(id)
   else if (id && ARROWS[e.key]) step(id, ARROWS[e.key]!)
   else return
   e.preventDefault()
@@ -435,7 +445,6 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   motionQuery?.removeEventListener('change', readMotion)
   cancelAnimationFrame(frame)
-  release()
 })
 /** Whether a card is on the chart now, not tucked into a closed folder or stack. */
 const has = (id: string) => layout.value.nodes.some(n => n.id === id)
@@ -453,16 +462,16 @@ defineExpose({ fit, focusOn, has })
 .chart-link-lit { stroke: rgb(var(--bow-accent-500)); stroke-width: 2; stroke-dasharray: 1; animation: chart-trace 320ms var(--bow-ease-out) both; }
 @keyframes chart-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .chart-node { transition: opacity var(--bow-duration-slow) var(--bow-ease); }
-/* Steps into a folder, or back out from the top card. Sits on the card's edge
-   so it never shifts or shortens the name. */
-.chart-level {
-  position: absolute; top: -13px; inset-inline-end: 14px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9999px;
-  color: rgb(var(--bow-ink-muted-rgb)); background: rgb(var(--bow-bg-elevated-rgb)); border: 1px solid rgb(var(--bow-line-strong-rgb)); box-shadow: var(--bow-shadow-md);
-  opacity: 0; transform: translateY(4px) scale(0.85); pointer-events: none;
+.chart-add {
+  position: absolute; bottom: -12px; left: 50%; display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 24px; height: 24px; border-radius: 9999px;
+  font-size: var(--bow-text-2xs, 11px); white-space: nowrap;
+  color: rgb(var(--bow-ink-muted-rgb)); background: rgb(var(--bow-bg-elevated-rgb)); border: 1px solid rgb(var(--bow-line-strong-rgb)); box-shadow: var(--bow-shadow-sm);
+  opacity: 0; transform: translate(-50%, -4px) scale(0.85); pointer-events: none;
   transition: opacity var(--bow-duration-base) var(--bow-ease-out), transform var(--bow-duration-base) var(--bow-ease-out), color var(--bow-duration-base), background var(--bow-duration-base);
 }
-.group:hover > .chart-level, .group:focus-visible > .chart-level, .chart-level-on { opacity: 1; transform: none; pointer-events: auto; }
-.chart-level:hover { color: #fff; background: rgb(var(--bow-accent-600)); border-color: transparent; }
+.chart-add-named { bottom: -18px; padding-inline: 7px 10px; }
+.group:hover > .chart-add, .group:focus-visible > .chart-add, .chart-add-on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.chart-add:hover { color: #fff; background: rgb(var(--bow-accent-600)); border-color: transparent; }
 .chart-node-dim { opacity: 0.3; }
 .chart-node:focus-visible { outline: 2px solid rgb(var(--bow-accent-500)); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .chart-link-lit { animation: none; } .chart-node { transition: none; } }

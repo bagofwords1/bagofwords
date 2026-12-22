@@ -432,6 +432,7 @@
       <div v-if="isChart" v-show="!(isMobile && pendingView)" class="relative min-w-0 flex-1">
         <AgentChartView v-model:show-all="showAllAgents" :folders="folderExplorer?.folders || []" :agents="agents" :ready="chartReady" :failed="chartFailed"
           :can-show-all="canViewAllAgents" :active="paneShown ? paneOwner : null" :level="chartLevel" :inset="paneShown && !isMobile ? chartPaneWidth : 0"
+          ref="chartView" :access="audiences" :addable="addableIn" @create="createIn"
           @select="onChartSelect" @level="goToLevel" @retry="fetchAgents(); folderExplorer?.reload()" />
       </div>
 
@@ -439,7 +440,7 @@
       <!-- Detail pane. Mobile: full-width, hidden until an item is selected. -->
       <!-- Over the org chart it slides in from the side instead. -->
       <section v-bind="isChart ? { 'data-testid': 'chart-pane' } : {}"
-        :class="isChart ? ['chart-pane absolute inset-y-0 end-0 z-raised flex w-full flex-col border-line bg-white dark:bg-gray-900 md:border-s md:shadow-xl', !paneShown && 'chart-pane-closed', paneTabs.length && 'chart-pane-menu'] : ['flex-1 min-w-0 flex flex-col', { hidden: isMobile && !detailOpen }]"
+        :class="isChart ? ['chart-pane absolute inset-y-0 end-0 z-raised flex w-full flex-col border-line bg-white dark:bg-gray-900 md:border-s md:shadow-xl', !paneShown && 'chart-pane-closed', paneResizing && 'chart-pane-dragged', paneTabs.length && 'chart-pane-menu'] : ['flex-1 min-w-0 flex flex-col', { hidden: isMobile && !detailOpen }]"
         :style="isChart && !isMobile ? { width: chartPaneWidth + 'px' } : {}">
         <template v-if="isChart">
           <AgentPaneNav :tabs="paneTabs" :active="paneTab" @pick="openPaneTab" @close="closeChartPane">
@@ -454,11 +455,24 @@
                   <h2 class="truncate text-sm font-semibold leading-5 text-ink" dir="auto">{{ paneOwner.kind === 'folder' ? paneFolder?.name : paneAgent?.name }}</h2>
                   <span v-if="(panelView?.kind === 'tables' || panelView?.kind === 'tools') && !panelCanUpdate" class="inline-flex h-4 shrink-0 items-center rounded bg-surface-muted px-1.5 text-2xs text-ink-muted">{{ $t('agentsPage.readOnly') }}</span>
                 </div>
-                <button v-if="paneParents.length" type="button" class="block max-w-full truncate rounded text-xs text-ink-muted hover:text-ink" :title="$t('sharedFolders.viewFolder')" @click="folderExplorer?.open(paneParents[paneParents.length - 1].id)">{{ paneParents.map(f => f.name).join(' / ') }}</button>
-                <p v-else class="truncate text-xs text-ink-muted">{{ $t(paneOwner.kind === 'folder' ? 'agentChart.folder' : 'agentChart.agent') }}</p>
+                <div class="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                  <template v-if="paneParents.length">
+                    <button type="button" class="min-w-0 truncate rounded hover:text-ink" :title="paneParents.map(f => f.name).join(' / ')" dir="auto" @click="folderExplorer?.open(paneParents[paneParents.length - 1].id)">{{ paneParents[paneParents.length - 1].name }}</button>
+                    <span v-if="paneAudience" aria-hidden="true">·</span>
+                  </template>
+                  <span v-if="paneAudience" class="flex min-w-0 items-center gap-1" :title="paneAudience.title" data-testid="pane-audience">
+                    <UIcon :name="paneAudience.icon" class="size-3.5 shrink-0" /><span class="truncate" dir="auto">{{ paneAudience.text }}</span>
+                  </span>
+                </div>
               </div>
             </template>
-            <template #actions><div id="chart-pane-actions" class="flex items-center gap-2"></div></template>
+            <template #actions>
+              <UButton v-if="paneShare" size="xs" color="gray" variant="solid" data-testid="pane-share" @click="paneShare">{{ $t('sharedFolders.share') }}</UButton>
+              <div id="chart-pane-actions" class="flex items-center gap-2 empty:hidden"></div>
+              <UDropdown v-if="folderMenu.length" :items="folderMenu" :popper="{ placement: 'bottom-end' }" :ui="{ width: 'w-52', item: { size: 'text-xs', padding: 'px-3 py-2' } }">
+                <button type="button" class="landing-icon-button" :aria-label="$t('agentLanding.actions')" data-testid="pane-menu"><UIcon name="i-heroicons-ellipsis-horizontal" class="h-4 w-4" /></button>
+              </UDropdown>
+            </template>
           </AgentPaneNav>
           <div v-if="!isMobile" class="absolute start-0 top-0 z-10 h-full w-1 cursor-col-resize transition-colors hover:bg-gray-300 dark:hover:bg-gray-700" :title="$t('agentsPage.tipDragResize')" @mousedown="startChartPaneResize"></div>
         </template>
@@ -485,7 +499,7 @@
             <div class="flex h-12 shrink-0 items-center justify-end gap-3 px-4 sm:px-6" :class="isChart && 'hidden'">
               <!-- The org chart's pane has its own header for these. -->
               <Teleport defer to="#chart-pane-actions" :disabled="!isChart">
-              <UTooltip v-if="totalTasks > 0" :text="$t('agentsPage.tasksTip')">
+              <UTooltip v-if="totalTasks > 0 && !isChart" :text="$t('agentsPage.tasksTip')">
                 <div class="flex items-center gap-2 text-2xs text-gray-500 dark:text-gray-400" data-testid="agent-activity">
                   <svg v-if="sparkPath" width="48" height="16" viewBox="-2 -2 100 30" preserveAspectRatio="none" class="text-emerald-500 rtl-no-flip" aria-hidden="true"><path :d="sparkPath" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>
                   <span>{{ $t('agentLanding.countTasks', { n: formatAgentNumber(totalTasks) }, totalTasks) }}</span>
@@ -520,14 +534,14 @@
                   </div>
                   <div class="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-2xs text-gray-500 dark:text-gray-400">
                     <PublishStatusControl v-if="agentDetail" :key="agentView.agentId" :data-source-id="agentView.agentId" :status="agentDetail.publish_status || 'published'" :reliability-status="agentDetail.reliability_status" subtle @updated="onAgentPublishUpdated" />
-                    <UPopover v-if="agentCanUpdate" :popper="{ placement: 'bottom-start' }" :ui="{ ring: '', shadow: 'shadow-md' }">
+                    <UPopover v-if="!isChart && agentCanUpdate" :popper="{ placement: 'bottom-start' }" :ui="{ ring: '', shadow: 'shadow-md' }">
                       <button type="button" class="inline-flex items-center gap-1.5 rounded py-1 hover:text-gray-800 dark:hover:text-gray-200"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}<UIcon name="i-heroicons-chevron-down" class="h-2.5 w-2.5 opacity-50" /></button>
                       <template #panel="{ close }"><div class="w-40 p-1">
                         <button class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-xs hover:bg-gray-50 dark:hover:bg-gray-800" @click="setAgentPublic(true); close()"><UIcon name="i-heroicons-globe-alt" class="h-3.5 w-3.5" />{{ $t('agentsPage.public') }}<UIcon v-if="agentDetail?.is_public" name="i-heroicons-check" class="ms-auto h-3 w-3" /></button>
                         <button class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-xs hover:bg-gray-50 dark:hover:bg-gray-800" @click="setAgentPublic(false); close()"><UIcon name="i-heroicons-lock-closed" class="h-3.5 w-3.5" />{{ $t('agentsPage.private') }}<UIcon v-if="!agentDetail?.is_public" name="i-heroicons-check" class="ms-auto h-3 w-3" /></button>
                       </div></template>
                     </UPopover>
-                    <span v-else class="inline-flex items-center gap-1.5"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}</span>
+                    <span v-else-if="!isChart" class="inline-flex items-center gap-1.5"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}</span>
                     <UTooltip v-if="agentDetail && usesServiceAccount(agentDetail)" :text="$t('agentsPage.serviceAccountTip')"><span class="inline-flex items-center gap-1"><UIcon name="i-heroicons-cpu-chip" class="h-3 w-3" />{{ $t('agentsPage.serviceAccount') }}</span></UTooltip>
                     <UTooltip v-if="agentListItem?.admin_only" :text="$t('agentsPage.adminTip')"><span class="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"><UIcon name="i-heroicons-shield-check" class="h-3 w-3" />{{ $t('agentsPage.adminBadge') }}</span></UTooltip>
                   </div>
@@ -683,7 +697,7 @@
               :count="panelInstructions.length" :loading="panelInstructionsLoading" :can-add="canAddInstrFor(panelView.agentId)"
               @search="onAgentSearch(panelView.agentId, $event)" @add="openCreate({agentId:panelView.agentId})">
               <InstrLeaf v-for="ins in panelInstructions" :key="ins.id" :ins="ins" :indent="0" snippet />
-              <EmptyHint v-if="!panelInstructions.length" :text="agentSearch[panelView.agentId] ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!agentSearch[panelView.agentId] && canAddInstrFor(panelView.agentId)" @add="openCreate({ agentId: panelView.agentId })" :pad="20" />
+              <EmptyHint v-if="!panelInstructions.length" :text="agentSearch[panelView.agentId] ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :pad="20" />
             </ScopedInstructionsPanel>
             <AgentQueriesPanel
               v-else-if="panelView.kind === 'queries'"
@@ -1098,9 +1112,9 @@
           </div>
         </template>
 
-        <FolderKnowledge :bare="isChart" @counts="folderCounts = $event" v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
+        <FolderKnowledge :bare="isChart" :subfolders="folderExplorer?.folders.filter((f: any) => f.parent_id === selectedFolder)" @folder="folderExplorer.open($event)" @counts="folderCounts = $event" v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openShare('folder', selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
-          <template #empty="{search, canAdd}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" /></template>
+          <template #empty="{search}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :pad="20" /></template>
         </FolderKnowledge>
         <div v-else class="flex-1 flex items-center justify-center px-6">
           <div class="relative w-full max-w-lg h-72 overflow-hidden">
@@ -1190,9 +1204,9 @@
       @changed="onConnModalChanged"
     />
     <AddConnectionModal v-model="showAddConnection" @created="onConnCreated" />
-    <NewAgentWizardModal :folder-id="selectedFolder || chartLevel" v-model="showNewAgent" @finished="onNewAgentFinished" />
+    <NewAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showNewAgent" @finished="onNewAgentFinished" />
     <AgentCloneModal v-model="showCloneAgent" :agent="cloneSource" @finished="onCloneFinished" />
-    <ImportAgentWizardModal :folder-id="selectedFolder || chartLevel" v-model="showImportAgent" @finished="onImportAgentFinished" />
+    <ImportAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showImportAgent" @finished="onImportAgentFinished" />
     <AddMCPModal v-model="showAddMCP" :existing-connections="mcpExistingConnections" @created="onConnCreated" />
     <AddCustomAPIModal v-model="showAddCustomAPI" :existing-connections="customApiExistingConnections" @created="onConnCreated" />
     <input ref="fileInputRef" type="file" multiple class="hidden" @change="onUploadInput" />
@@ -1278,6 +1292,8 @@ import WorldViewSwitch from "~/components/world/WorldViewSwitch.vue"
 import AgentChartView from "~/components/agents/AgentChartView.vue"
 import AgentPaneNav from "~/components/agents/AgentPaneNav.vue"
 import type { ChartNode } from "~/utils/agentChart"
+import { audienceLabel, type AudienceMap } from "~/utils/accessShare"
+import { useDebounceFn } from '@vueuse/core'
 import {treeDragSource, treeDropTarget} from '~/utils/treeDragStyles'
 import { h as createElement } from 'vue'
 import InstructionTrackedChanges from '~/components/instructions/InstructionTrackedChanges.vue'
@@ -1366,7 +1382,7 @@ const searchResults = ref<{ agents: any[]; instructions: Instruction[] } | null>
 const searching = ref(false)
 const folderKnowledgeRevision = ref(0)
 const folderSuiteId = ref<string>()
-type FolderSection = 'instructions' | 'files' | 'evals'
+type FolderSection = 'instructions' | 'files' | 'evals' | 'settings'
 const folderSection = ref<FolderSection>()
 function pickFolderKnowledge(folderId: string, kind: FolderSection, item?: {id:string, name:string}) {
   folderExplorer.value?.open(folderId)
@@ -1622,6 +1638,7 @@ const submitDirModal = async () => {
       const { error } = await useMyFetch('/folders', {method: 'POST', body: {name, parent_id: m.parentId}})
       if (error.value) throw new Error(error.value.data?.detail || error.value.message)
       await folderExplorer.value?.folderCreated(m.parentId)
+      chartView.value?.expand(m.parentId)
       closeDirModal()
       return
     }
@@ -2504,8 +2521,8 @@ const agentLandingActions = computed(() => {
     ...(folderExplorer.value?.canDrag(agents.value.find(a => a.id === id)) ? [{
       label: t('sharedFolders.moveAgent'), icon: 'i-heroicons-folder', click: () => folderExplorer.value?.moveAgent(id),
     }] : []),
-    ...(agents.value.find(a => a.id === id)?.folder_id && canManageAgent(id) ? [{
-      label: t('sharedFolders.inherit'), icon: 'i-heroicons-lock-closed', click: () => folderExplorer.value?.openAgentAccess(id),
+    ...(!isChart.value && canManageAgent(id) ? [{
+      label: t('sharedFolders.share'), icon: 'i-heroicons-user-plus', click: () => folderExplorer.value?.openShare('agent', id),
     }] : []),
     { label: t('agentsPage.settings'), icon: 'i-heroicons-cog-6-tooth', click: () => openAgentSection('settings', id) },
     { label: t('agentsPage.manageConnections'), icon: 'i-heroicons-circle-stack', click: () => openConnModal(id) },
@@ -3033,6 +3050,7 @@ const onNewAgentFinished = async (id: string) => {
   if (!id) return
   await fetchAgents()
   expand('agent:' + id, true)
+  selectedFolder.value = null
   openAgent(id)
 }
 // Import wizard finished: same landing as a new agent (refresh + open it).
@@ -3164,7 +3182,7 @@ const paneTabs = computed(() => {
   if (owner.kind === 'folder') {
     const folder = paneFolder.value, n = folderCounts.value
     const can = (kind: string) => !!folder?.capabilities.includes('manage_' + kind)
-    return [...tab('overview'), ...tab('instructions', can('instructions') || folder?.can_query, n.instructions), ...tab('files', can('files') || folder?.can_query, n.files), ...tab('evals', can('evals'), n.evals)]
+    return [...tab('overview'), ...tab('instructions', can('instructions') || folder?.can_query, n.instructions), ...tab('files', can('files') || folder?.can_query, n.files), ...tab('evals', can('evals'), n.evals), ...tab('settings', !!folder?.can_manage)]
   }
   const agent = paneAgent.value
   if (!agent) return []
@@ -3203,8 +3221,69 @@ const closeChartPane = () => {
   paneCloseTimer = setTimeout(() => { paneOwner.value = null; backToTree(); nextTick(cancelPaneClose) }, 240)
 }
 onBeforeUnmount(() => clearTimeout(paneCloseTimer))
-const chartPaneWidth = ref(Math.round(Math.min(760, Math.max(560, window.innerWidth * 0.5))))
-const startChartPaneResize = (e: MouseEvent) => startResize(e, chartPaneWidth, w => Math.min(960, window.innerWidth * 0.7, Math.max(520, w)), 'start')
+
+// ── Org chart: who can use what, and creating in place ──
+const chartView = ref<{ expand: (folderId: string | null) => void }>()
+const audiences = ref<AudienceMap | null>(null)
+let audienceRequest = 0
+const fetchAudiences = useDebounceFn(async () => {
+  const mine = ++audienceRequest
+  const { data } = await useMyFetch<AudienceMap>('/folders/access')
+  if (mine === audienceRequest && data.value) audiences.value = data.value
+}, 50)
+// Folders and agents reload after every change to them, access included.
+watch(() => isChart.value && [folderExplorer.value?.folders, agents.value], shown => { if (shown) fetchAudiences() }, { immediate: true })
+const paneAudience = computed(() => {
+  const owner = paneOwner.value, access = owner && audiences.value?.[owner.kind === 'folder' ? 'folders' : 'agents'][owner.id]
+  return access ? audienceLabel(access, t) : null
+})
+const paneShare = computed(() => {
+  const owner = paneOwner.value
+  if (!owner || !(owner.kind === 'folder' ? paneFolder.value?.can_manage : canManageAgent(owner.id))) return null
+  return () => folderExplorer.value?.openShare(owner.kind, owner.id)
+})
+const addableIn = (folderId: string | null): ('agent' | 'folder')[] => {
+  const folder = folderId && folderExplorer.value?.folders.find((f: any) => f.id === folderId)
+  if (folderId && !folder?.can_manage) return []
+  return [...(canCreateAgent.value ? ['agent' as const] : []), ...(folderId || folderExplorer.value?.canCreate ? ['folder' as const] : [])]
+}
+// Where the wizards put a new agent: the card its "+" was pressed on, or else
+// the folder on screen.
+const pickedFolder = ref<string | null>()
+const newAgentFolder = computed(() => pickedFolder.value !== undefined ? pickedFolder.value : selectedFolder.value || chartLevel.value)
+const newAgentFolderName = computed(() => folderExplorer.value?.folders.find((f: any) => f.id === newAgentFolder.value)?.name)
+watch(showNewAgent, open => { if (!open) pickedFolder.value = undefined })
+const createIn = (kind: 'agent' | 'folder', folderId: string | null) => {
+  if (kind === 'folder') return openDirModal(folderId ? 'subfolder' : 'create', GLOBAL_SCOPE, { kind: 'agent-folder', parentId: folderId })
+  pickedFolder.value = folderId
+  showNewAgent.value = true
+}
+const folderMenu = computed(() => {
+  const folder = paneFolder.value
+  if (!folder) return []
+  const inside = [...folderExplorer.value.folders.filter((f: any) => f.parent_id === folder.id), ...agents.value.filter(a => a.folder_id === folder.id)]
+  return [
+    addableIn(folder.id).map(kind => ({ label: t(kind === 'agent' ? 'agentChart.newAgent' : 'sharedFolders.create'), icon: kind === 'agent' ? 'i-heroicons-cube' : 'i-heroicons-folder-plus', click: () => createIn(kind, folder.id) })),
+    inside.length && chartLevel.value !== folder.id ? [{ label: t('agentChart.focus'), icon: 'i-heroicons-viewfinder-circle', click: () => goToLevel(folder.id) }] : [],
+    folder.capabilities.includes('manage_instructions') && isTrainingModeEnabled.value ? [{ label: t('prompt.training'), icon: 'i-heroicons-academic-cap', to: { path: '/reports/new', query: { mode: 'training', folder: folder.id } } }] : [],
+    folder.can_manage ? [
+      { label: t('sharedFolders.rename'), icon: 'i-heroicons-pencil', click: () => folderExplorer.value.editItem('folder', folder.id, folder.name) },
+      { label: t('sharedFolders.moveFolder'), icon: 'i-heroicons-arrow-right-circle', click: () => folderExplorer.value.moveFolder(folder.id) },
+    ] : [],
+  ].filter(group => group.length)
+})
+
+// Narrow beside the chart; grids and an open document get more room. Each keeps
+// the width the reader drags it to.
+const paneWidths = { narrow: ref(480), wide: ref(Math.round(Math.min(800, Math.max(560, window.innerWidth * 0.55)))) }
+const paneWidth = computed(() => paneWidths[['tables', 'evals', 'lists'].includes(paneTab.value) || detail.value || creating.value || queryView.value || previewFile.value || reviewView.value ? 'wide' : 'narrow'])
+const chartPaneWidth = computed(() => paneWidth.value.value)
+const paneResizing = ref(false)
+const startChartPaneResize = (e: MouseEvent) => {
+  paneResizing.value = true
+  window.addEventListener('mouseup', () => { paneResizing.value = false }, { once: true })
+  startResize(e, paneWidth.value, w => Math.min(960, window.innerWidth * 0.7, Math.max(420, w)), 'start')
+}
 const chartFailed = computed(() => agentsFailed.value || !!folderExplorer.value?.foldersFailed)
 const chartReady = computed(() => agentsLoaded.value && !!folderExplorer.value?.foldersLoaded && !chartFailed.value)
 const backToTree = () => {
@@ -5013,7 +5092,8 @@ watch(canManageGit, (v) => { if (v) fetchGitStatus() })
 .chart-pane [data-testid='agent-hero'] .mx-auto { margin-inline: 0; max-width: none; }
 /* Below sm the layout pins a 3rem top bar over the page. */
 @media (max-width: 639px) { .ke-viewport.ke-viewport-chart { height: calc(100dvh - 3rem - var(--ke-banner, 0px)); } }
-.chart-pane { transition: transform 240ms var(--bow-ease-out), visibility 240ms; }
+.chart-pane { transition: transform 240ms var(--bow-ease-out), width 240ms var(--bow-ease-out), visibility 240ms; }
+.chart-pane-dragged { transition: none; }
 .chart-pane-closed { visibility: hidden; transform: translateX(100%); box-shadow: none; }
 [dir='rtl'] .chart-pane-closed { transform: translateX(-100%); }
 @media (prefers-reduced-motion: reduce) { .chart-pane { transition: none; } }

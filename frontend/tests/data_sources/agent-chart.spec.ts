@@ -54,19 +54,18 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     await pane.getByTestId('pane-close').click()
     await expect(pane).toBeHidden()
 
-    // Step into a folder, and out again with Back and with the arrow.
-    await parentCard.dblclick()
-    await expect(page.getByTestId('chart-levels')).toContainText(parent)
-    await expect(page).toHaveURL(new RegExp(`/agents/chart\\?in=${created[1]}$`))
-    await expect(pane).toBeHidden()
+    // Draw the chart from one folder, and go back out with Back and the arrow.
+    const stepIn = async () => {
+      await parentCard.click({ position: { x: 60, y: 12 } })
+      await pane.getByTestId('pane-menu').click()
+      await page.getByRole('menuitem', { name: 'Show only this folder' }).click()
+      await expect(page.getByTestId('chart-levels')).toContainText(parent)
+      await expect(page).toHaveURL(new RegExp(`in=${created[1]}`))
+    }
+    await stepIn()
     await page.goBack()
     await expect(page.getByTestId('chart-levels')).toHaveCount(0)
-    // The button shows on hover; retry while the chart is still gliding.
-    await expect(async () => {
-      await page.mouse.move(0, 0)
-      await parentCard.hover()
-      await parentCard.getByTestId('chart-enter').click({ timeout: 1000 })
-    }).toPass()
+    await stepIn()
     await page.getByTestId('chart-up').click()
     await expect(page.getByTestId('chart-levels')).toHaveCount(0)
     await expect(card).toBeVisible()
@@ -82,5 +81,63 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     if (ruleId) await page.request.delete(`/api/instructions/${ruleId}`, { headers })
     // Innermost first: a folder must be empty to be deleted.
     for (const id of created) expect((await page.request.delete(`/api/folders/${id}`, { headers })).ok()).toBeTruthy()
+  }
+})
+
+test('org chart: see who has access, share, and create in a folder', async ({ page }) => {
+  const cookie = (await page.context().cookies()).find(c => ['auth.token', 'auth_token'].includes(c.name))
+  const authorization = 'Bearer ' + decodeURIComponent(cookie!.value).replace(/^Bearer /, '')
+  const session = await page.request.get('/api/users/whoami', { headers: { authorization } })
+  const org = (await session.json()).organizations[0].id
+  const headers = { authorization, 'X-Organization-Id': org }
+  const stamp = Date.now(), home = `Chart home ${stamp}`, inside = `Chart inside ${stamp}`, team = `Chart team ${stamp}`
+  const folders: string[] = []
+  let groupId = ''
+  try {
+    const made = await page.request.post('/api/folders', { headers, data: { name: home } })
+    folders.push((await made.json()).id)
+    const group = await page.request.post(`/api/organizations/${org}/groups`, { headers, data: { name: team } })
+    expect(group.ok(), await group.text()).toBeTruthy()
+    groupId = (await group.json()).id
+
+    await page.goto('/agents/chart')
+    const card = page.getByRole('treeitem', { name: home })
+    // By id: an open dialog takes the page behind it out of the accessibility tree.
+    const audience = page.locator(`[data-node="folder:${folders[0]}"]`).getByTestId('chart-audience')
+    await page.getByPlaceholder('Find an agent or folder…').fill(home)
+    await expect(card).toBeInViewport()
+    await expect(audience).toHaveText('Only you')
+
+    // Share with a group, then with everyone: the card follows.
+    await card.click({ position: { x: 60, y: 12 } })
+    await page.getByTestId('pane-share').click()
+    const share = page.getByTestId('share-access')
+    await share.getByPlaceholder('Add people and groups').fill(team)
+    await share.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(share.getByRole('combobox', { name: `Direct access for ${team}` })).toHaveValue('Viewer')
+    await expect(audience).toHaveText(team)
+    await share.getByTestId('share-everyone').click()
+    await expect(audience).toHaveText('Everyone')
+    await share.getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByTestId('folder-people')).toContainText(team)
+
+    // An empty folder offers to fill it; what is created lands in it.
+    await card.getByTestId('chart-add').click()
+    await page.getByRole('menuitem', { name: 'New folder' }).click()
+    await page.getByPlaceholder('Folder name').fill(inside)
+    await page.getByPlaceholder('Folder name').press('Enter')
+    const child = page.getByRole('treeitem', { name: inside })
+    await expect(child).toBeVisible()
+    await expect(child.getByTestId('chart-audience')).toHaveText('Everyone')
+    const rows = (await (await page.request.get('/api/folders', { headers })).json()).folders
+    const row = rows.find((f: { name: string }) => f.name === inside)
+    expect(row.parent_id).toBe(folders[0])
+    folders.unshift(row.id)
+    await child.getByTestId('chart-add').click()
+    await page.getByRole('menuitem', { name: 'New agent' }).click()
+    await expect(page.getByTestId('wizard-folder')).toContainText(inside)
+  } finally {
+    for (const id of folders) await page.request.delete(`/api/folders/${id}`, { headers })
+    if (groupId) await page.request.delete(`/api/organizations/${org}/groups/${groupId}`, { headers })
   }
 })

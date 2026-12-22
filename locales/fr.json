@@ -287,11 +287,32 @@
     "loadFailed": "Impossible de charger l’organigramme.",
     "retry": "Réessayer",
     "levelUp": "Remonter d’un niveau",
-    "levelDown": "Entrer dans {name}",
     "levels": "Niveaux",
     "sections": "Sections",
     "overview": "Vue d’ensemble",
-    "mapLabel": "Organigramme des agents et dossiers. Les flèches passent d’une carte à l’autre, Entrée sélectionne, Espace ouvre ou ferme un dossier, + et − zooment, 0 ajuste à l’écran. Alt+↓ entre dans un dossier, Alt+↑ remonte d’un niveau."
+    "mapLabel": "Organigramme des agents et dossiers. Les flèches passent d’une carte à l’autre, Entrée sélectionne, Espace ouvre ou ferme un dossier, + et − zooment, 0 ajuste à l’écran. Alt+↓ entre dans un dossier, Alt+↑ remonte d’un niveau.",
+    "loose": "Hors dossier",
+    "add": "Ajouter",
+    "addTo": "Ajouter à {name}",
+    "newAgent": "Nouvel agent",
+    "focus": "Afficher uniquement ce dossier",
+    "inside": "Dans ce dossier",
+    "creatingIn": "Création dans {name}",
+    "deleteHint": "Vous choisissez ce que deviennent les agents qu’il contient."
+  },
+  "audience": {
+    "everyone": "Tout le monde",
+    "onlyYou": "Vous uniquement",
+    "nobody": "Administrateurs uniquement",
+    "shared": "Partagé",
+    "sharedHint": "Partagé avec certaines personnes ou certains groupes",
+    "more": "{name} +{n}",
+    "canUse": "Accès : {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Uniquement les personnes et groupes ci-dessous",
+    "noMatches": "Aucune personne ni aucun groupe ne correspond",
+    "admins": "Les administrateurs de l’organisation ont toujours accès."
   },
   "world": {
     "tree": "Arborescence",

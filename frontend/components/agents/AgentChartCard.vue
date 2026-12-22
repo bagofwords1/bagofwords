@@ -1,6 +1,6 @@
 <template>
   <!-- Two sheets peeking out from under a closed folder: there is more inside. -->
-  <template v-if="node.kind === 'folder' && hasChildren">
+  <template v-if="(node.kind === 'folder' || node.kind === 'group') && hasChildren">
     <span class="chart-sheet" :class="open ? 'opacity-0' : 'translate-y-2 scale-x-[.9] opacity-60'" aria-hidden="true" />
     <span class="chart-sheet" :class="open ? 'opacity-0' : 'translate-y-1 scale-x-[.95]'" aria-hidden="true" />
   </template>
@@ -13,34 +13,37 @@
       <img v-if="rootIcon" :src="rootIcon" alt="" class="size-full object-contain" />
       <UIcon v-else name="i-heroicons-building-office-2" class="size-5" />
     </span>
-    <span v-else-if="node.kind === 'folder'" class="grid size-9 shrink-0 place-items-center rounded-lg" :class="tint">
-      <UIcon :name="open && hasChildren ? 'i-heroicons-folder-open' : 'i-heroicons-folder'" class="size-[18px]" />
+    <span v-else-if="node.kind !== 'agent'" class="grid size-9 shrink-0 place-items-center rounded-lg" :class="tint">
+      <UIcon :name="node.kind === 'group' ? 'i-heroicons-cube' : open && hasChildren ? 'i-heroicons-folder-open' : 'i-heroicons-folder'" class="size-[18px]" />
     </span>
-    <span v-else class="grid size-8 shrink-0 place-items-center rounded-lg border border-line-subtle bg-surface-subtle dark:border-line">
-      <DataSourceIcon :type="node.agent!.type" :connector-key="node.agent!.connector_key" :icon-token="node.agent!.icon_token" :icon="node.agent!.icon" class="h-[18px] max-w-[18px]" />
-    </span>
+    <DataSourceIcon v-else :type="node.agent!.type" :connector-key="node.agent!.connector_key" :icon-token="node.agent!.icon_token" :icon="node.agent!.icon" class="mx-1 h-5 max-w-5 shrink-0" />
 
     <span class="min-w-0 flex-1">
-      <span class="bidi-label block truncate font-medium leading-5" :class="far ? 'text-lg' : 'text-sm'" :title="node.name" dir="auto">{{ node.name }}</span>
-      <span v-if="!far" class="flex items-center gap-1 text-2xs" :class="node.kind === 'root' ? 'opacity-70' : 'text-ink-muted'">
-        <UIcon v-if="locked" name="i-heroicons-lock-closed" class="size-2.5 shrink-0" /><span class="truncate">{{ subtitle }}</span>
+      <span class="bidi-label block truncate font-medium leading-5" :class="far ? 'text-lg' : 'text-sm'" :title="tooltip" dir="auto">{{ node.name }}</span>
+      <span v-if="!far && node.kind === 'root'" class="block truncate text-2xs opacity-70">{{ chartSummary(node, t) }}</span>
+      <span v-else-if="!far && audience" class="flex items-center gap-1 text-2xs text-ink-muted" :title="audience.title" data-testid="chart-audience">
+        <UIcon :name="audience.icon" class="size-3 shrink-0" /><span class="truncate" dir="auto">{{ audience.text }}</span>
       </span>
     </span>
 
-    <span v-if="node.kind === 'agent'" class="size-1.5 shrink-0 rounded-full" :class="agentStatusDot(node.agent)" aria-hidden="true" />
-    <button v-else-if="node.kind === 'folder' && hasChildren && !top" type="button" tabindex="-1" data-testid="chart-toggle"
-      class="-me-1 grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink dark:hover:bg-gray-700"
-      :aria-label="$t(open ? 'agentChart.collapse' : 'agentChart.expand', { name: node.name })" @click.stop="$emit('toggle')" @dblclick.stop>
-      <UIcon name="i-heroicons-chevron-down" class="size-4 transition-transform duration-slow" :class="open && 'rotate-180'" />
+    <!-- Too small for words: the icon alone still tells public from private. -->
+    <UIcon v-if="far && audience" :name="audience.icon" class="size-5 shrink-0 text-ink-muted" :title="audience.title" />
+    <span v-if="trouble" class="size-1.5 shrink-0 rounded-full" :class="trouble" aria-hidden="true" />
+    <button v-else-if="node.kind !== 'root' && hasChildren && !top" type="button" tabindex="-1" data-testid="chart-toggle"
+      class="-me-1.5 flex h-7 shrink-0 items-center gap-0.5 rounded-md pe-1 ps-1.5 text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink dark:hover:bg-gray-700"
+      :title="chartSummary(node, t)" :aria-label="$t(open ? 'agentChart.collapse' : 'agentChart.expand', { name: node.name })" @click.stop="$emit('toggle')">
+      <span v-if="node.totalAgents" class="nums text-2xs">{{ node.totalAgents }}</span>
+      <UIcon name="i-heroicons-chevron-down" class="size-3.5 transition-transform duration-slow" :class="open && 'rotate-180'" />
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { ChartNode } from '~/utils/agentChart'
+import { audienceLabel, type Audience } from '~/utils/accessShare'
 import { agentStatusDot } from '~/composables/useConnectionStatus'
 
-const props = defineProps<{ node: ChartNode; open: boolean; top: boolean; selected: boolean; matched: boolean; far: boolean; rootIcon?: string | null }>()
+const props = defineProps<{ node: ChartNode; open: boolean; top: boolean; selected: boolean; matched: boolean; far: boolean; rootIcon?: string | null; access?: Audience }>()
 defineEmits<{ toggle: [] }>()
 const { t } = useI18n()
 
@@ -53,14 +56,19 @@ const TINTS = [
   'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
   'bg-cyan-50 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-300',
 ]
-const tint = computed(() => TINTS[Math.max(0, props.node.branch) % TINTS.length])
+const tint = computed(() => props.node.kind === 'group' ? 'bg-surface-muted text-ink-muted' : TINTS[Math.max(0, props.node.branch) % TINTS.length])
 const hasChildren = computed(() => props.node.folders.length + props.node.agents.length > 0)
-const locked = computed(() => props.node.kind === 'folder' ? props.node.folder!.limited_access : props.node.agent?.is_public === false)
-const subtitle = computed(() => {
-  if (props.node.kind === 'agent') {
-    return (props.node.agent!.connections || []).map((c: any) => c.name).filter(Boolean).join(', ') || t('connectionlessAgent.badge')
-  }
-  return chartSummary(props.node, t)
+// A folder says who can use it. An agent only does when its folder does not
+// already answer that.
+const audience = computed(() => props.access && (props.node.kind === 'folder' || props.access.differs) ? audienceLabel(props.access, t) : null)
+/** Working agents carry no dot: one stands out only when something needs a look. */
+const trouble = computed(() => {
+  const dot = props.node.kind === 'agent' ? agentStatusDot(props.node.agent) : ''
+  return dot === 'bg-green-500' ? '' : dot
+})
+const tooltip = computed(() => {
+  const connections = (props.node.agent?.connections || []).map((c: any) => c.name).filter(Boolean).join(', ')
+  return connections ? `${props.node.name} · ${connections}` : props.node.name
 })
 </script>
 

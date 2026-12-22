@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { ROOT_ID, agentKey, buildAgentChart, chartLinkPath, chartPath, folderKey, initialOpen, layoutAgentChart } from '../../utils/agentChart.ts'
+import { audienceLabel } from '../../utils/accessShare.ts'
+import { LOOSE_ID, ROOT_ID, agentKey, buildAgentChart, chartLinkPath, chartPath, folderKey, initialOpen, layoutAgentChart } from '../../utils/agentChart.ts'
 
 // Run: node --test tests/unit/agentChart.mjs
 // The org chart on /agents/chart: folders and agents in, placed cards out.
@@ -74,4 +75,30 @@ test('the opening view stays inside the room it is given', () => {
 test('links stay valid paths while cards sit on top of each other', () => {
   const box = { x: 0, y: 0, w: 200, h: 60 }
   for (const kind of ['drop', 'hang']) for (const lone of [true, false]) assert.doesNotMatch(chartLinkPath(box, box, kind, lone), /NaN|Infinity|undefined/)
+})
+
+test('agents outside every folder share one card, last, once there are a few', () => {
+  const loose = n => Array.from({ length: n }, (_, i) => agent(`l${i}`))
+  const { root, byId } = buildAgentChart([folder('z'), folder('a')], [...loose(9), agent('x', 'a')], 'Org', 'en', 'Not in a folder')
+  assert.deepEqual(root.folders.map(f => f.name), ['a', 'z', 'Not in a folder'])
+  assert.equal(root.agents.length, 0)
+  assert.equal(root.totalAgents, 10)
+  assert.deepEqual(chartPath(byId, agentKey('l0')), [ROOT_ID, LOOSE_ID, agentKey('l0')])
+  assert.ok(!initialOpen(root, { w: 9999, h: 9999 }).has(LOOSE_ID), 'closed until asked for')
+  assertNoOverlap(layoutAgentChart(root, everything(byId), everything(byId)).nodes)
+  // A couple of them, or a workspace without folders, need no card of their own.
+  assert.equal(buildAgentChart([folder('a')], loose(2), 'Org').root.agents.length, 2)
+  assert.equal(buildAgentChart([], loose(9), 'Org').root.agents.length, 9)
+})
+
+test('an audience in a few words', () => {
+  const t = (key, params) => key + (params ? JSON.stringify(params) : '')
+  const label = audience => audienceLabel({ scope: 'shared', differs: true, principals: [], others: 0, you: true, hidden: false, ...audience }, t).text
+  const group = { type: 'group', name: 'Finance' }
+  assert.equal(label({ scope: 'everyone' }), 'audience.everyone')
+  assert.equal(label({ scope: 'private' }), 'audience.onlyYou')
+  assert.equal(label({ scope: 'private', you: false }), 'audience.nobody')
+  assert.equal(label({ principals: [group], others: 1 }), 'Finance')
+  assert.equal(label({ principals: [group], others: 9 }), 'audience.more{"name":"Finance","n":8}')
+  assert.equal(label({ principals: [group], others: 1, hidden: true }), 'audience.shared', 'never a partial list as if it were whole')
 })

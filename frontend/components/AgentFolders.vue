@@ -39,7 +39,7 @@
         <div v-if="row.folder.can_manage" class="flex shrink-0 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           <UButton size="2xs" variant="ghost" color="gray" icon="i-heroicons-folder-plus" :aria-label="$t('agentsPage.tipNewSubfolder')" :title="$t('agentsPage.tipNewSubfolder')" @click="emit('create', row.folder.id)" />
           <UButton size="2xs" variant="ghost" color="gray" icon="i-heroicons-pencil" :aria-label="$t('sharedFolders.edit')" :title="$t('sharedFolders.edit')" @click="editItem('folder', row.folder.id, row.folder.name)" />
-          <UButton size="2xs" variant="ghost" color="gray" icon="i-heroicons-user-plus" :aria-label="$t('sharedFolders.share')" :title="$t('sharedFolders.share')" @click="openShare(row.folder.id)" />
+          <UButton size="2xs" variant="ghost" color="gray" icon="i-heroicons-user-plus" :aria-label="$t('sharedFolders.share')" :title="$t('sharedFolders.share')" @click="openShare('folder', row.folder.id)" />
         </div>
       </div>
       <FolderKnowledgeTree v-if="expanded.has(row.folder.id)" :folder="row.folder" :revision="knowledgeRevision" @pick="(kind, item) => emit('knowledge', row.folder.id, kind, item)" @add="kind => kind === 'files' ? emit('uploadFiles', row.folder.id) : emit('createInstruction', row.folder.id)" />
@@ -106,74 +106,25 @@
         </footer>
       </div>
     </UModal>
-    <UModal v-model="accessOpen" :ui="{ width: 'sm:max-w-md' }">
-      <form v-if="accessAgent" class="space-y-4 p-5" @submit.prevent="saveAgentAccess">
-        <h2 class="text-sm font-semibold">{{ accessAgent.name }}</h2>
-        <label class="flex items-center justify-between text-sm">{{ $t('sharedFolders.inherit') }}<input v-model="inherit" type="checkbox" /></label>
-        <footer class="flex justify-end gap-2">
-          <UButton variant="ghost" color="gray" @click="accessOpen = false">{{ $t('common.cancel') }}</UButton>
-          <UButton type="submit" color="blue" :loading="busy">{{ $t('common.save') }}</UButton>
-        </footer>
-      </form>
-    </UModal>
-    <UModal v-model="sharing" :ui="{ width: 'sm:max-w-md' }">
-      <div class="flex max-h-[85dvh] flex-col">
-        <header class="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
-          <h2 class="min-w-0 truncate text-base font-semibold" :title="sharingFolder?.name">{{ $t('dashboardCollab.share.shareNamed', {name: sharingFolder?.name}) }}</h2>
-          <UButton icon="i-heroicons-x-mark" variant="ghost" color="gray" :aria-label="$t('common.close')" @click="sharing = false" />
-        </header>
-        <div class="min-h-0 overflow-y-auto px-5 pb-4">
-          <UInput v-model="search" icon="i-heroicons-magnifying-glass" :placeholder="$t('dashboardCollab.share.addPeopleAndGroups')" />
-          <h3 class="mb-1 mt-4 text-sm font-medium">{{ $t(search.trim() ? 'common.search' : 'dashboardCollab.share.peopleWithAccess') }}</h3>
-          <div v-for="entry in visibleAudience" :key="entry.type + entry.id" class="flex items-center gap-3 py-2">
-            <UIcon :name="entry.type === 'role' ? 'i-heroicons-identification' : entry.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user-circle'" class="size-5 shrink-0 text-ink-muted" />
-            <div class="min-w-0 flex-1 text-sm">
-              <div class="truncate" :title="entry.name">{{ entry.name }}</div>
-              <button v-for="grant in entry.inherited" :key="grant.source_id" type="button"
-                class="block max-w-full truncate text-start text-xs text-ink-muted hover:underline" :title="grant.source"
-                @click="inspectSource(grant.source_id)">{{ $t(grant.role === 'Custom' ? 'rolesManager.levels.custom' : 'sharedFolders.' + grant.role.toLowerCase()) }} · {{ $t('sharedFolders.via', {name: grant.source}) }}</button>
-            </div>
-            <span v-if="entry.type === 'role' && entry.role" class="text-xs text-ink-muted">{{ $t(entry.role === 'Custom' ? 'rolesManager.levels.custom' : 'sharedFolders.' + entry.role.toLowerCase()) }}</span>
-            <USelect v-if="entry.type !== 'role'" size="xs" color="gray" :aria-label="$t('sharedFolders.direct', {name:entry.name})" :model-value="entry.role || ''" :disabled="busy"
-              :options="roleOptions" @update:model-value="setRole(entry, $event)" />
-          </div>
-          <p class="mt-2 text-xs text-ink-muted">{{ $t('sharedFolders.hints') }}</p>
-        </div>
-        <footer class="flex shrink-0 items-center justify-between gap-2 border-t border-line px-5 py-3">
-          <label v-if="sharingFolder?.parent_id" class="flex items-center gap-2 text-sm" :title="$t('sharedFolders.stops')">
-            <input type="checkbox" :checked="!sharingFolder.limited_access" :disabled="busy" @change="limit" />{{ $t('sharedFolders.inherit') }}
-          </label>
-          <UButton color="blue" class="ms-auto" @click="sharing = false">{{ $t('dashboardCollab.share.done') }}</UButton>
-        </footer>
-      </div>
-    </UModal>
+    <AccessShareModal :target="shareTarget" :prefill="sharePrefill" @close="sharing = null" @changed="shareChanged" @inspect="inspectSource" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { treeDropTarget } from '~/utils/treeDragStyles'
+import type { ShareTarget } from '~/utils/accessShare'
+import AccessShareModal from './AccessShareModal.vue'
 
-type Folder = { id: string, parent_id: string | null, name: string, limited_access: boolean, is_public?: boolean, can_manage: boolean, can_move_from_folder: boolean, can_query: boolean, capabilities: string[] }
-type Recipient = { id: string, type: string, name: string, role: string | null, inherited?: {role: string, source: string, source_id: string}[] }
+type Folder = { id: string, parent_id: string | null, name: string, limited_access: boolean, is_public?: boolean, public_via?: {id: string, name: string} | null, can_manage: boolean, can_move_from_folder: boolean, can_query: boolean, capabilities: string[] }
 const props = defineProps<{ agents: DragAgent[], knowledgeRevision: number, loading: boolean, showAll?: boolean, activeFolder?: string | null, activeAgent?: string | null }>()
 const emit = defineEmits<{ knowledge: [folderId:string, kind:'instructions'|'evals'|'files', item?:{id:string,name:string}], select: [id: string | null], create: [parentId: string | null], createInstruction: [folderId: string], uploadFiles: [folderId: string], changed: [] }>()
 const foldersLoaded = ref(false), foldersFailed = ref(false)
 const expanded = ref(new Set<string>())
-const sharingId = ref<string | null>(null)
-const sharingFolder = computed(() => folders.value.find(folder => folder.id === sharingId.value))
 const folders = ref<Folder[]>([])
 const selected = ref<string | null>(null)
 const current = computed(() => folders.value.find(f => f.id === selected.value))
 const canCreate = ref(false)
-const sharing = ref(false), busy = ref(false)
-const audience = ref<Recipient[]>([])
-const search = ref('')
-const visibleAudience = computed(() => audience.value.filter(entry => search.value.trim()
-  ? entry.name.toLowerCase().includes(search.value.trim().toLowerCase())
-  : entry.role || entry.inherited?.length))
-const roleOptions = computed(() => ['', 'Viewer', 'Manager'].map(value => ({
-  value, label: t('sharedFolders.' + (value ? value.toLowerCase() : 'noDirect')),
-})))
+const busy = ref(false)
 const toast = useToast()
 
 function open(id: string | null) {
@@ -189,19 +140,31 @@ async function load() {
   foldersFailed.value = !!error.value
   if (selected.value && !current.value) open(null)
 }
-async function inspectSource(id: string) {
-  if (!foldersById.value.get(id)?.can_manage) return
-  sharing.value = false
-  await openShare(id)
+// The Share window reads the live folder or agent, so a change shows at once.
+const sharing = ref<{kind: 'folder' | 'agent', id: string} | null>(null), sharePrefill = ref('')
+const shareTarget = computed<ShareTarget | null>(() => {
+  if (!sharing.value) return null
+  const {kind, id} = sharing.value
+  if (kind === 'folder') {
+    const folder = foldersById.value.get(id)
+    return folder?.can_manage ? {kind, id, name: folder.name, isPublic: !!folder.is_public, publicVia: folder.public_via?.name,
+      parented: !!folder.parent_id, limited: folder.limited_access} : null
+  }
+  const agent = props.agents.find(a => a.id === id), home = foldersById.value.get(agent?.folder_id || '')
+  return agent ? {kind, id, name: agent.name, isPublic: !!agent.is_public, parented: !!home, limited: !!agent.limited_access,
+    publicVia: agent.limited_access ? undefined : home?.is_public ? home.name : home?.public_via?.name} : null
+})
+function openShare(kind: 'folder' | 'agent', id: string, prefill = '') {
+  sharePrefill.value = prefill
+  sharing.value = {kind, id}
 }
-async function openShare(id: string, keepSearch = false) {
-  sharingId.value = id
-  if (keepSearch !== true) search.value = ''
-  const { data, error } = await useMyFetch<Recipient[]>(`/folders/${id}/audience`)
-  if (sharingId.value !== id) return
-  if (error.value) return toast.add({title: error.value.message, color:'red'})
-  audience.value = data.value || []
-  sharing.value = true
+function inspectSource(id: string) {
+  if (foldersById.value.get(id)?.can_manage) openShare('folder', id)
+}
+async function shareChanged() {
+  await load()
+  accessRevision.value++
+  if (sharing.value?.kind === 'agent') emit('changed')
 }
 async function save(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: object) {
   busy.value = true
@@ -219,28 +182,6 @@ async function save(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', b
 async function folderCreated(parentId: string | null) {
   await load()
   expandPath(parentId)
-}
-async function setRole(entry: Recipient, role: string) {
-  if (await save(`/folders/${sharingId.value}/share`, 'PUT', { principal_id: entry.id, principal_type: entry.type, role: role || null })) {
-    if (sharingFolder.value?.can_manage) await openShare(sharingFolder.value.id, true)
-    else sharing.value = false
-  }
-}
-async function limit(event: Event) {
-  const input = event.target as HTMLInputElement
-  if (!input.checked) {
-    const names = audience.value.filter(e => e.inherited?.length).map(e => e.name)
-    if (names.length && !window.confirm(t('sharedFolders.stopConfirm', {names: names.join(', ')}))) {
-      input.checked = true
-      return
-    }
-  }
-  if (!await save(`/folders/${sharingId.value}/inheritance`, 'PUT', { limited_access: !input.checked })) {
-    input.checked = !input.checked
-    return
-  }
-  if (sharingFolder.value?.can_manage) await openShare(sharingFolder.value.id, true)
-  else sharing.value = false
 }
 const editing = ref(false), editName = ref('')
 const moving = ref(false)
@@ -302,9 +243,11 @@ async function rename() {
   if (item.value && await save(`/folders/${item.value.id}`, 'PATCH', {name:editName.value})) editing.value = false
 }
 const accessRevision = ref(0)
-async function openMemberAccess(id: string, name?: string) {
-  search.value = name || ''
-  await openShare(id, true)
+function moveFolder(id: string) {
+  const folder = foldersById.value.get(id)
+  if (!folder) return
+  editItem('folder', id, folder.name)
+  beginMove()
 }
 async function afterDelete() {
   open(null)
@@ -335,20 +278,6 @@ async function confirmMove() {
     expandPath(parent_id)
     emit('changed')
   } else await loadPreview()
-}
-const accessOpen = ref(false), inherit = ref(false)
-const accessAgent = ref<DragAgent | null>(null)
-function openAgentAccess(id: string) {
-  accessAgent.value = props.agents.find(agent => agent.id === id) || null
-  inherit.value = !accessAgent.value?.limited_access
-  accessOpen.value = !!accessAgent.value
-}
-async function saveAgentAccess() {
-  if (!accessAgent.value) return
-  if (await save(`/folders/agents/${accessAgent.value.id}/inheritance`, 'PUT', {limited_access: !inherit.value})) {
-    accessOpen.value = false
-    emit('changed')
-  }
 }
 type DragAgent = {[key: string]: any, id: string, name: string, folder_id?: string | null, limited_access?: boolean}
 const dragged = ref<DragAgent | null>(null)
@@ -474,7 +403,7 @@ async function dropAgent(event: DragEvent, id: string | null) {
   moveAgent(agent.id, id || '')
 }
 onBeforeUnmount(endDrag)
-defineExpose({afterDelete, reload: load, openMemberAccess, accessRevision, open, folders, foldersLoaded, foldersFailed, current, moveAgent, openAgentAccess, canDrag, startDrag, endDrag, dragged, folderCreated})
+defineExpose({afterDelete, reload: load, openShare, accessRevision, canCreate, editItem, moveFolder, open, folders, foldersLoaded, foldersFailed, current, moveAgent, canDrag, startDrag, endDrag, dragged, folderCreated})
 onMounted(load)
 // Follows the agents "Show all" toggle: off lists only folders shared with the caller.
 watch(() => props.showAll, load)

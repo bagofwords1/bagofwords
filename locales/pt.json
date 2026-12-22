@@ -287,11 +287,32 @@
     "loadFailed": "Não foi possível carregar o organograma.",
     "retry": "Tentar novamente",
     "levelUp": "Subir um nível",
-    "levelDown": "Entrar em {name}",
     "levels": "Níveis",
     "sections": "Seções",
     "overview": "Visão geral",
-    "mapLabel": "Organograma de agentes e pastas. As setas movem entre cartões, Enter seleciona, Espaço abre ou fecha uma pasta, + e − alteram o zoom, 0 ajusta à tela. Alt+↓ entra em uma pasta, Alt+↑ sobe um nível."
+    "mapLabel": "Organograma de agentes e pastas. As setas movem entre cartões, Enter seleciona, Espaço abre ou fecha uma pasta, + e − alteram o zoom, 0 ajusta à tela. Alt+↓ entra em uma pasta, Alt+↑ sobe um nível.",
+    "loose": "Fora de pastas",
+    "add": "Adicionar",
+    "addTo": "Adicionar a {name}",
+    "newAgent": "Novo agente",
+    "focus": "Mostrar só esta pasta",
+    "inside": "Nesta pasta",
+    "creatingIn": "Criando em {name}",
+    "deleteHint": "Você escolhe o que acontece com os agentes dentro dela."
+  },
+  "audience": {
+    "everyone": "Todos",
+    "onlyYou": "Só você",
+    "nobody": "Só administradores",
+    "shared": "Compartilhado",
+    "sharedHint": "Compartilhado com pessoas ou grupos específicos",
+    "more": "{name} +{n}",
+    "canUse": "Acesso: {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Só as pessoas e os grupos abaixo",
+    "noMatches": "Nenhuma pessoa ou grupo corresponde",
+    "admins": "Os administradores da organização sempre têm acesso."
   },
   "world": {
     "tree": "Árvore",

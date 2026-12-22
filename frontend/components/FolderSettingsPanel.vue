@@ -1,7 +1,23 @@
 <template>
-  <section class="mt-5 border-t border-line px-2 pt-4" data-testid="folder-settings">
-    <h3 class="mb-4 text-sm font-medium">{{ $t('nav.settings') }}</h3>
-    <div class="mb-5 border-b border-gray-100 pb-5 dark:border-gray-800">
+  <section class="px-2" :class="!part && 'mt-5 border-t border-line pt-4'" data-testid="folder-settings">
+    <h3 v-if="!part" class="mb-4 text-sm font-medium">{{ $t('nav.settings') }}</h3>
+    <!-- The org chart's pane: names at a glance; Share is where they change. -->
+    <div v-if="part === 'people'" data-testid="folder-people">
+      <h3 class="mb-1 text-xs font-medium text-ink-muted">{{ $t('dashboardCollab.share.peopleWithAccess') }}</h3>
+      <p v-if="loadError" role="alert" class="py-1 text-xs text-red-600">{{ $t('common.error') }}</p>
+      <div v-if="isPublic || folder.public_via" class="flex items-center gap-2 py-1.5 text-sm">
+        <UIcon name="i-heroicons-globe-alt" class="size-4 shrink-0 text-ink-muted" />
+        <span class="min-w-0 flex-1 truncate">{{ $t('agentAccess.everyone') }}</span>
+        <span class="shrink-0 truncate text-xs text-ink-muted">{{ folder.public_via ? $t('sharedFolders.via', {name: folder.public_via.name}) : label('Viewer') }}</span>
+      </div>
+      <button v-for="entry in people" :key="entry.type + entry.id" type="button" class="flex w-full items-center gap-2 rounded py-1.5 text-start text-sm" @click="$emit('share')">
+        <UIcon :name="entry.type === 'user' ? 'i-heroicons-user' : entry.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-identification'" class="size-4 shrink-0 text-ink-muted" />
+        <span class="min-w-0 flex-1 truncate" :title="entry.name" dir="auto">{{ entry.name }}</span>
+        <span class="max-w-[45%] shrink-0 truncate text-xs text-ink-muted" :title="reason(entry)">{{ reason(entry) }}</span>
+      </button>
+      <button v-if="members.length > people.length" type="button" class="py-1 text-xs text-ink-muted hover:text-ink" @click="$emit('share')">{{ $t('agentChart.showMore', {n: members.length - people.length}) }}</button>
+    </div>
+    <div v-if="!part" class="mb-5 border-b border-gray-100 pb-5 dark:border-gray-800">
       <div class="mb-2 flex items-center justify-between">
         <h4 class="text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ $t('agentAccess.access') }}</h4>
         <button class="h-7 rounded-lg border border-line px-2.5 text-xs font-medium hover:bg-surface-muted" @click="$emit('share')">{{ $t('agentAccess.addMember') }}</button>
@@ -42,7 +58,12 @@
         <p v-else-if="ready && !members.length && !isPublic && !folder.public_via" class="rounded-md border border-line p-3 text-center text-2xs text-ink-muted">{{ $t('agentAccess.noMembers') }}</p>
       </div>
     </div>
-    <details>
+    <div v-if="part === 'danger'">
+      <h3 class="text-sm font-medium">{{ $t('sharedFolders.delete') }}</h3>
+      <p class="mt-1 text-xs text-ink-muted">{{ $t('agentChart.deleteHint') }}</p>
+      <UButton class="mt-3" color="red" variant="soft" size="xs" @click="show = true">{{ $t('sharedFolders.delete') }}</UButton>
+    </div>
+    <details v-if="!part">
       <summary class="cursor-pointer text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ $t('folderRemoval.danger') }}</summary>
       <UButton class="mt-2" color="red" variant="ghost" size="xs" icon="i-heroicons-trash" @click="show = true">{{ $t('sharedFolders.delete') }}</UButton>
     </details>
@@ -66,7 +87,10 @@
 type Folder = {id:string, name:string, parent_id?:string | null, can_manage?:boolean, is_public?:boolean,
   public_via?:{id:string, name:string} | null, public_excluded?:{folders:number, agents:number} | null}
 type Member = {id:string, type:string, name:string, role?:string, inherited?:{source_id:string, source:string, role:string}[]}
-const props = defineProps<{folder:Folder, folders:Folder[], revision:number, hasKnowledge:boolean}>()
+const props = defineProps<{
+  /** Only one part of the panel; all of it when left out. */
+  part?: 'people' | 'danger',
+  folder:Folder, folders:Folder[], revision:number, hasKnowledge:boolean}>()
 const emit = defineEmits<{share:[name?:string], deleted:[], changed:[]}>()
 const {t} = useI18n()
 const label = (role:string) => t(role === 'Custom' ? 'rolesManager.levels.custom' : 'sharedFolders.' + role.toLowerCase())
@@ -81,6 +105,12 @@ watch(() => [props.folder.id, props.revision], async (_, __, cleanup) => {
   loadError.value = !!error.value
   ready.value = true
 }, {immediate:true})
+const people = computed(() => members.value.slice(0, 8))
+/** Role, and the folder it comes from when it is not given here. */
+function reason(entry: Member) {
+  const from = entry.inherited?.[0]
+  return entry.role ? label(entry.role) : from ? label(from.role) + ' · ' + t('sharedFolders.via', {name: from.source}) : ''
+}
 const excluded = computed(() => props.folder.public_excluded || {folders: 0, agents: 0})
 const isPublic = ref(!!props.folder.is_public), savingPublic = ref(false), publicError = ref('')
 watch(() => [props.folder.id, props.folder.is_public], () => { isPublic.value = !!props.folder.is_public; publicError.value = '' })

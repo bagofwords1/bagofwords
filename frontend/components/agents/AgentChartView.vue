@@ -1,9 +1,9 @@
 <template>
   <div ref="stage" class="absolute inset-0 overflow-hidden bg-surface text-sm text-ink">
-    <AgentChartCanvas v-if="ready && !isEmpty" ref="canvas" :root="top" :by-id="chart.byId" :open="open" :full="full" :selected="selected"
+    <AgentChartCanvas v-if="ready && !isEmpty" ref="canvas" :access="cardAccess" :addable="node => (node.kind === 'root' || node.kind === 'folder') && addable(node.folder?.id || null).length > 0" :root="top" :by-id="chart.byId" :open="open" :full="full" :selected="selected"
       :matches="query ? matchSet : null" :current="matchList[matchIndex] || null" :root-icon="orgIcon" :panel-inset="inset"
       @toggle="id => open = flipped(open, id)" @full="id => full = flipped(full, id)" @select="id => $emit('select', id ? chart.byId.get(id)! : null)"
-      @enter="id => $emit('level', chart.byId.get(id)!.folder!.id)" @up="goUp">
+      @enter="id => $emit('level', chart.byId.get(id)!.folder!.id)" @up="goUp" @add="openAdd" @pointerdown="adding = null" @wheel="adding = null">
       <template #controls>
         <span class="mx-1 h-4 border-s border-line" />
         <UButton color="gray" variant="ghost" size="xs" :icon="allOpen ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'" data-testid="chart-expand-all"
@@ -23,6 +23,16 @@
         <span class="flex gap-9"><span v-for="i in 3" :key="i" class="bow-shimmer h-[60px] w-40 rounded-xl sm:w-56" /></span>
       </div>
     </div>
+
+    <Transition name="chart-menu">
+      <div v-if="adding" ref="menu" class="absolute z-10 w-44 rounded-lg border border-line bg-surface-elevated p-1 shadow-lg" :style="{ left: adding.x + 'px', top: adding.y + 6 + 'px' }"
+        role="menu" :aria-label="t('agentChart.addTo', { name: adding.name })" data-testid="chart-add-menu" @keydown.escape.stop="adding = null">
+        <button v-for="kind in adding.kinds" :key="kind" type="button" role="menuitem" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-start text-xs text-ink hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+          @click="create(kind)">
+          <UIcon :name="kind === 'agent' ? 'i-heroicons-cube' : 'i-heroicons-folder-plus'" class="size-4 text-ink-muted" />{{ t(kind === 'agent' ? 'agentChart.newAgent' : 'sharedFolders.create') }}
+        </button>
+      </div>
+    </Transition>
 
     <!-- Floats over the canvas, clear of the pane. -->
     <div class="chart-bar pointer-events-none absolute start-0 top-0 flex flex-wrap items-start justify-end gap-2 p-3" :style="{ insetInlineEnd: inset + 'px' }">
@@ -57,8 +67,9 @@
 </template>
 
 <script setup lang="ts">
-import { until } from '@vueuse/core'
+import { onClickOutside, until } from '@vueuse/core'
 import { ROOT_ID, agentKey, buildAgentChart, chartPath, folderKey, initialOpen, OPENING_ZOOM, type ChartAgent, type ChartFolder, type ChartNode } from '~/utils/agentChart'
+import type { Audience, AudienceMap } from '~/utils/accessShare'
 import AgentChartCanvas from './AgentChartCanvas.vue'
 
 // The chart is a way to move around the agents page: KnowledgeExplorer owns the
@@ -71,15 +82,25 @@ const props = defineProps<{
   level: string | null
   /** Pixels the pane covers at the inline end. */
   inset: number
+  /** Who can use what; null until it has loaded. */
+  access: AudienceMap | null
+  /** What the reader can create in a folder; null is the organization root. */
+  addable: (folderId: string | null) => ('agent' | 'folder')[]
 }>()
-const emit = defineEmits<{ select: [node: ChartNode | null]; level: [folderId: string | null]; retry: [] }>()
+const emit = defineEmits<{ select: [node: ChartNode | null]; level: [folderId: string | null]; retry: []; create: [kind: 'agent' | 'folder', folderId: string | null] }>()
 const showAll = defineModel<boolean>('showAll', { required: true })
 
 const { t, locale } = useI18n()
 const { organization } = useOrganization()
 const { data: session } = useAuth()
 const orgIcon = computed(() => ((session.value as any)?.organizations || []).find((o: any) => o.id === organization.value.id)?.icon_url || null)
-const chart = computed(() => buildAgentChart(props.folders, props.agents, organization.value.name, locale.value))
+const chart = computed(() => buildAgentChart(props.folders, props.agents, organization.value.name, locale.value, t('agentChart.loose')))
+const cardAccess = computed(() => {
+  const cards: Record<string, Audience> = {}
+  for (const [id, item] of Object.entries(props.access?.folders || {})) cards[folderKey(id)] = item
+  for (const [id, item] of Object.entries(props.access?.agents || {})) cards[agentKey(id)] = item
+  return cards
+})
 const isEmpty = computed(() => !props.folders.length && !props.agents.length)
 const selected = computed(() => props.active && (props.active.kind === 'agent' ? agentKey : folderKey)(props.active.id))
 
@@ -151,6 +172,25 @@ watch([selected, canvas], async () => {
   if (selected.value && canvas.value && chart.value.byId.has(selected.value) && !canvas.value.has(selected.value)) goTo(selected.value)
 })
 
+// ── Creating in place ───────────────────────────────────────────────────
+type Kind = 'agent' | 'folder'
+const adding = ref<{ folderId: string | null; name: string; kinds: Kind[]; x: number; y: number } | null>(null)
+const menu = ref<HTMLElement>()
+onClickOutside(menu, () => { adding.value = null })
+async function openAdd(node: ChartNode, at: { x: number; y: number }) {
+  const folderId = node.folder?.id || null, width = stage.value!.clientWidth, height = stage.value!.clientHeight
+  adding.value = { folderId, name: node.name, kinds: props.addable(folderId), x: Math.max(8, Math.min(width - 184, at.x - 88)), y: Math.min(height - 92, at.y) }
+  await nextTick()
+  menu.value?.querySelector('button')?.focus({ preventScroll: true })
+}
+function create(kind: Kind) {
+  emit('create', kind, adding.value!.folderId)
+  adding.value = null
+}
+/** Open a folder on the chart, after something was put in it. */
+function expand(folderId: string | null) { if (folderId) open.value = new Set([...open.value, folderKey(folderId)]) }
+defineExpose({ expand })
+
 // ── Search ──────────────────────────────────────────────────────────────
 const search = ref('')
 const query = computed(() => search.value.trim().toLocaleLowerCase())
@@ -173,7 +213,8 @@ function nextMatch(by: number) {
   goTo(matchList.value[matchIndex.value]!)
 }
 let settle: ReturnType<typeof setTimeout> | undefined
-watch(query, () => {
+// Typed while the chart was still loading, it runs once there is something to find.
+watch([query, () => props.ready], () => {
   clearTimeout(settle)
   // Start from a match on this level, if there is one.
   matchIndex.value = Math.max(0, matchList.value.findIndex(id => chartPath(chart.value.byId, id).includes(top.value.id)))
@@ -186,5 +227,7 @@ onBeforeUnmount(() => clearTimeout(settle))
 .chart-bar { transition: inset-inline-end var(--bow-duration-slow) var(--bow-ease-out); }
 .chart-crumbs-enter-active, .chart-crumbs-leave-active { transition: opacity var(--bow-duration-slow) var(--bow-ease-out), transform var(--bow-duration-slow) var(--bow-ease-out); }
 .chart-crumbs-enter-from, .chart-crumbs-leave-to { opacity: 0; transform: translateY(-6px); }
-@media (prefers-reduced-motion: reduce) { .chart-bar, .chart-crumbs-enter-active, .chart-crumbs-leave-active { transition: none; } }
+.chart-menu-enter-active { transition: opacity var(--bow-duration-base) var(--bow-ease-out), transform var(--bow-duration-base) var(--bow-ease-out); }
+.chart-menu-enter-from { opacity: 0; transform: translateY(-4px); }
+@media (prefers-reduced-motion: reduce) { .chart-menu-enter-active, .chart-bar, .chart-crumbs-enter-active, .chart-crumbs-leave-active { transition: none; } }
 </style>

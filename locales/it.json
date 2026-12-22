@@ -287,11 +287,32 @@
     "loadFailed": "Impossibile caricare l’organigramma.",
     "retry": "Riprova",
     "levelUp": "Sali di un livello",
-    "levelDown": "Entra in {name}",
     "levels": "Livelli",
     "sections": "Sezioni",
     "overview": "Panoramica",
-    "mapLabel": "Organigramma di agenti e cartelle. Le frecce spostano tra le schede, Invio seleziona, Spazio apre o chiude una cartella, + e − cambiano lo zoom, 0 adatta allo schermo. Alt+↓ entra in una cartella, Alt+↑ sale di un livello."
+    "mapLabel": "Organigramma di agenti e cartelle. Le frecce spostano tra le schede, Invio seleziona, Spazio apre o chiude una cartella, + e − cambiano lo zoom, 0 adatta allo schermo. Alt+↓ entra in una cartella, Alt+↑ sale di un livello.",
+    "loose": "Fuori dalle cartelle",
+    "add": "Aggiungi",
+    "addTo": "Aggiungi a {name}",
+    "newAgent": "Nuovo agente",
+    "focus": "Mostra solo questa cartella",
+    "inside": "In questa cartella",
+    "creatingIn": "Creazione in {name}",
+    "deleteHint": "Scegli tu cosa succede agli agenti al suo interno."
+  },
+  "audience": {
+    "everyone": "Tutti",
+    "onlyYou": "Solo tu",
+    "nobody": "Solo amministratori",
+    "shared": "Condiviso",
+    "sharedHint": "Condiviso con persone o gruppi specifici",
+    "more": "{name} +{n}",
+    "canUse": "Accesso: {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Solo le persone e i gruppi qui sotto",
+    "noMatches": "Nessuna persona o gruppo corrispondente",
+    "admins": "Gli amministratori dell’organizzazione hanno sempre accesso."
   },
   "world": {
     "tree": "Albero",

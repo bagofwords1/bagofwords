@@ -13,7 +13,8 @@ export type ChartAgent = { id: string; name: string; folder_id?: string | null; 
 
 export type ChartNode = {
   id: string
-  kind: 'root' | 'folder' | 'agent'
+  /** `group` gathers the agents that sit outside any folder. */
+  kind: 'root' | 'folder' | 'group' | 'agent'
   name: string
   depth: number
   parent: string | null
@@ -34,11 +35,15 @@ export type ChartLink = { id: string; from: string; to: string; kind: 'drop' | '
 export type ChartLayout = { nodes: PlacedNode[]; links: ChartLink[] }
 
 export const ROOT_ID = 'root'
+export const LOOSE_ID = 'loose'
+/** Fewer agents than this outside any folder stay on the chart as they are. */
+const LOOSE_MIN = 4
 /** The chart never opens smaller than this; text stays legible. */
 export const OPENING_ZOOM = 0.66
 export const CARD = {
   root: { w: 256, h: 64 },
   folder: { w: 232, h: 60 },
+  group: { w: 232, h: 60 },
   agent: { w: 216, h: 52 },
   more: { w: 216, h: 32 },
 } as const
@@ -54,7 +59,7 @@ const STACK_COLUMN = 8
 export const folderKey = (id: string) => `folder:${id}`
 export const agentKey = (id: string) => `agent:${id}`
 
-export function buildAgentChart(folders: ChartFolder[], agents: ChartAgent[], rootName: string, locale?: string): { root: ChartNode; byId: Map<string, ChartNode> } {
+export function buildAgentChart(folders: ChartFolder[], agents: ChartAgent[], rootName: string, locale?: string, looseName = ''): { root: ChartNode; byId: Map<string, ChartNode> } {
   const make = (id: string, kind: ChartNode['kind'], name: string): ChartNode =>
     ({ id, kind, name, depth: 0, parent: null, folders: [], agents: [], totalAgents: 0, totalFolders: 0, branch: -1 })
   const root = make(ROOT_ID, 'root', rootName)
@@ -90,6 +95,15 @@ export function buildAgentChart(folders: ChartFolder[], agents: ChartAgent[], ro
     }
   }
   visit(root)
+  // Folders are the chart's first level. Agents outside all of them share one
+  // card at the end, or they would take the best place on the screen.
+  if (root.folders.length && root.agents.length >= LOOSE_MIN) {
+    const loose = { ...make(LOOSE_ID, 'group', looseName), parent: ROOT_ID, depth: 1, agents: root.agents, totalAgents: root.agents.length }
+    for (const agent of loose.agents) { agent.parent = LOOSE_ID; agent.depth = 2 }
+    root.agents = []
+    root.folders.push(loose)
+    byId.set(LOOSE_ID, loose)
+  }
   return { root, byId }
 }
 
@@ -197,7 +211,7 @@ export function layoutAgentChart(root: ChartNode, open: Set<string>, full: Set<s
  */
 export function initialOpen(root: ChartNode, room: { w: number; h: number }): Set<string> {
   const open = new Set([root.id])
-  const queue = [...root.folders]
+  const queue = root.folders.filter(node => node.kind === 'folder')
   // Past this many attempts the screen is long full.
   for (let tries = 0; queue.length && tries < 80; tries++) {
     const node = queue.shift()!

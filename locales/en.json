@@ -309,11 +309,32 @@
     "loadFailed": "Couldn't load the chart.",
     "retry": "Retry",
     "levelUp": "Up one level",
-    "levelDown": "Go into {name}",
     "levels": "Levels",
     "sections": "Sections",
     "overview": "Overview",
-    "mapLabel": "Org chart of agents and folders. Arrow keys move between cards, Enter selects, Space opens or closes a folder, + and − zoom, 0 fits to screen. Alt+↓ goes into a folder, Alt+↑ goes up a level."
+    "mapLabel": "Org chart of agents and folders. Arrow keys move between cards, Enter selects, Space opens or closes a folder, + and − zoom, 0 fits to screen. Alt+↓ goes into a folder, Alt+↑ goes up a level.",
+    "loose": "Not in a folder",
+    "add": "Add",
+    "addTo": "Add to {name}",
+    "newAgent": "New agent",
+    "focus": "Show only this folder",
+    "inside": "Inside this folder",
+    "creatingIn": "Creating in {name}",
+    "deleteHint": "You choose what happens to the agents inside."
+  },
+  "audience": {
+    "everyone": "Everyone",
+    "onlyYou": "Only you",
+    "nobody": "Admins only",
+    "shared": "Shared",
+    "sharedHint": "Shared with specific people or groups",
+    "more": "{name} +{n}",
+    "canUse": "Access: {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Only the people and groups below",
+    "noMatches": "No people or groups match",
+    "admins": "Organization admins always have access."
   },
   "world": {
     "tree": "Tree",
