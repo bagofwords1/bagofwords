@@ -31,6 +31,17 @@ def test_render_fills_known_fields_case_insensitively_and_keeps_unknown_visible(
     assert eng.unknown_fields("{{quota}} {{missing}} {{ai}}", ["Quota"]) == ["missing"]
 
 
+def test_render_fills_hebrew_column_names():
+    """Customer trace: {{סוכן}} and {{top1_לקוח}} stayed in every sample while
+    {{rows_count}} was filled, and unknown_fields did not flag them."""
+    facts = {"סוכן": "דודו גרידיש", "rows_count": 63, "top1_לקוח": "טיב טעם נתניה", "top1_פוטנציאל": 587863.19}
+    fields = eng.merge_fields(facts, name=None, email="soh289@x.com")
+    out = eng.render("שלום {{סוכן}}, {{rows_count}}: {{ top1_לקוח }} | {{top1_פוטנציאל}} {{חסר}}", fields)
+    assert out == "שלום דודו גרידיש, 63: טיב טעם נתניה | 587,863.19 {{חסר}}"
+    assert eng.unknown_fields("{{סוכן}} {{top1_לקוח}} {{חסר}}", list(facts)) == ["חסר"]
+    assert eng.render("{{1abc}}", {"1abc": "x"}) == "{{1abc}}"   # still must start with a letter
+
+
 def test_the_ai_slot_takes_the_written_text_and_no_template_means_only_ai_text():
     assert eng.render("Hello\n{{ai}}\nBye", {}, ai_text="middle") == "Hello\nmiddle\nBye"
     assert eng.render("", {}, ai_text="all of it") == "all of it"

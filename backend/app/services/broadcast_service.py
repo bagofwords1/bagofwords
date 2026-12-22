@@ -80,6 +80,9 @@ SETTING_FIELDS = ("auto_send",)
 
 # Running tasks by run id, so tests (and shutdown) can await them.
 _RUN_TASKS: Dict[str, asyncio.Task] = {}
+# organization id -> (email can go out, monotonic time); see email_available.
+_EMAIL_AVAILABLE: Dict[str, Tuple[bool, float]] = {}
+_EMAIL_AVAILABLE_TTL_S = 30.0
 # Background "write every preview" tasks, by run id.
 _PREWRITE_TASKS: Dict[str, asyncio.Task] = {}
 PREWRITE_CONCURRENCY = 3
@@ -682,6 +685,8 @@ class BroadcastService:
                     continue
             if not await self._reachable(db, b, p, settings):
                 p.status, p.skip_reason = DELIVERY_UNREACHABLE, "No selected channel reaches this person"
+                if CHANNEL_EMAIL in (b.channels or []) and p.email and not await self.email_available(db, b.organization_id):
+                    p.skip_reason += " (email is selected, but no SMTP server is configured)"
         # Filter detail rows to each person (filter first, plan §4).
         for d in inputs.details:
             index: Dict[str, List[Dict[str, Any]]] = {}
@@ -703,6 +708,16 @@ class BroadcastService:
         mapping = await ExternalUserMappingService().get_mapping_by_app_user(db, str(organization_id), platform_type, str(user_id))
         if not mapping or not mapping.is_verified or not mapping.external_user_id:
             return platform, None
+        # An organization may have several numbers/workspaces of one type, and
+        # get_platform_by_type returns the oldest. Send from the one the
+        # person is linked on (the WhatsApp number they wrote to, whose
+        # 24-hour window is open), when it is still active.
+        if getattr(mapping, "platform_id", None) and str(mapping.platform_id) != str(platform.id):
+            from app.models.external_platform import ExternalPlatform
+            own = await db.get(ExternalPlatform, str(mapping.platform_id))
+            if own is not None and getattr(own, "is_active", False) \
+                    and str(own.organization_id) == str(organization_id):
+                platform = own
         return platform, mapping
 
     async def _slack_mapping(self, db, organization_id, user_id):
@@ -731,7 +746,8 @@ class BroadcastService:
                 if mapping is not None:
                     out.append(CHANNEL_WHATSAPP)
                     break
-            if c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True):
+            if (c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True)
+                    and await self.email_available(db, b.organization_id)):
                 out.append(CHANNEL_EMAIL)
                 break
         return out
@@ -1419,35 +1435,61 @@ class BroadcastService:
         if d is None:
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "No written sample to send.")
         org, settings = await self._org_and_settings(db, b.organization_id)
-        results = {}
+        results: Dict[str, str] = {}
+        errors: Dict[str, str] = {}
         subject = f"[Test] {d.subject}"
         body = f"{d.body}\n\n— Test of “{b.title}” as {d.display_name or d.recipient_key}"
-        if CHANNEL_IN_APP in (b.channels or []):
+        chans = b.channels or []
+
+        # Each channel on its own: a provider error on one (SMTP, the
+        # WhatsApp API) used to fail the whole request as a bare 500, so the
+        # panel said "Something went wrong" without saying which channel.
+        async def attempt(channel: str, send) -> None:
+            try:
+                status, error = await send()
+            except Exception as e:  # noqa: BLE001
+                logger.exception("broadcast test: %s failed for broadcast %s", channel, b.id)
+                status, error = "failed", (str(e) or e.__class__.__name__)[:300]
+            results[channel] = status or "failed"
+            if error:
+                errors[channel] = str(error)[:300]
+
+        async def in_app():
             await self._notify(db, b.organization_id, [str(user.id)], type="broadcast_test", title=subject,
                                body=(d.short_body or "")[:300], link=f"/broadcasts/deliveries/{d.id}/open?test=1",
                                group_key=f"broadcast-test:{d.id}:{_now().timestamp()}", actor=None)
-            results[CHANNEL_IN_APP] = "sent"
-        if CHANNEL_EMAIL in (b.channels or []) and user.email:
+            return "sent", None
+
+        async def email():
+            if not user.email:
+                return "no_address", None
+            if not await self.email_available(db, b.organization_id):
+                return "no_smtp", None
             r = await self._send_email(db, b, org, d, to=user.email, subject=subject, body=body, test=True)
-            results[CHANNEL_EMAIL] = r.get("status")
-        if CHANNEL_SLACK in (b.channels or []):
+            return r.get("status"), r.get("error")
+
+        async def slack():
             _pl, mapping = await self._slack_mapping(db, b.organization_id, user.id)
-            if mapping is not None:
-                ts = await self._send_slack(db, b, d, mapping, f"*{subject}*\n{body}")
-                results[CHANNEL_SLACK] = "sent" if ts else "failed"
-            else:
-                results[CHANNEL_SLACK] = "not_linked"
-        if CHANNEL_WHATSAPP in (b.channels or []):
+            if mapping is None:
+                return "not_linked", None
+            ts = await self._send_slack(db, b, d, mapping, f"*{subject}*\n{body}")
+            return ("sent" if ts else "failed"), None
+
+        async def whatsapp():
             platform, mapping = await self._whatsapp_mapping(db, b.organization_id, user.id)
             if mapping is None:
-                results[CHANNEL_WHATSAPP] = "not_linked"
-            elif not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
+                return "not_linked", None
+            if not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
                 # A test is not queued: write to the bot, then test again.
-                results[CHANNEL_WHATSAPP] = "outside_window"
-            else:
-                ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
-                results[CHANNEL_WHATSAPP] = "sent" if ok else "failed"
-        return {"delivery_id": d.id, "results": results}
+                return "outside_window", None
+            ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
+            return ("sent" if ok else "failed"), None
+
+        for channel, send in ((CHANNEL_IN_APP, in_app), (CHANNEL_EMAIL, email),
+                              (CHANNEL_SLACK, slack), (CHANNEL_WHATSAPP, whatsapp)):
+            if channel in chans:
+                await attempt(channel, send)
+        return {"delivery_id": d.id, "results": results, "errors": errors}
 
     async def latest_run(self, db, b) -> Optional[BroadcastRun]:
         return (await db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
@@ -1860,6 +1902,23 @@ class BroadcastService:
             return p if p is not None and getattr(p, "is_active", False) else None
         except Exception:  # noqa: BLE001
             return None
+
+    async def email_available(self, db, organization_id) -> bool:
+        """Whether an email would actually go out for this organization: the
+        same resolution _send_email uses (the org's AI mailbox, its own SMTP,
+        then the instance's). With none, Email on a broadcast reached nobody
+        while the card and the test said it was sent. Cached briefly: it is
+        asked once per recipient."""
+        import time
+        from app.services.email_client_resolver import is_outbound_available
+        key = str(organization_id)
+        hit = _EMAIL_AVAILABLE.get(key)
+        if hit and time.monotonic() - hit[1] < _EMAIL_AVAILABLE_TTL_S:
+            return hit[0]
+        platform = await self._email_platform(db, organization_id)
+        ok = await is_outbound_available(db, key, "analyst" if platform is not None else "system")
+        _EMAIL_AVAILABLE[key] = (ok, time.monotonic())
+        return ok
 
     async def _send_email(self, db, b, org, d, *, to: str, subject: str, body: str, test: bool = False) -> Dict[str, Any]:
         from app.services.notification_service import NotificationService

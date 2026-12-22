@@ -97,7 +97,10 @@ class CreateBroadcastTool(Tool):
                 "ACTION: send one message to many people, each with their own numbers (e.g. 'send every sales rep "
                 "their quota attainment vs the team'). First do the analysis with create_data so the FINAL step has "
                 "ONE ROW PER PERSON: a unique key (email, or an id matching a member attribute), that person's facts "
-                "and any benchmark columns (team average, rank) computed in SQL (window functions). Many rows per "
+                "and any benchmark columns (team average, rank) computed in SQL (window functions). Then call this "
+                "tool with key_column and WITHOUT recipients_step_id: the newest table in the conversation that has "
+                "key_column is used. Pass recipients_step_id only to pick an older table, copied from a create_data "
+                "result (a query or visualization id of that table also works). Many rows per "
                 "person (their deals) go in `details` as a separate step. For the same message to everyone, pass "
                 "audience_groups/audience_emails instead. Give `ai_prompt` (how to write each message) and/or a "
                 "`template` with {{column}} merge fields. Samples are written and checked (every number must come "
@@ -115,7 +118,7 @@ class CreateBroadcastTool(Tool):
             timeout_seconds=900,
             idempotent=False,
             required_permissions=["create_broadcasts"],
-            allowed_modes=["chat"],
+            allowed_modes=["chat", "training"],
             tags=["broadcast", "notify", "personalized"],
         )
 
@@ -151,11 +154,35 @@ class CreateBroadcastTool(Tool):
             yield _end(CreateBroadcastOutput(success=False, status="invalid"),
                        "Not found in this organization: " + ", ".join(missing) + ". Check the names and call again.")
             return
+
+        # Step references: accept the step, query or visualization id of a
+        # table in this conversation (or a unique prefix), default the
+        # recipients to the newest table with key_column, and on a miss list
+        # the tables instead of a bare "not found" (_broadcast_steps.py).
+        from app.ai.tools.implementations._broadcast_steps import StepRefError, load_report_tables, resolve_all
+        step_notes: List[str] = []
+        try:
+            tables = await load_report_tables(db, str(report.id))
+            recipients_step_id, detail_ids, shared_ids, step_notes = resolve_all(
+                tables,
+                recipients_step_id=spec.recipients_step_id,
+                key_column=spec.key_column,
+                personal=not (spec.audience_groups or spec.audience_emails or spec.broadcast_id),
+                detail_step_ids=[d.step_id for d in spec.details],
+                shared_step_ids=list(spec.shared_step_ids),
+            )
+        except StepRefError as e:
+            yield _end(CreateBroadcastOutput(success=False, status="invalid"), f"Could not prepare the broadcast: {e}")
+            return
+        details = [{**d.model_dump(), "step_id": sid} for d, sid in zip(spec.details, detail_ids)]
+        if step_notes:
+            logger.info("create_broadcast step refs: %s", "; ".join(step_notes))
+
         data = {
-            "report_id": str(report.id), "title": spec.title, "recipients_step_id": spec.recipients_step_id,
+            "report_id": str(report.id), "title": spec.title, "recipients_step_id": recipients_step_id,
             "key_column": spec.key_column, "match_attribute": spec.match_attribute,
-            "audience_group_ids": gids, "audience_user_ids": uids, "shared_step_ids": spec.shared_step_ids,
-            "details": [d.model_dump() for d in spec.details],
+            "audience_group_ids": gids, "audience_user_ids": uids, "shared_step_ids": shared_ids,
+            "details": details,
             "message": {"subject": spec.subject, "template": spec.template, "ai_prompt": spec.ai_prompt},
             "channels": list(spec.channels),
         }
@@ -228,8 +255,16 @@ class CreateBroadcastTool(Tool):
                                                                 checks=s["checks"]) for s in summary["samples"]])
         if review.get("timed_out"):
             out.status = "timed_out"
-            yield _end(out, "The samples were not reviewed in time. The broadcast is saved as a draft in the "
-                            "report's Broadcast panel, where the user can review and approve it.")
+            # A customer run answered a timeout by building a static page that
+            # imitated the approval card, then told the user the broadcast had
+            # failed. Say plainly what happened and where to go.
+            yield _end(out, f"The broadcast was prepared correctly ({run.to_send} to send, {run.skipped} skipped, "
+                            f"{run.unreachable} unreachable); the review card closed because nobody answered it in "
+                            f"time. Nothing failed and nothing was sent. It is saved as a draft (broadcast_id={b.id}) "
+                            "in the report's Broadcast panel, where the user can review and approve it. Tell the "
+                            "user exactly that. Do not build a page, artifact or summary that imitates the approval "
+                            "card, do not call create_broadcast again unless the user asks for changes, and do not "
+                            "describe this as an error.")
             return
         if decision.get("action") == "approved_in_panel":
             out.success, out.status = True, "sending"

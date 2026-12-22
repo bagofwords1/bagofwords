@@ -8110,6 +8110,8 @@
   "chatSummary": {
     "empty": "Inga objekt ännu",
     "scheduledTasks": "Schemalagda uppgifter",
+    "broadcasts": "Utskick",
+    "broadcastSent": "{sent} av {total} skickade",
     "artifacts": "Artefakter",
     "lists": "Listor",
     "default": "Standard",
@@ -10021,6 +10023,7 @@
       "detailFile": "Fil per person",
       "detailInline": "Tabell per person",
       "channels": "Kanaler",
+      "emailNoSmtp": "E-post är vald, men ingen SMTP-server är konfigurerad (Inställningar → SMTP), så ingen får det via e-post.",
       "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
       "data": "Data",
       "message": "Meddelande",
@@ -10040,6 +10043,15 @@
       "regenerate": "Skriv om",
       "test": "Skicka ett test till mig",
       "testSent": "Test skickat till dig.",
+      "testPartial": "Alla kanaler skickades inte:",
+      "testStatus": {
+        "sent": "skickat",
+        "failed": "misslyckades",
+        "not_linked": "ditt konto är inte kopplat",
+        "outside_window": "skriv först till boten (24-timmarsfönster) och testa igen",
+        "no_address": "du har ingen e-postadress",
+        "no_smtp": "ingen SMTP-server är konfigurerad"
+      },
       "saveEdit": "Spara",
       "later": "Skicka senare",
       "approveLater": "Godkänn för senare",

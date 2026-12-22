@@ -10042,6 +10042,8 @@
   "chatSummary": {
     "empty": "אין פריטים עדיין",
     "scheduledTasks": "משימות מתוזמנות",
+    "broadcasts": "שידורים",
+    "broadcastSent": "{sent} מתוך {total} נשלחו",
     "artifacts": "ארטיפקטים",
     "lists": "רשימות",
     "default": "ברירת מחדל",
@@ -12158,6 +12160,7 @@
       "detailFile": "קובץ לכל אדם",
       "detailInline": "טבלה לכל אדם",
       "channels": "ערוצים",
+      "emailNoSmtp": "אימייל מסומן, אבל לא מוגדר שרת SMTP (הגדרות ← SMTP), ולכן אף אחד לא יקבל את ההודעה במייל.",
       "runAsRecipient": "הנתונים נשאלים בהרשאות של כל נמען (אבטחה ברמת שורה)",
       "data": "נתונים",
       "message": "הודעה",
@@ -12177,6 +12180,15 @@
       "regenerate": "כתיבה מחדש",
       "test": "שליחת בדיקה אליי",
       "testSent": "הבדיקה נשלחה אליכם.",
+      "testPartial": "לא כל הערוצים נשלחו:",
+      "testStatus": {
+        "sent": "נשלח",
+        "failed": "נכשל",
+        "not_linked": "החשבון שלך לא מקושר",
+        "outside_window": "כתבו קודם לבוט (חלון של 24 שעות) ונסו שוב",
+        "no_address": "אין לך כתובת מייל",
+        "no_smtp": "לא מוגדר שרת SMTP"
+      },
       "saveEdit": "שמירה",
       "later": "שליחה מאוחרת",
       "approveLater": "אישור לשליחה מאוחרת",

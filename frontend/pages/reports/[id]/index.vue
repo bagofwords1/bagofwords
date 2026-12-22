@@ -1216,6 +1216,8 @@
 					<ChatSummary
 							:reportId="report_id"
 						:scheduledPrompts="scheduledPrompts"
+						:broadcasts="summaryBroadcasts"
+						@openBroadcast="openBroadcastPanelView"
 						:artifactList="reportArtifacts"
 						:queryList="queryList"
 						:queryExecutions="summaryQueries"
@@ -3626,6 +3628,30 @@ function closeSubAgentRunPanel() {
 	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
 }
 function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
+
+// Summary → Broadcasts: this conversation's broadcasts. Loaded with the page,
+// again whenever the Summary tab opens, and after a broadcast is sampled or
+// approved, so status and counts are current.
+const summaryBroadcasts = ref<any[]>([])
+async function loadSummaryBroadcasts() {
+	try {
+		const { data } = await useMyFetch(`/broadcasts?report_id=${report_id}`)
+		summaryBroadcasts.value = ((data.value as any)?.items as any[]) || []
+	} catch {
+		summaryBroadcasts.value = []
+	}
+}
+function onBroadcastChanged() { loadSummaryBroadcasts() }
+watch(rightPanelView, (v) => { if (v === 'summary') loadSummaryBroadcasts() })
+onMounted(() => {
+	loadSummaryBroadcasts()
+	window.addEventListener('broadcast:sampled', onBroadcastChanged)
+	window.addEventListener('broadcast:approved', onBroadcastChanged)
+})
+onUnmounted(() => {
+	window.removeEventListener('broadcast:sampled', onBroadcastChanged)
+	window.removeEventListener('broadcast:approved', onBroadcastChanged)
+})
 onMounted(() => {
 	window.addEventListener('broadcast:open', onBroadcastOpen)
 	const q = useRoute().query.broadcast

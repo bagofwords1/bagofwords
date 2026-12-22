@@ -10060,6 +10060,8 @@
   "chatSummary": {
     "empty": "No items yet",
     "scheduledTasks": "Scheduled tasks",
+    "broadcasts": "Broadcasts",
+    "broadcastSent": "{sent} of {total} sent",
     "artifacts": "Artifacts",
     "lists": "Lists",
     "default": "Default",
@@ -12167,6 +12169,7 @@
       "detailFile": "File per person",
       "detailInline": "Table per person",
       "channels": "Channels",
+      "emailNoSmtp": "Email is selected, but no SMTP server is configured (Settings → SMTP), so nobody will get it by email.",
       "runAsRecipient": "Data is queried as each recipient (row-level security)",
       "data": "Data",
       "message": "Message",
@@ -12186,6 +12189,15 @@
       "regenerate": "Rewrite",
       "test": "Send me a test",
       "testSent": "Test sent to you.",
+      "testPartial": "Not every channel went out:",
+      "testStatus": {
+        "sent": "sent",
+        "failed": "failed",
+        "not_linked": "your account is not linked",
+        "outside_window": "write to the bot first (24-hour window), then test again",
+        "no_address": "you have no email address",
+        "no_smtp": "no SMTP server is configured"
+      },
       "saveEdit": "Save",
       "later": "Send later",
       "approveLater": "Approve for later",

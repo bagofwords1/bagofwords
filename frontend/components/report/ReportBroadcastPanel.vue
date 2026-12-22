@@ -144,6 +144,10 @@
                   </label>
                 </span>
               </div>
+              <div v-if="bc.channels.includes('email') && perms?.email_configured === false" class="flex gap-2" data-testid="broadcast-email-no-smtp">
+                <span class="w-24 flex-shrink-0" />
+                <span class="text-amber-700 dark:text-amber-400" dir="auto">{{ $t('broadcasts.panel.emailNoSmtp') }}</span>
+              </div>
               <div v-if="canEdit" class="flex gap-2 items-start">
                 <span class="text-ink-muted w-24 flex-shrink-0 pt-1">{{ $t('broadcasts.panel.schedule') }}</span>
                 <div class="min-w-0 flex-1 space-y-1">

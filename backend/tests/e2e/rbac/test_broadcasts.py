@@ -792,3 +792,160 @@ def test_a_reviewer_can_leave_one_person_out_and_put_them_back(cast, test_client
     # A sent run can't be changed.
     sent_row = test_client.get(f"/api/broadcasts/runs/{new['id']}/deliveries?filter=sent", headers=h).json()["items"][0]
     assert test_client.post(f"/api/broadcasts/deliveries/{sent_row['id']}/leave_out", headers=h).status_code == 400
+
+
+# ── the agent tool's step references ─────────────────────────────────────
+
+@pytest.mark.e2e
+def test_the_tool_finds_the_recipients_table_without_an_exact_step_id(cast):
+    """The model need not copy the step UUID: omitted, a query id or a
+    prefix all land on the table; a made-up id lists the tables."""
+    from app.ai.tools.implementations._broadcast_steps import (
+        StepRefError, load_report_tables, resolve_all, resolve_ref)
+    c = cast()
+    other = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"],
+                                   [{"region": "north", "total": 1}], title="Regions"))
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+
+    async def _tables():
+        async with async_session_maker() as db:
+            return await load_report_tables(db, c["report"]["id"])
+    tables = asyncio.run(_tables())
+
+    assert {t.step_id for t in tables} == {step_id, other}
+    rec = next(t for t in tables if t.step_id == step_id)
+    assert rec.row_count == 3 and "email" in rec.columns
+    assert resolve_ref(rec.query_id, tables) == step_id
+    assert resolve_ref(step_id[:8], tables) == step_id
+    got, *_ = resolve_all(tables, recipients_step_id=None, key_column="email", personal=True,
+                          detail_step_ids=[], shared_step_ids=[])
+    assert got == step_id
+    with pytest.raises(StepRefError) as e:
+        resolve_all(tables, recipients_step_id=str(uuid.uuid4()), key_column="email", personal=True,
+                    detail_step_ids=[], shared_step_ids=[])
+    assert step_id in str(e.value) and "Regions" in str(e.value)
+
+
+@pytest.mark.e2e
+def test_send_me_a_test_reports_each_channel_instead_of_failing(cast, test_client, monkeypatch):
+    """A provider error on one channel used to fail the whole test as a bare
+    500 ("Something went wrong"). Now each channel reports its own outcome."""
+    from app.services.broadcast_service import broadcast_service
+
+    async def boom(*a, **kw):
+        raise RuntimeError("SMTP refused")
+    monkeypatch.setattr(broadcast_service, "_send_email", boom)
+
+    async def smtp_on(*a, **kw):
+        return True
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_on)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "email", "whatsapp"])
+    assert r.status_code == 200, r.text
+    b_id = r.json()["broadcast"]["id"]
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["results"]["in_app"] == "sent"
+    assert body["results"]["email"] == "failed" and "SMTP refused" in body["errors"]["email"]
+    assert body["results"]["whatsapp"] == "not_linked"
+
+
+@pytest.mark.e2e
+def test_email_reaches_nobody_without_smtp_and_says_so(cast, test_client, monkeypatch):
+    """Customer: Email was ticked, the card listed it and the test said "sent",
+    but the organization had no SMTP server, so nothing went out. Without a
+    transport, email is not a channel that reaches anyone, the reason says
+    why, the test reports it and the panel is told."""
+    from app.services.broadcast_service import broadcast_service
+
+    async def smtp_off(*a, **kw):
+        return False
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_off)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["email"])
+    assert r.status_code == 200, r.text
+    created = r.json()
+    assert created["run"]["to_send"] == 0
+    reasons = {n["skip_reason"] for n in created["not_sent"]}
+    assert any("no SMTP server is configured" in x for x in reasons), reasons
+
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "email"])
+    b_id = r.json()["broadcast"]["id"]
+    assert r.json()["run"]["to_send"] == 2        # members still get it in-app
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["results"] == {"in_app": "sent", "email": "no_smtp"}
+
+    r = test_client.get("/api/broadcasts/permissions", headers=_h(c["admin"]["token"], c["org"]))
+    assert r.json()["email_configured"] is False
+
+
+@pytest.mark.e2e
+def test_whatsapp_test_with_two_linked_numbers_uses_the_latest_one(cast, test_client, monkeypatch):
+    """Customer: "Send me a test" with WhatsApp failed as a bare 500. A user
+    linked twice (two phones) made get_mapping_by_app_user raise
+    MultipleResultsFound. Now the latest verified mapping wins, and the
+    message goes from the number that mapping belongs to."""
+    from datetime import datetime, timedelta
+    from app.models.external_user_mapping import ExternalUserMapping
+    from app.services.broadcast_service import broadcast_service
+    from app.services.external_platform_service import ExternalPlatformService
+
+    async def _probe_ok(self, access_token, phone_number_id):
+        return {"success": True, "info": {"display_phone_number": "+15550000000", "verified_name": "Acme"}}
+    monkeypatch.setattr(ExternalPlatformService, "_test_whatsapp_token", _probe_ok)
+
+    sent = []
+
+    async def _fake_send(platform, mapping, d, *, subject=None, body=None):
+        sent.append((str(platform.id), mapping.external_user_id))
+        return True
+    monkeypatch.setattr(broadcast_service, "_send_whatsapp", _fake_send)
+
+    c = cast()
+    admin = c["admin"]
+
+    def _connect():
+        body = {"access_token": "tok", "phone_number_id": "PNID_" + uuid.uuid4().hex[:8],
+                "waba_id": "waba-1", "app_secret": "secret", "verify_token": "verify"}
+        r = test_client.post("/api/settings/integrations/whatsapp", json=body, headers=_h(admin["token"], c["org"]))
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+    old_number, new_number = _connect(), _connect()
+
+    async def _link():
+        now = datetime.utcnow()
+        async with async_session_maker() as db:
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=old_number, platform_type="whatsapp",
+                                       external_user_id="972500000001", app_user_id=admin["user_id"],
+                                       is_verified=True, last_inbound_at=now - timedelta(days=3)))
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=new_number, platform_type="whatsapp",
+                                       external_user_id="972500000002", app_user_id=admin["user_id"],
+                                       is_verified=True, last_inbound_at=now - timedelta(minutes=5)))
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=new_number, platform_type="whatsapp",
+                                       external_user_id="972500000003", app_user_id=admin["user_id"],
+                                       is_verified=False, last_inbound_at=now))
+            await db.commit()
+    asyncio.run(_link())
+
+    step_id = asyncio.run(_seed_step(c["report"]["id"], admin["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, admin["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "whatsapp"])
+    assert r.status_code == 200, r.text
+    b_id = r.json()["broadcast"]["id"]
+
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(admin["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["results"]["whatsapp"] == "sent", r.json()
+    assert sent == [(new_number, "972500000002")]

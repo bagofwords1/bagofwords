@@ -8110,6 +8110,8 @@
   "chatSummary": {
     "empty": "Noch keine Einträge",
     "scheduledTasks": "Geplante Aufgaben",
+    "broadcasts": "Broadcasts",
+    "broadcastSent": "{sent} von {total} gesendet",
     "artifacts": "Artefakte",
     "lists": "Listen",
     "default": "Standard",
@@ -10021,6 +10023,7 @@
       "detailFile": "Datei pro Person",
       "detailInline": "Tabelle pro Person",
       "channels": "Kanäle",
+      "emailNoSmtp": "E-Mail ist ausgewählt, aber kein SMTP-Server ist eingerichtet (Einstellungen → SMTP), daher erhält niemand die Nachricht per E-Mail.",
       "runAsRecipient": "Daten werden als jeweiliger Empfänger abgefragt (Sicherheit auf Zeilenebene)",
       "data": "Daten",
       "message": "Nachricht",
@@ -10040,6 +10043,15 @@
       "regenerate": "Neu schreiben",
       "test": "Test an mich senden",
       "testSent": "Test an Sie gesendet.",
+      "testPartial": "Nicht jeder Kanal wurde gesendet:",
+      "testStatus": {
+        "sent": "gesendet",
+        "failed": "fehlgeschlagen",
+        "not_linked": "dein Konto ist nicht verknüpft",
+        "outside_window": "schreib zuerst dem Bot (24-Stunden-Fenster) und teste dann erneut",
+        "no_address": "du hast keine E-Mail-Adresse",
+        "no_smtp": "kein SMTP-Server eingerichtet"
+      },
       "saveEdit": "Speichern",
       "later": "Später senden",
       "approveLater": "Für später genehmigen",
