@@ -281,12 +281,16 @@
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
     "fit": "An Bildschirm anpassen",
-    "openAgent": "Agent öffnen",
     "empty": "Noch nichts anzuzeigen",
     "emptyHint": "Erstellen Sie einen Agenten oder Ordner, dann erscheint er hier.",
     "loadFailed": "Das Organigramm konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
-    "mapLabel": "Organigramm der Agenten und Ordner. Pfeiltasten wechseln zwischen Karten, Eingabe wählt aus, Leertaste öffnet oder schließt einen Ordner, + und − zoomen, 0 passt an den Bildschirm an."
+    "levelUp": "Eine Ebene nach oben",
+    "levelDown": "{name} öffnen",
+    "levels": "Ebenen",
+    "sections": "Bereiche",
+    "overview": "Übersicht",
+    "mapLabel": "Organigramm der Agenten und Ordner. Pfeiltasten wechseln zwischen Karten, Eingabe wählt aus, Leertaste öffnet oder schließt einen Ordner, + und − zoomen, 0 passt an den Bildschirm an. Alt+↓ geht in einen Ordner, Alt+↑ eine Ebene nach oben."
   },
   "world": {
     "tree": "Baum",

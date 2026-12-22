@@ -17,10 +17,15 @@
         </button>
         <div v-else class="chart-node group absolute inset-0 cursor-pointer rounded-xl" :class="{ 'chart-node-dim': matches && !matches.has(item.id) && !trail.has(item.id) }"
           role="treeitem" :tabindex="item.id === tabStop ? 0 : -1" :aria-label="`${item.node.name}, ${item.node.kind === 'agent' ? t('agentChart.agent') : chartSummary(item.node, t)}`"
-          :aria-level="item.node.depth + 1" :aria-selected="selected === item.id" :aria-expanded="item.kind === 'folder' ? open.has(item.id) : undefined"
-          @click="pick(item.id)" @dblclick="item.kind !== 'root' && $emit('open', item.id)"
+          :aria-level="item.node.depth + 1" :aria-selected="marked === item.id" :aria-expanded="item.kind === 'folder' ? isOpen(item.id) : undefined"
+          @click="pick(item.id)" @dblclick="canEnter(item.node) && enter(item.id)"
           @pointerenter="hovered = item.id" @pointerleave="hovered = null" @focus="focused = item.id; reveal([item.id])">
-          <AgentChartCard :node="item.node" :open="open.has(item.id)" :selected="selected === item.id" :matched="!!matches?.has(item.id)" :far="far" :root-icon="rootIcon" @toggle="toggle(item.id)" />
+          <AgentChartCard :node="item.node" :open="isOpen(item.id)" :top="item.id === root.id" :selected="marked === item.id" :matched="!!matches?.has(item.id)" :far="far" :root-icon="rootIcon" @toggle="toggle(item.id)" />
+          <button v-if="canEnter(item.node) || (item.id === root.id && item.kind === 'folder')" type="button" tabindex="-1"
+            class="chart-level" :class="marked === item.id && 'chart-level-on'" :data-testid="item.id === root.id ? 'chart-up-card' : 'chart-enter'"
+            :title="levelLabel(item.node)" :aria-label="levelLabel(item.node)" @click.stop="item.id === root.id ? $emit('up') : enter(item.id)" @dblclick.stop>
+            <UIcon :name="item.id === root.id ? 'i-lucide-corner-left-up' : 'i-lucide-corner-right-down'" class="size-3.5 rtl:-scale-x-100" />
+          </button>
         </div>
       </div>
     </div>
@@ -46,12 +51,12 @@ const props = defineProps<{
   /** Pixels covered by the details panel at the inline end. */
   panelInset: number
 }>()
-const emit = defineEmits<{ toggle: [id: string]; full: [id: string]; select: [id: string | null]; open: [id: string] }>()
+const emit = defineEmits<{ toggle: [id: string]; full: [id: string]; select: [id: string | null]; enter: [id: string]; up: [] }>()
 const { t, locale } = useI18n()
 
 const DURATION = 520
 const MIN_ZOOM = 0.12, MAX_ZOOM = 2
-const PAD = { x: 40, top: 40, bottom: 76 }
+const PAD = { x: 40, top: 68, bottom: 76 }
 const ease = (p: number) => 1 - (1 - p) ** 4
 
 const host = ref<HTMLDivElement>(), layer = ref<HTMLDivElement>()
@@ -102,6 +107,7 @@ function bounds(ids?: Set<string>) {
   return box
 }
 function fit(floor = MIN_ZOOM, duration = DURATION) {
+  if (!size.w || !size.h) return
   const box = bounds(), area = safeArea()
   const w = box.right - box.left, h = box.bottom - box.top
   const k = Math.max(floor, Math.min(1, (area.right - area.left) / w, (area.bottom - area.top) / h))
@@ -146,6 +152,8 @@ function zoomBy(factor: number) {
 // ── Layout changes ──────────────────────────────────────────────────────
 // The card that must not move on screen while the chart rearranges around it.
 let anchor: string | null = null
+/** The card the chart was last drawn from. */
+let top: string | null = null
 function nearest(id: string | null, map: Map<string, unknown>) {
   let node = id ? props.byId.get(id) : undefined
   while (node && !map.has(node.id)) node = node.parent ? props.byId.get(node.parent) : undefined
@@ -154,6 +162,22 @@ function nearest(id: string | null, map: Map<string, unknown>) {
 function apply() {
   const next = layout.value, now = performance.now(), first = !motion.size
   const target = new Map(next.nodes.map(n => [n.id, n]))
+  const stepped = !first && top !== props.root.id
+  if (stepped) {
+    // Stepping in or out of a folder: put the old picture into the new one's
+    // coordinates around the card they share, so nothing jumps and the camera
+    // glides from one to the other.
+    const shared = [props.root.id, top!].find(id => target.has(id) && motion.has(id) && !motion.get(id)!.leaving)
+    if (shared) {
+      const at = motion.get(shared)!, to = target.get(shared)!
+      const dx = to.x - at.x, dy = to.y - at.y
+      for (const m of motion.values()) for (const p of [m, m.from, m.to]) { p.x += dx; p.y += dy }
+      camera.x -= dx * camera.k
+      camera.y -= dy * camera.k
+      flight = null
+    }
+  }
+  top = props.root.id
   // Cards enter from, and leave into, the closest card that stays on screen.
   const tuck = (at: { x: number; y: number; w: number; h: number }, w: number, h: number) => ({ x: at.x + (at.w - w) / 2, y: at.y + at.h - h - 4, o: 0 })
   const before = new Map([...motion].filter(([, m]) => !m.leaving).map(([id, m]) => [id, { ...m }]))
@@ -173,15 +197,17 @@ function apply() {
     if (target.has(n.id)) continue
     const m = motion.get(n.id)
     const home = m && target.get(nearest(n.kind === 'more' ? n.node.id : n.node.parent, target) || '')
-    if (!m || !home) { motion.delete(n.id); continue }
-    if (!m.leaving) Object.assign(m, { from: { x: m.x, y: m.y, o: m.o }, to: tuck(home, n.w, n.h), start: now, leaving: true })
+    if (!m) continue
+    // With no card left to return to, it fades where it stands.
+    if (!m.leaving) Object.assign(m, { from: { x: m.x, y: m.y, o: m.o }, to: home ? tuck(home, n.w, n.h) : { x: m.x, y: m.y, o: 0 }, start: now, leaving: true })
     leavers.push(n)
   }
   const ids = new Set(next.links.map(l => l.id))
   links.value = [...next.links, ...links.value.filter(l => !ids.has(l.id) && motion.has(l.from) && motion.has(l.to))]
   nodes.value = [...next.nodes, ...leavers]
 
-  if (first) { if (size.w) fit(OPENING_ZOOM, 0) }
+  if (first) fit(OPENING_ZOOM, 0)
+  else if (stepped) { touched = false; fit(OPENING_ZOOM) }
   else if (pinned && target.has(pinned.id)) {
     const at = target.get(pinned.id)!, k = camera.k
     const base = { k, x: pinned.x - at.x * k, y: pinned.y - at.y * k }
@@ -192,10 +218,24 @@ function apply() {
   anchor = null
   run()
 }
+const isOpen = (id: string) => id === props.root.id || props.open.has(id)
+const canEnter = (node: ChartNode) => node.kind === 'folder' && node.id !== props.root.id && node.folders.length + node.agents.length > 0
+const levelLabel = (node: ChartNode) => node.id === props.root.id ? t('agentChart.levelUp') : t('agentChart.levelDown', { name: node.name })
 function toggle(id: string) { anchor = id; touched = true; emit('toggle', id) }
-function pick(id: string) {
-  if (id === ROOT_ID) { emit('select', null); fit() } else emit('select', id)
+// A folder's pane waits out a double click, which steps into the folder
+// instead; the card itself is marked at once.
+const pressed = ref<string | null>(null)
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+const marked = computed(() => pressed.value || props.selected)
+function release() { clearTimeout(pressTimer); pressed.value = null }
+function pick(id: string, now = false) {
+  release()
+  if (id === ROOT_ID) { emit('select', null); fit(); return }
+  if (now || id === props.selected || !canEnter(props.byId.get(id)!)) { emit('select', id); return }
+  pressed.value = id
+  pressTimer = setTimeout(() => { release(); emit('select', id) }, 220)
 }
+function enter(id: string) { release(); emit('enter', id) }
 
 // ── Frame loop: runs only while something moves ─────────────────────────
 let frame = 0
@@ -236,8 +276,10 @@ function draw(): boolean {
       // The line draws itself toward the card as the card arrives.
       el.style.strokeDasharray = to.o < 1 ? '1' : 'none'
       el.style.strokeDashoffset = String(1 - to.o)
+      el.style.opacity = String(from.o)
     }
-    litEls.get(link.id)?.setAttribute('d', d)
+    const lit = litEls.get(link.id)
+    if (lit) { lit.setAttribute('d', d); lit.style.opacity = String(from.o) }
   }
   const x = Math.round(camera.x), y = Math.round(camera.y)
   if (layer.value) layer.value.style.transform = `translate(${x}px, ${y}px) scale(${camera.k})`
@@ -258,19 +300,21 @@ function draw(): boolean {
 // ── Lineage: the path from the root to the card in question ─────────────
 const hovered = ref<string | null>(null), focused = ref<string | null>(null)
 const litLinks = computed(() => {
-  const id = hovered.value || props.current || props.selected
+  const id = hovered.value || props.current || marked.value
   if (!id || id === ROOT_ID) return []
   const path = chartPath(props.byId, id)
   return path.slice(1).map(to => links.value.find(l => l.to === to)).filter((l): l is ChartLink => !!l)
 })
 /** Cards that stay readable while a search dims the rest. */
 const trail = computed(() => new Set([ROOT_ID, ...(props.current ? chartPath(props.byId, props.current) : [])]))
-const tabStop = computed(() => [focused.value, props.selected].find(id => id && nodes.value.some(n => n.id === id)) || ROOT_ID)
+const tabStop = computed(() => [focused.value, props.selected].find(id => id && nodes.value.some(n => n.id === id)) || props.root.id)
 
 watch(layout, apply)
 // Newly rendered cards and lines get their geometry before the first paint.
 watch([nodes, links, litLinks], () => { draw(); run() }, { flush: 'post' })
-watch(() => props.selected, id => { if (id) { touched = true; nextTick(() => reveal([id])) } })
+watch(() => props.selected, id => { if (id) nextTick(() => reveal([id])) })
+// The pane is gone: take the room back, unless the reader framed the view.
+watch(() => props.panelInset, inset => { if (!inset && !touched) fit(OPENING_ZOOM) })
 
 // ── Pointer, wheel and keyboard ─────────────────────────────────────────
 const pointers = new Map<number, { x: number; y: number }>()
@@ -334,14 +378,18 @@ function pinScroll() { host.value!.scrollTop = 0; host.value!.scrollLeft = 0 }
 
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 function keyboard(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.metaKey || e.ctrlKey) return
   const id = (e.target as HTMLElement).closest('[role=treeitem]')?.closest<HTMLElement>('[data-node]')?.dataset.node
-  if (e.key === 'Escape') emit('select', null)
+  if (e.altKey) {
+    if (e.key === 'ArrowUp') emit('up')
+    else if (e.key === 'ArrowDown' && id && canEnter(props.byId.get(id)!)) enter(id)
+    else return
+  } else if (e.key === 'Escape') emit('select', null)
   else if (e.key === '+' || e.key === '=') zoomBy(1.3)
   else if (e.key === '-') zoomBy(1 / 1.3)
   else if (e.key === '0') fit()
-  else if (id && e.key === 'Enter') pick(id)
-  else if (id && e.key === ' ') props.byId.get(id)?.kind === 'folder' ? toggle(id) : pick(id)
+  else if (id && e.key === 'Enter') pick(id, true)
+  else if (id && e.key === ' ') canEnter(props.byId.get(id)!) ? toggle(id) : pick(id, true)
   else if (id && ARROWS[e.key]) step(id, ARROWS[e.key]!)
   else return
   e.preventDefault()
@@ -387,8 +435,11 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   motionQuery?.removeEventListener('change', readMotion)
   cancelAnimationFrame(frame)
+  release()
 })
-defineExpose({ fit, focusOn })
+/** Whether a card is on the chart now, not tucked into a closed folder or stack. */
+const has = (id: string) => layout.value.nodes.some(n => n.id === id)
+defineExpose({ fit, focusOn, has })
 </script>
 
 <style scoped>
@@ -402,6 +453,16 @@ defineExpose({ fit, focusOn })
 .chart-link-lit { stroke: rgb(var(--bow-accent-500)); stroke-width: 2; stroke-dasharray: 1; animation: chart-trace 320ms var(--bow-ease-out) both; }
 @keyframes chart-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .chart-node { transition: opacity var(--bow-duration-slow) var(--bow-ease); }
+/* Steps into a folder, or back out from the top card. Sits on the card's edge
+   so it never shifts or shortens the name. */
+.chart-level {
+  position: absolute; top: -13px; inset-inline-end: 14px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9999px;
+  color: rgb(var(--bow-ink-muted-rgb)); background: rgb(var(--bow-bg-elevated-rgb)); border: 1px solid rgb(var(--bow-line-strong-rgb)); box-shadow: var(--bow-shadow-md);
+  opacity: 0; transform: translateY(4px) scale(0.85); pointer-events: none;
+  transition: opacity var(--bow-duration-base) var(--bow-ease-out), transform var(--bow-duration-base) var(--bow-ease-out), color var(--bow-duration-base), background var(--bow-duration-base);
+}
+.group:hover > .chart-level, .group:focus-visible > .chart-level, .chart-level-on { opacity: 1; transform: none; pointer-events: auto; }
+.chart-level:hover { color: #fff; background: rgb(var(--bow-accent-600)); border-color: transparent; }
 .chart-node-dim { opacity: 0.3; }
 .chart-node:focus-visible { outline: 2px solid rgb(var(--bow-accent-500)); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .chart-link-lit { animation: none; } .chart-node { transition: none; } }

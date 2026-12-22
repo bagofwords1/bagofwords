@@ -157,7 +157,7 @@ type Folder = { id: string, parent_id: string | null, name: string, limited_acce
 type Recipient = { id: string, type: string, name: string, role: string | null, inherited?: {role: string, source: string, source_id: string}[] }
 const props = defineProps<{ agents: DragAgent[], knowledgeRevision: number, loading: boolean, showAll?: boolean, activeFolder?: string | null, activeAgent?: string | null }>()
 const emit = defineEmits<{ knowledge: [folderId:string, kind:'instructions'|'evals'|'files', item?:{id:string,name:string}], select: [id: string | null], create: [parentId: string | null], createInstruction: [folderId: string], uploadFiles: [folderId: string], changed: [] }>()
-const foldersLoaded = ref(false)
+const foldersLoaded = ref(false), foldersFailed = ref(false)
 const expanded = ref(new Set<string>())
 const sharingId = ref<string | null>(null)
 const sharingFolder = computed(() => folders.value.find(folder => folder.id === sharingId.value))
@@ -182,10 +182,11 @@ function open(id: string | null) {
   emit('select', id)
 }
 async function load() {
-  const { data } = await useMyFetch<{ folders: Folder[], can_create: boolean }>('/folders', { query: { show_all: !!props.showAll } })
+  const { data, error } = await useMyFetch<{ folders: Folder[], can_create: boolean }>('/folders', { query: { show_all: !!props.showAll } })
   folders.value = data.value?.folders || []
   canCreate.value = !!data.value?.can_create
   foldersLoaded.value = true
+  foldersFailed.value = !!error.value
   if (selected.value && !current.value) open(null)
 }
 async function inspectSource(id: string) {
@@ -473,7 +474,7 @@ async function dropAgent(event: DragEvent, id: string | null) {
   moveAgent(agent.id, id || '')
 }
 onBeforeUnmount(endDrag)
-defineExpose({afterDelete, reload: load, openMemberAccess, accessRevision, open, folders, current, moveAgent, openAgentAccess, canDrag, startDrag, endDrag, dragged, folderCreated})
+defineExpose({afterDelete, reload: load, openMemberAccess, accessRevision, open, folders, foldersLoaded, foldersFailed, current, moveAgent, openAgentAccess, canDrag, startDrag, endDrag, dragged, folderCreated})
 onMounted(load)
 // Follows the agents "Show all" toggle: off lists only folders shared with the caller.
 watch(() => props.showAll, load)

@@ -105,10 +105,10 @@ type Block = { width: number; anchor: number; nodes: PlacedNode[]; links: ChartL
 type Card = Omit<PlacedNode, 'x' | 'y'>
 
 /** Agents of one folder, split into columns of cards. */
-function stackColumns(node: ChartNode, full: boolean): Card[][] {
+function stackColumns(node: ChartNode, full: boolean, spread: boolean): Card[][] {
   const card = (child: ChartNode) => ({ id: child.id, kind: 'agent' as const, node: child, ...CARD.agent })
-  // Without folders the root's agents are the chart's first level: spread them.
-  if (node.kind === 'root' && !node.folders.length) {
+  // Without folders the top card's agents are the chart's first level: spread them.
+  if (spread) {
     const columns = Math.min(5, node.agents.length)
     const cards: Card[][] = Array.from({ length: columns }, () => [])
     node.agents.forEach((child, i) => cards[i % columns]!.push(card(child)))
@@ -123,15 +123,16 @@ function stackColumns(node: ChartNode, full: boolean): Card[][] {
   return cards
 }
 
+/** Lays out everything beneath `root`: the organization, or a folder the reader stepped into. */
 export function layoutAgentChart(root: ChartNode, open: Set<string>, full: Set<string> = new Set()): ChartLayout {
   function place(node: ChartNode, y: number): Block {
     const size = CARD[node.kind]
     const self: PlacedNode = { id: node.id, kind: node.kind, node, x: 0, y, ...size }
-    if (!open.has(node.id) || !(node.folders.length + node.agents.length)) {
+    if ((node !== root && !open.has(node.id)) || !(node.folders.length + node.agents.length)) {
       return { width: size.w, anchor: size.w / 2, nodes: [self], links: [] }
     }
     const link = (to: string, kind: ChartLink['kind'], lone = false): ChartLink => ({ id: `${node.id}>${to}`, from: node.id, to, kind, lone })
-    const columns = node.agents.length ? stackColumns(node, full.has(node.id)) : []
+    const columns = node.agents.length ? stackColumns(node, full.has(node.id), node === root && !node.folders.length) : []
 
     // One stack and no subfolders: hang it straight off the folder's edge.
     if (!node.folders.length && columns.length === 1 && columns[0]!.length > 1) {
@@ -195,7 +196,7 @@ export function layoutAgentChart(root: ChartNode, open: Set<string>, full: Set<s
  * on as much of its shape as stays readable.
  */
 export function initialOpen(root: ChartNode, room: { w: number; h: number }): Set<string> {
-  const open = new Set([ROOT_ID])
+  const open = new Set([root.id])
   const queue = [...root.folders]
   // Past this many attempts the screen is long full.
   for (let tries = 0; queue.length && tries < 80; tries++) {

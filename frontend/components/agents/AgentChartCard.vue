@@ -28,7 +28,7 @@
     </span>
 
     <span v-if="node.kind === 'agent'" class="size-1.5 shrink-0 rounded-full" :class="agentStatusDot(node.agent)" aria-hidden="true" />
-    <button v-else-if="node.kind === 'folder' && hasChildren" type="button" tabindex="-1" data-testid="chart-toggle"
+    <button v-else-if="node.kind === 'folder' && hasChildren && !top" type="button" tabindex="-1" data-testid="chart-toggle"
       class="-me-1 grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink dark:hover:bg-gray-700"
       :aria-label="$t(open ? 'agentChart.collapse' : 'agentChart.expand', { name: node.name })" @click.stop="$emit('toggle')" @dblclick.stop>
       <UIcon name="i-heroicons-chevron-down" class="size-4 transition-transform duration-slow" :class="open && 'rotate-180'" />
@@ -40,7 +40,7 @@
 import type { ChartNode } from '~/utils/agentChart'
 import { agentStatusDot } from '~/composables/useConnectionStatus'
 
-const props = defineProps<{ node: ChartNode; open: boolean; selected: boolean; matched: boolean; far: boolean; rootIcon?: string | null }>()
+const props = defineProps<{ node: ChartNode; open: boolean; top: boolean; selected: boolean; matched: boolean; far: boolean; rootIcon?: string | null }>()
 defineEmits<{ toggle: [] }>()
 const { t } = useI18n()
 

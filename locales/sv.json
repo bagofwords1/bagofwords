@@ -281,12 +281,16 @@
     "zoomIn": "Zooma in",
     "zoomOut": "Zooma ut",
     "fit": "Anpassa till skärmen",
-    "openAgent": "Öppna agent",
     "empty": "Inget att visa ännu",
     "emptyHint": "Skapa en agent eller en mapp så visas den här.",
     "loadFailed": "Det gick inte att läsa in schemat.",
     "retry": "Försök igen",
-    "mapLabel": "Organisationsschema över agenter och mappar. Piltangenterna flyttar mellan kort, Enter väljer, Blanksteg öppnar eller stänger en mapp, + och − zoomar, 0 anpassar till skärmen."
+    "levelUp": "Upp en nivå",
+    "levelDown": "Gå in i {name}",
+    "levels": "Nivåer",
+    "sections": "Avsnitt",
+    "overview": "Översikt",
+    "mapLabel": "Organisationsschema över agenter och mappar. Piltangenterna flyttar mellan kort, Enter väljer, Blanksteg öppnar eller stänger en mapp, + och − zoomar, 0 anpassar till skärmen. Alt+↓ går in i en mapp, Alt+↑ går upp en nivå."
   },
   "world": {
     "tree": "Träd",

@@ -55,6 +55,14 @@ test('a closed folder hides its contents; a long one folds the rest', () => {
   assert.equal(layoutAgentChart(root, open).nodes.find(n => n.kind === 'more').hidden, 4)
 })
 
+test('a folder can be the top of the chart, open or not', () => {
+  const { byId } = buildAgentChart([folder('a'), folder('b', 'a'), folder('c')], [...many(3, 'b'), agent('x', 'a'), agent('y', 'c')], 'Org')
+  const { nodes } = layoutAgentChart(byId.get(folderKey('a')), new Set())
+  assert.deepEqual(nodes.map(n => n.id).sort(), [agentKey('x'), folderKey('a'), folderKey('b')])
+  const flat = layoutAgentChart(byId.get(folderKey('b')), new Set()).nodes
+  assert.equal(new Set(flat.slice(1).map(n => n.y)).size, 1, 'its agents spread out when there is nothing else')
+})
+
 test('the opening view stays inside the room it is given', () => {
   const folders = Array.from({ length: 5 }, (_, i) => [folder(`t${i}`), folder(`t${i}x`, `t${i}`), folder(`t${i}y`, `t${i}`)]).flat()
   const { root } = buildAgentChart(folders, folders.flatMap(f => many(2, f.id)), 'Org')

@@ -1,15 +1,15 @@
 <template>
   <section class="flex h-full min-h-0 w-full flex-col" data-testid="folder-knowledge">
-    <header class="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4 text-sm">
-      <button type="button" class="flex min-w-0 items-center gap-1.5 rounded text-start font-medium hover:bg-surface-muted" @click="emit('section')">
+    <header v-if="!bare || canTrain" class="flex shrink-0 items-center gap-2 px-4 text-sm" :class="bare ? 'pt-2' : 'h-11 border-b border-line'">
+      <button v-if="!bare" type="button" class="flex min-w-0 items-center gap-1.5 rounded text-start font-medium hover:bg-surface-muted" @click="emit('section')">
         <UIcon name="i-heroicons-folder-open" class="size-4 shrink-0 text-ink-muted" />
         <span class="truncate">{{ folder.name }}</span>
       </button>
-      <template v-if="section">
+      <template v-if="section && !bare">
         <UIcon name="i-heroicons-chevron-right" class="size-3 shrink-0 text-ink-muted rtl:rotate-180" />
         <span class="text-ink-muted">{{ $t('agentsPage.' + section) }}</span>
       </template>
-      <UButton v-if="!section && canEdit('instructions') && isTrainingModeEnabled" class="ms-auto" size="xs" variant="ghost" color="gray"
+      <UButton v-if="canTrain" class="ms-auto" size="xs" variant="ghost" color="gray"
                icon="i-heroicons-academic-cap" :to="{path:'/reports/new', query:{mode:'training', folder:folder.id}}">
         {{ $t('prompt.training') }}
       </UButton>
@@ -83,6 +83,8 @@ type Kind = 'instructions' | 'files' | 'evals'
 type Item = { id: string, name: string, owned?: boolean, text?: string }
 const props = defineProps<{suiteId?: string, section?: Kind,
   agents: { id: string, name: string, description?: string, type?: string, connector_key?: string, icon?: string, icon_token?: string }[],
+  /** The host already names the folder and its sections. */
+  bare?: boolean,
   accessRevision:number, folders:{id:string,name:string,parent_id?:string | null,can_manage:boolean}[],
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
 const emit = defineEmits<{share:[name?:string], deleted:[], agent: [id: string], section: [kind?: Kind], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
@@ -92,6 +94,7 @@ const toast = useToast()
 const { isTrainingModeEnabled } = useOrgSettings()
 const kinds: Kind[] = ['instructions', 'evals', 'files']
 const canEdit = (kind: Kind) => props.folder.capabilities.includes('manage_' + kind)
+const canTrain = computed(() => !props.section && canEdit('instructions') && isTrainingModeEnabled.value)
 const sections = computed(() => kinds.filter(k => (!props.section || props.section === k) && (canEdit(k) || (props.folder.can_query && k !== 'evals'))))
 const items = reactive<Record<Kind, Item[]>>({instructions: [], files: [], evals: []})
 const loaded = reactive(new Set<Kind>())

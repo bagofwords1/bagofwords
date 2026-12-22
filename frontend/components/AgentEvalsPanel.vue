@@ -22,12 +22,12 @@
             </div>
 
             <!-- Sub-tabs + toolbar -->
-            <div v-if="!openRunId" class="flex items-center gap-2 mb-4">
-                <div class="flex items-center gap-1">
+            <div v-if="!openRunId" class="flex flex-wrap items-center gap-2 mb-4">
+                <div class="flex items-center gap-1 whitespace-nowrap">
                     <button type="button" :class="tabClass('tests')" @click="activeTab = 'tests'">{{ $t('evals.tabs.tests') }}</button>
                     <button type="button" :class="tabClass('runs')" @click="activeTab = 'runs'">{{ $t('evals.tabs.runs') }}</button>
                 </div>
-                <div class="ms-auto flex items-center gap-2">
+                <div class="ms-auto flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
                     <slot name="actions" />
                     <button v-if="canManage && agentId" type="button" class="h-7 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1" title="Configure Self Learning" @click="showSelfLearning = true"><UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5 text-blue-500" />Self Learning</button>
                     <input

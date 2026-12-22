@@ -281,12 +281,16 @@
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "fit": "Ajuster à l’écran",
-    "openAgent": "Ouvrir l’agent",
     "empty": "Rien à afficher pour l’instant",
     "emptyHint": "Créez un agent ou un dossier et il apparaîtra ici.",
     "loadFailed": "Impossible de charger l’organigramme.",
     "retry": "Réessayer",
-    "mapLabel": "Organigramme des agents et dossiers. Les flèches passent d’une carte à l’autre, Entrée sélectionne, Espace ouvre ou ferme un dossier, + et − zooment, 0 ajuste à l’écran."
+    "levelUp": "Remonter d’un niveau",
+    "levelDown": "Entrer dans {name}",
+    "levels": "Niveaux",
+    "sections": "Sections",
+    "overview": "Vue d’ensemble",
+    "mapLabel": "Organigramme des agents et dossiers. Les flèches passent d’une carte à l’autre, Entrée sélectionne, Espace ouvre ou ferme un dossier, + et − zooment, 0 ajuste à l’écran. Alt+↓ entre dans un dossier, Alt+↑ remonte d’un niveau."
   },
   "world": {
     "tree": "Arborescence",

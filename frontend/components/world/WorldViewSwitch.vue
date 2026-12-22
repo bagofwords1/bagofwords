@@ -11,11 +11,12 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ active: 'tree' | 'chart' | 'world' }>()
+/** `pane`: what is open beside the tree or chart, as its path under /agents, so switching keeps it. */
+const props = defineProps<{ active: 'tree' | 'chart' | 'world'; pane?: string }>()
 const { isWorldEnabled } = useOrgSettings()
 const views = computed(() => [
-  { view: 'tree', to: '/agents', label: 'world.tree', icon: 'i-heroicons-list-bullet' },
-  { view: 'chart', to: '/agents/chart', label: 'agentChart.title', icon: 'i-lucide-network' },
+  { view: 'tree', to: '/agents' + (props.pane ? '/' + props.pane : ''), label: 'world.tree', icon: 'i-heroicons-list-bullet' },
+  { view: 'chart', to: { path: '/agents/chart', query: props.pane ? { pane: props.pane } : {} }, label: 'agentChart.title', icon: 'i-lucide-network' },
   ...(isWorldEnabled.value ? [{ view: 'world', to: '/agents/world', label: 'world.title', icon: 'i-heroicons-globe-alt' }] : []),
 ])
 </script>

@@ -303,12 +303,16 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "fit": "Ajustar a la pantalla",
-    "openAgent": "Abrir agente",
     "empty": "Aún no hay nada que mostrar",
     "emptyHint": "Crea un agente o una carpeta y aparecerá aquí.",
     "loadFailed": "No se pudo cargar el organigrama.",
     "retry": "Reintentar",
-    "mapLabel": "Organigrama de agentes y carpetas. Las flechas mueven entre tarjetas, Intro selecciona, Espacio abre o cierra una carpeta, + y − cambian el zoom, 0 ajusta a la pantalla."
+    "levelUp": "Subir un nivel",
+    "levelDown": "Entrar en {name}",
+    "levels": "Niveles",
+    "sections": "Secciones",
+    "overview": "Resumen",
+    "mapLabel": "Organigrama de agentes y carpetas. Las flechas mueven entre tarjetas, Intro selecciona, Espacio abre o cierra una carpeta, + y − cambian el zoom, 0 ajusta a la pantalla. Alt+↓ entra en una carpeta, Alt+↑ sube un nivel."
   },
   "world": {
     "tree": "Árbol",

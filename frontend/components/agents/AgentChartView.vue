@@ -1,144 +1,97 @@
 <template>
-  <section class="chart-view flex flex-col bg-surface text-sm text-ink" :style="{ '--chart-banner': showTopBanner ? bannerHeight : '0px' }">
-    <header class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 pe-4 ps-3">
-      <div class="min-w-0 grow basis-60">
-        <h1 class="text-lg font-semibold">{{ t('agentsPage.title') }}</h1>
-        <p class="mt-1 text-sm text-ink-muted">{{ t('agentsPage.subtitle') }}</p>
+  <div ref="stage" class="absolute inset-0 overflow-hidden bg-surface text-sm text-ink">
+    <AgentChartCanvas v-if="ready && !isEmpty" ref="canvas" :root="top" :by-id="chart.byId" :open="open" :full="full" :selected="selected"
+      :matches="query ? matchSet : null" :current="matchList[matchIndex] || null" :root-icon="orgIcon" :panel-inset="inset"
+      @toggle="id => open = flipped(open, id)" @full="id => full = flipped(full, id)" @select="id => $emit('select', id ? chart.byId.get(id)! : null)"
+      @enter="id => $emit('level', chart.byId.get(id)!.folder!.id)" @up="goUp">
+      <template #controls>
+        <span class="mx-1 h-4 border-s border-line" />
+        <UButton color="gray" variant="ghost" size="xs" :icon="allOpen ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'" data-testid="chart-expand-all"
+          :title="t(allOpen ? 'agentChart.collapseAll' : 'agentChart.expandAll')" :aria-label="t(allOpen ? 'agentChart.collapseAll' : 'agentChart.expandAll')" @click="toggleAll" />
+      </template>
+    </AgentChartCanvas>
+
+    <div v-else class="absolute inset-0 grid place-items-center bg-surface-subtle p-6">
+      <div v-if="failed || ready" class="max-w-xs text-center">
+        <UIcon :name="failed ? 'i-heroicons-exclamation-triangle' : 'i-lucide-network'" class="mb-3 size-8 text-ink-muted" />
+        <p class="font-medium">{{ t(failed ? 'agentChart.loadFailed' : 'agentChart.empty') }}</p>
+        <p v-if="!failed" class="mt-1 text-xs text-ink-muted">{{ t('agentChart.emptyHint') }}</p>
+        <UButton v-if="failed" class="mt-4" color="gray" variant="solid" @click="$emit('retry')">{{ t('agentChart.retry') }}</UButton>
       </div>
-      <div class="ms-auto flex w-full items-center gap-2.5 sm:w-auto">
-        <UTooltip v-if="canViewAllAgents" :text="t('data.showAllAgentsHint')">
+      <div v-else class="flex flex-col items-center gap-14" role="status" :aria-label="t('agentsPage.loading')">
+        <span class="bow-shimmer h-16 w-64 rounded-xl" />
+        <span class="flex gap-9"><span v-for="i in 3" :key="i" class="bow-shimmer h-[60px] w-40 rounded-xl sm:w-56" /></span>
+      </div>
+    </div>
+
+    <!-- Floats over the canvas, clear of the pane. -->
+    <div class="chart-bar pointer-events-none absolute start-0 top-0 flex flex-wrap items-start justify-end gap-2 p-3" :style="{ insetInlineEnd: inset + 'px' }">
+      <Transition name="chart-crumbs">
+        <nav v-if="top.kind === 'folder'" class="pointer-events-auto me-auto flex h-8 min-w-0 max-w-full items-center rounded-lg border border-line bg-surface-elevated pe-2.5 ps-0.5 text-xs shadow-sm"
+          :aria-label="t('agentChart.levels')" data-testid="chart-levels">
+          <UButton color="gray" variant="ghost" size="2xs" icon="i-lucide-corner-left-up" :ui="{ icon: { base: 'rtl:-scale-x-100' } }" :title="t('agentChart.levelUp')" :aria-label="t('agentChart.levelUp')" data-testid="chart-up" @click="goUp" />
+          <span class="mx-1 h-4 shrink-0 border-s border-line" />
+          <template v-for="(node, i) in levels" :key="node.id">
+            <UIcon v-if="i" name="i-heroicons-chevron-right" class="mx-0.5 size-3 shrink-0 text-ink-muted rtl:rotate-180" />
+            <button v-if="i < levels.length - 1" type="button" class="min-w-6 truncate rounded px-1 py-0.5 text-ink-muted hover:bg-surface-muted hover:text-ink" dir="auto" :title="node.name"
+              @click="$emit('level', node.folder?.id || null)">{{ node.name }}</button>
+            <span v-else class="min-w-10 truncate px-1 font-medium" dir="auto" aria-current="location" :title="node.name">{{ node.name }}</span>
+          </template>
+        </nav>
+      </Transition>
+      <div class="pointer-events-auto flex h-8 items-center gap-2.5 rounded-lg border border-line bg-surface-elevated pe-0.5 shadow-sm" :class="canShowAll ? 'ps-2.5' : 'ps-0.5'">
+        <UTooltip v-if="canShowAll" :text="t('data.showAllAgentsHint')">
           <label class="flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-xs text-ink-muted hover:text-ink">
             <UToggle v-model="showAll" size="2xs" />{{ t('data.showAllAgents') }}
           </label>
         </UTooltip>
-        <UInput v-model="search" icon="i-heroicons-magnifying-glass" size="xs" class="min-w-0 flex-1 sm:w-56 sm:flex-none" :placeholder="t('agentChart.search')" :aria-label="t('agentChart.search')"
-          data-testid="chart-search" :ui="{ icon: { trailing: { pointer: '' } } }" @keydown.enter.prevent="nextMatch($event.shiftKey ? -1 : 1)" @keydown.escape="search = ''">
+        <UInput v-model="search" icon="i-heroicons-magnifying-glass" size="xs" variant="none" class="w-52" :placeholder="t('agentChart.search')" :aria-label="t('agentChart.search')"
+          data-testid="chart-search" @keydown.enter.prevent="nextMatch($event.shiftKey ? -1 : 1)" @keydown.escape="search = ''">
           <template v-if="query" #trailing>
             <span class="nums text-2xs text-ink-muted" role="status">{{ matchList.length ? `${matchIndex + 1}/${matchList.length}` : t('agentChart.noMatches') }}</span>
           </template>
         </UInput>
-        <WorldViewSwitch active="chart" />
       </div>
-    </header>
-
-    <div ref="stage" class="relative min-h-0 flex-1 overflow-hidden">
-      <AgentChartCanvas v-if="ready && !isEmpty" ref="canvas" :key="generation" :root="chart.root" :by-id="chart.byId" :open="open" :full="full" :selected="selectedId"
-        :matches="query ? matchSet : null" :current="matchList[matchIndex] || null" :root-icon="orgIcon" :panel-inset="selected && !narrow ? 336 : 0"
-        @toggle="toggle" @full="id => full = flipped(full, id)" @select="selectedId = $event" @open="openNode">
-        <template #controls>
-          <span class="mx-1 h-4 border-s border-line" />
-          <UButton color="gray" variant="ghost" size="xs" :icon="allOpen ? 'i-lucide-chevrons-down-up' : 'i-lucide-chevrons-up-down'" data-testid="chart-expand-all"
-            :title="t(allOpen ? 'agentChart.collapseAll' : 'agentChart.expandAll')" :aria-label="t(allOpen ? 'agentChart.collapseAll' : 'agentChart.expandAll')" @click="toggleAll" />
-        </template>
-      </AgentChartCanvas>
-
-      <div v-else class="absolute inset-0 grid place-items-center bg-surface-subtle p-6">
-        <div v-if="failed || ready" class="max-w-xs text-center">
-          <UIcon :name="failed ? 'i-heroicons-exclamation-triangle' : 'i-lucide-network'" class="mb-3 size-8 text-ink-muted" />
-          <p class="font-medium">{{ t(failed ? 'agentChart.loadFailed' : 'agentChart.empty') }}</p>
-          <p v-if="!failed" class="mt-1 text-xs text-ink-muted">{{ t('agentChart.emptyHint') }}</p>
-          <UButton v-if="failed" class="mt-4" color="gray" variant="solid" @click="load">{{ t('agentChart.retry') }}</UButton>
-          <UButton v-else class="mt-4" color="gray" variant="solid" to="/agents">{{ t('world.tree') }}</UButton>
-        </div>
-        <div v-else class="flex flex-col items-center gap-14" role="status" :aria-label="t('agentsPage.loading')">
-          <span class="bow-shimmer h-16 w-64 rounded-xl" />
-          <span class="flex gap-9"><span v-for="i in 3" :key="i" class="bow-shimmer h-[60px] w-40 rounded-xl sm:w-56" /></span>
-        </div>
-      </div>
-
-      <Transition name="chart-panel">
-        <aside v-if="selected" class="absolute inset-x-3 bottom-3 z-raised flex max-h-[45%] flex-col rounded-xl border border-line bg-surface-elevated shadow-xl md:inset-x-auto md:bottom-auto md:end-4 md:top-4 md:max-h-[calc(100%-2rem)] md:w-80"
-          :aria-label="selected.name" data-testid="chart-detail">
-          <div class="flex items-start gap-3 p-4 pb-3">
-            <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-surface-subtle">
-              <DataSourceIcon v-if="selected.agent" :type="selected.agent.type" :connector-key="selected.agent.connector_key" :icon-token="selected.agent.icon_token" :icon="selected.agent.icon" class="h-5 max-w-5" />
-              <UIcon v-else name="i-heroicons-folder" class="size-5 text-ink-muted" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <h2 class="break-words font-semibold leading-5" dir="auto">{{ selected.name }}</h2>
-              <p class="mt-0.5 text-xs text-ink-muted">{{ selected.agent ? t('agentChart.agent') : chartSummary(selected, t) }}</p>
-            </div>
-            <UButton class="-me-1.5 -mt-1.5" color="gray" variant="ghost" size="2xs" icon="i-heroicons-x-mark" :aria-label="t('common.close')" @click="selectedId = null" />
-          </div>
-          <div class="min-h-0 space-y-4 overflow-y-auto px-4 pb-4">
-            <p v-if="selected.agent?.description" class="line-clamp-6 whitespace-pre-line break-words text-xs leading-relaxed text-ink-2" dir="auto">{{ selected.agent.description }}</p>
-            <nav v-if="ancestors.length" class="flex flex-wrap items-center gap-1 text-xs text-ink-muted">
-              <template v-for="(folder, i) in ancestors" :key="folder.id">
-                <UIcon v-if="i" name="i-heroicons-chevron-right" class="size-3 rtl:rotate-180" />
-                <button type="button" class="inline-flex max-w-full items-center gap-1 rounded hover:text-ink hover:underline" @click="goTo(folder.id)">
-                  <UIcon v-if="!i" name="i-heroicons-folder" class="size-3.5 shrink-0" /><span class="truncate" dir="auto">{{ folder.name }}</span>
-                </button>
-              </template>
-            </nav>
-            <ul v-if="selected.agent" class="space-y-1.5">
-              <li v-for="connection in selected.agent.connections" :key="connection.id" class="flex items-center gap-2 text-xs">
-                <DataSourceIcon :type="connection.type" :connector-key="connection.connector_key" class="h-4 max-w-4 shrink-0" />
-                <span class="min-w-0 flex-1 truncate">{{ connection.name }}</span>
-                <span class="size-1.5 shrink-0 rounded-full" :class="statusDotClass(getEffectiveStatus(connection))" aria-hidden="true" />
-                <span class="text-ink-muted">{{ t(statusLabelKey(getEffectiveStatus(connection))) }}</span>
-              </li>
-              <li v-if="!selected.agent.connections.length" class="text-xs text-ink-muted">{{ t('connectionlessAgent.badge') }}</li>
-            </ul>
-          </div>
-          <footer class="border-t border-line p-3">
-            <UButton block color="blue" size="xs" :to="nodeUrl(selected)" data-testid="chart-open">{{ t(selected.agent ? 'agentChart.openAgent' : 'sharedFolders.viewFolder') }}</UButton>
-          </footer>
-        </aside>
-      </Transition>
     </div>
-  </section>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core'
-import { ROOT_ID, buildAgentChart, chartPath, chartSummary, initialOpen, OPENING_ZOOM, type ChartAgent, type ChartFolder, type ChartNode } from '~/utils/agentChart'
-import { getEffectiveStatus, statusDotClass, statusLabelKey } from '~/composables/useConnectionStatus'
-import { useCan } from '~/composables/usePermissions'
-import WorldViewSwitch from '~/components/world/WorldViewSwitch.vue'
+import { until } from '@vueuse/core'
+import { ROOT_ID, agentKey, buildAgentChart, chartPath, folderKey, initialOpen, OPENING_ZOOM, type ChartAgent, type ChartFolder, type ChartNode } from '~/utils/agentChart'
 import AgentChartCanvas from './AgentChartCanvas.vue'
 
+// The chart is a way to move around the agents page: KnowledgeExplorer owns the
+// data, the pane beside it and the URL.
+const props = defineProps<{
+  folders: ChartFolder[]; agents: ChartAgent[]; ready: boolean; failed: boolean; canShowAll: boolean
+  /** What the pane shows. */
+  active: { kind: 'agent' | 'folder'; id: string } | null
+  /** Folder the chart is drawn from; null for the whole organization. */
+  level: string | null
+  /** Pixels the pane covers at the inline end. */
+  inset: number
+}>()
+const emit = defineEmits<{ select: [node: ChartNode | null]; level: [folderId: string | null]; retry: [] }>()
+const showAll = defineModel<boolean>('showAll', { required: true })
+
 const { t, locale } = useI18n()
-const { showTopBanner, bannerHeight } = useTopBanner()
 const { organization } = useOrganization()
 const { data: session } = useAuth()
-const narrow = useMediaQuery('(max-width: 767px)')
 const orgIcon = computed(() => ((session.value as any)?.organizations || []).find((o: any) => o.id === organization.value.id)?.icon_url || null)
-const canViewAllAgents = computed(() => useCan('manage_connections'))
+const chart = computed(() => buildAgentChart(props.folders, props.agents, organization.value.name, locale.value))
+const isEmpty = computed(() => !props.folders.length && !props.agents.length)
+const selected = computed(() => props.active && (props.active.kind === 'agent' ? agentKey : folderKey)(props.active.id))
 
-// ── Data: the same folders and agents the tree lists ────────────────────
-const folders = ref<ChartFolder[]>([]), agents = ref<ChartAgent[]>([])
-const showAll = ref(false), ready = ref(false), failed = ref(false)
-const generation = ref(0)
-let request = 0
-async function load() {
-  const current = ++request
-  failed.value = false
-  const query = { show_all: showAll.value }
-  const [folderResult, agentResult] = await Promise.all([
-    useMyFetch<{ folders: ChartFolder[] }>('/folders', { query }),
-    useMyFetch<any[]>('/data_sources', { method: 'GET', query }),
-  ])
-  if (current !== request) return
-  if (folderResult.error.value || agentResult.error.value) { failed.value = true; ready.value = false; return }
-  folders.value = folderResult.data.value?.folders || []
-  // Connectors are each person's own accounts, not agents (see KnowledgeExplorer).
-  agents.value = (agentResult.data.value || []).filter(d => d?.kind !== 'connector').map(d => ({ ...d, connections: d.connections || [] }))
-  // Folders open as they were left, until the workspace changes under them.
-  if (saved.value.org !== organization.value.id || !saved.value.open.length) open.value = initialOpen(chart.value.root, readableRoom())
-  if (selectedId.value && !chart.value.byId.has(selectedId.value)) selectedId.value = null
-  if (ready.value) generation.value++
-  ready.value = true
-}
-const stage = ref<HTMLElement>()
-/** Chart units that fit on screen at the smallest zoom the chart opens at. */
-const readableRoom = () => ({ w: ((stage.value?.clientWidth || 1200) - 80) / OPENING_ZOOM, h: ((stage.value?.clientHeight || 800) - 116) / OPENING_ZOOM })
-const chart = computed(() => buildAgentChart(folders.value, agents.value, organization.value.name, locale.value))
-const isEmpty = computed(() => !folders.value.length && !agents.value.length)
-onMounted(load)
-watch(showAll, load)
-watch(() => organization.value.id, (id, old) => { if (id && old) load() })
+// ── Levels: any folder can be the top of the chart ──────────────────────
+const top = computed(() => (props.level && chart.value.byId.get(folderKey(props.level))) || chart.value.root)
+const levels = computed(() => chartPath(chart.value.byId, top.value.id).map(id => chart.value.byId.get(id)!))
+function goUp() { if (levels.value.length > 1) emit('level', levels.value[levels.value.length - 2]!.folder?.id || null) }
 
 // ── Open folders ────────────────────────────────────────────────────────
+const stage = ref<HTMLElement>()
+/** Chart units that fit on screen at the smallest zoom the chart opens at. */
+const readableRoom = () => ({ w: ((stage.value?.clientWidth || 1200) - props.inset - 80) / OPENING_ZOOM, h: ((stage.value?.clientHeight || 800) - 144) / OPENING_ZOOM })
 const saved = useState<{ org: string | null; open: string[] }>('agent-chart-open', () => ({ org: null, open: [] }))
 const open = computed({
   get: () => new Set(saved.value.open),
@@ -150,31 +103,53 @@ function flipped(set: Set<string>, id: string) {
   if (!next.delete(id)) next.add(id)
   return next
 }
+// Folders open as they were left; a level seen for the first time opens as far
+// as stays readable.
+watch(() => props.ready, () => {
+  if (props.ready && (saved.value.org !== organization.value.id || !saved.value.open.length)) open.value = initialOpen(top.value, readableRoom())
+}, { immediate: true })
+watch(() => top.value.id, () => {
+  const { folders } = top.value
+  if (!folders.some(f => open.value.has(f.id))) open.value = new Set([...open.value, ...initialOpen(top.value, readableRoom())])
+})
+
 const canvas = ref<InstanceType<typeof AgentChartCanvas>>()
-function toggle(id: string) { open.value = flipped(open.value, id) }
-const openable = computed(() => [...chart.value.byId.values()].filter(n => n.kind !== 'agent' && n.folders.length + n.agents.length).map(n => n.id))
+const openable = computed(() => {
+  const ids: string[] = []
+  const visit = (node: ChartNode) => { if (node.folders.length + node.agents.length) ids.push(node.id); node.folders.forEach(visit) }
+  top.value.folders.forEach(visit)
+  return ids
+})
 const allOpen = computed(() => openable.value.every(id => open.value.has(id)))
 async function toggleAll() {
-  open.value = new Set(allOpen.value ? [ROOT_ID] : openable.value)
+  const next = new Set(open.value)
+  const close = allOpen.value
+  openable.value.forEach(id => close ? next.delete(id) : next.add(id))
+  open.value = next
   await nextTick()
   canvas.value?.fit()
 }
 
-// ── Selection ───────────────────────────────────────────────────────────
-const selectedId = ref<string | null>(null)
-const selected = computed(() => (selectedId.value && chart.value.byId.get(selectedId.value)) || null)
-const ancestors = computed(() => selected.value ? chartPath(chart.value.byId, selected.value.id).slice(1, -1).map(id => chart.value.byId.get(id)!) : [])
-const nodeUrl = (node: ChartNode) => node.agent ? `/agents/${node.agent.id}` : `/agents/folders/${node.folder!.id}`
-function openNode(id: string) { navigateTo(nodeUrl(chart.value.byId.get(id)!)) }
 /** Open whatever hides a card, then bring it to the middle of the screen. */
 async function goTo(id: string) {
-  const path = chartPath(chart.value.byId, id).slice(0, -1)
+  let path = chartPath(chart.value.byId, id)
+  if (!path.includes(top.value.id)) {
+    // Outside this level: back out first, and carry on once that has happened.
+    emit('level', null)
+    await until(top).toMatch(node => path.includes(node.id), { timeout: 2000 })
+  }
+  path = path.slice(0, -1)
   if (path.some(p => !open.value.has(p))) open.value = new Set([...open.value, ...path])
-  const parent = path[path.length - 1]
-  if (parent && !full.value.has(parent) && chart.value.byId.get(id)?.kind === 'agent') full.value = new Set([...full.value, parent])
   await nextTick()
+  const parent = path[path.length - 1]
+  if (parent && !canvas.value?.has(id)) { full.value = new Set([...full.value, parent]); await nextTick() }
   canvas.value?.focusOn(id)
 }
+// The pane can move to something the chart is hiding: a link in it, or a URL.
+watch([selected, canvas], async () => {
+  await nextTick()
+  if (selected.value && canvas.value && chart.value.byId.has(selected.value) && !canvas.value.has(selected.value)) goTo(selected.value)
+})
 
 // ── Search ──────────────────────────────────────────────────────────────
 const search = ref('')
@@ -183,7 +158,7 @@ const matchList = computed(() => {
   if (!query.value) return []
   const found: string[] = []
   const visit = (node: ChartNode) => {
-    if (node.kind !== 'root' && node.name.toLocaleLowerCase().includes(query.value)) found.push(node.id)
+    if (node.id !== ROOT_ID && node.name.toLocaleLowerCase().includes(query.value)) found.push(node.id)
     node.agents.forEach(visit)
     node.folders.forEach(visit)
   }
@@ -200,18 +175,16 @@ function nextMatch(by: number) {
 let settle: ReturnType<typeof setTimeout> | undefined
 watch(query, () => {
   clearTimeout(settle)
-  matchIndex.value = 0
+  // Start from a match on this level, if there is one.
+  matchIndex.value = Math.max(0, matchList.value.findIndex(id => chartPath(chart.value.byId, id).includes(top.value.id)))
   if (query.value) settle = setTimeout(() => nextMatch(0), 180)
 })
 onBeforeUnmount(() => clearTimeout(settle))
 </script>
 
 <style scoped>
-.chart-view { height: calc(100vh - var(--chart-banner, 0px)); height: calc(100dvh - var(--chart-banner, 0px)); }
-/* Below sm the layout pins a 3rem top bar over the page. */
-@media (max-width: 639px) { .chart-view { height: calc(100dvh - 3rem - var(--chart-banner, 0px)); } }
-.chart-panel-enter-active { transition: transform var(--bow-duration-slow) var(--bow-ease-out), opacity var(--bow-duration-slow) var(--bow-ease-out); }
-.chart-panel-leave-active { transition: transform var(--bow-duration-fast) var(--bow-ease), opacity var(--bow-duration-fast) var(--bow-ease); }
-.chart-panel-enter-from, .chart-panel-leave-to { opacity: 0; transform: translateY(8px) scale(0.98); }
-@media (prefers-reduced-motion: reduce) { .chart-panel-enter-active, .chart-panel-leave-active { transition: none; } }
+.chart-bar { transition: inset-inline-end var(--bow-duration-slow) var(--bow-ease-out); }
+.chart-crumbs-enter-active, .chart-crumbs-leave-active { transition: opacity var(--bow-duration-slow) var(--bow-ease-out), transform var(--bow-duration-slow) var(--bow-ease-out); }
+.chart-crumbs-enter-from, .chart-crumbs-leave-to { opacity: 0; transform: translateY(-6px); }
+@media (prefers-reduced-motion: reduce) { .chart-bar, .chart-crumbs-enter-active, .chart-crumbs-leave-active { transition: none; } }
 </style>

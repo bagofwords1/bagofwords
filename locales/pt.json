@@ -281,12 +281,16 @@
     "zoomIn": "Ampliar",
     "zoomOut": "Reduzir",
     "fit": "Ajustar à tela",
-    "openAgent": "Abrir agente",
     "empty": "Nada para mostrar ainda",
     "emptyHint": "Crie um agente ou uma pasta e ele aparecerá aqui.",
     "loadFailed": "Não foi possível carregar o organograma.",
     "retry": "Tentar novamente",
-    "mapLabel": "Organograma de agentes e pastas. As setas movem entre cartões, Enter seleciona, Espaço abre ou fecha uma pasta, + e − alteram o zoom, 0 ajusta à tela."
+    "levelUp": "Subir um nível",
+    "levelDown": "Entrar em {name}",
+    "levels": "Níveis",
+    "sections": "Seções",
+    "overview": "Visão geral",
+    "mapLabel": "Organograma de agentes e pastas. As setas movem entre cartões, Enter seleciona, Espaço abre ou fecha uma pasta, + e − alteram o zoom, 0 ajusta à tela. Alt+↓ entra em uma pasta, Alt+↑ sobe um nível."
   },
   "world": {
     "tree": "Árvore",

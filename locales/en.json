@@ -303,12 +303,16 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "fit": "Fit to screen",
-    "openAgent": "Open agent",
     "empty": "Nothing to chart yet",
     "emptyHint": "Create an agent or a folder and it will appear here.",
     "loadFailed": "Couldn't load the chart.",
     "retry": "Retry",
-    "mapLabel": "Org chart of agents and folders. Arrow keys move between cards, Enter selects, Space opens or closes a folder, + and − zoom, 0 fits to screen."
+    "levelUp": "Up one level",
+    "levelDown": "Go into {name}",
+    "levels": "Levels",
+    "sections": "Sections",
+    "overview": "Overview",
+    "mapLabel": "Org chart of agents and folders. Arrow keys move between cards, Enter selects, Space opens or closes a folder, + and − zoom, 0 fits to screen. Alt+↓ goes into a folder, Alt+↑ goes up a level."
   },
   "world": {
     "tree": "Tree",
