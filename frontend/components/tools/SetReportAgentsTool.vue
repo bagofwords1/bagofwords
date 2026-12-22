@@ -1,6 +1,6 @@
 <template>
   <div class="min-w-0">
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="showApprovalCard">Waiting for your approval…</template>
       <template v-else-if="isRunning">Setting agent focus…</template>
@@ -8,7 +8,7 @@
       <template v-else-if="approval && !approval.approved">{{ approval.timed_out ? 'Agent request timed out' : 'Agent request declined' }}</template>
       <template v-else>Cleared agent focus — back to Auto</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded || (showApprovalCard)" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="(toolHeaderExpanded && hasDetails) || showApprovalCard" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="showApprovalCard"></template>
       <template v-else-if="isRunning"></template>
@@ -77,6 +77,8 @@ const names = computed<string[]>(() => {
   const rj: any = props.toolExecution?.result_json || {}
   return Array.isArray(rj.focused_agent_names) ? rj.focused_agent_names : []
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => !isRunning.value && names.value.length > 0)
 const approval = computed<any>(() => (props.toolExecution?.result_json || {}).approval || null)
 const addedNames = computed<string[]>(() => {
   const rj: any = props.toolExecution?.result_json || {}

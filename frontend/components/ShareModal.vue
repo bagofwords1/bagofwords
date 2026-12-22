@@ -14,7 +14,7 @@
     </UTooltip>
 
     <!-- Laid out like a Google Docs share dialog: add people, who has access,
-         general access, then Copy link / Done. A dashboard's settings
+         general access, the link with Copy, then Done. A dashboard's settings
          (schedule, Data tab, chat, link name) live behind its toolbar gear. -->
     <UModal v-model="modalOpen" :ui="{ width: 'sm:max-w-lg' }">
         <div class="flex flex-col" data-testid="share-modal">
@@ -278,6 +278,15 @@
                     </div>
                 </section>
 
+                <!-- What a shared conversation carries. The server builds the
+                     link's payload from it, so off means not sent. -->
+                <section v-if="shareType === 'conversation' && isShared" class="mt-4 mb-2">
+                    <UCheckbox :model-value="includeCodeData" :disabled="isSaving" data-testid="share-include-code-data"
+                        :ui="{ label: 'text-sm font-normal text-gray-900 dark:text-gray-100', help: 'text-xs text-ink-muted' }"
+                        :label="$t('share.includeCodeData')" :help="$t('share.includeCodeDataDesc')"
+                        @update:model-value="onIncludeCodeDataChange" />
+                </section>
+
                 <!-- Email the link (optional), folded away until asked for. -->
                 <div v-if="smtpEnabled && isShared && (!dashboardMode || canShare)" class="mb-2">
                     <button v-if="!showEmail" @click="showEmail = true" data-testid="share-email-toggle"
@@ -293,7 +302,9 @@
                 </div>
             </div>
 
-            <!-- Footer: Copy link / Done, or Cancel / Share while people are picked. -->
+            <CopyLinkField v-if="shareUrl" :url="shareUrl" button-testid="share-copy-link" class="px-6 mt-3" />
+
+            <!-- Footer: Done, or Cancel / Share while people are picked. -->
             <div class="flex items-center justify-between gap-2 px-6 py-4 mt-2">
                 <template v-if="pendingPrincipals.length">
                     <span></span>
@@ -310,12 +321,7 @@
                     </div>
                 </template>
                 <template v-else>
-                    <button v-if="shareUrl" @click="copyLink" data-testid="share-copy-link"
-                        class="inline-flex items-center gap-2 h-9 px-4 text-sm font-medium rounded-full border border-gray-300 dark:border-gray-600 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950">
-                        <Icon :name="copied ? 'heroicons:check' : 'heroicons:link'" class="w-4 h-4" />
-                        {{ copied ? $t('share.copied') : $t('share.copyLink') }}
-                    </button>
-                    <span v-else></span>
+                    <span></span>
                     <button @click="modalOpen = false" data-testid="share-done"
                         class="h-9 px-6 text-sm font-medium rounded-full text-white bg-blue-600 hover:bg-blue-700">
                         {{ $t('dashboardCollab.share.done') }}
@@ -327,7 +333,6 @@
 </template>
 
 <script lang="ts" setup>
-import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch } from 'vue'
 import RoleSelect from '~/components/dashboard/share/RoleSelect.vue'
 
@@ -381,7 +386,6 @@ const showEmail = ref(false)
 // Pending picks not yet saved: individual users or whole groups
 const pendingPrincipals = ref<{ kind: 'user' | 'group'; id?: string; name?: string; email?: string; memberCount?: number }[]>([])
 const sharedEntries = ref<any[]>([])
-const copied = ref(false)
 
 const currentVisibility = ref('none')
 const conversationShareToken = ref<string | null>(null)
@@ -456,6 +460,7 @@ const visibilityField = computed(() =>
     props.shareType === 'artifact' ? 'artifact_visibility' : 'conversation_visibility'
 )
 
+const includeCodeData = ref(!!props.report?.conversation_include_data)
 const isShared = computed(() => currentVisibility.value !== 'none')
 
 const shareDescription = computed(() =>
@@ -662,6 +667,7 @@ const fetchVisibility = async () => {
                 publicSharingFetched.value = data.public_sharing_allowed
                 if (props.report) props.report.public_sharing_allowed = data.public_sharing_allowed
             }
+            applyIncludeCodeData(data)
             hasRls.value = !!data.has_rls
             hasUserScoped.value = !!data.has_user_scoped
             if (data.conversation_share_token !== undefined) {
@@ -670,6 +676,18 @@ const fetchVisibility = async () => {
             }
         }
     } catch { /* silent */ }
+}
+
+const applyIncludeCodeData = (data: any) => {
+    if (typeof data?.conversation_include_data !== 'boolean') return
+    includeCodeData.value = data.conversation_include_data
+    if (props.report) props.report.conversation_include_data = data.conversation_include_data
+}
+
+const onIncludeCodeDataChange = async (on: boolean) => {
+    const before = includeCodeData.value
+    includeCodeData.value = on
+    if (!(await saveVisibility(currentVisibility.value, undefined, undefined, { include_code_data: on }))) includeCodeData.value = before
 }
 
 const fetchShares = async () => {
@@ -799,11 +817,11 @@ const removeFromDashboard = async (entry: any) => {
     }
 }
 
-const saveVisibility = async (visibility: string, userIds?: string[], groupIds?: string[]) => {
+const saveVisibility = async (visibility: string, userIds?: string[], groupIds?: string[], extra: { include_code_data?: boolean } = {}) => {
     if (dashboardMode.value) return saveDashboardSharing(visibility, userIds, groupIds)
     isSaving.value = true
     try {
-        const body: any = { visibility }
+        const body: any = { visibility, ...extra }
         if (userIds) body.shared_user_ids = userIds
         if (groupIds) body.shared_group_ids = groupIds
         const res = await useMyFetch(`/reports/${props.report.id}/visibility/${props.shareType}`, {
@@ -823,15 +841,18 @@ const saveVisibility = async (visibility: string, userIds?: string[], groupIds?:
             const token = data.conversation_share_token ?? null
             conversationShareToken.value = token
             if (props.report) props.report.conversation_share_token = token
+            applyIncludeCodeData(data)
         }
 
         toast.add({
             title: visibility === 'none' ? t('share.sharingDisabled') : t('share.sharingUpdated'),
             color: 'green',
         })
+        return true
     } catch (e) {
         // A refusal carries its reason (e.g. a conversation over access-rule data can't be shared).
         toast.add({ title: t('share.sharingFailed'), description: getErrorMessage(e), color: 'red' })
+        return false
     } finally {
         isSaving.value = false
     }
@@ -888,16 +909,6 @@ const removeSharedEntry = async (entry: any) => {
     }
 
     await fetchShares()
-}
-
-const copyLink = async () => {
-    try {
-        await copyText(shareUrl.value)
-        copied.value = true
-        setTimeout(() => { copied.value = false }, 2000)
-    } catch {
-        toast.add({ title: t('share.copyFailed'), color: 'red' })
-    }
 }
 
 // ── Pending access requests (editors answer them here) ───────────────────

@@ -46,9 +46,12 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     await pane.getByText(rule).click()
     await expect(pane.getByTestId('pane-tab-instructions')).toHaveAttribute('aria-current', 'page')
     // The menu runs down the side of the content.
-    const [first, second] = await Promise.all(['overview', 'instructions'].map(key => pane.getByTestId('pane-tab-' + key).boundingBox()))
-    expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1)
-    expect(second!.x).toBe(first!.x)
+    // Retried: the pane is still widening for the open instruction.
+    await expect(async () => {
+      const [first, second] = await Promise.all(['overview', 'instructions'].map(key => pane.getByTestId('pane-tab-' + key).boundingBox()))
+      expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1)
+      expect(second!.x).toBe(first!.x)
+    }).toPass()
     await pane.getByTestId('pane-tab-overview').click()
     await expect(pane.getByTestId('folder-knowledge')).toBeVisible()
     await pane.getByTestId('pane-close').click()
@@ -120,6 +123,24 @@ test('org chart: see who has access, share, and create in a folder', async ({ pa
     await expect(audience).toHaveText('Everyone')
     await share.getByRole('button', { name: 'Done' }).click()
     await expect(page.getByTestId('folder-people')).toContainText(team)
+
+    // The pane expands and returns; a dragged width survives a reload.
+    const pane = page.getByTestId('chart-pane')
+    const width = async () => Math.round((await pane.boundingBox())!.width)
+    const normal = await width()
+    await page.getByTestId('pane-expand').click()
+    await expect.poll(width).toBeGreaterThan(normal + 200)
+    await page.getByTestId('pane-expand').click()
+    await expect.poll(width).toBe(normal)
+    const box = (await pane.boundingBox())!
+    await page.mouse.move(box.x + 1, box.y + 300)
+    await page.mouse.down()
+    await page.mouse.move(box.x - 99, box.y + 300, { steps: 4 })
+    await page.mouse.up()
+    await expect.poll(width).toBe(normal + 100)
+    await page.reload()
+    await expect(page.getByTestId('folder-people')).toBeVisible()
+    await expect.poll(width).toBe(normal + 100)
 
     // An empty folder offers to fill it; what is created lands in it.
     await card.getByTestId('chart-add').click()

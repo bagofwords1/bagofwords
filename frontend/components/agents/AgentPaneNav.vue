@@ -3,6 +3,7 @@
     <slot />
     <div class="ms-auto flex shrink-0 items-center gap-2">
       <slot name="actions" />
+      <UButton class="hidden md:inline-flex" color="gray" variant="ghost" size="xs" :icon="expanded ? 'i-heroicons-arrows-pointing-in' : 'i-heroicons-arrows-pointing-out'" :title="$t(expanded ? 'agentChart.shrinkPane' : 'agentChart.expandPane')" :aria-label="$t(expanded ? 'agentChart.shrinkPane' : 'agentChart.expandPane')" data-testid="pane-expand" @click="$emit('expand')" />
       <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-x-mark" :title="$t('common.close')" :aria-label="$t('common.close')" data-testid="pane-close" @click="$emit('close')" />
     </div>
   </header>
@@ -24,8 +25,8 @@ import { useResizeObserver } from '@vueuse/core'
 
 // Header and section menu of the org chart's pane. Sections are what the tree
 // view shows as rows under an agent or folder.
-const props = defineProps<{ tabs: { key: string; label: string; count?: number }[]; active: string }>()
-defineEmits<{ pick: [key: string]; close: [] }>()
+const props = defineProps<{ tabs: { key: string; label: string; count?: number }[]; active: string; expanded: boolean }>()
+defineEmits<{ pick: [key: string]; close: []; expand: [] }>()
 
 // The marker glides from section to section; it lands in place at first. It
 // sits on the line beside the menu, or under the section on phones.

@@ -451,6 +451,9 @@ def build_tool_context_summary(
             "codegen_ms",
             "execution_ms",
             "errors",
+            # Which saved queries the rows came from, and how fresh: the card
+            # names them (CreateDataTool), so they ride with the summary.
+            "saved_queries",
         ):
             if result_json.get(field) is not None:
                 projection[field] = result_json.get(field)

@@ -48,6 +48,16 @@ def _minute_field_is_single_value(cron_schedule: str) -> bool:
     return 0 <= int(minute) <= 59
 
 
+async def _report_broadcasts(db, report_id) -> list:
+    """(id, title) of the broadcasts in this conversation."""
+    from sqlalchemy import select
+    from app.models.broadcast import Broadcast
+    rows = await db.execute(select(Broadcast.id, Broadcast.title).where(
+        Broadcast.report_id == str(report_id), Broadcast.deleted_at.is_(None))
+        .order_by(Broadcast.created_at.desc()).limit(10))
+    return [(str(i), t) for i, t in rows.all()]
+
+
 class CreateScheduledTaskTool(Tool):
     """Schedule a recurring task (prompt) on the current report."""
 
@@ -86,7 +96,11 @@ class CreateScheduledTaskTool(Tool):
                 "whenever the user names particular days ('every Monday and Thursday', "
                 "'on weekdays', 'each Friday').\n\n"
                 "Before creating, check the <scheduled_tasks> context block so you don't "
-                "create a duplicate of an existing task."
+                "create a duplicate of an existing task.\n\n"
+                "NOT for broadcasts: to send a broadcast (one listed in <broadcasts>) on a "
+                "schedule, use schedule_broadcast. Its schedule is saved on the broadcast and "
+                "shows in its panel; a scheduled task here would be a separate job the "
+                "broadcast does not know about."
             ),
             category="action",
             version="1.0.0",
@@ -196,6 +210,31 @@ class CreateScheduledTaskTool(Tool):
                 },
             )
             return
+
+        # A broadcast is scheduled on the broadcast itself (schedule_broadcast).
+        # In a conversation that has one, a scheduled task is refused unless
+        # the agent says it is about something else.
+        if not data.not_a_broadcast:
+            broadcasts = await _report_broadcasts(db, report.id)
+            if broadcasts:
+                listed = "; ".join(f"“{t}” (broadcast_id {i})" for i, t in broadcasts)
+                msg = (
+                    f"Not created: this conversation has broadcasts ({listed}). To send a broadcast on a "
+                    f"schedule, call schedule_broadcast with its broadcast_id and this cron "
+                    f"('{data.cron_schedule}'); its schedule is saved on the broadcast and shows in its panel. "
+                    f"Only if this task is about something else, call create_scheduled_task again with "
+                    f"not_a_broadcast=true."
+                )
+                yield ToolEndEvent(
+                    type="tool.end",
+                    payload={
+                        "output": CreateScheduledTaskOutput(
+                            success=False, cron_schedule=data.cron_schedule, error=msg,
+                        ).model_dump(),
+                        "observation": {"summary": msg, "success": False, "artifacts": []},
+                    },
+                )
+                return
 
         try:
             from app.services.scheduled_prompt_service import scheduled_prompt_service

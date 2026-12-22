@@ -1,4 +1,4 @@
-import type { InjectionKey, Ref } from 'vue'
+import { hasInjectionContext, inject, type InjectionKey, type Ref } from 'vue'
 export const usePermissions = () => {
   return useState<string[]>('permissions', () => [])
 }
@@ -254,7 +254,15 @@ export const useCanAny = (permission: string, resourceType?: string) => {
 // route guard in pages/harnesses/*.vue.
 export const useCanAccessHarnesses = () => useCan('create_harnesses') || useCanAny('manage', 'harness')
 
-export const useCanViewCode = () => computed(() => useCan('view_code'))
+// A page showing content under someone else's rules (a shared conversation, whose
+// viewer may have no session) provides the server's own decision, which replaces
+// the viewer's role in their active org.
+export const CODE_VISIBILITY: InjectionKey<Ref<boolean>> = Symbol('code-visibility')
+
+export const useCanViewCode = () => {
+  const provided = hasInjectionContext() ? inject(CODE_VISIBILITY, null) : null
+  return computed(() => (provided ? provided.value : useCan('view_code')))
+}
 
 // Editing and executing caller-supplied code. Enforced server-side on the
 // query run/preview routes; `run_custom_code` implies `view_code`.

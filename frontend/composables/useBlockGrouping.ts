@@ -49,6 +49,7 @@ export const GROUPABLE_TOOLS = new Set<string>([
   'list_connections',
   'get_connection',
   'search_prompts',
+  'search_saved_queries',
   'search_evals',
   'get_eval_run',
   'get_eval_runs',
@@ -174,6 +175,7 @@ export function humanToolLabel(toolName: string): string {
   const map: Record<string, string> = {
     describe_tables: 'Describing tables',
     describe_entity: 'Describing entity',
+    search_saved_queries: 'Searching saved queries',
     inspect_data: 'Inspecting data',
     read_resources: 'Reading resources',
     read_instruction: 'Reading instructions',

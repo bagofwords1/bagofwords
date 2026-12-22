@@ -351,6 +351,12 @@ class OrganizationSettingsConfig(BaseModel):
     whatsapp_session_max_age_hours: int = 24
     google_chat_session_max_age_hours: int = 120
 
+    # Which transcription model turns WhatsApp voice messages into text: an
+    # enabled transcription model's id, "off", or None for an automatic choice
+    # (see app.services.voice_transcription). Edited in the WhatsApp
+    # integration modal; validated in OrganizationSettingsService.update_settings.
+    whatsapp_voice_model_id: Optional[str] = None
+
     # Whether the bot announces "I've started a new conversation report" (with a
     # link) when a message on an external channel creates a fresh report. Plain
     # per-platform bools (not FeatureConfig) so they surface in each channel's

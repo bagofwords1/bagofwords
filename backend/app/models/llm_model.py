@@ -13,6 +13,11 @@ from app.models.base import BaseSchema
 # converges after one rejected call.
 DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW = 200_000
 
+# Model kinds that never chat: every query that picks a model for a chat or
+# agent run excludes them.
+TRANSCRIPTION_KIND = "transcription"
+NON_CHAT_MODEL_KINDS = ("decision", TRANSCRIPTION_KIND)
+
 LLM_MODEL_DETAILS = [
     {
         # https://developers.openai.com/api/docs/models/gpt-6.2-sol
@@ -316,15 +321,35 @@ LLM_MODEL_DETAILS = [
         "output_cost_per_million_tokens_usd": 50.00
     },
     {
+        # Successor to Claude Sonnet 5.5 at the same price, window and output
+        # limit. Selectable but not the default: Sonnet 5.5 keeps that.
+        # https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide
+        #
+        # Same request rules as 5.5 except reasoning "off": ``between_tools``
+        # is a 400 here, so claude_off_params sends adaptive at low effort.
+        # An unset effort runs at the API default "medium" (5.5: "high").
+        "name": "Claude Sonnet 5.6",
+        "model_id": "claude-sonnet-5-6",
+        "provider_type": "anthropic",
+        "is_preset": True,
+        "is_enabled": True,
+        "is_default": False,
+        "supports_vision": True,
+        "context_window_tokens": 1000000,
+        "max_output_tokens": 128000,
+        "input_cost_per_million_tokens_usd": 2.00,
+        "output_cost_per_million_tokens_usd": 10.00
+    },
+    {
         # Successor to Claude Sonnet 5 and the Anthropic default: same 1M
-        # window and 128K output, $2/$10 per million. Cache reads are the
-        # standard 0.1x, so no pricing._ANTHROPIC_READ_RATE_OVERRIDES entry.
+        # window and 128K output, $2/$10 per million. Cache reads are 0.05x
+        # ($0.10) — see pricing._ANTHROPIC_READ_RATE_OVERRIDES.
         #
         # Client handling rides on the existing ``sonnet-5`` substring tags:
         # _NO_SAMPLING_PARAM_TAGS drops temperature (non-default values 400),
         # and _effort_to_thinking_config sends adaptive thinking. We never send
-        # ``{type: "disabled"}`` (a 400 here) — effort "off" omits thinking and
-        # the client lowers effort instead. Forced tool_choice also 400s: the
+        # ``{type: "disabled"}`` (a 400 here) — effort "off" sends
+        # ``between_tools`` at low effort. Forced tool_choice also 400s: the
         # client sends ``auto`` here (_REJECTS_FORCED_TOOL_CHOICE_TAGS).
         "name": "Claude Sonnet 5.5",
         "model_id": "claude-sonnet-5-5",
@@ -767,6 +792,28 @@ LLM_MODEL_DETAILS = [
         "supports_image_generation": True,
         "input_cost_per_million_tokens_usd": 5.00,
         "output_cost_per_million_tokens_usd": 30.00
+    },
+    # Speech-to-text models (model_kind "transcription"), not chat models:
+    # consumed by LLM.transcribe, which turns a voice message into the text the
+    # agent reads. The older gpt-4o-transcribe, gpt-4o-mini-transcribe and
+    # whisper-1 shut down on 2027-02-26, so they are not listed.
+    {
+        # https://developers.openai.com/api/docs/models/gpt-transcribe
+        # Priced per minute of audio ($0.0045), not per token. The API reports
+        # usage as seconds of audio, which LLM.transcribe records as the
+        # prompt-token count: the input rate below is the price of one million
+        # seconds (0.0045 / 60 * 1e6), so the cost console shows real dollars.
+        "name": "GPT Transcribe",
+        "model_id": "gpt-transcribe",
+        "provider_type": "openai",
+        "model_kind": TRANSCRIPTION_KIND,
+        "is_preset": True,
+        "is_enabled": True,
+        "is_default": False,
+        "is_small_default": False,
+        "supports_vision": False,
+        "input_cost_per_million_tokens_usd": 75.00,
+        "output_cost_per_million_tokens_usd": 0.0
     }
 ]
 
@@ -794,9 +841,11 @@ class LLMModel(BaseSchema):
     # = admin-set (e.g. marking a custom model as an image model), persisted across
     # catalog re-syncs. `supports_image_generation` above is the resolved value.
     supports_image_generation_override = Column(Boolean, nullable=True)
-    # "chat" (default) or "decision". Decision models answer typed questions with
-    # calibrated probabilities (POST /v1/decisions or /v1/systemone) and are never
-    # offered for chat: every chat-model query filters on this. Settings for the
+    # "chat" (default), "decision" or "transcription". Decision models answer
+    # typed questions with calibrated probabilities (POST /v1/decisions or
+    # /v1/systemone); transcription models turn speech into text
+    # (LLM.transcribe). Neither is ever offered for chat: every chat-model
+    # query filters on NON_CHAT_MODEL_KINDS. Settings for the
     # decision wire format live in ``config`` (see app.ai.llm.decisions).
     model_kind = Column(String(16), nullable=False, default="chat", server_default="chat")
     # Token limits
@@ -824,6 +873,10 @@ class LLMModel(BaseSchema):
     @property
     def is_decision(self) -> bool:
         return (self.model_kind or "chat") == "decision"
+
+    @property
+    def is_transcription(self) -> bool:
+        return (self.model_kind or "chat") == TRANSCRIPTION_KIND
 
     # Pricing helpers -----------------------------------------------------
     def _get_static_details(self) -> dict | None:

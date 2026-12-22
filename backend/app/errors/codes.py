@@ -258,6 +258,9 @@ class ErrorCode(str, Enum):
     INSTRUCTION_LABEL_NOT_FOUND = "instruction.label_not_found"
     INSTRUCTION_DIRECTORY_NOT_FOUND = "instruction.directory_not_found"
     INSTRUCTION_WOULD_HAVE_NO_TARGET = "instruction.would_have_no_target"
+    INSTRUCTION_IMPORT_INVALID_FILE = "instruction_import.invalid_file"
+    INSTRUCTION_IMPORT_TOO_LARGE = "instruction_import.too_large"
+    INSTRUCTION_IMPORT_EMPTY = "instruction_import.empty"
     INTEGRATION_NOT_FOUND = "integration.not_found"
     INTEGRATION_CONNECTED_ELSEWHERE = "integration.connected_elsewhere"
 

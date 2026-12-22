@@ -25,7 +25,10 @@ MAX_FILE_ROWS = 1000
 MAX_INLINE_ROWS = 10
 SAMPLE_COUNT = 4
 
-_MERGE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_ .\-]*)\s*\}\}")
+# Any letter, not only ASCII: column names are often Hebrew or Arabic
+# ({{סוכן}}, {{top1_לקוח}}), and an ASCII-only pattern left them unfilled
+# without unknown_fields noticing.
+_MERGE = re.compile(r"\{\{\s*([^\W\d][\w .\-]*)\s*\}\}")
 AI_SLOT = "ai"
 
 

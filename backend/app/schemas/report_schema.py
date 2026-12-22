@@ -181,6 +181,8 @@ class ReportSchema(ReportBase):
     # Sharing visibility
     artifact_visibility: Literal["none", "shared", "internal", "public"] = "none"
     conversation_visibility: Literal["none", "shared", "internal", "public"] = "none"
+    # The shared conversation carries its steps' code and result rows.
+    conversation_include_data: bool = False
     # Whose credentials a shared-artifact viewer's "Run" uses ('viewer' | 'creator')
     shared_run_identity: Literal["viewer", "creator"] = "viewer"
     # Show the Data tab (the queries behind the report) to viewers of the
@@ -298,6 +300,11 @@ class ReportVisibilityUpdate(BaseModel):
     # Artifact sharing only: show viewers the Data tab on /r/{id}.
     # Omitted = leave unchanged (same semantics as run_identity).
     include_data_tab: Optional[bool] = None
+    # Conversation sharing only: serve the steps' code and result rows on
+    # /c/{token}. Omitted = unchanged, except that starting to share sets the
+    # audience's default (on inside the organization, off for a public link)
+    # and opening a link to the public turns it off.
+    include_code_data: Optional[bool] = None
     # Artifact sharing only: allow viewers of /r/{id} to chat with the report.
     # Omitted = leave unchanged.
     artifact_chat_enabled: Optional[bool] = None

@@ -792,3 +792,375 @@ def test_a_reviewer_can_leave_one_person_out_and_put_them_back(cast, test_client
     # A sent run can't be changed.
     sent_row = test_client.get(f"/api/broadcasts/runs/{new['id']}/deliveries?filter=sent", headers=h).json()["items"][0]
     assert test_client.post(f"/api/broadcasts/deliveries/{sent_row['id']}/leave_out", headers=h).status_code == 400
+
+
+# ── the agent tool's step references ─────────────────────────────────────
+
+@pytest.mark.e2e
+def test_the_tool_finds_the_recipients_table_without_an_exact_step_id(cast):
+    """The model need not copy the step UUID: omitted, a query id or a
+    prefix all land on the table; a made-up id lists the tables."""
+    from app.ai.tools.implementations._broadcast_steps import (
+        StepRefError, load_report_tables, resolve_all, resolve_ref)
+    c = cast()
+    other = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"],
+                                   [{"region": "north", "total": 1}], title="Regions"))
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+
+    async def _tables():
+        async with async_session_maker() as db:
+            return await load_report_tables(db, c["report"]["id"])
+    tables = asyncio.run(_tables())
+
+    assert {t.step_id for t in tables} == {step_id, other}
+    rec = next(t for t in tables if t.step_id == step_id)
+    assert rec.row_count == 3 and "email" in rec.columns
+    assert resolve_ref(rec.query_id, tables) == step_id
+    assert resolve_ref(step_id[:8], tables) == step_id
+    got, *_ = resolve_all(tables, recipients_step_id=None, key_column="email", personal=True,
+                          detail_step_ids=[], shared_step_ids=[])
+    assert got == step_id
+    with pytest.raises(StepRefError) as e:
+        resolve_all(tables, recipients_step_id=str(uuid.uuid4()), key_column="email", personal=True,
+                    detail_step_ids=[], shared_step_ids=[])
+    assert step_id in str(e.value) and "Regions" in str(e.value)
+
+
+@pytest.mark.e2e
+def test_send_me_a_test_reports_each_channel_instead_of_failing(cast, test_client, monkeypatch):
+    """A provider error on one channel used to fail the whole test as a bare
+    500 ("Something went wrong"). Now each channel reports its own outcome."""
+    from app.services.broadcast_service import broadcast_service
+
+    async def boom(*a, **kw):
+        raise RuntimeError("SMTP refused")
+    monkeypatch.setattr(broadcast_service, "_send_email", boom)
+
+    async def smtp_on(*a, **kw):
+        return True
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_on)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "email", "whatsapp"])
+    assert r.status_code == 200, r.text
+    b_id = r.json()["broadcast"]["id"]
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["results"]["in_app"] == "sent"
+    assert body["results"]["email"] == "failed" and "SMTP refused" in body["errors"]["email"]
+    assert body["results"]["whatsapp"] == "not_linked"
+
+
+@pytest.mark.e2e
+def test_email_reaches_nobody_without_smtp_and_says_so(cast, test_client, monkeypatch):
+    """Customer: Email was ticked, the card listed it and the test said "sent",
+    but the organization had no SMTP server, so nothing went out. Without a
+    transport, email is not a channel that reaches anyone, the reason says
+    why, the test reports it and the panel is told."""
+    from app.services.broadcast_service import broadcast_service
+
+    async def smtp_off(*a, **kw):
+        return False
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_off)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["email"])
+    assert r.status_code == 200, r.text
+    created = r.json()
+    assert created["run"]["to_send"] == 0
+    reasons = {n["skip_reason"] for n in created["not_sent"]}
+    assert any("no SMTP server is configured" in x for x in reasons), reasons
+
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "email"])
+    b_id = r.json()["broadcast"]["id"]
+    assert r.json()["run"]["to_send"] == 2        # members still get it in-app
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["results"] == {"in_app": "sent", "email": "no_smtp"}
+
+    r = test_client.get("/api/broadcasts/permissions", headers=_h(c["admin"]["token"], c["org"]))
+    assert r.json()["email_configured"] is False
+
+
+@pytest.mark.e2e
+def test_whatsapp_test_with_two_linked_numbers_uses_the_latest_one(cast, test_client, monkeypatch):
+    """Customer: "Send me a test" with WhatsApp failed as a bare 500. A user
+    linked twice (two phones) made get_mapping_by_app_user raise
+    MultipleResultsFound. Now the latest verified mapping wins, and the
+    message goes from the number that mapping belongs to."""
+    from datetime import datetime, timedelta
+    from app.models.external_user_mapping import ExternalUserMapping
+    from app.services.broadcast_service import broadcast_service
+    from app.services.external_platform_service import ExternalPlatformService
+
+    async def _probe_ok(self, access_token, phone_number_id):
+        return {"success": True, "info": {"display_phone_number": "+15550000000", "verified_name": "Acme"}}
+    monkeypatch.setattr(ExternalPlatformService, "_test_whatsapp_token", _probe_ok)
+
+    sent = []
+
+    async def _fake_send(platform, mapping, d, *, subject=None, body=None):
+        sent.append((str(platform.id), mapping.external_user_id))
+        return True
+    monkeypatch.setattr(broadcast_service, "_send_whatsapp", _fake_send)
+
+    c = cast()
+    admin = c["admin"]
+
+    def _connect():
+        body = {"access_token": "tok", "phone_number_id": "PNID_" + uuid.uuid4().hex[:8],
+                "waba_id": "waba-1", "app_secret": "secret", "verify_token": "verify"}
+        r = test_client.post("/api/settings/integrations/whatsapp", json=body, headers=_h(admin["token"], c["org"]))
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+    old_number, new_number = _connect(), _connect()
+
+    async def _link():
+        now = datetime.utcnow()
+        async with async_session_maker() as db:
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=old_number, platform_type="whatsapp",
+                                       external_user_id="972500000001", app_user_id=admin["user_id"],
+                                       is_verified=True, last_inbound_at=now - timedelta(days=3)))
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=new_number, platform_type="whatsapp",
+                                       external_user_id="972500000002", app_user_id=admin["user_id"],
+                                       is_verified=True, last_inbound_at=now - timedelta(minutes=5)))
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=new_number, platform_type="whatsapp",
+                                       external_user_id="972500000003", app_user_id=admin["user_id"],
+                                       is_verified=False, last_inbound_at=now))
+            await db.commit()
+    asyncio.run(_link())
+
+    step_id = asyncio.run(_seed_step(c["report"]["id"], admin["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, admin["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "whatsapp"])
+    assert r.status_code == 200, r.text
+    b_id = r.json()["broadcast"]["id"]
+
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(admin["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["results"]["whatsapp"] == "sent", r.json()
+    assert sent == [(new_number, "972500000002")]
+
+
+@pytest.mark.e2e
+def test_the_next_send_is_on_the_right_weekday_in_the_org_timezone(cast, test_client):
+    """A Monday-08:00 schedule fires on Monday at 08:00 in the org's timezone,
+    and the panel is told which zone that is. (The preview used crontab
+    weekday numbering that starts at Monday, and the server's own zone.)"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    c = cast({"timezone": "Asia/Jerusalem"})
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    r = test_client.put(f"/api/broadcasts/{bid}/schedule", json={"cron": "0 8 * * 1", "mode": "saved"},
+                        headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    sc = r.json()["broadcast"]["schedule"]
+    assert sc["timezone"] == "Asia/Jerusalem"
+    nxt = datetime.fromisoformat(sc["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
+    assert (nxt.weekday(), nxt.hour, nxt.minute) == (0, 8, 0)
+
+    r = test_client.put(f"/api/broadcasts/{bid}/schedule", json={"cron": "0 6 10 * *", "mode": "saved"},
+                        headers=_h(c["admin"]["token"], c["org"]))
+    nxt = datetime.fromisoformat(r.json()["broadcast"]["schedule"]["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
+    assert (nxt.day, nxt.hour) == (10, 6)
+
+
+@pytest.mark.e2e
+def test_the_details_say_whether_the_conversation_opens_for_this_person(cast, test_client):
+    """A collaborator on a broadcast is not a reader of its conversation (the
+    report page is owner-only). The details say so, and agree with the report
+    page: closed while the report is private, open once it is shared internally."""
+    from app.models.report import Report
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    rid = c["report"]["id"]
+    r = test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "edit"},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+
+    def details(user):
+        rep = test_client.get(f"/api/broadcasts/{bid}", headers=_h(user["token"], c["org"])).json()["broadcast"]["report"]
+        page = test_client.get(f"/api/reports/{rid}", headers=_h(user["token"], c["org"])).status_code
+        return rep, page
+
+    rep, page = details(c["admin"])
+    assert rep["id"] == rid and rep["title"] == "Quota" and rep["can_open"] is True and page == 200
+    assert rep["owner"]["id"] == c["admin"]["user_id"]
+
+    rep, page = details(c["rep1"])
+    assert rep["can_open"] is False and page == 403
+
+    async def _share_internally():
+        async with async_session_maker() as db:
+            report = await db.get(Report, rid)
+            report.artifact_visibility = "internal"
+            await db.commit()
+    asyncio.run(_share_internally())
+    rep, page = details(c["rep1"])
+    assert rep["can_open"] is True and page == 200
+
+
+@pytest.mark.e2e
+def test_a_collaborator_reads_every_run_and_its_recipients_without_the_conversation(cast, test_client, launched):
+    """The details window lists the runs and who each went to. A collaborator
+    who can't open the conversation still reads them; someone with no role on
+    the broadcast doesn't."""
+    c = cast()
+    created = _personal(test_client, c)
+    bid, run1 = created["broadcast"]["id"], created["run"]["id"]
+    admin = _h(c["admin"]["token"], c["org"])
+    assert test_client.post(f"/api/broadcasts/runs/{run1}/approve", json={}, headers=admin).status_code == 200
+    launched()
+    run2 = test_client.post(f"/api/broadcasts/{bid}/sample", json={}, headers=admin).json()["run"]["id"]
+    test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "view"}, headers=admin)
+
+    rep1 = _h(c["rep1"]["token"], c["org"])
+    assert test_client.get(f"/api/reports/{c['report']['id']}", headers=rep1).status_code == 403
+    runs = test_client.get(f"/api/broadcasts/{bid}/runs", headers=rep1).json()["items"]
+    assert [r["id"] for r in runs] == [run2, run1]
+    sent = test_client.get(f"/api/broadcasts/runs/{run1}/deliveries?filter=sent", headers=rep1).json()
+    assert sent["total"] == 2 and {d["status"] for d in sent["items"]} == {"sent"}
+    held = test_client.get(f"/api/broadcasts/runs/{run1}/deliveries?filter=not_sent", headers=rep1).json()
+    assert held["total"] == 1 and held["items"][0]["skip_reason"]
+
+    plain = _h(c["plain"]["token"], c["org"])
+    assert test_client.get(f"/api/broadcasts/{bid}/runs", headers=plain).status_code in (403, 404)
+
+
+# ── scheduling a broadcast from the agent ────────────────────────────────
+#
+# Asked to "schedule it every Thursday at 18:00", the agent had no tool that
+# schedules a broadcast and made a create_scheduled_task: a separate job the
+# broadcast's panel showed as "Not scheduled". The schedule now goes on the
+# broadcast (schedule_broadcast, or create_broadcast's `schedule`), and
+# create_scheduled_task refuses in a conversation with broadcasts unless the
+# task is about something else.
+
+def _invoke_tool(tool, tool_input, c, who="admin", model=None):
+    """Run a tool as the agent does: real session, real principal."""
+    from app.models.organization import Organization
+    from app.models.report import Report
+    from app.models.user import User
+
+    async def _go():
+        async with async_session_maker() as db:
+            ctx = {"db": db, "user": await db.get(User, str(c[who]["user_id"])),
+                   "report": await db.get(Report, str(c["report"]["id"])),
+                   "organization": await db.get(Organization, str(c["org"])), "model": model}
+            return [e async for e in tool.run_stream(tool_input, ctx)]
+    events = asyncio.run(_go())
+    end = next(e for e in events if getattr(e, "type", "") == "tool.end")
+    return end.payload["output"], end.payload["observation"]["summary"]
+
+
+def _report_tasks(c):
+    from sqlalchemy import select
+    from app.models.scheduled_prompt import ScheduledPrompt
+
+    async def _q():
+        async with async_session_maker() as db:
+            rows = (await db.execute(select(ScheduledPrompt).where(
+                ScheduledPrompt.report_id == str(c["report"]["id"]), ScheduledPrompt.deleted_at.is_(None)))).scalars().all()
+            return [(r.cron_schedule, r.broadcast_id) for r in rows]
+    return asyncio.run(_q())
+
+
+def _schedule_of(test_client, c, bid):
+    return test_client.get(f"/api/broadcasts/{bid}", headers=_h(c["admin"]["token"], c["org"])).json()["broadcast"]["schedule"]
+
+
+@pytest.mark.e2e
+def test_the_agent_schedules_a_broadcast_on_the_broadcast_itself(cast, test_client):
+    from app.ai.tools.implementations.schedule_broadcast import ScheduleBroadcastTool
+    c = cast()
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    runs_before = len(test_client.get(f"/api/broadcasts/{bid}/runs", headers=_h(c["admin"]["token"], c["org"])).json()["items"])
+
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 18 * * 4"}, c)
+    assert out["success"] is True and out["cron"] == "0 18 * * 4" and out["mode"] == "saved"
+    assert "create_scheduled_task" not in summary or "Do not also create a scheduled task" in summary
+    sc = _schedule_of(test_client, c, bid)
+    assert sc["cron"] == "0 18 * * 4" and sc["mode"] == "saved"
+    # The only scheduled job on the report is the broadcast's own; nothing was
+    # sampled or sent.
+    assert _report_tasks(c) == [("0 18 * * 4", bid)]
+    assert len(test_client.get(f"/api/broadcasts/{bid}/runs", headers=_h(c["admin"]["token"], c["org"])).json()["items"]) == runs_before
+
+    out, _ = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 8 10 * *", "mode": "agent"}, c)
+    assert out["success"] and _schedule_of(test_client, c, bid)["mode"] == "agent"
+    assert _report_tasks(c) == [("0 8 10 * *", bid)]
+
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": None}, c)
+    assert out["success"] and "removed" in summary
+    assert _schedule_of(test_client, c, bid) is None and _report_tasks(c) == []
+
+
+@pytest.mark.e2e
+def test_schedule_broadcast_refuses_sub_hourly_and_people_who_cannot_edit(cast, test_client):
+    from app.ai.tools.implementations.schedule_broadcast import ScheduleBroadcastTool
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "*/15 * * * *"}, c)
+    assert out["success"] is False and "hourly" in summary
+    out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 18 * * 4"}, c, who="rep1")
+    assert out["success"] is False
+    assert _schedule_of(test_client, c, bid) is None and _report_tasks(c) == []
+
+
+@pytest.mark.e2e
+def test_a_scheduled_task_in_a_conversation_with_a_broadcast_points_to_schedule_broadcast(cast, test_client):
+    from app.ai.tools.implementations.create_scheduled_task import CreateScheduledTaskTool
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    ask = {"title": "Weekly update", "task_prompt": "Send the weekly update to the center managers.",
+           "cron_schedule": "0 18 * * 4"}
+    out, summary = _invoke_tool(CreateScheduledTaskTool(), ask, c)
+    assert out["success"] is False
+    assert "schedule_broadcast" in summary and bid in summary and "0 18 * * 4" in summary
+    assert _report_tasks(c) == []
+
+    # Something else entirely may still be scheduled here.
+    out, _ = _invoke_tool(CreateScheduledTaskTool(), {**ask, "task_prompt": "Refresh the dashboard.", "not_a_broadcast": True}, c)
+    assert out["success"] is True
+    assert _report_tasks(c) == [("0 18 * * 4", None)]
+
+
+@pytest.mark.e2e
+def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monkeypatch):
+    """create_broadcast with `schedule`: saved on the new broadcast, and the
+    result says so. The review card is answered with a timeout here."""
+    import app.ai.tools.confirmation as confirmation
+    from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
+
+    async def _no_review(runtime_ctx, *, result, **kw):
+        result["timed_out"] = True
+        if False:
+            yield None
+    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    out, summary = _invoke_tool(CreateBroadcastTool(), {
+        "title": "Weekly update", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
+        "template": "Hi {{first_name}}, you closed {{closed_won}} of {{quota}}.",
+        "schedule": {"cron": "0 18 * * 4"}}, c)
+    assert out["status"] == "timed_out" and out["broadcast_id"]
+    assert "scheduled (0 18 * * 4" in summary
+    assert _schedule_of(test_client, c, out["broadcast_id"])["cron"] == "0 18 * * 4"
+    assert _report_tasks(c) == [("0 18 * * 4", out["broadcast_id"])]
+
+    out, summary = _invoke_tool(CreateBroadcastTool(), {
+        "title": "Too often", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
+        "template": "Hi", "schedule": {"cron": "*/10 * * * *"}}, c)
+    assert out["status"] == "invalid" and "hourly" in summary

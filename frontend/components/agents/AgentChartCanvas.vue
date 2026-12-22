@@ -212,7 +212,11 @@ function apply() {
   links.value = [...next.links, ...links.value.filter(l => !ids.has(l.id) && motion.has(l.from) && motion.has(l.to))]
   nodes.value = [...next.nodes, ...leavers]
 
-  if (first) fit(OPENING_ZOOM, 0)
+  if (first) {
+    fit(OPENING_ZOOM, 0)
+    // Opened from a link: the card the pane is about may be off to the side.
+    if (props.selected) reveal([props.selected])
+  }
   else if (stepped) {
     touched = false
     fit(OPENING_ZOOM)
@@ -437,7 +441,9 @@ onMounted(() => {
   observer = new ResizeObserver(() => {
     if (host.value!.clientWidth === size.w && host.value!.clientHeight === size.h) return
     size.w = host.value!.clientWidth; size.h = host.value!.clientHeight
-    if (!touched) fit(OPENING_ZOOM, 0)
+    if (touched) return
+    fit(OPENING_ZOOM, 0)
+    if (props.selected) reveal([props.selected])
   })
   observer.observe(host.value!)
 })

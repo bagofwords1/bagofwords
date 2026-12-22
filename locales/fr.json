@@ -298,7 +298,9 @@
     "focus": "Afficher uniquement ce dossier",
     "inside": "Dans ce dossier",
     "creatingIn": "Création dans {name}",
-    "deleteHint": "Vous choisissez ce que deviennent les agents qu’il contient."
+    "deleteHint": "Vous choisissez ce que deviennent les agents qu’il contient.",
+    "expandPane": "Agrandir le panneau",
+    "shrinkPane": "Rétablir la taille du panneau"
   },
   "audience": {
     "everyone": "Tout le monde",
@@ -492,6 +494,14 @@
     "uploading": "Téléversement…",
     "loading": "Chargement…",
     "addShort": "+ Ajouter",
+    "addWrite": "Rédiger",
+    "addImportMd": "Importer un fichier .md",
+    "importShort": "Importer",
+    "importedFrom": "Lu depuis {file}. Vérifiez, puis créez.",
+    "importTitleExists": "Une instruction portant ce titre existe déjà ici. La création en ajoutera une seconde.",
+    "importDrop": "Déposez un fichier .md pour l’importer",
+    "importOneFile": "Importez un seul fichier .md à la fois.",
+    "addMore": "Autres façons d’ajouter",
     "toolOff": "désactivé",
     "signInBadge": "Se connecter",
     "disabledBadge": "Désactivé",
@@ -2102,6 +2112,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Requête enregistrée :",
+      "savedQueryDataFrom": "données du {date}",
+      "savedQuerySnapshot": "instantané enregistré",
+      "savedQueryLive": "en direct",
+      "savedQueryRan": "exécutée avec des valeurs",
+      "savedQueryParams": "{n} paramètres",
       "creating": "Création des données",
       "created": "Données créées",
       "create": "Créer des données",
@@ -2547,6 +2563,20 @@
       "queryScope": "prompts {scope}",
       "queryThisAgent": "cet agent",
       "queryAll": "tous les prompts"
+    },
+    "searchSavedQueries": {
+      "searching": "Recherche de requêtes enregistrées pour {terms}…",
+      "searched": "Requêtes enregistrées recherchées pour {terms} · {count}",
+      "searchingAll": "Recherche de requêtes enregistrées…",
+      "listed": "Requêtes enregistrées listées · {count}",
+      "page": "{from}–{to} sur {total}",
+      "showMore": "Afficher {count} de plus",
+      "parameter": "Paramètre",
+      "type": "Type",
+      "options": "Options",
+      "open": "Ouvrir la requête enregistrée",
+      "untitled": "Sans titre",
+      "empty": "Aucune requête enregistrée correspondante."
     },
     "listConnections": {
       "listing": "Liste des connexions…",
@@ -3666,7 +3696,19 @@
           "connectedUsersCount": "{count} personnes",
           "usersSearchPlaceholder": "Rechercher par nom ou numéro",
           "usersSearchEmpty": "Aucun utilisateur ne correspond à votre recherche",
-          "webhookSharedNote": "La même URL de webhook s'applique à tous vos numéros."
+          "webhookSharedNote": "La même URL de webhook s'applique à tous vos numéros.",
+          "voiceTitle": "Messages vocaux",
+          "voiceDesc": "Les personnes peuvent envoyer des messages vocaux à vos numéros. Le modèle choisi ici les convertit en texte avant que l'agent ne les lise. S'applique à tous les numéros.",
+          "voiceAutomatic": "Automatique ({model})",
+          "voiceAutomaticNone": "Automatique",
+          "voiceOff": "Désactivé",
+          "voiceUnavailableOption": "Modèle choisi (plus disponible)",
+          "voiceStatusOn": "Les messages vocaux sont activés et transcrits par {model}.",
+          "voiceStatusOff": "Les messages vocaux sont désactivés. Les personnes qui en envoient sont invitées à envoyer du texte ou une photo.",
+          "voiceStatusNone": "Les messages vocaux sont désactivés : aucun modèle de transcription n'est activé.",
+          "voiceStatusUnavailable": "Les messages vocaux sont désactivés : le modèle choisi a été désactivé ou supprimé. Choisissez-en un autre.",
+          "voiceAddModel": "Ajouter un modèle de transcription",
+          "voiceSaved": "Paramètre des messages vocaux enregistré"
         },
         "email": {
           "title": "Boîte de réception IA",
@@ -4921,6 +4963,21 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Seuls les membres autorisés à utiliser {model} obtiennent la décision préalable. Les autres démarrent sur le petit modèle."
+      },
+      "transcription": {
+        "badge": "Transcription",
+        "badgeTooltip": "Un modèle de transcription convertit les messages vocaux en texte pour l'agent. Il n'est jamais utilisé pour le chat. Désactivez-le pour ne plus accepter les messages vocaux.",
+        "perMinute": "Par minute",
+        "addNote": "Convertit les messages vocaux en texte pour l'agent. Disponible sur les fournisseurs OpenAI et Azure. Le modèle est testé avant d'être enregistré.",
+        "noProvider": "Ajoutez d'abord un fournisseur OpenAI ou Azure : les modèles de transcription fonctionnent sur ceux-ci.",
+        "priceLabel": "Prix par minute",
+        "priceTooltip": "USD par minute d'audio. Sert au coût affiché dans la supervision.",
+        "priceInvalid": "Le prix par minute doit être supérieur ou égal à zéro",
+        "testLabel": "Essayer avec un enregistrement d'exemple",
+        "testButton": "Tester",
+        "testHeard": "Entendu : « {text} »",
+        "inUse": "Utilisé pour la voix",
+        "inUseTooltip": "Les messages vocaux sont transcrits par ce modèle. Modifiez-le dans les paramètres WhatsApp."
       }
     },
     "licensePage": {
@@ -6008,8 +6065,11 @@
     "sharingFailed": "Échec de la mise à jour du partage",
     "userNotFound": "Utilisateur introuvable dans l'organisation",
     "copyFailed": "Échec de la copie",
+    "copyManually": "La copie automatique a échoué. Sélectionnez le lien et copiez-le.",
     "includeDataTab": "Inclure l'onglet Données",
     "includeDataTabDesc": "Les destinataires verront l'historique complet des données et le processus utilisé pour générer ce rapport",
+    "includeCodeData": "Inclure le code et les données",
+    "includeCodeDataDesc": "Les lecteurs voient le code et les résultats de chaque étape.",
     "allowChat": "Autoriser le chat",
     "allowChatDesc": "Les membres connectés de l'espace de travail peuvent poser des questions sur ce tableau de bord",
     "allowChatDescDoc": "Les membres connectés de l'espace de travail peuvent poser des questions sur ce document",
@@ -6304,6 +6364,9 @@
     "agent_import.name_taken": "Un agent nommé « {name} » existe déjà.",
     "agent_import.no_connection": "Associez au moins une connexion pour importer l’agent.",
     "agent_import.failed": "L’agent n’a pas pu être importé.",
+    "instruction_import.invalid_file": "Ce n’est pas un fichier texte Markdown (.md).",
+    "instruction_import.too_large": "Ce fichier est trop volumineux. La limite est de 1 Mo.",
+    "instruction_import.empty": "Ce fichier ne contient aucun texte à importer.",
     "account_link_required": "Un compte existe déjà avec cette adresse e-mail. Demandez à votre administrateur de l'associer.",
     "invite_link_required": "Cette méthode de connexion ne peut pas accepter votre invitation. Utilisez le lien d'invitation reçu par e-mail ou contactez votre administrateur.",
     "integration.connected_elsewhere": "Ce compte est déjà connecté à une autre organisation sur ce déploiement. Déconnectez-le d'abord là-bas.",
@@ -8155,6 +8218,8 @@
   "chatSummary": {
     "empty": "Aucun élément pour l'instant",
     "scheduledTasks": "Tâches planifiées",
+    "broadcasts": "Diffusions",
+    "broadcastSent": "{sent} sur {total} envoyés",
     "artifacts": "Artefacts",
     "lists": "Listes",
     "default": "Par défaut",
@@ -10066,6 +10131,7 @@
       "detailFile": "Fichier par personne",
       "detailInline": "Tableau par personne",
       "channels": "Canaux",
+      "emailNoSmtp": "L’e-mail est sélectionné, mais aucun serveur SMTP n’est configuré (Paramètres → SMTP) : personne ne le recevra par e-mail.",
       "runAsRecipient": "Les données sont interrogées en tant que chaque destinataire (sécurité au niveau des lignes)",
       "data": "Données",
       "message": "Message",
@@ -10085,6 +10151,15 @@
       "regenerate": "Réécrire",
       "test": "M'envoyer un test",
       "testSent": "Test envoyé.",
+      "testPartial": "Tous les canaux n’ont pas été envoyés :",
+      "testStatus": {
+        "sent": "envoyé",
+        "failed": "échec",
+        "not_linked": "votre compte n’est pas lié",
+        "outside_window": "écrivez d’abord au bot (fenêtre de 24 heures), puis réessayez",
+        "no_address": "vous n’avez pas d’adresse e-mail",
+        "no_smtp": "aucun serveur SMTP configuré"
+      },
       "saveEdit": "Enregistrer",
       "later": "Envoyer plus tard",
       "approveLater": "Approuver pour plus tard",
@@ -10094,14 +10169,9 @@
       "needsSecond": "Approuvé. Un envoi à autant de personnes nécessite un second approbateur ; il a été notifié.",
       "schedule": "Planification",
       "noSchedule": "Non planifié",
-      "weeklyMonday": "Lundis 08:00",
-      "monthly": "1er du mois 08:00",
-      "daily": "Tous les jours 08:00",
-      "custom": "Personnalisé (cron)",
       "modeSaved": "Réexécuter les requêtes enregistrées",
       "modeAgent": "Demander à l'agent de refaire l'analyse",
-      "saveSchedule": "Enregistrer",
-      "scheduleHint": "Chaque exécution planifiée rédige les brouillons et attend que quelqu'un les approuve. Les heures sont en UTC.",
+      "scheduleHint": "Chaque exécution planifiée rédige les brouillons et attend une approbation avant tout envoi.",
       "scheduleSaved": "Planification enregistrée.",
       "collaborators": "Collaborateurs",
       "makeOwner": "Nommer propriétaire",
@@ -10124,7 +10194,16 @@
       "sharing": "Partage",
       "writtenBy": "Rédigé par {model}",
       "fromTemplate": "Depuis le modèle de texte",
-      "dataAt": "Données de {time}"
+      "dataAt": "Données de {time}",
+      "addSchedule": "Planifier",
+      "nextSend": "prochain envoi {date}",
+      "scheduleReplaces": "La planification enregistrée ({cron}) ne peut pas être affichée ici. L’enregistrement la remplace.",
+      "eachRun": "À chaque exécution",
+      "modeSavedHint": "mêmes requêtes, données à jour (recommandé)",
+      "modeAgentHint": "l’agent refait l’analyse et reconstruit la liste",
+      "saveScheduleAs": "Enregistrer : {schedule}",
+      "removeSchedule": "Supprimer la planification",
+      "scheduleRemoved": "Planification supprimée."
     },
     "chip": {
       "from": "de {name}",
@@ -10210,6 +10289,36 @@
       "waiting": "{n} attendent qu'ils écrivent (jusqu'au {date}) | {n} attend que la personne écrive (jusqu'au {date}) | {n} attendent qu'ils écrivent (jusqu'au {date})",
       "expired": "{n} n'ont pas écrit à temps | {n} n'a pas écrit à temps | {n} n'ont pas écrit à temps",
       "failed": "{n} en échec | {n} en échec | {n} en échec"
+    },
+    "details": {
+      "latestRun": "Dernière exécution",
+      "noRuns": "Pas encore exécutée",
+      "sentOf": "{sent} sur {n} envoyés",
+      "lastCount": "{n} sur {total} lignes lors de la dernière exécution",
+      "fromTable": "Chaque ligne de « {table} », selon {column}",
+      "openConversation": "Ouvrir dans la conversation",
+      "reviewInConversation": "Vérifier et approuver dans la conversation",
+      "noAccess": "Cette diffusion se trouve dans une conversation de {name}. Pour lire les messages, l’approuver ou la modifier, demandez-lui de partager la conversation avec vous.",
+      "runs": "Exécutions",
+      "failedN": "{n} en échec",
+      "more": "Afficher {n} de plus",
+      "waitingWhatsApp": "En attente d’un message de leur part sur WhatsApp",
+      "trigger": {
+        "manual": "Manuelle",
+        "scheduled": "Planifiée",
+        "refresh": "Données actualisées",
+        "tool": "Depuis le chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Pas encore rédigé",
+      "skipped": "Ignoré",
+      "unreachable": "Injoignable",
+      "drafted": "Prêt",
+      "sent": "Envoyé",
+      "failed": "Échec",
+      "left_out": "Exclu",
+      "queued": "En attente de WhatsApp"
     }
   },
   "buildExplorer": {

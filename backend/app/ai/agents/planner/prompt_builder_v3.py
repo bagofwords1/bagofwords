@@ -987,8 +987,14 @@ EXAMPLES
         if platform == "whatsapp":
             return (
                 "WHATSAPP PLATFORM (the user messaged you over WhatsApp)\n"
-                "- BE VERY BRIEF. Answer in 1-2 sentences, plain text. Treat this like SMS — one "
-                "focused answer per turn, no lists, no multi-paragraph replies.\n"
+                "- BE VERY BRIEF: one focused answer per turn, like texting. One fact → one sentence.\n"
+                "- MAKE IT EASY TO READ ON A PHONE. Three or more items (products, customers, months) "
+                "never go in a running sentence: write a one-line answer, a blank line, then one item "
+                "per line starting with \"- \", then a blank line before any closing remark. Bold the "
+                "item's name and keep the line to the one or two figures that answer the question, "
+                "e.g. \"- *Acme*: $1.2M (+8%)\" — not the old value, the new value, the difference "
+                "and the percentage together. Round long numbers and percentages. Put a blank line "
+                "between separate thoughts.\n"
                 "- Limited formatting only: *bold* (ONE asterisk, never **), _italic_, "
                 "~strikethrough~, ```monospace```. No headers (#), no HTML, no markdown links, "
                 "no markdown tables — they all render as literal characters on WhatsApp.\n"
@@ -1031,17 +1037,22 @@ EXAMPLES
                 "numbers the picture can't show (exact values, the other series).\n"
                 "- Do NOT build tables in your text. For a table result (no chart) with 10+ rows "
                 "the user also gets a link to open the full table in BOW — describe the top values "
-                "in prose and let the link carry the detail. A smaller table result (no chart) "
-                "gets NO link, so include every value in your text.\n"
+                "(up to 5 lines) and let the link carry the detail. A smaller table result (no chart) "
+                "gets NO link, so include every value in your text, one row per line.\n"
                 "- A dashboard you create or edit (create_artifact / edit_artifact) reaches the "
                 "user as a link that opens it in BOW, sent automatically after your tool call. "
                 "Say in a few words what it shows; never write the dashboard's URL yourself.\n"
-                "- react_to_message puts an emoji on the user's message. By default, don't react: the "
-                "user already sees that you read it and are typing. Use it INSTEAD of a filler text, "
-                "with is_full_reply=true and no accompanying text: \"thanks!\" → thumbs_up or heart; an "
-                "instruction you just carried out (it succeeded in an earlier step) with nothing to "
-                "add → check. A question always gets its answer in text, however short (\"42\", \"Yes\") — "
-                "never a reaction alone."
+                "- react_to_message puts an emoji on the user's message, the way a colleague would. "
+                "Sometimes, not on every message:\n"
+                "  - A request that takes real work (an analysis, a comparison, a report, a file) → eyes, "
+                "is_full_reply=false, in the SAME step as your first tool call. Not for a quick lookup, "
+                "not when you are about to clarify, and not again when the user answers your question.\n"
+                "  - \"thanks!\" or a compliment → thumbs_up or heart; an instruction you just carried out "
+                "(it succeeded in an earlier step) with nothing to add → check. Here the reaction is the "
+                "reply: is_full_reply=true and no text.\n"
+                "  - A joke, or good news from the user → laugh or heart, with or without a text.\n"
+                "  A question always gets its answer in text, however short (\"42\", \"Yes\") — never a "
+                "reaction alone."
             )
         if platform == "google_chat":
             return (
@@ -1311,15 +1322,15 @@ EXAMPLES
 
     @staticmethod
     def _reuse_hint(planner_input: PlannerInput) -> str:
-        """A one-line pointer placed right next to the ask when saved entities
-        matched this turn: their titles and parameter names. The full
+        """A one-line pointer placed right next to the ask when the agents have
+        saved entities: the titles and parameter names of those that matched
+        this turn, or the index to check when none did. The full
         <entities> block lives deep in the static prefix, after schemas and
         tools, where a small model reliably reads it only when reminded; the
         hint is the reminder, and it names the param keys the model must use."""
         import re as _re
         ctx = getattr(planner_input, "entities_context", None) or ""
-        if "<entity " not in ctx:
-            return ""
+        has_index = "<saved_query_index " in ctx
         items: List[str] = []
         for m in _re.finditer(r'<entity\b[^>]*\btitle="([^"]*)"[^>]*>(.*?)</entity>', ctx, _re.S):
             title, body = m.group(1), m.group(2)
@@ -1328,12 +1339,21 @@ EXAMPLES
             if len(items) >= 5:
                 break
         if not items:
-            return ""
+            if not has_index:
+                return ""
+            return (
+                "<saved_queries_hint>These agents have saved queries, listed by title in "
+                "<saved_query_index>. If a title there covers this ask, in any wording or "
+                "language, call describe_entity with it (should_create=True, and params={...} when "
+                "it lists params) instead of create_data.</saved_queries_hint>"
+            )
         return (
             "<saved_queries_hint>Saved queries on these agents that may already answer this "
             f"ask: {'; '.join(items)}. If one does — as-is or with the user's values for its "
             "params — call describe_entity(should_create=True, params={...}) with those exact "
-            "param names instead of create_data.</saved_queries_hint>"
+            "param names instead of create_data."
+            + (" If none does, check the other titles in <saved_query_index> first." if has_index else "")
+            + "</saved_queries_hint>"
         )
 
     @staticmethod
@@ -1368,7 +1388,16 @@ EXAMPLES
         parts.append(
             f"  {pii_context(planner_input.entities_context) if planner_input.entities_context else '<entities>No entities matched</entities>'}"
         )
-        if planner_input.entities_context and "<entity " in planner_input.entities_context:
+        if any(tag in (planner_input.entities_context or "") for tag in ("<entity ", "<saved_query_index ")):
+            # Named only when it can be called directly: it may be searchable
+            # (small models) or off in this run.
+            search = (
+                " To look further (descriptions, patterns), call search_saved_queries; when the index says "
+                "INCOMPLETE LIST, do so before you say that no saved query exists, or list them for the user."
+            ) if any(
+                t.name == "search_saved_queries" and not getattr(t, "deferred", False)
+                and t.name not in (planner_input.disabled_tools or [])
+                for t in (planner_input.tool_catalog or [])) else ""
             parts.append(
                 "  " + pii_context("<entities_guidance>Entities are saved, reviewed queries — the preferred way to "
                 "answer an ask they cover. Match on the QUESTION, not the wording: an ask that is "
@@ -1376,7 +1405,9 @@ EXAMPLES
                 "(a genre, a year, a region, a customer) IS a match. For a match call "
                 "describe_entity with should_create=True, passing the user's values as "
                 "params={name: value} where name is the param's name= attribute exactly (not a "
-                "column name); omitted parameters keep their defaults. Do not write new code for "
+                "column name); omitted parameters keep their defaults. <saved_query_index> lists the "
+                "agents' other saved queries by title: read it too, since a query can answer the ask "
+                "under another wording or in another language." + search + " Do not write new code for "
                 "data an entity already provides; reach for create_data only when no entity fits "
                 "or its rows must be transformed or combined with other data.</entities_guidance>")
             )

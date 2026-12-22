@@ -55,3 +55,18 @@ def test_whatsapp_planner_knows_a_dashboard_link_is_sent_for_it():
 @pytest.mark.parametrize("platform", ["slack", "teams", "google_chat"])
 def test_other_channels_do_not_get_the_whatsapp_chart_rule(platform):
     assert not _sentences_mentioning(_directive(platform), "chart image shows one series")
+
+
+def test_several_items_go_one_per_line():
+    """A run-on sentence of names and figures is unreadable on a phone, and
+    worse in a right-to-left language."""
+    directive = _directive("whatsapp")
+    assert _sentences_mentioning(directive, "one item per line")
+    assert "no lists" not in directive
+
+
+def test_a_reaction_is_offered_for_real_work_but_not_for_every_message():
+    directive = _directive("whatsapp")
+    assert _sentences_mentioning(directive, "takes real work")
+    assert _sentences_mentioning(directive, "not on every message")
+    assert _sentences_mentioning(directive, "never a reaction alone")

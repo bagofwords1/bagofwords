@@ -584,9 +584,23 @@ async function saveEdit() {
 async function sendTest() {
   busy.value = 'test'; actionError.value = ''; actionNotice.value = ''
   try {
-    const { error } = await api.test(props.broadcastId, current.value?.id)
-    if (error) actionError.value = error
-    else actionNotice.value = t('broadcasts.panel.testSent')
+    const { data, error } = await api.test(props.broadcastId, current.value?.id)
+    if (error) { actionError.value = error; return }
+    // One line per channel: a channel that did not go out (WhatsApp not
+    // linked, outside its 24h window, SMTP refused) is shown, not hidden
+    // behind "Test sent".
+    const results: Record<string, string> = data?.results || {}
+    const errors: Record<string, string> = data?.errors || {}
+    const parts = Object.entries(results).map(([ch, status]) => {
+      const label = t(`broadcasts.channels.${ch}`)
+      const known = ['sent', 'failed', 'not_linked', 'outside_window', 'no_address', 'no_smtp'].includes(status)
+      const what = known ? t(`broadcasts.panel.testStatus.${status}`) : status
+      return `${label}: ${what}${errors[ch] ? ` (${errors[ch]})` : ''}`
+    })
+    const ok = (s: string) => s === 'sent' || s === 'queued'
+    const allSent = parts.length > 0 && Object.values(results).every(ok)
+    if (allSent) actionNotice.value = `${t('broadcasts.panel.testSent')} ${parts.join(' · ')}`
+    else actionError.value = parts.length ? `${t('broadcasts.panel.testPartial')} ${parts.join(' · ')}` : t('broadcasts.panel.testSent')
   } finally { busy.value = null }
 }
 

@@ -51,10 +51,11 @@ def _effort(request: dict):
     return ((request.get("extra_body") or {}).get("output_config") or {}).get("effort")
 
 
-CLAUDE_MODELS = ["claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-fable-5-1"]
+CLAUDE_MODELS = ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-fable-5-1"]
 
 
-@pytest.mark.parametrize("model_id", ["claude-fable-5-1", "claude-mythos-5", "claude-opus-5-5", "claude-opus-5-6"])
+@pytest.mark.parametrize("model_id", ["claude-fable-5-1", "claude-mythos-5", "claude-opus-5-5", "claude-opus-5-6",
+                                      "claude-sonnet-5-6"])
 def test_off_uses_low_when_model_cannot_disable_thinking(model_id):
     request = _request_for(model_id)
     assert request["extra_body"]["thinking"]["type"] == "adaptive"

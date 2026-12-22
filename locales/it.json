@@ -298,7 +298,9 @@
     "focus": "Mostra solo questa cartella",
     "inside": "In questa cartella",
     "creatingIn": "Creazione in {name}",
-    "deleteHint": "Scegli tu cosa succede agli agenti al suo interno."
+    "deleteHint": "Scegli tu cosa succede agli agenti al suo interno.",
+    "expandPane": "Espandi pannello",
+    "shrinkPane": "Ripristina dimensioni pannello"
   },
   "audience": {
     "everyone": "Tutti",
@@ -492,6 +494,14 @@
     "uploading": "Caricamento…",
     "loading": "Caricamento…",
     "addShort": "+ Aggiungi",
+    "addWrite": "Scrivi nuova",
+    "addImportMd": "Importa file .md",
+    "importShort": "Importa",
+    "importedFrom": "Letto da {file}. Controlla, poi crea.",
+    "importTitleExists": "Qui esiste già un’istruzione con questo titolo. La creazione ne aggiungerà una seconda.",
+    "importDrop": "Rilascia un file .md per importarlo",
+    "importOneFile": "Importa un file .md alla volta.",
+    "addMore": "Altri modi per aggiungere",
     "toolOff": "off",
     "signInBadge": "Accedi",
     "disabledBadge": "Disabilitato",
@@ -2102,6 +2112,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Query salvata:",
+      "savedQueryDataFrom": "dati del {date}",
+      "savedQuerySnapshot": "istantanea salvata",
+      "savedQueryLive": "in tempo reale",
+      "savedQueryRan": "eseguita con valori",
+      "savedQueryParams": "{n} parametri",
       "creating": "Creazione dei dati",
       "created": "Dati creati",
       "create": "Crea dati",
@@ -2547,6 +2563,20 @@
       "queryScope": "prompt {scope}",
       "queryThisAgent": "questo agente",
       "queryAll": "tutti i prompt"
+    },
+    "searchSavedQueries": {
+      "searching": "Ricerca di query salvate per {terms}…",
+      "searched": "Query salvate cercate per {terms} · {count}",
+      "searchingAll": "Ricerca di query salvate…",
+      "listed": "Query salvate elencate · {count}",
+      "page": "{from}–{to} di {total}",
+      "showMore": "Mostra altre {count}",
+      "parameter": "Parametro",
+      "type": "Tipo",
+      "options": "Opzioni",
+      "open": "Apri query salvata",
+      "untitled": "Senza titolo",
+      "empty": "Nessuna query salvata corrispondente."
     },
     "listConnections": {
       "listing": "Elenco delle connessioni…",
@@ -3666,7 +3696,19 @@
           "connectedUsersCount": "{count} persone",
           "usersSearchPlaceholder": "Cerca per nome o numero",
           "usersSearchEmpty": "Nessun utente corrisponde alla ricerca",
-          "webhookSharedNote": "Lo stesso URL webhook vale per tutti i tuoi numeri."
+          "webhookSharedNote": "Lo stesso URL webhook vale per tutti i tuoi numeri.",
+          "voiceTitle": "Messaggi vocali",
+          "voiceDesc": "Le persone possono inviare messaggi vocali ai tuoi numeri. Il modello scelto qui li converte in testo prima che l'agente li legga. Vale per tutti i numeri.",
+          "voiceAutomatic": "Automatico ({model})",
+          "voiceAutomaticNone": "Automatico",
+          "voiceOff": "Disattivato",
+          "voiceUnavailableOption": "Modello scelto (non più disponibile)",
+          "voiceStatusOn": "I messaggi vocali sono attivi e vengono trascritti da {model}.",
+          "voiceStatusOff": "I messaggi vocali sono disattivati. A chi ne invia uno viene chiesto di inviare un testo o una foto.",
+          "voiceStatusNone": "I messaggi vocali sono disattivati: nessun modello di trascrizione è abilitato.",
+          "voiceStatusUnavailable": "I messaggi vocali sono disattivati: il modello scelto è stato disabilitato o rimosso. Scegline un altro.",
+          "voiceAddModel": "Aggiungi un modello di trascrizione",
+          "voiceSaved": "Impostazione dei messaggi vocali salvata"
         },
         "email": {
           "title": "Casella di posta IA",
@@ -4921,6 +4963,21 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Solo i membri che possono usare {model} ricevono la decisione iniziale. Tutti gli altri partono dal modello piccolo."
+      },
+      "transcription": {
+        "badge": "Trascrizione",
+        "badgeTooltip": "Un modello di trascrizione converte i messaggi vocali in testo per l'agente. Non viene mai usato per la chat. Disattivalo per non accettare più messaggi vocali.",
+        "perMinute": "Al minuto",
+        "addNote": "Converte i messaggi vocali in testo per l'agente. Disponibile sui provider OpenAI e Azure. Il modello viene testato prima di essere salvato.",
+        "noProvider": "Aggiungi prima un provider OpenAI o Azure: i modelli di trascrizione funzionano su quelli.",
+        "priceLabel": "Prezzo al minuto",
+        "priceTooltip": "USD per minuto di audio. Usato per il costo mostrato nel monitoraggio.",
+        "priceInvalid": "Il prezzo al minuto deve essere zero o più",
+        "testLabel": "Provalo con una registrazione di esempio",
+        "testButton": "Prova",
+        "testHeard": "Sentito: «{text}»",
+        "inUse": "In uso per la voce",
+        "inUseTooltip": "I messaggi vocali vengono trascritti da questo modello. Cambialo nelle impostazioni di WhatsApp."
       }
     },
     "licensePage": {
@@ -6008,8 +6065,11 @@
     "sharingFailed": "Impossibile aggiornare la condivisione",
     "userNotFound": "Utente non trovato nell'organizzazione",
     "copyFailed": "Impossibile copiare",
+    "copyManually": "Impossibile copiare automaticamente. Seleziona il link e copialo.",
     "includeDataTab": "Includi la scheda Dati",
     "includeDataTabDesc": "I destinatari vedranno la cronologia completa dei dati e il processo utilizzato per generare questo report",
+    "includeCodeData": "Includi codice e dati",
+    "includeCodeDataDesc": "Chi visualizza può vedere codice e risultati di ogni passaggio.",
     "allowChat": "Consenti chat",
     "allowChatDesc": "I membri dell'area di lavoro che hanno effettuato l'accesso possono porre domande su questa dashboard",
     "allowChatDescDoc": "I membri dell'area di lavoro che hanno effettuato l'accesso possono fare domande su questo documento",
@@ -6304,6 +6364,9 @@
     "agent_import.name_taken": "Esiste già un agente chiamato “{name}”.",
     "agent_import.no_connection": "Associa almeno una connessione per importare l’agente.",
     "agent_import.failed": "Impossibile importare l’agente.",
+    "instruction_import.invalid_file": "Questo non è un file di testo Markdown (.md).",
+    "instruction_import.too_large": "Il file è troppo grande. Il limite è 1 MB.",
+    "instruction_import.empty": "Il file non contiene testo da importare.",
     "account_link_required": "Esiste già un account con questa email. Chiedi al tuo amministratore di collegarlo.",
     "invite_link_required": "Questo metodo di accesso non può accettare il tuo invito. Usa il link di invito ricevuto via email o contatta il tuo amministratore.",
     "integration.connected_elsewhere": "Questo account è già collegato a un'altra organizzazione in questa installazione. Scollegalo prima lì.",
@@ -8155,6 +8218,8 @@
   "chatSummary": {
     "empty": "Ancora nessun elemento",
     "scheduledTasks": "Attività pianificate",
+    "broadcasts": "Broadcast",
+    "broadcastSent": "{sent} di {total} inviati",
     "artifacts": "Artefatti",
     "lists": "Elenchi",
     "default": "Predefinito",
@@ -10066,6 +10131,7 @@
       "detailFile": "File per persona",
       "detailInline": "Tabella per persona",
       "channels": "Canali",
+      "emailNoSmtp": "L’email è selezionata, ma non è configurato alcun server SMTP (Impostazioni → SMTP), quindi nessuno la riceverà via email.",
       "runAsRecipient": "I dati vengono interrogati come ciascun destinatario (sicurezza a livello di riga)",
       "data": "Dati",
       "message": "Messaggio",
@@ -10085,6 +10151,15 @@
       "regenerate": "Riscrivi",
       "test": "Inviami un test",
       "testSent": "Test inviato a te.",
+      "testPartial": "Non tutti i canali sono stati inviati:",
+      "testStatus": {
+        "sent": "inviato",
+        "failed": "non riuscito",
+        "not_linked": "il tuo account non è collegato",
+        "outside_window": "scrivi prima al bot (finestra di 24 ore), poi riprova",
+        "no_address": "non hai un indirizzo email",
+        "no_smtp": "nessun server SMTP configurato"
+      },
       "saveEdit": "Salva",
       "later": "Invia più tardi",
       "approveLater": "Approva per dopo",
@@ -10094,14 +10169,9 @@
       "needsSecond": "Approvata. L'invio a così tante persone richiede un secondo approvatore; è stato avvisato.",
       "schedule": "Pianificazione",
       "noSchedule": "Non pianificata",
-      "weeklyMonday": "Lunedì 08:00",
-      "monthly": "1° del mese 08:00",
-      "daily": "Ogni giorno 08:00",
-      "custom": "Personalizzata (cron)",
       "modeSaved": "Riesegui le query salvate",
       "modeAgent": "Chiedi all'agente di rifare l'analisi",
-      "saveSchedule": "Salva",
-      "scheduleHint": "Ogni esecuzione pianificata scrive le bozze e attende che qualcuno le approvi. Gli orari sono in UTC.",
+      "scheduleHint": "Ogni esecuzione pianificata scrive le bozze e attende un’approvazione prima di inviare qualsiasi cosa.",
       "scheduleSaved": "Pianificazione salvata.",
       "collaborators": "Collaboratori",
       "makeOwner": "Rendi proprietario",
@@ -10124,7 +10194,16 @@
       "sharing": "Condivisione",
       "writtenBy": "Scritto da {model}",
       "fromTemplate": "Dal modello di testo",
-      "dataAt": "Dati delle {time}"
+      "dataAt": "Dati delle {time}",
+      "addSchedule": "Pianifica",
+      "nextSend": "prossimo invio {date}",
+      "scheduleReplaces": "La pianificazione salvata ({cron}) non può essere mostrata qui. Salvando verrà sostituita.",
+      "eachRun": "A ogni esecuzione",
+      "modeSavedHint": "stesse query, dati aggiornati (consigliato)",
+      "modeAgentHint": "l’agente rifà l’analisi e ricostruisce l’elenco",
+      "saveScheduleAs": "Salva: {schedule}",
+      "removeSchedule": "Rimuovi pianificazione",
+      "scheduleRemoved": "Pianificazione rimossa."
     },
     "chip": {
       "from": "da {name}",
@@ -10210,6 +10289,36 @@
       "waiting": "{n} in attesa che scrivano (fino al {date}) | {n} in attesa che scriva (fino al {date}) | {n} in attesa che scrivano (fino al {date})",
       "expired": "{n} non hanno scritto in tempo | {n} non ha scritto in tempo | {n} non hanno scritto in tempo",
       "failed": "{n} non riusciti | {n} non riuscito | {n} non riusciti"
+    },
+    "details": {
+      "latestRun": "Ultima esecuzione",
+      "noRuns": "Non ancora eseguita",
+      "sentOf": "{sent} di {n} inviati",
+      "lastCount": "{n} di {total} righe nell’ultima esecuzione",
+      "fromTable": "Ogni riga di «{table}», in base a {column}",
+      "openConversation": "Apri nella conversazione",
+      "reviewInConversation": "Controlla e approva nella conversazione",
+      "noAccess": "Questa diffusione si trova in una conversazione di {name}. Per leggere i messaggi, approvarla o modificarla, chiedi di condividere la conversazione con te.",
+      "runs": "Esecuzioni",
+      "failedN": "{n} non riusciti",
+      "more": "Mostra altri {n}",
+      "waitingWhatsApp": "In attesa che scrivano su WhatsApp",
+      "trigger": {
+        "manual": "Manuale",
+        "scheduled": "Pianificata",
+        "refresh": "Dati aggiornati",
+        "tool": "Dalla chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Non ancora scritto",
+      "skipped": "Saltato",
+      "unreachable": "Non raggiungibile",
+      "drafted": "Pronto",
+      "sent": "Inviato",
+      "failed": "Non riuscito",
+      "left_out": "Escluso",
+      "queued": "In attesa di WhatsApp"
     }
   },
   "buildExplorer": {

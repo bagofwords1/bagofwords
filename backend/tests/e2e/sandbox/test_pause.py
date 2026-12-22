@@ -176,5 +176,6 @@ def test_a_run_waits_for_a_pause_in_flight_instead_of_being_refused_as_busy(worl
 
     outcome = run(go())
     assert outcome.stdout == "ran\n" and outcome.sandbox_id == sandbox_id
-    busy = [e for e in world.rows(SandboxEvent, SandboxEvent.sandbox_id == sandbox_id) if e.type == "busy"]
+    events = sorted(world.rows(SandboxEvent, SandboxEvent.sandbox_id == sandbox_id), key=lambda e: (e.created_at, e.id))
+    busy = [e for e in events if e.type == "busy"]
     assert busy[-1].details["from"] == "idle", "the real previous state is recorded"

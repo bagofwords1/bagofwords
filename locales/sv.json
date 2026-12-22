@@ -298,7 +298,9 @@
     "focus": "Visa bara den här mappen",
     "inside": "I den här mappen",
     "creatingIn": "Skapas i {name}",
-    "deleteHint": "Du väljer vad som händer med agenterna i mappen."
+    "deleteHint": "Du väljer vad som händer med agenterna i mappen.",
+    "expandPane": "Förstora panelen",
+    "shrinkPane": "Återställ panelens storlek"
   },
   "audience": {
     "everyone": "Alla",
@@ -492,6 +494,14 @@
     "uploading": "Laddar upp…",
     "loading": "Laddar…",
     "addShort": "+ Lägg till",
+    "addWrite": "Skriv ny",
+    "addImportMd": "Importera .md-fil",
+    "importShort": "Importera",
+    "importedFrom": "Läst från {file}. Granska och skapa sedan.",
+    "importTitleExists": "Det finns redan en instruktion med den här titeln här. Om du skapar läggs en till.",
+    "importDrop": "Släpp en .md-fil för att importera den",
+    "importOneFile": "Importera en .md-fil åt gången.",
+    "addMore": "Fler sätt att lägga till",
     "toolOff": "av",
     "signInBadge": "Logga in",
     "disabledBadge": "Inaktiverad",
@@ -2102,6 +2112,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Sparad fråga:",
+      "savedQueryDataFrom": "data från {date}",
+      "savedQuerySnapshot": "sparad ögonblicksbild",
+      "savedQueryLive": "live",
+      "savedQueryRan": "körd med värden",
+      "savedQueryParams": "{n} parametrar",
       "creating": "Skapar data",
       "created": "Data skapad",
       "create": "Skapa data",
@@ -2547,6 +2563,20 @@
       "queryScope": "{scope}-prompter",
       "queryThisAgent": "den här agenten",
       "queryAll": "alla prompter"
+    },
+    "searchSavedQueries": {
+      "searching": "Söker sparade frågor efter {terms}…",
+      "searched": "Sökte sparade frågor efter {terms} · {count}",
+      "searchingAll": "Söker sparade frågor…",
+      "listed": "Listade sparade frågor · {count}",
+      "page": "{from}–{to} av {total}",
+      "showMore": "Visa {count} till",
+      "parameter": "Parameter",
+      "type": "Typ",
+      "options": "Alternativ",
+      "open": "Öppna sparad fråga",
+      "untitled": "Namnlös",
+      "empty": "Inga matchande sparade frågor."
     },
     "listConnections": {
       "listing": "Listar anslutningar…",
@@ -3666,7 +3696,19 @@
           "connectedUsersCount": "{count} personer",
           "usersSearchPlaceholder": "Sök efter namn eller nummer",
           "usersSearchEmpty": "Inga användare matchar din sökning",
-          "webhookSharedNote": "Samma webhook-URL gäller för alla dina nummer."
+          "webhookSharedNote": "Samma webhook-URL gäller för alla dina nummer.",
+          "voiceTitle": "Röstmeddelanden",
+          "voiceDesc": "Personer kan skicka röstmeddelanden till era nummer. Modellen som väljs här gör om dem till text innan agenten läser dem. Gäller alla nummer.",
+          "voiceAutomatic": "Automatiskt ({model})",
+          "voiceAutomaticNone": "Automatiskt",
+          "voiceOff": "Av",
+          "voiceUnavailableOption": "Vald modell (inte längre tillgänglig)",
+          "voiceStatusOn": "Röstmeddelanden är på och transkriberas av {model}.",
+          "voiceStatusOff": "Röstmeddelanden är av. Den som skickar ett ombeds skicka text eller ett foto.",
+          "voiceStatusNone": "Röstmeddelanden är av: ingen transkriberingsmodell är aktiverad.",
+          "voiceStatusUnavailable": "Röstmeddelanden är av: den valda modellen har inaktiverats eller tagits bort. Välj en annan.",
+          "voiceAddModel": "Lägg till en transkriberingsmodell",
+          "voiceSaved": "Inställningen för röstmeddelanden har sparats"
         },
         "email": {
           "title": "AI-brevlåda",
@@ -4921,6 +4963,21 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Bara medlemmar som får använda {model} får beslutet i förväg. Alla andra börjar på den lilla modellen."
+      },
+      "transcription": {
+        "badge": "Transkribering",
+        "badgeTooltip": "En transkriberingsmodell gör om röstmeddelanden till text åt agenten. Den används aldrig för chatt. Inaktivera den för att sluta ta emot röstmeddelanden.",
+        "perMinute": "Per minut",
+        "addNote": "Gör om röstmeddelanden till text åt agenten. Finns för OpenAI- och Azure-leverantörer. Modellen testas innan den sparas.",
+        "noProvider": "Lägg först till en OpenAI- eller Azure-leverantör: transkriberingsmodeller körs på dem.",
+        "priceLabel": "Pris per minut",
+        "priceTooltip": "USD per minut ljud. Används för kostnaden som visas i övervakningen.",
+        "priceInvalid": "Priset per minut måste vara noll eller mer",
+        "testLabel": "Prova med en exempelinspelning",
+        "testButton": "Testa",
+        "testHeard": "Hördes: ”{text}”",
+        "inUse": "Används för röst",
+        "inUseTooltip": "Röstmeddelanden transkriberas av den här modellen. Ändra det i WhatsApp-inställningarna."
       }
     },
     "licensePage": {
@@ -6008,8 +6065,11 @@
     "sharingFailed": "Det gick inte att uppdatera delningen",
     "userNotFound": "Användaren hittades inte i organisationen",
     "copyFailed": "Det gick inte att kopiera",
+    "copyManually": "Det gick inte att kopiera automatiskt. Markera länken och kopiera den.",
     "includeDataTab": "Inkludera fliken Data",
     "includeDataTabDesc": "Mottagarna ser hela datahistoriken och processen som användes för att skapa den här rapporten",
+    "includeCodeData": "Inkludera kod och data",
+    "includeCodeDataDesc": "Läsare kan se koden och resultaten för varje steg.",
     "allowChat": "Tillåt chatt",
     "allowChatDesc": "Inloggade medlemmar i arbetsytan kan ställa frågor om den här instrumentpanelen",
     "allowChatDescDoc": "Inloggade medlemmar i arbetsytan kan ställa frågor om det här dokumentet",
@@ -6304,6 +6364,9 @@
     "agent_import.name_taken": "Det finns redan en agent som heter ”{name}”.",
     "agent_import.no_connection": "Mappa minst en anslutning för att importera agenten.",
     "agent_import.failed": "Agenten kunde inte importeras.",
+    "instruction_import.invalid_file": "Det här är inte en Markdown-textfil (.md).",
+    "instruction_import.too_large": "Filen är för stor. Gränsen är 1 MB.",
+    "instruction_import.empty": "Filen innehåller ingen text att importera.",
     "account_link_required": "Det finns redan ett konto med den här e-postadressen. Be administratören att länka det.",
     "invite_link_required": "Den här inloggningsmetoden kan inte godkänna din inbjudan. Använd inbjudningslänken i ditt e-postmeddelande eller kontakta administratören.",
     "integration.connected_elsewhere": "Det här kontot är redan anslutet till en annan organisation i den här installationen. Koppla från det där först.",
@@ -8155,6 +8218,8 @@
   "chatSummary": {
     "empty": "Inga objekt ännu",
     "scheduledTasks": "Schemalagda uppgifter",
+    "broadcasts": "Utskick",
+    "broadcastSent": "{sent} av {total} skickade",
     "artifacts": "Artefakter",
     "lists": "Listor",
     "default": "Standard",
@@ -10066,6 +10131,7 @@
       "detailFile": "Fil per person",
       "detailInline": "Tabell per person",
       "channels": "Kanaler",
+      "emailNoSmtp": "E-post är vald, men ingen SMTP-server är konfigurerad (Inställningar → SMTP), så ingen får det via e-post.",
       "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
       "data": "Data",
       "message": "Meddelande",
@@ -10085,6 +10151,15 @@
       "regenerate": "Skriv om",
       "test": "Skicka ett test till mig",
       "testSent": "Test skickat till dig.",
+      "testPartial": "Alla kanaler skickades inte:",
+      "testStatus": {
+        "sent": "skickat",
+        "failed": "misslyckades",
+        "not_linked": "ditt konto är inte kopplat",
+        "outside_window": "skriv först till boten (24-timmarsfönster) och testa igen",
+        "no_address": "du har ingen e-postadress",
+        "no_smtp": "ingen SMTP-server är konfigurerad"
+      },
       "saveEdit": "Spara",
       "later": "Skicka senare",
       "approveLater": "Godkänn för senare",
@@ -10094,14 +10169,9 @@
       "needsSecond": "Godkänt. Utskick till så många kräver en andra godkännare; de har aviserats.",
       "schedule": "Schema",
       "noSchedule": "Inte schemalagt",
-      "weeklyMonday": "Måndagar 08:00",
-      "monthly": "Den 1:a varje månad 08:00",
-      "daily": "Varje dag 08:00",
-      "custom": "Anpassat (cron)",
       "modeSaved": "Kör de sparade frågorna igen",
       "modeAgent": "Be agenten göra om analysen",
-      "saveSchedule": "Spara",
-      "scheduleHint": "Varje schemalagd körning skriver utkasten och väntar på att någon godkänner dem. Tider i UTC.",
+      "scheduleHint": "Varje schemalagd körning skriver utkasten och väntar på godkännande innan något skickas.",
       "scheduleSaved": "Schemat sparades.",
       "collaborators": "Medarbetare",
       "makeOwner": "Gör till ägare",
@@ -10124,7 +10194,16 @@
       "sharing": "Delning",
       "writtenBy": "Skrivet av {model}",
       "fromTemplate": "Från mallen",
-      "dataAt": "Data från {time}"
+      "dataAt": "Data från {time}",
+      "addSchedule": "Schemalägg",
+      "nextSend": "nästa utskick {date}",
+      "scheduleReplaces": "Det sparade schemat ({cron}) kan inte visas här. Om du sparar ersätts det.",
+      "eachRun": "Vid varje körning",
+      "modeSavedHint": "samma frågor, färska data (rekommenderas)",
+      "modeAgentHint": "agenten gör om analysen och bygger listan på nytt",
+      "saveScheduleAs": "Spara: {schedule}",
+      "removeSchedule": "Ta bort schema",
+      "scheduleRemoved": "Schemat har tagits bort."
     },
     "chip": {
       "from": "från {name}",
@@ -10210,6 +10289,36 @@
       "waiting": "{n} väntar på att de skriver (till {date}) | {n} väntar på att personen skriver (till {date}) | {n} väntar på att de skriver (till {date})",
       "expired": "{n} skrev inte i tid | {n} skrev inte i tid | {n} skrev inte i tid",
       "failed": "{n} misslyckades | {n} misslyckades | {n} misslyckades"
+    },
+    "details": {
+      "latestRun": "Senaste körning",
+      "noRuns": "Har inte körts än",
+      "sentOf": "{sent} av {n} skickade",
+      "lastCount": "{n} av {total} rader i senaste körningen",
+      "fromTable": "Varje rad i ”{table}”, efter {column}",
+      "openConversation": "Öppna i samtalet",
+      "reviewInConversation": "Granska och godkänn i samtalet",
+      "noAccess": "Det här utskicket finns i ett samtal som tillhör {name}. Be dem dela samtalet med dig för att läsa meddelandena, godkänna eller ändra det.",
+      "runs": "Körningar",
+      "failedN": "{n} misslyckades",
+      "more": "Visa {n} till",
+      "waitingWhatsApp": "Väntar på att de skriver på WhatsApp",
+      "trigger": {
+        "manual": "Manuell",
+        "scheduled": "Schemalagd",
+        "refresh": "Data uppdaterad",
+        "tool": "Från chatten"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Inte skrivet än",
+      "skipped": "Hoppades över",
+      "unreachable": "Kan inte nås",
+      "drafted": "Klar",
+      "sent": "Skickat",
+      "failed": "Misslyckades",
+      "left_out": "Utesluten",
+      "queued": "Väntar på WhatsApp"
     }
   },
   "buildExplorer": {

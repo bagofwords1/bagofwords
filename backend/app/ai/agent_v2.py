@@ -524,6 +524,92 @@ def _observation_error_message(observation) -> Optional[str]:
 # (shared clients, artifact state, email sends, ...).
 _PARALLEL_SAFE_TOOLS = frozenset({"inspect_data", "create_data"})
 
+# Per-action watchdog (see AgentV2._run_action_with_timeout). The ToolRunner's
+# hard timeout bounds the tool itself; this bounds the WHOLE action: the
+# barrier before it, the database lock and writes around the tool, and the
+# hand-off that attaches the tool's row to its block. Without it, one action
+# that never returns leaves its "Planning (action)" block in_progress with no
+# tool, and the run waits for it until someone stops it by hand.
+#
+# The budget is the tool's own hard limit plus this margin for the work around
+# it, so a tool that is merely slow is always caught by the ToolRunner first
+# (with its own, more specific error). BOW_AGENT_ACTION_TIMEOUT_S overrides
+# the computed budget for every tool; 0 turns the watchdog off.
+_ACTION_TIMEOUT_MARGIN_S = 180
+# After cancelling a stuck action, how long to wait for it to unwind.
+_ACTION_CANCEL_GRACE_S = 10.0
+# Bounds the fresh-session writes that close a timed-out action's rows.
+_ACTION_CLOSE_WRITE_TIMEOUT_S = 15.0
+# From this many timed-out actions in one run, the planner is told to stop
+# calling tools and finish (a skipped action never reaches the failure
+# breakers, so nothing else would stop a retry loop on a step that hangs).
+_ACTION_TIMEOUTS_BEFORE_GIVING_UP = 2
+
+# Where an action is, for the timeout message. Set by the dispatcher and by
+# _run_one as the action moves on (ToolInvocationState.stage).
+_ACTION_STAGE_LABELS = {
+    "starting": "starting the step",
+    "waiting_for_charts": "waiting for the charts of earlier steps to be saved",
+    "checking_call": "checking the tool call before running it",
+    "waiting_db_lock_to_start": "waiting for the database lock to record the tool's start",
+    "recording_start": "recording the tool's start in the database",
+    "preparing_context": "preparing the context for the tool",
+    "waiting_db_lock_before_run": "waiting for the database lock before running the tool",
+    "running_tool": "running the tool",
+    "saving_output": "saving the tool's output (queries, steps, charts)",
+    "waiting_db_lock_to_finish": "waiting for the database lock to record the tool's result",
+    "recording_result": "recording the tool's result and attaching it to the step",
+    "finishing": "finishing up after the tool",
+}
+
+
+def _action_stage_label(stage: Optional[str]) -> str:
+    return _ACTION_STAGE_LABELS.get(stage or "", stage or "an unknown stage")
+
+
+def _set_action_stage(inv, stage: str) -> None:
+    """Record where an action is. Only a real ToolInvocationState carries a
+    stage; the legacy _AgentStateProxy would write it onto the agent."""
+    if isinstance(inv, ToolInvocationState):
+        inv.stage = stage
+
+
+def _format_duration(seconds: float) -> str:
+    if seconds < 10:
+        return f"{seconds:g} seconds"
+    seconds = int(round(seconds))
+    if seconds < 120:
+        return f"{seconds} seconds"
+    minutes, rest = divmod(seconds, 60)
+    return f"{minutes} minutes" if not rest else f"{minutes} min {rest} s"
+
+
+def _await_chain(task: "asyncio.Task", limit: int = 40) -> list:
+    """Where a suspended task is waiting, outermost first: one
+    ``path:line in function`` per coroutine in its await chain, ending with
+    what the innermost one awaits (a Future, a lock's waiter). Unlike
+    ``task.get_stack()``, which returns only the task's own frame, this
+    follows ``cr_await`` down to the call that is actually blocked."""
+    chain: list = []
+    obj = task.get_coro() if hasattr(task, "get_coro") else None
+    while obj is not None and len(chain) < limit:
+        frame = (getattr(obj, "cr_frame", None) or getattr(obj, "gi_frame", None)
+                 or getattr(obj, "ag_frame", None))
+        if frame is None:
+            chain.append(f"<awaiting {type(obj).__name__}>")
+            break
+        path = frame.f_code.co_filename
+        for marker in ("/backend/", "/site-packages/", "/lib/python"):
+            if marker in path:
+                path = path.split(marker, 1)[1]
+                if marker == "/lib/python":  # "3.13/asyncio/locks.py" -> "asyncio/locks.py"
+                    path = path.split("/", 1)[-1]
+                break
+        chain.append(f"{path}:{frame.f_lineno} in {frame.f_code.co_name}")
+        obj = (getattr(obj, "cr_await", None) or getattr(obj, "gi_yieldfrom", None)
+               or getattr(obj, "ag_await", None))
+    return chain
+
 # Tools that start a fresh created-objects scope: each invocation gets an
 # empty ToolInvocationState instead of inheriting the previous tool's
 # query/step/visualization (mirrors the old per-action self.current_* reset).
@@ -630,6 +716,12 @@ class ToolInvocationState:
         "current_step_id",
         "current_visualization",
         "current_widget",
+        # Where the invocation is (a key of _ACTION_STAGE_LABELS): read by
+        # the per-action timeout to say where a stuck action stopped.
+        "stage",
+        # Loop time at which the action itself began, after the barrier that
+        # waits for earlier charts: the tool's budget counts from here.
+        "run_started_at",
     )
 
     def __init__(self, *, query=None, step=None, step_id=None, visualization=None, widget=None):
@@ -638,6 +730,8 @@ class ToolInvocationState:
         self.current_step_id = step_id
         self.current_visualization = visualization
         self.current_widget = widget
+        self.stage = "starting"
+        self.run_started_at = None
 
 
 class _AgentStateProxy:
@@ -886,6 +980,7 @@ ARTIFACT_CHAT_TOOL_ALLOWLIST = {
     "clarify",
     "describe_tables",
     "describe_entity",
+    "search_saved_queries",
     "create_data",       # run a fresh query inside the viewer's own thread
     "inspect_data",
     "read_query",
@@ -1465,7 +1560,7 @@ class AgentV2:
         _bcast_cfg = self.organization_settings.get_config("enable_broadcasts") if self.organization_settings else None
         _bcast_on = bool(getattr(_bcast_cfg, "value", True)) if _bcast_cfg is not None else True
         if not _bcast_on:
-            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('create_broadcast', 'run_broadcast')]
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('create_broadcast', 'run_broadcast', 'schedule_broadcast')]
 
         # Agent sandboxes: the four tools are offered only when the
         # organization switch is on. The user's
@@ -7485,6 +7580,254 @@ class AgentV2:
             ]
         return aggregate
 
+    def _action_timeout_s(self, tool_name: str) -> Optional[float]:
+        """The most one action may take, or None (no limit), counted from the
+        end of the barrier that waits for earlier charts (which gets
+        _ACTION_TIMEOUT_MARGIN_S of its own). The tool's own hard limit, as
+        the ToolRunner computes it, plus _ACTION_TIMEOUT_MARGIN_S for the work
+        around the tool, so a slow tool always hits the ToolRunner's timeout
+        first. BOW_AGENT_ACTION_TIMEOUT_S
+        overrides it for every tool; 0 disables it."""
+        raw = (os.environ.get("BOW_AGENT_ACTION_TIMEOUT_S") or "").strip()
+        if raw:
+            try:
+                value = float(raw)
+            except ValueError:
+                logger.warning("[agent] BOW_AGENT_ACTION_TIMEOUT_S=%r is not a number; using the computed limit", raw)
+            else:
+                return value if value > 0 else None
+        hard = 300.0
+        policy = getattr(getattr(self, "tool_runner", None), "timeout", None)
+        if policy is not None:
+            hard = float(max(policy.hard_timeout_s, policy.start_timeout_s + policy.idle_timeout_s))
+        registry = getattr(self, "registry", None)
+        if registry is not None:
+            try:
+                meta = registry.get_metadata(tool_name)
+                hard = max(hard, float(getattr(meta, "timeout_seconds", 0) or 0))
+                # A call that may detach runs attached under its background
+                # budget (ToolRunner: _background_hard_timeout_s).
+                if getattr(meta, "backgroundable", False) and self._background_allowed_for_run():
+                    hard = max(hard, float(getattr(meta, "max_background_s", 1800) or 1800))
+            except Exception:
+                logger.debug("[agent] action timeout: no metadata for %s", tool_name, exc_info=True)
+        return hard + _ACTION_TIMEOUT_MARGIN_S
+
+    async def _run_action_with_timeout(self, tool_index: int, action, block_id, inv, run) -> dict:
+        """Run one action through ``run(tool_index, action, block_id, inv)``,
+        stopping it if it has not returned within _action_timeout_s.
+
+        A stopped action is not lost and does not hold the run:
+        - the log gets one ERROR line naming the tool, the block, the stage it
+          was stuck in and the exact await chain it was blocked on;
+        - its block and tool row are closed as errors (in a fresh session:
+          the shared one may be what is stuck), and the browser is told;
+        - the planner gets an ``action_timeout`` error observation and goes on.
+        """
+        budget = self._action_timeout_s(action.name)
+        if not budget:
+            return await run(tool_index, action, block_id, inv)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        task = asyncio.ensure_future(run(tool_index, action, block_id, inv))
+        # Two deadlines: the barrier before the action (waiting for earlier
+        # charts to be saved) gets the margin on its own, and the action's
+        # budget counts from when the barrier is through, so a long barrier
+        # never eats into a slow-but-healthy tool's time.
+        try:
+            while True:
+                run_started = getattr(inv, "run_started_at", None)
+                deadline = (run_started + budget) if run_started is not None else (
+                    started + min(budget, _ACTION_TIMEOUT_MARGIN_S))
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    break
+                done, _ = await asyncio.wait({task}, timeout=remaining)
+                if done:
+                    return task.result()
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+
+        stage = getattr(inv, "stage", None)
+        stage_label = _action_stage_label(stage)
+        elapsed = loop.time() - started
+        waited = _format_duration(elapsed)
+        self._action_timeouts = getattr(self, "_action_timeouts", 0) + 1
+        chain = _await_chain(task)
+        report_id = str(getattr(self, "report_id", "") or "") or None
+        completion_id = str(getattr(self, "system_completion_id", "") or "") or None
+        logger.error(
+            "[agent] ACTION TIMEOUT: %s did not finish within %s and is being stopped. "
+            "Stuck while %s (stage=%s). action_index=%s block=%s report=%s completion=%s. "
+            "The run continues without this action's result. Blocked at (outermost call first):\n    %s",
+            action.name, waited, stage_label, stage, tool_index, block_id, report_id, completion_id,
+            "\n    ".join(chain) or "<no await chain>",
+        )
+        task.cancel()
+        try:
+            await asyncio.wait({task}, timeout=_ACTION_CANCEL_GRACE_S)
+        except asyncio.CancelledError:
+            raise
+        if task.done() and not task.cancelled() and task.exception() is None:
+            # It finished in the moment we cancelled it: keep the real result.
+            logger.warning("[agent] %s finished just as it timed out; keeping its result", action.name)
+            return task.result()
+        if not task.done():
+            logger.error(
+                "[agent] ACTION TIMEOUT: %s did not stop within %.0fs of being cancelled; "
+                "leaving it behind (it no longer blocks the run).",
+                action.name, _ACTION_CANCEL_GRACE_S,
+            )
+            abandoned = getattr(self, "_abandoned_action_tasks", None)
+            if abandoned is None:
+                abandoned = self._abandoned_action_tasks = set()
+            abandoned.add(task)
+            task.add_done_callback(abandoned.discard)
+
+        user_message = (
+            f"This step was stopped because it did not finish within {waited}. "
+            f"It was stuck while {stage_label}. The run continued without its result."
+        )
+        error = {
+            "code": "action_timeout",
+            "message": user_message,
+            "stage": stage,
+            "timeout_seconds": int(round(elapsed)),
+        }
+        closed = None
+        try:
+            closed = await self._close_timed_out_action(
+                tool_index=tool_index, action=action, block_id=block_id,
+                message=user_message, error=error,
+            )
+        except Exception:
+            logger.exception(
+                "[agent] ACTION TIMEOUT: could not mark block %s as failed; it may show as in progress "
+                "until the run ends", block_id,
+            )
+        if closed and closed.get("tool_was_finished"):
+            planner_summary = (
+                f"{action.name} ran, but the step got stuck afterwards while {stage_label} and was stopped "
+                f"after {waited}. Its result was NOT delivered to you. If you still need it, call "
+                f"{action.name} again."
+            )
+        else:
+            planner_summary = (
+                f"{action.name} did not finish within {waited} and was stopped (stuck while {stage_label}). "
+                f"It produced no result. If you still need it, call {action.name} again; if it times out "
+                f"again, continue without it and tell the user which part is missing."
+            )
+        error["retry_allowed"] = self._action_timeouts < _ACTION_TIMEOUTS_BEFORE_GIVING_UP
+        if not error["retry_allowed"]:
+            # A timed-out action is skipped, so the per-tool failure breakers
+            # never see it: without this the planner could retry a step that
+            # hangs every time until the step limit, one full budget each.
+            planner_summary += (
+                f" {self._action_timeouts} steps of this run have now got stuck, so the cause is not "
+                f"going away: do NOT call {action.name} or any other tool again in this run. Finish "
+                f"now: tell the user what was completed and which part is missing because steps kept "
+                f"getting stuck."
+            )
+        return {
+            "index": tool_index,
+            "tool_name": action.name,
+            "tool_input": getattr(action, "arguments", None),
+            "action": action,
+            "skipped": True,
+            "inv": None,
+            "observation": {"success": False, "summary": planner_summary, "error": error},
+        }
+
+    async def _close_timed_out_action(self, *, tool_index: int, action, block_id, message: str, error: dict) -> Optional[dict]:
+        """Close a timed-out action's block and tool row as errors and push
+        the block to the browser. Uses a fresh, time-boxed session: the
+        agent's shared one may be exactly what the action is stuck on.
+
+        The tool row is the one the action started (by plan decision and
+        action index) or, when it never got that far, a new error row, so the
+        block shows a tool card with the reason instead of an empty
+        "Planning (action)". A row the tool already finished is kept as is.
+        """
+        if not block_id:
+            return None
+        from app.models.completion_block import CompletionBlock
+
+        async def _write() -> Optional[dict]:
+            async with self._session_maker() as session:
+                block = await session.get(CompletionBlock, str(block_id))
+                if block is None:
+                    return None
+                now = datetime.utcnow()
+                te = None
+                if block.tool_execution_id:
+                    te = await session.get(ToolExecution, block.tool_execution_id)
+                if te is None and block.plan_decision_id:
+                    te = (await session.execute(
+                        select(ToolExecution)
+                        .where(ToolExecution.plan_decision_id == block.plan_decision_id,
+                               ToolExecution.action_index == tool_index)
+                        .order_by(ToolExecution.created_at.desc())
+                        .limit(1)
+                    )).scalars().first()
+                if te is None:
+                    args = getattr(action, "arguments", None)
+                    execution = getattr(self, "current_execution", None)
+                    te = ToolExecution(
+                        id=str(_uuid_mod.uuid4()),
+                        agent_execution_id=block.agent_execution_id or str(getattr(execution, "id", "")),
+                        plan_decision_id=block.plan_decision_id,
+                        tool_name=action.name,
+                        tool_action=getattr(action, "type", None) or "tool_call",
+                        arguments_json=args if isinstance(args, dict) else {},
+                        action_index=tool_index,
+                        provider_call_id=getattr(action, "id", None),
+                        provider_name=getattr(action, "provider", None),
+                        started_at=block.started_at or now,
+                        status="in_progress",
+                        success=False,
+                    )
+                    session.add(te)
+                tool_was_finished = te.status in ("success", "error", "stopped", "background")
+                if not tool_was_finished:
+                    te.status = "error"
+                    te.success = False
+                    te.completed_at = now
+                    if te.started_at:
+                        te.duration_ms = (now - te.started_at).total_seconds() * 1000.0
+                    te.result_summary = message
+                    te.error_message = message
+                    te.result_json = {"success": False, "summary": message, "error": error}
+                block.tool_execution_id = str(te.id)
+                block.title = f"{(block.title or 'Planning (action)').split(' →')[0]} → {te.tool_name}"
+                block.status = "error"
+                block.completed_at = now
+                if block.started_at:
+                    block.duration_ms = (now - block.started_at).total_seconds() * 1000.0
+                await session.commit()
+                schema = None
+                try:
+                    await session.refresh(block)
+                    schema = await serialize_block_v2(session, block)
+                except Exception:
+                    logger.warning("[agent] timed-out block %s: serialize failed", block_id, exc_info=True)
+                return {"tool_execution_id": str(te.id), "tool_was_finished": tool_was_finished, "block": schema}
+
+        closed = await asyncio.wait_for(_write(), timeout=_ACTION_CLOSE_WRITE_TIMEOUT_S)
+        if closed and closed.get("block") is not None:
+            try:
+                seq = await self.project_manager.next_seq(self.db, self.current_execution)
+                await self._emit_sse_event(SSEEvent(
+                    event="block.upsert",
+                    completion_id=str(self.system_completion_id),
+                    agent_execution_id=str(self.current_execution.id),
+                    seq=seq,
+                    data={"block": closed["block"].model_dump()},
+                ))
+            except Exception:
+                logger.warning("[agent] timed-out block %s: block.upsert emit failed", block_id, exc_info=True)
+        return closed
+
     async def _dispatch_action_batch(self, actions_list: list, block_ids: list, run_one) -> list:
         """Dispatch one decision's actions through `run_one`, serially or
         concurrently, returning outcomes in ACTION order.
@@ -7504,7 +7847,10 @@ class AgentV2:
           lock guarded nothing and made single-source workspaces (the
           common case) fully serial. Any genuinely stateful client (one
           that keeps a connection shared between calls) must guard internally.
-        - a crashed action becomes an error outcome, never a lost one.
+        - a crashed action becomes an error outcome, never a lost one;
+        - an action that does not return within its budget is stopped and
+          becomes an error outcome too (_run_action_with_timeout), so one
+          stuck action can never hold the whole run.
         """
         concurrency = 1
         if len(actions_list) > 1:
@@ -7512,18 +7858,26 @@ class AgentV2:
             if any(a.name not in _PARALLEL_SAFE_TOOLS for a in actions_list):
                 concurrency = 1
 
+        async def _barrier_then_run(_ti: int, _act, _bid, _inv):
+            # Per action, not per batch: in [create_data, read_query] the
+            # refinement only exists once create_data has run.
+            _set_action_stage(_inv, "waiting_for_charts")
+            await self._viz_barrier(_act.name)
+            _set_action_stage(_inv, "checking_call")
+            if isinstance(_inv, ToolInvocationState):
+                _inv.run_started_at = asyncio.get_running_loop().time()
+            return await run_one(_ti, _act, _bid, _inv)
+
         outcomes: list = []
         if concurrency <= 1:
             for _ti, _act in enumerate(actions_list):
                 if self.sigkill_event.is_set():
                     break
-                # Per action, not per batch: in [create_data, read_query] the
-                # refinement only exists once create_data has run.
-                await self._viz_barrier(_act.name)
-                _outcome = await run_one(
+                _outcome = await self._run_action_with_timeout(
                     _ti, _act,
                     block_ids[_ti] if _ti < len(block_ids) else None,
                     self._new_invocation_state(_act.name),
+                    _barrier_then_run,
                 )
                 outcomes.append(_outcome)
                 # Serial chaining parity: adopt this action's created
@@ -7550,9 +7904,10 @@ class AgentV2:
                         "action": _act, "skipped": True, "inv": None,
                         "observation": {"summary": "Stopped before execution", "stopped": True},
                     }
-                await self._viz_barrier(_act.name)
-                return await run_one(
-                    _ti, _act, _bid, self._new_invocation_state(_act.name),
+                # The budget starts once the action holds a slot: time spent
+                # queued behind its siblings is not the action's own.
+                return await self._run_action_with_timeout(
+                    _ti, _act, _bid, self._new_invocation_state(_act.name), _barrier_then_run,
                 )
 
         results = await asyncio.gather(
@@ -9854,7 +10209,9 @@ class AgentV2:
                                     self._run_efficiency.add_tool_call(tool_name, tool_input)
                                 except Exception:
                                     pass
+                                _set_action_stage(_inv, "waiting_db_lock_to_start")
                                 async with self._tool_db_lock:
+                                    _set_action_stage(_inv, "recording_start")
                                     # Start tool execution tracking
                                     if tool_execution is None:
                                         tool_execution = await self.project_manager.start_tool_execution_from_models(
@@ -9917,6 +10274,7 @@ class AgentV2:
                                             tool_input.get("title") if isinstance(tool_input, dict) else None,
                                         )
 
+                                    _set_action_stage(_inv, "preparing_context")
                                     # Refresh warm context to include the latest planner decision blocks in messages,
                                     # for tools that read it. Tools that never touch the context view or hub
                                     # (MCP calls, file reads, web fetch) keep the loop's view: rebuilding it
@@ -10046,12 +10404,14 @@ class AgentV2:
                                             }
                                         ))
 
+                                _set_action_stage(_inv, "waiting_db_lock_before_run")
                                 async with self._tool_db_lock:
                                     # Release the pooled connection before the (often
                                     # multi-second) tool / code execution so it isn't held
                                     # idle-in-transaction while the pool starves.
                                     await self._release_db_between_steps()
 
+                                _set_action_stage(_inv, "running_tool")
                                 with tracer.start_as_current_span("agent.tool_run") as span:
                                     span.set_attribute("tool.name", tool_name)
                                     span.set_attribute("agent.loop_index", loop_index)
@@ -10142,11 +10502,14 @@ class AgentV2:
                                 # Handle tool outputs and manage widget/step state. Writes
                                 # go through _writes_session(), so the shared-session lock
                                 # is only needed when that is self.db (single-writer).
+                                _set_action_stage(_inv, "saving_output")
                                 if not _bg_job_detached:
                                     async with self._single_writer_guard():
                                         await self._handle_tool_output(tool_name, tool_input, observation, tool_output, inv=_inv)
 
+                                _set_action_stage(_inv, "waiting_db_lock_to_finish")
                                 async with self._tool_db_lock:
+                                    _set_action_stage(_inv, "recording_result")
                                     # Extract created objects from observation, with fallback to orchestrator state
                                     created_widget_id = None
                                     if observation and "widget_id" in observation:
@@ -10385,6 +10748,7 @@ class AgentV2:
                                     if not await self._rebuild_completion_sync_if_single_writer():
                                         self._request_rebuild_transcript()
 
+                                    _set_action_stage(_inv, "finishing")
                                     # Emit tool.finished with result
                                     _is_stopped = bool(observation and observation.get("stopped"))
                                     _tool_status = "stopped" if _is_stopped else ("error" if _observation_failed(observation) else "success")
@@ -12498,7 +12862,7 @@ class AgentV2:
                         Visualization.report_id == report_id, Visualization.deleted_at.is_(None)))))
                 if not found:
                     unmet |= names & {"read_query", "run_query"}
-            if "describe_entity" in names:
+            if names & {"describe_entity", "search_saved_queries"}:
                 # The run's agents: the report's own, or in auto mode every
                 # agent the user can access, as describe_entity searches.
                 agent_ids = self._run_agent_ids()
@@ -12515,7 +12879,7 @@ class AgentV2:
                         Entity.data_sources.any(DataSource.id.in_(agent_ids)),
                     ))))
                 if not found:
-                    unmet.add("describe_entity")
+                    unmet |= names & {"describe_entity", "search_saved_queries"}
         except Exception:
             logger.warning("[agent] conditional tool check failed; offering them all", exc_info=True)
             return set()

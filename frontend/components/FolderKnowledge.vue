@@ -49,13 +49,13 @@
       :folder-id="folder.id" :can-update="canEdit('files')" previewable @open="emit('file', $event)" @changed="emit('changed')" />
     <ScopedInstructionsPanel v-else-if="section === 'instructions' && sections.includes('instructions')"
       :search="search" :loading="!loaded.has('instructions')" :count="filteredInstructions.length" :can-add="canEdit('instructions')"
-      @search="search = $event" @add="emit('createInstruction', folder.id)">
+      @search="search = $event" @add="emit('createInstruction', folder.id)" @import="importInstruction">
       <template #actions><UButton v-if="canEdit('instructions')" size="xs" color="gray" variant="ghost" icon="i-heroicons-link" :title="$t('sharedFolders.attach')" :aria-label="$t('sharedFolders.attach')" @click="start('instructions', 'attach')" /></template>
       <div v-for="item in filteredInstructions" :key="item.id" class="group flex items-center">
         <slot name="instruction" :item="item" />
         <UButton v-if="canEdit('instructions')" class="opacity-0 group-hover:opacity-100 focus:opacity-100" size="xs" color="gray" variant="ghost" icon="i-heroicons-x-mark" :aria-label="$t('common.remove')" @click="change('instructions', item.id, false)" />
       </div>
-      <slot v-if="!filteredInstructions.length" name="empty" :search="search" :can-add="canEdit('instructions')" />
+      <slot v-if="!filteredInstructions.length" name="empty" :search="search" :can-add="canEdit('instructions')" :import-file="importInstruction" />
     </ScopedInstructionsPanel>
     <AgentEvalsPanel v-else-if="section === 'evals' && canEdit('evals') && loaded.has('evals')" :key="suiteId"
       :folder-id="folder.id" :folder-name="folder.name" :folder-can-query="folder.can_query" :folder-suites="items.evals" :initial-suite-id="suiteId"
@@ -96,7 +96,7 @@ const props = defineProps<{suiteId?: string, section?: Section,
   subfolders?: {id: string, name: string}[],
   accessRevision:number, folders:{id:string,name:string,parent_id?:string | null,can_manage:boolean}[],
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
-const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], folder: [id: string], section: [kind?: Section], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
+const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], folder: [id: string], section: [kind?: Section], changed: [], accessChanged: [], createInstruction: [folderId: string], importInstruction: [folderId: string, titles: string[], file?: File], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
 const { t } = useI18n()
 const { getErrorMessage } = useErrorMessage()
 const toast = useToast()
@@ -115,6 +115,7 @@ const pick = ref(''), candidates = ref<Item[]>([])
 const search = ref('')
 const filteredInstructions = computed(() => items.instructions.filter(item =>
   [item.name, item.text].some(value => value?.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))))
+const importInstruction = (file?: File) => emit('importInstruction', props.folder.id, items.instructions.map(item => item.name), file)
 const suiteActions = computed(() => [
   [{label:t('agentsPage.suiteNewTitle'), click:() => start('evals','create')},
    {label:t('sharedFolders.attach'), click:() => start('evals','attach')}],

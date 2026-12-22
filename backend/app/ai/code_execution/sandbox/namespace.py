@@ -7,6 +7,7 @@ before dropping privileges and must stay small and side-effect free.
 from __future__ import annotations
 
 import inspect
+import json
 from typing import Any, Callable, Dict, List, Optional
 
 
@@ -140,13 +141,31 @@ def build_loadable_closures(loadables: Optional[Dict], *, enable_load_step: bool
             f"Use a string-literal id or name so it can be pre-loaded."
         )
 
-    def load_entity(id_or_name):
-        key = str(id_or_name)
-        if key in entities:
-            return entities[key].copy()
+    notes = reg.get("notes") or {}
+
+    def load_entity(id_or_name, params=None):
+        ref = str(id_or_name)
+        if params is not None:
+            # Keyed exactly as resolution keyed it (loadables.entity_call_key).
+            key = (
+                f"{ref}\x1f{json.dumps(params, sort_keys=True, default=str)}"
+                if isinstance(params, dict) else None
+            )
+            if key is not None and key in entities:
+                return entities[key].copy()
+            raise KeyError(
+                f"load_entity({ref!r}, params=...) was not pre-loaded. Both the name and "
+                f"params must be literals written in the call, e.g. "
+                f"load_entity({ref!r}, params={{\"from_date\": \"2026-01-01\"}}) - not a "
+                f"variable or a computed value."
+            )
+        if ref in entities:
+            if ref in notes:
+                print(notes[ref])
+            return entities[ref].copy()
         raise KeyError(
-            f"load_entity({key!r}) is not available. "
-            f"Loadable entities: {list(entities.keys())}. "
+            f"load_entity({ref!r}) is not available. "
+            f"Loadable entities: {[k.split(chr(31))[0] for k in entities.keys()]}. "
             f"Use a string-literal id or name so it can be pre-loaded."
         )
 

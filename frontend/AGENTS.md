@@ -188,6 +188,7 @@ Do not add to that pile.
 4. Wire WebSocket features to `runtimeConfig.public.wsURL` when needed.
 5. Add/adjust e2e tests under `frontend/tests` and Playwright config as needed.
 6. Capture before/after UI evidence for the PR — see below.
+7. Run `yarn lint` before pushing: CI (`lint` workflow) fails on an unused import or variable in `.vue`/`.ts` files. Prefix a name with `_` when it is unused on purpose.
 
 ### UI evidence (mandatory)
 

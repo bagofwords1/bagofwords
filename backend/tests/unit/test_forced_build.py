@@ -234,6 +234,8 @@ async def test_openai_requires_a_tool_call_when_asked():
 @pytest.mark.parametrize("model_id,expected", [
     ("claude-haiku-5-5", "any"),
     ("claude-sonnet-5-5", "auto"),   # rejects a forced tool_choice with HTTP 400
+    ("claude-sonnet-5-6", "auto"),
+    ("claude-sonnet-5", "any"),
     ("claude-fable-5-1", "auto"),
     ("claude-fable-5-2", "auto"),
     ("claude-mythos-5-1", "auto"),

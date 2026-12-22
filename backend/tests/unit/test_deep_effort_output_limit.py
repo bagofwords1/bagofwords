@@ -26,7 +26,7 @@ from app.utils.reasoning_effort import EFFORT_ORDER
 
 TOOL = ToolSpec(name="lookup", description="Look something up.",
                 input_schema={"type": "object", "properties": {"q": {"type": "string"}}})
-ADAPTIVE_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5-2", "claude-opus-4-6"]
+ADAPTIVE_MODELS = ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5-2", "claude-opus-4-6"]
 DEFAULT_MAX_TOKENS = 32768
 
 
