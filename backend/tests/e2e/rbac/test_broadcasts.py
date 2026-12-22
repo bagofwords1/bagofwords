@@ -792,3 +792,38 @@ def test_a_reviewer_can_leave_one_person_out_and_put_them_back(cast, test_client
     # A sent run can't be changed.
     sent_row = test_client.get(f"/api/broadcasts/runs/{new['id']}/deliveries?filter=sent", headers=h).json()["items"][0]
     assert test_client.post(f"/api/broadcasts/deliveries/{sent_row['id']}/leave_out", headers=h).status_code == 400
+
+
+@pytest.mark.e2e
+def test_the_details_say_whether_the_conversation_opens_for_this_person(cast, test_client):
+    """A collaborator on a broadcast is not a reader of its conversation (the
+    report page is owner-only). The details say so, and agree with the report
+    page: closed while the report is private, open once it is shared internally."""
+    from app.models.report import Report
+    c = cast()
+    bid = _personal(test_client, c)["broadcast"]["id"]
+    rid = c["report"]["id"]
+    r = test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "edit"},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+
+    def details(user):
+        rep = test_client.get(f"/api/broadcasts/{bid}", headers=_h(user["token"], c["org"])).json()["broadcast"]["report"]
+        page = test_client.get(f"/api/reports/{rid}", headers=_h(user["token"], c["org"])).status_code
+        return rep, page
+
+    rep, page = details(c["admin"])
+    assert rep["id"] == rid and rep["title"] == "Quota" and rep["can_open"] is True and page == 200
+    assert rep["owner"]["id"] == c["admin"]["user_id"]
+
+    rep, page = details(c["rep1"])
+    assert rep["can_open"] is False and page == 403
+
+    async def _share_internally():
+        async with async_session_maker() as db:
+            report = await db.get(Report, rid)
+            report.artifact_visibility = "internal"
+            await db.commit()
+    asyncio.run(_share_internally())
+    rep, page = details(c["rep1"])
+    assert rep["can_open"] is True and page == 200

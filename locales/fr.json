@@ -10160,6 +10160,16 @@
       "waiting": "{n} attendent qu'ils écrivent (jusqu'au {date}) | {n} attend que la personne écrive (jusqu'au {date}) | {n} attendent qu'ils écrivent (jusqu'au {date})",
       "expired": "{n} n'ont pas écrit à temps | {n} n'a pas écrit à temps | {n} n'ont pas écrit à temps",
       "failed": "{n} en échec | {n} en échec | {n} en échec"
+    },
+    "details": {
+      "latestRun": "Dernière exécution",
+      "noRuns": "Pas encore exécutée",
+      "sentOf": "{sent} sur {n} envoyés",
+      "lastCount": "{n} sur {total} lignes lors de la dernière exécution",
+      "fromTable": "Chaque ligne de « {table} », selon {column}",
+      "openConversation": "Ouvrir dans la conversation",
+      "reviewInConversation": "Vérifier et approuver dans la conversation",
+      "noAccess": "Cette diffusion se trouve dans une conversation de {name}. Pour lire les messages, l’approuver ou la modifier, demandez-lui de partager la conversation avec vous."
     }
   },
   "buildExplorer": {

@@ -12277,6 +12277,16 @@
       "waiting": "{n} esperan a que escriban (hasta el {date}) | {n} espera a que escriba (hasta el {date}) | {n} esperan a que escriban (hasta el {date})",
       "expired": "{n} no escribieron a tiempo | {n} no escribió a tiempo | {n} no escribieron a tiempo",
       "failed": "{n} fallaron | {n} falló | {n} fallaron"
+    },
+    "details": {
+      "latestRun": "Última ejecución",
+      "noRuns": "Aún no se ha ejecutado",
+      "sentOf": "{sent} de {n} enviados",
+      "lastCount": "{n} de {total} filas en la última ejecución",
+      "fromTable": "Cada fila de «{table}», según {column}",
+      "openConversation": "Abrir en la conversación",
+      "reviewInConversation": "Revisar y aprobar en la conversación",
+      "noAccess": "Esta difusión está en una conversación de {name}. Para leer los mensajes, aprobarla o cambiarla, pídele que comparta la conversación contigo."
     }
   },
   "buildExplorer": {

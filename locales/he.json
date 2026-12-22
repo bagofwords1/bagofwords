@@ -12297,6 +12297,16 @@
       "waiting": "{n} ממתינים שיכתבו (עד {date}) | {n} ממתין שיכתוב (עד {date}) | {n} ממתינים שיכתבו (עד {date})",
       "expired": "{n} לא כתבו בזמן | {n} לא כתב בזמן | {n} לא כתבו בזמן",
       "failed": "{n} נכשלו | {n} נכשל | {n} נכשלו"
+    },
+    "details": {
+      "latestRun": "הרצה אחרונה",
+      "noRuns": "עדיין לא רץ",
+      "sentOf": "נשלחו {sent} מתוך {n}",
+      "lastCount": "{n} מתוך {total} שורות בהרצה האחרונה",
+      "fromTable": "כל שורה ב-„{table}”, לפי {column}",
+      "openConversation": "פתיחה בשיחה",
+      "reviewInConversation": "בדיקה ואישור בשיחה",
+      "noAccess": "ה-broadcast הזה נמצא בשיחה של {name}. כדי לקרוא את ההודעות, לאשר או לשנות, צריך לבקש שישתפו איתך את השיחה."
     }
   },
   "buildExplorer": {

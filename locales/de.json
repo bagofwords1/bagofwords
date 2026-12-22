@@ -10160,6 +10160,16 @@
       "waiting": "{n} warten, bis sie schreiben (bis {date}) | {n} wartet, bis die Person schreibt (bis {date}) | {n} warten, bis sie schreiben (bis {date})",
       "expired": "{n} haben nicht rechtzeitig geschrieben | {n} hat nicht rechtzeitig geschrieben | {n} haben nicht rechtzeitig geschrieben",
       "failed": "{n} fehlgeschlagen | {n} fehlgeschlagen | {n} fehlgeschlagen"
+    },
+    "details": {
+      "latestRun": "Letzter Lauf",
+      "noRuns": "Noch nicht gelaufen",
+      "sentOf": "{sent} von {n} gesendet",
+      "lastCount": "{n} von {total} Zeilen im letzten Lauf",
+      "fromTable": "Jede Zeile von „{table}“, zugeordnet über {column}",
+      "openConversation": "Im Gespräch öffnen",
+      "reviewInConversation": "Im Gespräch prüfen und freigeben",
+      "noAccess": "Dieser Broadcast liegt in einem Gespräch von {name}. Um die Nachrichten zu lesen, freizugeben oder zu ändern, bitte darum, das Gespräch mit dir zu teilen."
     }
   },
   "buildExplorer": {

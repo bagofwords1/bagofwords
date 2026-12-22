@@ -10160,6 +10160,16 @@
       "waiting": "{n} in attesa che scrivano (fino al {date}) | {n} in attesa che scriva (fino al {date}) | {n} in attesa che scrivano (fino al {date})",
       "expired": "{n} non hanno scritto in tempo | {n} non ha scritto in tempo | {n} non hanno scritto in tempo",
       "failed": "{n} non riusciti | {n} non riuscito | {n} non riusciti"
+    },
+    "details": {
+      "latestRun": "Ultima esecuzione",
+      "noRuns": "Non ancora eseguita",
+      "sentOf": "{sent} di {n} inviati",
+      "lastCount": "{n} di {total} righe nell’ultima esecuzione",
+      "fromTable": "Ogni riga di «{table}», in base a {column}",
+      "openConversation": "Apri nella conversazione",
+      "reviewInConversation": "Controlla e approva nella conversazione",
+      "noAccess": "Questa diffusione si trova in una conversazione di {name}. Per leggere i messaggi, approvarla o modificarla, chiedi di condividere la conversazione con te."
     }
   },
   "buildExplorer": {

@@ -12306,6 +12306,16 @@
       "waiting": "{n} waiting for them to write (until {date}) | {n} waiting for them to write (until {date}) | {n} waiting for them to write (until {date})",
       "expired": "{n} didn't write in time | {n} didn't write in time | {n} didn't write in time",
       "failed": "{n} failed | {n} failed | {n} failed"
+    },
+    "details": {
+      "latestRun": "Latest run",
+      "noRuns": "Not run yet",
+      "sentOf": "{sent} of {n} sent",
+      "lastCount": "{n} of {total} rows in the last run",
+      "fromTable": "Each row of “{table}”, matched by {column}",
+      "openConversation": "Open in conversation",
+      "reviewInConversation": "Review and approve in the conversation",
+      "noAccess": "This broadcast lives in a conversation of {name}. To read the messages, approve or change it, ask them to share the conversation with you."
     }
   },
   "buildExplorer": {
