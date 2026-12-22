@@ -95,6 +95,27 @@ def _cfg(settings, key, default=None):
     return getattr(f, "value", f)
 
 
+
+def _next_fire(sp, tz: Optional[str]):
+    """When a broadcast's schedule fires next, as the scheduler will fire it.
+
+    The live job is the source of truth: it was registered in the org's
+    timezone with standard-cron weekdays. Without one (scheduler not running
+    in this process), build the same trigger the scheduler would — not
+    CronTrigger.from_crontab, whose weekday numbering starts at Monday.
+    """
+    from apscheduler.triggers.cron import CronTrigger
+    from app.services.scheduled_prompt_service import ScheduledPromptService, _parse_cron_expression
+    job_next = ScheduledPromptService().next_run_at(str(sp.id))
+    if job_next is not None:
+        return job_next
+    params = _parse_cron_expression(sp.cron_schedule)
+    if not params:
+        return None
+    if tz:
+        params = {**params, "timezone": tz}
+    return CronTrigger(**params).get_next_fire_time(None, datetime.now().astimezone())
+
 def _now() -> datetime:
     return datetime.utcnow()
 
@@ -2132,16 +2153,26 @@ class BroadcastService:
         sp = await db.get(ScheduledPrompt, b.scheduled_prompt_id)
         if sp is None or sp.deleted_at is not None:
             return None
+        tz = await self._org_timezone(db, b.organization_id)
         next_run = None
         try:
-            from apscheduler.triggers.cron import CronTrigger
-            nxt = CronTrigger.from_crontab(sp.cron_schedule).get_next_fire_time(None, datetime.now().astimezone())
+            nxt = _next_fire(sp, tz) if sp.is_active else None
             next_run = nxt.isoformat() if nxt else None
+            if nxt is not None and not tz:
+                tz = getattr(nxt.tzinfo, "key", None) or getattr(nxt.tzinfo, "zone", None) or nxt.tzname()
         except Exception:  # noqa: BLE001
-            pass
+            logger.debug("broadcast: next fire time unavailable", exc_info=True)
         return {"id": sp.id, "cron": sp.cron_schedule, "mode": "agent" if sp.target_type == "prompt" else "saved",
                 "is_active": sp.is_active, "last_run_at": sp.last_run_at.isoformat() if sp.last_run_at else None,
-                "next_run_at": next_run}
+                "next_run_at": next_run, "timezone": tz or "UTC"}
+
+    async def _org_timezone(self, db, organization_id) -> Optional[str]:
+        """The IANA timezone the schedule fires in (Settings → General), or None."""
+        from app.models.organization_settings import OrganizationSettings
+        cfg = (await db.execute(select(OrganizationSettings.config)
+                                .where(OrganizationSettings.organization_id == organization_id))).scalar_one_or_none()
+        tz = (cfg or {}).get("timezone") if isinstance(cfg, dict) else None
+        return tz or None
 
     # ── replies ───────────────────────────────────────────────────────────
 
