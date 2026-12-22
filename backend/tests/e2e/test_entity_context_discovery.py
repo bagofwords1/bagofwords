@@ -8,6 +8,10 @@
   the saved query?") falls back to the most recent entities on those agents
   instead of hiding them.
 - Entities on agents outside the run never appear.
+- Keywords come from any script: a Hebrew or Arabic ask finds a saved query
+  that shares a word with it, however many newer ones sit on the agent.
+- Keyword matches rank first; the remaining slots are still filled with the
+  most recent entities, so a partial match never hides the rest.
 
 Run:
     cd backend && uv run pytest tests/e2e/test_entity_context_discovery.py -v
@@ -33,7 +37,7 @@ CODE = "def generate_df(ds_clients, excel_files, params):\n    import pandas as 
 def _entity(test_client, token, org_id, title, ds_ids, description=None):
     resp = test_client.post(
         "/api/entities/global",
-        json={"type": "model", "title": title, "slug": f"{title.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}",
+        json={"type": "model", "title": title, "slug": f"q-{uuid.uuid4().hex[:10]}",
               "description": description, "code": CODE, "data": {}, "status": "published",
               "parameters": [{"name": "genre", "type": "string", "source": "input", "default": None, "required": False}],
               "data_source_ids": ds_ids},
@@ -128,3 +132,36 @@ def test_discovered_entities_carry_their_declared_parameters(world):
     item = next(i for i in section.items if i.title == "Albums by Genre")
     assert [p["name"] for p in (item.parameters or [])] == ["genre"]
     assert '<param name="genre"' in section.render()
+
+
+def _fillers(test_client, world, n):
+    """``n`` saved queries on the music agent, newer than anything created before."""
+    for i in range(n):
+        _entity(test_client, world["admin"]["token"], world["org_id"],
+                f"Filler report {i} {uuid.uuid4().hex[:4]}", [world["music"]["id"]])
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("title,text", [
+    ("העברות בינלאומיות - דוח יומי", "כמה העברות יצאו לספקים השבוע"),
+    # One-letter prefixes glued on: "ההעברות" must still find "העברות".
+    ("העברות בינלאומיות - דוח יומי", "מה המצב היום עם ההעברות?"),
+    ("دفعات الموردين الشهرية", "كم دفعات تمت هذا الأسبوع"),
+])
+def test_non_latin_ask_finds_the_matching_saved_query_behind_newer_ones(test_client, world, title, text):
+    """The match is older than ``top_k`` other entities on the same agent, so
+    only a keyword hit (not the recency fallback) can surface it."""
+    _entity(test_client, world["admin"]["token"], world["org_id"], title, [world["music"]["id"]])
+    _fillers(test_client, world, 6)
+    titles = asyncio.run(_titles(world["org_id"], world["admin"]["user_id"], world["attached"], text, top_k=5))
+    assert title in titles
+    assert len(titles) == 5
+
+
+@pytest.mark.e2e
+def test_keyword_matches_rank_first_and_recent_entities_fill_the_rest(test_client, world):
+    _fillers(test_client, world, 3)
+    titles = asyncio.run(_titles(world["org_id"], world["admin"]["user_id"], world["attached"],
+                                 "show me all rock albums", top_k=10))
+    assert titles[0] == "Albums by Genre"
+    assert len(titles) == 4, "every entity on the agent fits within top_k, so none is hidden"

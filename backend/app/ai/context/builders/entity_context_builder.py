@@ -30,23 +30,53 @@ class EntityContextBuilder:
     # Keyword extraction helpers (kept local to the builder to avoid      #
     # leaking heuristics into ContextHub)                                 #
     # ------------------------------------------------------------------ #
-    @staticmethod
-    def _extract_keywords_from_context(user_text: Optional[str], mentions_section: object | None, limit: int = 10) -> List[str]:
+    _STOPWORDS = frozenset({
+        "the", "a", "an", "and", "or", "to", "of", "in", "on", "for", "is", "are", "be", "it",
+        "this", "that", "with", "by", "as", "at", "from", "have", "has",
+        # Hebrew function words (3+ letters; shorter ones drop on length).
+        "אני", "אתה", "האם", "איזה", "איזו", "אילו", "כמה", "שלי", "שלנו", "הוא", "היא",
+        "הם", "זאת", "אין", "לנו", "בבקשה", "עוד", "מתוך", "לפי", "בין", "עבור", "אחרי",
+        "לפני", "כמו", "תביא", "תראה", "הראה",
+    })
+    # One-letter Hebrew prefixes (ו ה ב ל מ ש כ) glue onto the next word:
+    # "ההעברות", "ללקוחות". A substring match on the glued form misses the
+    # title's bare "העברות", so the bare form is added as a variant.
+    _HEB_PREFIXES = "והבלמשכ"
+
+    @classmethod
+    def _hebrew_bare_forms(cls, tok: str) -> list[str]:
+        if not all("\u0590" <= ch <= "\u05ff" for ch in tok):
+            return []
+        out: list[str] = []
+        cur = tok
+        for _ in range(2):  # at most two stacked prefixes: "וה", "שב", "ול"
+            if len(cur) >= 5 and cur[0] in cls._HEB_PREFIXES:
+                cur = cur[1:]
+                out.append(cur)
+            else:
+                break
+        return out
+
+    @classmethod
+    def _extract_keywords_from_context(cls, user_text: Optional[str], mentions_section: object | None, limit: int = 10) -> List[str]:
         source = user_text or ""
 
-        try:
-            import re as _re
-            tokens = [t.lower() for t in _re.split(r"[^A-Za-z0-9_]+", source) if t]
-        except Exception:
-            tokens = []
-        stop = {"the","a","an","and","or","to","of","in","on","for","is","are","be","it","this","that","with","by","as","at","from","have","has"}
+        # Any script, not only ASCII: a Hebrew (or Arabic, Cyrillic...) ask
+        # used to yield no keyword at all and fell back to "most recent".
+        import re as _re
+        tokens = [t.lower() for t in _re.findall(r"\w+", source, flags=_re.UNICODE)]
         keywords: List[str] = []
         for tok in tokens:
-            if len(tok) < 3 or tok in stop:
+            if len(tok) < 3 or tok in cls._STOPWORDS:
                 continue
             if tok not in keywords:
                 keywords.append(tok)
-        return keywords[:limit]
+        keywords = keywords[:limit]
+        for tok in list(keywords):
+            for bare in cls._hebrew_bare_forms(tok):
+                if bare not in keywords and bare not in cls._STOPWORDS:
+                    keywords.append(bare)
+        return keywords
 
     async def load_entities(
         self,
@@ -110,17 +140,8 @@ class EntityContextBuilder:
             stmt = recent_first
 
         res = await self.db.execute(stmt)
-        rows = res.scalars().all()
-        if not rows and keywords:
-            # Nothing in the title/description shares a word with the ask.
-            # That is the common case for a parameterized saved query ("rock
-            # albums" vs "Albums by Genre") and for follow-up turns ("why not
-            # the saved query?"), so fall back to the most recently refreshed
-            # published entities on these agents — still bounded by top_k,
-            # so the planner can at least see what exists.
-            rows = (await self.db.execute(recent_first)).scalars().all()
         # De-duplicate while preserving order
-        entities: List[Entity] = list(dict.fromkeys(rows))
+        entities: List[Entity] = list(dict.fromkeys(res.scalars().all()))
 
         # Naive relevance scoring: count keyword occurrences
         if keywords:
@@ -129,6 +150,22 @@ class EntityContextBuilder:
                 return sum(text.count(kw.lower()) for kw in keywords)
 
             entities.sort(key=score, reverse=True)
+            entities = entities[:top_k]
+
+            # Fill the remaining slots with the most recently refreshed
+            # entities on these agents. A keyword match is a guess: a
+            # parameterized saved query ("rock albums" vs "Albums by Genre"),
+            # a follow-up turn ("why not the saved query?") or one incidental
+            # word in common can all hide the right one, so the planner should
+            # still see what exists — matches first, still bounded by top_k.
+            if len(entities) < top_k:
+                seen = {e.id for e in entities}
+                for e in (await self.db.execute(recent_first)).scalars().all():
+                    if len(entities) >= top_k:
+                        break
+                    if e.id not in seen:
+                        seen.add(e.id)
+                        entities.append(e)
 
         return entities[:top_k]
 
