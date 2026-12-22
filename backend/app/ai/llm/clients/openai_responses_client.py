@@ -165,6 +165,8 @@ class OpenAIResponsesClient(LLMClient):
 
     # Image generation goes through the same Images API call as the chat client.
     generate_image = OpenAi.generate_image
+    # Speech-to-text is the Audio API on the same SDK client.
+    transcribe = OpenAi.transcribe
 
     @staticmethod
     def _build_chat_content(prompt: str, images: Optional[list[ImageInput]] = None):

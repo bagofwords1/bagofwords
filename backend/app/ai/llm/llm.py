@@ -1,5 +1,6 @@
 import asyncio
 import dataclasses
+import math
 import os
 import random
 import re
@@ -18,6 +19,7 @@ from .clients import vertex_auth
 from .types import (
     ImageInput,
     ImageOutput,
+    Transcription,
     LLMResponse,
     LLMUsage,
     Message,
@@ -1822,9 +1824,10 @@ class LLM:
 
     def _ensure_chat_model(self) -> None:
         """Decision models answer typed questions (LLM.decide); they never chat."""
-        if getattr(self.model, "model_kind", "chat") == "decision":
+        kind = getattr(self.model, "model_kind", "chat")
+        if kind in ("decision", "transcription"):
             raise ValueError(
-                f"Model '{self.model_id}' is a decision model and cannot be used for chat."
+                f"Model '{self.model_id}' is a {kind} model and cannot be used for chat."
             )
 
     async def decide(
@@ -2028,6 +2031,54 @@ class LLM:
             await self._record_usage_limit_async(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                scope=usage_scope,
+                scope_ref_id=usage_scope_ref_id,
+                should_record=should_record,
+            )
+            return result
+
+    async def transcribe(
+        self,
+        audio: bytes,
+        *,
+        filename: str,
+        usage_scope: Optional[str] = None,
+        usage_scope_ref_id: Optional[str] = None,
+        should_record: bool = True,
+    ) -> Transcription:
+        """Turn recorded speech into text with a transcription model.
+
+        The audio goes to the provider as recorded: PII rules read text, so
+        they apply to the transcript once it is used as a prompt, not here.
+        Transcription is billed per second of audio, and the seconds are
+        recorded as the call's prompt tokens (see the catalog entry's rate).
+        """
+        with tracer.start_as_current_span("llm.transcribe") as span:
+            span.set_attribute("llm.model_id", self.model_id)
+            span.set_attribute("llm.provider", self.provider)
+            if getattr(self.model, "model_kind", "chat") != "transcription":
+                raise ValueError(f"Model '{self.model_id}' is not a transcription model.")
+            try:
+                result = await self.client.transcribe(model_id=self.model_id, audio=audio, filename=filename)
+            except Exception as e:
+                span.set_status(StatusCode.ERROR, str(e))
+                span.record_exception(e)
+                raise RuntimeError(
+                    f"Transcription failed (provider={self.provider}, model={self.model_id}): {e}"
+                ) from e
+
+            seconds = max(int(math.ceil(result.seconds or 0)), 0)
+            span.set_attribute("llm.audio_seconds", seconds)
+            self._schedule_usage_record(
+                scope=usage_scope,
+                scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=seconds,
+                completion_tokens=0,
+                should_record=should_record,
+            )
+            await self._record_usage_limit_async(
+                prompt_tokens=seconds,
+                completion_tokens=0,
                 scope=usage_scope,
                 scope_ref_id=usage_scope_ref_id,
                 should_record=should_record,

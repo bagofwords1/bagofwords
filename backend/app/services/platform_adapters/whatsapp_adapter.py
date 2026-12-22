@@ -132,11 +132,15 @@ def markdown_to_whatsapp(text: str) -> str:
 # What the agent can do with an inbound message (message_kind).
 TEXT = "text"
 IMAGE = "image"
+AUDIO = "audio"              # a voice message, transcribed before the agent reads it
 UNSUPPORTED = "unsupported"  # tell the person we can't read it
 IGNORED = "ignored"          # reactions, stickers, system notices: no answer
 
 # Formats every vision model accepts.
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+# Audio the transcription API reads, and the extension that names each format
+# to it. WhatsApp voice messages are OGG/Opus; AAC and AMR files are not read.
+AUDIO_EXTENSIONS = {"audio/ogg": "ogg", "audio/opus": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a"}
 _UNSUPPORTED_TYPES = {"audio", "video", "document", "location", "contacts"}
 
 MEDIA_TIMEOUT_SECONDS = 30.0
@@ -145,10 +149,18 @@ MAX_MEDIA_BYTES = 20 * 1024 * 1024
 _META_HOSTS = ("facebook.com", "fbsbx.com", "fbcdn.net", "whatsapp.net")
 
 
+def audio_extension(mime_type: Optional[str]) -> Optional[str]:
+    """The file extension for an audio type such as ``audio/ogg; codecs=opus``,
+    or None when it is not one we can transcribe."""
+    return AUDIO_EXTENSIONS.get((mime_type or "").split(";")[0].strip().lower())
+
+
 def message_kind(msg: Dict[str, Any]) -> str:
     msg_type = msg.get("type")
     if msg_type in ("text", "image"):
         return msg_type
+    if msg_type == "audio" and audio_extension((msg.get("audio") or {}).get("mime_type")):
+        return AUDIO
     # A picture sent "as a file" (often a screenshot, to keep its quality).
     if msg_type == "document" and (msg.get("document") or {}).get("mime_type") in IMAGE_TYPES:
         return IMAGE
@@ -264,7 +276,8 @@ class WhatsAppAdapter(PlatformAdapter):
                                                        "text":{"body":"hi"},
                                                        "context":{"id":"wamid_parent"}}]}}]}]}
 
-        Photos are returned as ``media`` references (see ``download_media``);
+        Photos are returned as ``media`` references (see ``download_media``),
+        voice messages as ``audio`` references (see ``download_audio``);
         message types the agent can't read as ``unsupported_types``. Returns
         None when there is nothing to answer (statuses, reactions, stickers).
         """
@@ -279,7 +292,7 @@ class WhatsAppAdapter(PlatformAdapter):
             # Usually one message; several when photos sent together were
             # grouped (whatsapp_inbound_buffer). They read as one message:
             # captions and texts joined in order, all photos attached.
-            texts, media, unsupported = [], [], []
+            texts, media, audio, unsupported = [], [], [], []
             for m in messages:
                 kind = message_kind(m)
                 if kind == TEXT:
@@ -288,10 +301,13 @@ class WhatsAppAdapter(PlatformAdapter):
                     item = m.get(m["type"]) or {}
                     texts.append(item.get("caption") or "")
                     media.append({"id": item.get("id"), "mime_type": item.get("mime_type")})
+                elif kind == AUDIO:
+                    item = m.get("audio") or {}
+                    audio.append({"id": item.get("id"), "mime_type": item.get("mime_type")})
                 elif kind == UNSUPPORTED:
                     unsupported.append(m.get("type"))
             text = "\n".join(t for t in texts if t)
-            if not text and not media and not unsupported:
+            if not text and not media and not audio and not unsupported:
                 return None
 
             # The newest message carries the reactions and "typing…".
@@ -325,6 +341,7 @@ class WhatsAppAdapter(PlatformAdapter):
                 "channel_type": "im",
                 "message_text": text,
                 "media": media,
+                "audio": audio,
                 "unsupported_types": unsupported,
                 "message_type": "message",
                 "timestamp": msg.get("timestamp"),
@@ -481,7 +498,22 @@ class WhatsAppAdapter(PlatformAdapter):
         return await self.send_response({"to": to, "text": text, "thread_ts": thread_ts})
 
     async def download_media(self, media_id: str) -> Optional[Tuple[bytes, str]]:
-        """Fetch a photo the user sent: ``(bytes, content type)``, or None.
+        """Fetch a photo the user sent: ``(bytes, content type)``, or None."""
+        content = await self._fetch_media(media_id)
+        if content is None:
+            return None
+        content_type = _image_type(content)
+        if content_type is None:
+            logger.warning("WhatsApp: media is not a JPEG, PNG or WebP image; skipped")
+            return None
+        return content, content_type
+
+    async def download_audio(self, media_id: str) -> Optional[bytes]:
+        """Fetch a voice message the user sent, or None."""
+        return await self._fetch_media(media_id)
+
+    async def _fetch_media(self, media_id: str) -> Optional[bytes]:
+        """The bytes of something the user sent, or None.
 
         Meta hands out a short-lived URL per media id (5 minutes), and the
         URL needs our token too. A failed download is retried once with a
@@ -505,11 +537,7 @@ class WhatsAppAdapter(PlatformAdapter):
                     if content is None:
                         logger.warning("WhatsApp: media is over %d bytes; skipped", MAX_MEDIA_BYTES)
                         return None
-                    content_type = _image_type(content)
-                    if content_type is None:
-                        logger.warning("WhatsApp: media is not a JPEG, PNG or WebP image; skipped")
-                        return None
-                    return content, content_type
+                    return content
                 except (httpx.HTTPError, ValueError) as e:
                     # The type only: the message can carry the signed URL.
                     logger.warning("WhatsApp: media download failed: %s", type(e).__name__)

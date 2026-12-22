@@ -1270,7 +1270,7 @@ async def delegate_model_options(db, organization, user) -> List[Tuple[str, Any]
     models share that name; any remaining clash gets the db id appended, so
     labels are unique and the lookup maps each back to exactly one row.
     """
-    from app.models.llm_model import LLMModel
+    from app.models.llm_model import LLMModel, NON_CHAT_MODEL_KINDS
     from app.models.llm_provider import LLMProvider
     from app.core.permission_resolver import model_open_to_all, filter_models_user_can_use
     rows = (await db.execute(
@@ -1281,7 +1281,7 @@ async def delegate_model_options(db, organization, user) -> List[Tuple[str, Any]
             LLMModel.is_enabled == True,  # noqa: E712
             LLMModel.deleted_at == None,  # noqa: E711
             LLMModel.supports_image_generation == False,  # noqa: E712
-            LLMModel.model_kind != "decision",
+            LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS),
             LLMProvider.is_enabled == True,  # noqa: E712
             LLMProvider.deleted_at == None,  # noqa: E711
         )

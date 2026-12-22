@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.llm_model import LLMModel
+from app.models.llm_model import LLMModel, NON_CHAT_MODEL_KINDS
 from app.models.llm_provider import LLMProvider
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ async def resolve_routing_candidates(
         .filter(LLMModel.deleted_at == None)  # noqa: E711
         .filter(LLMModel.is_enabled == True)  # noqa: E712
         .filter(LLMModel.supports_image_generation == False)  # noqa: E712 — cannot chat
-        .filter(LLMModel.model_kind != "decision")
+        .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
         .filter(LLMProvider.deleted_at == None)  # noqa: E711
         .filter(LLMProvider.is_enabled == True)  # noqa: E712
     )

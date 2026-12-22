@@ -4871,6 +4871,11 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Apenas membros que podem usar {model} recebem a decisão prévia. Os demais começam no modelo pequeno."
+      },
+      "transcription": {
+        "badge": "Transcrição",
+        "badgeTooltip": "Um modelo de transcrição converte mensagens de voz em texto para o agente. Nunca é usado para chat. Desative-o para deixar de aceitar mensagens de voz.",
+        "perMinute": "Por minuto"
       }
     },
     "licensePage": {
