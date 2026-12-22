@@ -319,6 +319,9 @@ class Cursor:
             raise TypeError(f"params unexpected type {type(params)}")
         self.connection._check_open()
         params = list(params or [])
+        # Forget an old cancel before the request shows as active: one that
+        # arrives while the SQL is still being parsed must count.
+        self.connection._cancel_event.clear()
         _bump(requests=1, active=1, statements=sql[:200])
         try:
             self._dispatch(sql, params)
@@ -390,7 +393,6 @@ class Cursor:
     def _slow(self, sid):
         deadline = time.monotonic() + 30
         event = self.connection._cancel_event
-        event.clear()
         while time.monotonic() < deadline:
             if event.wait(0.05):
                 _bump(cancels=1)
