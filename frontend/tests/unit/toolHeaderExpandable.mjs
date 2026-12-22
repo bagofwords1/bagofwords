@@ -37,12 +37,15 @@ function load(spec) {
   }
   return cache.get(spec)
 }
-async function offersExpand(card, toolExecution) {
+async function render(card, toolExecution, props = {}) {
   const app = Vue.createSSRApp(load(`~/components/tools/${card}.vue`).default, {
-    toolExecution: { id: 'tool', tool_name: card, status: 'success', arguments_json: {}, ...toolExecution },
+    toolExecution: { id: 'tool', tool_name: card, status: 'success', arguments_json: {}, ...toolExecution }, ...props,
   })
   app.component('Icon', stub)
-  const html = await renderToString(app)
+  return renderToString(app)
+}
+async function offersExpand(card, toolExecution) {
+  const html = await render(card, toolExecution)
   const button = html.match(/<button[^>]*tool-call-control[^>]*>/)?.[0]
   assert(button, `${card} renders a header`)
   const expandable = button.includes('aria-expanded')
@@ -80,7 +83,22 @@ const cases = [
   ['ReadResourcesTool', 'no matches', { result_json: { top_results: [] } }, false],
   ['ReadResourcesTool', 'with matches', { result_json: { top_results: [{ name: 'orders' }] } }, true],
 ]
+// A question to the user stays open in every state and cannot be collapsed.
+const question = { arguments_json: { questions: [{ text: 'Which year?', options: ['2024', '2025'] }] } }
+const clarifyStates = [
+  ['waiting', question, {}],
+  ['answered', { ...question, result_json: { user_response: { selected_chips: ['2024'] } } }, {}],
+  ['skipped', question, { alreadyAnswered: true }],
+  ['shared transcript', question, { readonly: true }],
+]
+for (const [state, execution, props] of clarifyStates) {
+  const html = await render('ClarifyTool', execution, props)
+  assert.match(html, /Which year\?/, `clarify (${state}) shows its question`)
+  const details = html.match(/<div[^>]*tool-call-details[^>]*>/)[0]
+  assert.doesNotMatch(details, /display:\s*none/, `clarify (${state}) stays open`)
+  assert.doesNotMatch(html, /aria-expanded/, `clarify (${state}) has no chevron`)
+}
 for (const [card, state, execution, expected] of cases) {
   assert.equal(await offersExpand(card, execution), expected, `${card} (${state}) chevron`)
 }
-console.log(`toolHeaderExpandable: ${cases.length} card states passed`)
+console.log(`toolHeaderExpandable: ${cases.length + clarifyStates.length} card states passed`)
