@@ -227,6 +227,8 @@ class ViewerLoadables(dict):
                          notes=resolved.get("notes", {}))
         self.protected_entities = resolved.get("protected_entities", {})
         self.errors = list(resolved.get("errors") or [])
+        # The saved queries the code reads, for the query editor to name.
+        self.saved_queries = list(resolved.get("saved_queries") or [])
 
 
 async def resolve_loadables_for_code(
