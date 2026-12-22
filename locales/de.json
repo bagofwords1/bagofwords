@@ -2512,6 +2512,20 @@
       "queryThisAgent": "dieser Agent",
       "queryAll": "alle Prompts"
     },
+    "searchSavedQueries": {
+      "searching": "Suche gespeicherte Abfragen für {terms}…",
+      "searched": "Gespeicherte Abfragen gesucht für {terms} · {count}",
+      "searchingAll": "Suche gespeicherte Abfragen…",
+      "listed": "Gespeicherte Abfragen aufgelistet · {count}",
+      "page": "{from}–{to} von {total}",
+      "showMore": "{count} weitere anzeigen",
+      "parameter": "Parameter",
+      "type": "Typ",
+      "options": "Optionen",
+      "open": "Gespeicherte Abfrage öffnen",
+      "untitled": "Ohne Titel",
+      "empty": "Keine passenden gespeicherten Abfragen."
+    },
     "listConnections": {
       "listing": "Verbindungen werden aufgelistet…",
       "listed": "Verbindungen aufgelistet",

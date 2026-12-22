@@ -2512,6 +2512,20 @@
       "queryThisAgent": "questo agente",
       "queryAll": "tutti i prompt"
     },
+    "searchSavedQueries": {
+      "searching": "Ricerca di query salvate per {terms}…",
+      "searched": "Query salvate cercate per {terms} · {count}",
+      "searchingAll": "Ricerca di query salvate…",
+      "listed": "Query salvate elencate · {count}",
+      "page": "{from}–{to} di {total}",
+      "showMore": "Mostra altre {count}",
+      "parameter": "Parametro",
+      "type": "Tipo",
+      "options": "Opzioni",
+      "open": "Apri query salvata",
+      "untitled": "Senza titolo",
+      "empty": "Nessuna query salvata corrispondente."
+    },
     "listConnections": {
       "listing": "Elenco delle connessioni…",
       "listed": "Connessioni elencate",

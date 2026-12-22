@@ -231,6 +231,7 @@ const TOOL_LABELS: Record<string, { running: string; done: string }> = {
     create_data: { running: 'Creating data', done: 'Created data' },
     describe_tables: { running: 'Describing tables', done: 'Described tables' },
     describe_entity: { running: 'Reading entity', done: 'Read entity' },
+    search_saved_queries: { running: 'Searching saved queries', done: 'Searched saved queries' },
     read_query: { running: 'Reading query', done: 'Read query' },
     run_query: { running: 'Running query', done: 'Ran query' },
     read_artifact: { running: 'Reading dashboard', done: 'Read dashboard' },

@@ -77,6 +77,7 @@ import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
 import SearchFilesTool from '~/components/tools/SearchFilesTool.vue'
 import SearchInstructionsTool from '~/components/tools/SearchInstructionsTool.vue'
 import SearchPromptsTool from '~/components/tools/SearchPromptsTool.vue'
+import SearchSavedQueriesTool from '~/components/tools/SearchSavedQueriesTool.vue'
 import SearchReportsTool from '~/components/tools/SearchReportsTool.vue'
 import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import SetReportAgentsTool from '~/components/tools/SetReportAgentsTool.vue'
@@ -236,6 +237,8 @@ export function getToolComponent(toolName: string): any {
 			return EditPromptTool
 		case 'search_prompts':
 			return SearchPromptsTool
+		case 'search_saved_queries':
+			return SearchSavedQueriesTool
 		case 'list_connections':
 			return ListConnectionsTool
 		case 'get_connection':

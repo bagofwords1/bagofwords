@@ -469,6 +469,7 @@ import CancelWaitTool from '~/components/tools/CancelWaitTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
 import EditPromptTool from '~/components/tools/EditPromptTool.vue'
 import SearchPromptsTool from '~/components/tools/SearchPromptsTool.vue'
+import SearchSavedQueriesTool from '~/components/tools/SearchSavedQueriesTool.vue'
 import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
 import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
@@ -1125,6 +1126,8 @@ function getToolComponent(toolName: string) {
             return EditPromptTool
         case 'search_prompts':
             return SearchPromptsTool
+        case 'search_saved_queries':
+            return SearchSavedQueriesTool
         case 'list_connections':
             return ListConnectionsTool
         case 'get_connection':
