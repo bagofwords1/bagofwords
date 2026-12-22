@@ -83,7 +83,7 @@ from app.ai.utils.token_counter import count_tokens
 DEFAULT_CONTEXT_LIMITS = {
     "messages_max": 40,        # last N messages
     "observations_max": 8,   # last N observations
-    "entities_max": 10,      # saved queries offered to the planner per turn
+    "entities_max": 5,       # saved queries shown in full per turn (the rest by title)
 }
 
 # Hard ceiling for the assembled prompt (tokens).  Bedrock Sonnet caps at
@@ -144,6 +144,16 @@ def _trim_text_tail(text: str, keep_ratio: float, label: str = "") -> str:
     trimmed = text[-char_limit:]
     prefix = f"... ({label} trimmed to fit context budget)\n" if label else "... (trimmed)\n"
     return prefix + trimmed
+
+
+def _trim_text_head(text: str, keep_ratio: float, label: str = "") -> str:
+    """Trim text keeping its start, on a line break: for a section that lists
+    the most relevant entries first."""
+    kept = (text or "")[:int(len(text or "") * keep_ratio)]
+    if not text or len(kept) == len(text):
+        return text
+    kept = kept.rsplit("\n", 1)[0]
+    return f"{kept}\n... ({label} trimmed to fit context budget)" if label else f"{kept}\n... (trimmed)"
 
 
 def _trim_messages_keep_pinned(text: str, keep_ratio: float) -> str:
@@ -242,7 +252,7 @@ def trim_context_to_budget(
     Mutates *planner_input* in place. Unlike the previous ratio-based
     best-effort (one fixed cut per section, then give up), this ENFORCES the
     budget: each section in ``_TRIM_STAGES`` is halved repeatedly — keeping
-    the tail, newest content — until the total estimate fits or the section
+    the tail, newest content (the head, best matches, for entities) — until the total estimate fits or the section
     hits the floor, then the next section is attacked. A prompt only stays
     over budget when every section is already at its floor, which is logged
     as a warning instead of silently sending a prompt the provider will
@@ -308,7 +318,9 @@ def trim_context_to_budget(
                     break  # only the pinned summary/opening exchange is left
                 setattr(planner_input, field, trimmed)
                 continue
-            setattr(planner_input, field, _trim_text_tail(text, 0.5, field))
+            # Saved queries that match the ask come first, the index after.
+            trim = _trim_text_head if field == "entities_context" else _trim_text_tail
+            setattr(planner_input, field, trim(text, 0.5, field))
         if cut_from is not None and field == "instructions":
             # Cutting into admin-authored instructions is a last resort the
             # org should hear about — it means the always-load corpus (or the

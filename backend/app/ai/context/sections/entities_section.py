@@ -24,10 +24,23 @@ class EntityItem(BaseModel):
     refreshed_at: Optional[str] = None
 
 
+class EntityIndexEntry(BaseModel):
+    """A saved query listed by title only."""
+    title: str
+    parameters: List[str] = []
+    # Set where the title does not identify the query (shared or empty).
+    id: Optional[str] = None
+    ds_names: List[str] = []
+
+
 class EntitiesSection(ContextSection):
     tag_name: ClassVar[str] = "entities"
 
+    # The saved queries that match the ask, in full.
     items: List[EntityItem] = []
+    # The others on these agents, by title; ``index_total`` counts them all.
+    index: List[EntityIndexEntry] = []
+    index_total: int = 0
     allow_llm_see_data: bool = True  # Controls sample vs profile rendering
 
     def _build_profile(self, data: Any) -> Dict[str, Any]:
@@ -135,8 +148,23 @@ class EntitiesSection(ContextSection):
             return ""
         return xml_tag("parameters", "\n".join(rows))
 
+    def _render_index(self) -> str:
+        lines: List[str] = []
+        for entry in self.index:
+            line = " ".join(entry.title.split())[:160] or "(untitled)"
+            notes = []
+            if entry.id:
+                notes.append(f"id: {entry.id}")
+            if entry.ds_names:
+                notes.append(f"agent: {', '.join(entry.ds_names)}")
+            if entry.parameters:
+                notes.append(f"params: {', '.join(entry.parameters)}")
+            lines.append("- " + xml_escape(line + (f" ({'; '.join(notes)})" if notes else "")))
+        return xml_tag("saved_query_index", "\n".join(lines),
+                       {"shown": str(len(self.index)), "total": str(self.index_total)})
+
     def render(self) -> str:
-        if not self.items:
+        if not self.items and not self.index:
             return xml_tag(self.tag_name, "No entities matched")
         
         parts: List[str] = []
@@ -191,6 +219,10 @@ class EntitiesSection(ContextSection):
                 )
             )
         
+        # Last, so a prompt cut to fit loses titles before it loses a match.
+        if self.index:
+            parts.append(self._render_index())
+
         return xml_tag(self.tag_name, "\n".join(parts), {"count": str(len(self.items))})
 
 
