@@ -5960,6 +5960,8 @@
     "copyFailed": "Kopieren fehlgeschlagen",
     "includeDataTab": "Registerkarte „Daten“ einschließen",
     "includeDataTabDesc": "Empfänger sehen den vollständigen Datenverlauf und den Prozess, mit dem dieser Bericht erstellt wurde",
+    "includeCodeData": "Code und Daten einschließen",
+    "includeCodeDataDesc": "Betrachter sehen Code und Ergebnisse jedes Schritts.",
     "allowChat": "Chat erlauben",
     "allowChatDesc": "Angemeldete Mitglieder des Arbeitsbereichs können Fragen zu diesem Dashboard stellen",
     "allowChatDescDoc": "Angemeldete Mitglieder des Arbeitsbereichs können Fragen zu diesem Dokument stellen",

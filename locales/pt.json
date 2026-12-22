@@ -5960,6 +5960,8 @@
     "copyFailed": "Falha ao copiar",
     "includeDataTab": "Incluir a aba Dados",
     "includeDataTabDesc": "Os destinatários verão o histórico completo dos dados e o processo usado para gerar este relatório",
+    "includeCodeData": "Incluir código e dados",
+    "includeCodeDataDesc": "Quem visualiza pode ver o código e os resultados de cada etapa.",
     "allowChat": "Permitir chat",
     "allowChatDesc": "Membros do espaço de trabalho conectados podem fazer perguntas sobre este painel",
     "allowChatDescDoc": "Membros conectados do espaço de trabalho podem fazer perguntas sobre este documento",

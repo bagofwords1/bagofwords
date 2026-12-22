@@ -5960,6 +5960,8 @@
     "copyFailed": "Échec de la copie",
     "includeDataTab": "Inclure l'onglet Données",
     "includeDataTabDesc": "Les destinataires verront l'historique complet des données et le processus utilisé pour générer ce rapport",
+    "includeCodeData": "Inclure le code et les données",
+    "includeCodeDataDesc": "Les lecteurs voient le code et les résultats de chaque étape.",
     "allowChat": "Autoriser le chat",
     "allowChatDesc": "Les membres connectés de l'espace de travail peuvent poser des questions sur ce tableau de bord",
     "allowChatDescDoc": "Les membres connectés de l'espace de travail peuvent poser des questions sur ce document",

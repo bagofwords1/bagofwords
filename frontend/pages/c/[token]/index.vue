@@ -231,6 +231,7 @@
                                                         :tool-execution="block.tool_execution"
                                                         :initially-collapsed="!!runFold(m)"
                                                         :readonly="true"
+                                                        v-bind="toolDataProps(block.tool_execution)"
                                                     />
                                                 </ToolAgentScope>
                                                 <!-- Fallback to generic expandable tool display -->
@@ -526,6 +527,13 @@ const conversation = ref<any>({
     completions: [],
     created_at: null,
 })
+// The server decides whether this viewer may read the generated code: a viewer
+// without a session holds no permissions of their own to ask.
+// Shared without code and data: the result card has nothing to show.
+function toolDataProps(te: any): Record<string, any> {
+    return te?.tool_name === 'create_data' && conversation.value?.include_data === false ? { hidePreview: true } : {}
+}
+provide(CODE_VISIBILITY, computed(() => conversation.value?.can_view_code === true))
 
 // ---------------------------------------------------------------------------
 // What this page can actually render: a user prompt, or an assistant turn with

@@ -7644,6 +7644,8 @@
     "copyFailed": "No se pudo copiar",
     "includeDataTab": "Incluir pestaña de datos",
     "includeDataTabDesc": "Los destinatarios verán el historial completo de datos y el proceso utilizado para generar este informe",
+    "includeCodeData": "Incluir código y datos",
+    "includeCodeDataDesc": "Se podrán ver el código y los resultados de cada paso.",
     "bowCredit": "Insignia “Hecho con BOW”",
     "bowCreditDesc": "Se muestra en la esquina de las páginas de este dashboard. El ajuste de la organización puede desactivarla en todas partes.",
     "allowChat": "Permitir chat",

@@ -278,6 +278,15 @@
                     </div>
                 </section>
 
+                <!-- What a shared conversation carries. The server builds the
+                     link's payload from it, so off means not sent. -->
+                <section v-if="shareType === 'conversation' && isShared" class="mt-4 mb-2">
+                    <UCheckbox :model-value="includeCodeData" :disabled="isSaving" data-testid="share-include-code-data"
+                        :ui="{ label: 'text-sm font-normal text-gray-900 dark:text-gray-100', help: 'text-xs text-ink-muted' }"
+                        :label="$t('share.includeCodeData')" :help="$t('share.includeCodeDataDesc')"
+                        @update:model-value="onIncludeCodeDataChange" />
+                </section>
+
                 <!-- Email the link (optional), folded away until asked for. -->
                 <div v-if="smtpEnabled && isShared && (!dashboardMode || canShare)" class="mb-2">
                     <button v-if="!showEmail" @click="showEmail = true" data-testid="share-email-toggle"
@@ -456,6 +465,7 @@ const visibilityField = computed(() =>
     props.shareType === 'artifact' ? 'artifact_visibility' : 'conversation_visibility'
 )
 
+const includeCodeData = ref(!!props.report?.conversation_include_data)
 const isShared = computed(() => currentVisibility.value !== 'none')
 
 const shareDescription = computed(() =>
@@ -662,6 +672,7 @@ const fetchVisibility = async () => {
                 publicSharingFetched.value = data.public_sharing_allowed
                 if (props.report) props.report.public_sharing_allowed = data.public_sharing_allowed
             }
+            applyIncludeCodeData(data)
             hasRls.value = !!data.has_rls
             hasUserScoped.value = !!data.has_user_scoped
             if (data.conversation_share_token !== undefined) {
@@ -670,6 +681,18 @@ const fetchVisibility = async () => {
             }
         }
     } catch { /* silent */ }
+}
+
+const applyIncludeCodeData = (data: any) => {
+    if (typeof data?.conversation_include_data !== 'boolean') return
+    includeCodeData.value = data.conversation_include_data
+    if (props.report) props.report.conversation_include_data = data.conversation_include_data
+}
+
+const onIncludeCodeDataChange = async (on: boolean) => {
+    const before = includeCodeData.value
+    includeCodeData.value = on
+    if (!(await saveVisibility(currentVisibility.value, undefined, undefined, { include_code_data: on }))) includeCodeData.value = before
 }
 
 const fetchShares = async () => {
@@ -799,11 +822,11 @@ const removeFromDashboard = async (entry: any) => {
     }
 }
 
-const saveVisibility = async (visibility: string, userIds?: string[], groupIds?: string[]) => {
+const saveVisibility = async (visibility: string, userIds?: string[], groupIds?: string[], extra: { include_code_data?: boolean } = {}) => {
     if (dashboardMode.value) return saveDashboardSharing(visibility, userIds, groupIds)
     isSaving.value = true
     try {
-        const body: any = { visibility }
+        const body: any = { visibility, ...extra }
         if (userIds) body.shared_user_ids = userIds
         if (groupIds) body.shared_group_ids = groupIds
         const res = await useMyFetch(`/reports/${props.report.id}/visibility/${props.shareType}`, {
@@ -823,15 +846,18 @@ const saveVisibility = async (visibility: string, userIds?: string[], groupIds?:
             const token = data.conversation_share_token ?? null
             conversationShareToken.value = token
             if (props.report) props.report.conversation_share_token = token
+            applyIncludeCodeData(data)
         }
 
         toast.add({
             title: visibility === 'none' ? t('share.sharingDisabled') : t('share.sharingUpdated'),
             color: 'green',
         })
+        return true
     } catch (e) {
         // A refusal carries its reason (e.g. a conversation over access-rule data can't be shared).
         toast.add({ title: t('share.sharingFailed'), description: getErrorMessage(e), color: 'red' })
+        return false
     } finally {
         isSaving.value = false
     }

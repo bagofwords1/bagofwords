@@ -7721,6 +7721,8 @@
     "copyFailed": "Failed to copy",
     "includeDataTab": "Include Data Tab",
     "includeDataTabDesc": "Recipients will see the complete data history and process used to generate this report",
+    "includeCodeData": "Include code and data",
+    "includeCodeDataDesc": "Viewers can see the code and results behind each step.",
     "bowCredit": "“Made with BOW” badge",
     "bowCreditDesc": "Shown in the corner of this dashboard's pages. The organization's setting can turn it off everywhere.",
     "allowChat": "Allow chat",

@@ -5960,6 +5960,8 @@
     "copyFailed": "Det gick inte att kopiera",
     "includeDataTab": "Inkludera fliken Data",
     "includeDataTabDesc": "Mottagarna ser hela datahistoriken och processen som användes för att skapa den här rapporten",
+    "includeCodeData": "Inkludera kod och data",
+    "includeCodeDataDesc": "Läsare kan se koden och resultaten för varje steg.",
     "allowChat": "Tillåt chatt",
     "allowChatDesc": "Inloggade medlemmar i arbetsytan kan ställa frågor om den här instrumentpanelen",
     "allowChatDescDoc": "Inloggade medlemmar i arbetsytan kan ställa frågor om det här dokumentet",

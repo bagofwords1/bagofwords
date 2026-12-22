@@ -5960,6 +5960,8 @@
     "copyFailed": "Impossibile copiare",
     "includeDataTab": "Includi la scheda Dati",
     "includeDataTabDesc": "I destinatari vedranno la cronologia completa dei dati e il processo utilizzato per generare questo report",
+    "includeCodeData": "Includi codice e dati",
+    "includeCodeDataDesc": "Chi visualizza può vedere codice e risultati di ogni passaggio.",
     "allowChat": "Consenti chat",
     "allowChatDesc": "I membri dell'area di lavoro che hanno effettuato l'accesso possono porre domande su questa dashboard",
     "allowChatDescDoc": "I membri dell'area di lavoro che hanno effettuato l'accesso possono fare domande su questo documento",
