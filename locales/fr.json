@@ -5958,7 +5958,7 @@
     "sharingFailed": "Échec de la mise à jour du partage",
     "userNotFound": "Utilisateur introuvable dans l'organisation",
     "copyFailed": "Échec de la copie",
-    "copyManually": "La copie automatique a échoué. Copiez le lien ici :",
+    "copyManually": "La copie automatique a échoué. Sélectionnez le lien et copiez-le.",
     "includeDataTab": "Inclure l'onglet Données",
     "includeDataTabDesc": "Les destinataires verront l'historique complet des données et le processus utilisé pour générer ce rapport",
     "allowChat": "Autoriser le chat",

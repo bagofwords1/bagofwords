@@ -5958,7 +5958,7 @@
     "sharingFailed": "Freigabe konnte nicht aktualisiert werden",
     "userNotFound": "Benutzer in Organisation nicht gefunden",
     "copyFailed": "Kopieren fehlgeschlagen",
-    "copyManually": "Automatisches Kopieren fehlgeschlagen. Kopieren Sie den Link hier:",
+    "copyManually": "Automatisches Kopieren fehlgeschlagen. Markieren und kopieren Sie den Link.",
     "includeDataTab": "Registerkarte „Daten“ einschließen",
     "includeDataTabDesc": "Empfänger sehen den vollständigen Datenverlauf und den Prozess, mit dem dieser Bericht erstellt wurde",
     "allowChat": "Chat erlauben",

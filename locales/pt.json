@@ -5958,7 +5958,7 @@
     "sharingFailed": "Falha ao atualizar compartilhamento",
     "userNotFound": "Usuário não encontrado na organização",
     "copyFailed": "Falha ao copiar",
-    "copyManually": "Não foi possível copiar automaticamente. Copie o link aqui:",
+    "copyManually": "Não foi possível copiar automaticamente. Selecione o link e copie-o.",
     "includeDataTab": "Incluir a aba Dados",
     "includeDataTabDesc": "Os destinatários verão o histórico completo dos dados e o processo usado para gerar este relatório",
     "allowChat": "Permitir chat",
