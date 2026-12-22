@@ -949,3 +949,27 @@ def test_whatsapp_test_with_two_linked_numbers_uses_the_latest_one(cast, test_cl
     assert r.status_code == 200, r.text
     assert r.json()["results"]["whatsapp"] == "sent", r.json()
     assert sent == [(new_number, "972500000002")]
+
+
+@pytest.mark.e2e
+def test_the_next_send_is_on_the_right_weekday_in_the_org_timezone(cast, test_client):
+    """A Monday-08:00 schedule fires on Monday at 08:00 in the org's timezone,
+    and the panel is told which zone that is. (The preview used crontab
+    weekday numbering that starts at Monday, and the server's own zone.)"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    c = cast({"timezone": "Asia/Jerusalem"})
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    r = test_client.put(f"/api/broadcasts/{bid}/schedule", json={"cron": "0 8 * * 1", "mode": "saved"},
+                        headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    sc = r.json()["broadcast"]["schedule"]
+    assert sc["timezone"] == "Asia/Jerusalem"
+    nxt = datetime.fromisoformat(sc["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
+    assert (nxt.weekday(), nxt.hour, nxt.minute) == (0, 8, 0)
+
+    r = test_client.put(f"/api/broadcasts/{bid}/schedule", json={"cron": "0 6 10 * *", "mode": "saved"},
+                        headers=_h(c["admin"]["token"], c["org"]))
+    nxt = datetime.fromisoformat(r.json()["broadcast"]["schedule"]["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
+    assert (nxt.day, nxt.hour) == (10, 6)

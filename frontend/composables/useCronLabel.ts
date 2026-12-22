@@ -12,6 +12,10 @@ export function useCronLabel(translate?: (key: string, values?: any) => string) 
   // A caller inside a chat response passes its response-scoped `t`, so the
   // label is in the reply's language, not the app's.
   const t = translate || useI18n().t
+  // The time in the active locale: "6:00 AM" in English (as before), "6:00"
+  // in Hebrew, where a hard-coded AM/PM read backwards in right-to-left text.
+  let lang = 'en'
+  try { lang = String((useI18n().locale as any)?.value || 'en') } catch { /* no i18n context */ }
   const { formatDateTime } = useFormatDate()
 
   // A one-time task stores its instant in `run_once_at` and the "@once"
@@ -32,9 +36,14 @@ export function useCronLabel(translate?: (key: string, values?: any) => string) 
 
     if (min !== '*' && hour !== '*' && !isStep(hour)) {
       const h = parseInt(hour)
-      const ampm = h >= 12 ? 'PM' : 'AM'
-      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h
-      const time = `${h12}:${min.padStart(2, '0')} ${ampm}`
+      const m = parseInt(min) || 0
+      let time: string
+      try {
+        time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(Date.UTC(2000, 0, 1, h, m))
+      } catch {
+        const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h
+        time = `${h12}:${min.padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
+      }
 
       if (dow === '*' && dom === '*') return t('scheduled.dailyAt', { time })
       if (dow !== '*') {
