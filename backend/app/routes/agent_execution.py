@@ -10,7 +10,10 @@ from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, trace_identity
 from app.schemas.agent_execution_schema import ContextSnapshotSchema
-from app.schemas.agent_execution_trace_schema import AgentExecutionTraceResponse, ConversationTraceResponse
+from app.schemas.agent_execution_trace_schema import (
+    AgentExecutionTraceResponse, ConversationTraceResponse, RevealedRunResponse,
+)
+from app.services import private_content
 from app.services.console_service import ConsoleService
 from app.services.viewer_data_policy import org_has_company_policy
 from app.services.diagnosis.service import diagnosis_service
@@ -44,7 +47,30 @@ async def _assert_execution_visible(
     await scope.assert_run_visible(db, agent_execution_id, str(report_id))
 
 
-async def _trace(db, organization, user, execution_id):
+async def _trace(db, organization, user, execution_id, *, revealed: bool = False):
+    """A run's trace for this viewer. A run that used a private connection and
+    belongs to someone else comes back with its content withheld, unless an
+    audited reveal opened it for this request (``revealed``)."""
+    run = (await db.execute(select(AgentExecution.content_private, AgentExecution.user_id).where(
+        AgentExecution.id == str(execution_id), AgentExecution.organization_id == organization.id))).first()
+    withheld = bool(run) and not revealed and private_content.is_hidden(run.content_private, run.user_id, str(user.id))
+    trace = await _full_trace(db, organization, user, execution_id, sql_blocks=not withheld)
+    if withheld:
+        return private_content.withhold_trace(
+            trace, can_reveal_run=await private_content.can_reveal(db, organization, user))
+    snapshot = trace.head_context_snapshot
+    if snapshot is not None and not (run and run.user_id and str(run.user_id) == str(user.id)):
+        # Someone else's run: a personal drive's file names stay out of the
+        # context view even when the run never called a tool on it.
+        view = await private_content.redact_private_catalog(db, snapshot.context_view_json)
+        if view is not snapshot.context_view_json:
+            from app.schemas.agent_execution_schema import ContextSnapshotSchema
+            trace.head_context_snapshot = ContextSnapshotSchema.model_validate(snapshot).model_copy(
+                update={"context_view_json": view})
+    return trace
+
+
+async def _full_trace(db, organization, user, execution_id, *, sql_blocks: bool = True):
     from app.core.permission_resolver import resolve_permissions
     from app.models.folder import Folder
     from app.models.data_source import DataSource
@@ -63,7 +89,7 @@ async def _trace(db, organization, user, execution_id):
             QueryExecution.policy_version.is_not(None), QueryExecution.status == "success",
         ).order_by(QueryExecution.created_at, QueryExecution.id))).all()
         blocks = []
-        for read in reads:
+        for read in (reads if sql_blocks else []):
             if (not can_view_code(rights) or not read.query_text or (str(read.user_id) != str(user.id) and
                     not rights.has_resource_permission("connection", read.connection_id, "manage_connection"))):
                 continue
@@ -110,7 +136,21 @@ async def get_context_snapshot(
     await _assert_execution_visible(db, organization, scope, agent_execution_id)
     if await org_has_company_policy(db, organization.id):
         raise HTTPException(status_code=404, detail="Stored context unavailable")
-    return await context_snapshot_service.get_context_snapshot(db, agent_execution_id, id)
+    run = (await db.execute(select(AgentExecution.content_private, AgentExecution.user_id).where(
+        AgentExecution.id == agent_execution_id, AgentExecution.organization_id == organization.id))).first()
+    if run and private_content.is_hidden(run.content_private, run.user_id, str(current_user.id)):
+        # The context is the conversation so far; a private run's is its owner's.
+        raise HTTPException(status_code=403, detail="This run's content is private")
+    # get_snapshot reads by id alone: the snapshot must belong to the run the
+    # caller was just admitted to.
+    snapshot = await context_snapshot_service.get_snapshot(db, id)
+    if snapshot is None or str(snapshot.agent_execution_id) != str(agent_execution_id):
+        raise HTTPException(status_code=404, detail="Context snapshot not found")
+    if not (run and run.user_id and str(run.user_id) == str(current_user.id)):
+        view = await private_content.redact_private_catalog(db, snapshot.context_view_json)
+        if view is not snapshot.context_view_json:
+            snapshot = ContextSnapshotSchema.model_validate(snapshot).model_copy(update={"context_view_json": view})
+    return snapshot
 
 @router.get("/console/agent_executions/{agent_execution_id}", response_model=AgentExecutionTraceResponse)
 async def get_agent_execution_trace(
@@ -123,6 +163,39 @@ async def get_agent_execution_trace(
     """Get agent execution with completion blocks and minimal metadata for the trace modal."""
     await _assert_execution_visible(db, organization, scope, agent_execution_id)
     return await _trace(db, organization, current_user, agent_execution_id)
+
+@router.post("/console/agent_executions/{agent_execution_id}/reveal", response_model=RevealedRunResponse)
+async def reveal_private_run(
+    agent_execution_id: str,
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    scope: ConsoleScope = Depends(trace_identity)
+):
+    """Show one private run's content to a full admin, once, for this request.
+
+    Allowed only while the organization lets full admins view private content
+    (``allow_admin_private_content``). The audit entry is written before any
+    content is read; nothing about the reveal is remembered afterwards.
+    """
+    await _assert_execution_visible(db, organization, scope, agent_execution_id)
+    execution = (await db.execute(select(AgentExecution).where(
+        AgentExecution.id == agent_execution_id, AgentExecution.organization_id == organization.id,
+    ))).scalar_one_or_none()
+    if execution is None:
+        raise HTTPException(status_code=404, detail="Agent execution not found")
+    if not private_content.is_hidden(execution.content_private, execution.user_id, str(current_user.id)):
+        raise HTTPException(status_code=400, detail="This run's content is not withheld from you")
+    await private_content.reveal(db, organization, current_user, execution)
+    trace = await _trace(db, organization, current_user, agent_execution_id, revealed=True)
+    turn = None
+    if execution.report_id and not await org_has_company_policy(db, organization.id):
+        conv = await console_service.get_report_conversation(
+            db, organization, str(execution.report_id), viewer_id=str(current_user.id),
+            visible_run_ids={str(execution.id)}, revealed_run_ids={str(execution.id)},
+        )
+        turn = next((t for t in conv.turns if t.agent_execution_id == str(execution.id)), None)
+    return RevealedRunResponse(turn=turn, trace=trace)
 
 @router.get("/console/agent_executions/by-completion/{completion_id}", response_model=AgentExecutionTraceResponse)
 async def get_agent_execution_trace_by_completion(
@@ -170,6 +243,8 @@ async def get_report_conversation(
         )
     conv.viewer_can_read_queries = await _viewer_can_read_queries(
         db, organization, current_user, report_id)
+    if conv.private_turns or any(t.content_withheld for t in conv.turns):
+        conv.can_reveal_private = await private_content.can_reveal(db, organization, current_user)
     return conv
 
 

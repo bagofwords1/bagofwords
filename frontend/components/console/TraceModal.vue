@@ -6,7 +6,7 @@
                 <div class="flex flex-wrap md:flex-nowrap items-start justify-between gap-x-4 gap-y-2">
                     <div class="min-w-0 flex-1 md:flex-initial order-1">
                         <h3 class="text-base font-semibold text-gray-900 dark:text-white truncate">
-                            {{ conversation?.report_title || $t('traceModal.title') }}
+                            {{ conversation?.report_title || (conversation?.private_turns ? $t('traceModal.privateContent.conversationTitle') : $t('traceModal.title')) }}
                         </h3>
                         <div class="flex items-center gap-2 mt-1 text-xs text-gray-500 dark:text-gray-400 min-w-0">
                             <span v-if="conversation?.user_name" class="inline-flex items-center gap-1 min-w-0">
@@ -103,8 +103,24 @@
                                 <UIcon :name="machineTurnIcon(turn)" class="w-3.5 h-3.5" />
                                 <span class="font-medium">{{ machineTurnLabel(turn) }}</span>
                             </div>
+                            <!-- The turn used a private connection and belongs to
+                                 someone else: which tools ran, not what was said. -->
+                            <div v-if="turn.content_withheld" data-testid="trace-private-turn"
+                                 class="mb-2 rounded-lg border border-dashed border-line-strong bg-surface-subtle px-3 py-2.5 cursor-pointer"
+                                 @click="selectTurn(turn)">
+                                <div class="flex items-start gap-2">
+                                    <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 flex-shrink-0 mt-px text-ink-muted" />
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-medium text-ink">{{ $t('traceModal.privateContent.title') }}</div>
+                                        <div class="mt-0.5 text-2xs text-ink-muted leading-snug">{{ $t('traceModal.privateContent.turnHint') }}</div>
+                                        <div v-if="(turn.tool_names || []).length" class="mt-1.5 flex flex-wrap gap-1" data-testid="trace-private-turn-tools">
+                                            <span v-for="name in turn.tool_names" :key="name" class="px-1.5 py-0.5 rounded bg-surface border border-line text-2xs font-mono text-ink-2" dir="ltr">{{ name }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             <!-- User bubble -->
-                            <div class="flex justify-end mb-2">
+                            <div v-else class="flex justify-end mb-2">
                                 <div :class="['max-w-[88%] rounded-xl px-3 py-2 text-sm whitespace-pre-line break-words', turn.trigger_source ? 'bg-indigo-50/60 dark:bg-indigo-500/10 text-gray-600 dark:text-gray-300 line-clamp-4' : 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100']" dir="auto">{{ turn.user_prompt || '—' }}</div>
                             </div>
                             <!-- Assistant blocks -->
@@ -321,6 +337,29 @@
                             <span class="font-mono flex-shrink-0">{{ $t('traceModal.tokensInOut', { input: formatTokens(m.input_tokens), output: formatTokens(m.output_tokens) }) }}</span>
                             <span class="font-mono flex-shrink-0">{{ formatCost(m.cost_usd) }}</span>
                         </div>
+                    </div>
+
+                    <!-- Private connection, someone else's run: say what is shown and
+                         what is not; a full admin may reveal it when the org allows. -->
+                    <div v-if="traceData?.content_withheld" data-testid="trace-private-banner"
+                         class="px-4 md:px-5 py-2.5 border-b border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 flex items-start gap-2">
+                        <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-medium text-ink">{{ $t('traceModal.privateContent.title') }}</div>
+                            <div class="mt-0.5 text-2xs text-ink-2 leading-snug">{{ $t('traceModal.privateContent.traceHint') }}</div>
+                            <div v-if="revealError" class="mt-1 text-2xs text-red-600 dark:text-red-400" role="alert">{{ revealError }}</div>
+                        </div>
+                        <UButton v-if="traceData.can_reveal && selectedTurn" size="xs" color="amber" variant="soft"
+                                 icon="i-heroicons-eye" :loading="isRevealing" data-testid="trace-reveal-button"
+                                 :title="$t('traceModal.privateContent.revealHint')"
+                                 @click="revealTurn(selectedTurn)">
+                            {{ $t('traceModal.privateContent.reveal') }}
+                        </UButton>
+                    </div>
+                    <div v-else-if="selectedTurn && revealed[selectedTurn.completion_id || '']" data-testid="trace-revealed-banner"
+                         class="px-4 md:px-5 py-2 border-b border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 flex items-center gap-2 text-2xs text-ink-2">
+                        <UIcon name="i-heroicons-eye" class="w-4 h-4 flex-shrink-0 text-amber-700 dark:text-amber-400" />
+                        <span>{{ $t('traceModal.privateContent.revealed') }}</span>
                     </div>
 
                     <div class="relative flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-5">
@@ -968,6 +1007,10 @@ interface AgentExecutionTraceResponse {
     latest_feedback?: CompletionFeedbackUI | null
     build?: InstructionBuild
     timing_breakdown?: TimingBreakdown | null
+    // Private connection, someone else's run: blocks keep tool, status and
+    // timing only. can_reveal: this viewer may reveal it (audited).
+    content_withheld?: boolean
+    can_reveal?: boolean
 }
 
 interface ConversationTurn {
@@ -1002,6 +1045,9 @@ interface ConversationTurn {
     sub_agent_wave_id?: string | null
     completion_blocks?: any[]
     memory?: any
+    // Private connection, someone else's turn: content withheld.
+    content_withheld?: boolean
+    tool_names?: string[]
 }
 
 interface ConversationTraceResponse {
@@ -1020,6 +1066,8 @@ interface ConversationTraceResponse {
     checkins?: CheckinTrace[]
     hidden_turns?: number
     sub_agent_runs?: number
+    private_turns?: number
+    can_reveal_private?: boolean
 }
 
 interface Props {
@@ -1042,6 +1090,11 @@ const isLoading = ref(false)
 const isConvLoading = ref(false)
 const traceData = ref<AgentExecutionTraceResponse | null>(null)
 const conversation = ref<ConversationTraceResponse | null>(null)
+// Private runs a full admin revealed while this modal is open, by completion
+// id. Each reveal is one audited request; closing the modal forgets them.
+const revealed = ref<Record<string, { turn: ConversationTurn | null, trace: AgentExecutionTraceResponse }>>({})
+const isRevealing = ref(false)
+const revealError = ref<string | null>(null)
 
 // Query editor opened by a result card's Edit (see the template's note).
 const showQueryEditor = ref(false)
@@ -1366,6 +1419,8 @@ const visibleLeftItems = computed(() => {
 // Methods
 const fetchConversation = async () => {
     if (!props.reportId) return
+    revealed.value = {}
+    revealError.value = null
     isConvLoading.value = true
     try {
         const response = await useMyFetch<ConversationTraceResponse>(`/api/console/reports/${props.reportId}/conversation`)
@@ -1618,6 +1673,14 @@ const segmentClass = (s: TimingSegment) => ({
 const fetchTraceData = async () => {
     if (!props.reportId || !selectedCompletionId.value) return
 
+    revealError.value = null
+    const alreadyRevealed = revealed.value[selectedCompletionId.value]
+    if (alreadyRevealed) {
+        traceData.value = alreadyRevealed.trace
+        selectedItem.value = { id: 'overview', title: 'Overview', created_at: traceData.value?.agent_execution?.started_at }
+        selectedItemType.value = 'block'
+        return
+    }
     isLoading.value = true
     traceData.value = null
     selectedItem.value = null
@@ -1636,6 +1699,39 @@ const fetchTraceData = async () => {
         console.error('Failed to fetch trace data:', error)
     } finally {
         isLoading.value = false
+    }
+}
+
+// One private run, shown to a full admin for as long as this modal stays open.
+// The server writes the audit entry before it returns any content.
+const revealTurn = async (turn: ConversationTurn) => {
+    if (!turn?.agent_execution_id || !turn.completion_id || isRevealing.value) return
+    isRevealing.value = true
+    revealError.value = null
+    try {
+        const response = await useMyFetch<{ turn: ConversationTurn | null, trace: AgentExecutionTraceResponse }>(
+            `/api/console/agent_executions/${turn.agent_execution_id}/reveal`, { method: 'POST' })
+        if (response.error.value || !response.data.value) {
+            revealError.value = (response.error.value as any)?.data?.detail || t('traceModal.privateContent.revealFailed')
+            return
+        }
+        const bundle = response.data.value
+        revealed.value = { ...revealed.value, [turn.completion_id]: bundle }
+        if (bundle.turn && conversation.value) {
+            conversation.value = {
+                ...conversation.value,
+                turns: conversation.value.turns.map(tu => tu.agent_execution_id === turn.agent_execution_id ? bundle.turn! : tu),
+            }
+        }
+        if (selectedCompletionId.value === turn.completion_id) {
+            traceData.value = bundle.trace
+            selectedItem.value = { id: 'overview', title: 'Overview', created_at: bundle.trace?.agent_execution?.started_at }
+            selectedItemType.value = 'block'
+        }
+    } catch (error) {
+        revealError.value = t('traceModal.privateContent.revealFailed')
+    } finally {
+        isRevealing.value = false
     }
 }
 

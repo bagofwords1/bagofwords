@@ -1912,6 +1912,16 @@
       "failed": "Trace konnte nicht exportiert werden"
     },
     "hiddenTurns": "{count} späterer Schritt ausgeblendet: er oder ein früherer nutzte einen Agenten, den Sie nicht verwalten | {count} spätere Schritte ausgeblendet: sie oder ein früherer nutzten einen Agenten, den Sie nicht verwalten",
+    "privateContent": {
+      "title": "Inhalt ausgeblendet: private Verbindung",
+      "turnHint": "Dieser Schritt hat eine private Verbindung verwendet. Nur die Person, die ihn ausgeführt hat, kann ihn lesen.",
+      "traceHint": "Sie sehen, welche Tools ausgeführt wurden, ihren Status, ihre Dauer und Kosten. Frage, Antwort sowie Tool-Eingaben und -Ergebnisse sind nur für die Person sichtbar, die sie ausgeführt hat.",
+      "reveal": "Inhalt offenlegen",
+      "revealHint": "Zeigt den Inhalt dieser Ausführung und schreibt einen Audit-Eintrag",
+      "revealed": "Offengelegt, bis Sie dieses Fenster schließen. Die Offenlegung wurde im Audit-Protokoll festgehalten.",
+      "revealFailed": "Diese Ausführung konnte nicht offengelegt werden.",
+      "conversationTitle": "Private Unterhaltung"
+    },
     "contextColumns": {
       "ofTotal": "{shown} von {total} Spalten",
       "allColumns": "{total} Spalten",
@@ -4605,6 +4615,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp-Wartezeit (Tage)",
           "description": "Wie lange eine Broadcast-Nachricht wartet, bis die Person auf WhatsApp schreibt, bevor sie über den nächsten Kanal geht (1 bis 30 Tage)."
+        },
+        "allow_admin_private_content": {
+          "name": "Volladministratoren können private Inhalte sehen",
+          "description": "Ausführungen, die eine private Verbindung verwenden (persönliches Postfach, Chat oder Laufwerk), zeigen Frage, Antwort und Tool-Ergebnisse im Monitoring nur der Person, die sie ausgeführt hat. Aktivieren Sie dies, damit Volladministratoren eine solche Ausführung einzeln offenlegen können. Jede Offenlegung wird im Audit-Protokoll festgehalten, und Nutzer sehen diese Einstellung, wenn sie sich bei einer privaten Verbindung anmelden."
         }
       },
       "retention": {
@@ -5908,6 +5922,22 @@
       "orgOffNote": "Organisationsweite Warnungs-E-Mails sind aus (Einstellungen → SMTP). Aktivieren Sie sie, um dies pro Verbindung zu steuern.",
       "saveFailed": "Einstellung konnte nicht gespeichert werden."
     },
+    "monitoringLevel": {
+      "title": "Monitoring",
+      "full": "Vollständiger Inhalt",
+      "fullHint": "Administratoren und die Verantwortlichen des Agenten können diese Unterhaltungen im Monitoring öffnen.",
+      "metadata": "Nur Metadaten",
+      "metadataHint": "Das Monitoring zeigt, wer sie ausgeführt hat, wann, welche Tools verwendet wurden, Status und Kosten. Frage, Antwort und Tool-Ergebnisse bleiben bei der Person, die sie ausgeführt hat.",
+      "revealOff": "Volladministratoren können diese Unterhaltungen nicht öffnen. Ein Volladministrator kann das unter Einstellungen → KI ändern.",
+      "revealOn": "Volladministratoren können diese Unterhaltungen einzeln offenlegen. Jede Offenlegung wird im Audit-Protokoll festgehalten.",
+      "futureRuns": "Gilt für Unterhaltungen ab jetzt. Frühere behalten die Stufe, mit der sie ausgeführt wurden.",
+      "saveFailed": "Die Monitoring-Einstellung konnte nicht gespeichert werden."
+    },
+    "privacyNote": {
+      "full": "Administratoren und die Verantwortlichen dieses Agenten sehen im Monitoring Unterhaltungen, die diese Verbindung verwenden.",
+      "metadata": "Privat: Nur Sie können Unterhaltungen lesen, die diese Verbindung verwenden. Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht deren Inhalt.",
+      "metadataReveal": "Privat: Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht deren Inhalt. Volladministratoren können bei Bedarf eine offenlegen, und jede Offenlegung wird protokolliert."
+    },
     "stopFailed": "Indexierung konnte nicht gestoppt werden",
     "indexingProgressKept": "{n} bereits gelesene Element(e) bleiben erhalten – die nächste Neuindexierung setzt dort fort.",
     "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen",
@@ -7162,6 +7192,9 @@
       "expandRow": "Tool-Aufrufe anzeigen",
       "pivotReport": "Diese Unterhaltung anzeigen",
       "openReport": "Bericht öffnen",
+      "privateContent": "Privater Inhalt",
+      "privateContentHelp": "Diese Ausführung hat eine private Verbindung verwendet. Nur die Person, die sie ausgeführt hat, kann Frage und Ergebnisse lesen.",
+      "privateConversation": "Private Unterhaltung",
       "turnOf": "Zug {n} von {m}",
       "nFailed": "{n} fehlgeschlagen",
       "feedbackPositive": "Positiv",

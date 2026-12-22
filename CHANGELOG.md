@@ -1,6 +1,8 @@
 # Release Notes
 
 ## Version 0.0.659 (December 21, 2026)
+- Added a Monitoring level per connection: with "Metadata only", conversations that use it show who, when, tools and cost in Monitoring but not what was asked or answered, to admins too (#2257) — Manage connection → Monitoring; personal mailboxes, chats and drives start there
+- Added an audited reveal of one private conversation for full admins (#2257) — AI settings, "Full admins can view private content" (off by default)
 - Added IBM Cognos Analytics as a data source: query data modules and packages, run saved reports with prompt values, with reports and dashboards indexed (#2247)
 - Added User Headers to Custom API connections: each call carries the signed-in user's email, name, id, role or a directory attribute as HTTP headers (#2240)
 - Added Claude Opus 5.6 to the Anthropic models; Claude Opus 5.5 is off by default (#2249) — Opus 5.6 requires 30-day data retention

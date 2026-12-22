@@ -77,6 +77,7 @@
             <button :disabled="refreshing || active || needsPersonalSignIn" class="status-body border border-gray-200 dark:border-gray-700 rounded px-3 py-1.5 disabled:opacity-50" data-testid="connection-reindex" @click="refreshSchema">{{ active || refreshing ? $t('data.indexingNow') : $t(personalManagement ? 'data.reindexMine' : 'data.reindex') }}</button>
           </div>
           <ConnectionScheduleSettings v-if="!personalManagement" :connection="connection" :displayed-error="indexing?.error" />
+          <ConnectionMonitoringSettings v-if="connection" :connection="connection" />
           <ConnectionDeleteAction :connection="connection" compact @deleted="open = false; emit('deleted')" />
         </aside>
       </div>

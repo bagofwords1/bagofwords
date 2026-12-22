@@ -445,6 +445,13 @@ class OrganizationSettingsConfig(BaseModel):
     agent_roster_top_k: FeatureConfig = FeatureConfig(value=10, name="Agent roster top K", description="When a report has many agents, how many appear as full roster lines in the AI context (ranked by the asker's recent usage; the rest are listed by name only in a more_agents tail). Clamped to 1-100.", is_lab=False, editable=True)
     # Off = no new "anyone with the link" shares (dashboards or conversations),
     # and existing public links only open for members of this organization.
+    # Off by default. A run that used a connection whose monitoring level is
+    # "metadata" (a personal mailbox, chat or drive) shows its content in
+    # Monitoring to the person who ran it and to nobody else, full admins
+    # included. When on, a full admin may reveal one such run at a time, and
+    # every reveal is written to the audit log. Only a full admin can change
+    # it. Enforced in app/services/private_content.py.
+    allow_admin_private_content: FeatureConfig = FeatureConfig(value=False, name="Full admins can view private content", description="Runs that use a private connection (a personal mailbox, chat or drive) show their prompt, answer and tool results in Monitoring only to the person who ran them. Turn this on to let full admins reveal such a run, one at a time. Every reveal is written to the audit log, and people see this setting when they sign in to a private connection.", is_lab=False, editable=True)
     # Stored visibility is left alone, so turning it back on restores the links.
     # Enforced in app/services/public_sharing_policy.py.
     allow_public_sharing: FeatureConfig = FeatureConfig(value=True, name="Public link sharing", description="Allow dashboards and conversations to be shared with anyone who has the link, including people outside the organization. When off, links that are already public only open for signed-in members of this organization; turning it back on restores them.", is_lab=False, editable=True)

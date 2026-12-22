@@ -14,6 +14,7 @@ from app.models.data_source import DataSource
 from app.services.folder_monitoring import execution_links, readable_reports
 from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
 from app.services.diagnosis.compiler import compile_query, tool_match_conditions, stale_clause
+from app.services.private_content import visible_clause
 from app.services.diagnosis.grammar import top_level_terms
 from app.services.memory_privacy import MEMORY_TOOL_NAMES
 
@@ -68,6 +69,14 @@ DERIVED = {
     "runs": {"answer", "judge_reasoning", "instructions_loaded"},
     "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number", "output"},
 }
+# Columns that carry run content. For a run that used a private connection and
+# belongs to someone else they read as NULL, in rows, filters, groups and
+# aggregates alike (app/services/private_content.py); the row itself stays.
+CONTENT_COLUMNS = {
+    "runs": {"prompt", "report_title"},
+    "tool_calls": {"error", "output_preview", "args_preview", "code", "step_id"},
+}
+CONTENT_DERIVED = {"answer", "judge_reasoning"}
 MAX_ANSWER_CHARS = 4000
 # output: a call's full result, as its Trace shows it. Read per named call
 # (call_id:/run_id:/step_id: in the query), never in bulk.
@@ -215,7 +224,9 @@ async def _search_full_results(db, base, ast, ctx):
     for node, siblings in terms:
         stmt = (diagnosis_service._from(select(TE.id, TE.result_json)).join(TE, TE.agent_execution_id == AE.id)
                 .where(*base, TE.result_json.isnot(None), TE.created_step_id.is_(None),
-                       TE.tool_name.notin_(MEMORY_TOOL_NAMES), *[_tool_condition(c, ctx) for c in siblings])
+                       TE.tool_name.notin_(MEMORY_TOOL_NAMES), *[_tool_condition(c, ctx) for c in siblings],
+                       # Results of a run private to someone else are not read at all.
+                       visible_clause(ctx.viewer_id))
                 .limit(MAX_RESULT_SCAN + 1))
         rows = (await db.execute(stmt)).all()
         if len(rows) > MAX_RESULT_SCAN:
@@ -308,7 +319,7 @@ async def _step_connections(db, call_ids):
     return out
 
 
-async def _fill_derived(db, dataset, derived, records):
+async def _fill_derived(db, dataset, derived, records, viewer_id=None):
     """Fill the DERIVED row columns in place. Reads only rows already admitted."""
     if not records:
         return
@@ -381,12 +392,14 @@ async def _fill_derived(db, dataset, derived, records):
                 label = _instruction_label(item)
                 if label and label not in bucket:
                     bucket.append(label)
+    from app.services.private_content import hidden_run_ids
+    withheld = await hidden_run_ids(db, run_ids, viewer_id) if derived & CONTENT_DERIVED else set()
     for row in records:
         rid = str(row.get("run_id") or row.get("_run_id"))
         if "answer" in derived:
-            row["answer"] = answers.get(rid)
+            row["answer"] = None if rid in withheld else answers.get(rid)
         if "judge_reasoning" in derived:
-            row["judge_reasoning"] = reasoning.get(rid)
+            row["judge_reasoning"] = None if rid in withheld else reasoning.get(rid)
         if "instructions_loaded" in derived:
             row["instructions_loaded"] = loaded.get(rid, [])
 
@@ -403,8 +416,12 @@ async def _fill_output(db, organization, user, records):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     ids = [r["_call_id"] for r in records if r.get("_call_id")]
+    # Calls of a run that used a private connection and belongs to someone
+    # else carry no output (app/services/private_content.py): never loaded.
     results = {str(i): (name, res) for i, name, res in (await db.execute(
-        select(TE.id, TE.tool_name, TE.result_json).where(TE.id.in_(ids)))).all()} if ids else {}
+        select(TE.id, TE.tool_name, TE.result_json)
+        .join(AE, AE.id == TE.agent_execution_id)
+        .where(TE.id.in_(ids), visible_clause(str(user.id))))).all()} if ids else {}
     try:
         redactor = await load_redactor_for_org(str(organization.id), async_sessionmaker(db.bind, expire_on_commit=False))
     except Exception:
@@ -505,6 +522,8 @@ class BowSourceService:
         if not timedelta(0) < end - start <= timedelta(days=366):
             raise ValueError("Time range must be positive and at most 366 days")
         p = RunQueryParams(q=q.query, start=start, end=end, tz_offset_minutes=q.tz_offset_minutes)
+        # Content terms in the query never match a run private to someone else.
+        p.viewer_id = str(user.id)
         p.folder_report_ids = await readable_reports(db, organization, user, scope.data_source_ids)
         assoc = execution_links()
         try:
@@ -547,6 +566,11 @@ class BowSourceService:
         if len(source_reports) > MAX_ROWS:
             raise ValueError("Query spans too many reports; narrow the time window")
         fields = dict(RUN_FIELDS if q.dataset == "runs" else TOOL_FIELDS)
+        from sqlalchemy import null, type_coerce
+        from app.services.private_content import hidden_clause
+        withheld = hidden_clause(str(user.id))
+        for name in CONTENT_COLUMNS[q.dataset]:
+            fields[name] = type_coerce(case((withheld, null()), else_=fields[name]), fields[name].type)
         raw_status = AE.status if q.dataset == "runs" else TE.status
         status = case((raw_status == "completed", "success"), else_=raw_status)
         if q.dataset == "runs":
@@ -649,7 +673,7 @@ class BowSourceService:
             raise ValueError(f"output is read per call: this query returns {len(records)} calls; name at most "
                              f"{MAX_OUTPUT_ROWS} (call_id:<id> ...), or drop output and read output_preview")
         if derived:
-            await _fill_derived(db, q.dataset, derived, records)
+            await _fill_derived(db, q.dataset, derived, records, viewer_id=str(user.id))
         if "output" in derived:
             await _fill_output(db, organization, user, records)
         if (list_fields - derived).intersection(requested):

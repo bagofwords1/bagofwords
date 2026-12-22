@@ -2018,6 +2018,16 @@
       "failed": "No se pudo exportar la traza"
     },
     "hiddenTurns": "{count} turno posterior oculto: este o uno anterior usó un agente que no administras | {count} turnos posteriores ocultos: estos o uno anterior usaron un agente que no administras",
+    "privateContent": {
+      "title": "Contenido oculto: conexión privada",
+      "turnHint": "Este turno usó una conexión privada. Solo quien lo ejecutó puede leerlo.",
+      "traceHint": "Puedes ver qué herramientas se ejecutaron, su estado, duración y coste. La pregunta, la respuesta y las entradas y resultados de las herramientas solo los ve quien lo ejecutó.",
+      "reveal": "Revelar contenido",
+      "revealHint": "Muestra el contenido de esta ejecución y escribe una entrada de auditoría",
+      "revealed": "Revelado hasta que cierres esta ventana. La revelación quedó en el registro de auditoría.",
+      "revealFailed": "No se pudo revelar esta ejecución.",
+      "conversationTitle": "Conversación privada"
+    },
     "contextColumns": {
       "ofTotal": "{shown} de {total} columnas",
       "allColumns": "{total} columnas",
@@ -5022,6 +5032,10 @@
           "name": "Compartir con enlace público",
           "description": "Permite compartir paneles y conversaciones con cualquier persona que tenga el enlace, incluidas personas ajenas a la organización. Si se desactiva, los enlaces que ya son públicos solo se abren para los miembros de esta organización que hayan iniciado sesión; al volver a activarlo se restauran."
         },
+        "allow_admin_private_content": {
+          "name": "Los administradores totales pueden ver contenido privado",
+          "description": "Las ejecuciones que usan una conexión privada (un buzón, chat o unidad personal) muestran su pregunta, respuesta y resultados de herramientas en Monitorización solo a quien las ejecutó. Actívalo para que los administradores totales puedan revelar una de esas ejecuciones cada vez. Cada revelación queda en el registro de auditoría, y las personas ven este ajuste al iniciar sesión en una conexión privada."
+        },
         "mcp_enabled": {
           "name": "MCP",
           "description": "Activa el punto final de Model Context Protocol (MCP) para la integración con asistentes de IA como Cursor, Claude u otros"
@@ -7587,6 +7601,22 @@
       "orgOffNote": "Los correos de alerta de la organización están desactivados (Configuración → SMTP). Actívalos para controlarlo por conexión.",
       "saveFailed": "No se pudo guardar la configuración."
     },
+    "monitoringLevel": {
+      "title": "Monitorización",
+      "full": "Contenido completo",
+      "fullHint": "Los administradores y los gestores del agente pueden abrir estas conversaciones en Monitorización.",
+      "metadata": "Solo metadatos",
+      "metadataHint": "Monitorización muestra quién la ejecutó, cuándo, las herramientas usadas, el estado y el coste. La pregunta, la respuesta y los resultados de las herramientas solo los ve quien la ejecutó.",
+      "revealOff": "Los administradores totales no pueden abrir estas conversaciones. Un administrador total puede cambiarlo en Configuración → IA.",
+      "revealOn": "Los administradores totales pueden revelar estas conversaciones de una en una. Cada revelación queda en el registro de auditoría.",
+      "futureRuns": "Se aplica a las conversaciones a partir de ahora. Las anteriores conservan el nivel con el que se ejecutaron.",
+      "saveFailed": "No se pudo guardar el ajuste de monitorización."
+    },
+    "privacyNote": {
+      "full": "Los administradores y los gestores de este agente pueden ver en Monitorización las conversaciones que usan esta conexión.",
+      "metadata": "Privada: solo tú puedes leer las conversaciones que usan esta conexión. Monitorización muestra a los demás que hubo una conversación, no lo que se dijo.",
+      "metadataReveal": "Privada: Monitorización muestra a los demás que hubo una conversación, no lo que se dijo. Los administradores totales pueden revelar una cuando haga falta, y cada revelación queda registrada."
+    },
     "stopFailed": "No se pudo detener la indexación",
     "indexingProgressKept": "Se conservan {n} elemento(s) ya leídos: la próxima reindexación continúa desde ahí.",
     "indexingUnitsReused": "{n} reutilizados del intento anterior",
@@ -8968,6 +8998,9 @@
       "expandRow": "Mostrar llamadas a herramientas",
       "pivotReport": "Mostrar esta conversación",
       "openReport": "Abrir informe",
+      "privateContent": "Contenido privado",
+      "privateContentHelp": "Esta ejecución usó una conexión privada. Solo quien la ejecutó puede leer la pregunta y los resultados.",
+      "privateConversation": "Conversación privada",
       "turnOf": "turno {n} de {m}",
       "nFailed": "{n} fallidas",
       "feedbackPositive": "Positivo",

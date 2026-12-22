@@ -43,6 +43,9 @@ export interface RunItem {
   feedback_message: string | null
   eval: boolean
   matched_tool_call_ids: string[]
+  // The run used a private connection and belongs to someone else: prompt and
+  // report title are withheld; the row's metadata is not.
+  content_withheld?: boolean
 }
 
 export interface ToolCall {
@@ -60,6 +63,7 @@ export interface ToolCall {
   output_preview: string | null
   tables: string[]
   step_id: string | null
+  content_withheld?: boolean
 }
 
 export interface Bucket { bucket: string; total: number; matched: number; matched_errors: number }

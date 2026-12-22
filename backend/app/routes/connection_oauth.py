@@ -180,6 +180,32 @@ def _normalize_scopes(raw: str) -> str:
     return " ".join((raw or "").replace(",", " ").split())
 
 
+@router.get("/{connection_id}/monitoring-privacy")
+async def connection_monitoring_privacy(
+    connection_id: str,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """What the sign-in screen tells a person before they connect their own
+    account: whether Monitoring shows their conversations on this connection to
+    other people, and whether full admins may reveal them. Open to whoever may
+    use the connection."""
+    from app.services import private_content
+
+    connection = (await db.execute(
+        select(Connection)
+        .options(selectinload(Connection.organization), selectinload(Connection.data_sources))
+        .where(Connection.id == connection_id)
+    )).scalars().first()
+    if not connection:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    await _ensure_connection_access(db, user, connection)
+    return {
+        "monitoring_level": connection.monitoring_level or private_content.MONITORING_FULL,
+        "admins_may_reveal": await private_content.admins_may_reveal(db, connection.organization_id),
+    }
+
+
 @router.get("/{connection_id}/oauth/authorize")
 async def oauth_authorize(
     connection_id: str,

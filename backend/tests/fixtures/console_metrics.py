@@ -265,8 +265,10 @@ def seed_agent_executions():
     Each run dict accepts: user_id, prompt, created_at, status, duration_ms,
     first_token_ms, thinking_ms, error, platform, is_eval_run,
     judge={"response", "instructions", "context", "answered" (the judge's verdict)},
-    feedback={"direction", "message"},
-    tools=[{"name", "action", "status", "duration_ms", "attempt", "error", "step_id"}],
+    feedback={"direction", "message"}, answer (the reply's text),
+    content_private (the run used a private connection; see private_content),
+    tools=[{"name", "action", "status", "duration_ms", "attempt", "error", "step_id",
+    "arguments", "result_json", "result_summary"}],
     usage=[{"model", "provider", "prompt_tokens", "completion_tokens", "cache_read_tokens",
     "cache_creation_tokens", "cost", "scope", "routed", "baseline_model" (a model id)}],
     decisions=[{"token_usage": {...}, "total_duration_ms", "tool", "result_json", "content"}]:
@@ -341,7 +343,7 @@ def seed_agent_executions():
 
                     system_completion = Completion(
                         prompt={"content": ""},
-                        completion={"content": "done"},
+                        completion={"content": run.get("answer", "done")},
                         role="system",
                         parent_id=user_completion.id,
                         report_id=report_id,
@@ -366,6 +368,7 @@ def seed_agent_executions():
                         error_json={"message": run["error"]} if run.get("error") else None,
                         is_eval_run=bool(run.get("is_eval_run", False)),
                         token_usage_json=run.get("token_usage_json"),
+                        content_private=bool(run.get("content_private", False)),
                     )
                     session.add(ae)
                     session.flush()
@@ -391,7 +394,7 @@ def seed_agent_executions():
                             tool_action=tool.get("action"),
                             arguments_json=tool.get("arguments") or {},
                             result_json=tool.get("result_json"),
-                            result_summary=tool.get("summary"),
+                            result_summary=tool.get("summary", tool.get("result_summary")),
                             status=status,
                             success=(status == "success"),
                             started_at=created_at + timedelta(seconds=i),

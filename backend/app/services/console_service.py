@@ -1747,7 +1747,8 @@ class ConsoleService:
         db: AsyncSession, 
         organization: Organization, 
         report_id: str,
-        issue_completion_id: str
+        issue_completion_id: str,
+        viewer_id: Optional[str] = None,
     ) -> TraceData:
         """Get detailed trace data for a specific report and issue"""
         
@@ -1761,6 +1762,12 @@ class ConsoleService:
         
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
+
+        # This endpoint returns the whole conversation in one piece, steps and
+        # their rows included, so it cannot withhold part of it.
+        from app.services import private_content
+        if await private_content.report_has_hidden(db, report_id, viewer_id):
+            raise HTTPException(status_code=403, detail="This conversation used a private connection")
         
         # Get user info
         user = None
@@ -2380,6 +2387,7 @@ class ConsoleService:
         report_id: str,
         viewer_id: Optional[str] = None,
         visible_run_ids: Optional[set] = None,
+        revealed_run_ids: Optional[set] = None,
     ) -> ConversationTraceResponse:
         """Return a whole report conversation as ordered user→assistant turns.
 
@@ -2420,6 +2428,7 @@ class ConsoleService:
                 AgentExecution.memory_context_json.label('memory_context_json'),
                 AgentExecution.parent_agent_execution_id.label('parent_ae_id'),
                 AgentExecution.parent_tool_execution_id.label('parent_te_id'),
+                AgentExecution.content_private.label('content_private'),
                 SystemCompletion.completion.label('assistant_completion'),
                 UserCompletion.id.label('user_completion_id'),
                 UserCompletion.prompt.label('user_prompt'),
@@ -2456,12 +2465,24 @@ class ConsoleService:
         ae_ids = [r.ae_id for r in rows]
         completion_ids = [r.completion_id for r in rows if r.completion_id]
 
+        # Turns that used a private connection and belong to someone else: the
+        # turn stays in the thread with its badges; its content is withheld
+        # (app/services/private_content.py). ``revealed_run_ids`` are the ones
+        # an audited reveal opened for this request.
+        from app.services import private_content
+        revealed = {str(r) for r in revealed_run_ids or ()}
+        withheld_ae = {
+            str(r.ae_id) for r in rows
+            if str(r.ae_id) not in revealed and private_content.is_hidden(r.content_private, r.ae_user_id, viewer_id)
+        }
+        content_ae_ids = [a for a in ae_ids if str(a) not in withheld_ae]
+
         # Rendered blocks per AE for the chat-style left pane.
         blocks_by_ae: dict[str, list] = {str(a): [] for a in ae_ids}
-        if ae_ids:
+        if content_ae_ids:
             blocks_q = (
                 select(CompletionBlock)
-                .where(CompletionBlock.agent_execution_id.in_(ae_ids))
+                .where(CompletionBlock.agent_execution_id.in_(content_ae_ids))
                 .order_by(CompletionBlock.block_index.asc())
             )
             for b in (await db.execute(blocks_q)).scalars().all():
@@ -2511,7 +2532,7 @@ class ConsoleService:
             te_step_q = (
                 select(ToolExecution.agent_execution_id, Step.title)
                 .join(Step, Step.id == ToolExecution.created_step_id)
-                .where(ToolExecution.agent_execution_id.in_(ae_ids))
+                .where(ToolExecution.agent_execution_id.in_(content_ae_ids or [""]))
                 .order_by(ToolExecution.agent_execution_id.asc(), Step.created_at.asc())
             )
             for ae_id, step_title in (await db.execute(te_step_q)).all():
@@ -2602,6 +2623,11 @@ class ConsoleService:
             # visible run may carry a hidden turn's findings.
             kept_completions = {str(r.completion_id) for r in rows if r.completion_id}
             checkins = [c for c in checkins if c.run_completion_id and str(c.run_completion_id) in kept_completions]
+        if withheld_ae:
+            # A check-in's note and reasons quote the turn they follow.
+            open_completions = {str(r.completion_id) for r in rows
+                                if r.completion_id and str(r.ae_id) not in withheld_ae}
+            checkins = [c for c in checkins if c.run_completion_id and str(c.run_completion_id) in open_completions]
         checkin_by_run = {c.run_completion_id: c.id for c in checkins if c.run_completion_id}
         memory_by_ae = await self._turn_memory_sections(db, rows, ae_ids, viewer_id)
 
@@ -2633,19 +2659,23 @@ class ConsoleService:
             if fb['status'] == 'negative':
                 negative_feedback_turns += 1
 
+            withheld = str(r.ae_id) in withheld_ae
+            judge = r.judge_json if isinstance(r.judge_json, dict) else None
             turns.append(ConversationTurnSchema(
+                content_withheld=withheld,
                 user_completion_id=str(r.user_completion_id) if r.user_completion_id else None,
-                user_prompt=_text(r.user_prompt)[:2000],
+                user_prompt=None if withheld else _text(r.user_prompt)[:2000],
                 role=r.user_role or 'user',
                 trigger_source=r.trigger_source,
                 checkin_id=checkin_by_run.get(str(r.completion_id)) if r.completion_id else None,
                 parent_agent_execution_id=str(r.parent_ae_id) if r.parent_ae_id else None,
                 parent_tool_execution_id=str(r.parent_te_id) if r.parent_te_id else None,
-                sub_agent=sub_agent_by_ae.get(str(r.ae_id)),
+                sub_agent=(private_content.withhold_sub_agent(sub_agent_by_ae.get(str(r.ae_id))) if withheld
+                           else sub_agent_by_ae.get(str(r.ae_id))),
                 sub_agent_wave_id=wave_by_turn.get(str(r.ae_id)),
                 completion_id=str(r.completion_id) if r.completion_id else None,
                 agent_execution_id=str(r.ae_id),
-                assistant_content=_clean_answer(r.assistant_completion)[:2000],
+                assistant_content=None if withheld else _clean_answer(r.assistant_completion)[:2000],
                 status=derived_status,
                 total_tools=counts['total'],
                 total_failed_tools=counts['failed'],
@@ -2658,7 +2688,7 @@ class ConsoleService:
                 instructions_effectiveness=r.instructions_effectiveness,
                 context_effectiveness=r.context_effectiveness,
                 response_score=r.response_score,
-                judge=r.judge_json if isinstance(r.judge_json, dict) else None,
+                judge=None if withheld else judge,
                 total_duration_ms=r.total_duration_ms,
                 llm_tokens=turn_llm_tokens,
                 llm_cost_usd=turn_llm_cost_usd,
@@ -2714,7 +2744,9 @@ class ConsoleService:
 
         return ConversationTraceResponse(
             report_id=str(report.id),
-            report_title=report.title or '',
+            # The title is written from the first prompt.
+            report_title=None if withheld_ae else (report.title or ''),
+            private_turns=sum(1 for r in rows if str(r.ae_id) in withheld_ae and not r.parent_ae_id),
             user_name=owner_name,
             user_email=owner_email,
             external_platform=external_platform,
@@ -2880,6 +2912,8 @@ class ConsoleService:
         """Aggregate agent executions joined with completion, feedback, tool counts, and report/user metadata."""
         start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
         parsed_user_ids = self._parse_user_ids(params.user_ids)
+        from app.services import private_content
+        viewer_id = getattr(params, "_viewer_id", None)
 
         base_query = (
             select(
@@ -2890,6 +2924,7 @@ class ConsoleService:
                 AgentExecution.completion_id.label('completion_id'),
                 AgentExecution.user_id.label('ae_user_id'),
                 AgentExecution.report_id.label('report_id'),
+                AgentExecution.content_private.label('content_private'),
                 func.coalesce(User.name, 'Unknown User').label('user_name'),
                 func.coalesce(User.email, '').label('user_email'),
                 func.coalesce(Report.title, '').label('report_title')
@@ -3001,7 +3036,8 @@ class ConsoleService:
                 base_query
                 .join(PromptSystemCompletion, PromptSystemCompletion.id == AgentExecution.completion_id, isouter=True)
                 .join(PromptUserCompletion, PromptUserCompletion.id == PromptSystemCompletion.parent_id, isouter=True)
-                .where(prompt_match)
+                # A prompt private to someone else never answers a search.
+                .where(prompt_match, private_content.visible_clause(viewer_id, AgentExecution))
             )
 
         # Recalculate total with filters
@@ -3171,12 +3207,14 @@ class ConsoleService:
             # used to flip the whole turn to 'error', so a parent that launched
             # a wave and the one child that finished both read as failures.
             derived_status = r.ae_status or 'success'
+            withheld = private_content.is_hidden(r.content_private, r.ae_user_id, viewer_id)
 
             items.append(AgentExecutionSummaryItem(
+                content_withheld=withheld,
                 agent_execution_id=str(r.ae_id),
                 created_at=r.created_at,
                 completion_id=str(r.completion_id) if r.completion_id else None,
-                prompt=(prompt_text or '')[:200],
+                prompt='' if withheld else (prompt_text or '')[:200],
                 agent_execution_status=derived_status,
                 error_json=r.error_json,
                 total_tools=counts['total'],
@@ -3185,13 +3223,13 @@ class ConsoleService:
                 feedback_status=fb['status'],
                 feedback_direction=fb['direction'],
                 feedback_message=fb.get('message'),
-                step_titles=ae_step_titles.get(str(r.ae_id), [])[:5],
+                step_titles=[] if withheld else ae_step_titles.get(str(r.ae_id), [])[:5],
                 tool_names=ae_tool_names.get(str(r.ae_id), [])[:5],
                 user_name=r.user_name,
                 user_email=r.user_email,
                 external_platform=platforms.get(str(r.completion_id)),
                 report_id=str(r.report_id) if r.report_id else '',
-                report_name=r.report_title or '',
+                report_name='' if withheld else (r.report_title or ''),
                 report_link=report_link
             ))
 

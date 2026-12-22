@@ -43,6 +43,11 @@ from app.services.memory_privacy import MEMORY_TOOL_NAMES as _MEMORY_TOOLS
 class CompileContext:
     now: datetime  # UTC naive
     tz_offset_minutes: int = 0
+    # Who is asking. A term that reads run content (prompt text, report title,
+    # tool arguments, results, errors, table names) never matches a run whose
+    # content is private to someone else, so a search cannot probe it. None =
+    # nobody's own runs: every private run is closed to content terms.
+    viewer_id: Optional[str] = None
     # The chat's BOW source (bow_source_service), not the console search:
     # a bare id (uuid) searches the id columns, not prose; text searches skip
     # memory calls (private to their owner). The console keeps its behavior.
@@ -52,6 +57,33 @@ class CompileContext:
     # bow_source_service._search_full_results): term position -> call ids.
     # None (the console): tool.output searches the result summary only.
     output_matches: Optional[Dict[int, List[str]]] = None
+
+
+# Fields whose value is run content rather than run metadata; see
+# app/services/private_content.py for what stays visible.
+CONTENT_RUN_FIELDS = frozenset({"report"})
+CONTENT_TOOL_FIELDS = frozenset({"tool.args", "tool.output", "tool.error", "table"})
+
+
+def _content_visible(ctx: CompileContext):
+    from app.services.private_content import visible_clause
+    return visible_clause(ctx.viewer_id)
+
+
+def _tool_rows_visible(ctx: CompileContext):
+    """For conditions applied to ``tool_executions`` on their own: the call's
+    run is one whose content the viewer may read."""
+    from sqlalchemy.orm import aliased
+    from app.services.private_content import hidden_clause
+    run = aliased(AE)
+    return TE.agent_execution_id.notin_(select(run.id).where(hidden_clause(ctx.viewer_id, run)).correlate(None))
+
+
+def _reads_content(node: dict) -> bool:
+    if node["t"] != "term":
+        return False
+    spec = F.resolve(node["field"])
+    return spec is not None and spec.name in (CONTENT_RUN_FIELDS | CONTENT_TOOL_FIELDS)
 
 
 def _escape_like(s: str) -> str:
@@ -433,25 +465,31 @@ def _id_run_clause(s: str):
                AE.completion_id.in_(select(Completion.id).where(Completion.parent_id == s)))
 
 
-def _id_call_clause(s: str):
+def _id_call_clause(s: str, content_visible):
     """A call an id names: the call, the step it created, or an id the call
     was given or reported (a file id in its result summary, an object id in
-    its arguments)."""
+    its arguments). Naming a call is metadata; what it was given or reported
+    is content, read only where ``content_visible`` holds."""
     return or_(TE.id == s, TE.created_step_id == s,
-               _contains(cast(TE.arguments_json, String), s), _contains(TE.result_summary, s))
+               and_(content_visible,
+                    or_(_contains(cast(TE.arguments_json, String), s), _contains(TE.result_summary, s))))
 
 
-def _text_search(s: str, ids: bool = False):
-    if ids and is_id(s):
+def _text_search(s: str, ctx: CompileContext):
+    # The run's own error is metadata; its prompt and its tool calls' text are content.
+    if ctx.chat_source and is_id(s):
         # An id is looked up where ids live. Searched as prose it matched
         # nothing, and zero rows read as "this id does not exist".
         s = s.lower()
-        return or_(_id_run_clause(s), _tool_exists([_id_call_clause(s)]),
-                   _contains(AE.prompt_text, s), _contains(AE.error_text, s))
+        return or_(_id_run_clause(s), _tool_exists([_id_call_clause(s, _content_visible(ctx))]),
+                   _contains(AE.error_text, s),
+                   and_(_content_visible(ctx), _contains(AE.prompt_text, s)))
     return or_(
-        _contains(AE.prompt_text, s),
         _contains(AE.error_text, s),
-        _tool_exists([_contains(TE.error_message, s)]),
+        and_(
+            _content_visible(ctx),
+            or_(_contains(AE.prompt_text, s), _tool_exists([_contains(TE.error_message, s)])),
+        ),
     )
 
 
@@ -462,11 +500,13 @@ def _text_search(s: str, ids: bool = False):
 def _compile_node(node: dict, ctx: CompileContext):
     t = node["t"]
     if t == "text":
-        return _text_search(node["s"], ctx.chat_source)
+        return _text_search(node["s"], ctx)
     if t == "term":
         if _is_tool_term(node):
-            return _tool_exists([_tool_condition(node, ctx)])
-        return _run_term(node, ctx)
+            clause = _tool_exists([_tool_condition(node, ctx)])
+        else:
+            clause = _run_term(node, ctx)
+        return and_(clause, _content_visible(ctx)) if _reads_content(node) else clause
     if t == "not":
         return not_(_compile_node(node["c"], ctx))
     if t == "or":
@@ -477,6 +517,8 @@ def _compile_node(node: dict, ctx: CompileContext):
         parts = [_compile_node(c, ctx) for c in others]
         if tool_terms:
             parts.append(_tool_exists([_tool_condition(c, ctx) for c in tool_terms]))
+            if any(_reads_content(c) for c in tool_terms):
+                parts.append(_content_visible(ctx))
         return and_(*parts)
     raise QueryError(0, f"Unknown node {t}")  # pragma: no cover
 
@@ -500,12 +542,17 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
     if not root:
         return []
     nodes = root["c"] if root["t"] == "and" else [root]
-    out = [_tool_condition(n, ctx) for n in nodes if _is_tool_term(n)]
+    terms = [n for n in nodes if _is_tool_term(n)]
+    conds = [_tool_condition(n, ctx) for n in terms]
+    if any(_reads_content(n) for n in terms):
+        conds.append(_tool_rows_visible(ctx))
     for n in nodes:
         if ctx.chat_source and n["t"] == "text" and is_id(n["s"]):
             # A bare id on tool_calls returns the call it names; an id of the
             # run (run, conversation, completion) returns all of its calls.
+            # The BOW source joins the run, so its columns can be read here.
             s = n["s"].lower()
-            out.append(or_(_id_call_clause(s), _id_run_clause(s),
-                           _contains(AE.prompt_text, s), _contains(AE.error_text, s)))
-    return out
+            conds.append(or_(_id_call_clause(s, _content_visible(ctx)), _id_run_clause(s),
+                             _contains(AE.error_text, s),
+                             and_(_content_visible(ctx), _contains(AE.prompt_text, s))))
+    return conds

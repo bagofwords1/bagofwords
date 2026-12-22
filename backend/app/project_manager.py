@@ -1243,6 +1243,10 @@ class ProjectManager:
             build_id=build_id,
             is_eval_run=bool(is_eval_run),
         )
+        # A conversation that already read a private connection stays private:
+        # its context carries that content into this run.
+        from app.services.private_content import inherits_private
+        execution.content_private = await inherits_private(db, report_id=report_id)
         db.add(execution)
         await db.commit()
         await db.refresh(execution)

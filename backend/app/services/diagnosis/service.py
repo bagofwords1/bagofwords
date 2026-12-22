@@ -30,6 +30,7 @@ from app.services.diagnosis import fields as F
 from app.services.diagnosis.compiler import (
     SORT_COLUMNS,
     CompileContext,
+    _tool_rows_visible,
     compile_query,
     stale_clause,
     tool_match_conditions,
@@ -64,6 +65,9 @@ class RunQueryParams:
     include: Set[str] = field(default_factory=lambda: {"items", "summary", "histogram", "tools"})
 
     folder_report_ids: Optional[Iterable[str]] = ()
+    # Who is asking: content of a run private to someone else is withheld
+    # from them (app/services/private_content.py). None withholds it from all.
+    viewer_id: Optional[str] = None
 
 
 class BadQuery(Exception):
@@ -158,7 +162,8 @@ class DiagnosisService:
         return clauses
 
     def _ctx(self, p: RunQueryParams) -> CompileContext:
-        return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0))
+        return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0),
+                              viewer_id=str(p.viewer_id) if p.viewer_id else None)
 
     def _from(self, stmt):
         return stmt.select_from(AE).outerjoin(User, User.id == AE.user_id).outerjoin(Report, Report.id == AE.report_id)
@@ -238,7 +243,7 @@ class DiagnosisService:
             AE.total_duration_ms, AE.total_tokens, AE.total_cost_usd, AE.cost_is_partial,
             AE.judge_response_score, AE.judge_instructions_score, AE.judge_context_score,
             AE.feedback_direction, AE.feedback_message, AE.turn_index, AE.is_eval_run, AE.rollup_at,
-            AE.origin_app_type, AE.origin_app_id,
+            AE.origin_app_type, AE.origin_app_id, AE.content_private,
             Report.origin_app_type.label("report_origin_type"), Report.origin_app_id.label("report_origin_id"),
             func.count().over().label("total"),
         )
@@ -292,8 +297,11 @@ class DiagnosisService:
 
         items = []
         stale_before = ctx.now - STALE_AFTER
+        from app.services.private_content import is_hidden
         for r in rows:
             fb = r.feedback_direction
+            # Private to someone else: the row stays, its content does not.
+            withheld = is_hidden(r.content_private, r.user_id, p.viewer_id)
             status = "success" if r.status == "completed" else r.status
             if status == "in_progress" and r.created_at is not None and r.created_at < stale_before:
                 status = "stale"
@@ -304,7 +312,8 @@ class DiagnosisService:
                 # False until the finish hook or the startup sweep has written the
                 # rollup columns; the table shows dashes, not zeros, meanwhile.
                 "indexed": r.rollup_at is not None,
-                "prompt": (r.prompt_text or "")[:PROMPT_CHARS],
+                "prompt": "" if withheld else (r.prompt_text or "")[:PROMPT_CHARS],
+                "content_withheld": withheld,
                 "error": (r.error_text or "")[:ERROR_CHARS] or None,
                 "platform": r.platform or "web",
                 "origin_app": request_origin.describe(*origin_of(r), origin_names),
@@ -312,7 +321,7 @@ class DiagnosisService:
                 "agents": agents.get(str(r.id), []),
                 "report": {
                     "id": str(r.report_id) if r.report_id else None,
-                    "title": r.report_title,
+                    "title": None if withheld else r.report_title,
                     "turn": r.turn_index,
                     "turns": turns.get(str(r.report_id)),
                 },
@@ -537,7 +546,8 @@ class DiagnosisService:
     # tool calls for a page of runs
     # ------------------------------------------------------------------
     async def tool_calls(
-        self, db: AsyncSession, organization_id: str, scope_ids: Optional[List[str]], run_ids: Iterable[str], folder_report_ids=()
+        self, db: AsyncSession, organization_id: str, scope_ids: Optional[List[str]], run_ids: Iterable[str], folder_report_ids=(),
+        viewer_id: Optional[str] = None,
     ) -> Dict[str, List[Dict[str, Any]]]:
         ids = [str(r) for r in run_ids][:MAX_LIMIT]
         if not ids:
@@ -560,7 +570,22 @@ class DiagnosisService:
             )).all():
                 tables.setdefault(str(step_id), []).append(fqn)
         out: Dict[str, List[Dict[str, Any]]] = {i: [] for i in ids}
+        from app.services.private_content import hidden_run_ids
+        hidden = await hidden_run_ids(db, {te.agent_execution_id for te in calls}, viewer_id)
         for te in calls:
+            if str(te.agent_execution_id) in hidden:
+                # Which tool ran, how it ended and how long it took; nothing it
+                # was asked or answered.
+                out.setdefault(str(te.agent_execution_id), []).append({
+                    "id": str(te.id), "tool": te.tool_name, "action": te.tool_action,
+                    "status": "success" if te.status == "completed" else te.status,
+                    "attempt": te.attempt_number, "max_retries": te.max_retries,
+                    "duration_ms": te.duration_ms,
+                    "started_at": te.started_at.isoformat() + "Z" if te.started_at else None,
+                    "error": None, "result_summary": None, "args_preview": None, "output_preview": None,
+                    "tables": [], "step_id": None, "content_withheld": True,
+                })
+                continue
             out.setdefault(str(te.agent_execution_id), []).append({
                 "id": str(te.id),
                 "tool": te.tool_name,
@@ -642,7 +667,8 @@ class DiagnosisService:
                 select(TUE.table_fqn, func.count(func.distinct(TE.agent_execution_id)))
                 .select_from(TE)
                 .join(TUE, TUE.step_id == TE.created_step_id)
-                .where(TE.agent_execution_id.in_(matched), *tool_match_conditions(ast, self._ctx(p)))
+                .where(TE.agent_execution_id.in_(matched), _tool_rows_visible(self._ctx(p)),
+                       *tool_match_conditions(ast, self._ctx(p)))
                 .group_by(TUE.table_fqn)
             )
             cond = _prefix(TUE.table_fqn)

@@ -70,6 +70,12 @@ class AgentExecutionTraceResponse(BaseModel):
     models: List[RunModelUsageSchema] = []
     # Auto routing was on for this run (any of its calls was recorded routed).
     auto_routed: bool = False
+    # The run used a private connection and belongs to someone else: blocks
+    # keep which tool ran, its status and timing; the prompt, answer,
+    # reasoning, tool arguments and results, and the context are withheld.
+    content_withheld: bool = False
+    # The viewer may reveal it (org setting on + full admin); each reveal is audited.
+    can_reveal: bool = False
 
 
 class TurnMemoryItemSchema(BaseModel):
@@ -160,6 +166,10 @@ class ConversationTurnSchema(BaseModel):
     # admins included — sees handles and counts.
     memory: Optional["TurnMemorySchema"] = None
 
+    # The turn used a private connection and belongs to someone else: prompt,
+    # answer, blocks, step titles and judge reasoning are withheld.
+    content_withheld: bool = False
+
 
 class CheckinTraceSchema(BaseModel):
     """One agent check-in decision, for the TraceModal lifecycle card.
@@ -219,6 +229,16 @@ class ConversationTraceResponse(BaseModel):
     # Turns withheld from a scoped agent manager: the first turn that reached an
     # agent they don't manage, and every turn after it (its context carries it).
     hidden_turns: int = 0
+    # Turns shown with their content withheld (private connection, someone
+    # else's run), and whether this viewer may reveal them one at a time.
+    private_turns: int = 0
+    can_reveal_private: bool = False
+
+
+class RevealedRunResponse(BaseModel):
+    """One private run's content, returned by an audited reveal."""
+    turn: Optional[ConversationTurnSchema] = None
+    trace: AgentExecutionTraceResponse
 
 
 

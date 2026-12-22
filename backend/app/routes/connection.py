@@ -25,6 +25,7 @@ from app.models.connection_table import ConnectionTable, KIND_BOW, KIND_TABLE
 from app.models.connection_tool import ConnectionTool
 from app.models.data_source import DataSource
 from app.dependencies import get_current_organization
+from app.services import private_content
 from app.services.connection_service import ConnectionService, connectors_deleted_with
 from app.services.ssh_host_keys import SSHHostKeyRequest, discover_host_keys
 from app.core.permissions_decorator import (
@@ -402,6 +403,7 @@ async def list_connections(
             type=conn.type,
             is_active=conn.is_active,
             auth_policy=conn.auth_policy,
+            monitoring_level=getattr(conn, "monitoring_level", None) or "full",
             allowed_user_auth_modes=conn.allowed_user_auth_modes,
             last_synced_at=_iso_utc(conn.last_synced_at),
             organization_id=str(conn.organization_id),
@@ -452,6 +454,7 @@ async def create_connection(
         auth_policy=data.auth_policy,
         allowed_user_auth_modes=data.allowed_user_auth_modes,
         member_bindings=data.member_bindings,
+        monitoring_level=data.monitoring_level,
     )
     
     # Inline the latest indexing run so the modal can show progress
@@ -473,6 +476,7 @@ async def create_connection(
         type=connection.type,
         is_active=connection.is_active,
         auth_policy=connection.auth_policy,
+        monitoring_level=getattr(connection, "monitoring_level", None) or "full",
         # Echo the resolved per-user auth modes. The service defaults them for
         # user_required OBO types, so a caller that sent none still needs to see
         # what was stored — omitting it made API-driven setup look like it had
@@ -581,6 +585,7 @@ async def get_connection(
         type=connection.type,
         is_active=connection.is_active,
         auth_policy=connection.auth_policy,
+        monitoring_level=getattr(connection, "monitoring_level", None) or "full",
         allowed_user_auth_modes=allowed_user_auth_modes,
         member_bindings=(connection.member_bindings or None) if can_manage else None,
         config=config or {},
@@ -614,6 +619,7 @@ async def get_connection(
         rate_limit_per_day=connection.rate_limit_per_day,
         alert_emails_enabled=connection.alert_emails_enabled is not False,
         org_alert_emails_enabled=await org_email_enabled(db, str(organization.id)),
+        admins_may_reveal_private=await private_content.admins_may_reveal(db, organization.id),
         **query_limits,
         data_shape=data_shape_for(connection.type),
         catalog_nouns=catalog_nouns_override(connection.type),
@@ -704,6 +710,7 @@ async def update_connection(
         type=connection.type,
         is_active=connection.is_active,
         auth_policy=connection.auth_policy,
+        monitoring_level=getattr(connection, "monitoring_level", None) or "full",
         allowed_user_auth_modes=connection.allowed_user_auth_modes,
         last_synced_at=_iso_utc(connection.last_synced_at),
         organization_id=str(connection.organization_id),

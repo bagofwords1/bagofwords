@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Integer, Float, JSON, Boolean, ForeignKey, Text, Index, Table
+from sqlalchemy import Column, String, DateTime, Integer, Float, JSON, Boolean, ForeignKey, Text, Index, Table, false
 from sqlalchemy.orm import relationship
 from app.ee.encryption import EncryptedText
 from .base import BaseSchema
@@ -54,6 +54,13 @@ class AgentExecution(BaseSchema):
     # the ``run_eval`` tool to refuse nested invocations and keep recursion
     # from stacking new TestRuns inside an in-flight one.
     is_eval_run = Column(Boolean, nullable=False, default=False, index=True)
+
+    # True once the run used a connection whose monitoring_level is "metadata"
+    # (a personal mailbox, chat or drive), and on every later run of the same
+    # report, whose context carries that content. Written while the run
+    # executes and never recomputed. Monitoring then shows other people the
+    # run's metadata only. See app/services/private_content.py.
+    content_private = Column(Boolean, nullable=False, default=False, server_default=false(), index=True)
 
     # Diagnosis rollups — denormalised at run end (and on feedback / judge /
     # late-usage events) by app.services.diagnosis.rollup.refresh_rollup so the
