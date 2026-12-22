@@ -792,3 +792,35 @@ def test_a_reviewer_can_leave_one_person_out_and_put_them_back(cast, test_client
     # A sent run can't be changed.
     sent_row = test_client.get(f"/api/broadcasts/runs/{new['id']}/deliveries?filter=sent", headers=h).json()["items"][0]
     assert test_client.post(f"/api/broadcasts/deliveries/{sent_row['id']}/leave_out", headers=h).status_code == 400
+
+
+# ── the agent tool's step references ─────────────────────────────────────
+
+@pytest.mark.e2e
+def test_the_tool_finds_the_recipients_table_without_an_exact_step_id(cast):
+    """The model need not copy the step UUID: omitted, a query id or a
+    prefix all land on the table; a made-up id lists the tables."""
+    from app.ai.tools.implementations._broadcast_steps import (
+        StepRefError, load_report_tables, resolve_all, resolve_ref)
+    c = cast()
+    other = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"],
+                                   [{"region": "north", "total": 1}], title="Regions"))
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+
+    async def _tables():
+        async with async_session_maker() as db:
+            return await load_report_tables(db, c["report"]["id"])
+    tables = asyncio.run(_tables())
+
+    assert {t.step_id for t in tables} == {step_id, other}
+    rec = next(t for t in tables if t.step_id == step_id)
+    assert rec.row_count == 3 and "email" in rec.columns
+    assert resolve_ref(rec.query_id, tables) == step_id
+    assert resolve_ref(step_id[:8], tables) == step_id
+    got, *_ = resolve_all(tables, recipients_step_id=None, key_column="email", personal=True,
+                          detail_step_ids=[], shared_step_ids=[])
+    assert got == step_id
+    with pytest.raises(StepRefError) as e:
+        resolve_all(tables, recipients_step_id=str(uuid.uuid4()), key_column="email", personal=True,
+                    detail_step_ids=[], shared_step_ids=[])
+    assert step_id in str(e.value) and "Regions" in str(e.value)

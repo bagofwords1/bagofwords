@@ -20,7 +20,8 @@ class CreateBroadcastInput(BaseModel):
       an id matched to a member attribute via ``match_attribute``) and the
       facts for that person (their value, team average, rank...). Optional
       columns: ``send`` (false skips the row), ``reason``, ``angle``,
-      ``subject``/``body`` (used as written).
+      ``subject``/``body`` (used as written). ``recipients_step_id`` may be
+      omitted: the newest table with ``key_column`` is used.
     - **Same message**: ``audience_groups`` / ``audience_emails`` with no
       recipients step; ``shared_step_ids`` give everyone the same data.
 
@@ -29,7 +30,7 @@ class CreateBroadcastInput(BaseModel):
 
     title: str = Field(..., description="Short name, e.g. 'Weekly quota update'.")
     broadcast_id: Optional[str] = Field(None, description="Revise this existing broadcast (after the user asked for changes) instead of creating a new one.")
-    recipients_step_id: Optional[str] = Field(None, description="step_id of the create_data step with one row per person.")
+    recipients_step_id: Optional[str] = Field(None, description="Omit to use the newest table in this conversation that has key_column. Otherwise the step_id (or query/visualization id) of the create_data table with one row per person, copied from its result; never write an id from memory.")
     key_column: Optional[str] = Field(None, description="Unique column identifying the person (email or id).")
     match_attribute: Optional[str] = Field(None, description="Member attribute the key matches (e.g. salesforce_owner_id). Omit when the key is an email.")
     run_as_recipient: Optional[bool] = Field(None, description="Rerun the steps as each recipient (row-level security / viewer.* params). Detected automatically when omitted.")
