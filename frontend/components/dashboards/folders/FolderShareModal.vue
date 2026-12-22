@@ -2,7 +2,7 @@
     <!-- Share a folder, laid out as the dashboard share dialog (ShareModal):
          add people and groups with a role; "People with access" -- the owner,
          each person or group with a role menu that also removes them, then
-         who has it from the folders above; limited access; Copy link / Done.
+         who has it from the folders above; limited access; the link with Copy; Done.
          Changes save at once. Its editors see the list read-only; only its
          managers change it; the owner (or the org admin) hands it on. -->
     <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-lg' }">
@@ -235,7 +235,9 @@
                 </p>
             </div>
 
-            <!-- Footer: Cancel / Share while people are picked; else Copy link / Done. -->
+            <CopyLinkField v-if="folderUrl" :url="folderUrl" button-testid="folder-share-copy-link" class="px-6 mt-3" />
+
+            <!-- Footer: Cancel / Share while people are picked; else Done. -->
             <div class="flex items-center justify-between gap-2 px-6 py-4 mt-2">
                 <template v-if="picked.length">
                     <span></span>
@@ -251,11 +253,7 @@
                     </div>
                 </template>
                 <template v-else>
-                    <button data-testid="folder-share-copy-link" @click="copyLink"
-                        class="inline-flex items-center gap-2 h-9 px-4 text-sm font-medium rounded-full border border-gray-300 dark:border-gray-600 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950">
-                        <UIcon :name="copied ? 'i-heroicons-check' : 'i-heroicons-link'" class="w-4 h-4" />
-                        {{ copied ? $t('share.copied') : $t('share.copyLink') }}
-                    </button>
+                    <span></span>
                     <button data-testid="folder-share-done" class="h-9 px-6 text-sm font-medium rounded-full text-white bg-blue-600 hover:bg-blue-700"
                         @click="isOpen = false">{{ $t('dashboardCollab.share.done') }}</button>
                 </template>
@@ -265,7 +263,6 @@
 </template>
 
 <script setup lang="ts">
-import { copyText } from '~/utils/clipboard'
 import FolderRoleSelect from '~/components/dashboards/folders/FolderRoleSelect.vue'
 import { folderErrorCode, folderErrorParams, useDashboardFolders, type DashboardFolder, type FolderRole, type FolderSharing } from '~/composables/useDashboardFolders'
 import { sharesPayload } from '~/utils/dashboardFolders'
@@ -302,7 +299,7 @@ const saving = ref(false)
 const saveError = ref('')
 // The server asked to confirm (creator-run dashboards reach new people): what to resend.
 const pendingConfirm = ref<{ count: number; retry: () => Promise<void> } | null>(null)
-const copied = ref(false)
+const folderUrl = computed(() => props.folder ? `${window.location.origin}/f/${props.folder.id}` : '')
 const transferOpen = ref(false)
 const newOwner = ref<Option | null>(null)
 const transferring = ref(false)
@@ -453,17 +450,6 @@ const setOrgAccess = async (value: 'none' | 'view', confirm = false) => {
         }
     } finally {
         saving.value = false
-    }
-}
-
-const copyLink = async () => {
-    if (!props.folder) return
-    try {
-        await copyText(`${window.location.origin}/f/${props.folder.id}`)
-        copied.value = true
-        setTimeout(() => { copied.value = false }, 2000)
-    } catch {
-        // clipboard blocked: nothing to copy to
     }
 }
 

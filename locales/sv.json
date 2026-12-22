@@ -5977,6 +5977,7 @@
     "sharingFailed": "Det gick inte att uppdatera delningen",
     "userNotFound": "Användaren hittades inte i organisationen",
     "copyFailed": "Det gick inte att kopiera",
+    "copyManually": "Det gick inte att kopiera automatiskt. Markera länken och kopiera den.",
     "includeDataTab": "Inkludera fliken Data",
     "includeDataTabDesc": "Mottagarna ser hela datahistoriken och processen som användes för att skapa den här rapporten",
     "allowChat": "Tillåt chatt",

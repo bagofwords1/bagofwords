@@ -14,7 +14,7 @@
     </UTooltip>
 
     <!-- Laid out like a Google Docs share dialog: add people, who has access,
-         general access, then Copy link / Done. A dashboard's settings
+         general access, the link with Copy, then Done. A dashboard's settings
          (schedule, Data tab, chat, link name) live behind its toolbar gear. -->
     <UModal v-model="modalOpen" :ui="{ width: 'sm:max-w-lg' }">
         <div class="flex flex-col" data-testid="share-modal">
@@ -293,7 +293,9 @@
                 </div>
             </div>
 
-            <!-- Footer: Copy link / Done, or Cancel / Share while people are picked. -->
+            <CopyLinkField v-if="shareUrl" :url="shareUrl" button-testid="share-copy-link" class="px-6 mt-3" />
+
+            <!-- Footer: Done, or Cancel / Share while people are picked. -->
             <div class="flex items-center justify-between gap-2 px-6 py-4 mt-2">
                 <template v-if="pendingPrincipals.length">
                     <span></span>
@@ -310,12 +312,7 @@
                     </div>
                 </template>
                 <template v-else>
-                    <button v-if="shareUrl" @click="copyLink" data-testid="share-copy-link"
-                        class="inline-flex items-center gap-2 h-9 px-4 text-sm font-medium rounded-full border border-gray-300 dark:border-gray-600 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950">
-                        <Icon :name="copied ? 'heroicons:check' : 'heroicons:link'" class="w-4 h-4" />
-                        {{ copied ? $t('share.copied') : $t('share.copyLink') }}
-                    </button>
-                    <span v-else></span>
+                    <span></span>
                     <button @click="modalOpen = false" data-testid="share-done"
                         class="h-9 px-6 text-sm font-medium rounded-full text-white bg-blue-600 hover:bg-blue-700">
                         {{ $t('dashboardCollab.share.done') }}
@@ -327,7 +324,6 @@
 </template>
 
 <script lang="ts" setup>
-import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch } from 'vue'
 import RoleSelect from '~/components/dashboard/share/RoleSelect.vue'
 
@@ -381,7 +377,6 @@ const showEmail = ref(false)
 // Pending picks not yet saved: individual users or whole groups
 const pendingPrincipals = ref<{ kind: 'user' | 'group'; id?: string; name?: string; email?: string; memberCount?: number }[]>([])
 const sharedEntries = ref<any[]>([])
-const copied = ref(false)
 
 const currentVisibility = ref('none')
 const conversationShareToken = ref<string | null>(null)
@@ -888,16 +883,6 @@ const removeSharedEntry = async (entry: any) => {
     }
 
     await fetchShares()
-}
-
-const copyLink = async () => {
-    try {
-        await copyText(shareUrl.value)
-        copied.value = true
-        setTimeout(() => { copied.value = false }, 2000)
-    } catch {
-        toast.add({ title: t('share.copyFailed'), color: 'red' })
-    }
 }
 
 // ── Pending access requests (editors answer them here) ───────────────────
