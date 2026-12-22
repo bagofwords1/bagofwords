@@ -10055,6 +10055,8 @@
   "chatSummary": {
     "empty": "No items yet",
     "scheduledTasks": "Scheduled tasks",
+    "broadcasts": "Broadcasts",
+    "broadcastSent": "{sent} of {total} sent",
     "artifacts": "Artifacts",
     "lists": "Lists",
     "default": "Default",

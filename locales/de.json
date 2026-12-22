@@ -8105,6 +8105,8 @@
   "chatSummary": {
     "empty": "Noch keine Einträge",
     "scheduledTasks": "Geplante Aufgaben",
+    "broadcasts": "Broadcasts",
+    "broadcastSent": "{sent} von {total} gesendet",
     "artifacts": "Artefakte",
     "lists": "Listen",
     "default": "Standard",

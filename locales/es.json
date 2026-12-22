@@ -10017,6 +10017,8 @@
   "chatSummary": {
     "empty": "Aún no hay elementos",
     "scheduledTasks": "Tareas programadas",
+    "broadcasts": "Difusiones",
+    "broadcastSent": "{sent} de {total} enviados",
     "artifacts": "Artefactos",
     "lists": "Listas",
     "default": "Predeterminado",

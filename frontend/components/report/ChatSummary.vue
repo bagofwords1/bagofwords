@@ -26,6 +26,34 @@
         </ul>
       </section>
 
+      <!-- Broadcasts: their schedules are left out of Scheduled tasks
+           ("broadcasts list their own schedule"), so without this section a
+           broadcast was reachable only from its card in the chat. -->
+      <section v-if="broadcastItems.length > 0" data-testid="summary-broadcasts">
+        <h3 class="text-xs font-medium text-ink-muted uppercase tracking-wide mb-2">{{ $t('chatSummary.broadcasts') }}</h3>
+        <ul class="space-y-1.5">
+          <li v-for="b in broadcastItems" :key="b.id">
+            <div
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm hover:shadow cursor-pointer transition-all"
+              :data-testid="`summary-broadcast-${b.id}`"
+              @click="emit('openBroadcast', b.id)"
+            >
+              <Icon name="heroicons-megaphone" class="w-4 h-4 flex-shrink-0 text-ink-muted" />
+              <div class="flex-1 min-w-0">
+                <div dir="auto" class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ b.title }}</div>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-2xs text-ink-muted">
+                  <span>{{ $t(`broadcasts.status.${b.status}`) }}</span>
+                  <span v-if="b.schedule?.cron">· {{ getCronLabel(b.schedule.cron) }}</span>
+                  <span v-if="b.latest_run?.status">· {{ $t(`broadcasts.runStatus.${b.latest_run.status}`) }}</span>
+                  <span v-if="b.latest_run && (b.latest_run.sent || 0) > 0">· {{ $t('chatSummary.broadcastSent', { sent: b.latest_run.sent, total: b.latest_run.to_send }) }}</span>
+                  <span v-if="b.can_approve && ['sampled', 'waiting_approval'].includes(b.latest_run?.status)" class="text-amber-600 dark:text-amber-400">· {{ $t('broadcasts.list.needsApproval') }}</span>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </section>
+
       <!-- Artifacts -->
       <section v-if="artifactList.length > 0">
         <h3 class="text-xs font-medium text-ink-muted uppercase tracking-wide mb-2">{{ $t('chatSummary.artifacts') }}</h3>
@@ -293,6 +321,8 @@ const props = defineProps<{
   // Instructions this conversation created or edited, each with its review
   // state (GET /reports/{id}/summary → instructions).
   trainingInstructions: any[]
+  // Broadcasts of this conversation (GET /broadcasts?report_id=…).
+  broadcasts?: any[]
   showClose?: boolean
   // Report id — enables the Webhooks section + Configure webhook modal.
   reportId?: string
@@ -440,6 +470,7 @@ const artifactIconClass = (mode: string): string =>
 
 const emit = defineEmits([
   'editScheduledPrompt',
+  'openBroadcast',
   'openArtifact',
   'openDataPanel',
   'scrollToMessage',
@@ -511,7 +542,11 @@ function subAgentOutcomeClass(outcome: string): string {
   }
 }
 
+const { getCronLabel } = useCronLabel()
+const broadcastItems = computed(() => (props.broadcasts || []).filter((b: any) => b && b.id))
+
 const hasAnything = computed(() =>
+  broadcastItems.value.length > 0 ||
   subAgentItems.value.length > 0 ||
   props.scheduledPrompts.length > 0 ||
   props.artifactList.length > 0 ||

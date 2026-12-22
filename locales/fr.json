@@ -8105,6 +8105,8 @@
   "chatSummary": {
     "empty": "Aucun élément pour l'instant",
     "scheduledTasks": "Tâches planifiées",
+    "broadcasts": "Diffusions",
+    "broadcastSent": "{sent} sur {total} envoyés",
     "artifacts": "Artefacts",
     "lists": "Listes",
     "default": "Par défaut",

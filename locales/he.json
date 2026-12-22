@@ -10037,6 +10037,8 @@
   "chatSummary": {
     "empty": "אין פריטים עדיין",
     "scheduledTasks": "משימות מתוזמנות",
+    "broadcasts": "שידורים",
+    "broadcastSent": "{sent} מתוך {total} נשלחו",
     "artifacts": "ארטיפקטים",
     "lists": "רשימות",
     "default": "ברירת מחדל",

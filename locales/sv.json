@@ -8105,6 +8105,8 @@
   "chatSummary": {
     "empty": "Inga objekt ännu",
     "scheduledTasks": "Schemalagda uppgifter",
+    "broadcasts": "Utskick",
+    "broadcastSent": "{sent} av {total} skickade",
     "artifacts": "Artefakter",
     "lists": "Listor",
     "default": "Standard",

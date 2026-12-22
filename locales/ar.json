@@ -8105,6 +8105,8 @@
   "chatSummary": {
     "empty": "لا توجد عناصر بعد",
     "scheduledTasks": "المهام المجدولة",
+    "broadcasts": "الرسائل الجماعية",
+    "broadcastSent": "أُرسلت {sent} من {total}",
     "artifacts": "المخرجات",
     "lists": "القوائم",
     "default": "افتراضي",
