@@ -1,12 +1,12 @@
 <template>
   <div class="min-w-0" dir="auto">
-    <!-- Header: spinner while running, checkmark when done -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-question-mark-circle" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <!-- A question to the user is conversation, not a tool detail: it never collapses. -->
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-question-mark-circle" :expandable="false">
       <template #label>
       <template v-if="status === 'running'">{{ t('tools.clarify.clarifying') }}</template>
       <template v-else>{{ t('tools.clarify.clarifying') }}</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded || (questions.length && !isLocked)" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="questions.length" class="tool-call-details w-full min-w-0 mt-2">
 
     <!-- Questions form (only when tool has finished and questions exist) -->
     <div v-if="questions.length && status !== 'running'" class="space-y-4 ms-4">
@@ -124,9 +124,6 @@
 
 <script setup lang="ts">
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
-import { ref as activityRef } from 'vue'
-const toolHeaderExpanded = activityRef(false)
-
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 import { buildClarifyPrompt } from '~/utils/clarifyPrompt'

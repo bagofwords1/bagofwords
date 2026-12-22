@@ -1,12 +1,12 @@
 <template>
   <div class="min-w-0" dir="auto">
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'in_progress'">{{ t('tools.readSubAgent.reading') }}</template>
       <template v-else>{{ t('tools.readSubAgent.checked', { title: title }) }}
           · {{ t(`tools.delegate.status.${runStatus}`, runStatus) }}<template v-if="outcome"> · {{ t(`tools.delegate.outcomes.${outcome}`, outcome) }}<template v-if="confidence !== null">{{ ' ' + Math.round(confidence * 100) }}%</template></template><template v-if="stepsUsed !== null"> · {{ stepsUsed }} {{ t('tools.delegate.steps') }}</template></template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
     <p v-if="latest" class="ms-4 text-chat-2 text-ink-muted truncate" :title="latest">{{ t('tools.readSubAgent.latest') }}: {{ latest }}</p>
   
     </div>
@@ -35,4 +35,6 @@ const latest = computed(() => {
   const last = calls[calls.length - 1]
   return last ? `${last.title || last.tool}` : ''
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => !!latest.value)
 </script>
