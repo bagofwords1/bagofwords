@@ -708,6 +708,16 @@ class BroadcastService:
         mapping = await ExternalUserMappingService().get_mapping_by_app_user(db, str(organization_id), platform_type, str(user_id))
         if not mapping or not mapping.is_verified or not mapping.external_user_id:
             return platform, None
+        # An organization may have several numbers/workspaces of one type, and
+        # get_platform_by_type returns the oldest. Send from the one the
+        # person is linked on (the WhatsApp number they wrote to, whose
+        # 24-hour window is open), when it is still active.
+        if getattr(mapping, "platform_id", None) and str(mapping.platform_id) != str(platform.id):
+            from app.models.external_platform import ExternalPlatform
+            own = await db.get(ExternalPlatform, str(mapping.platform_id))
+            if own is not None and getattr(own, "is_active", False) \
+                    and str(own.organization_id) == str(organization_id):
+                platform = own
         return platform, mapping
 
     async def _slack_mapping(self, db, organization_id, user_id):

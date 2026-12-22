@@ -888,3 +888,64 @@ def test_email_reaches_nobody_without_smtp_and_says_so(cast, test_client, monkey
 
     r = test_client.get("/api/broadcasts/permissions", headers=_h(c["admin"]["token"], c["org"]))
     assert r.json()["email_configured"] is False
+
+
+@pytest.mark.e2e
+def test_whatsapp_test_with_two_linked_numbers_uses_the_latest_one(cast, test_client, monkeypatch):
+    """Customer: "Send me a test" with WhatsApp failed as a bare 500. A user
+    linked twice (two phones) made get_mapping_by_app_user raise
+    MultipleResultsFound. Now the latest verified mapping wins, and the
+    message goes from the number that mapping belongs to."""
+    from datetime import datetime, timedelta
+    from app.models.external_user_mapping import ExternalUserMapping
+    from app.services.broadcast_service import broadcast_service
+    from app.services.external_platform_service import ExternalPlatformService
+
+    async def _probe_ok(self, access_token, phone_number_id):
+        return {"success": True, "info": {"display_phone_number": "+15550000000", "verified_name": "Acme"}}
+    monkeypatch.setattr(ExternalPlatformService, "_test_whatsapp_token", _probe_ok)
+
+    sent = []
+
+    async def _fake_send(platform, mapping, d, *, subject=None, body=None):
+        sent.append((str(platform.id), mapping.external_user_id))
+        return True
+    monkeypatch.setattr(broadcast_service, "_send_whatsapp", _fake_send)
+
+    c = cast()
+    admin = c["admin"]
+
+    def _connect():
+        body = {"access_token": "tok", "phone_number_id": "PNID_" + uuid.uuid4().hex[:8],
+                "waba_id": "waba-1", "app_secret": "secret", "verify_token": "verify"}
+        r = test_client.post("/api/settings/integrations/whatsapp", json=body, headers=_h(admin["token"], c["org"]))
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+    old_number, new_number = _connect(), _connect()
+
+    async def _link():
+        now = datetime.utcnow()
+        async with async_session_maker() as db:
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=old_number, platform_type="whatsapp",
+                                       external_user_id="972500000001", app_user_id=admin["user_id"],
+                                       is_verified=True, last_inbound_at=now - timedelta(days=3)))
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=new_number, platform_type="whatsapp",
+                                       external_user_id="972500000002", app_user_id=admin["user_id"],
+                                       is_verified=True, last_inbound_at=now - timedelta(minutes=5)))
+            db.add(ExternalUserMapping(organization_id=c["org"], platform_id=new_number, platform_type="whatsapp",
+                                       external_user_id="972500000003", app_user_id=admin["user_id"],
+                                       is_verified=False, last_inbound_at=now))
+            await db.commit()
+    asyncio.run(_link())
+
+    step_id = asyncio.run(_seed_step(c["report"]["id"], admin["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, admin["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "whatsapp"])
+    assert r.status_code == 200, r.text
+    b_id = r.json()["broadcast"]["id"]
+
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(admin["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["results"]["whatsapp"] == "sent", r.json()
+    assert sent == [(new_number, "972500000002")]
