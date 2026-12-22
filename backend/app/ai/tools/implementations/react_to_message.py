@@ -34,10 +34,10 @@ class ReactToMessageTool(Tool):
             name="react_to_message",
             description=(
                 "ACTION: React to the user's latest message with one emoji, the way people do in chat. "
-                "Use it when a reaction replaces a filler message: a thank-you, a compliment, or an "
-                "instruction you have just carried out and have nothing to add to. Most messages need "
-                "no reaction: never react to a question you are answering in text, and never react AND "
-                "say the same thing in words."
+                "Use it to show you are on a request that takes real work (eyes, together with your first "
+                "tool call), or in place of a filler message: a thank-you, a compliment, or an instruction "
+                "you have just carried out and have nothing to add to. Not on every message: skip quick "
+                "questions, and never react AND say the same thing in words."
             ),
             category="action",
             version="1.0.0",

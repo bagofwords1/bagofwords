@@ -23,7 +23,7 @@ class ReactToMessageInput(BaseModel):
         description=(
             "thumbs_up / heart: answers a thank-you or a compliment. "
             "check: something the user asked you to do is done (only after it succeeded). "
-            "eyes: this will take a while. laugh: the user made a joke."
+            "eyes: you are starting on something that takes real work. laugh: the user made a joke."
         ),
     )
     is_full_reply: bool = Field(
