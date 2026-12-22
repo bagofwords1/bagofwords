@@ -82,7 +82,8 @@ from app.ai.utils.token_counter import count_tokens
 # which folds older turns into the rolling summary well before 40 heavy turns.
 DEFAULT_CONTEXT_LIMITS = {
     "messages_max": 40,        # last N messages
-    "observations_max": 8    # last N observations
+    "observations_max": 8,   # last N observations
+    "entities_max": 10,      # saved queries offered to the planner per turn
 }
 
 # Hard ceiling for the assembled prompt (tokens).  Bedrock Sonnet caps at
@@ -854,7 +855,7 @@ class ContextHub:
         *,
         user_text: str | None = None,
         data_source_ids: Optional[List[str]] = None,
-        top_k: int = 5,
+        top_k: int = DEFAULT_CONTEXT_LIMITS["entities_max"],
     ) -> None:
         """Build the saved-queries (entities) section on its own.
 
@@ -1236,7 +1237,7 @@ class ContextHub:
             ("queries", lambda: _timed("queries", self.query_builder.build(max_queries=5, include_data_preview=allow_llm_see_data))),
             ("mentions", lambda: _timed("mentions", self.mention_builder.build())),
             ("entities", lambda: _timed("entities", self.entity_builder.build_for_turn(
-                top_k=5,
+                top_k=DEFAULT_CONTEXT_LIMITS["entities_max"],
                 require_source_assoc=True,
                 user_text=user_text,
                 allow_llm_see_data=allow_llm_see_data,
