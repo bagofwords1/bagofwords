@@ -3616,7 +3616,19 @@
           "connectedUsersCount": "{count} Personen",
           "usersSearchPlaceholder": "Nach Name oder Nummer suchen",
           "usersSearchEmpty": "Keine Benutzer entsprechen deiner Suche",
-          "webhookSharedNote": "Dieselbe Webhook-URL gilt für alle deine Nummern."
+          "webhookSharedNote": "Dieselbe Webhook-URL gilt für alle deine Nummern.",
+          "voiceTitle": "Sprachnachrichten",
+          "voiceDesc": "Personen können Sprachnachrichten an Ihre Nummern senden. Das hier gewählte Modell wandelt sie in Text um, bevor der Agent sie liest. Gilt für alle Nummern.",
+          "voiceAutomatic": "Automatisch ({model})",
+          "voiceAutomaticNone": "Automatisch",
+          "voiceOff": "Aus",
+          "voiceUnavailableOption": "Gewähltes Modell (nicht mehr verfügbar)",
+          "voiceStatusOn": "Sprachnachrichten sind aktiviert und werden von {model} transkribiert.",
+          "voiceStatusOff": "Sprachnachrichten sind deaktiviert. Wer eine sendet, wird gebeten, Text oder ein Foto zu senden.",
+          "voiceStatusNone": "Sprachnachrichten sind deaktiviert: Kein Transkriptionsmodell ist aktiviert.",
+          "voiceStatusUnavailable": "Sprachnachrichten sind deaktiviert: Das gewählte Modell wurde deaktiviert oder entfernt. Wählen Sie ein anderes.",
+          "voiceAddModel": "Transkriptionsmodell hinzufügen",
+          "voiceSaved": "Einstellung für Sprachnachrichten gespeichert"
         },
         "email": {
           "title": "KI-Postfach",
@@ -4875,7 +4887,17 @@
       "transcription": {
         "badge": "Transkription",
         "badgeTooltip": "Ein Transkriptionsmodell wandelt Sprachnachrichten in Text für den Agenten um. Es wird nie für den Chat verwendet. Deaktivieren Sie es, um keine Sprachnachrichten mehr anzunehmen.",
-        "perMinute": "Pro Minute"
+        "perMinute": "Pro Minute",
+        "addNote": "Wandelt Sprachnachrichten in Text für den Agenten um. Verfügbar für OpenAI- und Azure-Anbieter. Das Modell wird vor dem Speichern getestet.",
+        "noProvider": "Fügen Sie zuerst einen OpenAI- oder Azure-Anbieter hinzu: Transkriptionsmodelle laufen auf diesen.",
+        "priceLabel": "Preis pro Minute",
+        "priceTooltip": "USD pro Minute Audio. Wird für die im Monitoring angezeigten Kosten verwendet.",
+        "priceInvalid": "Der Preis pro Minute muss null oder größer sein",
+        "testLabel": "Mit einer Beispielaufnahme ausprobieren",
+        "testButton": "Testen",
+        "testHeard": "Gehört: „{text}“",
+        "inUse": "Für Sprache in Verwendung",
+        "inUseTooltip": "Sprachnachrichten werden von diesem Modell transkribiert. Ändern Sie es in den WhatsApp-Einstellungen."
       }
     },
     "licensePage": {

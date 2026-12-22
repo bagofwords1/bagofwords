@@ -3616,7 +3616,19 @@
           "connectedUsersCount": "{count} personnes",
           "usersSearchPlaceholder": "Rechercher par nom ou numéro",
           "usersSearchEmpty": "Aucun utilisateur ne correspond à votre recherche",
-          "webhookSharedNote": "La même URL de webhook s'applique à tous vos numéros."
+          "webhookSharedNote": "La même URL de webhook s'applique à tous vos numéros.",
+          "voiceTitle": "Messages vocaux",
+          "voiceDesc": "Les personnes peuvent envoyer des messages vocaux à vos numéros. Le modèle choisi ici les convertit en texte avant que l'agent ne les lise. S'applique à tous les numéros.",
+          "voiceAutomatic": "Automatique ({model})",
+          "voiceAutomaticNone": "Automatique",
+          "voiceOff": "Désactivé",
+          "voiceUnavailableOption": "Modèle choisi (plus disponible)",
+          "voiceStatusOn": "Les messages vocaux sont activés et transcrits par {model}.",
+          "voiceStatusOff": "Les messages vocaux sont désactivés. Les personnes qui en envoient sont invitées à envoyer du texte ou une photo.",
+          "voiceStatusNone": "Les messages vocaux sont désactivés : aucun modèle de transcription n'est activé.",
+          "voiceStatusUnavailable": "Les messages vocaux sont désactivés : le modèle choisi a été désactivé ou supprimé. Choisissez-en un autre.",
+          "voiceAddModel": "Ajouter un modèle de transcription",
+          "voiceSaved": "Paramètre des messages vocaux enregistré"
         },
         "email": {
           "title": "Boîte de réception IA",
@@ -4875,7 +4887,17 @@
       "transcription": {
         "badge": "Transcription",
         "badgeTooltip": "Un modèle de transcription convertit les messages vocaux en texte pour l'agent. Il n'est jamais utilisé pour le chat. Désactivez-le pour ne plus accepter les messages vocaux.",
-        "perMinute": "Par minute"
+        "perMinute": "Par minute",
+        "addNote": "Convertit les messages vocaux en texte pour l'agent. Disponible sur les fournisseurs OpenAI et Azure. Le modèle est testé avant d'être enregistré.",
+        "noProvider": "Ajoutez d'abord un fournisseur OpenAI ou Azure : les modèles de transcription fonctionnent sur ceux-ci.",
+        "priceLabel": "Prix par minute",
+        "priceTooltip": "USD par minute d'audio. Sert au coût affiché dans la supervision.",
+        "priceInvalid": "Le prix par minute doit être supérieur ou égal à zéro",
+        "testLabel": "Essayer avec un enregistrement d'exemple",
+        "testButton": "Tester",
+        "testHeard": "Entendu : « {text} »",
+        "inUse": "Utilisé pour la voix",
+        "inUseTooltip": "Les messages vocaux sont transcrits par ce modèle. Modifiez-le dans les paramètres WhatsApp."
       }
     },
     "licensePage": {

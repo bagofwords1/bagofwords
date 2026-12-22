@@ -121,3 +121,63 @@ def test_voice_from_someone_not_linked_is_not_transcribed(chat, heard, voice_mod
     media_id = _voice(chat, b"recording")
     assert chat.questions == [] and heard.calls == []
     assert media_id not in chat.meta.downloads
+
+
+# ── More than one provider ──────────────────────────────────────────────────
+
+@pytest.fixture
+def azure_model(chat, test_client, monkeypatch):  # noqa: F811
+    """A tested MAI-Transcribe model on an Azure provider of the organization."""
+    from app.services import voice_transcription
+
+    async def _works(model):
+        return {"success": True, "transcript": "ok", "message": "Transcription works."}
+
+    monkeypatch.setattr(voice_transcription, "test_model", _works)
+    r = test_client.post("/api/llm/providers", json={
+        "name": "az", "provider_type": "azure", "models": [],
+        "credentials": {"endpoint_url": "https://res1.cognitiveservices.azure.com", "api_key": "dummy"},
+    }, headers=chat.headers)
+    assert r.status_code == 200, r.text
+    r = test_client.post("/api/llm/models", json={
+        "provider_id": r.json()["id"], "model_id": "mai-transcribe-2", "name": "MAI Transcribe 2",
+        "is_custom": True, "model_kind": "transcription",
+    }, headers=chat.headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _choose(chat, test_client, value):  # noqa: F811
+    r = test_client.put("/api/organization/settings",
+                        json={"config": {"whatsapp_voice_model_id": value}}, headers=chat.headers)
+    assert r.status_code == 200, r.text
+
+
+def test_the_model_chosen_in_the_whatsapp_settings_transcribes(chat, heard, voice_models, azure_model, test_client):  # noqa: F811
+    heard.said[b"recording"] = "hello"
+    _voice(chat, b"recording")
+    _choose(chat, test_client, azure_model["id"])
+    _voice(chat, b"recording")
+    _choose(chat, test_client, None)
+    _voice(chat, b"recording")
+
+    automatic = voice_models[0]["model_id"]  # the organization chats on OpenAI
+    assert [c["model_id"] for c in heard.calls] == [automatic, "mai-transcribe-2", automatic]
+    assert len(chat.questions) == 3
+
+
+def test_voice_switched_off_in_the_whatsapp_settings_is_answered_as_unreadable(chat, heard, voice_models, test_client):  # noqa: F811
+    _choose(chat, test_client, "off")
+    media_id = _voice(chat, b"recording")
+    assert chat.questions == [] and heard.calls == []
+    assert len(chat.meta.replies) == 1 and media_id not in chat.meta.downloads
+
+
+@pytest.mark.parametrize("mime_type, read", [(OGG, True), ("audio/mpeg", True), ("audio/mp4", False)])
+def test_each_provider_gets_only_the_formats_it_reads(chat, heard, azure_model, mime_type, read):  # noqa: F811
+    """Azure refuses M4A, which OpenAI reads: it is not sent there to fail."""
+    heard.said[b"recording"] = "hello"
+    _voice(chat, b"recording", mime_type)
+    assert len(heard.calls) == (1 if read else 0)
+    assert len(chat.questions) == (1 if read else 0)
+    assert len(chat.meta.replies) == (0 if read else 1)

@@ -3616,7 +3616,19 @@
           "connectedUsersCount": "{count} persone",
           "usersSearchPlaceholder": "Cerca per nome o numero",
           "usersSearchEmpty": "Nessun utente corrisponde alla ricerca",
-          "webhookSharedNote": "Lo stesso URL webhook vale per tutti i tuoi numeri."
+          "webhookSharedNote": "Lo stesso URL webhook vale per tutti i tuoi numeri.",
+          "voiceTitle": "Messaggi vocali",
+          "voiceDesc": "Le persone possono inviare messaggi vocali ai tuoi numeri. Il modello scelto qui li converte in testo prima che l'agente li legga. Vale per tutti i numeri.",
+          "voiceAutomatic": "Automatico ({model})",
+          "voiceAutomaticNone": "Automatico",
+          "voiceOff": "Disattivato",
+          "voiceUnavailableOption": "Modello scelto (non più disponibile)",
+          "voiceStatusOn": "I messaggi vocali sono attivi e vengono trascritti da {model}.",
+          "voiceStatusOff": "I messaggi vocali sono disattivati. A chi ne invia uno viene chiesto di inviare un testo o una foto.",
+          "voiceStatusNone": "I messaggi vocali sono disattivati: nessun modello di trascrizione è abilitato.",
+          "voiceStatusUnavailable": "I messaggi vocali sono disattivati: il modello scelto è stato disabilitato o rimosso. Scegline un altro.",
+          "voiceAddModel": "Aggiungi un modello di trascrizione",
+          "voiceSaved": "Impostazione dei messaggi vocali salvata"
         },
         "email": {
           "title": "Casella di posta IA",
@@ -4875,7 +4887,17 @@
       "transcription": {
         "badge": "Trascrizione",
         "badgeTooltip": "Un modello di trascrizione converte i messaggi vocali in testo per l'agente. Non viene mai usato per la chat. Disattivalo per non accettare più messaggi vocali.",
-        "perMinute": "Al minuto"
+        "perMinute": "Al minuto",
+        "addNote": "Converte i messaggi vocali in testo per l'agente. Disponibile sui provider OpenAI e Azure. Il modello viene testato prima di essere salvato.",
+        "noProvider": "Aggiungi prima un provider OpenAI o Azure: i modelli di trascrizione funzionano su quelli.",
+        "priceLabel": "Prezzo al minuto",
+        "priceTooltip": "USD per minuto di audio. Usato per il costo mostrato nel monitoraggio.",
+        "priceInvalid": "Il prezzo al minuto deve essere zero o più",
+        "testLabel": "Provalo con una registrazione di esempio",
+        "testButton": "Prova",
+        "testHeard": "Sentito: «{text}»",
+        "inUse": "In uso per la voce",
+        "inUseTooltip": "I messaggi vocali vengono trascritti da questo modello. Cambialo nelle impostazioni di WhatsApp."
       }
     },
     "licensePage": {

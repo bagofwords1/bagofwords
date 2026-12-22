@@ -14,6 +14,7 @@ from .clients.openai_responses_client import OpenAIResponsesClient
 from .clients.google_client import Google
 from .clients.anthropic_client import Anthropic
 from .clients.azure_client import AzureClient, DEFAULT_API_VERSION as AZURE_DEFAULT_API_VERSION
+from .clients.azure_speech_client import AzureSpeechClient
 from .clients.bedrock_client import BedrockClient
 from .clients import vertex_auth
 from .types import (
@@ -605,7 +606,21 @@ class LLM:
             azure_ad_token_provider = None
             if auth_mode in ("entra_client_secret", "entra_default"):
                 azure_ad_token_provider = self._build_entra_token_provider(auth_mode, additional_config)
-            if _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
+            if getattr(self.model, "model_kind", "chat") == "transcription":
+                # Speech-to-text is Azure Speech, not a deployment: it hangs
+                # off the resource root, whatever path the admin pasted.
+                if _azure_gateway(endpoint_url) is not None:
+                    raise ValueError(
+                        "Transcription models can't be reached through an API gateway URL "
+                        "(…/deployments/…): use the Azure resource endpoint."
+                    )
+                self.client = AzureSpeechClient(
+                    _azure_resource_root(endpoint_url),
+                    api_key=self.api_key,
+                    token_provider=azure_ad_token_provider,
+                    default_headers=custom_headers,
+                )
+            elif _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
                 # Such a gateway republishes the OpenAI-shaped dated API; it
                 # has no route for the Messages API a Claude deployment
                 # speaks, and none can be derived from its path.
@@ -613,7 +628,7 @@ class LLM:
                     "Claude deployments can't be reached through an API gateway URL "
                     "(…/deployments/…): use the Azure resource endpoint for Claude models."
                 )
-            if _is_anthropic_model_id(self.model_id):
+            elif _is_anthropic_model_id(self.model_id):
                 # Model family first, endpoint second. An Anthropic deployment
                 # answers only on /anthropic/v1 (the native Messages API), and
                 # answers there on every hostname an Azure AI Foundry resource

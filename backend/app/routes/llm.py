@@ -339,6 +339,41 @@ async def create_model(
         pass
     return created
 
+@router.get("/llm/voice")
+async def get_voice_transcription(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Which transcription model turns voice messages into text.
+
+    ``setting`` is the stored choice (a model id, "off", or null for
+    automatic), ``effective_model_id`` the model in use right now, and
+    ``models`` the enabled transcription models in the order the automatic
+    choice prefers them. Names only: open to every member, like the model list.
+    """
+    return await llm_service.voice_transcription_status(db, organization)
+
+
+class TranscriptionTestRequest(BaseModel):
+    provider_id: str
+    model_id: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/llm/transcription/test")
+@requires_permission('manage_llm')
+async def test_transcription_model(
+    body: TranscriptionTestRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Transcribe a short built-in recording with a model id on one of the
+    organization's providers, before it is saved: ``{success, transcript,
+    message}``."""
+    return await llm_service.test_transcription_model(db, organization, body.provider_id, body.model_id.strip())
+
+
 # response_model matters here: without it FastAPI serializes the raw ORM row,
 # and LLMModel.provider -> LLMProvider.models -> LLMModel cycles until it hits
 # RecursionError. Nothing called this endpoint until the rename UI landed, so

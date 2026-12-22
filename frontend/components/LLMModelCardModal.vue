@@ -208,7 +208,20 @@
                 <LLMModelReasoningSection v-if="isChat" ref="reasoningRef" :model="model" />
                 <!-- Decision models: wire format, path, limits, timeout, test -->
                 <LLMModelDecisionSection v-else-if="isDecision" ref="decisionRef" :model="model" />
-                <!-- Cost (per token: a transcription model is billed per minute of audio) -->
+                <!-- Transcription is billed per minute of audio. -->
+                <div v-if="isTranscription" class="flex items-center justify-between py-2.5">
+                    <UTooltip :text="orgAdmin ? $t('settings.llms.transcription.priceTooltip') : $t('settings.llms.providerManagers.priceAdminOnly')">
+                        <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.transcription.priceLabel') }}</span>
+                    </UTooltip>
+                    <input
+                        v-model.number="pricePerMinuteDraft"
+                        type="number" min="0" step="0.001"
+                        :disabled="!orgAdmin"
+                        data-testid="card-price-per-minute"
+                        class="border border-gray-300 dark:border-gray-600 dark:bg-gray-800 rounded px-2 py-1 w-36 text-sm text-end focus:outline-none focus:border-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    />
+                </div>
+                <!-- Cost (per token) -->
                 <div v-if="!isTranscription" class="flex items-center justify-between py-2.5">
                     <UTooltip :text="orgAdmin ? $t('settings.llms.costEditTooltip') : $t('settings.llms.providerManagers.priceAdminOnly')">
                         <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.colCost') }}</span>
@@ -305,6 +318,15 @@ const temperatureDraft = ref<string>('');
 // Empty = no images-per-request limit (LLMModel.config.max_images_per_request).
 const maxImagesDraft = ref<string>('');
 const costInDraft = ref<number | null>(null);
+// A transcription model's rate is stored per million seconds of audio; the
+// admin reads and edits it per minute.
+const pricePerMinuteDraft = computed<number | null>({
+    get: () => (costInDraft.value == null || (costInDraft.value as any) === ''
+        ? null : parseFloat((Number(costInDraft.value) * 60 / 1_000_000).toFixed(6))),
+    set: (v) => {
+        costInDraft.value = v == null || (v as any) === '' ? null : parseFloat((Number(v) * 1_000_000 / 60).toFixed(4));
+    },
+});
 const costOutDraft = ref<number | null>(null);
 const confirmingDelete = ref(false);
 const deleting = ref(false);

@@ -454,6 +454,19 @@ class LLMService:
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider not found")
         _prepare_decision_model(provider.provider_type, model)
+        is_transcription = (getattr(model, "model_kind", None) or "chat") == TRANSCRIPTION_KIND
+        if is_transcription:
+            from app.services import voice_transcription
+            if provider.provider_type not in voice_transcription.TRANSCRIPTION_PROVIDER_TYPES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Transcription models can be added to OpenAI and Azure providers only.",
+                )
+            if model.is_default or model.is_small_default:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Transcription models cannot be set as the default or small default model.",
+                )
 
         dup = (await db.execute(
             select(LLMModel)
@@ -467,6 +480,13 @@ class LLMService:
                 status_code=409,
                 detail=f"Model '{model.model_id}' already exists on this provider",
             )
+
+        if is_transcription:
+            # The model is saved enabled, and an enabled transcription model is
+            # one that answers: voice messages would otherwise fail one by one.
+            tested = await voice_transcription.test_unsaved(provider, model.model_id)
+            if not tested["success"]:
+                raise HTTPException(status_code=400, detail=tested["message"])
 
         if model.is_default:
             for row in (await db.execute(
@@ -512,12 +532,56 @@ class LLMService:
         )
         # Same NULL-window guard as _create_models: a custom model with no
         # explicit size gets the conservative default, never NULL.
-        if row.is_custom and row.context_window_tokens is None:
+        if row.is_custom and row.context_window_tokens is None and not is_transcription:
             row.context_window_tokens = DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
         db.add(row)
         await db.commit()
         await db.refresh(row)
         return row
+
+    async def voice_transcription_status(self, db: AsyncSession, organization: Organization) -> dict:
+        """The voice-message model choice and what it resolves to (see
+        app.services.voice_transcription)."""
+        from app.services import voice_transcription as voice
+
+        # A transcription model the catalog brings is there before anyone has
+        # opened a model list (the usual moment of the sync).
+        await self._sync_catalog_models(db, organization)
+        models = await voice.enabled_transcription_models(db, str(organization.id))
+        setting = await voice.voice_setting(db, str(organization.id))
+        effective = voice.choose(setting, models)
+        return {
+            "setting": setting,
+            "effective_model_id": str(effective.id) if effective else None,
+            "automatic_model_id": str(models[0].id) if models else None,
+            # A chosen model that was disabled or removed: voice is off until
+            # the admin picks again.
+            "setting_unavailable": bool(setting and setting != voice.VOICE_OFF and effective is None),
+            "models": [
+                {"id": str(m.id), "name": m.name, "model_id": m.model_id,
+                 "provider_name": m.provider.name, "provider_type": m.provider.provider_type}
+                for m in models
+            ],
+            "suggestions": voice.MODEL_SUGGESTIONS,
+        }
+
+    async def test_transcription_model(
+        self, db: AsyncSession, organization: Organization, provider_id: str, model_id: str,
+    ) -> dict:
+        from app.services import voice_transcription as voice
+
+        provider = (await db.execute(
+            select(LLMProvider)
+            .filter(LLMProvider.id == str(provider_id))
+            .filter(LLMProvider.organization_id == organization.id)
+            .filter(LLMProvider.deleted_at == None)  # noqa: E711
+        )).unique().scalar_one_or_none()
+        if provider is None:
+            raise HTTPException(status_code=404, detail="Provider not found")
+        if provider.provider_type not in voice.TRANSCRIPTION_PROVIDER_TYPES:
+            return {"success": False, "transcript": None,
+                    "message": "Transcription models can be added to OpenAI and Azure providers only."}
+        return await voice.test_unsaved(provider, model_id)
 
     async def update_model(
         self,
@@ -1482,7 +1546,22 @@ class LLMService:
         ``kind`` is "chat" (default — every picker), "decision" (decision models
         only) or "all" (the admin table and name lookups). Decision models are
         excluded server-side so no client picker can offer one for chat."""
-        # First, get all active providers
+        await self._sync_catalog_models(db, organization)
+
+        # Get all models with filters
+        query = select(LLMModel).join(LLMModel.provider).filter(
+            LLMProvider.organization_id == organization.id
+        ).filter(
+            LLMProvider.deleted_at == None
+        ).filter(
+            LLMModel.deleted_at == None
+        ).filter(
+            LLMProvider.is_enabled == True
+        )
+        return await self._filtered_models(db, organization, current_user, query, is_enabled, kind, manage_scope)
+
+    async def _sync_catalog_models(self, db: AsyncSession, organization: Organization) -> None:
+        """Bring the organization's providers up to date with the catalog."""
         providers = await db.execute(
             select(LLMProvider)
             .filter(LLMProvider.organization_id == organization.id)
@@ -1506,17 +1585,7 @@ class LLMService:
 
         await db.commit()
 
-        # Get all models with filters
-        query = select(LLMModel).join(LLMModel.provider).filter(
-            LLMProvider.organization_id == organization.id
-        ).filter(
-            LLMProvider.deleted_at == None
-        ).filter(
-            LLMModel.deleted_at == None
-        ).filter(
-            LLMProvider.is_enabled == True
-        )
-        
+    async def _filtered_models(self, db, organization, current_user, query, is_enabled, kind, manage_scope):
         if is_enabled is not None:
             query = query.filter(LLMModel.is_enabled == is_enabled)
         if kind == "chat":
@@ -1752,6 +1821,14 @@ class LLMService:
             raise HTTPException(status_code=400, detail="Cannot disable models that are set as default or small default")
         if not enabled:
             await self._ensure_not_group_default(db, organization, [str(model.id)])
+
+        if enabled and not model.is_enabled and model.model_kind == TRANSCRIPTION_KIND:
+            # Turning voice on: prove the model answers first (Azure Speech is
+            # not on every resource), so the switch never lies.
+            from app.services import voice_transcription
+            tested = await voice_transcription.test_model(model)
+            if not tested["success"]:
+                raise HTTPException(status_code=400, detail=tested["message"])
 
         restricted_now = False
         if as_manager and enabled and not model.is_enabled and not model.is_restricted:

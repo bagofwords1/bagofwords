@@ -3616,7 +3616,19 @@
           "connectedUsersCount": "{count} personer",
           "usersSearchPlaceholder": "Sök efter namn eller nummer",
           "usersSearchEmpty": "Inga användare matchar din sökning",
-          "webhookSharedNote": "Samma webhook-URL gäller för alla dina nummer."
+          "webhookSharedNote": "Samma webhook-URL gäller för alla dina nummer.",
+          "voiceTitle": "Röstmeddelanden",
+          "voiceDesc": "Personer kan skicka röstmeddelanden till era nummer. Modellen som väljs här gör om dem till text innan agenten läser dem. Gäller alla nummer.",
+          "voiceAutomatic": "Automatiskt ({model})",
+          "voiceAutomaticNone": "Automatiskt",
+          "voiceOff": "Av",
+          "voiceUnavailableOption": "Vald modell (inte längre tillgänglig)",
+          "voiceStatusOn": "Röstmeddelanden är på och transkriberas av {model}.",
+          "voiceStatusOff": "Röstmeddelanden är av. Den som skickar ett ombeds skicka text eller ett foto.",
+          "voiceStatusNone": "Röstmeddelanden är av: ingen transkriberingsmodell är aktiverad.",
+          "voiceStatusUnavailable": "Röstmeddelanden är av: den valda modellen har inaktiverats eller tagits bort. Välj en annan.",
+          "voiceAddModel": "Lägg till en transkriberingsmodell",
+          "voiceSaved": "Inställningen för röstmeddelanden har sparats"
         },
         "email": {
           "title": "AI-brevlåda",
@@ -4875,7 +4887,17 @@
       "transcription": {
         "badge": "Transkribering",
         "badgeTooltip": "En transkriberingsmodell gör om röstmeddelanden till text åt agenten. Den används aldrig för chatt. Inaktivera den för att sluta ta emot röstmeddelanden.",
-        "perMinute": "Per minut"
+        "perMinute": "Per minut",
+        "addNote": "Gör om röstmeddelanden till text åt agenten. Finns för OpenAI- och Azure-leverantörer. Modellen testas innan den sparas.",
+        "noProvider": "Lägg först till en OpenAI- eller Azure-leverantör: transkriberingsmodeller körs på dem.",
+        "priceLabel": "Pris per minut",
+        "priceTooltip": "USD per minut ljud. Används för kostnaden som visas i övervakningen.",
+        "priceInvalid": "Priset per minut måste vara noll eller mer",
+        "testLabel": "Prova med en exempelinspelning",
+        "testButton": "Testa",
+        "testHeard": "Hördes: ”{text}”",
+        "inUse": "Används för röst",
+        "inUseTooltip": "Röstmeddelanden transkriberas av den här modellen. Ändra det i WhatsApp-inställningarna."
       }
     },
     "licensePage": {

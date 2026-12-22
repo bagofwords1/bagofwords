@@ -14,7 +14,7 @@ from app.services.organization_service import OrganizationService
 from app.services.completion_service import CompletionService
 from app.services.data_source_service import DataSourceService
 from app.services.whatsapp_media_strings import media_text
-from app.services.voice_transcription import find_transcription_model, transcribe
+from app.services.voice_transcription import find_transcription_model, readable_extensions, transcribe
 from app.services.platform_adapters.whatsapp_adapter import audio_extension
 from app.settings.config import settings
 
@@ -828,8 +828,9 @@ class ExternalPlatformManager:
         media = processed_data.get("media") or []
         audio = processed_data.get("audio") or []
         voice_model = await find_transcription_model(db, organization.id) if audio else None
-        if voice_model is None:
-            audio = []
+        # Only what the chosen model's provider reads (M4A is not for all).
+        readable = readable_extensions(voice_model) if voice_model else frozenset()
+        audio = [a for a in audio if audio_extension(a.get("mime_type")) in readable]
         unreadable = processed_data.get("unsupported_types") or processed_data.get("audio")
         if unreadable and not media and not audio and not processed_data.get("message_text"):
             await adapter.send_dm_in_thread(

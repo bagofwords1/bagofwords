@@ -4210,7 +4210,19 @@
           "connectedUsersCount": "{count} personas",
           "usersSearchPlaceholder": "Buscar por nombre o número",
           "usersSearchEmpty": "Ningún usuario coincide con tu búsqueda",
-          "webhookSharedNote": "La misma URL de webhook se aplica a todos tus números."
+          "webhookSharedNote": "La misma URL de webhook se aplica a todos tus números.",
+          "voiceTitle": "Mensajes de voz",
+          "voiceDesc": "Las personas pueden enviar mensajes de voz a tus números. El modelo elegido aquí los convierte en texto antes de que el agente los lea. Se aplica a todos los números.",
+          "voiceAutomatic": "Automático ({model})",
+          "voiceAutomaticNone": "Automático",
+          "voiceOff": "Desactivado",
+          "voiceUnavailableOption": "Modelo elegido (ya no disponible)",
+          "voiceStatusOn": "Los mensajes de voz están activados; los transcribe {model}.",
+          "voiceStatusOff": "Los mensajes de voz están desactivados. A quien envíe uno se le pide que envíe texto o una foto.",
+          "voiceStatusNone": "Los mensajes de voz están desactivados: no hay ningún modelo de transcripción habilitado.",
+          "voiceStatusUnavailable": "Los mensajes de voz están desactivados: el modelo elegido se deshabilitó o se eliminó. Elige otro.",
+          "voiceAddModel": "Añadir un modelo de transcripción",
+          "voiceSaved": "Configuración de mensajes de voz guardada"
         },
         "email": {
           "title": "Buzón de IA",
@@ -5740,7 +5752,17 @@
       "transcription": {
         "badge": "Transcripción",
         "badgeTooltip": "Un modelo de transcripción convierte los mensajes de voz en texto para el agente. Nunca se usa para chatear. Desactívalo para dejar de aceptar mensajes de voz.",
-        "perMinute": "Por minuto"
+        "perMinute": "Por minuto",
+        "addNote": "Convierte los mensajes de voz en texto para el agente. Disponible en proveedores OpenAI y Azure. El modelo se prueba antes de guardarlo.",
+        "noProvider": "Primero añade un proveedor OpenAI o Azure: los modelos de transcripción funcionan en ellos.",
+        "priceLabel": "Precio por minuto",
+        "priceTooltip": "USD por minuto de audio. Se usa para el coste que se muestra en la monitorización.",
+        "priceInvalid": "El precio por minuto debe ser cero o más",
+        "testLabel": "Pruébalo con una grabación de ejemplo",
+        "testButton": "Probar",
+        "testHeard": "Se oyó: «{text}»",
+        "inUse": "En uso para voz",
+        "inUseTooltip": "Este modelo transcribe los mensajes de voz. Cámbialo en la configuración de WhatsApp."
       },
       "decision": {
         "badge": "Decisión",
