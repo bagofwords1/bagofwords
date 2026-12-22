@@ -245,6 +245,9 @@ async def broadcast_permissions(
         "channels": {"email": bool(_cfg(settings, "broadcast_allow_email", True)),
                      "slack": bool(_cfg(settings, "broadcast_allow_slack", True)),
                      "whatsapp": bool(_cfg(settings, "broadcast_allow_whatsapp", True))},
+        # Email allowed but nothing to send it with (no SMTP / mailbox): the
+        # panel warns instead of letting Email look like it works.
+        "email_configured": await svc.email_available(db, organization.id),
     }
 
 

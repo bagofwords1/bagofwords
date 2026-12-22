@@ -836,6 +836,10 @@ def test_send_me_a_test_reports_each_channel_instead_of_failing(cast, test_clien
         raise RuntimeError("SMTP refused")
     monkeypatch.setattr(broadcast_service, "_send_email", boom)
 
+    async def smtp_on(*a, **kw):
+        return True
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_on)
+
     c = cast()
     step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
     r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
@@ -849,3 +853,38 @@ def test_send_me_a_test_reports_each_channel_instead_of_failing(cast, test_clien
     assert body["results"]["in_app"] == "sent"
     assert body["results"]["email"] == "failed" and "SMTP refused" in body["errors"]["email"]
     assert body["results"]["whatsapp"] == "not_linked"
+
+
+@pytest.mark.e2e
+def test_email_reaches_nobody_without_smtp_and_says_so(cast, test_client, monkeypatch):
+    """Customer: Email was ticked, the card listed it and the test said "sent",
+    but the organization had no SMTP server, so nothing went out. Without a
+    transport, email is not a channel that reaches anyone, the reason says
+    why, the test reports it and the panel is told."""
+    from app.services.broadcast_service import broadcast_service
+
+    async def smtp_off(*a, **kw):
+        return False
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_off)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["email"])
+    assert r.status_code == 200, r.text
+    created = r.json()
+    assert created["run"]["to_send"] == 0
+    reasons = {n["skip_reason"] for n in created["not_sent"]}
+    assert any("no SMTP server is configured" in x for x in reasons), reasons
+
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "email"])
+    b_id = r.json()["broadcast"]["id"]
+    assert r.json()["run"]["to_send"] == 2        # members still get it in-app
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["results"] == {"in_app": "sent", "email": "no_smtp"}
+
+    r = test_client.get("/api/broadcasts/permissions", headers=_h(c["admin"]["token"], c["org"]))
+    assert r.json()["email_configured"] is False

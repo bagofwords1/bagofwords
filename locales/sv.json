@@ -10016,6 +10016,7 @@
       "detailFile": "Fil per person",
       "detailInline": "Tabell per person",
       "channels": "Kanaler",
+      "emailNoSmtp": "E-post är vald, men ingen SMTP-server är konfigurerad (Inställningar → SMTP), så ingen får det via e-post.",
       "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
       "data": "Data",
       "message": "Meddelande",
@@ -10041,7 +10042,8 @@
         "failed": "misslyckades",
         "not_linked": "ditt konto är inte kopplat",
         "outside_window": "skriv först till boten (24-timmarsfönster) och testa igen",
-        "no_address": "du har ingen e-postadress"
+        "no_address": "du har ingen e-postadress",
+        "no_smtp": "ingen SMTP-server är konfigurerad"
       },
       "saveEdit": "Spara",
       "later": "Skicka senare",

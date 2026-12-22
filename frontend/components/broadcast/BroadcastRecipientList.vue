@@ -593,7 +593,7 @@ async function sendTest() {
     const errors: Record<string, string> = data?.errors || {}
     const parts = Object.entries(results).map(([ch, status]) => {
       const label = t(`broadcasts.channels.${ch}`)
-      const known = ['sent', 'failed', 'not_linked', 'outside_window', 'no_address'].includes(status)
+      const known = ['sent', 'failed', 'not_linked', 'outside_window', 'no_address', 'no_smtp'].includes(status)
       const what = known ? t(`broadcasts.panel.testStatus.${status}`) : status
       return `${label}: ${what}${errors[ch] ? ` (${errors[ch]})` : ''}`
     })

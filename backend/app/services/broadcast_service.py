@@ -80,6 +80,9 @@ SETTING_FIELDS = ("auto_send",)
 
 # Running tasks by run id, so tests (and shutdown) can await them.
 _RUN_TASKS: Dict[str, asyncio.Task] = {}
+# organization id -> (email can go out, monotonic time); see email_available.
+_EMAIL_AVAILABLE: Dict[str, Tuple[bool, float]] = {}
+_EMAIL_AVAILABLE_TTL_S = 30.0
 # Background "write every preview" tasks, by run id.
 _PREWRITE_TASKS: Dict[str, asyncio.Task] = {}
 PREWRITE_CONCURRENCY = 3
@@ -682,6 +685,8 @@ class BroadcastService:
                     continue
             if not await self._reachable(db, b, p, settings):
                 p.status, p.skip_reason = DELIVERY_UNREACHABLE, "No selected channel reaches this person"
+                if CHANNEL_EMAIL in (b.channels or []) and p.email and not await self.email_available(db, b.organization_id):
+                    p.skip_reason += " (email is selected, but no SMTP server is configured)"
         # Filter detail rows to each person (filter first, plan §4).
         for d in inputs.details:
             index: Dict[str, List[Dict[str, Any]]] = {}
@@ -731,7 +736,8 @@ class BroadcastService:
                 if mapping is not None:
                     out.append(CHANNEL_WHATSAPP)
                     break
-            if c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True):
+            if (c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True)
+                    and await self.email_available(db, b.organization_id)):
                 out.append(CHANNEL_EMAIL)
                 break
         return out
@@ -1447,6 +1453,8 @@ class BroadcastService:
         async def email():
             if not user.email:
                 return "no_address", None
+            if not await self.email_available(db, b.organization_id):
+                return "no_smtp", None
             r = await self._send_email(db, b, org, d, to=user.email, subject=subject, body=body, test=True)
             return r.get("status"), r.get("error")
 
@@ -1884,6 +1892,23 @@ class BroadcastService:
             return p if p is not None and getattr(p, "is_active", False) else None
         except Exception:  # noqa: BLE001
             return None
+
+    async def email_available(self, db, organization_id) -> bool:
+        """Whether an email would actually go out for this organization: the
+        same resolution _send_email uses (the org's AI mailbox, its own SMTP,
+        then the instance's). With none, Email on a broadcast reached nobody
+        while the card and the test said it was sent. Cached briefly: it is
+        asked once per recipient."""
+        import time
+        from app.services.email_client_resolver import is_outbound_available
+        key = str(organization_id)
+        hit = _EMAIL_AVAILABLE.get(key)
+        if hit and time.monotonic() - hit[1] < _EMAIL_AVAILABLE_TTL_S:
+            return hit[0]
+        platform = await self._email_platform(db, organization_id)
+        ok = await is_outbound_available(db, key, "analyst" if platform is not None else "system")
+        _EMAIL_AVAILABLE[key] = (ok, time.monotonic())
+        return ok
 
     async def _send_email(self, db, b, org, d, *, to: str, subject: str, body: str, test: bool = False) -> Dict[str, Any]:
         from app.services.notification_service import NotificationService

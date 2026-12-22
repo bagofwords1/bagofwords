@@ -10016,6 +10016,7 @@
       "detailFile": "File per persona",
       "detailInline": "Tabella per persona",
       "channels": "Canali",
+      "emailNoSmtp": "L’email è selezionata, ma non è configurato alcun server SMTP (Impostazioni → SMTP), quindi nessuno la riceverà via email.",
       "runAsRecipient": "I dati vengono interrogati come ciascun destinatario (sicurezza a livello di riga)",
       "data": "Dati",
       "message": "Messaggio",
@@ -10041,7 +10042,8 @@
         "failed": "non riuscito",
         "not_linked": "il tuo account non è collegato",
         "outside_window": "scrivi prima al bot (finestra di 24 ore), poi riprova",
-        "no_address": "non hai un indirizzo email"
+        "no_address": "non hai un indirizzo email",
+        "no_smtp": "nessun server SMTP configurato"
       },
       "saveEdit": "Salva",
       "later": "Invia più tardi",

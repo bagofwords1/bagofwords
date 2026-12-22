@@ -10016,6 +10016,7 @@
       "detailFile": "Datei pro Person",
       "detailInline": "Tabelle pro Person",
       "channels": "Kanäle",
+      "emailNoSmtp": "E-Mail ist ausgewählt, aber kein SMTP-Server ist eingerichtet (Einstellungen → SMTP), daher erhält niemand die Nachricht per E-Mail.",
       "runAsRecipient": "Daten werden als jeweiliger Empfänger abgefragt (Sicherheit auf Zeilenebene)",
       "data": "Daten",
       "message": "Nachricht",
@@ -10041,7 +10042,8 @@
         "failed": "fehlgeschlagen",
         "not_linked": "dein Konto ist nicht verknüpft",
         "outside_window": "schreib zuerst dem Bot (24-Stunden-Fenster) und teste dann erneut",
-        "no_address": "du hast keine E-Mail-Adresse"
+        "no_address": "du hast keine E-Mail-Adresse",
+        "no_smtp": "kein SMTP-Server eingerichtet"
       },
       "saveEdit": "Speichern",
       "later": "Später senden",
