@@ -19,7 +19,7 @@
             <span v-if="agentNames(item)" class="max-w-40 shrink-0 truncate rounded bg-gray-100 px-1 py-0.5 text-chat-3 text-ink-muted dark:bg-gray-800"><bdi>{{ agentNames(item) }}</bdi></span>
           </button>
           <div v-if="isOpen(item.id)" class="space-y-1.5 pb-2 pe-1 ps-6">
-            <p v-if="item.description" class="whitespace-pre-line text-ink-2" dir="auto">{{ item.description }}</p>
+            <p v-if="item.description" class="whitespace-pre-line text-ink-2"><bdi>{{ item.description }}</bdi></p>
             <table v-if="item.parameters?.length" class="min-w-0 text-chat-2">
               <thead class="text-ink-muted">
                 <tr>
@@ -32,7 +32,7 @@
                 <tr v-for="param in item.parameters" :key="param.name" class="align-top">
                   <td class="pe-4"><bdi>{{ param.name }}</bdi></td>
                   <td class="pe-4 text-ink-muted">{{ param.type || '—' }}</td>
-                  <td v-if="hasOptions(item)" class="text-ink-muted" dir="auto">{{ (param.options || []).join(', ') || '—' }}</td>
+                  <td v-if="hasOptions(item)" class="text-ink-muted"><bdi>{{ (param.options || []).join(', ') || '—' }}</bdi></td>
                 </tr>
               </tbody>
             </table>
@@ -49,7 +49,7 @@
         </li>
       </ul>
       <div v-else-if="!running && !failed" class="ms-2 text-chat-2 text-ink-muted">{{ t('tools.searchSavedQueries.empty') }}</div>
-      <div v-else-if="failed && result.message" class="ms-2 text-chat-2 text-ink-muted" dir="auto">{{ result.message }}</div>
+      <div v-else-if="failed && result.message" class="ms-2 text-chat-2 text-ink-muted"><bdi>{{ result.message }}</bdi></div>
     </div>
   </div>
 </template>
@@ -85,7 +85,9 @@ const terms = computed<string>(() => {
   const list = (Array.isArray(query) ? query : [query]).filter((q): q is string => typeof q === 'string' && !!q.trim())
   if (list.some((q) => /^(?:[*%]+|\^?\.[*+]\$?)$/.test(q.trim()))) return ''
   const more = list.length - TERMS_SHOWN
-  return list.slice(0, TERMS_SHOWN).join(', ') + (more > 0 ? ` +${formatInt(more)}` : '')
+  if (!list.length) return ''
+  // Isolated (FSI…PDI): Latin terms in a Hebrew label would pull the count in.
+  return `\u2068${list.slice(0, TERMS_SHOWN).join(', ')}${more > 0 ? ` +${formatInt(more)}` : ''}\u2069`
 })
 const headerLabel = computed<string>(() => {
   if (running.value || failed.value) {
