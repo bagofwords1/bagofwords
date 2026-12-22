@@ -19,6 +19,7 @@
 - Fixed a weekly broadcast schedule showing its next send a day late and in the server's timezone (#2267)
 - Fixed collaborators on a broadcast getting an access error when opening it from Automations → Broadcasts (#2268)
 - Fixed answers built on a saved query with parameters filtering an old stored result; the agent runs the query with the values asked for (#2244)
+- Fixed the agent not finding saved queries for questions in Hebrew, Arabic and other non-Latin scripts, and one match hiding the other saved queries; it is offered 10 per turn, up from 5 (#2261)
 - Fixed Run in the query editor failing with "was not pre-loaded" for code that reads a saved query (#2246)
 - Fixed the conversation jumping to the bottom when a block is opened or closed (#2246)
 - Fixed Claude Sonnet 5.5 cached reads being costed at twice the published rate; existing usage records are not recalculated (#2271)
