@@ -267,3 +267,9 @@ def test_stream_error_payload_keeps_its_error_code():
 def test_analysis_tools_are_covered_and_artifact_tools_are_not():
     assert {"create_data", "inspect_data"} <= CODE_PRODUCING_TOOLS
     assert not CODE_PRODUCING_TOOLS & {"create_artifact", "read_artifact", "edit_artifact"}
+
+
+def test_saved_query_source_is_withheld_but_its_messages_are_not():
+    result = {"code": "SELECT 1", "errors": ["could not refresh"], "title": "Regions"}
+    assert redact_tool_result(result, False, "describe_entity") == {**result, "code": None}
+    assert redact_tool_result(result, True, "describe_entity") == result

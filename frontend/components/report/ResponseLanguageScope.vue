@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import { computed, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { decideMessageDir, localeTextDir, type TextDir } from '~/utils/textDirection'
+import { answerBlockTexts, decideMessageDir, localeTextDir, type TextDir } from '~/utils/textDirection'
 import { responseLocaleKey } from '~/composables/useResponseI18n'
 
 interface AnswerBlock {
@@ -32,9 +32,7 @@ const resolvedLocale = computed(() => loadedLocale.value || global.locale.value)
 
 // The answer text the reader sees, block by block (reasoning excluded): the
 // same blocks the transcript renders as markdown.
-const answerTexts = computed(() => (props.blocks || [])
-  .filter(b => b && b.phase !== 'knowledge_harness' && b.status !== 'error' && b.tool_execution?.tool_name !== 'clarify')
-  .map(b => b.content || b.plan_decision?.final_answer || b.plan_decision?.assistant || ''))
+const answerTexts = computed(() => answerBlockTexts(props.blocks))
 
 // One direction for the whole message: its header row, every markdown block,
 // table and list, and its tool cards (see decideMessageDir). Synchronous, so

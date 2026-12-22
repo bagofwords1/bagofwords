@@ -366,6 +366,7 @@ async def set_report_visibility(
         run_identity=payload.run_identity,
         shared_group_ids=payload.shared_group_ids,
         include_data_tab=payload.include_data_tab,
+        include_code_data=payload.include_code_data,
         artifact_chat_enabled=payload.artifact_chat_enabled,
         artifact_chat_data_source_ids=payload.artifact_chat_data_source_ids,
         artifact_chat_model_id=payload.artifact_chat_model_id,

@@ -41,10 +41,10 @@
         <!-- Conversation content -->
         <template v-else>
             <!-- Minimal header -->
-            <header class="flex-none border-b border-gray-100 dark:border-gray-800 py-5 px-4 bg-white dark:bg-gray-900 z-10">
+            <header :dir="pageDir" class="flex-none border-b border-gray-100 dark:border-gray-800 py-5 px-4 bg-white dark:bg-gray-900 z-10">
                 <div class="max-w-chat mx-auto flex items-start justify-between">
                     <div>
-                        <h1 v-text-dir class="text-base font-medium text-gray-900 dark:text-white">{{ conversation.title || $t('reportView.untitled') }}</h1>
+                        <h1 v-text-dir :style="pageDir ? { textAlign: 'right' } : undefined" class="text-base font-medium text-gray-900 dark:text-white">{{ conversation.title || $t('reportView.untitled') }}</h1>
                         <p class="text-xs text-ink-muted mt-1">{{ $t('sharedConversation.byAuthor', { name: conversation.user_name }) }} · {{ formatDate(conversation.created_at) }}</p>
                     </div>
                     <!-- Fork button -->
@@ -63,6 +63,7 @@
             <!-- Messages -->
             <div
                 ref="messagesContainer"
+                :dir="pageDir"
                 class="flex-1 overflow-y-auto py-6 px-4"
                 @scroll="handleScroll"
             >
@@ -134,7 +135,7 @@
                                             v-if="runFold(m) && (!runFold(m)!.live || !!runFold(m)?.steps.length || !timelineBlocks(m).some(blockHasMessage))"
                                             :expanded="isRunExpanded(m)"
                                             :duration="runFoldDuration(m)"
-                                            :translate="t"
+                                            :translate="responseT"
                                             :live="runFold(m)!.live"
                                             :has-steps="!!runFold(m)?.steps.length"
                                             @toggle="toggleRun(m)"
@@ -218,7 +219,7 @@
 
                                             <ToolAgentScope v-if="toolGroupHeaderFor(m, block)" :executions="toolGroupExecutions(m, block)">
                                                 <RunToolGroupRow :group="toolGroupHeaderFor(m, block)!"
-                                                    :expanded="isToolGroupExpanded(toolGroupHeaderFor(m, block)!.id)" :translate="t"
+                                                    :expanded="isToolGroupExpanded(toolGroupHeaderFor(m, block)!.id)" :translate="responseT"
                                                     @toggle="toggleToolGroup(toolGroupHeaderFor(m, block)!.id)" />
                                             </ToolAgentScope>
             <!-- 3. Tool execution -->
@@ -231,6 +232,7 @@
                                                         :tool-execution="block.tool_execution"
                                                         :initially-collapsed="!!runFold(m)"
                                                         :readonly="true"
+                                                        v-bind="toolDataProps(block.tool_execution)"
                                                     />
                                                 </ToolAgentScope>
                                                 <!-- Fallback to generic expandable tool display -->
@@ -313,7 +315,7 @@
                                              the text, plus any table the run made and did not cite. -->
                                         <RunSourcesRow
                                             :items="runSources(m)"
-                                            :translate="t"
+                                            :translate="responseT"
                                             @open="(item, el) => citationChips.pin(item.source, item.number, el)"
                                             @preview="(item, el) => citationChips.preview(item.source, item.number, el)"
                                             @leave="citationChips.hideSoon()"
@@ -474,7 +476,7 @@ import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
 import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import InstructionText from '~/components/instructions/InstructionText.vue'
-import { dominantTextDir, localeTextDir, type TextDir } from '~/utils/textDirection'
+import { answerBlockTexts, dominantTextDir, localeTextDir, transcriptDir, type TextDir } from '~/utils/textDirection'
 import ResponseLanguageScope from '~/components/report/ResponseLanguageScope.vue'
 import PolishRequestCard from '~/components/report/PolishRequestCard.vue'
 import FixErrorRequestCard from '~/components/report/FixErrorRequestCard.vue'
@@ -527,6 +529,13 @@ const conversation = ref<any>({
     completions: [],
     created_at: null,
 })
+// The server decides whether this viewer may read the generated code: a viewer
+// without a session holds no permissions of their own to ask.
+// Shared without code and data: the result card has nothing to show.
+function toolDataProps(te: any): Record<string, any> {
+    return te?.tool_name === 'create_data' && conversation.value?.include_data === false ? { hidePreview: true } : {}
+}
+provide(CODE_VISIBILITY, computed(() => conversation.value?.can_view_code === true))
 
 // ---------------------------------------------------------------------------
 // What this page can actually render: a user prompt, or an assistant turn with
@@ -639,6 +648,23 @@ const replyDirHints = computed(() => {
     }
     return hints
 })
+
+// A right-to-left conversation lays out right-to-left for every viewer: their
+// own language says nothing about the one it was written in. Set once, from
+// the page first loaded, so scrolling to older messages never flips it.
+const pageDir = ref<'rtl' | undefined>()
+function applyConversationDir() {
+    const dir = transcriptDir(visibleCompletions.value
+        .filter((m: any) => m.role !== 'user')
+        .map((m: any) => ({
+            texts: answerBlockTexts(m.completion_blocks),
+            saved: m.prompt?.response_locale ? localeTextDir(m.prompt.response_locale) : null,
+            question: replyDirHints.value.get(String(m.id)) ?? null,
+        })))
+        // Nothing answered yet: the question says it.
+        ?? dominantTextDir(visibleCompletions.value.map((m: any) => m.prompt?.content || '').join(' '))
+    pageDir.value = dir === 'rtl' ? 'rtl' : undefined
+}
 
 // One direction per reply comes from ResponseLanguageScope (the same
 // component the report page wraps each message in): its saved response
@@ -1201,6 +1227,7 @@ async function loadConversation() {
 
         await applySharedLocale((data.value as any).locale)
         conversation.value = data.value
+        applyConversationDir()
         hasMore.value = (data.value as any).has_more || false
         nextBefore.value = (data.value as any).next_before || null
         forkEligibility.value = (data.value as any).fork_eligibility || null

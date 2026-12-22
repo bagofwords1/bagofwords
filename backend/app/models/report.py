@@ -80,6 +80,10 @@ class Report(BaseSchema):
     # 'none' = only owner, 'shared' = specific users, 'internal' = org, 'public' = anyone
     artifact_visibility = Column(String, nullable=False, default='none', server_default='none')
     conversation_visibility = Column(String, nullable=False, default='none', server_default='none')
+    # Whether the shared conversation /c/{token} carries the code its data steps
+    # ran and the rows they returned. Unlike include_data_tab this is a data
+    # boundary: off, the public payload is built without them.
+    conversation_include_data = Column(Boolean, nullable=False, default=False, server_default='0')
 
     # Agent focus (subset of the attached data_sources whose FULL schema is
     # rendered into the planner context). null/empty = no explicit focus: the

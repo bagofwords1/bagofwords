@@ -182,7 +182,9 @@ const entityTitle = computed<string>(() => {
   return entityInfo.value?.title || props.toolExecution?.arguments_json?.name_or_id || 'entity'
 })
 
+const canViewCode = useCanViewCode()
 const entityCode = computed<string>(() => {
+  if (!canViewCode.value) return ''
   const rj = props.toolExecution?.result_json || {}
   return rj.code || ''
 })
