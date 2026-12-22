@@ -150,6 +150,10 @@ class EntitiesSection(ContextSection):
 
     def _render_index(self) -> str:
         lines: List[str] = []
+        # Said in words and up front: a model reads 200 titles as all of them.
+        if self.index_total > len(self.index):
+            lines.append(f"INCOMPLETE LIST: {self.index_total - len(self.index)} more saved queries "
+                         "exist and are not listed here.")
         for entry in self.index:
             line = " ".join(entry.title.split())[:160] or "(untitled)"
             notes = []

@@ -246,6 +246,7 @@ def test_the_index_is_bounded_and_says_how_many_there_are(test_client, world, mo
     section = asyncio.run(_section(world["org_id"], world["admin"]["user_id"], world["attached"], "albums"))
     assert (len(section.index), section.index_total) == (3, 5)
     assert 'shown="3" total="5"' in section.render()
+    assert "INCOMPLETE LIST: 2 more" in section.render(), "a cut list must not read as the whole catalog"
 
 
 ROWS = {"rows": [{"a": "stored-row"}], "columns": [{"field": "a", "headerName": "a"}]}
