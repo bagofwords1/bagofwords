@@ -11,6 +11,7 @@
 - Added Claude Sonnet 5.6 to the Anthropic models (#2271)
 - Added importing a `.md` file as an instruction into an agent or folder, from the arrow on the Add button (#2273)
 - Added saved query search for the agent, by title, description or former name, shown as a card in chat (#2261)
+- Added "Include code and data" to sharing a conversation: the owner chooses whether the link carries each step's code and rows (#2275) — off for public links and for links shared before this release
 - Added a warning when Email is chosen for a broadcast and no SMTP server is configured; people only email could reach count as unreachable (#2265)
 - Changed WhatsApp answers with several items to one item per line, with a 👀 reaction when the agent starts on real work (#2260)
 - Changed a broadcast's "Send me a test" to report each channel's outcome instead of failing with "Something went wrong" (#2265)
@@ -27,6 +28,7 @@
 - Fixed Run in the query editor failing with "was not pre-loaded" for code that reads a saved query (#2246)
 - Fixed the conversation jumping to the bottom when a block is opened or closed (#2246)
 - Fixed Claude Sonnet 5.5 cached reads being costed at twice the published rate; existing usage records are not recalculated (#2271)
+- Fixed shared conversations in Hebrew and Arabic opening left to right (#2275)
 - Fixed tool rows in chat showing an expand arrow that opened an empty space (#2272)
 - Fixed dashboard charts with a filter value failing in background runs on PostgreSQL (#2256)
 - Fixed a PDF memory-exhaustion denial-of-service by updating `pypdf` to 7.4.2 (#2259)
