@@ -51,7 +51,7 @@ async def _share(parameters=None, rows=None, include=True, answer=None):
         step.code = STEP_CODE
         if rows is not None:
             step.data = {"rows": rows, "columns": [{"field": "region"}]}
-        reply = Completion(prompt=None, status="success", role="system", report_id=report_id, turn_index=0)
+        reply = Completion(prompt={"content": "internal", "response_locale": "he"}, status="success", role="system", report_id=report_id, turn_index=0)
         db.add(reply)
         await db.flush()
         ae = AgentExecution(completion_id=reply.id, organization_id=report.organization_id,
@@ -207,3 +207,10 @@ def test_code_and_data_default_follows_the_audience_and_an_explicit_choice_wins(
     assert _set_sharing(test_client, rid, headers, visibility="none") is True
     assert _set_sharing(test_client, rid, headers, visibility="public") is False
     assert _set_sharing(test_client, rid, headers, visibility="internal", include_code_data=False) is False
+
+
+@pytest.mark.asyncio
+async def test_reply_carries_its_language_and_nothing_else_of_its_prompt():
+    _, token = await _share()
+    payload, _ = await _read(token)
+    assert [c["prompt"] for c in payload["completions"] if c["role"] == "system"] == [{"response_locale": "he"}]

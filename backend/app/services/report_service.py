@@ -4798,6 +4798,16 @@ class ReportService:
             completion_id_to_blocks[b.completion_id].append(block_data)
         
         # Assemble sanitized completions
+        def public_prompt(c):
+            if c.role == "user":
+                # Request metadata (the calling app's per-question values) is
+                # for this run's MCP servers, not for public share viewers.
+                return redact_prompt_display(without_request_metadata(c.prompt))
+            # A reply's prompt is internal; the page needs only the language it
+            # was written in, for its direction and labels.
+            locale = c.prompt.get("response_locale") if isinstance(c.prompt, dict) else None
+            return {"response_locale": locale} if isinstance(locale, str) and locale else None
+
         sanitized_completions = []
         for c in all_completions:
             c_blocks = completion_id_to_blocks.get(c.id, [])
@@ -4807,9 +4817,7 @@ class ReportService:
                 "id": c.id,
                 "role": c.role,
                 "status": c.status,
-                # Request metadata (the calling app's per-question values) is
-                # for this run's MCP servers, not for public share viewers.
-                "prompt": redact_prompt_display(without_request_metadata(c.prompt)) if c.role == "user" else None,
+                "prompt": public_prompt(c),
                 "completion_blocks": c_blocks if c.role == "system" else [],
                 "created_at": c.created_at.isoformat() if c.created_at else None,
                 # Steering rows ("Send now" while the agent ran) render inside
