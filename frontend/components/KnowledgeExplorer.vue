@@ -28,7 +28,7 @@
           <UIcon name="i-heroicons-cloud-arrow-up" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
           {{ $t('agentsPage.pushToGit') }}
         </button>
-        <WorldViewSwitch v-if="isWorldEnabled" active="tree" />
+        <WorldViewSwitch active="tree" />
         <button
           class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-xs font-medium whitespace-nowrap text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
           @click="openAllInstructions()"
@@ -1284,7 +1284,7 @@ import DiffMatchPatch from 'diff-match-patch'
 import { useCan, useCanAny, useCanAccessMonitoring, usePermissionsLoaded } from '~/composables/usePermissions'
 // No useConnectionSignIn here: the landing's sign-in button opens AgentCardModal,
 // which owns the OAuth-only direct-redirect path (see its triggerUserSignIn call).
-import { getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
+import { agentStatusDot, getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
 import { useInstructionHelpers, type Instruction } from '~/composables/useInstructionHelpers'
 import { useOrgSettings } from '~/composables/useOrgSettings'
 
@@ -1294,7 +1294,7 @@ const { t, locale } = useI18n()
 // Training mode is the per-agent admin capability: gated on the org setting plus
 // manage_instructions on the currently-open agent (a per-DS `manage` grant
 // implies it; full_admin bypasses). Mirrors the backend gate.
-const { isTrainingModeEnabled, isWorldEnabled } = useOrgSettings()
+const { isTrainingModeEnabled } = useOrgSettings()
 const agentCanStartTraining = computed(() => {
   const id = agentView.value?.agentId
   return isTrainingModeEnabled.value && !!id && useCan('manage_instructions', { type: 'data_source', id })
@@ -3694,17 +3694,6 @@ const fetchAgents = async () => {
       // order matches the UI language, and fold case/accents via sensitivity.
       .sort((a: any, b: any) => (a.name || '').localeCompare(b.name || '', locale.value, { sensitivity: 'base' }))
   } catch (e) { console.error(e) } finally { agentsLoaded.value = true }
-}
-// Agent dot in the tree: the same connection health the agent page's chip shows
-// (getEffectiveStatus), worst connection first, so the two never disagree. An
-// agent whose shared connection was taken down is red, not a neutral gray.
-const AGENT_DOT_PRECEDENCE = ['error', 'indexing_failed', 'sign_in_required', 'indexing'] as const
-const agentStatusDot = (a: any) => {
-  if (a?.publish_status === 'disabled') return 'bg-gray-300'
-  if (a?.status !== 'active') return 'bg-red-500'
-  const statuses = (a?.connections || []).map((c: any) => c?.is_active === false ? 'error' : getEffectiveStatus(c))
-  const worst = AGENT_DOT_PRECEDENCE.find(s => statuses.includes(s))
-  return worst ? statusDotClass(worst) : 'bg-green-500'
 }
 // Panel -> tree half of the files sync. Deliberately narrower than
 // loadAgentMeta: an upload or delete in the panel changes only the uploaded

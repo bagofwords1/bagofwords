@@ -11,9 +11,11 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ active: 'tree' | 'world' }>()
-const views = [
+defineProps<{ active: 'tree' | 'chart' | 'world' }>()
+const { isWorldEnabled } = useOrgSettings()
+const views = computed(() => [
   { view: 'tree', to: '/agents', label: 'world.tree', icon: 'i-heroicons-list-bullet' },
-  { view: 'world', to: '/agents/world', label: 'world.title', icon: 'i-heroicons-globe-alt' },
-]
+  { view: 'chart', to: '/agents/chart', label: 'agentChart.title', icon: 'i-lucide-network' },
+  ...(isWorldEnabled.value ? [{ view: 'world', to: '/agents/world', label: 'world.title', icon: 'i-heroicons-globe-alt' }] : []),
+])
 </script>

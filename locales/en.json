@@ -286,6 +286,30 @@
       "noMatch": "Nothing matches “{term}”."
     }
   },
+  "agentChart": {
+    "title": "Org chart",
+    "search": "Find an agent or folder…",
+    "noMatches": "No matches",
+    "agent": "Agent",
+    "agents": "{n} agent | {n} agents",
+    "folders": "{n} folder | {n} folders",
+    "emptyFolder": "Empty folder",
+    "showMore": "Show {n} more",
+    "showLess": "Show less",
+    "expand": "Expand {name}",
+    "collapse": "Collapse {name}",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit to screen",
+    "openAgent": "Open agent",
+    "empty": "Nothing to chart yet",
+    "emptyHint": "Create an agent or a folder and it will appear here.",
+    "loadFailed": "Couldn't load the chart.",
+    "retry": "Retry",
+    "mapLabel": "Org chart of agents and folders. Arrow keys move between cards, Enter selects, Space opens or closes a folder, + and − zoom, 0 fits to screen."
+  },
   "world": {
     "tree": "Tree",
     "usage": "Usage",
