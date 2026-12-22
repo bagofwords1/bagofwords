@@ -12,9 +12,10 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     return (await response.json()).id
   }
   const parent = `Chart parent ${stamp}`, child = `Chart child ${stamp}`
-  const parentId = await create(parent)
+  const created = [await create(parent)]
   try {
-    const childId = await create(child, parentId)
+    const childId = await create(child, created[0])
+    created.unshift(childId)
     await page.goto('/agents')
     await page.getByTestId('open-chart').click()
     await expect(page.getByTestId('open-chart')).toHaveAttribute('aria-current', 'page')
@@ -36,6 +37,7 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     await expect(page).toHaveURL(new RegExp(`/agents/folders/${childId}$`))
     await expect(page.getByTestId('folder-knowledge')).toContainText(child)
   } finally {
-    await page.request.delete(`/api/folders/${parentId}?mode=keep`, { headers })
+    // Innermost first: a folder must be empty to be deleted.
+    for (const id of created) expect((await page.request.delete(`/api/folders/${id}`, { headers })).ok()).toBeTruthy()
   }
 })
