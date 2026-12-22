@@ -321,15 +321,35 @@ LLM_MODEL_DETAILS = [
         "output_cost_per_million_tokens_usd": 50.00
     },
     {
+        # Successor to Claude Sonnet 5.5 at the same price, window and output
+        # limit. Selectable but not the default: Sonnet 5.5 keeps that.
+        # https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide
+        #
+        # Same request rules as 5.5 except reasoning "off": ``between_tools``
+        # is a 400 here, so claude_off_params sends adaptive at low effort.
+        # An unset effort runs at the API default "medium" (5.5: "high").
+        "name": "Claude Sonnet 5.6",
+        "model_id": "claude-sonnet-5-6",
+        "provider_type": "anthropic",
+        "is_preset": True,
+        "is_enabled": True,
+        "is_default": False,
+        "supports_vision": True,
+        "context_window_tokens": 1000000,
+        "max_output_tokens": 128000,
+        "input_cost_per_million_tokens_usd": 2.00,
+        "output_cost_per_million_tokens_usd": 10.00
+    },
+    {
         # Successor to Claude Sonnet 5 and the Anthropic default: same 1M
-        # window and 128K output, $2/$10 per million. Cache reads are the
-        # standard 0.1x, so no pricing._ANTHROPIC_READ_RATE_OVERRIDES entry.
+        # window and 128K output, $2/$10 per million. Cache reads are 0.05x
+        # ($0.10) — see pricing._ANTHROPIC_READ_RATE_OVERRIDES.
         #
         # Client handling rides on the existing ``sonnet-5`` substring tags:
         # _NO_SAMPLING_PARAM_TAGS drops temperature (non-default values 400),
         # and _effort_to_thinking_config sends adaptive thinking. We never send
-        # ``{type: "disabled"}`` (a 400 here) — effort "off" omits thinking and
-        # the client lowers effort instead. Forced tool_choice also 400s: the
+        # ``{type: "disabled"}`` (a 400 here) — effort "off" sends
+        # ``between_tools`` at low effort. Forced tool_choice also 400s: the
         # client sends ``auto`` here (_REJECTS_FORCED_TOOL_CHOICE_TAGS).
         "name": "Claude Sonnet 5.5",
         "model_id": "claude-sonnet-5-5",
