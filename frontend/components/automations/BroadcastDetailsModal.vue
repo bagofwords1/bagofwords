@@ -2,7 +2,7 @@
   <!-- What a broadcast is set up to do, read from the Automations list without
        leaving it. Changing or approving it happens in its conversation, where
        the messages can be read first. -->
-  <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-xl' }">
+  <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-2xl' }">
     <UCard :ui="{ body: { padding: 'px-5 py-4 sm:p-5' }, header: { padding: 'px-5 py-3 sm:px-5 sm:py-3' }, footer: { padding: 'px-5 py-3 sm:px-5 sm:py-3' } }">
       <template #header>
         <div class="flex items-start justify-between gap-3">
@@ -81,6 +81,11 @@
           </dd>
         </div>
 
+        <div class="pt-1" data-testid="broadcast-details-runs">
+          <div class="text-ink-muted mb-1.5">{{ $t('broadcasts.details.runs') }}</div>
+          <BroadcastRunHistory :broadcast-id="bc.id" />
+        </div>
+
         <!-- The conversation is owner-only: say so rather than link to a 403. -->
         <div v-if="bc.report && !bc.report.can_open" class="rounded-md bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 px-3 py-2" dir="auto" data-testid="broadcast-details-no-access">
           {{ $t('broadcasts.details.noAccess', { name: bc.report.owner?.name || bc.report.owner?.email || '' }) }}
@@ -109,6 +114,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
+import BroadcastRunHistory from '~/components/automations/BroadcastRunHistory.vue'
 import { useBroadcasts } from '~/composables/useBroadcasts'
 
 const props = defineProps<{ modelValue: boolean, broadcastId: string | null }>()

@@ -10169,7 +10169,27 @@
       "fromTable": "Cada linha de “{table}”, por {column}",
       "openConversation": "Abrir na conversa",
       "reviewInConversation": "Revisar e aprovar na conversa",
-      "noAccess": "Esta transmissão está em uma conversa de {name}. Para ler as mensagens, aprovar ou alterar, peça que compartilhe a conversa com você."
+      "noAccess": "Esta transmissão está em uma conversa de {name}. Para ler as mensagens, aprovar ou alterar, peça que compartilhe a conversa com você.",
+      "runs": "Execuções",
+      "failedN": "{n} com falha",
+      "more": "Mostrar mais {n}",
+      "waitingWhatsApp": "Aguardando que escrevam no WhatsApp",
+      "trigger": {
+        "manual": "Manual",
+        "scheduled": "Agendada",
+        "refresh": "Dados atualizados",
+        "tool": "Pelo chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Ainda não escrito",
+      "skipped": "Ignorado",
+      "unreachable": "Inalcançável",
+      "drafted": "Pronto",
+      "sent": "Enviado",
+      "failed": "Falhou",
+      "left_out": "Excluído",
+      "queued": "Aguardando WhatsApp"
     }
   },
   "buildExplorer": {

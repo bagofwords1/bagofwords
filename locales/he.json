@@ -12306,7 +12306,27 @@
       "fromTable": "כל שורה ב-„{table}”, לפי {column}",
       "openConversation": "פתיחה בשיחה",
       "reviewInConversation": "בדיקה ואישור בשיחה",
-      "noAccess": "ה-broadcast הזה נמצא בשיחה של {name}. כדי לקרוא את ההודעות, לאשר או לשנות, צריך לבקש שישתפו איתך את השיחה."
+      "noAccess": "ה-broadcast הזה נמצא בשיחה של {name}. כדי לקרוא את ההודעות, לאשר או לשנות, צריך לבקש שישתפו איתך את השיחה.",
+      "runs": "הרצות",
+      "failedN": "{n} נכשלו",
+      "more": "הצגת {n} נוספים",
+      "waitingWhatsApp": "ממתין שיכתבו בוואטסאפ",
+      "trigger": {
+        "manual": "ידני",
+        "scheduled": "מתוזמן",
+        "refresh": "הנתונים רועננו",
+        "tool": "מהשיחה"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "טרם נכתב",
+      "skipped": "דולג",
+      "unreachable": "לא ניתן להגיע",
+      "drafted": "מוכן",
+      "sent": "נשלח",
+      "failed": "נכשל",
+      "left_out": "הוצא",
+      "queued": "ממתין לוואטסאפ"
     }
   },
   "buildExplorer": {

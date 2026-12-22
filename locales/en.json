@@ -12315,7 +12315,27 @@
       "fromTable": "Each row of “{table}”, matched by {column}",
       "openConversation": "Open in conversation",
       "reviewInConversation": "Review and approve in the conversation",
-      "noAccess": "This broadcast lives in a conversation of {name}. To read the messages, approve or change it, ask them to share the conversation with you."
+      "noAccess": "This broadcast lives in a conversation of {name}. To read the messages, approve or change it, ask them to share the conversation with you.",
+      "runs": "Runs",
+      "failedN": "{n} failed",
+      "more": "Show {n} more",
+      "waitingWhatsApp": "Waiting for them to write on WhatsApp",
+      "trigger": {
+        "manual": "Manual",
+        "scheduled": "Scheduled",
+        "refresh": "Data refreshed",
+        "tool": "From the chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Not written yet",
+      "skipped": "Skipped",
+      "unreachable": "Unreachable",
+      "drafted": "Ready",
+      "sent": "Sent",
+      "failed": "Failed",
+      "left_out": "Left out",
+      "queued": "Waiting for WhatsApp"
     }
   },
   "buildExplorer": {

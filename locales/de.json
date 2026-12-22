@@ -10169,7 +10169,27 @@
       "fromTable": "Jede Zeile von „{table}“, zugeordnet über {column}",
       "openConversation": "Im Gespräch öffnen",
       "reviewInConversation": "Im Gespräch prüfen und freigeben",
-      "noAccess": "Dieser Broadcast liegt in einem Gespräch von {name}. Um die Nachrichten zu lesen, freizugeben oder zu ändern, bitte darum, das Gespräch mit dir zu teilen."
+      "noAccess": "Dieser Broadcast liegt in einem Gespräch von {name}. Um die Nachrichten zu lesen, freizugeben oder zu ändern, bitte darum, das Gespräch mit dir zu teilen.",
+      "runs": "Läufe",
+      "failedN": "{n} fehlgeschlagen",
+      "more": "{n} weitere anzeigen",
+      "waitingWhatsApp": "Wartet, bis die Person auf WhatsApp schreibt",
+      "trigger": {
+        "manual": "Manuell",
+        "scheduled": "Geplant",
+        "refresh": "Daten aktualisiert",
+        "tool": "Aus dem Chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Noch nicht geschrieben",
+      "skipped": "Übersprungen",
+      "unreachable": "Nicht erreichbar",
+      "drafted": "Bereit",
+      "sent": "Gesendet",
+      "failed": "Fehlgeschlagen",
+      "left_out": "Ausgelassen",
+      "queued": "Wartet auf WhatsApp"
     }
   },
   "buildExplorer": {

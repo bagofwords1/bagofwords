@@ -10169,7 +10169,27 @@
       "fromTable": "Ogni riga di «{table}», in base a {column}",
       "openConversation": "Apri nella conversazione",
       "reviewInConversation": "Controlla e approva nella conversazione",
-      "noAccess": "Questa diffusione si trova in una conversazione di {name}. Per leggere i messaggi, approvarla o modificarla, chiedi di condividere la conversazione con te."
+      "noAccess": "Questa diffusione si trova in una conversazione di {name}. Per leggere i messaggi, approvarla o modificarla, chiedi di condividere la conversazione con te.",
+      "runs": "Esecuzioni",
+      "failedN": "{n} non riusciti",
+      "more": "Mostra altri {n}",
+      "waitingWhatsApp": "In attesa che scrivano su WhatsApp",
+      "trigger": {
+        "manual": "Manuale",
+        "scheduled": "Pianificata",
+        "refresh": "Dati aggiornati",
+        "tool": "Dalla chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Non ancora scritto",
+      "skipped": "Saltato",
+      "unreachable": "Non raggiungibile",
+      "drafted": "Pronto",
+      "sent": "Inviato",
+      "failed": "Non riuscito",
+      "left_out": "Escluso",
+      "queued": "In attesa di WhatsApp"
     }
   },
   "buildExplorer": {

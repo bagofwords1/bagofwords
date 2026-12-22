@@ -827,3 +827,30 @@ def test_the_details_say_whether_the_conversation_opens_for_this_person(cast, te
     asyncio.run(_share_internally())
     rep, page = details(c["rep1"])
     assert rep["can_open"] is True and page == 200
+
+
+@pytest.mark.e2e
+def test_a_collaborator_reads_every_run_and_its_recipients_without_the_conversation(cast, test_client, launched):
+    """The details window lists the runs and who each went to. A collaborator
+    who can't open the conversation still reads them; someone with no role on
+    the broadcast doesn't."""
+    c = cast()
+    created = _personal(test_client, c)
+    bid, run1 = created["broadcast"]["id"], created["run"]["id"]
+    admin = _h(c["admin"]["token"], c["org"])
+    assert test_client.post(f"/api/broadcasts/runs/{run1}/approve", json={}, headers=admin).status_code == 200
+    launched()
+    run2 = test_client.post(f"/api/broadcasts/{bid}/sample", json={}, headers=admin).json()["run"]["id"]
+    test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "view"}, headers=admin)
+
+    rep1 = _h(c["rep1"]["token"], c["org"])
+    assert test_client.get(f"/api/reports/{c['report']['id']}", headers=rep1).status_code == 403
+    runs = test_client.get(f"/api/broadcasts/{bid}/runs", headers=rep1).json()["items"]
+    assert [r["id"] for r in runs] == [run2, run1]
+    sent = test_client.get(f"/api/broadcasts/runs/{run1}/deliveries?filter=sent", headers=rep1).json()
+    assert sent["total"] == 2 and {d["status"] for d in sent["items"]} == {"sent"}
+    held = test_client.get(f"/api/broadcasts/runs/{run1}/deliveries?filter=not_sent", headers=rep1).json()
+    assert held["total"] == 1 and held["items"][0]["skip_reason"]
+
+    plain = _h(c["plain"]["token"], c["org"])
+    assert test_client.get(f"/api/broadcasts/{bid}/runs", headers=plain).status_code in (403, 404)

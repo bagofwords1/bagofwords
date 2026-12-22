@@ -10169,7 +10169,27 @@
       "fromTable": "Varje rad i ”{table}”, efter {column}",
       "openConversation": "Öppna i samtalet",
       "reviewInConversation": "Granska och godkänn i samtalet",
-      "noAccess": "Det här utskicket finns i ett samtal som tillhör {name}. Be dem dela samtalet med dig för att läsa meddelandena, godkänna eller ändra det."
+      "noAccess": "Det här utskicket finns i ett samtal som tillhör {name}. Be dem dela samtalet med dig för att läsa meddelandena, godkänna eller ändra det.",
+      "runs": "Körningar",
+      "failedN": "{n} misslyckades",
+      "more": "Visa {n} till",
+      "waitingWhatsApp": "Väntar på att de skriver på WhatsApp",
+      "trigger": {
+        "manual": "Manuell",
+        "scheduled": "Schemalagd",
+        "refresh": "Data uppdaterad",
+        "tool": "Från chatten"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Inte skrivet än",
+      "skipped": "Hoppades över",
+      "unreachable": "Kan inte nås",
+      "drafted": "Klar",
+      "sent": "Skickat",
+      "failed": "Misslyckades",
+      "left_out": "Utesluten",
+      "queued": "Väntar på WhatsApp"
     }
   },
   "buildExplorer": {
