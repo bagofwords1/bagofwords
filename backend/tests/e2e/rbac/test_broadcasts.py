@@ -824,3 +824,28 @@ def test_the_tool_finds_the_recipients_table_without_an_exact_step_id(cast):
         resolve_all(tables, recipients_step_id=str(uuid.uuid4()), key_column="email", personal=True,
                     detail_step_ids=[], shared_step_ids=[])
     assert step_id in str(e.value) and "Regions" in str(e.value)
+
+
+@pytest.mark.e2e
+def test_send_me_a_test_reports_each_channel_instead_of_failing(cast, test_client, monkeypatch):
+    """A provider error on one channel used to fail the whole test as a bare
+    500 ("Something went wrong"). Now each channel reports its own outcome."""
+    from app.services.broadcast_service import broadcast_service
+
+    async def boom(*a, **kw):
+        raise RuntimeError("SMTP refused")
+    monkeypatch.setattr(broadcast_service, "_send_email", boom)
+
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                channels=["in_app", "email", "whatsapp"])
+    assert r.status_code == 200, r.text
+    b_id = r.json()["broadcast"]["id"]
+    r = test_client.post(f"/api/broadcasts/{b_id}/test", json={"delivery_id": None},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["results"]["in_app"] == "sent"
+    assert body["results"]["email"] == "failed" and "SMTP refused" in body["errors"]["email"]
+    assert body["results"]["whatsapp"] == "not_linked"

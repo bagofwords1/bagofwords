@@ -12181,6 +12181,14 @@
       "regenerate": "Rewrite",
       "test": "Send me a test",
       "testSent": "Test sent to you.",
+      "testPartial": "Not every channel went out:",
+      "testStatus": {
+        "sent": "sent",
+        "failed": "failed",
+        "not_linked": "your account is not linked",
+        "outside_window": "write to the bot first (24-hour window), then test again",
+        "no_address": "you have no email address"
+      },
       "saveEdit": "Save",
       "later": "Send later",
       "approveLater": "Approve for later",

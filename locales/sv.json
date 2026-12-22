@@ -10035,6 +10035,14 @@
       "regenerate": "Skriv om",
       "test": "Skicka ett test till mig",
       "testSent": "Test skickat till dig.",
+      "testPartial": "Alla kanaler skickades inte:",
+      "testStatus": {
+        "sent": "skickat",
+        "failed": "misslyckades",
+        "not_linked": "ditt konto är inte kopplat",
+        "outside_window": "skriv först till boten (24-timmarsfönster) och testa igen",
+        "no_address": "du har ingen e-postadress"
+      },
       "saveEdit": "Spara",
       "later": "Skicka senare",
       "approveLater": "Godkänn för senare",

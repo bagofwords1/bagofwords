@@ -1419,35 +1419,59 @@ class BroadcastService:
         if d is None:
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "No written sample to send.")
         org, settings = await self._org_and_settings(db, b.organization_id)
-        results = {}
+        results: Dict[str, str] = {}
+        errors: Dict[str, str] = {}
         subject = f"[Test] {d.subject}"
         body = f"{d.body}\n\n— Test of “{b.title}” as {d.display_name or d.recipient_key}"
-        if CHANNEL_IN_APP in (b.channels or []):
+        chans = b.channels or []
+
+        # Each channel on its own: a provider error on one (SMTP, the
+        # WhatsApp API) used to fail the whole request as a bare 500, so the
+        # panel said "Something went wrong" without saying which channel.
+        async def attempt(channel: str, send) -> None:
+            try:
+                status, error = await send()
+            except Exception as e:  # noqa: BLE001
+                logger.exception("broadcast test: %s failed for broadcast %s", channel, b.id)
+                status, error = "failed", (str(e) or e.__class__.__name__)[:300]
+            results[channel] = status or "failed"
+            if error:
+                errors[channel] = str(error)[:300]
+
+        async def in_app():
             await self._notify(db, b.organization_id, [str(user.id)], type="broadcast_test", title=subject,
                                body=(d.short_body or "")[:300], link=f"/broadcasts/deliveries/{d.id}/open?test=1",
                                group_key=f"broadcast-test:{d.id}:{_now().timestamp()}", actor=None)
-            results[CHANNEL_IN_APP] = "sent"
-        if CHANNEL_EMAIL in (b.channels or []) and user.email:
+            return "sent", None
+
+        async def email():
+            if not user.email:
+                return "no_address", None
             r = await self._send_email(db, b, org, d, to=user.email, subject=subject, body=body, test=True)
-            results[CHANNEL_EMAIL] = r.get("status")
-        if CHANNEL_SLACK in (b.channels or []):
+            return r.get("status"), r.get("error")
+
+        async def slack():
             _pl, mapping = await self._slack_mapping(db, b.organization_id, user.id)
-            if mapping is not None:
-                ts = await self._send_slack(db, b, d, mapping, f"*{subject}*\n{body}")
-                results[CHANNEL_SLACK] = "sent" if ts else "failed"
-            else:
-                results[CHANNEL_SLACK] = "not_linked"
-        if CHANNEL_WHATSAPP in (b.channels or []):
+            if mapping is None:
+                return "not_linked", None
+            ts = await self._send_slack(db, b, d, mapping, f"*{subject}*\n{body}")
+            return ("sent" if ts else "failed"), None
+
+        async def whatsapp():
             platform, mapping = await self._whatsapp_mapping(db, b.organization_id, user.id)
             if mapping is None:
-                results[CHANNEL_WHATSAPP] = "not_linked"
-            elif not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
+                return "not_linked", None
+            if not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
                 # A test is not queued: write to the bot, then test again.
-                results[CHANNEL_WHATSAPP] = "outside_window"
-            else:
-                ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
-                results[CHANNEL_WHATSAPP] = "sent" if ok else "failed"
-        return {"delivery_id": d.id, "results": results}
+                return "outside_window", None
+            ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
+            return ("sent" if ok else "failed"), None
+
+        for channel, send in ((CHANNEL_IN_APP, in_app), (CHANNEL_EMAIL, email),
+                              (CHANNEL_SLACK, slack), (CHANNEL_WHATSAPP, whatsapp)):
+            if channel in chans:
+                await attempt(channel, send)
+        return {"delivery_id": d.id, "results": results, "errors": errors}
 
     async def latest_run(self, db, b) -> Optional[BroadcastRun]:
         return (await db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)

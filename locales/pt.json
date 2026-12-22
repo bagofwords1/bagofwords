@@ -10035,6 +10035,14 @@
       "regenerate": "Reescrever",
       "test": "Enviar um teste para mim",
       "testSent": "Teste enviado a você.",
+      "testPartial": "Nem todos os canais foram enviados:",
+      "testStatus": {
+        "sent": "enviado",
+        "failed": "falhou",
+        "not_linked": "sua conta não está vinculada",
+        "outside_window": "escreva primeiro para o bot (janela de 24 horas) e teste novamente",
+        "no_address": "você não tem endereço de e-mail"
+      },
       "saveEdit": "Salvar",
       "later": "Enviar depois",
       "approveLater": "Aprovar para depois",

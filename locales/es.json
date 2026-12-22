@@ -12152,6 +12152,14 @@
       "regenerate": "Reescribir",
       "test": "Enviarme una prueba",
       "testSent": "Prueba enviada.",
+      "testPartial": "No todos los canales se enviaron:",
+      "testStatus": {
+        "sent": "enviado",
+        "failed": "falló",
+        "not_linked": "tu cuenta no está vinculada",
+        "outside_window": "escribe primero al bot (ventana de 24 horas) y vuelve a probar",
+        "no_address": "no tienes dirección de correo"
+      },
       "saveEdit": "Guardar",
       "later": "Enviar más tarde",
       "approveLater": "Aprobar para más tarde",

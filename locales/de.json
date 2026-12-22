@@ -10035,6 +10035,14 @@
       "regenerate": "Neu schreiben",
       "test": "Test an mich senden",
       "testSent": "Test an Sie gesendet.",
+      "testPartial": "Nicht jeder Kanal wurde gesendet:",
+      "testStatus": {
+        "sent": "gesendet",
+        "failed": "fehlgeschlagen",
+        "not_linked": "dein Konto ist nicht verknüpft",
+        "outside_window": "schreib zuerst dem Bot (24-Stunden-Fenster) und teste dann erneut",
+        "no_address": "du hast keine E-Mail-Adresse"
+      },
       "saveEdit": "Speichern",
       "later": "Später senden",
       "approveLater": "Für später genehmigen",
