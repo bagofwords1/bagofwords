@@ -4871,6 +4871,11 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Nur Mitglieder, die {model} verwenden dürfen, erhalten die Vorabentscheidung. Alle anderen starten mit dem kleinen Modell."
+      },
+      "transcription": {
+        "badge": "Transkription",
+        "badgeTooltip": "Ein Transkriptionsmodell wandelt Sprachnachrichten in Text für den Agenten um. Es wird nie für den Chat verwendet. Deaktivieren Sie es, um keine Sprachnachrichten mehr anzunehmen.",
+        "perMinute": "Pro Minute"
       }
     },
     "licensePage": {

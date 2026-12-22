@@ -9,7 +9,9 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.settings.config import settings
 from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROVIDER_TYPES
-from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
+from app.models.llm_model import (
+    LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW, NON_CHAT_MODEL_KINDS, TRANSCRIPTION_KIND,
+)
 from app.schemas.llm_schema import LLMModelSchema, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
 from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
@@ -103,6 +105,11 @@ def _reject_image_model(model) -> None:
         raise HTTPException(
             status_code=400,
             detail="Image-generation models cannot be used for chat. Choose a chat model.",
+        )
+    if getattr(model, "model_kind", "chat") == TRANSCRIPTION_KIND:
+        raise HTTPException(
+            status_code=400,
+            detail="Transcription models cannot be used for chat. Choose a chat model.",
         )
 
 
@@ -1024,7 +1031,7 @@ class LLMService:
             .filter(LLMModel.deleted_at == None)  # noqa: E711
             .filter(LLMModel.is_enabled == True)  # noqa: E712
             .filter(LLMModel.supports_image_generation == False)  # noqa: E712
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
             .filter(LLMProvider.deleted_at == None)  # noqa: E711
             .filter(LLMProvider.is_enabled == True)  # noqa: E712
         )
@@ -1513,7 +1520,7 @@ class LLMService:
         if is_enabled is not None:
             query = query.filter(LLMModel.is_enabled == is_enabled)
         if kind == "chat":
-            query = query.filter(LLMModel.model_kind != "decision")
+            query = query.filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
         elif kind == "decision":
             query = query.filter(LLMModel.model_kind == "decision")
 
@@ -2557,6 +2564,11 @@ class LLMService:
             )).scalars().all()
             if decision_ids:
                 raise HTTPException(status_code=400, detail="Decision models cannot be in the fallback order.")
+            transcription_ids = (await db.execute(
+                select(LLMModel.id).filter(LLMModel.id.in_(ids), LLMModel.model_kind == TRANSCRIPTION_KIND)
+            )).scalars().all()
+            if transcription_ids:
+                raise HTTPException(status_code=400, detail="Transcription models cannot be in the fallback order.")
 
         settings = await organization.get_settings(db)
         cfg = dict(settings.config or {})
@@ -2680,13 +2692,13 @@ class LLMService:
                 (model_details or {}).get("supports_image_generation")
                 or model.get("supports_image_generation")
             )
-            # Decision models are not chat models either.
+            # Decision and transcription models are not chat models either.
             is_decision = (
-                (model_details or {}).get("model_kind") == "decision"
-                or model.get("model_kind") == "decision"
+                (model_details or {}).get("model_kind") in NON_CHAT_MODEL_KINDS
+                or model.get("model_kind") in NON_CHAT_MODEL_KINDS
             )
-            if (model_details or {}).get("model_kind") == "decision":
-                db_model.model_kind = "decision"
+            if (model_details or {}).get("model_kind") in NON_CHAT_MODEL_KINDS:
+                db_model.model_kind = model_details["model_kind"]
 
             # Only set as default if there's no existing default and this model should be default
             if is_image_gen or is_decision:
@@ -3306,9 +3318,10 @@ class LLMService:
                     model.model_kind = "decision"
                     _prepare_decision_model(provider.provider_type, model)
                 # Set as default if org has no default and this model is enabled
-                # (never a decision model — it cannot chat).
-                should_be_default = not has_default_model and model.is_enabled and kind != "decision"
-                should_be_small_default = not has_small_default_model and model.is_enabled and kind != "decision"
+                # (never a decision or transcription model — they cannot chat).
+                is_chat = kind not in NON_CHAT_MODEL_KINDS
+                should_be_default = not has_default_model and model.is_enabled and is_chat
+                should_be_small_default = not has_small_default_model and model.is_enabled and is_chat
 
                 db_model = LLMModel(
                     name=model.name or (catalog["name"] if catalog else None) or model.model_id,
@@ -3375,6 +3388,11 @@ class LLMService:
             raise HTTPException(
                 status_code=400,
                 detail="Image-generation models cannot be set as the default or small default model.",
+            )
+        if getattr(default_model, "model_kind", "chat") == TRANSCRIPTION_KIND:
+            raise HTTPException(
+                status_code=400,
+                detail="Transcription models cannot be set as the default or small default model.",
             )
 
         org_models = await db.execute(
@@ -3469,7 +3487,7 @@ class LLMService:
             .filter(LLMModel.deleted_at == None)
             .filter(LLMModel.is_enabled == True)
             .filter(LLMModel.supports_image_generation == False)
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
             .filter(LLMProvider.deleted_at == None)
             .filter(LLMProvider.is_enabled == True)
         )
@@ -3517,7 +3535,7 @@ class LLMService:
                 .filter(LLMModel.organization_id == organization.id)
                 .filter(getattr(LLMModel, "is_small_default") == True)
                 .filter(LLMModel.is_enabled == True)
-                .filter(LLMModel.model_kind != "decision")
+                .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
             )).scalars().first()
             # .first() so a duplicated small-default flag resolves to one model
             # instead of raising MultipleResultsFound on the hot completion path.
@@ -3534,7 +3552,7 @@ class LLMService:
             .filter(LLMModel.organization_id == organization.id)
             .filter(LLMModel.is_default == True)
             .filter(LLMModel.is_enabled == True)
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
         )).scalars().first()
         if await _usable(default_model):
             return _out(default_model, "org")
@@ -3551,7 +3569,7 @@ class LLMService:
             .filter(LLMModel.is_enabled == True)
             .filter(LLMModel.deleted_at == None)
             .filter(LLMModel.supports_image_generation == False)
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
             .filter(LLMProvider.is_enabled == True)
             .filter(LLMProvider.deleted_at == None)
             .order_by(LLMModel.is_restricted.asc(), LLMModel.created_at.asc(), LLMModel.id.asc())
@@ -3605,7 +3623,7 @@ class LLMService:
                     .filter(LLMModel.deleted_at == None)
                     .filter(LLMModel.is_enabled == True)
                     .filter(LLMModel.supports_image_generation == False)
-                    .filter(LLMModel.model_kind != "decision")
+                    .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
                     .filter(LLMProvider.deleted_at == None)
                     .filter(LLMProvider.is_enabled == True)
                 )
@@ -3694,7 +3712,7 @@ class LLMService:
                 .filter(LLMModel.deleted_at == None)
                 .filter(LLMModel.is_enabled == True)
                 .filter(LLMModel.supports_image_generation == False)
-                .filter(LLMModel.model_kind != "decision")
+                .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
                 .filter(LLMProvider.deleted_at == None)
                 .filter(LLMProvider.is_enabled == True)
             )

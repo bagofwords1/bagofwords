@@ -13,6 +13,11 @@ from app.models.base import BaseSchema
 # converges after one rejected call.
 DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW = 200_000
 
+# Model kinds that never chat: every query that picks a model for a chat or
+# agent run excludes them.
+TRANSCRIPTION_KIND = "transcription"
+NON_CHAT_MODEL_KINDS = ("decision", TRANSCRIPTION_KIND)
+
 LLM_MODEL_DETAILS = [
     {
         # https://developers.openai.com/api/docs/models/gpt-6.2-sol
@@ -767,6 +772,28 @@ LLM_MODEL_DETAILS = [
         "supports_image_generation": True,
         "input_cost_per_million_tokens_usd": 5.00,
         "output_cost_per_million_tokens_usd": 30.00
+    },
+    # Speech-to-text models (model_kind "transcription"), not chat models:
+    # consumed by LLM.transcribe, which turns a voice message into the text the
+    # agent reads. The older gpt-4o-transcribe, gpt-4o-mini-transcribe and
+    # whisper-1 shut down on 2027-02-26, so they are not listed.
+    {
+        # https://developers.openai.com/api/docs/models/gpt-transcribe
+        # Priced per minute of audio ($0.0045), not per token. The API reports
+        # usage as seconds of audio, which LLM.transcribe records as the
+        # prompt-token count: the input rate below is the price of one million
+        # seconds (0.0045 / 60 * 1e6), so the cost console shows real dollars.
+        "name": "GPT Transcribe",
+        "model_id": "gpt-transcribe",
+        "provider_type": "openai",
+        "model_kind": TRANSCRIPTION_KIND,
+        "is_preset": True,
+        "is_enabled": True,
+        "is_default": False,
+        "is_small_default": False,
+        "supports_vision": False,
+        "input_cost_per_million_tokens_usd": 75.00,
+        "output_cost_per_million_tokens_usd": 0.0
     }
 ]
 
@@ -794,9 +821,11 @@ class LLMModel(BaseSchema):
     # = admin-set (e.g. marking a custom model as an image model), persisted across
     # catalog re-syncs. `supports_image_generation` above is the resolved value.
     supports_image_generation_override = Column(Boolean, nullable=True)
-    # "chat" (default) or "decision". Decision models answer typed questions with
-    # calibrated probabilities (POST /v1/decisions or /v1/systemone) and are never
-    # offered for chat: every chat-model query filters on this. Settings for the
+    # "chat" (default), "decision" or "transcription". Decision models answer
+    # typed questions with calibrated probabilities (POST /v1/decisions or
+    # /v1/systemone); transcription models turn speech into text
+    # (LLM.transcribe). Neither is ever offered for chat: every chat-model
+    # query filters on NON_CHAT_MODEL_KINDS. Settings for the
     # decision wire format live in ``config`` (see app.ai.llm.decisions).
     model_kind = Column(String(16), nullable=False, default="chat", server_default="chat")
     # Token limits
@@ -824,6 +853,10 @@ class LLMModel(BaseSchema):
     @property
     def is_decision(self) -> bool:
         return (self.model_kind or "chat") == "decision"
+
+    @property
+    def is_transcription(self) -> bool:
+        return (self.model_kind or "chat") == TRANSCRIPTION_KIND
 
     # Pricing helpers -----------------------------------------------------
     def _get_static_details(self) -> dict | None:

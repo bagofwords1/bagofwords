@@ -5737,6 +5737,11 @@
         "saved": "Enrutador automático actualizado",
         "decisionRestricted": "Solo los miembros que pueden usar {model} reciben la decisión previa. Los demás empiezan con el modelo pequeño."
       },
+      "transcription": {
+        "badge": "Transcripción",
+        "badgeTooltip": "Un modelo de transcripción convierte los mensajes de voz en texto para el agente. Nunca se usa para chatear. Desactívalo para dejar de aceptar mensajes de voz.",
+        "perMinute": "Por minuto"
+      },
       "decision": {
         "badge": "Decisión",
         "badgeTooltip": "Un modelo de decisión responde preguntas tipadas con probabilidades. Lo usa el enrutador automático y nunca se usa para chatear.",

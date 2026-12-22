@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from app.models.eval import TestSuite, TestCase, TestResult
 from app.models.data_source import DataSource
-from app.models.llm_model import LLMModel
+from app.models.llm_model import LLMModel, NON_CHAT_MODEL_KINDS
 from app.models.llm_provider import LLMProvider
 from app.schemas.test_expectations import TestCatalog, default_test_catalog
 from app.schemas.suite_yaml_schema import (
@@ -267,7 +267,7 @@ class TestSuiteService:
             select(LLMModel, LLMProvider)
             .join(LLMModel.provider)
             .where(LLMModel.organization_id == str(organization_id))
-            .where(LLMModel.model_kind != "decision")
+            .where(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
         )
         rows = [
             (model, provider)

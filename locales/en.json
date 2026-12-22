@@ -5876,6 +5876,11 @@
         "saved": "Auto router updated",
         "decisionRestricted": "Only members who may use {model} get the upfront decision. Everyone else starts on the small model."
       },
+      "transcription": {
+        "badge": "Transcription",
+        "badgeTooltip": "A transcription model turns voice messages into text for the agent. It is never used for chat. Disable it to stop accepting voice messages.",
+        "perMinute": "Per minute"
+      },
       "decision": {
         "badge": "Decision",
         "badgeTooltip": "A decision model answers typed questions with probabilities. It is used by the Auto router and never for chat.",

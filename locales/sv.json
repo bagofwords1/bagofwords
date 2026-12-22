@@ -4871,6 +4871,11 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Bara medlemmar som får använda {model} får beslutet i förväg. Alla andra börjar på den lilla modellen."
+      },
+      "transcription": {
+        "badge": "Transkribering",
+        "badgeTooltip": "En transkriberingsmodell gör om röstmeddelanden till text åt agenten. Den används aldrig för chatt. Inaktivera den för att sluta ta emot röstmeddelanden.",
+        "perMinute": "Per minut"
       }
     },
     "licensePage": {
