@@ -12,6 +12,7 @@
 - Added a warning when Email is chosen for a broadcast and no SMTP server is configured; people only email could reach count as unreachable (#2265)
 - Changed WhatsApp answers with several items to one item per line, with a 👀 reaction when the agent starts on real work (#2260)
 - Changed a broadcast's "Send me a test" to report each channel's outcome instead of failing with "Something went wrong" (#2265)
+- Changed clarifying questions in chat to stay open after they are answered or skipped (#2272)
 - Fixed an agent step spinning forever at "Planning (action)": a step that never returns is stopped, shown as failed with the reason, and the run continues (#2262)
 - Fixed the agent having no broadcast tool in training mode, and failing to create a broadcast when it passed a wrong table id (#2265)
 - Fixed broadcast merge fields with Hebrew or other non-Latin names staying unfilled (#2265)
@@ -23,6 +24,7 @@
 - Fixed Run in the query editor failing with "was not pre-loaded" for code that reads a saved query (#2246)
 - Fixed the conversation jumping to the bottom when a block is opened or closed (#2246)
 - Fixed Claude Sonnet 5.5 cached reads being costed at twice the published rate; existing usage records are not recalculated (#2271)
+- Fixed tool rows in chat showing an expand arrow that opened an empty space (#2272)
 - Fixed dashboard charts with a filter value failing in background runs on PostgreSQL (#2256)
 - Fixed a PDF memory-exhaustion denial-of-service by updating `pypdf` to 7.4.2 (#2259)
 
