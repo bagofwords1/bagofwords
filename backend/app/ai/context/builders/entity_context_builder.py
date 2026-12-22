@@ -76,7 +76,22 @@ class EntityContextBuilder:
             for bare in cls._hebrew_bare_forms(tok):
                 if bare not in keywords and bare not in cls._STOPWORDS:
                     keywords.append(bare)
-        return keywords
+        # Bounded: every keyword becomes two ILIKE clauses.
+        return keywords[: limit * 2]
+
+    @classmethod
+    def _keyword_groups(cls, keywords: List[str]) -> list[list[str]]:
+        """A word and its bare forms ("ההעברות", "העברות", "עברות") score as
+        one keyword, so a prefixed word doesn't outrank another word of the ask."""
+        groups: list[list[str]] = []
+        grouped: set[str] = set()
+        for kw in keywords:
+            if kw in grouped:
+                continue
+            group = [kw] + [b for b in cls._hebrew_bare_forms(kw) if b in keywords and b not in grouped]
+            grouped.update(group)
+            groups.append(group)
+        return groups
 
     async def load_entities(
         self,
@@ -87,6 +102,25 @@ class EntityContextBuilder:
         require_source_assoc: bool = True,
         data_source_ids: Optional[List[str]] = None,
     ) -> List[Entity]:
+        """Keyword matches first, then the most recent entities, up to ``top_k``."""
+        primary, fillers = await self._load_ranked(
+            keywords=keywords, types=types, top_k=top_k,
+            require_source_assoc=require_source_assoc, data_source_ids=data_source_ids,
+        )
+        return (primary + fillers)[:top_k]
+
+    async def _load_ranked(
+        self,
+        *,
+        keywords: List[str],
+        types: Optional[List[str]] = None,
+        top_k: int = 10,
+        require_source_assoc: bool = True,
+        data_source_ids: Optional[List[str]] = None,
+    ) -> tuple[list[Entity], list[Entity]]:
+        """``(primary, fillers)``: primary are the keyword matches, or the most
+        recent entities when nothing matched; fillers are the most recent
+        entities that pad keyword matches up to ``top_k``."""
         stmt = (
             select(Entity)
             .options(selectinload(Entity.data_sources).options(lazyload("*")))
@@ -121,7 +155,7 @@ class EntityContextBuilder:
                 )
             else:
                 # No agents in play - return empty to avoid showing unrelated entities
-                return []
+                return [], []
         from app.services.bow_source_access import visible_entities_clause
         stmt = stmt.where(await visible_entities_clause(self.db, self.organization.id, self.user))
         stmt_base = stmt
@@ -130,44 +164,55 @@ class EntityContextBuilder:
             Entity.last_refreshed_at.desc().nullslast(), Entity.updated_at.desc()
         ).limit(top_k)
 
-        # Keyword match on title OR description (case-insensitive)
+        # Keyword match on title OR description (case-insensitive). Bounded:
+        # a common word ("report", "דוח") may match most of the catalog, and
+        # ranking happens in Python on what is fetched.
         if keywords:
             like_terms = [f"%{kw}%" for kw in keywords]
             title_clauses = [Entity.title.ilike(t) for t in like_terms]  # type: ignore[attr-defined]
             desc_clauses = [Entity.description.ilike(t) for t in like_terms]  # type: ignore[attr-defined]
-            stmt = stmt.where(or_(or_(*title_clauses), or_(*desc_clauses)))
+            stmt = stmt.where(or_(or_(*title_clauses), or_(*desc_clauses))).order_by(
+                Entity.last_refreshed_at.desc().nullslast(), Entity.updated_at.desc()
+            ).limit(max(top_k * 5, 50))
         else:
             stmt = recent_first
 
         res = await self.db.execute(stmt)
         # De-duplicate while preserving order
         entities: List[Entity] = list(dict.fromkeys(res.scalars().all()))
+        if not keywords:
+            return entities[:top_k], []
 
-        # Naive relevance scoring: count keyword occurrences
-        if keywords:
-            def score(e: Entity) -> int:
-                text = f"{e.title} {(e.description or '')}".lower()
-                return sum(text.count(kw.lower()) for kw in keywords)
+        # Naive relevance scoring: one point per occurrence of each word of
+        # the ask (a word and its bare forms count once).
+        groups = self._keyword_groups([kw.lower() for kw in keywords])
 
-            entities.sort(key=score, reverse=True)
-            entities = entities[:top_k]
+        def score(e: Entity) -> int:
+            text = f"{e.title} {(e.description or '')}".lower()
+            return sum(max(text.count(v) for v in group) for group in groups)
 
-            # Fill the remaining slots with the most recently refreshed
-            # entities on these agents. A keyword match is a guess: a
-            # parameterized saved query ("rock albums" vs "Albums by Genre"),
-            # a follow-up turn ("why not the saved query?") or one incidental
-            # word in common can all hide the right one, so the planner should
-            # still see what exists — matches first, still bounded by top_k.
-            if len(entities) < top_k:
-                seen = {e.id for e in entities}
-                for e in (await self.db.execute(recent_first)).scalars().all():
-                    if len(entities) >= top_k:
-                        break
-                    if e.id not in seen:
-                        seen.add(e.id)
-                        entities.append(e)
+        entities.sort(key=score, reverse=True)
+        entities = entities[:top_k]
+        if not entities:
+            # Nothing in the title/description shares a word with the ask
+            # (a parameterized saved query, "rock albums" vs "Albums by Genre";
+            # a follow-up, "why not the saved query?"): the most recent ones,
+            # so the planner can at least see what exists.
+            return list((await self.db.execute(recent_first)).scalars().all()), []
 
-        return entities[:top_k]
+        # Pad keyword matches with the most recent entities, so one incidental
+        # word in common doesn't hide the rest of the catalog. The caller
+        # offers these as listings only (no stored rows).
+        fillers: list[Entity] = []
+        seen = {e.id for e in entities}
+        if len(entities) < top_k:
+            for e in (await self.db.execute(recent_first)).scalars().all():
+                if len(entities) + len(fillers) >= top_k:
+                    break
+                if e.id not in seen:
+                    seen.add(e.id)
+                    fillers.append(e)
+        return entities, fillers
 
     async def build(
         self,
@@ -179,17 +224,18 @@ class EntityContextBuilder:
         data_source_ids: Optional[List[str]] = None,
         allow_llm_see_data: bool = True,
     ) -> EntitiesSection:
-        ents = await self.load_entities(
+        primary, fillers = await self._load_ranked(
             keywords=keywords,
             types=types,
             top_k=top_k,
             require_source_assoc=require_source_assoc,
             data_source_ids=data_source_ids,
         )
+        filler_ids = {e.id for e in fillers}
         from app.services.viewer_data_policy import resolve_entity_data
 
         items: List[EntityItem] = []
-        for e in ents:
+        for e in (primary + fillers)[:top_k]:
             try:
                 ds_names = [str(getattr(ds, 'name', getattr(ds, 'id', '')) or '') for ds in (getattr(e, "data_sources", []) or [])]
                 ds_names = [n for n in ds_names if n]
@@ -202,7 +248,10 @@ class EntityContextBuilder:
             live = is_live(e)
             # A live query's stored rows are not current: none are shown,
             # and loading it runs it.
-            data = None if live else await resolve_entity_data(self.db, e, self.user)
+            # A filler (padding next to keyword matches) is listed without its
+            # stored rows: the ask isn't about it, so its data stays out of
+            # the prompt and out of the conversation's protection markers.
+            data = None if (live or e.id in filler_ids) else await resolve_entity_data(self.db, e, self.user)
             refreshed = getattr(e, "last_refreshed_at", None)
             from app.services.bow_source_access import entity_marker
             marker = entity_marker(e)

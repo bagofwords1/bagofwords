@@ -11,7 +11,10 @@
 - Keywords come from any script: a Hebrew or Arabic ask finds a saved query
   that shares a word with it, however many newer ones sit on the agent.
 - Keyword matches rank first; the remaining slots are still filled with the
-  most recent entities, so a partial match never hides the rest.
+  most recent entities, so a partial match never hides the rest. Those
+  fillers are listed without their stored rows.
+- Each word of the ask counts once: a Hebrew word with a glued prefix does
+  not outscore a saved query that matches more words of the ask.
 
 Run:
     cd backend && uv run pytest tests/e2e/test_entity_context_discovery.py -v
@@ -34,11 +37,11 @@ from tests.fixtures.http import auth_headers as _hdr
 CODE = "def generate_df(ds_clients, excel_files, params):\n    import pandas as pd\n    return pd.DataFrame({'a': [1]})\n"
 
 
-def _entity(test_client, token, org_id, title, ds_ids, description=None):
+def _entity(test_client, token, org_id, title, ds_ids, description=None, data=None):
     resp = test_client.post(
         "/api/entities/global",
         json={"type": "model", "title": title, "slug": f"q-{uuid.uuid4().hex[:10]}",
-              "description": description, "code": CODE, "data": {}, "status": "published",
+              "description": description, "code": CODE, "data": data or {}, "status": "published",
               "parameters": [{"name": "genre", "type": "string", "source": "input", "default": None, "required": False}],
               "data_source_ids": ds_ids},
         headers=_hdr(token, org_id),
@@ -165,3 +168,32 @@ def test_keyword_matches_rank_first_and_recent_entities_fill_the_rest(test_clien
                                  "show me all rock albums", top_k=10))
     assert titles[0] == "Albums by Genre"
     assert len(titles) == 4, "every entity on the agent fits within top_k, so none is hidden"
+
+
+ROWS = {"rows": [{"a": 1}], "columns": [{"field": "a", "headerName": "a"}]}
+
+
+@pytest.mark.e2e
+def test_fillers_are_listed_without_their_stored_rows(test_client, world):
+    token, org_id, music = world["admin"]["token"], world["org_id"], [world["music"]["id"]]
+    match = _entity(test_client, token, org_id, f"Payments ledger {uuid.uuid4().hex[:4]}", music, data=ROWS)
+    filler = _entity(test_client, token, org_id, f"Inventory {uuid.uuid4().hex[:4]}", music, data=ROWS)
+    section = asyncio.run(_section(org_id, world["admin"]["user_id"], world["attached"],
+                                   "show the payments ledger", top_k=10))
+    by_title = {i.title: i for i in section.items}
+    assert by_title[match["title"]].data, "the matched saved query carries its rows"
+    assert filler["title"] in by_title, "the filler is still offered"
+    assert not by_title[filler["title"]].data, "a filler's rows stay out of the prompt"
+
+
+@pytest.mark.e2e
+def test_each_word_of_the_ask_scores_once(test_client, world):
+    """A prefixed Hebrew word expands to its bare forms; together they are one
+    word, so a saved query matching two words of the ask ranks above one
+    matching only the prefixed word."""
+    token, org_id, music = world["admin"]["token"], world["org_id"], [world["music"]["id"]]
+    _entity(test_client, token, org_id, "העברות יומיות", music)
+    _entity(test_client, token, org_id, "supplier monthly summary", music)
+    titles = asyncio.run(_titles(org_id, world["admin"]["user_id"], world["attached"],
+                                 "ההעברות supplier monthly", top_k=1))
+    assert titles == ["supplier monthly summary"]
