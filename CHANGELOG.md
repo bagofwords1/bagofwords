@@ -9,6 +9,7 @@
 - Added a Broadcasts section to a conversation's Summary (#2265)
 - Added the saved queries a result read to its card and to the query editor: name, the values it ran with, the date of its rows and the row count (#2246)
 - Added Claude Sonnet 5.6 to the Anthropic models (#2271)
+- Added importing a `.md` file as an instruction into an agent or folder, from the arrow on the Add button (#2273)
 - Added a warning when Email is chosen for a broadcast and no SMTP server is configured; people only email could reach count as unreachable (#2265)
 - Changed WhatsApp answers with several items to one item per line, with a 👀 reaction when the agent starts on real work (#2260)
 - Changed a broadcast's "Send me a test" to report each channel's outcome instead of failing with "Something went wrong" (#2265)
