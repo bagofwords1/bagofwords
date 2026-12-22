@@ -1,7 +1,7 @@
 <template>
   <div class="min-w-0" :data-testid="`delegate-card-${subAgentId || 'refused'}`">
     <!-- Header line -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" :running="displayStatus === 'in_progress' || displayStatus === 'running'" @toggle="toggleExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" :expandable="canExpand" :running="displayStatus === 'in_progress' || displayStatus === 'running'" @toggle="toggleExpanded">
       <template #label>{{ title }}</template>
       <template #actions><button
         v-if="isLive && !readonly"

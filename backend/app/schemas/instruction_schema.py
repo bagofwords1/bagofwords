@@ -104,6 +104,16 @@ class InstructionCreate(InstructionBase):
     references: Optional[List[InstructionReferenceCreate]] = []
     label_ids: Optional[List[str]] = []  # Optional labels applied to this instruction
 
+class InstructionMarkdownDraft(BaseModel):
+    """An uploaded Markdown file read as instruction fields. Not stored."""
+    title: str
+    description: Optional[str] = None
+    text: str
+    kind: str
+    load_mode: str
+    status: str
+    category: str
+
 class InstructionUpdate(BaseModel):
     text: Optional[str] = None
     status: Optional[str] = None

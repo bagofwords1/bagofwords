@@ -247,6 +247,12 @@
                                         <UTooltip v-if="model.model_kind === 'decision'" :text="$t('settings.llms.decision.badgeTooltip')">
                                             <UBadge size="xs" color="purple" variant="subtle" data-testid="llm-decision-badge">{{ $t('settings.llms.decision.badge') }}</UBadge>
                                         </UTooltip>
+                                        <UTooltip v-if="model.model_kind === 'transcription'" :text="$t('settings.llms.transcription.badgeTooltip')">
+                                            <UBadge size="xs" color="teal" variant="subtle" data-testid="llm-transcription-badge">{{ $t('settings.llms.transcription.badge') }}</UBadge>
+                                        </UTooltip>
+                                        <UTooltip v-if="voiceModelId === model.id" :text="$t('settings.llms.transcription.inUseTooltip')">
+                                            <UBadge size="xs" color="green" variant="subtle" data-testid="llm-voice-in-use-badge">{{ $t('settings.llms.transcription.inUse') }}</UBadge>
+                                        </UTooltip>
                                         <span
                                             v-for="g in groupDefaultsByModel[model.id] || []"
                                             :key="g"
@@ -271,6 +277,7 @@
                                 <span v-if="model.model_kind === 'decision'" class="text-xs text-ink-muted" data-testid="llm-routing-decision-cell">
                                     {{ routingDecision.method === 'decision' && routingDecision.decision_model_id === model.id ? $t('settings.llms.decision.routerInUse') : $t('settings.llms.decision.notRoutingTarget') }}
                                 </span>
+                                <span v-else-if="model.model_kind === 'transcription'" class="text-xs text-gray-300 dark:text-gray-600">—</span>
                                 <span v-else-if="!model.is_enabled" class="text-xs text-ink-muted">{{ $t('settings.llms.routingNotAvailable') }}</span>
                                 <!-- Routing guidance (only editable target when enabled) -->
                                 <div v-else>
@@ -308,7 +315,7 @@
                         <td v-if="fallbackOn" class="whitespace-nowrap align-middle" data-testid="llm-fallback-cell" @click.stop>
                             <!-- The default model is what fails INTO the chain — fixed primary marker. -->
                             <span v-if="model.is_default" class="text-2xs uppercase tracking-wide text-ink-muted">{{ $t('settings.llms.fallbackPrimary') }}</span>
-                            <span v-else-if="!model.is_enabled || model.model_kind === 'decision'" class="text-xs text-gray-300 dark:text-gray-600">—</span>
+                            <span v-else-if="!model.is_enabled || isNonChat(model)" class="text-xs text-gray-300 dark:text-gray-600">—</span>
                             <select
                                 v-else-if="isLlmAdmin"
                                 class="bow-native-control"
@@ -321,7 +328,12 @@
                             <span v-else class="text-xs text-ink-muted">{{ fallbackPriority(model) ?? '—' }}</span>
                         </td>
                         <td class="whitespace-nowrap tabular-nums" data-testid="llm-cost-cell">
-                            <span class="flex items-center gap-3">
+                            <!-- Billed per minute of audio: the stored rate is per million seconds. -->
+                            <span v-if="model.model_kind === 'transcription'" class="flex flex-col items-start leading-tight" data-testid="llm-cost-per-minute">
+                                <span class="text-xs text-ink-muted">{{ $t('settings.llms.transcription.perMinute') }}</span>
+                                <span class="text-ink-2">{{ formatPerMinute(model.input_cost_per_million_tokens_usd) }}</span>
+                            </span>
+                            <span v-else class="flex items-center gap-3">
                                 <span class="flex flex-col items-start leading-tight"><span class="text-xs text-ink-muted">{{ $t('settings.llms.costInput') }}</span><span class="text-ink-2">{{ formatCostPart(model.input_cost_per_million_tokens_usd) }}</span></span>
                                 <span class="flex flex-col items-start leading-tight"><span class="text-xs text-ink-muted">{{ $t('settings.llms.costOutput') }}</span><span class="text-ink-2">{{ formatCostPart(model.output_cost_per_million_tokens_usd) }}</span></span>
                             </span>
@@ -501,7 +513,7 @@ type Model = {
   input_cost_per_million_tokens_usd?: number | null;
   output_cost_per_million_tokens_usd?: number | null;
   config?: Record<string, any> | null;
-  model_kind?: 'chat' | 'decision';
+  model_kind?: 'chat' | 'decision' | 'transcription';
   decision?: Record<string, any> | null;
   provider: Provider;
 };
@@ -517,7 +529,9 @@ const routingDecision = ref<RoutingDecision>({ method: 'small_model', decision_m
 const autoRouterModalOpen = ref(false);
 const savingRouter = ref(false);
 
-const chatModels = computed<Model[]>(() => models.value.filter((m) => m.model_kind !== 'decision'));
+// Decision and transcription models never run a chat.
+const isNonChat = (m: Model) => m.model_kind === 'decision' || m.model_kind === 'transcription';
+const chatModels = computed<Model[]>(() => models.value.filter((m) => !isNonChat(m)));
 const decisionModels = computed<Model[]>(() => models.value.filter((m) => m.model_kind === 'decision'));
 const routingDecisionModel = computed<Model | undefined>(() =>
     decisionModels.value.find((m) => m.id === routingDecision.value.decision_model_id && m.is_enabled));
@@ -569,7 +583,14 @@ const confirmAutoRouter = async (value: RoutingDecision) => {
     }
 };
 
-const addModelKind = ref<'chat' | 'decision'>('chat');
+const addModelKind = ref<'chat' | 'decision' | 'transcription'>('chat');
+// The transcription model voice messages go to right now (WhatsApp settings
+// choose it; see /settings/integrations), marked in the table.
+const voiceModelId = ref<string | null>(null);
+const loadVoice = async () => {
+    const res = await useMyFetch('/llm/voice', { method: 'GET' });
+    if (res.status.value === 'success') voiceModelId.value = (res.data.value as any)?.effective_model_id || null;
+};
 const openAddDecisionModel = () => {
     autoRouterModalOpen.value = false;
     addModelKind.value = 'decision';
@@ -707,6 +728,9 @@ const formatCostPart = (n?: number | null): string =>
     // Up to 3 decimals: decision models are priced like $0.042/M.
     (n == null ? '—' : `$${parseFloat(Number(n).toFixed(3))}`);
 
+const formatPerMinute = (perMillionSeconds?: number | null): string =>
+    (perMillionSeconds == null ? '—' : `$${parseFloat((Number(perMillionSeconds) * 60 / 1_000_000).toFixed(5))}`);
+
 const editingHintId = ref<string | null>(null);
 const hintDraft = ref<string>('');
 
@@ -831,6 +855,8 @@ const getModels = async () => {
   });
 
   models.value = (response.data.value as unknown as Model[]) || [];
+  // Enabling, disabling, adding or deleting a model can change the voice model.
+  if (models.value.some((m) => m.model_kind === 'transcription') || voiceModelId.value) await loadVoice();
 }
 
 const getProviders = async () => {
@@ -867,6 +893,11 @@ onMounted(async () => {
     // The fallback chain is org-wide and admin-only to read.
     if (isLlmAdmin.value) await loadFallback();
     await loadPii();
+    // /settings/models?add=transcription (the WhatsApp settings link here).
+    if (useRoute().query.add === 'transcription' && isLlmAdmin.value) {
+        addModelKind.value = 'transcription';
+        addModelModalOpen.value = true;
+    }
 });
 
 const handleProviderModalClose = async (value: boolean) => {
@@ -988,7 +1019,7 @@ const buildDropdownItems = (model: Model) => {
                 openModelCard(model);
             }
         },
-        ...(model.model_kind === 'decision' ? [] : [
+        ...(isNonChat(model) ? [] : [
         {
             label: t('settings.llms.makeDefault'),
             click: () => {

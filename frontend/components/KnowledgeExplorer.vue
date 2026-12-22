@@ -643,9 +643,9 @@
             <ScopedInstructionsPanel v-if="panelView.kind === 'instructions'" ref="panelSearchInput"
               :key="'instructions-' + panelView.agentId" :search="agentSearch[panelView.agentId] || ''"
               :count="panelInstructions.length" :loading="panelInstructionsLoading" :can-add="canAddInstrFor(panelView.agentId)"
-              @search="onAgentSearch(panelView.agentId, $event)" @add="openCreate({agentId:panelView.agentId})">
+              @search="onAgentSearch(panelView.agentId, $event)" @add="openCreate({agentId:panelView.agentId})" @import="importIntoAgent(panelView.agentId, $event)">
               <InstrLeaf v-for="ins in panelInstructions" :key="ins.id" :ins="ins" :indent="0" snippet />
-              <EmptyHint v-if="!panelInstructions.length" :text="agentSearch[panelView.agentId] ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!agentSearch[panelView.agentId] && canAddInstrFor(panelView.agentId)" @add="openCreate({ agentId: panelView.agentId })" :pad="20" />
+              <EmptyHint v-if="!panelInstructions.length" :text="agentSearch[panelView.agentId] ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!agentSearch[panelView.agentId] && canAddInstrFor(panelView.agentId)" @add="openCreate({ agentId: panelView.agentId })" importable @import="importIntoAgent(panelView.agentId)" :pad="20" />
             </ScopedInstructionsPanel>
             <AgentQueriesPanel
               v-else-if="panelView.kind === 'queries'"
@@ -919,6 +919,13 @@
             <!-- Scrollable content: title + body -->
             <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 w-full">
               <div class="max-w-3xl">
+                <div v-if="creating && importedFile" class="mb-4 flex items-start gap-2 rounded-md bg-surface-muted px-3 py-2 text-xs text-ink-2" data-testid="instruction-import-note">
+                  <UIcon name="i-heroicons-document-text" class="mt-0.5 w-3.5 h-3.5 shrink-0 text-ink-muted" />
+                  <div class="min-w-0 break-words">
+                    <p>{{ $t('agentsPage.importedFrom', { file: importedFile }) }}</p>
+                    <p v-if="importTitleTaken" class="mt-0.5 text-amber-700 dark:text-amber-400" data-testid="instruction-import-duplicate">{{ $t('agentsPage.importTitleExists') }}</p>
+                  </div>
+                </div>
                 <input v-if="editing" v-model="draft.title" dir="auto" :placeholder="$t('agentsPage.untitledInstruction')" class="w-full text-lg font-semibold text-gray-900 dark:text-white bg-transparent outline-none placeholder:text-gray-300 dark:placeholder:text-gray-600 mb-2" />
                 <h2 v-else dir="auto" class="text-lg font-semibold text-gray-900 dark:text-white mb-2">{{ displayTitle(detail) }}</h2>
                 <!-- Optional description (advertised for skills) -->
@@ -1060,9 +1067,9 @@
           </div>
         </template>
 
-        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
+        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @import-instruction="(folderId, titles, file) => importMarkdown({ folderId }, titles, file)" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
-          <template #empty="{search, canAdd}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" /></template>
+          <template #empty="{search, canAdd, importFile}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" importable @import="importFile()" /></template>
         </FolderKnowledge>
         <div v-else class="flex-1 flex items-center justify-center px-6">
           <div class="relative w-full max-w-lg h-72 overflow-hidden">
@@ -1158,6 +1165,7 @@
     <AddMCPModal v-model="showAddMCP" :existing-connections="mcpExistingConnections" @created="onConnCreated" />
     <AddCustomAPIModal v-model="showAddCustomAPI" :existing-connections="customApiExistingConnections" @created="onConnCreated" />
     <input ref="fileInputRef" type="file" multiple class="hidden" @change="onUploadInput" />
+    <input ref="markdownInputRef" type="file" accept=".md,.markdown,text/markdown" class="hidden" data-testid="instruction-md-input" @change="onMarkdownPicked" />
 
     <UModal v-model="showEditStarters" :ui="{ width: 'sm:max-w-2xl' }">
       <div class="p-5">
@@ -4013,6 +4021,7 @@ const openCreate = (scope?: { agentId?: string; folderId?: string; tableId?: str
   draft.title = ''; draft.description = ''; draft.text = ''; draft.kind = 'instruction'; draft.load_mode = 'always'; draft.status = 'published'; draft.category = 'general'
   draft.applicable_modes = []; draft.applicable_channels = []
   showAdvanced.value = false
+  importedFile.value = ''
   draftOwnerFolder.value = folderId
   draft.folder_ids = folderId && curatableFolders.value.some(f => f.id === folderId) ? [folderId] : []
   globalDraft.value = !folderId && !agentId && useCan('manage_instructions')
@@ -4020,6 +4029,43 @@ const openCreate = (scope?: { agentId?: string; folderId?: string; tableId?: str
   draft.label_ids = []
   draft.references = scope?.tableId ? [{ object_type: 'datasource_table', object_id: scope.tableId, relation_type: 'scope', display_text: scope.tableName }] : []
   draft.data_source_ids.forEach(id => loadAgentMeta(id))
+}
+// ── Import a Markdown file ──────────────────────────────
+// One .md file, read by the backend and opened as a prefilled new instruction
+// in the agent or folder it was added from. Nothing is stored until Create.
+type ImportScope = { agentId: string } | { folderId: string }
+const MAX_MARKDOWN_BYTES = 1024 * 1024 // the backend's limit; saves sending a huge file to be refused
+const markdownInputRef = ref<HTMLInputElement | null>(null)
+let markdownTarget: { scope: ImportScope; titles: string[] } | null = null
+const importedFile = ref('')
+const importTitles = ref<string[]>([])
+const importTitleTaken = computed(() => {
+  const title = draft.title.trim().toLocaleLowerCase()
+  return !!title && importTitles.value.some(other => other.trim().toLocaleLowerCase() === title)
+})
+const importMarkdown = async (scope: ImportScope, titles: string[], file?: File) => {
+  if (!file) { markdownTarget = { scope, titles }; markdownInputRef.value?.click(); return }
+  const failed = (description: string) => toast.add({ title: t('agentsPage.toastError'), description, color: 'red' })
+  if (file.size > MAX_MARKDOWN_BYTES) return failed(t("errors['instruction_import.too_large']"))
+  const body = new FormData()
+  body.append('file', file)
+  const { data, error } = await useMyFetch<any>('/api/instructions/parse-markdown', { method: 'POST', body })
+  if (error.value || !data.value) return failed(getErrorMessage(error.value, t('agentsPage.toastError')))
+  // Another instruction was opened for editing meanwhile: don't replace it.
+  if (editing.value) return
+  openCreate(scope)
+  const { title, description, text, kind, load_mode, status, category } = data.value
+  Object.assign(draft, { title, description: description || '', text, kind, load_mode, status, category })
+  importTitles.value = titles
+  importedFile.value = file.name
+}
+const importIntoAgent = (agentId: string, file?: File) => importMarkdown({ agentId },
+  allInstructions.value.filter(i => (i.data_sources || []).some(d => d.id === agentId)).map(displayTitle), file)
+const onMarkdownPicked = (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // so picking the same file again fires change
+  if (file && markdownTarget) importMarkdown(markdownTarget.scope, markdownTarget.titles, file)
 }
 // Let any metadata autosave land first: syncing from `detail` while one is
 // pending or in flight would drop that change from the edit draft, and the
@@ -4663,12 +4709,13 @@ const CaseLeaf = defineComponent({
 })
 
 const EmptyHint = defineComponent({
-  props: { text: String, add: Boolean, pad: { type: Number, default: 34 } },
-  emits: ['add'],
+  props: { text: String, add: Boolean, importable: Boolean, pad: { type: Number, default: 34 } },
+  emits: ['add', 'import'],
   setup(props, { emit }) {
     return () => createElement('div', { class: 'flex items-center gap-2 py-1', style: { paddingInlineStart: props.pad + 'px' } }, [
       createElement('span', { class: 'text-2xs text-gray-300 dark:text-gray-600 italic' }, props.text),
       props.add ? createElement('button', { class: 'text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium', onClick: (e: Event) => { e.stopPropagation(); emit('add') } }, t('agentsPage.addShort')) : null,
+      props.add && props.importable ? createElement('button', { type: 'button', class: 'text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium', 'data-testid': 'instruction-empty-import', onClick: (e: Event) => { e.stopPropagation(); emit('import') } }, t('agentsPage.importShort')) : null,
     ])
   },
 })

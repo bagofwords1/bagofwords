@@ -168,6 +168,9 @@ _ANTHROPIC_READ_RATE_OVERRIDES = (
     # Claude Opus 5.5 / 5.6: $0.20/MTok cache reads against a $4 base. Tagged
     # by version so Claude Opus 5 (0.1x) is not swept in.
     (("opus-5-5", "opus-5-6"), 0.05),
+    # Claude Sonnet 5.5 / 5.6: $0.10/MTok against a $2 base. Claude Sonnet 5
+    # stays at 0.1x.
+    (("sonnet-5-5", "sonnet-5-6"), 0.05),
 )
 
 

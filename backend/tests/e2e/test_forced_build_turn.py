@@ -361,6 +361,7 @@ class _AnthropicAPI:
 @pytest.mark.parametrize("model_id,tool_choice,thinking", [
     # Answers a forced tool_choice with HTTP 400, and cannot switch reasoning fully off.
     ("claude-sonnet-5-5", "auto", "between_tools"),
+    ("claude-sonnet-5-6", "auto", "adaptive"),
     # A required tool call is not allowed together with extended thinking.
     ("claude-haiku-4-5-20251001", "any", "disabled"),
 ])

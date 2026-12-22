@@ -1,11 +1,11 @@
 <template>
   <div class="min-w-0">
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-document-text" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-document-text" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status !== 'running' && routed">{{ isFallback ? t('tools.routeModel.fellBackTo') : t('tools.routeModel.routedTo') }}{{ ' ' }}{{ modelName }}</template>
       <template v-else>{{ label }}</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="status !== 'running' && routed">
       <template v-if="isDecision && confidencePct !== null"><span class="align-middle ms-1 text-ink-muted cursor-help" data-testid="route-decision-confidence">
@@ -48,6 +48,10 @@ const isDecision = computed<boolean>(() => rj.value.cause === 'decision')
 const confidencePct = computed<number | null>(() =>
   typeof rj.value.confidence === 'number' ? Math.round(rj.value.confidence * 100) : null)
 const fromModel = computed<string | null>(() => rj.value.from_model || null)
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => status.value !== 'running' && routed.value && (
+  (isDecision.value && confidencePct.value !== null) || (isFallback.value && !!fromModel.value)
+))
 // Prefer the friendly model name; fall back to the provider model_id.
 const modelName = computed<string>(() => rj.value.model_name || rj.value.model || 'model')
 

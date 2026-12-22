@@ -1,6 +1,6 @@
 <template>
   <div class="min-w-0">
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-clock" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-clock" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'running'">
           Cancelling task…
@@ -8,7 +8,7 @@
       <template v-else-if="isSuccess">Scheduled task cancelled</template>
       <template v-else>Couldn't cancel task</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
 
     <Transition name="slide">
       <div v-if="toolHeaderExpanded && status !== 'running' && errorMessage" class="mt-2">
@@ -63,6 +63,8 @@ const errorMessage = computed(() => {
   }
   return ''
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => status.value !== 'running' && !!errorMessage.value)
 
 </script>
 

@@ -2003,7 +2003,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
     def metadata(self) -> ToolMetadata:
         return ToolMetadata(
             name="create_data",
-            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout. When the user says how a table's numbers should look (thousands separators, digits after the decimal point, currency, percent), pass column_formats — the table applies it; never format numbers in the code.",
+            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data — and when the entity declares parameters and the ask sets any of them (a time window, an account), say so in the prompt so the code calls load_entity(<entity>, params={...}) with those values instead of filtering its stored snapshot. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout. When the user says how a table's numbers should look (thousands separators, digits after the decimal point, currency, percent), pass column_formats — the table applies it; never format numbers in the code.",
             category="action",
             version="1.0.0",
             input_schema=CreateDataInput.model_json_schema(),
@@ -2472,6 +2472,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         exec_df = None
         output_log = ""
         executed_queries = []
+        saved_queries: list = []
         query_timings = []
         codegen_ms = None
         codegen_reasoning_ms = None
@@ -2491,21 +2492,21 @@ Do not use generic placeholders like "value" unless that is the actual column na
             step_max_age_seconds=_ls_max_age,
         )
 
-        async def _resolve_loadables(step_refs, entity_refs):
+        async def _resolve_loadables(step_refs, entity_refs, entity_calls=None):
             if runtime_ctx.get("_tool_detached"):
                 # Moved to the background: the agent's turn may have ended, so
                 # never write through its session. Resolve on a fresh one.
                 async with async_session_maker() as _fresh_db:
                     _loadables_resolver.db = _fresh_db
                     try:
-                        return await _loadables_resolver.resolve(step_refs, entity_refs)
+                        return await _loadables_resolver.resolve(step_refs, entity_refs, entity_calls=entity_calls)
                     finally:
                         _loadables_resolver.db = None
             # The resolver reads (and via protect_report may commit) on the
             # agent's shared session: serialize with parallel siblings.
             _lock = runtime_ctx.get("tool_db_lock")
             async with (_lock if _lock is not None else nullcontext()):
-                return await _loadables_resolver.resolve(step_refs, entity_refs)
+                return await _loadables_resolver.resolve(step_refs, entity_refs, entity_calls=entity_calls)
 
         # Schema/context reads can autoflush the in-memory event sequence. Do
         # not hold that write transaction throughout the coder's LLM request.
@@ -2584,6 +2585,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     output_log = e["payload"].get("execution_log") or ""
                     exec_df = e["payload"].get("df")
                     executed_queries = e["payload"].get("executed_queries") or []
+                    saved_queries = e["payload"].get("saved_queries") or []
                     query_timings = e["payload"].get("query_timings") or []
                     codegen_ms = e["payload"].get("codegen_ms")
                     execution_ms = e["payload"].get("execution_ms")
@@ -2912,6 +2914,9 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     "data_model": final_dm,
                     "view": view_payload,
                     "executed_queries": executed_queries,
+                    # Saved queries the code read (load_entity): which, and how
+                    # fresh - shown on the result card and in the trace.
+                    "saved_queries": saved_queries or None,
                     "query_timings": query_timings,
                     "codegen_ms": codegen_ms,
                     "codegen_reasoning_ms": codegen_reasoning_ms,

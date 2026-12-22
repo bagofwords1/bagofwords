@@ -529,6 +529,7 @@ class QueryService:
             raise ValueError("code is required for a builder run")
         # Load query & widget (scoped to the caller's org)
         q = await self.get_query(db, query_id, organization_id=organization_id)
+        loadables = None  # set when the code runs; names its saved queries
         if not q:
             raise ValueError("Query not found")
         # The conversation, through the query's widget as always. Resolved
@@ -761,7 +762,11 @@ class QueryService:
         step_schema = _enrich_step_schema(step, StepSchema.from_orm(step))
         if company_filtered and step.status == "success":
             step_schema.data = df
-        return (QuerySchema.model_validate(q).model_dump(), step_schema.model_dump() if hasattr(step_schema, 'model_dump') else step_schema.dict())
+        step_dict = step_schema.model_dump() if hasattr(step_schema, 'model_dump') else step_schema.dict()
+        # The saved queries the code read (load_entity), for the editor to name;
+        # the route lifts this off the step.
+        step_dict["saved_queries"] = list(getattr(loadables, "saved_queries", None) or [])
+        return (QuerySchema.model_validate(q).model_dump(), step_dict)
 
     @staticmethod
     async def _discard_stopped_step(db: AsyncSession, step: Step) -> None:
@@ -1353,18 +1358,29 @@ class QueryService:
             db, preview_specs, request.params, run_user, organization_id
         )
 
+        # Resolve load_step()/load_entity() refs the way a save does, so a run
+        # of code that reads a saved query works and names it.
+        from app.ai.code_execution.loadables import resolve_loadables_for_code, load_step_settings
+        _ls_enabled, _ = load_step_settings(org_settings)
+        loadables = await resolve_loadables_for_code(
+            db, org, report, run_user, request.code or "", enable_load_step=_ls_enabled
+        )
+        saved_queries = list(getattr(loadables, "saved_queries", None) or [])
+
         try:
             exec_df, execution_log, _ = await executor.execute_code_async(
                 code=request.code or "",
                 ds_clients=ds_clients,
                 excel_files=excel_files,
+                loadables=loadables,
                 params=resolved_params,
             )
             df = executor.format_df_for_widget(exec_df)
-            return {"preview": df, "execution_log": execution_log, "applied_params": resolved_params}
+            return {"preview": df, "execution_log": execution_log, "applied_params": resolved_params,
+                    "saved_queries": saved_queries}
         except Exception as e:
             # Surface error to client for preview display
-            return {"preview": None, "error": str(e)}
+            return {"preview": None, "error": str(e), "saved_queries": saved_queries}
         finally:
             await flush_usage(usage_context)
 

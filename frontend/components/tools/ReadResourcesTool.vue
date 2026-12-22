@@ -1,12 +1,12 @@
 <template>
   <div class="min-w-0">
     <!-- Status header -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-book-open" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-book-open" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'running'">Searching&nbsp;{{ queryLabel }}…</template>
       <template v-else>Searched&nbsp;{{ queryLabel }}</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
     <!-- Preview of top results (click to toggle details) -->
     <Transition name="fade" appear>
     <div v-if="topResults && topResults.length" class="text-chat-2 text-gray-600 dark:text-gray-400">
@@ -126,6 +126,8 @@ const topResults = computed<any[]>(() => {
   const tr = Array.isArray(rj.top_results) ? rj.top_results : []
   return tr
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => topResults.value.length > 0)
 
 const expandedItems = ref<Set<number>>(new Set())
 function toggleItem(index: number) {

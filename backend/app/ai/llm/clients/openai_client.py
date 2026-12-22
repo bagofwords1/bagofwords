@@ -32,6 +32,7 @@ from app.ai.llm.clients.base import LLMClient
 from app.ai.llm.types import (
     ImageInput,
     ImageOutput,
+    Transcription,
     LLMResponse,
     LLMStreamEvent,
     LLMUsage,
@@ -397,6 +398,26 @@ class OpenAi(LLMClient):
             media_type="image/png",
             revised_prompt=getattr(item, "revised_prompt", None),
             usage=usage,
+        )
+
+    async def transcribe(self, model_id: str, audio: bytes, *, filename: str) -> Transcription:
+        """Transcribe via the OpenAI Audio API (``/audio/transcriptions``).
+
+        The format is read from the file name's extension. The response carries
+        the text, the detected languages, and usage as seconds of audio.
+        """
+        def _call():
+            return self.client.audio.transcriptions.create(model=model_id, file=(filename, audio))
+
+        response = await asyncio.to_thread(_call)
+        usage = getattr(response, "usage", None)
+        # Extra fields (gpt-transcribe's ``languages``) are not on the SDK's type.
+        languages = (getattr(response, "model_extra", None) or {}).get("languages") or []
+        first = languages[0] if languages else None
+        return Transcription(
+            text=(getattr(response, "text", "") or "").strip(),
+            seconds=float(getattr(usage, "seconds", 0) or 0),
+            language=first.get("code") if isinstance(first, dict) else None,
         )
 
     def inference(self, model_id: str, prompt: str, images: Optional[list[ImageInput]] = None,

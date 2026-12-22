@@ -14,6 +14,8 @@ from app.services.organization_service import OrganizationService
 from app.services.completion_service import CompletionService
 from app.services.data_source_service import DataSourceService
 from app.services.whatsapp_media_strings import media_text
+from app.services.voice_transcription import find_transcription_model, readable_extensions, transcribe
+from app.services.platform_adapters.whatsapp_adapter import audio_extension
 from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
@@ -486,6 +488,19 @@ class ExternalPlatformManager:
         return photos, notes
 
     @staticmethod
+    async def _transcribe_voice(adapter, model, audio: list) -> list:
+        """What was said in each voice message, in order; the ones that could
+        not be downloaded or transcribed are left out."""
+        async def one(item):
+            content = await adapter.download_audio(item.get("id"))
+            if not content:
+                return None
+            filename = f"voice.{audio_extension(item.get('mime_type'))}"
+            return await transcribe(model, content, filename, usage_scope="voice_message")
+
+        return [t for t in await asyncio.gather(*(one(a) for a in audio)) if t]
+
+    @staticmethod
     def _org_locale(organization) -> Optional[str]:
         """The org's configured locale, or None. Reads the already-loaded
         settings, so it adds nothing to the message's response time."""
@@ -807,10 +822,17 @@ class ExternalPlatformManager:
             except Exception as e:
                 logger.info(f"record_seen_channel failed (non-fatal): {e}")
 
-        # A voice note, video or other type the agent can't read: say so instead
-        # of leaving the person without an answer. Not a prompt, so not counted.
+        # A video or other type the agent can't read (a voice message too, when
+        # the organization has no transcription model): say so instead of
+        # leaving the person without an answer. Not a prompt, so not counted.
         media = processed_data.get("media") or []
-        if processed_data.get("unsupported_types") and not media and not processed_data.get("message_text"):
+        audio = processed_data.get("audio") or []
+        voice_model = await find_transcription_model(db, organization.id) if audio else None
+        # Only what the chosen model's provider reads (M4A is not for all).
+        readable = readable_extensions(voice_model) if voice_model else frozenset()
+        audio = [a for a in audio if audio_extension(a.get("mime_type")) in readable]
+        unreadable = processed_data.get("unsupported_types") or processed_data.get("audio")
+        if unreadable and not media and not audio and not processed_data.get("message_text"):
             await adapter.send_dm_in_thread(
                 user_mapping.external_user_id,
                 media_text("unsupported", None, self._org_locale(organization)),
@@ -830,6 +852,26 @@ class ExternalPlatformManager:
         except RateLimitExceeded as limited:
             return await self._reply_rate_limited(
                 adapter, processed_data, user_mapping, channel_id, channel_type, thread_ts, limited,
+            )
+
+        # Voice messages: what was said becomes the text of the message, after
+        # the rate limit (transcribing costs money) and before anything reads it.
+        if audio:
+            from app.ai.llm.usage_attribution import usage_attribution
+            with usage_attribution(organization_id=organization.id, user_id=user.id):
+                spoken = await self._transcribe_voice(adapter, voice_model, audio)
+            if not spoken and not media and not processed_data.get("message_text"):
+                await adapter.send_dm_in_thread(
+                    user_mapping.external_user_id,
+                    media_text("voice_failed", None, self._org_locale(organization)),
+                    thread_ts, channel_id=channel_id,
+                )
+                return {
+                    "success": False, "action": "voice_transcription_failed",
+                    "user_id": user_mapping.app_user_id, "thread_ts": thread_ts,
+                }
+            processed_data["message_text"] = "\n".join(
+                t for t in [processed_data.get("message_text"), *spoken] if t
             )
 
         # Add eyes reaction to show we're processing. Not on WhatsApp: there the

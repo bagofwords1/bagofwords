@@ -37,6 +37,7 @@ BLOCKED_IN_SUB_AGENTS: FrozenSet[str] = frozenset({
 _SHARED_TOOLS = frozenset({
     "create_data", "write_csv", "submit_list",
     "describe_tables", "inspect_data", "read_query", "run_query", "describe_entity",
+    "search_saved_queries",
     "read_resources", "read_file", "grep_files", "search_files", "list_files",
     "read_excel_as_csv", "read_excel_range",
     "list_mcp_resources", "read_mcp_resource", "execute_mcp", "search_tools", "call_tool",

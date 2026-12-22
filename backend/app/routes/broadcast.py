@@ -208,6 +208,10 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
                 t = await db.scalar(select(Step.title).where(Step.id == sid))
                 steps[sid] = t or "data"
         out["step_titles"] = steps
+        rep = await svc.report_brief(db, b, user)
+        if rep is not None:
+            rep["owner"] = await _user_brief(db, rep.pop("owner_id"))
+        out["report"] = rep
     return out
 
 
@@ -245,6 +249,9 @@ async def broadcast_permissions(
         "channels": {"email": bool(_cfg(settings, "broadcast_allow_email", True)),
                      "slack": bool(_cfg(settings, "broadcast_allow_slack", True)),
                      "whatsapp": bool(_cfg(settings, "broadcast_allow_whatsapp", True))},
+        # Email allowed but nothing to send it with (no SMTP / mailbox): the
+        # panel warns instead of letting Email look like it works.
+        "email_configured": await svc.email_available(db, organization.id),
     }
 
 

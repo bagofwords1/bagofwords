@@ -132,7 +132,7 @@
 		<TurnNavigator :turns="navTurns" :container="scrollContainer" :content="transcriptContent" @jump="jumpToTurn" />
 
 		<!-- Messages -->
-		<div class="flex-1 overflow-y-auto mt-4 pb-4 chat-messages" :class="{ 'compact-messages': isExcel }" ref="scrollContainer" @scroll.passive="onScroll" @wheel.passive="onFollowWheel" @touchstart.passive="endPinHold">
+		<div class="flex-1 overflow-y-auto mt-4 pb-4 chat-messages" :class="{ 'compact-messages': isExcel }" ref="scrollContainer" @scroll.passive="onScroll" @wheel.passive="onFollowWheel" @touchstart.passive="endPinHold" @click.capture="onTranscriptToggleClick">
 			<div ref="transcriptContent" data-testid="transcript" class="ps-3 pe-3 sm:px-4 pb-[3px] max-w-chat w-full mx-auto" :style="pinMinHeightPx ? { minHeight: pinMinHeightPx + 'px' } : undefined">
 
 				<!-- Forked queries panel (shown for forked reports) — fetched
@@ -1216,6 +1216,8 @@
 					<ChatSummary
 							:reportId="report_id"
 						:scheduledPrompts="scheduledPrompts"
+						:broadcasts="summaryBroadcasts"
+						@openBroadcast="openBroadcastPanelView"
 						:artifactList="reportArtifacts"
 						:queryList="queryList"
 						:queryExecutions="summaryQueries"
@@ -3626,6 +3628,30 @@ function closeSubAgentRunPanel() {
 	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
 }
 function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
+
+// Summary → Broadcasts: this conversation's broadcasts. Loaded with the page,
+// again whenever the Summary tab opens, and after a broadcast is sampled or
+// approved, so status and counts are current.
+const summaryBroadcasts = ref<any[]>([])
+async function loadSummaryBroadcasts() {
+	try {
+		const { data } = await useMyFetch(`/broadcasts?report_id=${report_id}`)
+		summaryBroadcasts.value = ((data.value as any)?.items as any[]) || []
+	} catch {
+		summaryBroadcasts.value = []
+	}
+}
+function onBroadcastChanged() { loadSummaryBroadcasts() }
+watch(rightPanelView, (v) => { if (v === 'summary') loadSummaryBroadcasts() })
+onMounted(() => {
+	loadSummaryBroadcasts()
+	window.addEventListener('broadcast:sampled', onBroadcastChanged)
+	window.addEventListener('broadcast:approved', onBroadcastChanged)
+})
+onUnmounted(() => {
+	window.removeEventListener('broadcast:sampled', onBroadcastChanged)
+	window.removeEventListener('broadcast:approved', onBroadcastChanged)
+})
 onMounted(() => {
 	window.addEventListener('broadcast:open', onBroadcastOpen)
 	const q = useRoute().query.broadcast
@@ -4100,6 +4126,17 @@ function onFollowWheel(event: WheelEvent) {
   if (event.deltaY >= 0) return
   const container = scrollContainer.value
   if (!container || nestedScrollerOwnsUpwardWheel(event.target, container)) return
+  isFollowing.value = false
+  forceNextScroll = false
+}
+
+// Opening or closing a block in the conversation (the generated code, a saved
+// query's values, thinking) keeps the view where the reader clicked: without
+// this, a reader at the bottom is followed down to the end of what opened.
+// Scrolling back to the bottom, or the jump pill, resumes following.
+function onTranscriptToggleClick(event: MouseEvent) {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target?.closest('[aria-expanded]')) return
   isFollowing.value = false
   forceNextScroll = false
 }
@@ -4727,7 +4764,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						if ((payload.tool_name === 'create_prompt' || payload.tool_name === 'edit_prompt') && payload.arguments) {
 							;(lastBlock.tool_execution as any).arguments_json = payload.arguments
 						}
-						if (payload.tool_name === 'search_prompts' && payload.arguments) {
+						if ((payload.tool_name === 'search_prompts' || payload.tool_name === 'search_saved_queries') && payload.arguments) {
 							;(lastBlock.tool_execution as any).arguments_json = payload.arguments
 						}
 						if (payload.tool_name === 'clarify' && payload.arguments) {

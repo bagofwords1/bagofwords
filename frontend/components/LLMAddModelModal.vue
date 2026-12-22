@@ -39,7 +39,18 @@
                             data-testid="add-model-kind-decision"
                             @click="kind = 'decision'"
                         >{{ $t('settings.llms.decision.kindDecision') }}</button>
+                        <button
+                            type="button"
+                            class="px-3 py-1"
+                            :class="kind === 'transcription' ? 'bg-blue-600 text-white' : 'text-gray-700 dark:text-gray-300'"
+                            data-testid="add-model-kind-transcription"
+                            @click="kind = 'transcription'"
+                        >{{ $t('settings.llms.transcription.badge') }}</button>
                     </div>
+                </div>
+                <!-- Transcription: what it is, and that only some providers have it. -->
+                <div v-if="kind === 'transcription'" class="py-2.5 text-xs text-gray-600 dark:text-gray-300" data-testid="add-model-transcription-note">
+                    {{ visibleProviders.length ? $t('settings.llms.transcription.addNote') : $t('settings.llms.transcription.noProvider') }}
                 </div>
                 <!-- Provider (select with provider icon) -->
                 <div class="flex items-center justify-between py-2.5">
@@ -87,6 +98,20 @@
                         class="border border-gray-300 dark:border-gray-600 dark:bg-gray-800 rounded-lg px-2.5 py-1.5 w-56 text-sm text-end focus:outline-none focus:border-blue-500"
                     />
                 </div>
+                <!-- Known transcription models of the selected provider: one click fills the form. -->
+                <div v-if="kind === 'transcription' && suggestions.length" class="flex items-center justify-end flex-wrap gap-1.5 py-2" data-testid="add-model-suggestions">
+                    <button
+                        v-for="s in suggestions"
+                        :key="s.model_id"
+                        type="button"
+                        class="font-mono text-xs px-2 py-0.5 rounded-md border"
+                        :class="modelId.trim() === s.model_id
+                            ? 'border-blue-500 text-blue-700 bg-blue-50 dark:bg-blue-950 dark:text-blue-300'
+                            : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-blue-400'"
+                        :data-testid="`add-model-suggestion-${s.model_id}`"
+                        @click="applySuggestion(s)"
+                    >{{ s.model_id }}</button>
+                </div>
                 <!-- Display name. Optional: blank keeps the old behavior of showing
                      the model_id as the name. Uses displayNameHint, not
                      displayNameTooltip: everything added through this dialog is a
@@ -121,7 +146,7 @@
                     </select>
                 </div>
                 <!-- Vision -->
-                <div class="flex items-center justify-between py-2.5">
+                <div v-if="kind !== 'transcription'" class="flex items-center justify-between py-2.5">
                     <UTooltip :text="$t('settings.llms.visionTooltip')">
                         <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.colVision') }}</span>
                     </UTooltip>
@@ -135,7 +160,7 @@
                     <UToggle v-model="supportsImageGeneration" data-testid="add-model-imagegen-toggle" />
                 </div>
                 <!-- Context window -->
-                <div class="flex items-center justify-between py-2.5">
+                <div v-if="kind !== 'transcription'" class="flex items-center justify-between py-2.5">
                     <UTooltip :text="$t('settings.llms.contextTooltip')">
                         <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.colContext') }}</span>
                     </UTooltip>
@@ -162,8 +187,38 @@
                         class="border border-gray-300 dark:border-gray-600 dark:bg-gray-800 rounded px-2 py-1 w-36 text-sm text-end focus:outline-none focus:border-blue-500"
                     />
                 </div>
+                <!-- Transcription is billed per minute of audio. -->
+                <div v-if="kind === 'transcription'" class="flex items-center justify-between py-2.5">
+                    <UTooltip :text="$t('settings.llms.transcription.priceTooltip')">
+                        <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.transcription.priceLabel') }}</span>
+                    </UTooltip>
+                    <input
+                        v-model.number="pricePerMinute"
+                        type="number" min="0" step="0.001"
+                        placeholder="0.009"
+                        data-testid="add-model-price-per-minute"
+                        class="border border-gray-300 dark:border-gray-600 dark:bg-gray-800 rounded px-2 py-1 w-36 text-sm text-end focus:outline-none focus:border-blue-500"
+                    />
+                </div>
+                <!-- Try it before saving: a short built-in recording is transcribed. -->
+                <div v-if="kind === 'transcription'" class="py-2.5" data-testid="add-model-transcription-test">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-sm text-gray-700 dark:text-gray-300">{{ $t('settings.llms.transcription.testLabel') }}</span>
+                        <UButton size="xs" color="gray" :disabled="!canSubmit || testing" :loading="testing" data-testid="add-model-test-button" @click="runTest">
+                            {{ $t('settings.llms.transcription.testButton') }}
+                        </UButton>
+                    </div>
+                    <p
+                        v-if="testResult"
+                        class="mt-1.5 text-xs"
+                        :class="testResult.success ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'"
+                        data-testid="add-model-test-result"
+                    >
+                        {{ testResult.success ? $t('settings.llms.transcription.testHeard', { text: testResult.transcript }) : testResult.message }}
+                    </p>
+                </div>
                 <!-- Cost -->
-                <div class="flex items-center justify-between py-2.5">
+                <div v-if="kind !== 'transcription'" class="flex items-center justify-between py-2.5">
                     <UTooltip :text="$t('settings.llms.costEditTooltip')">
                         <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.colCost') }}</span>
                     </UTooltip>
@@ -215,7 +270,7 @@ const props = defineProps<{
     // Installed models — used to catch duplicates client-side before the 409.
     models: any[];
     // Opened from the Auto-router modal's "Add a decision model" link.
-    initialKind?: 'chat' | 'decision';
+    initialKind?: 'chat' | 'decision' | 'transcription';
 }>();
 
 const emit = defineEmits(['update:modelValue', 'added']);
@@ -242,17 +297,66 @@ const temperature = ref<string>('');
 const costIn = ref<number | null>(null);
 const costOut = ref<number | null>(null);
 const isSubmitting = ref(false);
-const kind = ref<'chat' | 'decision'>('chat');
+const kind = ref<'chat' | 'decision' | 'transcription'>('chat');
+// Transcription: price per minute of audio, known model ids, and a test call.
+type Suggestion = { model_id: string; name: string; price_per_minute_usd: number | null };
+const pricePerMinute = ref<number | null>(null);
+const suggestionsByProvider = ref<Record<string, Suggestion[]>>({});
+const testing = ref(false);
+const testResult = ref<{ success: boolean; transcript?: string | null; message?: string } | null>(null);
+// Providers with a speech-to-text API wired (see voice_transcription.py).
+const TRANSCRIPTION_PROVIDER_TYPES = ['openai', 'azure'];
 const decisionFormat = ref<'openai' | 'systemone' | 'foundry_decision_1'>('systemone');
 const FOUNDRY_DECISION_PATH = '/providers/microsoft/v1/systemone';
 // Providers with a decision API (Bedrock, Anthropic, Google and Vertex have none).
 const DECISION_PROVIDER_TYPES = ['openai', 'azure', ...OPENAI_COMPATIBLE_PROVIDER_TYPES, 'typesafe'];
 // Providers that serve decision models only — never offered for a chat model.
 const DECISION_ONLY_PROVIDER_TYPES = ['typesafe'];
-const visibleProviders = computed(() =>
-    kind.value === 'decision'
-        ? props.providers.filter(p => DECISION_PROVIDER_TYPES.includes(p.provider_type))
-        : props.providers.filter(p => !DECISION_ONLY_PROVIDER_TYPES.includes(p.provider_type)));
+const visibleProviders = computed(() => {
+    if (kind.value === 'decision') return props.providers.filter(p => DECISION_PROVIDER_TYPES.includes(p.provider_type));
+    if (kind.value === 'transcription') return props.providers.filter(p => TRANSCRIPTION_PROVIDER_TYPES.includes(p.provider_type));
+    return props.providers.filter(p => !DECISION_ONLY_PROVIDER_TYPES.includes(p.provider_type));
+});
+// Suggested ids the selected provider does not have yet.
+const suggestions = computed<Suggestion[]>(() => {
+    const provider = selectedProvider.value;
+    if (!provider) return [];
+    return (suggestionsByProvider.value[provider.provider_type] || []).filter(s =>
+        !props.models.some((m: any) => m.provider?.id === provider.id && m.model_id === s.model_id));
+});
+const applySuggestion = (s: Suggestion) => {
+    modelId.value = s.model_id;
+    displayName.value = s.name;
+    pricePerMinute.value = s.price_per_minute_usd;
+};
+const loadSuggestions = async () => {
+    const res = await useMyFetch('/llm/voice', { method: 'GET' });
+    if (res.status.value === 'success') suggestionsByProvider.value = (res.data.value as any)?.suggestions || {};
+};
+const requestError = (response: any): string => {
+    const errAny = (response.error as any);
+    const err = (errAny && (errAny.value || errAny)) || {};
+    return String(err?.data?.detail || err?.data?.message || err?.message || 'Request failed');
+};
+const runTest = async () => {
+    const provider = selectedProvider.value;
+    if (!provider || !modelId.value.trim()) return;
+    testing.value = true;
+    testResult.value = null;
+    try {
+        const response = await useMyFetch('/llm/transcription/test', {
+            method: 'POST',
+            body: { provider_id: provider.id, model_id: modelId.value.trim() },
+        });
+        testResult.value = response.status.value === 'success'
+            ? (response.data.value as any)
+            : { success: false, message: requestError(response) };
+    } finally {
+        testing.value = false;
+    }
+};
+// A result belongs to the id and provider it was run for.
+watch([modelId, selectedProviderId, kind], () => { testResult.value = null; });
 
 watch(kind, (k) => {
     if (selectedProvider.value && !visibleProviders.value.some(p => p.id === selectedProvider.value?.id)) {
@@ -262,6 +366,7 @@ watch(kind, (k) => {
         const t = selectedProvider.value?.provider_type;
         decisionFormat.value = t === 'openai' || t === 'azure' ? 'openai' : 'systemone';
     }
+    if (k === 'transcription' && !Object.keys(suggestionsByProvider.value).length) loadSuggestions();
 });
 
 // The format a new decision model starts with follows its provider.
@@ -282,7 +387,10 @@ watch(open, (isOpen) => {
         temperature.value = '';
         costIn.value = null;
         costOut.value = null;
+        pricePerMinute.value = null;
+        testResult.value = null;
         providerListOpen.value = false;
+        if (kind.value === 'transcription') loadSuggestions();
         if (!selectedProviderId.value || !visibleProviders.value.some(p => p.id === selectedProviderId.value)) {
             selectedProviderId.value = visibleProviders.value[0]?.id ?? null;
         }
@@ -315,11 +423,26 @@ const submit = async () => {
         toast.add({ title: 'Error', description: 'Temperature must be between 0 and 2', color: 'red' });
         return;
     }
+    const perMinute = norm(pricePerMinute.value);
+    if (kind.value === 'transcription' && perMinute != null && (!Number.isFinite(perMinute) || perMinute < 0)) {
+        toast.add({ title: 'Error', description: t('settings.llms.transcription.priceInvalid'), color: 'red' });
+        return;
+    }
     isSubmitting.value = true;
     try {
         const response = await useMyFetch('/llm/models', {
             method: 'POST',
-            body: {
+            // A transcription model has none of the chat settings. Its rate is
+            // stored per million seconds of audio (see the catalog entry).
+            body: kind.value === 'transcription' ? {
+                provider_id: provider.id,
+                model_id: id,
+                name: displayName.value.trim() || id,
+                is_custom: true,
+                model_kind: 'transcription',
+                input_cost_per_million_tokens_usd: perMinute == null ? null : perMinute * 1_000_000 / 60,
+                output_cost_per_million_tokens_usd: 0,
+            } : {
                 provider_id: provider.id,
                 model_id: id,
                 name: displayName.value.trim() || id,
@@ -347,10 +470,7 @@ const submit = async () => {
             emit('added');
             open.value = false;
         } else {
-            const errAny = (response.error as any);
-            const err = (errAny && (errAny.value || errAny)) || {};
-            const detail = err?.data?.detail || err?.data?.message || err?.message || 'Request failed';
-            toast.add({ title: 'Error', description: String(detail), color: 'red' });
+            toast.add({ title: 'Error', description: requestError(response), color: 'red' });
         }
     } finally {
         isSubmitting.value = false;

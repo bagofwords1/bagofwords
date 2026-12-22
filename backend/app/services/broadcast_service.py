@@ -80,6 +80,9 @@ SETTING_FIELDS = ("auto_send",)
 
 # Running tasks by run id, so tests (and shutdown) can await them.
 _RUN_TASKS: Dict[str, asyncio.Task] = {}
+# organization id -> (email can go out, monotonic time); see email_available.
+_EMAIL_AVAILABLE: Dict[str, Tuple[bool, float]] = {}
+_EMAIL_AVAILABLE_TTL_S = 30.0
 # Background "write every preview" tasks, by run id.
 _PREWRITE_TASKS: Dict[str, asyncio.Task] = {}
 PREWRITE_CONCURRENCY = 3
@@ -94,6 +97,27 @@ def _cfg(settings, key, default=None):
         return default
     return getattr(f, "value", f)
 
+
+
+def _next_fire(sp, tz: Optional[str]):
+    """When a broadcast's schedule fires next, as the scheduler will fire it.
+
+    The live job is the source of truth: it was registered in the org's
+    timezone with standard-cron weekdays. Without one (scheduler not running
+    in this process), build the same trigger the scheduler would — not
+    CronTrigger.from_crontab, whose weekday numbering starts at Monday.
+    """
+    from apscheduler.triggers.cron import CronTrigger
+    from app.services.scheduled_prompt_service import ScheduledPromptService, _parse_cron_expression
+    job_next = ScheduledPromptService().next_run_at(str(sp.id))
+    if job_next is not None:
+        return job_next
+    params = _parse_cron_expression(sp.cron_schedule)
+    if not params:
+        return None
+    if tz:
+        params = {**params, "timezone": tz}
+    return CronTrigger(**params).get_next_fire_time(None, datetime.now().astimezone())
 
 def _now() -> datetime:
     return datetime.utcnow()
@@ -682,6 +706,8 @@ class BroadcastService:
                     continue
             if not await self._reachable(db, b, p, settings):
                 p.status, p.skip_reason = DELIVERY_UNREACHABLE, "No selected channel reaches this person"
+                if CHANNEL_EMAIL in (b.channels or []) and p.email and not await self.email_available(db, b.organization_id):
+                    p.skip_reason += " (email is selected, but no SMTP server is configured)"
         # Filter detail rows to each person (filter first, plan §4).
         for d in inputs.details:
             index: Dict[str, List[Dict[str, Any]]] = {}
@@ -703,6 +729,16 @@ class BroadcastService:
         mapping = await ExternalUserMappingService().get_mapping_by_app_user(db, str(organization_id), platform_type, str(user_id))
         if not mapping or not mapping.is_verified or not mapping.external_user_id:
             return platform, None
+        # An organization may have several numbers/workspaces of one type, and
+        # get_platform_by_type returns the oldest. Send from the one the
+        # person is linked on (the WhatsApp number they wrote to, whose
+        # 24-hour window is open), when it is still active.
+        if getattr(mapping, "platform_id", None) and str(mapping.platform_id) != str(platform.id):
+            from app.models.external_platform import ExternalPlatform
+            own = await db.get(ExternalPlatform, str(mapping.platform_id))
+            if own is not None and getattr(own, "is_active", False) \
+                    and str(own.organization_id) == str(organization_id):
+                platform = own
         return platform, mapping
 
     async def _slack_mapping(self, db, organization_id, user_id):
@@ -731,7 +767,8 @@ class BroadcastService:
                 if mapping is not None:
                     out.append(CHANNEL_WHATSAPP)
                     break
-            if c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True):
+            if (c == CHANNEL_EMAIL and p.email and _cfg(settings, "broadcast_allow_email", True)
+                    and await self.email_available(db, b.organization_id)):
                 out.append(CHANNEL_EMAIL)
                 break
         return out
@@ -1419,35 +1456,61 @@ class BroadcastService:
         if d is None:
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "No written sample to send.")
         org, settings = await self._org_and_settings(db, b.organization_id)
-        results = {}
+        results: Dict[str, str] = {}
+        errors: Dict[str, str] = {}
         subject = f"[Test] {d.subject}"
         body = f"{d.body}\n\n— Test of “{b.title}” as {d.display_name or d.recipient_key}"
-        if CHANNEL_IN_APP in (b.channels or []):
+        chans = b.channels or []
+
+        # Each channel on its own: a provider error on one (SMTP, the
+        # WhatsApp API) used to fail the whole request as a bare 500, so the
+        # panel said "Something went wrong" without saying which channel.
+        async def attempt(channel: str, send) -> None:
+            try:
+                status, error = await send()
+            except Exception as e:  # noqa: BLE001
+                logger.exception("broadcast test: %s failed for broadcast %s", channel, b.id)
+                status, error = "failed", (str(e) or e.__class__.__name__)[:300]
+            results[channel] = status or "failed"
+            if error:
+                errors[channel] = str(error)[:300]
+
+        async def in_app():
             await self._notify(db, b.organization_id, [str(user.id)], type="broadcast_test", title=subject,
                                body=(d.short_body or "")[:300], link=f"/broadcasts/deliveries/{d.id}/open?test=1",
                                group_key=f"broadcast-test:{d.id}:{_now().timestamp()}", actor=None)
-            results[CHANNEL_IN_APP] = "sent"
-        if CHANNEL_EMAIL in (b.channels or []) and user.email:
+            return "sent", None
+
+        async def email():
+            if not user.email:
+                return "no_address", None
+            if not await self.email_available(db, b.organization_id):
+                return "no_smtp", None
             r = await self._send_email(db, b, org, d, to=user.email, subject=subject, body=body, test=True)
-            results[CHANNEL_EMAIL] = r.get("status")
-        if CHANNEL_SLACK in (b.channels or []):
+            return r.get("status"), r.get("error")
+
+        async def slack():
             _pl, mapping = await self._slack_mapping(db, b.organization_id, user.id)
-            if mapping is not None:
-                ts = await self._send_slack(db, b, d, mapping, f"*{subject}*\n{body}")
-                results[CHANNEL_SLACK] = "sent" if ts else "failed"
-            else:
-                results[CHANNEL_SLACK] = "not_linked"
-        if CHANNEL_WHATSAPP in (b.channels or []):
+            if mapping is None:
+                return "not_linked", None
+            ts = await self._send_slack(db, b, d, mapping, f"*{subject}*\n{body}")
+            return ("sent" if ts else "failed"), None
+
+        async def whatsapp():
             platform, mapping = await self._whatsapp_mapping(db, b.organization_id, user.id)
             if mapping is None:
-                results[CHANNEL_WHATSAPP] = "not_linked"
-            elif not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
+                return "not_linked", None
+            if not eng.in_whatsapp_window(mapping.last_inbound_at, _now()):
                 # A test is not queued: write to the bot, then test again.
-                results[CHANNEL_WHATSAPP] = "outside_window"
-            else:
-                ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
-                results[CHANNEL_WHATSAPP] = "sent" if ok else "failed"
-        return {"delivery_id": d.id, "results": results}
+                return "outside_window", None
+            ok = await self._send_whatsapp(platform, mapping, d, subject=subject, body=body)
+            return ("sent" if ok else "failed"), None
+
+        for channel, send in ((CHANNEL_IN_APP, in_app), (CHANNEL_EMAIL, email),
+                              (CHANNEL_SLACK, slack), (CHANNEL_WHATSAPP, whatsapp)):
+            if channel in chans:
+                await attempt(channel, send)
+        return {"delivery_id": d.id, "results": results, "errors": errors}
 
     async def latest_run(self, db, b) -> Optional[BroadcastRun]:
         return (await db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
@@ -1861,6 +1924,23 @@ class BroadcastService:
         except Exception:  # noqa: BLE001
             return None
 
+    async def email_available(self, db, organization_id) -> bool:
+        """Whether an email would actually go out for this organization: the
+        same resolution _send_email uses (the org's AI mailbox, its own SMTP,
+        then the instance's). With none, Email on a broadcast reached nobody
+        while the card and the test said it was sent. Cached briefly: it is
+        asked once per recipient."""
+        import time
+        from app.services.email_client_resolver import is_outbound_available
+        key = str(organization_id)
+        hit = _EMAIL_AVAILABLE.get(key)
+        if hit and time.monotonic() - hit[1] < _EMAIL_AVAILABLE_TTL_S:
+            return hit[0]
+        platform = await self._email_platform(db, organization_id)
+        ok = await is_outbound_available(db, key, "analyst" if platform is not None else "system")
+        _EMAIL_AVAILABLE[key] = (ok, time.monotonic())
+        return ok
+
     async def _send_email(self, db, b, org, d, *, to: str, subject: str, body: str, test: bool = False) -> Dict[str, Any]:
         from app.services.notification_service import NotificationService
         link = f"{self._base_url()}{self.open_link(d)}"
@@ -2125,6 +2205,52 @@ class BroadcastService:
                 pass
         b.scheduled_prompt_id = None
 
+    async def report_brief(self, db, b, user) -> Optional[Dict[str, Any]]:
+        """The conversation the broadcast lives in, and whether this person can
+        open it. A collaborator on the broadcast is not thereby a reader of its
+        conversation: the report page is owner-only. The rules mirror what
+        GET /reports/{id} lets through (permissions_decorator, owner_only +
+        allow_public): the owner, a full admin, a collaborator on its project,
+        or a report shared as public / internal / with this person."""
+        from app.models.report import Report
+        r = (await db.execute(select(Report).options(lazyload("*")).where(
+            Report.id == str(b.report_id), Report.organization_id == str(b.organization_id),
+            Report.deleted_at.is_(None)))).scalar_one_or_none()
+        if r is None:
+            return None
+        return {"id": r.id, "title": r.title, "owner_id": r.user_id,
+                "can_open": await self._can_open_report(db, r, user, b.organization_id)}
+
+    async def _can_open_report(self, db, r, user, organization_id) -> bool:
+        if str(r.user_id) == str(user.id):
+            return True
+        from app.core.permission_resolver import FULL_ADMIN, resolve_permissions
+        resolved = await resolve_permissions(db, str(user.id), str(organization_id))
+        if FULL_ADMIN in resolved.org_permissions:
+            return True
+        if not resolved.has_org_permission("view_reports"):
+            return False
+        if getattr(r, "project_id", None):
+            from app.models.project import Project
+            from app.services.project_service import project_service
+            proj = (await db.execute(select(Project).options(lazyload("*")).where(
+                Project.id == r.project_id, Project.organization_id == str(organization_id)))).scalar_one_or_none()
+            if proj is not None and await project_service.user_can_view_project(db, user, proj):
+                return True
+        vis = getattr(r, "artifact_visibility", "none") or "none"
+        if vis != "none":
+            from app.services.dashboard_legacy import is_link_taken_over
+            if await is_link_taken_over(db, r.id):
+                vis = "none"
+        if vis in ("public", "internal"):
+            return True
+        if vis == "shared":
+            from app.models.report_share import ReportShare
+            return bool(await db.scalar(select(ReportShare.id).where(
+                ReportShare.report_id == r.id, ReportShare.user_id == str(user.id),
+                ReportShare.share_type == "artifact", ReportShare.deleted_at.is_(None))))
+        return False
+
     async def schedule_of(self, db, b) -> Optional[Dict[str, Any]]:
         if not b.scheduled_prompt_id:
             return None
@@ -2132,16 +2258,26 @@ class BroadcastService:
         sp = await db.get(ScheduledPrompt, b.scheduled_prompt_id)
         if sp is None or sp.deleted_at is not None:
             return None
+        tz = await self._org_timezone(db, b.organization_id)
         next_run = None
         try:
-            from apscheduler.triggers.cron import CronTrigger
-            nxt = CronTrigger.from_crontab(sp.cron_schedule).get_next_fire_time(None, datetime.now().astimezone())
+            nxt = _next_fire(sp, tz) if sp.is_active else None
             next_run = nxt.isoformat() if nxt else None
+            if nxt is not None and not tz:
+                tz = getattr(nxt.tzinfo, "key", None) or getattr(nxt.tzinfo, "zone", None) or nxt.tzname()
         except Exception:  # noqa: BLE001
-            pass
+            logger.debug("broadcast: next fire time unavailable", exc_info=True)
         return {"id": sp.id, "cron": sp.cron_schedule, "mode": "agent" if sp.target_type == "prompt" else "saved",
                 "is_active": sp.is_active, "last_run_at": sp.last_run_at.isoformat() if sp.last_run_at else None,
-                "next_run_at": next_run}
+                "next_run_at": next_run, "timezone": tz or "UTC"}
+
+    async def _org_timezone(self, db, organization_id) -> Optional[str]:
+        """The IANA timezone the schedule fires in (Settings → General), or None."""
+        from app.models.organization_settings import OrganizationSettings
+        cfg = (await db.execute(select(OrganizationSettings.config)
+                                .where(OrganizationSettings.organization_id == organization_id))).scalar_one_or_none()
+        tz = (cfg or {}).get("timezone") if isinstance(cfg, dict) else None
+        return tz or None
 
     # ── replies ───────────────────────────────────────────────────────────
 

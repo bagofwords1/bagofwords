@@ -522,7 +522,7 @@ def claude_off_params(model_id: Optional[str]) -> dict:
     if "claude-sonnet-5-5" in key:
         logger.warning("model=%s cannot fully disable reasoning; disabling upfront thinking only", model_id)
         return {"thinking": {"type": "between_tools"}, "output_config": {"effort": "low"}}
-    if any(tag in key for tag in ("claude-fable", "claude-mythos", "claude-opus-5-5", "claude-opus-5-6")):
+    if any(tag in key for tag in ("claude-fable", "claude-mythos", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6")):
         logger.warning("model=%s cannot disable reasoning; using adaptive low effort", model_id)
         return {"thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": "low"}}
     fields = {"thinking": {"type": "disabled"}}

@@ -558,6 +558,8 @@ class CompletionService:
             model = await self.llm_service.get_model_by_id(db, organization, current_user, prompt_model_id)
             if getattr(model, "model_kind", "chat") == "decision":
                 raise HTTPException(status_code=400, detail="Decision models cannot run a chat completion.")
+            if getattr(model, "model_kind", "chat") == "transcription":
+                raise HTTPException(status_code=400, detail="Transcription models cannot run a chat completion.")
             return model, (small_model or model), {}
 
         # Baseline: what runs today without routing (report/user/org default).

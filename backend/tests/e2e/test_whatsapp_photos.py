@@ -124,6 +124,7 @@ def chat(meta, monkeypatch, create_user, login_user, whoami, test_client):
         def __init__(self):
             self.questions = questions
             self.meta = meta
+            self.headers = headers
             self.pnid = "PNID_" + uuid.uuid4().hex[:8]
             self.wa_id = "1555" + str(uuid.uuid4().int)[:7]
             r = test_client.post(

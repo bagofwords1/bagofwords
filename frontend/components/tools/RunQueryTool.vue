@@ -1,12 +1,12 @@
 <template>
   <div class="min-w-0">
     <!-- Status header (always collapsible, collapsed by default) -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-chart-bar" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-chart-bar" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'running'">{{ runningLabel }}</template>
       <template v-else>{{ statusLabel }}</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
 
     <!-- Result preview. Rendered from THIS run's rows, and kept that way:
          the preview recognises a run_query execution and re-requests the same
@@ -122,6 +122,8 @@ const hasData = computed<boolean>(() => {
   const p = rj.value.data_preview || {}
   return !!(d.rows || d.columns || p.rows || p.columns)
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => (isSuccess.value && hasData.value) || missingParams.value.length > 0 || hasError.value)
 
 /**
  * ToolWidgetPreview renders from a step, but this run deliberately created

@@ -391,12 +391,11 @@ const audienceLine = computed<string>(() => [
   ...(info.value?.audience_users || []).map((u: any) => u.name || u.email),
 ].filter(Boolean).join(', '))
 const fileLines = computed<any[]>(() => (info.value?.details || []).map((d: any) => ({ title: stepTitle(d.step_id) || d.step_id, mode: d.mode })))
-const SCHEDULE_LABELS: Record<string, string> = { '0 8 * * 1': 'broadcasts.panel.weeklyMonday', '0 8 1 * *': 'broadcasts.panel.monthly', '0 8 * * *': 'broadcasts.panel.daily' }
+const { getCronLabel } = useCronLabel(t)
 const whenLabel = computed<string>(() => {
   const cron = info.value?.schedule?.cron
   if (!cron) return t('tools.createBroadcast.whenNow')
-  const key = SCHEDULE_LABELS[cron]
-  return t('tools.createBroadcast.whenSchedule', { schedule: key ? t(key) : cron })
+  return t('tools.createBroadcast.whenSchedule', { schedule: getCronLabel(cron) })
 })
 const dataAsOf = computed<string>(() => {
   const at = review.value.data_at

@@ -101,6 +101,105 @@ def extract_loadable_refs(code: str) -> Tuple[List[str], List[str]]:
     return step_refs, entity_refs
 
 
+# How many `load_entity(ref, params={...})` calls one piece of code may make.
+# Each one runs the saved query, so a loop of literals cannot fan out unbounded.
+MAX_ENTITY_PARAM_CALLS = 10
+
+
+def entity_call_key(ref: str, params: dict) -> str:
+    """Registry key of `load_entity(ref, params=...)`: the ref plus its values.
+
+    Built the same way on both sides (resolution here, lookup in the sandbox
+    closure), so the same values in another key order find the same frame."""
+    import json
+    return f"{ref}\x1f{json.dumps(params, sort_keys=True, default=str)}"
+
+
+def _entity_call_params(node: ast.Call):
+    """The `params` of a load_entity call: (present, literal dict or None).
+
+    Taken from the `params=` keyword or a second positional argument. Only a
+    literal dict can be pre-resolved; anything else is reported as present
+    but not resolvable, and the closure then fails with a clear message."""
+    expr = next((kw.value for kw in node.keywords if kw.arg == "params"), None)
+    if expr is None and len(node.args) > 1:
+        expr = node.args[1]
+    if expr is None:
+        return False, None
+    if isinstance(expr, ast.Constant) and expr.value is None:
+        return False, None
+    try:
+        value = ast.literal_eval(expr)
+    except (ValueError, SyntaxError, TypeError):
+        return True, None
+    return True, (value if isinstance(value, dict) else None)
+
+
+def extract_entity_calls(code: str) -> Tuple[List[str], List[Tuple[str, dict]]]:
+    """Split `load_entity` calls with a literal ref into the two ways they load.
+
+    Returns (plain_refs, param_calls): refs loaded without values (served from
+    the stored snapshot) and (ref, values) pairs loaded with literal
+    `params={...}` (run with those values). A ref may appear in both. Unlike
+    extract_loadable_refs - which every dependency check uses and which still
+    names each ref once - this is only for resolution."""
+    plain: List[str] = []
+    calls: List[Tuple[str, dict]] = []
+    seen_keys: set = set()
+    if not code:
+        return plain, calls
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return plain, calls
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue
+        if node.func.id != _ENTITY_FN or not node.args:
+            continue
+        first = node.args[0]
+        if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+            continue
+        ref = first.value
+        present, params = _entity_call_params(node)
+        if not present:
+            if ref not in plain:
+                plain.append(ref)
+        elif params is not None:
+            key = entity_call_key(ref, params)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                calls.append((ref, params))
+    return plain, calls
+
+
+def _declared_input_params(entity) -> List[str]:
+    """Names of the parameters a reader may give the saved query values for."""
+    out: List[str] = []
+    for p in getattr(entity, "parameters", None) or []:
+        if isinstance(p, dict) and p.get("name") and p.get("source", "input") in ("input", "input_identity_default"):
+            out.append(str(p["name"]))
+    return out
+
+
+def _snapshot_note(ref: str, entity) -> Optional[str]:
+    """What a plain load of a saved query that takes values should tell the run:
+    the frame is its stored snapshot, produced at a given time with the values
+    of that run, and params= runs it for others."""
+    names = _declared_input_params(entity)
+    if not names:
+        return None
+    when = getattr(entity, "last_refreshed_at", None)
+    when_txt = when.strftime("%Y-%m-%d %H:%M UTC") if when else "an unknown time"
+    example = ", ".join(f'"{n}": ...' for n in names)
+    return (
+        f"NOTE load_entity({ref!r}): this is the saved query's stored snapshot from "
+        f"{when_txt}, produced with the parameter values of that run - not the values "
+        f"this code filters for. It takes parameters ({', '.join(names)}); to run it for "
+        f"the values you need, call load_entity({ref!r}, params={{{example}}})."
+    )
+
+
 def grid_to_df(data) -> pd.DataFrame:
     """Reconstruct a DataFrame from a stored `{rows, columns}` grid.
 
@@ -124,8 +223,12 @@ def grid_to_df(data) -> pd.DataFrame:
 class ViewerLoadables(dict):
     """Only rows freshly read under an active connection policy can enter protected runs."""
     def __init__(self, resolved):
-        super().__init__(steps=resolved.get("steps", {}), entities=resolved.get("entities", {}))
+        super().__init__(steps=resolved.get("steps", {}), entities=resolved.get("entities", {}),
+                         notes=resolved.get("notes", {}))
         self.protected_entities = resolved.get("protected_entities", {})
+        self.errors = list(resolved.get("errors") or [])
+        # The saved queries the code reads, for the query editor to name.
+        self.saved_queries = list(resolved.get("saved_queries") or [])
 
 
 async def resolve_loadables_for_code(
@@ -147,11 +250,12 @@ async def resolve_loadables_for_code(
     step_refs, entity_refs = extract_loadable_refs(code or "")
     if not step_refs and not entity_refs:
         return None
+    plain_entity_refs, entity_calls = extract_entity_calls(code or "")
     resolver = LoadablesResolver(
         db, organization, report, current_user, enable_load_step=enable_load_step, release=release,
         fresh_rows=fresh_rows,
     )
-    resolved = await resolver.resolve(step_refs, entity_refs)
+    resolved = await resolver.resolve(step_refs, plain_entity_refs, entity_calls=entity_calls)
     return ViewerLoadables(resolved)
 
 
@@ -163,6 +267,36 @@ def _summary_has_shape(summary: Any) -> bool:
         and isinstance(summary.get("row_count"), int)
         and not isinstance(summary.get("row_count"), bool)
     )
+
+
+def _record_saved_query(result: Dict, entity, mode: str, *, params: Optional[dict] = None,
+                        rows: Optional[int] = None, ran_at=None) -> None:
+    """Note a saved query this code read, for the result card and the trace.
+
+    ``mode``: "snapshot" (its stored rows, as of ``refreshed_at``), "live"
+    (read live from the source now) or "run" (run with ``params``, as of
+    ``ran_at``: now, or when the cached run for these values ran).
+    Recorded only after resolution and its access checks succeed, so the
+    caller already may read the saved query it names."""
+    if mode == "snapshot":
+        refreshed = getattr(entity, "last_refreshed_at", None)
+    elif mode == "run":
+        refreshed = ran_at or datetime.now(timezone.utc)
+    else:
+        refreshed = None
+    entry = {
+        "id": str(entity.id),
+        "title": entity.title or "",
+        "mode": mode,
+        "refreshed_at": refreshed.replace(tzinfo=timezone.utc).isoformat()
+        if refreshed is not None and refreshed.tzinfo is None
+        else (refreshed.isoformat() if refreshed is not None else None),
+        "params": params or None,
+        "rows": rows,
+    }
+    sources = result.setdefault("saved_queries", [])
+    if entry not in sources:
+        sources.append(entry)
 
 
 class LoadablesResolver:
@@ -279,9 +413,16 @@ class LoadablesResolver:
     # ------------------------------------------------------------------ #
     # Resolution (indexed) — the refs the generated code actually names.   #
     # ------------------------------------------------------------------ #
-    async def resolve(self, step_refs: List[str], entity_refs: List[str]) -> Dict:
-        """Resolve refs to DataFrames. Never raises; misses go in `errors`."""
-        result: Dict = {"steps": {}, "entities": {}, "errors": []}
+    async def resolve(
+        self, step_refs: List[str], entity_refs: List[str],
+        *, entity_calls: Optional[List[Tuple[str, dict]]] = None,
+    ) -> Dict:
+        """Resolve refs to DataFrames. Never raises; misses go in `errors`.
+
+        `entity_refs` are loaded as stored (load_entity(ref)); `entity_calls`
+        are (ref, values) pairs from load_entity(ref, params={...}), each run
+        with its values and keyed by entity_call_key."""
+        result: Dict = {"steps": {}, "entities": {}, "errors": [], "notes": {}}
 
         # Resolution is never bounded by the discovery recency window — a
         # reference in already-generated/saved code must resolve regardless of
@@ -421,22 +562,93 @@ class LoadablesResolver:
             result["entities"][key] = grid_to_df(data)
             if getattr(entity, "protected_read", None) and key == str(entity.id):
                 result.setdefault("protected_entities", {})[key] = result["entities"][key]
-            # An older query's marker, or the monitoring access of the run
-            # that produced these rows (the query itself is never marked):
-            # whatever stores them is protected with it.
-            from app.services.bow_source_access import entity_marker, merge_access
-            access = entity_marker(entity)
-            if run_access:
-                access = merge_access(access, run_access) if access else dict(run_access)
-            if access:
-                from app.services.bow_source_access import protect_release, protect_report
-                if self.release is not None:
-                    await protect_release(self.db, self.release, access)
-                else:
-                    await protect_report(self.db, getattr(self.report, "id", None), access)
-                result["entities"][key].attrs["bow_source"] = access
+            await self._mark_entity_access(result["entities"][key], entity, run_access)
+            # A saved query that takes values, served as stored: the run is
+            # told how old the snapshot is and how to ask for other values.
+            from app.services.entity_live import is_live
+            note = None if is_live(entity) else _snapshot_note(key, entity)
+            if note:
+                result["notes"][key] = note
+            _record_saved_query(result, entity, "live" if is_live(entity) else "snapshot",
+                                rows=len(result["entities"][key]))
+
+        for ref, values in (entity_calls or [])[:MAX_ENTITY_PARAM_CALLS]:
+            await self._resolve_entity_call(result, str(ref), values)
+        if entity_calls and len(entity_calls) > MAX_ENTITY_PARAM_CALLS:
+            result["errors"].append(
+                f"load_entity(..., params=...): at most {MAX_ENTITY_PARAM_CALLS} runs with "
+                f"values per code, this code makes {len(entity_calls)}. Query the source "
+                f"directly for the rest."
+            )
 
         return result
+
+    async def _resolve_entity_call(self, result: Dict, ref: str, values: dict) -> None:
+        """load_entity(ref, params=values): run the saved query with the values.
+
+        The same no-LLM run describe_entity(params=) does - defaults <- values <-
+        the reader's identity bindings, as the reader, cached per (query, reader,
+        values) - so the frame answers these values, never the snapshot's."""
+        key = entity_call_key(ref, values)
+        entity, err = await self._resolve_entity(ref)
+        if entity is None:
+            result["errors"].append(err)
+            return
+        if self.current_user is None:
+            result["errors"].append(
+                f"load_entity({ref!r}, params=...): running a saved query with values "
+                f"needs a signed-in user."
+            )
+            return
+        if not _declared_input_params(entity):
+            result["errors"].append(
+                f"load_entity({ref!r}, params=...): this saved query declares no parameters, "
+                f"so it cannot be run for other values. Load it without params, or query "
+                f"the source directly."
+            )
+            return
+        from app.ai.code_execution.query_params import ParamError
+        from app.services.entity_service import CallerTransactionLost, EntityService
+        try:
+            run = await EntityService().run_entity_for_user(
+                self.db, entity, self.organization, self.current_user, dict(values)
+            )
+        except CallerTransactionLost:
+            raise
+        except ParamError as e:
+            result["errors"].append(f"load_entity({ref!r}, params=...): {str(e)[:300]}")
+            return
+        except Exception as e:
+            result["errors"].append(
+                f"load_entity({ref!r}, params=...): running the saved query failed: {str(e)[:200]}"
+            )
+            return
+        frame = grid_to_df(run.get("data") or {})
+        result["entities"][key] = frame
+        _record_saved_query(result, entity, "run", params=dict(values), rows=len(frame),
+                            ran_at=run.get("ran_at"))
+        # Its title under the ref as written, like a plain load, so the code
+        # can name it beside load_entity(ref, params=...) (entity_ref_labels).
+        result.setdefault("entity_titles", {})[ref] = entity.title or ""
+        if getattr(entity, "protected_read", None):
+            result.setdefault("protected_entities", {})[key] = frame
+        await self._mark_entity_access(frame, entity, run.get("bow_source"))
+
+    async def _mark_entity_access(self, frame: pd.DataFrame, entity, run_access) -> None:
+        """An older query's marker, or the monitoring access of the run that
+        produced these rows (the query itself is never marked): whatever
+        stores them is protected with it."""
+        from app.services.bow_source_access import entity_marker, merge_access
+        access = entity_marker(entity)
+        if run_access:
+            access = merge_access(access, run_access) if access else dict(run_access)
+        if access:
+            from app.services.bow_source_access import protect_release, protect_report
+            if self.release is not None:
+                await protect_release(self.db, self.release, access)
+            else:
+                await protect_report(self.db, getattr(self.report, "id", None), access)
+            frame.attrs["bow_source"] = access
 
     # ------------------------------------------------------------------ #
     # Internals                                                            #

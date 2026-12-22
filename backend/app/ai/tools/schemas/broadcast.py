@@ -11,6 +11,22 @@ class BroadcastDetailInput(BaseModel):
     filename: Optional[str] = None
 
 
+_CRON_HELP = (
+    "A 5-field cron: 'minute hour day-of-month month day-of-week', in the organization's timezone. The minute "
+    "must be a single number (at most hourly). Day of week: 0=Sunday ... 6=Saturday. Examples: '0 18 * * 4' = "
+    "every Thursday at 18:00, '0 8 10 * *' = the 10th of every month at 08:00, '0 9 * * 0-4' = Sunday to "
+    "Thursday at 09:00."
+)
+
+
+class BroadcastScheduleInput(BaseModel):
+    cron: str = Field(..., description=_CRON_HELP)
+    mode: Literal["saved", "agent"] = Field(
+        "saved", description="saved = rerun the broadcast's saved queries on fresh data (the usual choice); "
+                             "agent = have the agent redo the analysis each time (only when the question itself "
+                             "must be re-asked).")
+
+
 class CreateBroadcastInput(BaseModel):
     """Send one message to many people, each optionally with their own numbers.
 
@@ -20,7 +36,8 @@ class CreateBroadcastInput(BaseModel):
       an id matched to a member attribute via ``match_attribute``) and the
       facts for that person (their value, team average, rank...). Optional
       columns: ``send`` (false skips the row), ``reason``, ``angle``,
-      ``subject``/``body`` (used as written).
+      ``subject``/``body`` (used as written). ``recipients_step_id`` may be
+      omitted: the newest table with ``key_column`` is used.
     - **Same message**: ``audience_groups`` / ``audience_emails`` with no
       recipients step; ``shared_step_ids`` give everyone the same data.
 
@@ -29,7 +46,7 @@ class CreateBroadcastInput(BaseModel):
 
     title: str = Field(..., description="Short name, e.g. 'Weekly quota update'.")
     broadcast_id: Optional[str] = Field(None, description="Revise this existing broadcast (after the user asked for changes) instead of creating a new one.")
-    recipients_step_id: Optional[str] = Field(None, description="step_id of the create_data step with one row per person.")
+    recipients_step_id: Optional[str] = Field(None, description="Omit to use the newest table in this conversation that has key_column. Otherwise the step_id (or query/visualization id) of the create_data table with one row per person, copied from its result; never write an id from memory.")
     key_column: Optional[str] = Field(None, description="Unique column identifying the person (email or id).")
     match_attribute: Optional[str] = Field(None, description="Member attribute the key matches (e.g. salesforce_owner_id). Omit when the key is an email.")
     run_as_recipient: Optional[bool] = Field(None, description="Rerun the steps as each recipient (row-level security / viewer.* params). Detected automatically when omitted.")
@@ -43,6 +60,11 @@ class CreateBroadcastInput(BaseModel):
     channels: List[Literal["in_app", "email", "slack", "whatsapp"]] = Field(
         default_factory=lambda: ["in_app", "email"],
         description="in_app for members, then the first external channel that reaches each person, in this order. whatsapp goes out only within 24h of the person's last message to the bot; otherwise it waits for them to write, and after the org's WhatsApp wait (7 days by default) goes by the next channel listed (put email after whatsapp).")
+    schedule: Optional[BroadcastScheduleInput] = Field(
+        None, description="Send it again on a schedule ('every Thursday at 18:00', 'monthly on the 10th'). Saved "
+                          "on the broadcast itself; each scheduled run writes the messages and waits for someone "
+                          "to approve them. To change only the schedule of an existing broadcast, use "
+                          "schedule_broadcast instead.")
 
 
 class RunBroadcastInput(BaseModel):
@@ -52,6 +74,23 @@ class RunBroadcastInput(BaseModel):
 
     broadcast_id: str
     recipients_step_id: Optional[str] = Field(None, description="The new create_data step to send from, if the analysis was redone.")
+
+
+class ScheduleBroadcastInput(BaseModel):
+    """Set, change or remove the schedule of an existing broadcast. Nothing is
+    sent now; each scheduled run writes the messages and waits for approval."""
+
+    broadcast_id: str = Field(..., description="The broadcast to schedule (see <broadcasts> in the context).")
+    cron: Optional[str] = Field(..., description=_CRON_HELP + " null removes the schedule.")
+    mode: Literal["saved", "agent"] = Field("saved", description=BroadcastScheduleInput.model_fields["mode"].description)
+
+
+class ScheduleBroadcastOutput(BaseModel):
+    success: bool
+    broadcast_id: Optional[str] = None
+    cron: Optional[str] = None
+    mode: Optional[str] = None
+    message: Optional[str] = None
 
 
 class BroadcastSampleOut(BaseModel):

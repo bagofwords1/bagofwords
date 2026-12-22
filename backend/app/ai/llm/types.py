@@ -64,6 +64,18 @@ class ImageOutput:
     usage: "LLMUsage" = field(default_factory=lambda: LLMUsage())
 
 
+@dataclass
+class Transcription:
+    """Speech turned into text by a transcription model.
+
+    ``seconds`` is the length of the audio as the provider billed it;
+    ``language`` the code it detected (None when it does not say).
+    """
+    text: str
+    seconds: float = 0.0
+    language: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # v2 streaming surface: native tool_use support
 # Used by LLMClient.inference_stream_v2(). Provider-agnostic event vocabulary

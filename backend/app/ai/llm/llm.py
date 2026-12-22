@@ -1,5 +1,6 @@
 import asyncio
 import dataclasses
+import math
 import os
 import random
 import re
@@ -13,11 +14,13 @@ from .clients.openai_responses_client import OpenAIResponsesClient
 from .clients.google_client import Google
 from .clients.anthropic_client import Anthropic
 from .clients.azure_client import AzureClient, DEFAULT_API_VERSION as AZURE_DEFAULT_API_VERSION
+from .clients.azure_speech_client import AzureSpeechClient
 from .clients.bedrock_client import BedrockClient
 from .clients import vertex_auth
 from .types import (
     ImageInput,
     ImageOutput,
+    Transcription,
     LLMResponse,
     LLMUsage,
     Message,
@@ -603,7 +606,21 @@ class LLM:
             azure_ad_token_provider = None
             if auth_mode in ("entra_client_secret", "entra_default"):
                 azure_ad_token_provider = self._build_entra_token_provider(auth_mode, additional_config)
-            if _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
+            if getattr(self.model, "model_kind", "chat") == "transcription":
+                # Speech-to-text is Azure Speech, not a deployment: it hangs
+                # off the resource root, whatever path the admin pasted.
+                if _azure_gateway(endpoint_url) is not None:
+                    raise ValueError(
+                        "Transcription models can't be reached through an API gateway URL "
+                        "(…/deployments/…): use the Azure resource endpoint."
+                    )
+                self.client = AzureSpeechClient(
+                    _azure_resource_root(endpoint_url),
+                    api_key=self.api_key,
+                    token_provider=azure_ad_token_provider,
+                    default_headers=custom_headers,
+                )
+            elif _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
                 # Such a gateway republishes the OpenAI-shaped dated API; it
                 # has no route for the Messages API a Claude deployment
                 # speaks, and none can be derived from its path.
@@ -611,7 +628,7 @@ class LLM:
                     "Claude deployments can't be reached through an API gateway URL "
                     "(…/deployments/…): use the Azure resource endpoint for Claude models."
                 )
-            if _is_anthropic_model_id(self.model_id):
+            elif _is_anthropic_model_id(self.model_id):
                 # Model family first, endpoint second. An Anthropic deployment
                 # answers only on /anthropic/v1 (the native Messages API), and
                 # answers there on every hostname an Azure AI Foundry resource
@@ -1822,9 +1839,10 @@ class LLM:
 
     def _ensure_chat_model(self) -> None:
         """Decision models answer typed questions (LLM.decide); they never chat."""
-        if getattr(self.model, "model_kind", "chat") == "decision":
+        kind = getattr(self.model, "model_kind", "chat")
+        if kind in ("decision", "transcription"):
             raise ValueError(
-                f"Model '{self.model_id}' is a decision model and cannot be used for chat."
+                f"Model '{self.model_id}' is a {kind} model and cannot be used for chat."
             )
 
     async def decide(
@@ -2028,6 +2046,54 @@ class LLM:
             await self._record_usage_limit_async(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                scope=usage_scope,
+                scope_ref_id=usage_scope_ref_id,
+                should_record=should_record,
+            )
+            return result
+
+    async def transcribe(
+        self,
+        audio: bytes,
+        *,
+        filename: str,
+        usage_scope: Optional[str] = None,
+        usage_scope_ref_id: Optional[str] = None,
+        should_record: bool = True,
+    ) -> Transcription:
+        """Turn recorded speech into text with a transcription model.
+
+        The audio goes to the provider as recorded: PII rules read text, so
+        they apply to the transcript once it is used as a prompt, not here.
+        Transcription is billed per second of audio, and the seconds are
+        recorded as the call's prompt tokens (see the catalog entry's rate).
+        """
+        with tracer.start_as_current_span("llm.transcribe") as span:
+            span.set_attribute("llm.model_id", self.model_id)
+            span.set_attribute("llm.provider", self.provider)
+            if getattr(self.model, "model_kind", "chat") != "transcription":
+                raise ValueError(f"Model '{self.model_id}' is not a transcription model.")
+            try:
+                result = await self.client.transcribe(model_id=self.model_id, audio=audio, filename=filename)
+            except Exception as e:
+                span.set_status(StatusCode.ERROR, str(e))
+                span.record_exception(e)
+                raise RuntimeError(
+                    f"Transcription failed (provider={self.provider}, model={self.model_id}): {e}"
+                ) from e
+
+            seconds = max(int(math.ceil(result.seconds or 0)), 0)
+            span.set_attribute("llm.audio_seconds", seconds)
+            self._schedule_usage_record(
+                scope=usage_scope,
+                scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=seconds,
+                completion_tokens=0,
+                should_record=should_record,
+            )
+            await self._record_usage_limit_async(
+                prompt_tokens=seconds,
+                completion_tokens=0,
                 scope=usage_scope,
                 scope_ref_id=usage_scope_ref_id,
                 should_record=should_record,

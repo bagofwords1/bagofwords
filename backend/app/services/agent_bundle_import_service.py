@@ -109,7 +109,7 @@ def _invalid(message: str) -> AppError:
     return AppError.bad_request(ErrorCode.AGENT_IMPORT_INVALID_BUNDLE, message)
 
 
-def _split_frontmatter(content: str) -> Tuple[Dict[str, Any], str]:
+def split_frontmatter(content: str) -> Tuple[Dict[str, Any], str]:
     """``---\\n<yaml>\\n---\\n\\n<body>`` -> (frontmatter, body). A file
     without a frontmatter fence is all body."""
     text = content.lstrip("﻿")
@@ -191,7 +191,7 @@ def parse_bundle(data: bytes) -> ParsedBundle:
             continue
         try:
             if section == "instructions" and rest.endswith(".md"):
-                fm, body = _split_frontmatter(read_text(name))
+                fm, body = split_frontmatter(read_text(name))
                 if not body:
                     bundle.warnings.append(f"{rel}: empty instruction skipped")
                     continue
