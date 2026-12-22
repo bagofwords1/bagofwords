@@ -49,6 +49,7 @@ _COMMON = frozenset({
     "send_email",
     "create_broadcast",
     "run_broadcast",
+    "schedule_broadcast",
     "artifact_settings",
     "manage_artifact_resources",
     "generate_image",

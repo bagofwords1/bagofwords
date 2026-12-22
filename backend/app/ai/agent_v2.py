@@ -1559,7 +1559,7 @@ class AgentV2:
         _bcast_cfg = self.organization_settings.get_config("enable_broadcasts") if self.organization_settings else None
         _bcast_on = bool(getattr(_bcast_cfg, "value", True)) if _bcast_cfg is not None else True
         if not _bcast_on:
-            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('create_broadcast', 'run_broadcast')]
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('create_broadcast', 'run_broadcast', 'schedule_broadcast')]
 
         # Agent sandboxes: the four tools are offered only when the
         # organization switch is on. The user's
