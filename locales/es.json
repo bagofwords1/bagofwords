@@ -291,6 +291,7 @@
     "search": "Buscar un agente o carpeta…",
     "noMatches": "Sin resultados",
     "agent": "Agente",
+    "folder": "Carpeta",
     "agents": "{n} agente | {n} agentes",
     "folders": "{n} carpeta | {n} carpetas",
     "emptyFolder": "Carpeta vacía",

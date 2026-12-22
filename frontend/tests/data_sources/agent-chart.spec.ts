@@ -45,6 +45,10 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     await pane.getByTestId('pane-tab-instructions').click()
     await pane.getByText(rule).click()
     await expect(pane.getByTestId('pane-tab-instructions')).toHaveAttribute('aria-current', 'page')
+    // The menu runs down the side of the content.
+    const [first, second] = await Promise.all(['overview', 'instructions'].map(key => pane.getByTestId('pane-tab-' + key).boundingBox()))
+    expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1)
+    expect(second!.x).toBe(first!.x)
     await pane.getByTestId('pane-tab-overview').click()
     await expect(pane.getByTestId('folder-knowledge')).toBeVisible()
     await pane.getByTestId('pane-close').click()

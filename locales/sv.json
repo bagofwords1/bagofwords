@@ -269,6 +269,7 @@
     "search": "Sök agent eller mapp…",
     "noMatches": "Inga träffar",
     "agent": "Agent",
+    "folder": "Mapp",
     "agents": "{n} agent | {n} agenter",
     "folders": "{n} mapp | {n} mappar",
     "emptyFolder": "Tom mapp",

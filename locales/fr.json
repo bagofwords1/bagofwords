@@ -269,6 +269,7 @@
     "search": "Rechercher un agent ou un dossier…",
     "noMatches": "Aucun résultat",
     "agent": "Agent",
+    "folder": "Dossier",
     "agents": "{n} agent | {n} agents",
     "folders": "{n} dossier | {n} dossiers",
     "emptyFolder": "Dossier vide",

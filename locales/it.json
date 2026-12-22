@@ -269,6 +269,7 @@
     "search": "Trova un agente o una cartella…",
     "noMatches": "Nessun risultato",
     "agent": "Agente",
+    "folder": "Cartella",
     "agents": "{n} agente | {n} agenti",
     "folders": "{n} cartella | {n} cartelle",
     "emptyFolder": "Cartella vuota",

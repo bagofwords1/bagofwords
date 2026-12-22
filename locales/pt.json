@@ -269,6 +269,7 @@
     "search": "Encontrar um agente ou pasta…",
     "noMatches": "Nenhum resultado",
     "agent": "Agente",
+    "folder": "Pasta",
     "agents": "{n} agente | {n} agentes",
     "folders": "{n} pasta | {n} pastas",
     "emptyFolder": "Pasta vazia",

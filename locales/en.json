@@ -291,6 +291,7 @@
     "search": "Find an agent or folder…",
     "noMatches": "No matches",
     "agent": "Agent",
+    "folder": "Folder",
     "agents": "{n} agent | {n} agents",
     "folders": "{n} folder | {n} folders",
     "emptyFolder": "Empty folder",

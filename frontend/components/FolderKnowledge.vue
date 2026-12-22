@@ -1,6 +1,6 @@
 <template>
-  <section class="flex h-full min-h-0 w-full flex-col" data-testid="folder-knowledge">
-    <header v-if="!bare || canTrain" class="flex shrink-0 items-center gap-2 px-4 text-sm" :class="bare ? 'pt-2' : 'h-11 border-b border-line'">
+  <section class="relative flex h-full min-h-0 w-full flex-col" data-testid="folder-knowledge">
+    <header v-if="!bare || canTrain" class="flex shrink-0 items-center gap-2 px-4 text-sm" :class="bare ? 'absolute end-0 top-2.5' : 'h-11 border-b border-line'">
       <button v-if="!bare" type="button" class="flex min-w-0 items-center gap-1.5 rounded text-start font-medium hover:bg-surface-muted" @click="emit('section')">
         <UIcon name="i-heroicons-folder-open" class="size-4 shrink-0 text-ink-muted" />
         <span class="truncate">{{ folder.name }}</span>
@@ -28,7 +28,7 @@
           </span>
         </button>
       </section>
-      <div class="border-t border-line pt-2">
+      <div v-if="!bare" class="border-t border-line pt-2">
         <button v-for="kind in sections" :key="kind" type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-surface-muted"
           @click="emit('section', kind)">
           <span class="grow">{{ $t('agentsPage.' + kind) }}</span>
@@ -87,7 +87,7 @@ const props = defineProps<{suiteId?: string, section?: Kind,
   bare?: boolean,
   accessRevision:number, folders:{id:string,name:string,parent_id?:string | null,can_manage:boolean}[],
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
-const emit = defineEmits<{share:[name?:string], deleted:[], agent: [id: string], section: [kind?: Kind], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
+const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], section: [kind?: Kind], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
 const { t } = useI18n()
 const { getErrorMessage } = useErrorMessage()
 const toast = useToast()
@@ -118,6 +118,7 @@ async function load(kind: Kind) {
   items[kind] = data.value || []
   errors[kind] = error.value ? t('common.error') : ''
 }
+watch(() => ({ ...Object.fromEntries(kinds.map(k => [k, items[k].length])) }), counts => { if (!props.section) emit('counts', counts) }, {immediate:true})
 watch(sections, list => Promise.all(list.filter(k => !(props.section === 'files' && k === 'files')).map(load)), {immediate:true})
 async function start(kind: 'instructions' | 'evals', operation: typeof action.value) {
   if (kind === 'instructions' && operation === 'create') { emit('createInstruction', props.folder.id); return }

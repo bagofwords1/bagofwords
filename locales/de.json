@@ -269,6 +269,7 @@
     "search": "Agent oder Ordner suchen…",
     "noMatches": "Keine Treffer",
     "agent": "Agent",
+    "folder": "Ordner",
     "agents": "{n} Agent | {n} Agenten",
     "folders": "{n} Ordner | {n} Ordner",
     "emptyFolder": "Leerer Ordner",

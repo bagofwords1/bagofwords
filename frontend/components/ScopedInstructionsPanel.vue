@@ -10,7 +10,7 @@
       </div>
       <slot name="actions" />
       <span v-if="!loading" class="text-xs tabular-nums text-ink-muted shrink-0" data-testid="agent-instructions-count">{{ count }}</span>
-      <button v-if="canAdd" type="button" class="h-8 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1 shrink-0" @click="emit('add')"><UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" />{{ $t('agentsPage.addShort') }}</button>
+      <button v-if="canAdd" type="button" class="h-8 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1 shrink-0" @click="emit('add')">{{ $t('agentsPage.addShort') }}</button>
     </div>
     <div class="flex-1 min-h-0 overflow-y-auto px-2 pb-3 space-y-0.5">
       <div v-if="loading" class="flex items-center gap-2 h-8 text-sm text-ink-muted" style="padding-inline-start:20px"><Spinner class="w-3.5 h-3.5" /><span>{{ $t('agentsPage.loading') }}</span></div>
