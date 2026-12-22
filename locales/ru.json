@@ -2269,7 +2269,14 @@
       "acceptedToast": "Изменение принято",
       "acceptFailed": "Не удалось принять",
       "rejectedToast": "Изменение отклонено",
-      "rejectFailed": "Не удалось отклонить"
+      "rejectFailed": "Не удалось отклонить",
+      "needsReview": "Инструкция требует вашей проверки",
+      "acceptAnyway": "Всё равно принять",
+      "dismiss": "Скрыть",
+      "dismissed": "Скрыта",
+      "dismissFailed": "Не удалось скрыть",
+      "overfitHint": "Похоже на факт о конкретных записях, а не на универсальное правило.",
+      "sentForApproval": "Отправлена на утверждение"
     },
     "editInstruction": {
       "rejected": "Изменение отклонено",

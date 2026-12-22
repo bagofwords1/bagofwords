@@ -2269,7 +2269,14 @@
       "acceptedToast": "Modifica accettata",
       "acceptFailed": "Impossibile accettare",
       "rejectedToast": "Modifica rifiutata",
-      "rejectFailed": "Impossibile rifiutare"
+      "rejectFailed": "Impossibile rifiutare",
+      "needsReview": "L’istruzione richiede la tua revisione",
+      "acceptAnyway": "Accetta comunque",
+      "dismiss": "Ignora",
+      "dismissed": "Ignorata",
+      "dismissFailed": "Impossibile ignorare",
+      "overfitHint": "Sembra un dato su record specifici, non una regola riutilizzabile.",
+      "sentForApproval": "Inviata per l’approvazione"
     },
     "editInstruction": {
       "rejected": "Modifica rifiutata",

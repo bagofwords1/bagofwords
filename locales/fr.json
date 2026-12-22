@@ -2269,7 +2269,14 @@
       "acceptedToast": "Modification acceptée",
       "acceptFailed": "Échec de l’acceptation",
       "rejectedToast": "Modification rejetée",
-      "rejectFailed": "Échec du rejet"
+      "rejectFailed": "Échec du rejet",
+      "needsReview": "L’instruction nécessite votre vérification",
+      "acceptAnyway": "Accepter quand même",
+      "dismiss": "Ignorer",
+      "dismissed": "Ignorée",
+      "dismissFailed": "Impossible d’ignorer",
+      "overfitHint": "Cela ressemble à un fait sur des enregistrements précis, pas à une règle réutilisable.",
+      "sentForApproval": "Envoyée pour approbation"
     },
     "editInstruction": {
       "rejected": "Modification rejetée",

@@ -2269,7 +2269,14 @@
       "acceptedToast": "Alteração aceita",
       "acceptFailed": "Falha ao aceitar",
       "rejectedToast": "Alteração rejeitada",
-      "rejectFailed": "Falha ao rejeitar"
+      "rejectFailed": "Falha ao rejeitar",
+      "needsReview": "A instrução precisa da sua revisão",
+      "acceptAnyway": "Aceitar mesmo assim",
+      "dismiss": "Dispensar",
+      "dismissed": "Dispensada",
+      "dismissFailed": "Falha ao dispensar",
+      "overfitHint": "Parece um fato sobre registros específicos, não uma regra reutilizável.",
+      "sentForApproval": "Enviada para aprovação"
     },
     "editInstruction": {
       "rejected": "Edição rejeitada",

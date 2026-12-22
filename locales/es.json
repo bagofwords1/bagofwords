@@ -2475,7 +2475,14 @@
       "acceptedToast": "Cambio aceptado",
       "acceptFailed": "No se pudo aceptar",
       "rejectedToast": "Cambio rechazado",
-      "rejectFailed": "No se pudo rechazar"
+      "rejectFailed": "No se pudo rechazar",
+      "needsReview": "La instrucción necesita tu revisión",
+      "acceptAnyway": "Aceptar de todos modos",
+      "dismiss": "Descartar",
+      "dismissed": "Descartada",
+      "dismissFailed": "No se pudo descartar",
+      "overfitHint": "Parece un dato sobre registros concretos, no una regla reutilizable.",
+      "sentForApproval": "Enviada para aprobación"
     },
     "editInstruction": {
       "rejected": "Edición rechazada",
