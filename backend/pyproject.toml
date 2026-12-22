@@ -60,7 +60,7 @@ dependencies = [
     "google-auth>=2.55.0,<2.56",
     "mcp>=2.3.0,<2.4",
     "clickhouse-connect>=0.8.18,<0.9",
-    "snowflake-connector-python>=4.7.1,<4.8",
+    "snowflake-connector-python>=4.8.1,<4.9",
     "snowflake-sqlalchemy>=1.11.0,<1.12",
     "google-cloud-bigquery>=3.42.0,<3.43",
     "db-dtypes>=1.4.0,<1.5",
@@ -234,10 +234,7 @@ constraint-dependencies = ["pyasn1>=0.6.5", "anyio>=4.14.2", "urllib3>=2.8.0", "
 # cryptography anywhere, so overriding that cap is safe.
 # Security override: force filelock >= 4.2.1 to fix CVE-2026-112940 (High,
 # arbitrary file overwrite via insecure database file reopening; flagged by the
-# Trivy image gate). snowflake-connector-python 4.x caps filelock < 4 and the
-# only uncapped release (5.x) also forces snowflake-sqlalchemy 2 and protobuf 6.
-# The connector only uses FileLock(path, timeout=, thread_local=), BaseFileLock,
-# Timeout and the context manager, which filelock 4 keeps.
+# Trivy image gate). snowflake-connector-python allows filelock 4 since 4.8.1.
 override-dependencies = ["cryptography>=50.0.0,<51", "filelock>=4.2.1,<5"]
 
 [tool.uv.sources]
