@@ -303,7 +303,7 @@ as decisions land → Phase 8 by separate design.
 |---|---|---|
 | #2194 | Steps 1–36 | **Merged to `main` on 2026-12-19** as a merge commit, so each step can still be reverted on its own |
 | #2232 | The remaining steps, on `claude/cleanup-remaining-steps` | **Merged to `main` on 2026-12-21** |
-| `claude/lint-ci` | P1.12: the `lint` workflow, the two guide notes, this tracker | Prepared 2026-12-22; pushed and opened by a maintainer (the agent token cannot push workflow files) |
+| #2263 | P1.12: the `lint` workflow, the two guide notes, this tracker, on `claude/lint-ci` | Open since 2026-12-22 (pushed by a maintainer: the agent token cannot push workflow files) |
 
 - **What is left:** decisions D1 and D5, and the Phase 8 backlog. Possible later additions to the gate: F841 (six deliberate sites to mark first) and `backend/tests`.
 - **No PR per step.** New steps are commits on the open branch.
