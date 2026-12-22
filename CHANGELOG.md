@@ -13,6 +13,7 @@
 - Added a warning when Email is chosen for a broadcast and no SMTP server is configured; people only email could reach count as unreachable (#2265)
 - Changed WhatsApp answers with several items to one item per line, with a 👀 reaction when the agent starts on real work (#2260)
 - Changed a broadcast's "Send me a test" to report each channel's outcome instead of failing with "Something went wrong" (#2265)
+- Changed the share dialogs for conversations, dashboards and folders to always show the link, with Copy link beside it; when the browser blocks copying, the link is selected (#2274)
 - Changed clarifying questions in chat to stay open after they are answered or skipped (#2272)
 - Fixed an agent step spinning forever at "Planning (action)": a step that never returns is stopped, shown as failed with the reason, and the run continues (#2262)
 - Fixed the agent having no broadcast tool in training mode, and failing to create a broadcast when it passed a wrong table id (#2265)
