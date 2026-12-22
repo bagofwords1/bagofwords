@@ -1,5 +1,11 @@
 # Release Notes
 
+## Version 0.0.661 (December 22, 2026)
+- Added an org chart view to the Agents page: folders and agents as cards, with search, zoom and a details panel (#2266)
+- Added who has access to each folder and agent in the org chart: everyone, a group or only you; names show only to managers (#2266)
+- Added one Share window for folders and agents, with roles, an "Everyone" switch and where inherited access comes from (#2266)
+- Added creating an agent or folder inside a folder, from the + on its card in the org chart (#2266)
+
 ## Version 0.0.660 (December 22, 2026)
 - Added WhatsApp voice messages: transcribed with OpenAI or Azure Speech and answered like a typed question (#2264) — WhatsApp settings, "Voice messages" (Automatic by default; a model or Off)
 - Added automatic activation of new tables for an agent, per connection, with include and exclude patterns (#2258) — Tables page, cog next to Reload (off by default)

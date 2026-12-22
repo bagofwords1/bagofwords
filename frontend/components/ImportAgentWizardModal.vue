@@ -10,6 +10,7 @@
           <UIcon name="heroicons-x-mark" class="w-5 h-5" />
         </button>
       </div>
+      <p v-if="folderName" v-show="!expanded" class="mb-1 flex items-center gap-1.5 text-sm text-ink" data-testid="wizard-folder"><UIcon name="i-heroicons-folder" class="size-4 text-ink-muted" />{{ $t('agentChart.creatingIn', { name: folderName }) }}</p>
       <p v-show="!expanded" class="text-sm text-ink-muted">{{ $t('agentImport.subtitle') }}</p>
 
       <!-- Stepper -->
@@ -197,7 +198,7 @@ import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import BundleSummary from '~/components/agents/AgentBundleSummary.vue'
 import { useErrorMessage } from '~/composables/useErrorMessage'
 
-const props = defineProps<{ modelValue: boolean, folderId?: string | null }>()
+const props = defineProps<{ modelValue: boolean, folderId?: string | null, folderName?: string }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'finished', dsId: string): void

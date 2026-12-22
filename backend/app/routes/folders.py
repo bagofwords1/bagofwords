@@ -149,6 +149,18 @@ async def list_folders(
     }
 
 
+@router.get("/access")
+async def access(
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(current_user),
+    org: Organization = Depends(get_current_organization),
+):
+    """One audience label per folder and agent the caller can see."""
+    from app.services.access_summary import access_summary
+
+    return await access_summary(db, org, user)
+
+
 async def write_path(db, user, org, parent_id, segments, reuse):
     await lock_tree(db, org, user)
     if any(n in (".", "..") or "/" in n or "\\" in n for n in segments):
