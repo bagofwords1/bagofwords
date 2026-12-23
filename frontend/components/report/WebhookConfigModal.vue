@@ -25,7 +25,10 @@
 							<div class="text-sm text-gray-800 dark:text-gray-200 truncate">{{ w.name }}</div>
 							<div class="text-2xs text-ink-muted">{{ w.source }} · {{ authLabel(w.auth_mode) }}<span v-if="w.classify_enabled"> · AI</span></div>
 						</div>
-						<UTooltip :text="$t('reportWebhooks.rotate')">
+						<UTooltip v-if="bringsOwnKey(w.source)" :text="$t('triggers.providerKeyPlaceholder', { service: sourceLabel(w.source) })">
+							<button class="text-gray-300 dark:text-gray-600 hover:text-gray-600 p-1" :data-testid="`webhook-key-${w.id}`" @click="showReveal(w)"><Icon name="heroicons-key" class="w-4 h-4" /></button>
+						</UTooltip>
+						<UTooltip v-if="!usesProviderKey(w)" :text="$t('reportWebhooks.rotate')">
 							<button class="text-gray-300 dark:text-gray-600 hover:text-gray-600 p-1" @click="rotate(w)"><Icon name="heroicons-arrow-path" class="w-4 h-4" /></button>
 						</UTooltip>
 						<UTooltip :text="$t('reportWebhooks.delete')">
@@ -37,14 +40,24 @@
 
 			<!-- Secret reveal (shown once after create / rotate) -->
 			<section v-if="reveal" class="mb-6">
-				<h4 class="text-xs font-medium text-green-600 uppercase tracking-wide mb-2">{{ $t('reportWebhooks.copyOnce') }}</h4>
+				<h4 v-if="reveal.secret" class="text-xs font-medium text-green-600 uppercase tracking-wide mb-2">{{ $t('reportWebhooks.copyOnce') }}</h4>
 				<div class="space-y-2">
 					<div class="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2">
 						<span class="text-2xs font-medium uppercase tracking-wide text-ink-muted w-10">URL</span>
 						<code class="flex-1 text-xs text-gray-700 dark:text-gray-300 truncate">{{ reveal.delivery_url }}</code>
 						<button class="text-ink-muted hover:text-gray-700 dark:hover:text-gray-300" @click="copy(reveal.delivery_url)"><Icon name="heroicons-clipboard-document" class="w-4 h-4" /></button>
 					</div>
-					<div class="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2">
+					<div v-if="bringsOwnKey(reveal.source)">
+						<p class="text-2xs text-ink-muted mb-1.5">{{ $t('triggers.authHintProviderKey', { service: sourceLabel(reveal.source) }) }}</p>
+						<div class="flex items-center gap-2">
+							<input v-model="providerKey" type="password" autocomplete="off" data-testid="webhook-provider-key"
+								:aria-label="$t('triggers.providerKeyPlaceholder', { service: sourceLabel(reveal.source) })"
+								:placeholder="usesProviderKey(reveal) ? $t('triggers.providerKeySaved') : $t('triggers.providerKeyPlaceholder', { service: sourceLabel(reveal.source) })"
+								class="flex-1 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-xs text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300" />
+							<UButton size="xs" color="gray" :disabled="!providerKey.trim()" :loading="savingKey" data-testid="webhook-save-key" @click="saveProviderKey">{{ $t('triggers.save') }}</UButton>
+						</div>
+					</div>
+					<div v-else class="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2">
 						<span class="text-2xs font-medium uppercase tracking-wide text-ink-muted w-10">{{ $t('reportWebhooks.secretKey') }}</span>
 						<code class="flex-1 text-xs text-gray-700 dark:text-gray-300 truncate">{{ reveal.secret }}</code>
 						<button class="text-ink-muted hover:text-gray-700 dark:hover:text-gray-300" @click="copy(reveal.secret)"><Icon name="heroicons-clipboard-document" class="w-4 h-4" /></button>
@@ -71,7 +84,7 @@
 								<option v-for="s in sources" :key="s.source" :value="s.source">{{ s.label }}</option>
 							</select>
 						</div>
-						<div>
+						<div v-if="!bringsOwnKey(form.source)">
 							<label class="block text-xs text-gray-500 dark:text-gray-400 mb-1.5">{{ $t('reportWebhooks.auth') }}</label>
 							<select v-model="form.auth_mode"
 								class="w-full rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300">
@@ -115,6 +128,7 @@ import { ref, computed, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 
 const { t } = useI18n()
+const toast = useToast()
 
 const props = defineProps<{ modelValue: boolean; reportId: string }>()
 const emit = defineEmits(['update:modelValue', 'changed'])
@@ -141,11 +155,47 @@ function sourceIcon(s: string): string {
 	switch ((s || '').toLowerCase()) {
 		case 'github': return 'heroicons-code-bracket-square'
 		case 'jira': return 'heroicons-bug-ant'
+		case 'linear': return 'heroicons-view-columns'
 		default: return 'heroicons-bolt'
 	}
 }
 function authLabel(a: string): string {
 	return a === 'token' ? t('reportWebhooks.authTokenShort') : a === 'url_token' ? t('reportWebhooks.authUrlTokenShort') : t('reportWebhooks.authHmacShort')
+}
+
+const providerKey = ref('')
+const savingKey = ref(false)
+function bringsOwnKey(source: string): boolean {
+	return !!sources.value.find(s => s.source === source)?.provider_signing_key
+}
+function usesProviderKey(w: any): boolean {
+	return bringsOwnKey(w.source) && w.auth_mode === 'hmac'
+}
+function sourceLabel(source: string): string {
+	return sources.value.find(s => s.source === source)?.label || source
+}
+function showReveal(w: any) {
+	providerKey.value = ''
+	reveal.value = w
+}
+
+async function saveProviderKey() {
+	const webhook = reveal.value
+	if (!webhook || savingKey.value) return
+	savingKey.value = true
+	try {
+		const { error } = await useMyFetch(`/reports/${props.reportId}/webhooks/${webhook.id}`, {
+			method: 'PUT', body: { auth_mode: 'hmac', secret: providerKey.value.trim() },
+		})
+		if (error.value) throw error.value
+		showReveal(null)
+		toast.add({ title: t('triggers.toastSaved'), color: 'green' })
+		await loadWebhooks()
+		emit('changed')
+	} catch (e) {
+		console.error('save webhook key failed', e)
+		toast.add({ title: t('common.error'), description: t('triggers.saveFailed'), color: 'red' })
+	} finally { savingKey.value = false }
 }
 
 async function loadSources() {
@@ -165,11 +215,14 @@ async function loadWebhooks() {
 async function create() {
 	creating.value = true
 	try {
+		// The service issues its key only once it has this URL, so the webhook
+		// starts on the secret URL and turns signed when the key is pasted.
+		const auth_mode = bringsOwnKey(form.value.source) ? 'url_token' : form.value.auth_mode
 		const { data, error } = await useMyFetch(`/reports/${props.reportId}/webhooks`, {
-			method: 'POST', body: { ...form.value },
+			method: 'POST', body: { ...form.value, auth_mode },
 		})
 		if (error.value) throw error.value
-		reveal.value = data.value
+		showReveal(data.value)
 		form.value = defaultForm()
 		await loadWebhooks()
 		emit('changed')
@@ -178,7 +231,7 @@ async function create() {
 
 async function rotate(w: any) {
 	const { data } = await useMyFetch(`/reports/${props.reportId}/webhooks/${w.id}/rotate`, { method: 'POST' })
-	if (data.value) reveal.value = data.value
+	if (data.value) showReveal(data.value)
 }
 
 async function remove(w: any) {
@@ -193,7 +246,7 @@ function copy(text: string) {
 
 watch(isOpen, (open) => {
 	if (open) {
-		reveal.value = null
+		showReveal(null)
 		loadSources()
 		loadWebhooks()
 	}

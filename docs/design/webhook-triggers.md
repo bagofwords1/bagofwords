@@ -136,7 +136,7 @@ any time; rotating invalidates the old key immediately.
 | `user_id` | FK | owner / attribution for triggered completions |
 | `token` | String, unique, indexed | the public path segment; `whk_...` |
 | `secret_encrypted` | String | Fernet-encrypted signing key — serves as HMAC key, bearer token, or url token depending on `auth_mode` |
-| `source` | String | `github` / `jira` / `generic` (adapter key); extensible |
+| `source` | String | `github` / `jira` / `linear` / `generic` (adapter key); extensible |
 | `auth_mode` | String | `hmac` (default) / `token` / `url_token` — how the sender authenticates (see Verification modes) |
 | `auth_header_name` | String, nullable | for `token` mode: the header carrying the secret (default `Authorization`, value `Bearer <key>`); configurable for legacy senders |
 | `classify_enabled` | Boolean | if false → alert-only, never run agent |
@@ -250,6 +250,7 @@ webhook_adapters/
   base.py            # WebhookAdapter ABC: verify(), normalize()
   github_adapter.py  # knows X-Hub-Signature-256, pull_request payload shape
   generic_adapter.py # X-BOW-Signature-256 HMAC, passes payload through
+  linear_adapter.py  # Linear-Signature HMAC with a key Linear issues, signed timestamp in the body
   factory.py
 ```
 

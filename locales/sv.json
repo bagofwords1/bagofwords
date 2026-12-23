@@ -8132,6 +8132,10 @@
     "authHintUrlToken": "URL:en i sig är hemligheten. Bäst för tjänster där du bara kan klistra in en länk.",
     "authHintToken": "Avsändaren måste skicka hemligheten i en header.",
     "authHintHmac": "Avsändaren måste signera anropets innehåll med hemligheten.",
+    "authHintProviderKey": "{service} signerar varje händelse med sin egen nyckel. Kopiera signeringsnyckeln från dess webhook-inställningar.",
+    "source": "Källa",
+    "providerKeyPlaceholder": "Klistra in signeringsnyckeln från {service}",
+    "providerKeySaved": "Nyckeln är sparad. Klistra in en ny för att ersätta den",
     "rotateUrl": "Byt URL",
     "rotateUrlConfirm": "Generera en ny leverans-URL? Den nuvarande slutar fungera direkt och du behöver uppdatera den sändande tjänsten.",
     "rotateConfirm": "Generera en ny signeringsnyckel? Leveranser signerade med den gamla avvisas.",
@@ -10079,7 +10083,8 @@
     "droppedAgents": "Tog bort agenter du inte kan använda: {names}",
     "droppedFolders": "Tog bort {n} mapp(ar) du inte kan se",
     "droppedProject": "Flyttad ut ur projektet {name}, som du inte kan se",
-    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell"
+    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell",
+    "droppedSigningKey": "Dess signeringsnyckel togs bort: klistra in en ny från den sändande tjänsten"
   },
   "broadcasts": {
     "channels": {

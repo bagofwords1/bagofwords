@@ -8132,6 +8132,10 @@
     "authHintUrlToken": "O próprio URL é o segredo. Ideal para serviços que só permitem colar um link.",
     "authHintToken": "O remetente deve incluir o segredo num cabeçalho.",
     "authHintHmac": "O remetente deve assinar o corpo do pedido com o segredo.",
+    "authHintProviderKey": "{service} assina cada evento com a sua própria chave. Copie a chave de assinatura das definições do webhook.",
+    "source": "Origem",
+    "providerKeyPlaceholder": "Cole a chave de assinatura de {service}",
+    "providerKeySaved": "Chave guardada. Cole uma nova para a substituir",
     "rotateUrl": "Rodar URL",
     "rotateUrlConfirm": "Gerar um novo URL de entrega? O atual deixa de funcionar imediatamente e será preciso atualizar o serviço remetente.",
     "rotateConfirm": "Gerar uma nova chave de assinatura? Entregas assinadas com a antiga serão rejeitadas.",
@@ -10079,7 +10083,8 @@
     "droppedAgents": "Agentes removidos que você não pode usar: {names}",
     "droppedFolders": "{n} pasta(s) removida(s) que você não pode ver",
     "droppedProject": "Retirado do projeto {name}, que você não pode ver",
-    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão"
+    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão",
+    "droppedSigningKey": "A chave de assinatura foi removida: cole uma nova do serviço emissor"
   },
   "broadcasts": {
     "channels": {

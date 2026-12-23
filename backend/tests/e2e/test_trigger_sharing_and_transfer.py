@@ -344,6 +344,22 @@ def test_accept_drops_what_the_new_owner_cannot_use_and_can_issue_a_new_url(
 
 
 @pytest.mark.e2e
+def test_new_owner_is_told_to_paste_a_new_key_when_the_provider_issues_it(
+    test_client, create_user, login_user, whoami,
+):
+    ctx = _org(test_client, create_user, login_user, whoami)
+    org = ctx["org_id"]
+    trig = _trigger(test_client, ctx["admin_token"], org, source="linear", auth_mode="hmac",
+                    secret=f"lin_wh_{uuid.uuid4().hex}")
+    req = _transfer(test_client, ctx["admin_token"], org, trig["id"], ctx["member_id"], rotate_secret=True).json()
+
+    r = _decide(test_client, ctx["member_token"], org, req["id"], "accept")
+    assert r.status_code == 200, r.json()
+    assert r.json()["dropped"]["signing_key"] is True
+    assert not r.json().get("secret")
+
+
+@pytest.mark.e2e
 def test_an_admin_recovers_a_trigger_whose_owner_left(
         monkeypatch, test_client, create_user, login_user, whoami):
     ctx = _org(test_client, create_user, login_user, whoami)

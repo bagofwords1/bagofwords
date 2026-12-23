@@ -43,7 +43,7 @@ class Webhook(BaseSchema):
     # Fernet-encrypted signing key — HMAC key, bearer token, or url token depending on auth_mode.
     secret_encrypted = Column(String, nullable=False)
 
-    source = Column(String, nullable=False, default='generic')  # github | jira | generic
+    source = Column(String, nullable=False, default='generic')  # github | jira | linear | generic
     auth_mode = Column(String, nullable=False, default='hmac')  # hmac | token | url_token
     auth_header_name = Column(String, nullable=True, default='Authorization')  # for token mode
 
