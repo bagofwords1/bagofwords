@@ -38,7 +38,7 @@ INITIAL_DELAY_SECONDS = 3.0
 SCHEDULED_JOB_ID = "diagnosis_rollup_sweep"
 SCHEDULE_MINUTES = 5
 # Calls older than this keep no outcome: the window monitoring questions use.
-OUTCOME_DAYS = 30
+OUTCOME_DAYS = 7
 
 _task: Optional[asyncio.Task] = None
 

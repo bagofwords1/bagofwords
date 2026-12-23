@@ -398,10 +398,10 @@ def test_an_upgrade_fills_recent_outcomes_on_start_with_no_manual_step(world, mo
 
 def test_the_startup_pass_reads_only_the_recent_window(world, monkeypatch):
     from app.services.diagnosis import sweep
-    assert sweep.OUTCOME_DAYS == 30
+    assert sweep.OUTCOME_DAYS == 7
     old = world["runs"]["judged"]
     _sql("UPDATE tool_executions SET outcome = NULL, outcome_source = NULL, created_at = :t "
-         "WHERE agent_execution_id = :r", r=old, t=NOW - timedelta(days=45))
+         "WHERE agent_execution_id = :r", r=old, t=NOW - timedelta(days=10))
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     url = os.environ["TEST_DATABASE_URL"].replace("sqlite://", "sqlite+aiosqlite://", 1).replace(
         "postgresql://", "postgresql+asyncpg://", 1)

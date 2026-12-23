@@ -3,7 +3,7 @@
     cd backend
     BOW_DATABASE_URL=... uv run python scripts/backfill_step_outcomes.py [--days 30] [--org ORG_ID] [--batch 500]
 
-New calls get their outcome as they finish, and the server fills the last 30 days by itself
+New calls get their outcome as they finish, and the server fills the last 7 days by itself
 on start (diagnosis/sweep.py); run this only for another window or one organization. It classifies the finished calls
 of the last ``--days`` days that have none (outcome_source = 'backfill'), then
 re-rolls up their runs. The trace's success/failure mark ignores backfilled
