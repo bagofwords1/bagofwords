@@ -150,7 +150,8 @@ so the cost is paid for structurally:
   on these documents, which is what buys back the compression and cipher time.
   (Replaced on 2026-12-23 by pydantic-core, through `app/core/fast_json.py`:
   every orjson release has unfixed memory-safety CVEs. Writes are slower than
-  the timings below, reads about the same.)
+  the timings below, reads about the same. The zlib level went from 4 to 1 to
+  keep writes within the limit the performance test sets.)
 
 Level 4 was chosen by end-to-end measurement, not by default: level 1 leaves
 reads marginally slower, level 6 costs too much on writes.

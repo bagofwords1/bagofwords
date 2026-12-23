@@ -76,13 +76,12 @@ _TEXT_ENVELOPE_SEP = "$"
 # Compress before encrypting only above this size. Below it the zlib header
 # costs more than it saves, and tiny payloads are not where I/O time goes.
 _COMPRESS_MIN_BYTES = 512
-# Level 4, chosen by end-to-end measurement rather than by default (see
-# tests/unit/test_encrypted_json_perf.py). It is the level at which BOTH the
-# read and the write of an encrypted payload land at or below the plaintext
-# baseline: the smaller ciphertext speeds decryption up by more than the extra
-# compression costs, while writes stay close to it thanks to the fast writer. Level 1
-# leaves reads marginally slower; level 6 pays too much on writes.
-_COMPRESS_LEVEL = 4
+# Level 1, chosen by measurement (see tests/unit/test_encrypted_json_perf.py).
+# Compression is the largest cost of an encrypted write: against plain
+# serialization a write takes about 1.45x at level 1 and 1.9x at level 4, for
+# ciphertext of 35% and 31% of the plaintext. Reads cost about the same as plain
+# parsing at either. Stored payloads of any level stay readable.
+_COMPRESS_LEVEL = 1
 
 _ENTERPRISE_FEATURE = "data_encryption"
 
