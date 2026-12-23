@@ -6525,6 +6525,7 @@
     "dailyAt": "Dagligen kl. {time}",
     "daysAt": "{days} kl. {time}",
     "monthlyOn": "Månadsvis den {day} kl. {time}",
+    "monthlyOnDays": "Månadsvis den {days} kl. {time}",
     "onceAt": "En gång · {date}",
     "onceSpent": "Har redan körts – redigera för att välja en ny tid",
     "daySun": "Sön",
@@ -10204,7 +10205,8 @@
       "modeAgentHint": "agenten gör om analysen och bygger listan på nytt",
       "saveScheduleAs": "Spara: {schedule}",
       "removeSchedule": "Ta bort schema",
-      "scheduleRemoved": "Schemat har tagits bort."
+      "scheduleRemoved": "Schemat har tagits bort.",
+      "onDates": "dagarna"
     },
     "chip": {
       "from": "från {name}",

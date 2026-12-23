@@ -12,7 +12,7 @@
  *   hours     -> `0 *​/N * * *`
  *   weekdays  -> `M H * * 1-5`
  *   week      -> `M H * * d1,d2,...`   (0=Sun .. 6=Sat)
- *   month     -> `M H DOM * *`
+ *   month     -> `M H DOM * *` or `M H d1,d2,... * *` (several dates)
  *   day       -> `M H * * *`
  *
  * `M` is the minute of the fixed time; it is optional and defaults to 0, so a
@@ -28,6 +28,8 @@ export interface RecurringSchedule {
   minute?: number
   days: number[]
   dayOfMonth: number
+  /** Several dates in the month (1..28); wins over dayOfMonth when non-empty. */
+  daysOfMonth?: number[]
 }
 
 /** Build a 5-field cron string from structured recurring inputs. */
@@ -40,7 +42,10 @@ export function buildRecurringCron(s: RecurringSchedule): string {
     const days = [...s.days].sort((a, b) => a - b)
     return `${m} ${s.hour} * * ${(days.length > 0 ? days : [1]).join(',')}`
   }
-  if (s.interval === 'month') return `${m} ${s.hour} ${s.dayOfMonth} * *`
+  if (s.interval === 'month') {
+    const dates = [...new Set(s.daysOfMonth ?? [])].sort((a, b) => a - b)
+    return `${m} ${s.hour} ${dates.length > 0 ? dates.join(',') : s.dayOfMonth} * *`
+  }
   return `${m} ${s.hour} * * *`
 }
 
@@ -66,7 +71,14 @@ export function parseRecurringCron(cron?: string): Partial<RecurringSchedule> | 
     return { interval: 'weekdays', hour: parseInt(hour) || 0, minute }
   }
   if (dom !== '*' && dow === '*') {
-    return { interval: 'month', hour: parseInt(hour) || 0, minute, dayOfMonth: parseInt(dom) || 1 }
+    // One date ("15") or a list ("1,15"). dayOfMonth keeps the first, for
+    // the screens that offer a single date.
+    const dates = [...new Set(dom.split(',').map((d) => parseInt(d, 10)).filter((d) => d >= 1 && d <= 31))]
+      .sort((a, b) => a - b)
+    return {
+      interval: 'month', hour: parseInt(hour) || 0, minute,
+      dayOfMonth: dates[0] ?? 1, daysOfMonth: dates.length > 0 ? dates : [1],
+    }
   }
   if (dow !== '*') {
     // Comma list of days ("1,3,5" -> [1,3,5]). Keep 0 (Sunday); fall back to Mon.

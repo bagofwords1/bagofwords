@@ -57,6 +57,8 @@ export function useCronLabel(translate?: (key: string, values?: any) => string) 
         const days = dow.split(',').map((d: string) => d.split('-').map(day).join('–')).join(', ')
         return t('scheduled.daysAt', { days, time })
       }
+      // Several dates ("1,15") read as "1, 15".
+      if (dom.includes(',')) return t('scheduled.monthlyOnDays', { days: dom.split(',').join(', '), time })
       return t('scheduled.monthlyOn', { day: dom, time })
     }
 

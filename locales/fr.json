@@ -6525,6 +6525,7 @@
     "dailyAt": "Quotidiennement à {time}",
     "daysAt": "{days} à {time}",
     "monthlyOn": "Mensuellement le {day} à {time}",
+    "monthlyOnDays": "Mensuellement les {days} à {time}",
     "onceAt": "Une fois · {date}",
     "onceSpent": "Déjà exécutée — modifiez-la pour choisir une nouvelle heure",
     "daySun": "Dim",
@@ -10204,7 +10205,8 @@
       "modeAgentHint": "l’agent refait l’analyse et reconstruit la liste",
       "saveScheduleAs": "Enregistrer : {schedule}",
       "removeSchedule": "Supprimer la planification",
-      "scheduleRemoved": "Planification supprimée."
+      "scheduleRemoved": "Planification supprimée.",
+      "onDates": "les jours"
     },
     "chip": {
       "from": "de {name}",
