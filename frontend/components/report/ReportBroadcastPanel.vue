@@ -168,7 +168,6 @@
                       <span>{{ $t('scheduledPrompt.every') }}</span>
                       <select v-model="sched.interval" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-schedule-interval">
                         <option value="day">{{ $t('scheduledPrompt.intervalDay') }}</option>
-                        <option value="weekdays">{{ $t('scheduledPrompt.intervalWeekdays') }}</option>
                         <option value="week">{{ $t('scheduledPrompt.intervalWeek') }}</option>
                         <option value="month">{{ $t('scheduledPrompt.intervalMonth') }}</option>
                       </select>
@@ -361,12 +360,14 @@ const review = ref<any>({})
 const later = ref(false)
 const sendAt = ref('')
 const draft = ref({ subject: '', template: '', ai_prompt: '' })
-// Schedule: a builder (every day / weekdays / week / month, at an hour) in
+// Schedule: a builder (every day / week / month, at an hour) in
 // place of raw cron. A saved cron the builder can't express is shown in words
 // and only replaced when someone saves a new one.
 const scheduleOpen = ref(false)
 const scheduleMode = ref('saved')
-const sched = ref<{ interval: 'day' | 'weekdays' | 'week' | 'month', hour: number, minute: number, days: number[], dayOfMonth: number }>(
+// No "weekdays" option: it saves Mon-Fri, which is not the work week
+// everywhere (Sun-Thu in Israel). "Week" with the days picked covers it.
+const sched = ref<{ interval: 'day' | 'week' | 'month', hour: number, minute: number, days: number[], dayOfMonth: number }>(
   { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1 })
 const shareUserId = ref('')
 const shareRole = ref('edit')
@@ -476,6 +477,8 @@ const weekdays = computed(() => [0, 1, 2, 3, 4, 5, 6].map((v) => {
 function cronFitsBuilder(cron: string): boolean {
   const p = parseRecurringCron(cron)
   if (!p || p.interval === 'minutes' || p.interval === 'hours') return false
+  // A saved Mon-Fri ("1-5") opens as "week" with those five days.
+  if (p.interval === 'weekdays') return true
   if (p.interval === 'month' && (p.dayOfMonth ?? 1) > 28) return false
   const norm = (c: string) => c.trim().split(/\s+/).join(' ')
   return buildRecurringCron({ interval: p.interval, everyN: 1, hour: p.hour ?? 0, minute: p.minute ?? 0,
@@ -485,6 +488,7 @@ function hydrateSchedule() {
   const sc = bc.value?.schedule
   scheduleMode.value = sc?.mode || 'saved'
   const p = sc?.cron && cronFitsBuilder(sc.cron) ? parseRecurringCron(sc.cron) : null
+  if (p?.interval === 'weekdays') Object.assign(p, { interval: 'week', days: [1, 2, 3, 4, 5] })
   sched.value = p
     ? { interval: p.interval as any, hour: p.hour ?? 8, minute: p.minute ?? 0, days: p.days ?? [0], dayOfMonth: p.dayOfMonth ?? 1 }
     : { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1 }
