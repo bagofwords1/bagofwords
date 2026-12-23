@@ -161,6 +161,11 @@ from app.schemas.data_sources.configs import (
     JaegerNoAuthCredentials,
     JaegerBasicCredentials,
     JaegerBearerCredentials,
+    # Tempo
+    TempoConfig,
+    TempoNoAuthCredentials,
+    TempoBasicCredentials,
+    TempoBearerCredentials,
     # Microsoft Intune
     IntuneConfig,
     IntuneCredentials,
@@ -2093,6 +2098,35 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             },
         ),
         client_path="app.data_sources.clients.jaeger_client.JaegerClient",
+        version="beta",
+    ),
+    "tempo": DataSourceRegistryEntry(
+        type="tempo",
+        category="infra",
+        title="Grafana Tempo",
+        description="Distributed tracing backend. Search traces and measure latency and errors with TraceQL; each service that sends traces is discovered as a table.",
+        config_schema=TempoConfig,
+        credentials_auth=AuthOptions(
+            default="none",
+            by_auth={
+                "none": AuthVariant(
+                    title="No Auth (network-gated)",
+                    schema=TempoNoAuthCredentials,
+                    scopes=["system"],
+                ),
+                "basic": AuthVariant(
+                    title="Username / Password (Basic)",
+                    schema=TempoBasicCredentials,
+                    scopes=["system", "user"],
+                ),
+                "bearer": AuthVariant(
+                    title="Bearer Token",
+                    schema=TempoBearerCredentials,
+                    scopes=["system", "user"],
+                ),
+            },
+        ),
+        client_path="app.data_sources.clients.tempo_client.TempoClient",
         version="beta",
     ),
     "databricks_sql": DataSourceRegistryEntry(

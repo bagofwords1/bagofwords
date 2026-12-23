@@ -121,6 +121,7 @@ All **69 registered catalog types** accept the indexing callback and can cancel 
 | `posthog` | Lifecycle only: fixed definition or no shared catalog | [posthog_client.py](../../backend/app/data_sources/clients/posthog_client.py#L218) |
 | `prometheus` | `metrics` | [prometheus_client.py](../../backend/app/data_sources/clients/prometheus_client.py#L340) |
 | `jaeger` | `services` | [jaeger_client.py](../../backend/app/data_sources/clients/jaeger_client.py#L254) |
+| `tempo` | `services` | [tempo_client.py](../../backend/app/data_sources/clients/tempo_client.py#L197) |
 | `databricks_sql` | `columns`, `metadata_fallback`, `reading_columns` | [databricks_sql_client.py](../../backend/app/data_sources/clients/databricks_sql_client.py#L210) |
 | `spark_connect` | `databases`, `tables` | [spark_connect_client.py](../../backend/app/data_sources/clients/spark_connect_client.py#L398) |
 | `powerbi` | `admin_scan`, `assembling_models`, `inspected_models`, `listing_workspaces`, `model_introspection`, `model_metadata`, `relationships`, `reused_models`, `unreadable_models`, `workspace_models`, `workspace_reports` | [powerbi_client.py](../../backend/app/data_sources/clients/powerbi_client.py#L1362) |
