@@ -73,7 +73,8 @@ def test_metadata(parse, frontmatter, expected):
     (b"  \n", "blank.md", "instruction_import.empty"),
     (b"---\ntitle: x\n---\n", "meta-only.md", "instruction_import.empty"),
     (b"a" * (1024 * 1024 + 1), "big.md", "instruction_import.too_large"),
-])
+# Named, or pytest puts the whole 1 MB file in the test id and CI's log stalls on it.
+], ids=["docx", "binary", "nul", "blank", "meta-only", "too-large"])
 def test_rejected_files(parse, content, name, code):
     response = parse(content, name)
     assert response.status_code == 400, response.text
