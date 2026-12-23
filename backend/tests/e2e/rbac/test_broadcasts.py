@@ -1294,3 +1294,27 @@ def test_approver_emails_go_one_per_person_through_the_orgs_email(cast, monkeypa
     asyncio.run(broadcast_service._send_notice_email(c["org"], ["a@example.test", "b@example.test"], "S", "T"))
     assert [k["recipients"] for k in calls] == [["a@example.test"], ["b@example.test"]]
     assert all(k["organization_id"] == c["org"] and k["purpose"] == "system" and k["body"] == "T" for k in calls)
+
+
+@pytest.mark.e2e
+def test_a_broadcast_can_turn_off_its_approver_emails_without_losing_its_approval(
+        cast, test_client, launched, mailed, enterprise_license, create_role, assign_role):
+    c = cast({"broadcast_second_approver_above": 1})
+    _sender_role(c, create_role, assign_role, c["plain"])
+    created = _personal(test_client, c)
+    bid, run_id = created["broadcast"]["id"], created["run"]["id"]
+    h = _h(c["admin"]["token"], c["org"])
+    assert created["broadcast"]["email_approvers"] is True
+    assert test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["plain"]["user_id"], "role": "edit"},
+                            headers=h).status_code == 200
+    v = test_client.get(f"/api/broadcasts/{bid}", headers=h).json()["broadcast"]["version"]
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"email_approvers": False}, headers=h)
+    assert r.status_code == 200 and r.json()["broadcast"]["email_approvers"] is False
+    assert r.json()["broadcast"]["version"] == v, "a notice setting is not a change to what is sent"
+    mailed.clear()
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=h)
+    assert r.status_code == 200 and r.json()["run"]["status"] == "waiting_approval"
+    assert mailed == []
+    notes = test_client.get("/api/notifications", headers=_h(c["plain"]["token"], c["org"])).json()
+    items = notes.get("items", notes) if isinstance(notes, dict) else notes
+    assert any("second approver" in (n.get("title") or "") for n in items), "the bell still goes"

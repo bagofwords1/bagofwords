@@ -222,6 +222,17 @@
                   </div>
                 </div>
               </div>
+              <div class="flex gap-2 items-start" data-testid="broadcast-approver-email-row">
+                <span class="text-ink-muted w-24 flex-shrink-0">{{ $t('broadcasts.panel.approvals') }}</span>
+                <span class="space-y-0.5">
+                  <label class="inline-flex items-center gap-1" :class="!canEdit ? 'opacity-50' : ''">
+                    <input type="checkbox" class="rounded" :checked="bc.email_approvers !== false" :disabled="!canEdit || busy"
+                      data-testid="broadcast-email-approvers" @change="toggleApproverEmail" />
+                    {{ $t('broadcasts.panel.emailApprovers') }}
+                  </label>
+                  <span class="block text-ink-muted" dir="auto">{{ perms?.email_configured === false ? $t('broadcasts.panel.emailApproversNoSmtp') : $t('broadcasts.panel.emailApproversHint') }}</span>
+                </span>
+              </div>
             </section>
 
             <!-- Sharing -->
@@ -566,6 +577,11 @@ async function toggleChannel(c: string) {
   const next = bc.value.channels.includes(c) ? bc.value.channels.filter((x: string) => x !== c) : [...bc.value.channels, c]
   if (!next.length) return
   await act('channels', () => api.update(bc.value.id, { channels: next }))
+  await loadOne(bc.value.id)
+}
+// Settings, not content: changing it keeps the approval.
+async function toggleApproverEmail() {
+  await act('approverEmail', () => api.update(bc.value.id, { email_approvers: bc.value.email_approvers === false }))
   await loadOne(bc.value.id)
 }
 async function approve() {

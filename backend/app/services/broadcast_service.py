@@ -76,7 +76,7 @@ VERSIONED_FIELDS = (
     "audience_group_ids", "audience_user_ids", "shared_step_ids", "details", "message",
     "channels", "llm_model_id",
 )
-SETTING_FIELDS = ("auto_send",)
+SETTING_FIELDS = ("auto_send", "email_approvers")
 
 # Running tasks by run id, so tests (and shutdown) can await them.
 _RUN_TASKS: Dict[str, asyncio.Task] = {}
@@ -370,6 +370,7 @@ class BroadcastService:
             shared_step_ids=v.get("shared_step_ids") or None, details=v.get("details") or None,
             message=msg, channels=v.get("channels") or [CHANNEL_IN_APP],
             llm_model_id=v.get("llm_model_id"), auto_send=bool(v.get("auto_send", False)),
+            email_approvers=bool(v.get("email_approvers", True)),
             version=1,
         )
         db.add(b)
@@ -2046,6 +2047,8 @@ class BroadcastService:
         effort: skipped when the organization has no outgoing email, sent in
         the background so an approval click does not wait on SMTP."""
         try:
+            if getattr(b, "email_approvers", True) is False:
+                return
             if not await self.email_available(db, b.organization_id):
                 return
             from app.models.user import User
