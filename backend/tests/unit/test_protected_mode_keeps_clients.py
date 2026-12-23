@@ -1,10 +1,10 @@
-"""Company-filtered (protected) code execution keeps the built-in BOW source.
+"""Company-filtered (protected) code execution keeps every client reachable.
 
-When any client in a run is company-filtered, the sandbox hands the code only
-the protected clients. The built-in BOW client is the one exception: it must
-stay reachable, or every BOW usage question asked in a folder that also holds
-a company-filtered source fails with KeyError. Every other unprotected client
-is still withheld, and the exception follows the client's type, not its key.
+A run with a company-filtered client used to hand the code only the protected
+clients (and the built-in BOW source), so an agent holding both kinds failed
+with KeyError on its unprotected connections, which its schema still showed.
+Every client now stays reachable: the built-in BOW source, and any other
+unprotected client next to a protected one.
 
 A result is marked as BOW data (df.attrs["bow_source"]) only when the BOW
 client answered a query in that execution. The client is shared by every step
@@ -17,7 +17,6 @@ import pandas as pd
 import pytest
 
 from app.ai.code_execution.code_execution import StreamingCodeExecutor
-from app.ai.code_execution.sandbox.runner import SandboxExecutionError
 from app.data_sources.clients.bow_client import BowClient
 
 
@@ -88,18 +87,32 @@ def test_protected_client_and_bow_are_both_reachable_in_one_run():
 
 
 @pytest.mark.parametrize("plain_key", ["postgres:main", "sales", "bow"])
-def test_other_unprotected_clients_are_still_withheld(plain_key):
-    # "bow" as a key on a client that is not the BOW source is withheld too:
-    # the exception is the client's type, never its name.
+def test_other_unprotected_clients_are_reachable_too(plain_key):
     clients = {
-        plain_key: _Client({"secret": [1]}),
+        plain_key: _Client({"plain": [1, 2]}),
         "finance": _Client({"amount": [1]}, company_filtered=True),
     }
 
-    with pytest.raises(SandboxExecutionError) as ei:
-        _run(_reads(plain_key), clients)
+    df, _, _ = _run(_reads(plain_key), clients)
 
-    assert ei.value.exc_type == "KeyError"
+    assert df["plain"].tolist() == [1, 2]
+
+
+def test_protected_and_unprotected_clients_are_both_reachable_in_one_run():
+    clients = {
+        "Ops Agent:Legacy Warehouse": _Client({"run": ["P-1", "P-2"]}),
+        "Ops Agent:Finance Prod": _Client({"amount": [10]}, company_filtered=True),
+    }
+    code = (
+        "def generate_df(ds_clients, excel_files):\n"
+        "    a = ds_clients['Ops Agent:Legacy Warehouse'].execute_query('SELECT run FROM job_runs')\n"
+        "    b = ds_clients['Ops Agent:Finance Prod'].execute_query('SELECT amount FROM t')\n"
+        "    return pd.DataFrame({'rows': [len(a), len(b)]})\n"
+    )
+
+    df, _, _ = _run(code, clients)
+
+    assert df["rows"].tolist() == [2, 1]
 
 
 def test_without_a_protected_client_every_client_is_reachable():
