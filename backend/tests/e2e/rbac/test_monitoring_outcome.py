@@ -358,3 +358,59 @@ def test_a_failure_made_up_for_by_a_later_step_does_not_make_the_run_partial(
     runs = _service(world, "manager_b", {"dataset": "runs", "query": f"run_id:{run}",
                                         "columns": ["outcome", "outcome_source"]})
     assert (runs.outcome[0], runs.outcome_source[0]) == (expected, "rules")
+
+
+def test_an_upgrade_fills_recent_outcomes_on_start_with_no_manual_step(world, monkeypatch):
+    """Calls recorded before outcomes existed get one from the server's own
+    startup pass: no one has to run the backfill script. A later start finds
+    nothing to do."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from app.services.diagnosis import sweep
+
+    mixed = world["runs"]["mixed"]
+    # As an older version left them: calls and the run without an outcome.
+    _sql("UPDATE tool_executions SET outcome = NULL, outcome_source = NULL, agent_ids = NULL "
+         "WHERE agent_execution_id = :r", r=mixed)
+    _sql("UPDATE agent_executions SET outcome = NULL, outcome_source = NULL WHERE id = :r", r=mixed)
+    monkeypatch.setattr(sweep, "INITIAL_DELAY_SECONDS", 0)
+    monkeypatch.setattr(sweep, "PAUSE_SECONDS", 0)
+    url = os.environ["TEST_DATABASE_URL"].replace("sqlite://", "sqlite+aiosqlite://", 1).replace(
+        "postgresql://", "postgresql+asyncpg://", 1)
+
+    async def start():
+        engine = create_async_engine(url)
+        try:
+            factory = async_sessionmaker(engine, expire_on_commit=False)
+            await sweep._guarded(factory)  # what start_background_sweep runs on boot
+            return await sweep.run_outcome_backfill(factory, pause_seconds=0)  # the next boot
+        finally:
+            await engine.dispose()
+    again = asyncio.run(start())
+
+    rows = _sql("SELECT outcome, outcome_source FROM tool_executions WHERE agent_execution_id = :r "
+                "ORDER BY started_at", r=mixed)
+    assert [r[0] for r in rows] == ["ok", "error", "error", "empty"]
+    assert {r[1] for r in rows} == {"backfill"}
+    run = _sql("SELECT outcome, step_error_count, step_empty_count FROM agent_executions WHERE id = :r", r=mixed)[0]
+    assert tuple(run) == ("partial", 2, 1)
+    assert again == {"calls": 0, "runs": 0}
+
+
+def test_the_startup_pass_reads_only_the_recent_window(world, monkeypatch):
+    from app.services.diagnosis import sweep
+    assert sweep.OUTCOME_DAYS == 30
+    old = world["runs"]["judged"]
+    _sql("UPDATE tool_executions SET outcome = NULL, outcome_source = NULL, created_at = :t "
+         "WHERE agent_execution_id = :r", r=old, t=NOW - timedelta(days=45))
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    url = os.environ["TEST_DATABASE_URL"].replace("sqlite://", "sqlite+aiosqlite://", 1).replace(
+        "postgresql://", "postgresql+asyncpg://", 1)
+
+    async def go():
+        engine = create_async_engine(url)
+        try:
+            return await sweep.run_outcome_backfill(async_sessionmaker(engine, expire_on_commit=False), pause_seconds=0)
+        finally:
+            await engine.dispose()
+    asyncio.run(go())
+    assert _sql("SELECT outcome FROM tool_executions WHERE agent_execution_id = :r", r=old)[0][0] is None

@@ -11,6 +11,12 @@ keep becoming pending after startup: a run whose process died before the
 early judge hook indexed it only counts as pending once it turns stale an
 hour later — after the startup sweep of the very restart that orphaned it.
 
+After indexing, the startup pass also fills the outcome of the last
+OUTCOME_DAYS of tool calls that finished before outcomes were recorded
+(step_outcome.backfill_recent): an upgrade needs no manual step. Every
+finished call gets an outcome, so once that is done each later start costs
+one indexed query and finds nothing.
+
 Disable with ``BOW_DIAGNOSIS_SWEEP=0``. Never runs under ``TESTING``.
 """
 from __future__ import annotations
@@ -31,6 +37,8 @@ PAUSE_SECONDS = 0.05
 INITIAL_DELAY_SECONDS = 3.0
 SCHEDULED_JOB_ID = "diagnosis_rollup_sweep"
 SCHEDULE_MINUTES = 5
+# Calls older than this keep no outcome: the window monitoring questions use.
+OUTCOME_DAYS = 30
 
 _task: Optional[asyncio.Task] = None
 
@@ -71,10 +79,26 @@ async def run_sweep(session_factory, *, batch_size: int = BATCH_SIZE, pause_seco
     return done
 
 
+async def run_outcome_backfill(session_factory, *, batch_size: int = BATCH_SIZE,
+                               pause_seconds: float = PAUSE_SECONDS, days: int = OUTCOME_DAYS) -> dict:
+    """Fill the outcome of recent calls that finished without one (recorded
+    before outcomes existed), then roll up their runs. Idempotent."""
+    from app.services.step_outcome import backfill_recent
+
+    started = time.monotonic()
+    async with session_factory() as db:
+        done = await backfill_recent(db, days=days, batch_size=batch_size, pause_seconds=pause_seconds)
+    if done["calls"] or done["runs"]:
+        logger.info("outcome backfill: %d calls, %d runs in %.1fs", done["calls"], done["runs"],
+                    time.monotonic() - started)
+    return done
+
+
 async def _guarded(session_factory) -> None:
     try:
         await asyncio.sleep(INITIAL_DELAY_SECONDS)
         await run_sweep(session_factory)
+        await run_outcome_backfill(session_factory)
     except asyncio.CancelledError:  # shutdown mid-sweep: the next boot resumes
         raise
     except Exception:  # noqa: BLE001 — never take the worker down
