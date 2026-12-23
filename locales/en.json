@@ -8000,6 +8000,7 @@
     "entity.not_found": "Entity not found",
     "entity.run_failed": "The saved query failed to run. Ask its owner to check it.",
     "entity.monitoring_run_refused": "This saved query reads monitoring data (run history). Running it needs manage access on at least one agent, or organization console access.",
+    "entity.access_rule_refused": "Refused by access rules: {reason}",
     "user.not_found": "User not found",
     "membership.not_found": "Membership not found",
     "role.not_found": "Role not found",

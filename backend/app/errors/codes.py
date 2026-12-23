@@ -126,6 +126,7 @@ class ErrorCode(str, Enum):
     ENTITY_NOT_FOUND = "entity.not_found"
     ENTITY_RUN_FAILED = "entity.run_failed"
     ENTITY_MONITORING_RUN_REFUSED = "entity.monitoring_run_refused"
+    ENTITY_ACCESS_RULE_REFUSED = "entity.access_rule_refused"
     ARTIFACT_NOT_FOUND = "artifact.not_found"
     DASHBOARD_NOT_PUBLISHED = "dashboard.not_published"
     DASHBOARD_SHARE_REQUIRES_PUBLISH = "dashboard.share_requires_publish"
