@@ -45,15 +45,12 @@ import logging
 import zlib
 from typing import Any
 
-try:  # optional at import time so the module never hard-fails on a slim install
-    import orjson as _orjson
-except ImportError:  # pragma: no cover - orjson is a declared dependency
-    _orjson = None
-
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import JSON, String, Text
 from sqlalchemy.sql import ColumnElement
 from sqlalchemy.types import TypeDecorator
+
+from app.core import fast_json
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +80,7 @@ _COMPRESS_MIN_BYTES = 512
 # tests/unit/test_encrypted_json_perf.py). It is the level at which BOTH the
 # read and the write of an encrypted payload land at or below the plaintext
 # baseline: the smaller ciphertext speeds decryption up by more than the extra
-# compression costs, while writes still finish sooner thanks to orjson. Level 1
+# compression costs, while writes stay close to it thanks to the fast writer. Level 1
 # leaves reads marginally slower; level 6 pays too much on writes.
 _COMPRESS_LEVEL = 4
 
@@ -101,42 +98,40 @@ _fernet_cache: dict[str, Fernet] = {}
 def _dumps(value: Any) -> bytes:
     """Serialize a payload to JSON bytes.
 
-    orjson is several times faster than the stdlib encoder, and it is what lets
-    an encrypted write finish sooner than the plaintext write it replaces.
-    ``OPT_NON_STR_KEYS`` matches the stdlib's coercion of non-string dict keys so
-    an encrypted column accepts exactly what the plaintext column accepted.
+    The fast writer is over twice as fast as the stdlib encoder, which pays for
+    the compression and the cipher. Non-string dict keys are coerced as the
+    stdlib does, so an encrypted column accepts what the plaintext column
+    accepted.
 
-    One deliberate difference: orjson writes non-finite floats (``NaN``,
-    ``Infinity`` — which reach ``Step.data`` from pandas) as ``null``, where the
-    stdlib emits the bare literals. The literals are not valid JSON, and today a
+    One deliberate difference: non-finite floats (``NaN``, ``Infinity`` — which
+    reach ``Step.data`` from pandas) are written as ``null``, where the stdlib
+    emits the bare literals. The literals are not valid JSON, and today a
     payload containing them fails the INSERT outright on PostgreSQL, so
     normalizing to ``null`` widens what can be stored rather than narrowing it.
     """
-    if _orjson is not None:
-        try:
-            return _orjson.dumps(value, option=_orjson.OPT_NON_STR_KEYS)
-        except TypeError:
-            # The stdlib encoder accepts a few shapes orjson rejects; never let
-            # the faster path narrow what a column can store.
-            pass
-    return json.dumps(value, separators=(",", ":")).encode("utf-8")
+    try:
+        return fast_json.dumps(value)
+    except ValueError:
+        # The stdlib encoder accepts a few shapes the fast writer rejects; never
+        # let the faster path narrow what a column can store.
+        text = json.dumps(value, separators=(",", ":"))
+        if "NaN" in text or "Infinity" in text:
+            text = json.dumps(json.loads(text, parse_constant=lambda _: None), separators=(",", ":"))
+        return text.encode("utf-8")
 
 
 def _loads(raw: bytes) -> Any:
     """Parse payload bytes back.
 
     Falls back to the stdlib because the two parsers do not accept the same
-    input: ``json.dumps`` emits bare ``NaN``/``Infinity`` (which orjson rejects)
-    for the non-finite floats that reach ``Step.data`` from pandas. Anything
-    ``_dumps`` can write, this must be able to read — a payload that encrypts
-    but will not decrypt is data loss.
+    input (an escaped lone surrogate, very deep nesting). Anything ``_dumps``
+    can write, now or in an earlier release, this must be able to read — a
+    payload that encrypts but will not decrypt is data loss.
     """
-    if _orjson is not None:
-        try:
-            return _orjson.loads(raw)
-        except Exception:
-            pass
-    return json.loads(raw.decode("utf-8"))
+    try:
+        return fast_json.loads(raw)
+    except ValueError:
+        return json.loads(raw.decode("utf-8"))
 
 
 def _get_fernet() -> Fernet | None:
