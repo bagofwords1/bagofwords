@@ -42,6 +42,25 @@ _CONNECT_RETRY_BACKOFF_SECONDS = 3
 # 08001 = unable to establish connection, 08S01 = communication link failure).
 _TRANSIENT_SQLSTATES = {"HYT00", "HYT01", "08001", "08S01"}
 
+# A grant-table rule compiles to `g.key = r.key AND <exact text of g.key> = <exact
+# text of r.key>` (fabric_company_rls.protect_query). Within one of these families
+# the native comparison widens without a conversion error and every value has a
+# single text form, so a filter column and the grant column may differ in width
+# (int and bigint, varchar and nvarchar). Across families T-SQL would convert text
+# to a number or a GUID and fail on the first value that doesn't parse, and
+# uniqueidentifier compares its text without case, so those must match exactly.
+_KEY_TYPE_FAMILIES = (
+    frozenset({"tinyint", "smallint", "int", "bigint"}),
+    frozenset({"varchar", "nvarchar"}),
+)
+
+
+def _comparable_key_types(key_type, granted_type) -> bool:
+    if key_type is None or granted_type is None:
+        return False
+    return key_type == granted_type or any(
+        key_type in family and granted_type in family for family in _KEY_TYPE_FAMILIES)
+
 
 class MsFabricClient(CatalogReaderGuard, DataSourceClient):
     """Client for Microsoft Fabric Warehouse/Lakehouse SQL endpoints."""
@@ -282,7 +301,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                             SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE
                             FROM INFORMATION_SCHEMA.COLUMNS c JOIN INFORMATION_SCHEMA.TABLES t
                               ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-                            WHERE t.TABLE_TYPE = 'BASE TABLE' AND c.TABLE_SCHEMA = ? ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
+                            WHERE t.TABLE_TYPE IN ('BASE TABLE', 'VIEW') AND c.TABLE_SCHEMA = ? ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
                         """, schema)
                         for s_, n, column, dtype in cursor.fetchall():
                             if s_ == schema and n in names:
@@ -304,17 +323,23 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
             for rule in policy.tables:
                 try:
                     require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
-                    if rule.uses_grant_table and catalog[rule.table].get(rule.company_column) != grants[policy.company_column]:
+                    key_type = catalog[rule.table].get(rule.company_column)
+                    granted_type = grants[policy.company_column] if rule.uses_grant_table else None
+                    if rule.uses_grant_table and not _comparable_key_types(key_type, granted_type):
                         if problems is None:
                             raise ValueError("Incompatible grant schema")
-                        raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+                        raise PolicyMappingError(
+                            f"The filter column {rule.company_column} on {rule.table} is {key_type}, and "
+                            f"{policy.grants_table}.{policy.company_column} is {granted_type}. Both must be "
+                            "whole numbers (tinyint, smallint, int, bigint), both text (varchar, nvarchar), "
+                            "or both uniqueidentifier.")
                 except PolicyMappingError as exc:
                     fail(rule.table, str(exc))
             return catalog
         except PolicyMappingError:
             raise
         except Exception:
-            raise ValueError("The configured base tables and grant columns could not be verified") from None
+            raise ValueError("The configured tables and grant columns could not be verified") from None
 
     def has_company_grant(self, rule):
         self.refuse_catalog_reader()

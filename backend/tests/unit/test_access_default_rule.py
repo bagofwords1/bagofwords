@@ -346,6 +346,103 @@ def test_fabric_validator_reads_each_schema_once_and_reports_every_table():
         client.validate_company_policy(expanded)
 
 
+def _fabric_client_over(columns, queries=None):
+    """A Fabric client whose catalog query honors the TABLE_TYPE filter it sends.
+    `columns` rows: (schema, table, column, data_type, table_type)."""
+    import re
+    from contextlib import contextmanager
+
+    from app.data_sources.clients.ms_fabric_client import MsFabricClient
+
+    class Cursor:
+        def execute(self, sql, *params):
+            if queries is not None:
+                queries.append(sql)
+            kinds = set(re.findall(r"'(BASE TABLE|VIEW)'", sql.split("TABLE_TYPE", 1)[1].split("AND", 1)[0]))
+            self.rows = [row[:4] for row in columns if row[0] == params[0] and row[4] in kinds]
+
+        def fetchall(self):
+            return self.rows
+
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cursor()
+
+    client = MsFabricClient.__new__(MsFabricClient)
+    client._session = contextmanager(lambda: (yield Conn()))
+    return client
+
+
+def test_fabric_validator_accepts_views_and_key_types_of_one_family():
+    """A view is protected like a table (its rows are filtered on its own output
+    column), and a filter column may differ from the grant column in width only:
+    int/bigint, or varchar/nvarchar. Across families, and for uniqueidentifier, the
+    types must match exactly, and the message names both types."""
+    columns = [
+        ("dbo", "grants", "employee", "varchar", "BASE TABLE"),
+        ("dbo", "grants", "company", "int", "BASE TABLE"),
+        ("dbo", "sales", "company_id", "int", "BASE TABLE"),
+        ("dbo", "v_sales", "company_id", "int", "VIEW"),
+        ("dbo", "wide", "company_id", "bigint", "BASE TABLE"),
+        ("dbo", "narrow", "company_id", "tinyint", "VIEW"),
+        ("dbo", "texty", "company_id", "varchar", "BASE TABLE"),
+        ("dbo", "guid", "company_id", "uniqueidentifier", "BASE TABLE"),
+    ]
+    queries = []
+    client = _fabric_client_over(columns, queries)
+    catalog = {name: (col,) for name, col in [
+        ("dbo.sales", "company_id"), ("dbo.v_sales", "company_id"), ("dbo.wide", "company_id"),
+        ("dbo.narrow", "company_id"), ("dbo.texty", "company_id"), ("dbo.guid", "company_id"),
+        ("dbo.gone", "company_id")]}
+    catalog["dbo.grants"] = ("employee", "company")
+    expanded = expand_policy(CompanyPolicy(grants_table="dbo.grants", employee_column="employee",
+                                           company_column="company", default_rule={"filter_columns": ["company_id"]}),
+                             catalog).policy
+    problems = {}
+    schemas = client._validated_policy_catalog(expanded, problems)
+    assert len(queries) == 1
+    assert set(problems) == {"dbo.texty", "dbo.guid", "dbo.gone"}
+    assert "is varchar" in problems["dbo.texty"] and "is int" in problems["dbo.texty"]
+    assert "is uniqueidentifier" in problems["dbo.guid"]
+    assert "Could not find the mapped table dbo.gone" in problems["dbo.gone"]
+    assert {"dbo.sales", "dbo.v_sales", "dbo.wide", "dbo.narrow"} <= set(schemas)
+    # Unrecorded validation (the draft preview) still fails closed on any problem.
+    with pytest.raises(ValueError):
+        client.validate_company_policy(expanded)
+
+
+@pytest.mark.parametrize(("key_type", "granted_type", "ok"), [
+    ("int", "int", True), ("int", "bigint", True), ("tinyint", "bigint", True), ("smallint", "int", True),
+    ("varchar", "nvarchar", True), ("nvarchar", "nvarchar", True),
+    ("uniqueidentifier", "uniqueidentifier", True),
+    ("int", "varchar", False), ("nvarchar", "bigint", False),
+    ("uniqueidentifier", "varchar", False), ("varchar", "uniqueidentifier", False),
+    ("char", "varchar", False), ("decimal", "int", False), ("int", None, False), (None, "int", False),
+])
+def test_fabric_key_types_compare_within_one_family_only(key_type, granted_type, ok):
+    from app.data_sources.clients.ms_fabric_client import _comparable_key_types
+
+    assert _comparable_key_types(key_type, granted_type) is ok
+
+
+def test_fabric_validator_accepts_a_view_as_the_grant_table():
+    """Under the default rule a grant view stays a lookup (no reader reads it) and
+    the tables it grants are checked against its column type."""
+    columns = [("dbo", "grants_v", "employee", "varchar", "VIEW"), ("dbo", "grants_v", "company", "bigint", "VIEW"),
+               ("dbo", "sales", "company_id", "int", "BASE TABLE")]
+    expansion = expand_policy(CompanyPolicy(grants_table="dbo.grants_v", employee_column="employee",
+                                            company_column="company", default_rule={"filter_columns": ["company_id"]}),
+                              {"dbo.grants_v": ("employee", "company"), "dbo.sales": ("company_id",)})
+    assert expansion.status["dbo.grants_v"] == "lookup"
+    assert [r.table for r in expansion.policy.tables] == ["dbo.sales"]
+    problems = {}
+    _fabric_client_over(columns)._validated_policy_catalog(expansion.policy, problems)
+    assert problems == {}
+
+
 def test_duckdb_validator_reports_every_table_for_flat_connectors():
     """DuckDB and QVD connections name tables without a schema, like SQLite."""
     import duckdb
