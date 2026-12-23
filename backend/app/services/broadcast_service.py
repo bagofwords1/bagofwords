@@ -2028,9 +2028,55 @@ class BroadcastService:
     async def _notify_approvers(self, db, b, run, *, title: str, exclude: Sequence[str] = ()):
         ids = [u for u in await self.approvers(db, b) if u not in exclude]
         if ids:
+            body = f"{run.to_send} messages are written and waiting for review."
             await self._notify(db, b.organization_id, ids, type="broadcast_approval", title=title,
-                               body=f"{run.to_send} messages are written and waiting for review.",
-                               link=self.panel_link(b), group_key=f"broadcast-approval:{run.id}", source_id=run.id)
+                               body=body, link=self.panel_link(b), group_key=f"broadcast-approval:{run.id}",
+                               source_id=run.id)
+            exp = run.expires_at.replace(tzinfo=None) if run.expires_at else None
+            left = (exp - _now()) if exp else PENDING_TTL
+            hours = max(1, round(left.total_seconds() / 3600))
+            await self._email_users(db, b, ids, subject=title, lines=[
+                body, "", f"Review and approve: {self._base_url()}{self.panel_link(b)}", "",
+                f"Nothing is sent until it is approved. If nobody approves it within about {hours} hours, "
+                "this run is not sent."])
+
+    async def _email_users(self, db, b, user_ids: Sequence[str], *, subject: str, lines: Sequence[str]):
+        """The same notice by email, for people who are not in the app when
+        a run waits on them (the bell alone let runs expire unseen). Best
+        effort: skipped when the organization has no outgoing email, sent in
+        the background so an approval click does not wait on SMTP."""
+        try:
+            if not await self.email_available(db, b.organization_id):
+                return
+            from app.models.user import User
+            to = []
+            for uid in dict.fromkeys(str(u) for u in user_ids):
+                u = await db.get(User, uid)
+                if u is not None and getattr(u, "email", None):
+                    to.append(u.email)
+            if to:
+                self._queue_notice_email(str(b.organization_id), to, subject, "\n".join(lines))
+        except Exception:  # noqa: BLE001
+            logger.exception("broadcast: approver email failed")
+
+    def _queue_notice_email(self, organization_id: str, to: List[str], subject: str, text: str):
+        from app.core.fire_and_forget import spawn
+        import contextvars
+        return spawn(self._send_notice_email(organization_id, to, subject, text), context=contextvars.Context())
+
+    async def _send_notice_email(self, organization_id: str, to: List[str], subject: str, text: str):
+        from app.dependencies import async_session_maker
+        from app.services.notification_service import NotificationService
+        async with async_session_maker() as db:
+            for addr in to:  # one each: approvers don't see each other's address
+                try:
+                    r = await NotificationService().send_custom_email(
+                        recipients=[addr], subject=subject[:300], body=text, retries=1, timeout=30,
+                        db=db, organization_id=organization_id, purpose="system")
+                    if r.status != "sent":
+                        logger.warning("broadcast: approver email not sent: %s", getattr(r, "error", None))
+                except Exception:  # noqa: BLE001
+                    logger.exception("broadcast: approver email failed")
 
     # ── scheduling ────────────────────────────────────────────────────────
 
@@ -2109,9 +2155,13 @@ class BroadcastService:
                     b.consecutive_expired = (b.consecutive_expired or 0) + 1
                     if b.consecutive_expired >= MAX_CONSECUTIVE_EXPIRED and b.status != STATUS_PAUSED:
                         b.status = STATUS_PAUSED
+                        paused = f"“{b.title}” was paused after {MAX_CONSECUTIVE_EXPIRED} runs nobody approved"
                         await self._notify(db, b.organization_id, [b.user_id], type="broadcast_paused",
-                                           title=f"“{b.title}” was paused after {MAX_CONSECUTIVE_EXPIRED} runs nobody approved",
+                                           title=paused,
                                            link=self.panel_link(b), group_key=f"broadcast-paused:{b.id}:{r.id}")
+                        await self._email_users(db, b, [b.user_id], subject=paused, lines=[
+                            paused + ". Scheduled runs stop until it is resumed.", "",
+                            f"Open it: {self._base_url()}{self.panel_link(b)}"])
             await db.commit()
             # WhatsApp copies that waited their full time go by the next channel.
             overdue = (await db.execute(select(BroadcastDelivery).where(
