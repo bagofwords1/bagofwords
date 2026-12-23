@@ -18,6 +18,7 @@ from app.dependencies import get_async_db, get_current_organization, release_req
 from app.schemas.user_profile_schema import UserProfileSchema
 from app.schemas.organization_schema import (
     MEMBERSHIP_NOTE_MAX_LENGTH,
+    MyAccessSchema,
 )
 from app.services.organization_service import OrganizationService
 from app.services.llm_service import LLMService
@@ -106,6 +107,18 @@ async def update_my_instructions(
     membership.note = note or None
     await db.commit()
     return UserInstructionsSchema(note=membership.note)
+
+
+@router.get("/users/me/access", response_model=MyAccessSchema)
+async def get_my_access(
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """The current user's own roles and groups in the active organization, for
+    Account Settings. Self-service: listing groups org-wide needs member
+    management rights, seeing your own does not."""
+    return await organization_service.get_user_access(db, organization, current_user)
 
 
 # Hard cap on group names in the viewer payload. The payload rides into every
