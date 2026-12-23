@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.662 (December 23, 2026)
+- Added Grafana Loki as a data source: search and count logs with LogQL
+
 ## Version 0.0.661 (December 22, 2026)
 - Added an org chart view to the Agents page: folders and agents as cards, with search, zoom and a details panel (#2266)
 - Added who has access to each folder and agent in the org chart: everyone, a group or only you; names show only to managers (#2266)
