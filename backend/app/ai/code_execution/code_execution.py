@@ -2587,16 +2587,14 @@ class StreamingCodeExecutor:
             company_filtered = bool(protected_clients)
             from app.ai.code_execution.loadables import ViewerLoadables
             if company_filtered:
-                # The built-in BOW source stays reachable: the BOW service
-                # scopes its reads to the runs this user may see, and it is
-                # never installed for an org that withholds unverified company
-                # content (bow_client.install_bow_client). Dropping it made
-                # every BOW question in a folder with a company-filtered
-                # source fail with KeyError: 'bow'.
-                from app.data_sources.clients.bow_client import BowClient
-                ds_clients = {**protected_clients,
-                              **{name: client for name, client in ds_clients.items()
-                                 if isinstance(client, BowClient)}}
+                # Every client of the run stays reachable, protected or not.
+                # Withholding the unprotected ones left an agent that holds
+                # both kinds unable to read its unprotected connections: the
+                # schema still showed them, and the code failed with a bare
+                # KeyError on their key. Accepted risk: code may carry values
+                # read from a protected client into the text of a query to an
+                # unprotected one. Files, helpers, HTTP and earlier steps stay
+                # withheld below.
                 excel_files = []
                 loadables = ({"steps": {}, "entities": loadables.protected_entities}
                              if isinstance(loadables, ViewerLoadables) else None)
