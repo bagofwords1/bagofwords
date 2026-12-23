@@ -3136,6 +3136,76 @@ class PrometheusConfig(BaseModel):
     )
 
 
+# Grafana Loki (logs via the HTTP API + LogQL)
+class LokiNoAuthCredentials(BaseModel):
+    # Network-gated Loki (in-cluster gateway / VPN) needs no secret.
+    class Config:
+        extra = "allow"
+
+
+class LokiBasicCredentials(BaseModel):
+    username: str = Field(
+        ...,
+        title="Username",
+        description="Username for HTTP Basic auth. For Grafana Cloud, the numeric Loki user ID.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(
+        ...,
+        title="Password",
+        description="Password for HTTP Basic auth. For Grafana Cloud, an access policy token with the logs:read scope.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class LokiBearerCredentials(BaseModel):
+    token: str = Field(
+        ...,
+        title="Bearer Token",
+        description="Sent as 'Authorization: Bearer <token>'. Used when Loki sits behind an auth proxy or gateway.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class LokiConfig(BaseModel):
+    base_url: str = Field(
+        ...,
+        title="Base URL",
+        description="Loki URL, including scheme and port, without /loki/api. Example: http://loki-gateway:80",
+        json_schema_extra={"ui:type": "string"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for self-signed certs on internal hosts.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    org_id: Optional[str] = Field(
+        None,
+        title="Tenant / Org ID",
+        description="Sent as the 'X-Scope-OrgID' header. Needed when Loki runs with multi-tenancy (auth_enabled: true).",
+        json_schema_extra={"ui:type": "string"},
+    )
+    stream_label: Optional[str] = Field(
+        None,
+        title="Stream Label",
+        description="The label whose values become tables, such as app or namespace. Leave blank to use service_name, or the closest label Loki has.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    discovery_lookback_hours: Optional[float] = Field(
+        None,
+        title="Discovery Lookback (hours)",
+        description="How far back to look for log sources and their labels. Defaults to 24. Raise it if a source that logs rarely is missing.",
+        json_schema_extra={"ui:type": "number"},
+    )
+    timeout: Optional[int] = Field(
+        None,
+        title="Request Timeout (seconds)",
+        description="Per-request timeout for the Loki HTTP API. Defaults to 60.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+
 # Jaeger (distributed tracing via the Query JSON HTTP API)
 class JaegerNoAuthCredentials(BaseModel):
     # Network-gated Jaeger (internal :16686 / behind a VPN) needs no secret.

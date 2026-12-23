@@ -74,6 +74,7 @@ def _https(url):
 CASES = [
     # A session opened per operation.
     ("prometheus", lambda u: _client("prometheus_client", "PrometheusClient")(base_url=u)),
+    ("loki", lambda u: _client("loki_client", "LokiClient")(base_url=u)),
     ("jaeger", lambda u: _client("jaeger_client", "JaegerClient")(base_url=u)),
     ("zabbix", lambda u: _client("zabbix_client", "ZabbixClient")(url=u, api_token="t")),
     ("servicenow", lambda u: _client("servicenow_client", "ServiceNowClient")(instance_url=u, access_token="t")),

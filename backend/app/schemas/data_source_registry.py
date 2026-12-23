@@ -156,6 +156,11 @@ from app.schemas.data_sources.configs import (
     PrometheusNoAuthCredentials,
     PrometheusBasicCredentials,
     PrometheusBearerCredentials,
+    # Loki
+    LokiConfig,
+    LokiNoAuthCredentials,
+    LokiBasicCredentials,
+    LokiBearerCredentials,
     # Jaeger
     JaegerConfig,
     JaegerNoAuthCredentials,
@@ -2064,6 +2069,35 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             },
         ),
         client_path="app.data_sources.clients.prometheus_client.PrometheusClient",
+        version="beta",
+    ),
+    "loki": DataSourceRegistryEntry(
+        type="loki",
+        category="infra",
+        title="Grafana Loki",
+        description="Log aggregation system. Search logs and count events with LogQL; each service that logs is discovered as a table.",
+        config_schema=LokiConfig,
+        credentials_auth=AuthOptions(
+            default="none",
+            by_auth={
+                "none": AuthVariant(
+                    title="No Auth (network-gated)",
+                    schema=LokiNoAuthCredentials,
+                    scopes=["system"],
+                ),
+                "basic": AuthVariant(
+                    title="Username / Password (Basic)",
+                    schema=LokiBasicCredentials,
+                    scopes=["system", "user"],
+                ),
+                "bearer": AuthVariant(
+                    title="Bearer Token",
+                    schema=LokiBearerCredentials,
+                    scopes=["system", "user"],
+                ),
+            },
+        ),
+        client_path="app.data_sources.clients.loki_client.LokiClient",
         version="beta",
     ),
     "jaeger": DataSourceRegistryEntry(

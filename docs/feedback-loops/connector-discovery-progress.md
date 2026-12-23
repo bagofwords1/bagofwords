@@ -120,6 +120,7 @@ All **69 registered catalog types** accept the indexing callback and can cancel 
 | `opensearch` | `aliases`, `indices` | [opensearch_client.py](../../backend/app/data_sources/clients/opensearch_client.py#L332) |
 | `posthog` | Lifecycle only: fixed definition or no shared catalog | [posthog_client.py](../../backend/app/data_sources/clients/posthog_client.py#L218) |
 | `prometheus` | `metrics` | [prometheus_client.py](../../backend/app/data_sources/clients/prometheus_client.py#L340) |
+| `loki` | `log streams` | [loki_client.py](../../backend/app/data_sources/clients/loki_client.py#L195) |
 | `jaeger` | `services` | [jaeger_client.py](../../backend/app/data_sources/clients/jaeger_client.py#L254) |
 | `databricks_sql` | `columns`, `metadata_fallback`, `reading_columns` | [databricks_sql_client.py](../../backend/app/data_sources/clients/databricks_sql_client.py#L210) |
 | `spark_connect` | `databases`, `tables` | [spark_connect_client.py](../../backend/app/data_sources/clients/spark_connect_client.py#L398) |
