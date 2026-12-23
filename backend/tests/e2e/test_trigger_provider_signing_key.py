@@ -242,3 +242,13 @@ def test_report_webhook_stays_off_until_its_key_is_pasted(test_client, account, 
     assert _send(test_client, hook, key).status_code == 200
     assert _send(test_client, hook, _key()).status_code == 401
     assert test_client.post(f"{url}/{hook['id']}/rotate", headers=headers).status_code == 409
+
+
+@pytest.mark.parametrize("source,auth_mode,header", [
+    ("generic", "token", "Authorization"),
+    ("github", "hmac", "X-Hub-Signature-256"),
+])
+def test_credential_with_non_ascii_text_is_refused(test_client, account, source, auth_mode, header):
+    trig = _create_trigger(test_client, *account, source=source, auth_mode=auth_mode).json()
+    resp = test_client.post(f"/webhooks/{trig['token']}", json={"a": 1}, headers={header: "\u00e9".encode("latin-1")})
+    assert resp.status_code == 401

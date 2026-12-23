@@ -633,15 +633,14 @@ class WebhookService:
         secret = self._secret_or_none(wh)
         if secret is None:
             return False
+        adapter = WebhookAdapterFactory.create(wh.source)
         if wh.auth_mode == "token":
             header_name = (wh.auth_header_name or "Authorization").lower()
             presented = headers.get(header_name, "")
             if header_name == "authorization":
                 presented = presented[7:] if presented.lower().startswith("bearer ") else presented
-            import hmac as _h
-            return _h.compare_digest(presented or "", secret)
+            return adapter._ct_eq(presented, secret)
         # hmac (default) — adapter-specific
-        adapter = WebhookAdapterFactory.create(wh.source)
         return adapter.verify_hmac(secret, raw_body, headers)
 
     # ---------- delivery processing (background) ----------

@@ -1019,19 +1019,19 @@ watch(showModal, async (open) => {
   const draft = isUnsavedDraft.value
   const spec = draft && trig ? readRunSpec() : null
   const name = form.value.name
-  const classify = { classify_enabled: form.value.classify_enabled, classifier_prompt: form.value.classifier_prompt, ...receivingConfig() }
+  const config = { classify_enabled: form.value.classify_enabled, classifier_prompt: form.value.classifier_prompt, ...receivingConfig() }
   current.value = null
   sessionSecret.value = null
   providerKey.value = ''
   isUnsavedDraft.value = false
   if (!draft || !trig) return
 
-  const started = !!name.trim() || !!(spec?.task_template || '').trim() || !!trig.last_event
+  const started = !!name.trim() || !!(spec?.task_template || '').trim() || !!trig.last_event || config.source !== 'generic'
   try {
     if (started) {
       const { error } = await useMyFetch(`/triggers/${trig.id}`, {
         method: 'PUT',
-        body: { name, ...classify, ...spec, is_active: false },
+        body: { name, ...config, ...spec, is_active: false },
       })
       if (error.value) toast.add({ title: t('common.error'), description: t('triggers.saveFailed'), color: 'red' })
     } else {
