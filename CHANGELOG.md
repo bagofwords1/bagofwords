@@ -1,7 +1,7 @@
 # Release Notes
 
 ## Version 0.0.662 (December 23, 2026)
-- Added Linear as a source for triggers and report webhooks: start an agent run from a ticket event, verified with Linear's own signing key — Automations → Triggers, "Source"
+- Added Linear as a source for triggers and report webhooks: start an agent run from a ticket event, verified with Linear's own signing key (#2291) — Automations → Triggers, "Source"
 
 ## Version 0.0.661 (December 22, 2026)
 - Added an org chart view to the Agents page: folders and agents as cards, with search, zoom and a details panel (#2266)
