@@ -58,10 +58,10 @@ def _app_engine():
 
 
 @pytest.fixture
-def wf_agent(test_client, create_user, login_user, whoami, create_connection, refresh_schema, tmp_path):
+def mixed_agent(test_client, create_user, login_user, whoami, create_connection, refresh_schema, tmp_path):
     password = "LocalFixture123!"
-    email = "wf.admin@example.com"
-    create_user(name="wf.admin", email=email, password=password)
+    email = "mixed.admin@example.com"
+    create_user(name="mixed.admin", email=email, password=password)
     token = login_user(email, password)
     me = whoami(token)
     org = me["organizations"][0]["id"]
@@ -139,36 +139,36 @@ def _schema_shown_to_the_model(agent):
 
 
 @pytest.mark.e2e
-def test_without_rules_the_agent_reads_both_connections(test_client, wf_agent):
+def test_without_rules_the_agent_reads_both_connections(test_client, mixed_agent):
     """Control: before any access rule, the unprotected connection answers."""
-    keys = _preview(test_client, wf_agent, LIST_KEYS)
+    keys = _preview(test_client, mixed_agent, LIST_KEYS)
     print("\nkeys without rules:", keys)
     assert PLAIN_KEY in str(keys["data"]) and PROTECTED_KEY in str(keys["data"]), keys
 
-    result = _preview(test_client, wf_agent, READ_PLAIN)
+    result = _preview(test_client, mixed_agent, READ_PLAIN)
     assert not result.get("error"), result
     assert "P-1" in str(result["data"]) and "P-2" in str(result["data"]), result
 
 
 @pytest.mark.e2e
-def test_rules_on_one_connection_leave_the_other_reachable(test_client, wf_agent):
-    wf_agent.publish_rules()
+def test_rules_on_one_connection_leave_the_other_reachable(test_client, mixed_agent):
+    mixed_agent.publish_rules()
 
     # The model is shown the unprotected connection and its table...
-    schema = _schema_shown_to_the_model(wf_agent)
+    schema = _schema_shown_to_the_model(mixed_agent)
     assert PLAIN in schema and "job_runs" in schema
 
     # ...and the code receives it, next to the protected one.
-    keys = _preview(test_client, wf_agent, LIST_KEYS)
+    keys = _preview(test_client, mixed_agent, LIST_KEYS)
     assert PROTECTED_KEY in str(keys["data"]) and PLAIN_KEY in str(keys["data"]), keys
 
-    result = _preview(test_client, wf_agent, READ_PLAIN)
+    result = _preview(test_client, mixed_agent, READ_PLAIN)
     assert not result.get("error"), result
     assert "P-1" in str(result["data"]) and "P-2" in str(result["data"]), result
 
     # One run reads both; the access rule still filters the protected rows
     # (the reader is granted company 101 only: one of the two orders).
-    both = _preview(test_client, wf_agent, READ_BOTH)
+    both = _preview(test_client, mixed_agent, READ_BOTH)
     assert not both.get("error"), both
     row = both["data"]["rows"][0]
     assert (row["procs"], row["orders"]) == (2, 1), both
