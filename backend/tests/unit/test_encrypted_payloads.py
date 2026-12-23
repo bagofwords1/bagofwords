@@ -9,7 +9,9 @@ The contract these lock down (see app/ee/encryption/types.py):
 
 from __future__ import annotations
 
+import functools
 import json
+import math
 import uuid
 import zlib
 
@@ -93,16 +95,24 @@ def test_compression_makes_row_payloads_smaller_than_plaintext():
     assert len(cipher) < len(plain)
 
 
-def test_stdlib_json_fallback_matches_orjson(monkeypatch):
-    """orjson is an optimization, never a behavior change."""
-    fast = enc.encrypt_value(SAMPLE)
-    monkeypatch.setattr(enc, "_orjson", None)
-    slow = enc.encrypt_value(SAMPLE)
-    assert enc.decrypt_value(fast) == enc.decrypt_value(slow) == SAMPLE
+@pytest.mark.parametrize("value", [
+    {"total": 2 ** 70, "neg": -(2 ** 70)},
+    {"floats": [1e-7, 1e22, 0.1, -0.0, 5e-324, 1.7976931348623157e308]},
+    {"text": 'הכנסות \u2028 "q" \\ \x00 ' + chr(0x1F600)},
+    {"lone surrogate": chr(0xD800)},
+    {"None": 1, "null": 2},
+    functools.reduce(lambda inner, _: [inner], range(400), 1),
+], ids=["big-int", "floats", "text", "surrogate", "none-named-column", "deep"])
+def test_values_round_trip_exactly(value):
+    assert enc.decrypt_value(enc.encrypt_value(value)) == value
 
 
-def test_non_string_dict_keys_coerce_like_plain_json():
-    value = {1: "a", True: "b", 2.5: "c"}
+@pytest.mark.parametrize("value", [
+    {1: "a", True: "b", 2.5: "c"},
+    {None: "a", "x": 1},
+    {"rows": [{None: 1, "None": 2}]},
+])
+def test_non_string_dict_keys_coerce_like_plain_json(value):
     expected = json.loads(json.dumps(value))
     assert enc.decrypt_value(enc.encrypt_value(value)) == expected
 
@@ -301,17 +311,18 @@ def test_non_finite_floats_normalize_to_null():
     }
 
 
-def test_stdlib_written_payload_with_nan_is_still_readable(monkeypatch):
-    """If _dumps ever falls back to the stdlib, _loads must still parse it.
+@pytest.mark.parametrize("extra", [{None: 1}, {"s": chr(0xD800)}], ids=["none-key", "surrogate"])
+def test_non_finite_floats_become_null_whichever_writer_runs(extra):
+    value = {"a": float("nan"), "b": float("-inf"), "text": "NaN", **extra}
+    decoded = enc.decrypt_value(enc.encrypt_value(value))
+    assert (decoded["a"], decoded["b"], decoded["text"]) == (None, None, "NaN")
 
-    ``json.dumps`` emits bare ``NaN``, which orjson's parser rejects — reading
-    must fall back too, or the payload would encrypt and never decrypt.
-    """
-    monkeypatch.setattr(enc, "_orjson", None)
-    envelope = enc.encrypt_value({"a": float("nan")})
-    monkeypatch.undo()
-    decoded = enc.decrypt_value(envelope)
-    assert decoded["a"] != decoded["a"], "expected NaN back from the stdlib path"
+
+def test_a_stored_payload_holding_a_bare_nan_is_still_readable():
+    """Earlier releases could write ``NaN`` literals; those rows must decrypt."""
+    token = enc._get_fernet().encrypt(b'{"a":NaN,"b":1}').decode()
+    decoded = enc.decrypt_value({enc.ENVELOPE_MARKER: 1, "v": token})
+    assert math.isnan(decoded["a"]) and decoded["b"] == 1
 
 
 def test_explicit_none_is_stored_as_null_not_column_default():

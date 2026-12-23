@@ -2,7 +2,7 @@
 
 GET /d/{ref}/queries_with_steps, /d/{ref}/draft/queries_with_steps and the
 two per-query step routes hand a dashboard every row it draws. They encode
-each step once (pydantic's JSON mode, then orjson) instead of FastAPI's
+each step once (pydantic's JSON mode, then app.core.fast_json) instead of FastAPI's
 jsonable_encoder walk plus the stdlib writer; the JSON a page parses must not
 change, nor the headers the app adds to every response.
 """

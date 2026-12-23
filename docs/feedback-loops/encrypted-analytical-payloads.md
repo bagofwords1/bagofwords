@@ -148,6 +148,9 @@ so the cost is paid for structurally:
   makes the cipher ~5× cheaper by shrinking its input.
 - **orjson for payload (de)serialization.** ~10× faster than the stdlib encoder
   on these documents, which is what buys back the compression and cipher time.
+  (Replaced on 2026-12-23 by pydantic-core, through `app/core/fast_json.py`:
+  every orjson release has unfixed memory-safety CVEs. Writes are slower than
+  the timings below, reads about the same.)
 
 Level 4 was chosen by end-to-end measurement, not by default: level 1 leaves
 reads marginally slower, level 6 costs too much on writes.
