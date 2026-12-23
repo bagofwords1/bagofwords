@@ -26,6 +26,7 @@ class WebhookCreate(BaseModel):
     secret: Optional[ProviderSecret] = None
     classify_enabled: bool = True
     classifier_prompt: Optional[str] = None
+    is_active: bool = True
 
 
 class WebhookUpdate(BaseModel):
@@ -156,6 +157,8 @@ class WebhookSchema(BaseModel):
     delivery_url: Optional[str] = None
     # Full secret — only present in the create / rotate responses, shown once.
     secret: Optional[str] = None
+    # The sending service issues the signing key and it has not been pasted yet.
+    needs_signing_key: bool = False
     # Number of sessions this trigger has spawned (list view).
     run_count: int = 0
     # Verdict of the most recent spawned session, so a trigger whose runs are

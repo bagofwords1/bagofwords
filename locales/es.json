@@ -9968,6 +9968,8 @@
     "source": "Origen",
     "providerKeyPlaceholder": "Pega la clave de firma de {service}",
     "providerKeySaved": "Clave guardada. Pega una nueva para reemplazarla",
+    "providerKeyTooShort": "Esta clave es demasiado corta. Copia la clave completa.",
+    "saveForSecret": "Guarda primero. Después, vuelve a editar este disparador para crear su clave.",
     "rotateUrl": "Rotar URL",
     "rotateUrlConfirm": "¿Generar una nueva URL de entrega? La actual dejará de funcionar de inmediato y tendrás que actualizar el servicio emisor.",
     "rotateConfirm": "¿Generar una nueva clave de firma? Se rechazarán las entregas firmadas con la anterior.",
@@ -12133,7 +12135,7 @@
     "droppedFolders": "Se quitaron {n} carpeta(s) que no puedes ver",
     "droppedProject": "Se sacó del proyecto {name}, que no puedes ver",
     "droppedModel": "Su modelo es uno que no puedes usar, así que ahora usa tu predeterminado",
-    "droppedSigningKey": "Se eliminó su clave de firma: pega una nueva del servicio emisor"
+    "droppedSigningKey": "Se eliminó su clave de firma y está en pausa: pega una clave nueva del servicio emisor y actívalo"
   },
   "chartRuns": {
     "updating": "Actualizando {done} de {total} gráficos",

@@ -264,15 +264,17 @@ class AutomationTransferService:
         secret = None
         if t.rotate_secret:
             from app.services.webhook_service import webhook_service
-            secret = Webhook.generate_secret()
-            wh.set_secret(secret)
-            if wh.auth_mode == "url_token":
-                wh.token = Webhook.generate_token()
-            elif webhook_service.uses_provider_key(wh.source, wh.auth_mode):
-                # Only the sending service can issue a working key: the old one
-                # is gone, and the new owner pastes the next.
+            if webhook_service.uses_provider_key(wh.source, wh.auth_mode):
+                # Only the sending service can issue the next key, so it waits
+                # paused until the new owner pastes one.
+                wh.clear_secret()
+                wh.is_active = False
                 dropped["signing_key"] = True
-                secret = None
+            else:
+                secret = Webhook.generate_secret()
+                wh.set_secret(secret)
+                if wh.auth_mode == "url_token":
+                    wh.token = Webhook.generate_token()
         return dropped, secret
 
     # ── helpers ──

@@ -10042,6 +10042,8 @@
     "source": "Source",
     "providerKeyPlaceholder": "Paste the signing key from {service}",
     "providerKeySaved": "Key saved. Paste a new one to replace it",
+    "providerKeyTooShort": "This key is too short. Copy the whole key.",
+    "saveForSecret": "Save first. Then edit this trigger again to create its key.",
     "rotateUrl": "Rotate URL",
     "rotateUrlConfirm": "Generate a new delivery URL? The current one stops working immediately and you'll need to update the sending service.",
     "rotateConfirm": "Generate a new signing key? Deliveries signed with the old key will be rejected.",
@@ -12162,7 +12164,7 @@
     "droppedFolders": "Removed {n} folder(s) you can't see",
     "droppedProject": "Moved out of the project {name}, which you can't see",
     "droppedModel": "Its model is one you can't use, so it now uses your default",
-    "droppedSigningKey": "Its signing key was removed: paste a new one from the sending service"
+    "droppedSigningKey": "Its signing key was removed and it is paused: paste a new key from the sending service, then turn it on"
   },
   "chartRuns": {
     "updating": "Updating {done} of {total} charts",

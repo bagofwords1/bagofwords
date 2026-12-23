@@ -8136,6 +8136,8 @@
     "source": "Quelle",
     "providerKeyPlaceholder": "Signaturschlüssel von {service} einfügen",
     "providerKeySaved": "Schlüssel gespeichert. Zum Ersetzen einen neuen einfügen",
+    "providerKeyTooShort": "Dieser Schlüssel ist zu kurz. Kopieren Sie den ganzen Schlüssel.",
+    "saveForSecret": "Speichern Sie zuerst. Bearbeiten Sie den Trigger dann erneut, um seinen Schlüssel zu erstellen.",
     "rotateUrl": "URL erneuern",
     "rotateUrlConfirm": "Neue Zustell-URL erzeugen? Die aktuelle funktioniert sofort nicht mehr und der sendende Dienst muss aktualisiert werden.",
     "rotateConfirm": "Neuen Signaturschlüssel erzeugen? Mit dem alten Schlüssel signierte Zustellungen werden abgelehnt.",
@@ -10084,7 +10086,7 @@
     "droppedFolders": "{n} Ordner entfernt, die du nicht sehen kannst",
     "droppedProject": "Aus dem Projekt {name} genommen, das du nicht sehen kannst",
     "droppedModel": "Sein Modell steht dir nicht zur Verfügung, daher wird jetzt dein Standardmodell verwendet",
-    "droppedSigningKey": "Der Signaturschlüssel wurde entfernt: Fügen Sie einen neuen vom sendenden Dienst ein"
+    "droppedSigningKey": "Der Signaturschlüssel wurde entfernt und der Trigger ist pausiert: Füge einen neuen Schlüssel vom sendenden Dienst ein und schalte ihn ein"
   },
   "broadcasts": {
     "channels": {

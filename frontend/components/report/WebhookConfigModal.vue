@@ -24,6 +24,7 @@
 						<div class="flex-1 min-w-0">
 							<div class="text-sm text-gray-800 dark:text-gray-200 truncate">{{ w.name }}</div>
 							<div class="text-2xs text-ink-muted">{{ w.source }} · {{ authLabel(w.auth_mode) }}<span v-if="w.classify_enabled"> · AI</span></div>
+							<div v-if="w.needs_signing_key" class="text-2xs text-amber-600 dark:text-amber-400" :data-testid="`webhook-needs-key-${w.id}`">{{ $t('triggers.providerKeyPlaceholder', { service: sourceLabel(w.source) }) }}</div>
 						</div>
 						<UTooltip v-if="bringsOwnKey(w.source)" :text="$t('triggers.providerKeyPlaceholder', { service: sourceLabel(w.source) })">
 							<button class="text-gray-300 dark:text-gray-600 hover:text-gray-600 p-1" :data-testid="`webhook-key-${w.id}`" @click="showReveal(w)"><Icon name="heroicons-key" class="w-4 h-4" /></button>
@@ -52,10 +53,11 @@
 						<div class="flex items-center gap-2">
 							<input v-model="providerKey" type="password" autocomplete="off" data-testid="webhook-provider-key"
 								:aria-label="$t('triggers.providerKeyPlaceholder', { service: sourceLabel(reveal.source) })"
-								:placeholder="usesProviderKey(reveal) ? $t('triggers.providerKeySaved') : $t('triggers.providerKeyPlaceholder', { service: sourceLabel(reveal.source) })"
+								:placeholder="usesProviderKey(reveal) && !reveal.needs_signing_key ? $t('triggers.providerKeySaved') : $t('triggers.providerKeyPlaceholder', { service: sourceLabel(reveal.source) })"
 								class="flex-1 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-xs text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300" />
-							<UButton size="xs" color="gray" :disabled="!providerKey.trim()" :loading="savingKey" data-testid="webhook-save-key" @click="saveProviderKey">{{ $t('triggers.save') }}</UButton>
+							<UButton size="xs" color="gray" :disabled="!providerKey.trim() || isTooShortForKey(providerKey)" :loading="savingKey" data-testid="webhook-save-key" @click="saveProviderKey">{{ $t('triggers.save') }}</UButton>
 						</div>
+						<p v-if="isTooShortForKey(providerKey)" class="mt-1 text-2xs text-red-500">{{ $t('triggers.providerKeyTooShort') }}</p>
 					</div>
 					<div v-else class="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2">
 						<span class="text-2xs font-medium uppercase tracking-wide text-ink-muted w-10">{{ $t('reportWebhooks.secretKey') }}</span>
@@ -124,6 +126,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { isTooShortForKey } from '~/utils/webhookKey'
 import { ref, computed, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 
@@ -185,7 +188,7 @@ async function saveProviderKey() {
 	savingKey.value = true
 	try {
 		const { error } = await useMyFetch(`/reports/${props.reportId}/webhooks/${webhook.id}`, {
-			method: 'PUT', body: { auth_mode: 'hmac', secret: providerKey.value.trim() },
+			method: 'PUT', body: { auth_mode: 'hmac', secret: providerKey.value.trim(), is_active: true },
 		})
 		if (error.value) throw error.value
 		showReveal(null)
@@ -193,7 +196,7 @@ async function saveProviderKey() {
 		await loadWebhooks()
 		emit('changed')
 	} catch (e) {
-		console.error('save webhook key failed', e)
+		console.error('save webhook key failed', (e as any)?.statusCode)
 		toast.add({ title: t('common.error'), description: t('triggers.saveFailed'), color: 'red' })
 	} finally { savingKey.value = false }
 }
@@ -216,10 +219,10 @@ async function create() {
 	creating.value = true
 	try {
 		// The service issues its key only once it has this URL, so the webhook
-		// starts on the secret URL and turns signed when the key is pasted.
-		const auth_mode = bringsOwnKey(form.value.source) ? 'url_token' : form.value.auth_mode
+		// starts paused and turns on when the key is pasted.
+		const receiving = bringsOwnKey(form.value.source) ? { auth_mode: 'hmac', is_active: false } : {}
 		const { data, error } = await useMyFetch(`/reports/${props.reportId}/webhooks`, {
-			method: 'POST', body: { ...form.value, auth_mode },
+			method: 'POST', body: { ...form.value, ...receiving },
 		})
 		if (error.value) throw error.value
 		showReveal(data.value)

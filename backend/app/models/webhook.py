@@ -41,6 +41,7 @@ class Webhook(BaseSchema):
     # Public, unguessable path segment used in the delivery URL.
     token = Column(String, nullable=False, unique=True, index=True)
     # Fernet-encrypted signing key — HMAC key, bearer token, or url token depending on auth_mode.
+    # Empty while a key the sending service issues has not been pasted yet.
     secret_encrypted = Column(String, nullable=False)
 
     source = Column(String, nullable=False, default='generic')  # github | jira | linear | generic
@@ -101,6 +102,13 @@ class Webhook(BaseSchema):
     def set_secret(self, secret: str) -> None:
         fernet = Fernet(settings.bow_config.encryption_key)
         self.secret_encrypted = fernet.encrypt(secret.encode()).decode()
+
+    def clear_secret(self) -> None:
+        self.secret_encrypted = ""
+
+    @property
+    def has_secret(self) -> bool:
+        return bool(self.secret_encrypted)
 
     def get_secret(self) -> str:
         fernet = Fernet(settings.bow_config.encryption_key)

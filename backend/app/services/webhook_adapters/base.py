@@ -65,7 +65,7 @@ class WebhookAdapter:
 
     @staticmethod
     def _ct_eq(a: str, b: str) -> bool:
-        return hmac.compare_digest(a or "", b or "")
+        return hmac.compare_digest((a or "").encode(), (b or "").encode())
 
     @staticmethod
     def _hexsig(secret: str, body: bytes) -> str:

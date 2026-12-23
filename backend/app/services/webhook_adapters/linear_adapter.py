@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 from typing import Optional
@@ -21,47 +22,52 @@ class LinearAdapter(WebhookAdapter):
             return False
         try:
             sent_at = float(json.loads(raw_body)["webhookTimestamp"]) / 1000
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, OverflowError, TypeError, ValueError):
             return False
         return abs(time.time() - sent_at) <= self.TIMESTAMP_TOLERANCE
 
     def event_id(self, headers: dict, payload: dict) -> Optional[str]:
-        return headers.get("linear-delivery") or None
+        # The Linear-Delivery header is not signed, so a replay could change it.
+        signed = {k: v for k, v in payload.items() if k != "webhookTimestamp"}
+        return hashlib.sha256(json.dumps(signed, sort_keys=True).encode()).hexdigest()
 
     def normalize(self, headers: dict, payload: dict) -> dict:
         def obj(value) -> dict:
             return value if isinstance(value, dict) else {}
 
-        kind = self._text(payload.get("type")) or "event"
-        action = self._text(payload.get("action"))
+        def line(value) -> str:
+            return " ".join(self._text(value).split())[:500]
+
+        kind = line(payload.get("type")) or "event"
+        action = line(payload.get("action"))
         data = obj(payload.get("data")) or obj(payload.get("issueData"))
         issue = obj(data.get("issue")) or data
         actor = obj(payload.get("actor"))
 
-        identifier = self._text(issue.get("identifier"))
-        title = self._text(issue.get("title")) or self._text(issue.get("name"))
+        identifier = line(issue.get("identifier"))
+        title = line(issue.get("title")) or line(issue.get("name"))
         event_key = f"{kind}.{action}" if action else kind
         summary = f"Linear {event_key}"
         subject = f"{identifier} {title}".strip()
         if subject:
             summary = f"{summary}: {subject}"
 
-        actor_name = self._text(actor.get("name"))
-        actor_type = self._text(actor.get("type"))
+        actor_name = line(actor.get("name"))
+        actor_type = line(actor.get("type"))
         changed = [k for k in obj(payload.get("updatedFrom")) if k != "updatedAt"]
         fields = {
             "event": event_key,
             "issue": identifier,
-            "title": title[:500],
-            "url": self._text(payload.get("url")) or self._text(data.get("url")),
+            "title": title,
+            "url": line(payload.get("url")) or line(data.get("url")),
             "actor": f"{actor_name} ({actor_type})" if actor_name and actor_type else actor_name or actor_type,
-            "changed": ", ".join(changed),
-            "state": self._text(data.get("state")),
-            "priority": self._text(data.get("priorityLabel")),
-            "team": self._text(data.get("team")),
-            "project": self._text(data.get("project")),
-            "assignee": self._text(data.get("assignee")),
-            "labels": self._text(data.get("labels")),
+            "changed": line(changed),
+            "state": line(data.get("state")),
+            "priority": line(data.get("priorityLabel")),
+            "team": line(data.get("team")),
+            "project": line(data.get("project")),
+            "assignee": line(data.get("assignee")),
+            "labels": line(data.get("labels")),
             "comment": self._text(data.get("body"))[:1500],
             "description": self._text(data.get("description"))[:1500],
         }

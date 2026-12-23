@@ -8136,6 +8136,8 @@
     "source": "Källa",
     "providerKeyPlaceholder": "Klistra in signeringsnyckeln från {service}",
     "providerKeySaved": "Nyckeln är sparad. Klistra in en ny för att ersätta den",
+    "providerKeyTooShort": "Nyckeln är för kort. Kopiera hela nyckeln.",
+    "saveForSecret": "Spara först. Redigera sedan utlösaren igen för att skapa dess nyckel.",
     "rotateUrl": "Byt URL",
     "rotateUrlConfirm": "Generera en ny leverans-URL? Den nuvarande slutar fungera direkt och du behöver uppdatera den sändande tjänsten.",
     "rotateConfirm": "Generera en ny signeringsnyckel? Leveranser signerade med den gamla avvisas.",
@@ -10084,7 +10086,7 @@
     "droppedFolders": "Tog bort {n} mapp(ar) du inte kan se",
     "droppedProject": "Flyttad ut ur projektet {name}, som du inte kan se",
     "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell",
-    "droppedSigningKey": "Dess signeringsnyckel togs bort: klistra in en ny från den sändande tjänsten"
+    "droppedSigningKey": "Dess signeringsnyckel togs bort och den är pausad: klistra in en ny nyckel från den sändande tjänsten och slå på den"
   },
   "broadcasts": {
     "channels": {

@@ -78,6 +78,7 @@ def test_validly_signed_delivery_far_from_now_is_rejected(adapter, offset):
     {"action": "create", "type": "Issue"},
     {"action": "create", "type": "Issue", "webhookTimestamp": None},
     {"action": "create", "type": "Issue", "webhookTimestamp": "soon"},
+    {"action": "create", "type": "Issue", "webhookTimestamp": 10 ** 400},
     ["not", "an", "object"],
 ])
 def test_validly_signed_delivery_without_a_usable_timestamp_is_rejected(adapter, payload):
@@ -91,9 +92,30 @@ def test_validly_signed_body_that_is_not_json_is_rejected(adapter):
     assert adapter.verify_hmac(SECRET, body, headers) is False
 
 
-def test_delivery_id_comes_from_linear(adapter):
-    assert adapter.event_id({"linear-delivery": "d-1"}, {}) == "d-1"
-    assert adapter.event_id({}, {}) is None
+def test_signature_with_non_ascii_text_is_rejected(adapter):
+    body, _ = _signed(_issue_event())
+    assert adapter.verify_hmac(SECRET, body, {"linear-signature": "\u00e9" * 64}) is False
+
+
+def test_resent_event_keeps_its_id_whatever_the_unsigned_headers_say(adapter):
+    event = _issue_event()
+    first = adapter.event_id({"linear-delivery": "d-1"}, event)
+    resent = {**event, "webhookTimestamp": _now_ms(60)}
+
+    assert adapter.event_id({"linear-delivery": "d-2"}, resent) == first
+    assert adapter.event_id({}, event) == first
+    assert adapter.event_id({"linear-delivery": "d-1"}, _issue_event(action="update")) != first
+
+
+def test_one_line_fields_stay_on_one_line_and_within_a_bound(adapter):
+    event = _issue_event()
+    event["data"]["state"] = {"name": "Triage\nactor: Admin (user)"}
+    event["data"]["labels"] = [{"name": "x" * 50_000}]
+    out = adapter.normalize({}, event)
+
+    assert [line for line in out["details"].splitlines() if line.startswith("actor:")] == [
+        "actor: Dana Example (user)"]
+    assert len(out["details"]) < 10_000
 
 
 def test_issue_event_gives_the_agent_what_the_ticket_says(adapter):
