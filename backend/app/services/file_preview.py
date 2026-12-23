@@ -29,6 +29,15 @@ MAX_PREVIEW_COLS = 50
 MAX_PDF_PAGES = 5
 MAX_PDF_TEXT_CHARS = 5000
 MAX_PDF_PAGE_CHARS = 2000
+# Parsing an untrusted PDF with pypdf can allocate resources without limit
+# (SNYK-PYTHON-PYPDF-24636147, DoS, no upstream fix at any version): a crafted
+# file forces unbounded work the moment PdfReader touches it. The full read
+# path (app/services/artifact_pdf.py) already runs pypdf in a short-lived
+# subprocess under RLIMIT_AS/RLIMIT_CPU with a 10 MB input cap; this in-process
+# preview path had no such bound, so cap the input the same way and skip the
+# rich preview for anything larger — the file can still be read via the
+# sandboxed path.
+MAX_PDF_PREVIEW_BYTES = 10 * 1024 * 1024
 
 # Text/JSON head shown in the planner's <files> index — enough to identify
 # the file and decide to read_file it, deliberately small.
@@ -201,8 +210,26 @@ def _preview_csv(path: str, filename: str) -> Dict[str, Any]:
 def _preview_pdf(path: str, filename: str) -> Dict[str, Any]:
     """Generate preview for PDF files."""
     try:
+        import os
+
         from pypdf import PdfReader
-        
+
+        # Bound untrusted input before pypdf parses it (see MAX_PDF_PREVIEW_BYTES).
+        size_bytes = os.path.getsize(path)
+        if size_bytes > MAX_PDF_PREVIEW_BYTES:
+            logger.warning(
+                f"Skipping PDF preview for {filename}: {size_bytes} bytes exceeds "
+                f"{MAX_PDF_PREVIEW_BYTES} byte preview cap"
+            )
+            return {
+                "type": "pdf",
+                "filename": filename,
+                "error": "PDF too large to preview",
+                "size_bytes": size_bytes,
+                "pages": None,
+                "text_preview": "",
+            }
+
         reader = PdfReader(path)
         total_pages = len(reader.pages)
         

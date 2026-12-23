@@ -492,6 +492,44 @@ ignore:
           which is unaffected. Re-review on expiry; drop and bump once a fixed
           pdfminer.six ships.
         expires: 2027-03-21T00:00:00.000Z
+  # CVE pending — Allocation of Resources Without Limits or Throttling in pypdf
+  # (High, CVSS 3.1 8.7 AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-770), disclosed
+  # 2026-12-20. A crafted PDF makes pypdf allocate resources without bound the
+  # moment it is parsed (memory/CPU exhaustion -> worker DoS). NO FIX EXISTS:
+  # every released version through the latest (7.4.2) is affected (Snyk semver
+  # '[0,]', fixedIn []; not upgradable, not patchable). pypdf IS pinned and
+  # reachable here (pypdf>=7.4.1,<7.5, lock 7.4.2) — unlike the pdfminer entry
+  # above this is NOT an unreachable path — so remediation is defence-in-depth
+  # input bounding at every untrusted-PDF entry point, not a version bump:
+  #   - app/services/artifact_pdf.py (the full read/extract path) already parses
+  #     pypdf only in a short-lived subprocess under RLIMIT_AS (512 MB) +
+  #     RLIMIT_CPU (8 s) with a 10 MB stdin cap, an encrypted/>50-page reject and
+  #     a 12 s wall-clock kill — a crafted file cannot exhaust the API worker.
+  #   - app/services/file_preview.py (_preview_pdf, the in-process preview path)
+  #     now rejects inputs over MAX_PDF_PREVIEW_BYTES (10 MB) before PdfReader
+  #     touches them, matching the artifact_pdf cap (added in this change).
+  # Residual risk is a pathological PDF under those caps; bounded, not
+  # eliminable without an upstream fix. Time-boxed with the Dec cohort; re-review
+  # on expiry — drop and bump the moment a fixed pypdf ships, and re-check that
+  # no new caller sends unbounded untrusted PDFs through pypdf.
+  # Mirrored in backend/.snyk (the backend pip scan reads that file, not this one).
+  SNYK-PYTHON-PYPDF-24636147:
+    - '*':
+        reason: >-
+          Allocation of Resources Without Limits or Throttling (CWE-770) in pypdf
+          (High, CVSS 8.7): a crafted PDF forces unbounded allocation on parse
+          (worker DoS). No fix exists (all versions through the latest 7.4.2
+          affected, semver '[0,]', fixedIn []; not upgradable/patchable). pypdf is
+          pinned and reachable (pypdf>=7.4.1,<7.5, lock 7.4.2), so remediation is
+          input bounding at every untrusted-PDF entry point rather than a version
+          bump: the full extract path (artifact_pdf.py) parses pypdf in a
+          short-lived subprocess under RLIMIT_AS 512 MB / RLIMIT_CPU 8 s with a
+          10 MB input cap, encrypted/>50-page reject and a 12 s wall-clock kill;
+          the in-process preview path (file_preview._preview_pdf) now rejects
+          inputs over 10 MB (MAX_PDF_PREVIEW_BYTES) before PdfReader runs. Residual
+          risk is bounded, not eliminable without an upstream fix. Re-review on
+          expiry; drop and bump once a fixed pypdf ships.
+        expires: 2027-03-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'
