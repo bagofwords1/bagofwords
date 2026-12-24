@@ -7221,6 +7221,15 @@
     "kvValue": "ערך",
     "kvRemove": "הסרת פרמטר",
     "kvAdd": "+ הוספת פרמטר",
+    "kvHeaderName": "שם הכותרת",
+    "kvSecretValue": "ערך",
+    "kvSecretSaved": "נשמר. השאירו ריק כדי לשמור",
+    "kvRemoveHeader": "הסרת כותרת",
+    "kvAddHeader": "+ הוספת כותרת",
+    "gatewayHeaders": {
+      "title": "כותרות שער",
+      "description": "כותרות ששער API שלפני השרת דורש בכל בקשה, למשל מפתח API. הערכים נשמרים מוצפנים ואינם מוצגים שוב."
+    },
     "invalidJson": "JSON לא תקין — יש לתקן כדי להמשיך.",
     "indexing": "אינדוקס",
     "indexingFailed": "האינדוקס נכשל",

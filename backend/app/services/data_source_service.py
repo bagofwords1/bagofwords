@@ -982,6 +982,9 @@ class DataSourceService:
             from app.services.connection_service import _check_network_dir_root, _reject_unsafe_google_keys, _validate_connection_config
             _check_network_dir_root(ds_type, config)
             _validate_connection_config(ds_type, config)
+            # Gateway header values are stored encrypted, as ConnectionService.create_connection does.
+            from app.services.connection_service import _gateway_headers_config
+            config = _gateway_headers_config(ds_type, config)
             _reject_unsafe_google_keys(credentials)
             allowed_user_auth_modes = data_source_dict.pop("allowed_user_auth_modes", None)
 
@@ -2952,6 +2955,7 @@ class DataSourceService:
             from app.services.connection_service import (
                 _check_network_dir_root,
                 _check_tool_provider_url,
+                _gateway_headers_config,
                 _prepare_auth_credentials,
                 _reject_unsafe_google_keys,
                 _validate_connection_config,
@@ -2961,9 +2965,13 @@ class DataSourceService:
                 _check_tool_provider_url(data_source_type, config)
                 _check_network_dir_root(data_source_type, config)
                 _reject_unsafe_google_keys(credentials)
+                # The payload comes from the form: header values are the typed ones.
+                config = _gateway_headers_config(data_source_type, config, seal=False)
                 credentials = _prepare_auth_credentials(data_source_type, config, credentials) or {}
             except HTTPException as e:
                 return {"success": False, "message": e.detail}
+            except AppError as e:
+                return {"success": False, "message": e.message}
 
             # Instantiate client by type using same naming convention as DataSource.get_client
             client = self._resolve_client_by_type(

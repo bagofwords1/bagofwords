@@ -7317,6 +7317,15 @@
     "kvValue": "Value",
     "kvRemove": "Remove parameter",
     "kvAdd": "+ Add parameter",
+    "kvHeaderName": "Header name",
+    "kvSecretValue": "Value",
+    "kvSecretSaved": "Saved. Leave empty to keep",
+    "kvRemoveHeader": "Remove header",
+    "kvAddHeader": "+ Add header",
+    "gatewayHeaders": {
+      "title": "Gateway headers",
+      "description": "Headers an API gateway in front of the server requires on every request, such as an API key. Values are stored encrypted and never shown again."
+    },
     "invalidJson": "Invalid JSON — fix to continue.",
     "indexing": "Indexing",
     "indexingFailed": "Indexing failed",

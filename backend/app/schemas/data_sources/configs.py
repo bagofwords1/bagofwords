@@ -4109,8 +4109,29 @@ class DocumentumImpersonationCredentials(BaseModel):
         json_schema_extra={"ui:type": "string"})
 
 
+class GatewayHeadersConfig(BaseModel):
+    """Mixin for a connector that can sit behind an API gateway.
+
+    The values are secrets kept in the config: stored encrypted, returned by
+    the API as names only, opened by the client. ``app/data_sources/gateway_headers.py``
+    has the rules and the steps to wire a connector.
+    """
+    gateway_headers: dict = Field(
+        default={},
+        title="Gateway headers",
+        description=(
+            "Headers an API gateway in front of the server requires on every request, "
+            "such as an API key. Values are stored encrypted and never shown again."
+        ),
+        json_schema_extra={
+            "ui:type": "secret_keyvalue", "ui:advanced": True, "ui:order": 90,
+            "ui:titleKey": "data.gatewayHeaders.title", "ui:descriptionKey": "data.gatewayHeaders.description",
+        },
+    )
+
+
 # KMS Lighthouse (knowledge articles and decision-tree scenarios, read-only file connector).
-class KmsLighthouseConfig(BaseModel):
+class KmsLighthouseConfig(GatewayHeadersConfig):
     base_url: str = Field(
         ...,
         title="KMS Lighthouse URL",

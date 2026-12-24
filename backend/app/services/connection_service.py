@@ -514,6 +514,23 @@ def normalize_connection_config(connection_type: str, config):
     return json.dumps(cfg) if isinstance(config, str) else cfg
 
 
+def _gateway_headers_config(connection_type: str, config, stored_config=None, *, seal: bool = True):
+    """The config with its gateway headers ready to store (``seal``) or to
+    test unsaved (not ``seal``); a blank value keeps the saved one. A 400
+    naming the header when one cannot be used. Connectors without the field
+    are untouched. See app/data_sources/gateway_headers.py."""
+    from app.data_sources.gateway_headers import FIELD, GatewayHeaderError, overlay_config, seal_config
+
+    try:
+        return (seal_config if seal else overlay_config)(connection_type, config, stored_config)
+    except GatewayHeaderError as refused:
+        reason = str(refused)
+    # Raised outside the except block: the cause chain is not part of the answer.
+    raise AppError.bad_request(
+        ErrorCode.CONNECTION_CONFIG_INVALID, f"{FIELD}: {reason}", detail=f"{FIELD}: {reason}",
+    )
+
+
 def _validate_connection_config(connection_type: str, config) -> None:
     if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab", "appdynamics", "browser") or not isinstance(config, dict):
         return
@@ -1005,6 +1022,7 @@ class ConnectionService:
         _reject_unsafe_google_keys(credentials)
         _check_network_dir_root(type, config)
         _validate_connection_config(type, config)
+        config = _gateway_headers_config(type, config)
         _check_query_tag_label(config)
         credentials = _prepare_auth_credentials(type, config, credentials)
 
@@ -1409,6 +1427,9 @@ class ConnectionService:
                 new_config = {k: v for k, v in new_config.items() if k != "action_scopes"}
                 if isinstance(current_config, dict) and current_config.get("action_scopes"):
                     new_config["action_scopes"] = current_config["action_scopes"]
+                # Gateway header values are write-only: the form sends a blank
+                # for one it did not change, which keeps the saved value.
+                new_config = _gateway_headers_config(updates.get("type", connection.type), new_config, current_config)
                 current_config = new_config
             connection.config = json.dumps(new_config) if isinstance(new_config, dict) else new_config
             connection_changed = True
@@ -1868,8 +1889,13 @@ class ConnectionService:
         config: dict,
         credentials: dict,
         shared_credentials: bool = True,
+        form_config: bool = False,
     ) -> dict:
         """Test connection with given parameters (before saving).
+
+        `form_config` is True when `config` comes straight from a request and
+        not from a saved connection: a gateway header value must then be one
+        the caller typed, never a stored (encrypted) one.
 
         `shared_credentials` is False when the credentials are one member's own
         (or the connection is per-user), where an optional capability the
@@ -1888,6 +1914,8 @@ class ConnectionService:
             _check_network_dir_root(data_source_type, config)
             _reject_unsafe_google_keys(credentials)
             _check_query_tag_label(config)
+            if form_config:
+                config = _gateway_headers_config(data_source_type, config, seal=False)
             credentials = _prepare_auth_credentials(data_source_type, config, credentials)
         except HTTPException as e:
             return {"success": False, "message": e.detail, "connectivity": False}
@@ -2192,7 +2220,11 @@ class ConnectionService:
         merged_config = {**(config or {}), **(config_overrides or {})}
         merged_creds = {**(credentials or {}), **(credential_overrides or {})}
         try:
-            return connection_secrets(merged_config, merged_creds)
+            # The form sends a blank for a gateway header it did not change, so
+            # the saved values are read from the stored config as well.
+            from app.data_sources.gateway_headers import gateway_header_secrets
+            secrets = set(connection_secrets(merged_config, merged_creds)) | set(gateway_header_secrets(config))
+            return sorted(secrets, key=len, reverse=True)
         except Exception:
             return []
 
@@ -3605,6 +3637,8 @@ class ConnectionService:
             raise ValueError("Protected connections require saved credentials and destination")
         # Merge config overrides (non-empty values win)
         if config_overrides:
+            # A blank gateway header value in the form means "the saved one".
+            config_overrides = _gateway_headers_config(connection.type, config_overrides, config, seal=False)
             for k, v in config_overrides.items():
                 if v is not None and v != "":
                     config[k] = v
