@@ -881,23 +881,27 @@ function buildNotificationSubscribers(): Subscriber[] | null {
 
 // The agents picked in the form belong to this task: its runs use them, and
 // the report's own agents (what chats and other tasks use) stay as they are.
-// An empty pick means "the report's agents".
+// An empty pick means "the report's agents". Run now in the summary saves with
+// no form open: that is no pick at all (undefined), and the saved agents stay.
 function taskFolderIds() {
-    const picked = promptBoxRef.value?.getFolderIds?.() ?? initialTaskFolders.value
+    if (!promptBoxRef.value) return undefined
+    const picked = promptBoxRef.value.getFolderIds?.() ?? initialTaskFolders.value
     const inherited = props.initialFolderIds || reportFolders.value
     if (!hasOwnAgents.value && !props.scheduledPrompt?.agent_folder_ids?.length &&
         picked.length === inherited.length && picked.every((id: string) => inherited.includes(id))) return undefined
     return picked
 }
-function selectedAgentIds(): string[] {
+function selectedAgentIds(): string[] | undefined {
     const box = promptBoxRef.value
-    return ((box?.getDataSources?.() as any[]) || []).map((d: any) => d?.id).filter(Boolean)
+    if (!box) return undefined
+    return ((box.getDataSources?.() as any[]) || []).map((d: any) => d?.id).filter(Boolean)
 }
 
 // A task that follows the report's agents keeps following them when the pick
 // is left as the report's: a later change on the report then still reaches it.
 function taskAgentsField(): { data_source_ids?: string[] } {
     const picked = selectedAgentIds()
+    if (!picked) return {}
     const reportIds = (props.initialDataSources || []).map((d: any) => d?.id).filter(Boolean)
     const same = picked.length === reportIds.length && picked.every((id) => reportIds.includes(id))
     if (!hasOwnAgents.value && same && !taskFolderIds()?.length) return {}
@@ -1187,11 +1191,12 @@ const droppedRecipients = computed(() => {
 
 function sharedBody(prompt: any, cron: string | null) {
     const folders = taskFolderIds()
+    const agents = selectedAgentIds()
     return {
         title: taskTitle.value.trim() || String(prompt.content || '').slice(0, 120) || t('scheduled.untitledTask'),
         prompt,
         ...(cron ? { cron_schedule: cron } : {}),
-        data_source_ids: selectedAgentIds(),
+        ...(agents !== undefined ? { data_source_ids: agents } : {}),
         ...(folders !== undefined ? { agent_folder_ids: folders } : {}),
         visibility: shareMode.value === 'internal' ? 'internal' : 'shared',
         user_ids: shareMode.value === 'shared' ? shareUserIds.value : [],
