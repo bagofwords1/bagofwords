@@ -41,9 +41,20 @@ returns KPI totals, a dense daily timeseries, and a breakdown for
   folds them into prompt) and merged, so `sum(items.tokens) == KPI tokens` for
   every grouping.
 
+**Large organizations (10k users / groups)** — the page never loads every row.
+`GET /console/metrics/cost/breakdown` returns one page (`group_by`, `limit` ≤ 200,
+`offset`, `search`), ranked, searched and counted in the database; the chart asks
+it for the top 8 with `item_series=true` (allowed up to `limit=50`), and the KPI
+cards call `/cost?include_items=false`. Omitting `limit` returns every matching
+row, which only the CSV export does. `granularity=auto` uses days up to 120 days
+and months beyond that. By group, a user in no group is "No group"
+(`__no_group__`), separate from calls with no user (`__unattributed__`), and only
+the organization's own groups are joined.
+
 **Frontend** — `frontend/pages/monitoring/cost.vue` + a "Cost" tab in
-`frontend/layouts/monitoring.vue`; KPI cards, a cost/tokens trend chart, a
-group-by selector, and a breakdown table with a share bar. i18n under
+`frontend/layouts/monitoring.vue`; KPI cards, a cost/tokens trend chart with
+one line per top row, tabs for the dimension (Users first), and a searchable,
+paged breakdown table. i18n under
 `locales/en.json` → `monitoring.cost.*` (other locales fall back to `en`).
 
 ---

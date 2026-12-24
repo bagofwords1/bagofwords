@@ -242,23 +242,24 @@ def test_trace_drilldown_follows_the_same_scope(console_world, test_client):
 
 
 @pytest.mark.e2e
-def test_cost_dashboard_follows_the_same_gate(console_world, test_client, enterprise_license):
+@pytest.mark.parametrize("path", ["/api/console/metrics/cost", "/api/console/metrics/cost/breakdown"])
+def test_cost_dashboard_follows_the_same_gate(console_world, test_client, enterprise_license, path):
     """The enterprise cost tab admits agent managers too, still scoped."""
     w = console_world
 
     for actor in ("admin", "manager"):
         resp = test_client.get(
-            "/api/console/metrics/cost", headers=_headers(w[actor]["token"], w["org_id"]),
+            path, headers=_headers(w[actor]["token"], w["org_id"]),
         )
         assert resp.status_code == 200, f"{actor} denied on cost: {resp.text}"
 
     denied = test_client.get(
-        "/api/console/metrics/cost", headers=_headers(w["outsider"]["token"], w["org_id"]),
+        path, headers=_headers(w["outsider"]["token"], w["org_id"]),
     )
     assert denied.status_code == 403, denied.text
 
     foreign = test_client.get(
-        "/api/console/metrics/cost",
+        path,
         headers=_headers(w["manager"]["token"], w["org_id"]),
         params={"data_source_ids": w["agent_b"]["id"]},
     )
