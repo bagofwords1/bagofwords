@@ -29,6 +29,7 @@ from .app_tools import GetVisualizationMCPTool, GetArtifactDataMCPTool
 from .get_artifact import GetArtifactMCPTool
 from .artifact_sharing import ArtifactSettingsMCPTool, ListArtifactsMCPTool
 from .read_query import ReadQueryMCPTool
+from .file_upload import CreateFileUploadMCPTool
 from .run_completion import RunCompletionTool, GetCompletionTool, StopCompletionTool
 from .discovery import ListModelsTool, ListReportsTool, GetReportTool
 
@@ -55,6 +56,7 @@ MCP_TOOLS = {
     "list_reports": ListReportsTool,
     "get_report": GetReportTool,
     "create_report": CreateReportTool,
+    "create_file_upload": CreateFileUploadMCPTool,
     "get_context": GetContextTool,
     "inspect_data": InspectDataMCPTool,
     "create_data": CreateDataMCPTool,

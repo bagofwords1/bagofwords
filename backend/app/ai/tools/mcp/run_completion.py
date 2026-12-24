@@ -76,7 +76,7 @@ class RunCompletionInput(BaseModel):
         default=None, description="Reasoning level, among those list_models shows for the model. Omit for the default.",
     )
     file_ids: Optional[List[str]] = Field(
-        default=None, description="Files already in the report (see get_report) to attach to this prompt.",
+        default=None, description="Files already in the report (see get_report; add one with create_file_upload) to attach to this prompt.",
     )
     response_locale: Optional[str] = Field(default=None, description="Language for the answer, e.g. 'en', 'he'. Omit to follow the prompt.")
     citations: bool = Field(

@@ -25,6 +25,9 @@ investigation and has not asked to steer each step.
 - Scope a new report with `agent_folder_ids` / `data_source_ids` (from
   `browse_agents`) when the user names an area; otherwise BOW uses every agent
   the user can access.
+- The user has a file (spreadsheet, CSV, PDF)? If you can make HTTP requests:
+  `create_file_upload` with the `report_id`, PUT the file to its `upload_url`,
+  then pass the `file_id` in `file_ids`. Otherwise ask them to attach it in BOW.
 - `model_id` and `reasoning_effort` are optional; `list_models` shows the choices.
 - Runs take from seconds to a few minutes. If your client supports MCP tasks or
   progress, use them. Otherwise pass `wait: false` and poll `get_completion`
