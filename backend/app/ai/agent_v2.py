@@ -6191,6 +6191,117 @@ class AgentV2:
             latency_ms,
         )
 
+    # ── custom decisions (app/ai/custom_decisions.py) ────────────────────
+
+    async def _custom_decisions(self) -> list:
+        """This run's custom decisions: the organization's, as its harness
+        changed them, plus the harness's own. Loaded once per run."""
+        if getattr(self, "_custom_decisions_loaded", None) is None:
+            from app.services.harness_decision_service import harness_decision_service
+            harness_id = getattr(self.organization_settings, "harness_id", None)
+            self._custom_decisions_loaded = await harness_decision_service.for_run(
+                self.db, self.organization, harness_id)
+        return self._custom_decisions_loaded
+
+    def _latest_result_text(self) -> str:
+        """What the previous step returned, as the planner reads it."""
+        from app.ai.context.parts import ToolResultPart
+        try:
+            for turn in reversed(self.transcript.turns):
+                parts = [p for p in (getattr(turn, "parts", None) or []) if isinstance(p, ToolResultPart)]
+                if parts:
+                    return "\n\n".join(f"{p.tool_name}:\n{p.content}" for p in parts if p.content)
+        except Exception:
+            return ""
+        return ""
+
+    def _instructions_in_play(self) -> list:
+        """The always-on instructions and the ones loaded or read so far."""
+        try:
+            section = self.context_hub.get_view().static.instructions
+            return list(getattr(section, "items", None) or []) + list(getattr(section, "read_items", None) or [])
+        except Exception:
+            return []
+
+    async def _start_custom_decisions(self, loop_index: int, prompt_text: str, note: str = ""):
+        """Start asking this hook's custom decisions and return the pending
+        ask (or None). It runs while the built-in decisions are asked, so it
+        adds no wait of its own; only the decision model is called here, the
+        run's database session is left alone. Never raises."""
+        try:
+            llm = await self._prehook_decision_llm()
+            if llm is None:
+                return None
+            from app.ai import custom_decisions as custom, prehook
+            wanted = custom.for_hook(await self._custom_decisions(), loop_index)
+            if not wanted:
+                return None
+            if loop_index > 0:
+                turns = len(self.transcript.turns)
+                if turns == getattr(self, "_custom_seen_turns", None):
+                    return None  # no new result since the last check
+                self._custom_seen_turns = turns
+                base = prehook.build_step_state(prompt_text, self._prestep_done(), note)
+            else:
+                base = self._prehook_state(prompt_text)
+            result = self._latest_result_text() if loop_index > 0 else ""
+            instructions = custom.render_instructions(self._instructions_in_play())
+
+            async def ask():
+                answers: dict = {}
+                latency = 0
+
+                async def one(key, members):
+                    state = custom.build_state(
+                        base, result=result if key[0] else "", instructions=instructions if key[1] else "")
+                    return await llm.decide(state, [custom.question(i, d) for i, d in members],
+                                            usage_scope=prehook.USAGE_SCOPE)
+
+                grouped = custom.groups(wanted, loop_index)
+                for res in await asyncio.gather(*(one(k, m) for k, m in grouped.items()), return_exceptions=True):
+                    if isinstance(res, Exception):
+                        logger.warning("[custom decisions] a decision call failed: %s", res)
+                        continue
+                    answers.update(res.by_name())
+                    latency = max(latency, int(res.latency_ms or 0))
+                return wanted, answers, latency
+
+            return asyncio.create_task(ask())
+        except Exception:
+            logger.warning("[custom decisions] could not start", exc_info=True)
+            return None
+
+    async def _finish_custom_decisions(self, pending, loop_index: int) -> None:
+        """Apply the answers: a blocking yes ends the run with its message, a
+        "tell the agent" yes becomes a note in the planner's context, and the
+        hook's checks are recorded as one decision step. Never raises."""
+        if pending is None:
+            return
+        try:
+            wanted, answers, latency_ms = await pending
+            from app.ai import custom_decisions as custom
+            results = custom.outcomes(wanted, answers)
+            if not hasattr(self, "_decision_notes"):
+                self._decision_notes = {}
+            custom.update_notes(self._decision_notes, results)
+            blocked = custom.blocking(results)
+            if blocked is not None:
+                from app.schemas.ai.planner import PlannerDecision
+                # A block wins over anything the built-in decisions queued.
+                self._prehook_pending_decision = PlannerDecision(
+                    analysis_complete=True, final_answer=custom.block_message(blocked), streaming_complete=True)
+            if loop_index and not any(o.yes for o in results):
+                return  # a later step where nothing matched is not worth showing
+            await self._record_prehook_decision(
+                custom.DECISION_CUSTOM, custom.summary(results), custom.to_json(results, blocked),
+                latency_ms, loop_index=loop_index)
+        except Exception:
+            logger.warning("[custom decisions] could not apply", exc_info=True)
+
+    def _render_decision_checks(self) -> str | None:
+        from app.ai import custom_decisions as custom
+        return custom.render_notes(getattr(self, "_decision_notes", None) or {})
+
     async def _record_prehook_decision(self, action: str, summary: str, result_json: dict,
                                        latency_ms: int = 0, loop_index: int = 0) -> None:
         """Record one pre-hook decision as a tool execution (kind="decision",
@@ -6204,6 +6315,7 @@ class AgentV2:
             prehook.DECISION_SAVED_QUERY: "Saved query",
             prehook.DECISION_INSTRUCTIONS: "Instructions",
             prehook.DECISION_GUARD: "Continue or stop",
+            "custom": "Custom decisions",
         }
         try:
             payload = dict(result_json or {})
@@ -8291,7 +8403,9 @@ class AgentV2:
             # Pre-hook decisions that shape the run-start context: the agent
             # focus and which earlier results stay in full (app.ai.prehook).
             # Before the first render, so nothing is rendered twice.
+            _custom = await self._start_custom_decisions(0, prompt_text)
             await self._run_prehook_context_decisions(prompt_text)
+            await self._finish_custom_decisions(_custom, 0)
             # After the agent pick: instructions are scoped to the agents in play.
             await self._run_prehook_instructions(prompt_text)
             view = self.context_hub.get_view()
@@ -8610,7 +8724,9 @@ class AgentV2:
                     # Decisions set to run before every step (app.ai.prehook):
                     # after the previous step's results are on the transcript,
                     # before this step's context is built from it.
+                    _custom = await self._start_custom_decisions(loop_index, prompt_text, _step_note)
                     await self._run_prestep_decisions(loop_index, prompt_text, _step_note)
+                    await self._finish_custom_decisions(_custom, loop_index)
 
                     # Pick up any steering messages sent while the previous step ran
                     # — they flow into this iteration's planner input via
@@ -8806,6 +8922,7 @@ class AgentV2:
                             user_message=self._effective_user_message(),
                             response_locale=getattr(self, "response_locale", None),
                             steering_context=self._render_steering_context(),
+                            decision_checks_context=self._render_decision_checks(),
                             schemas_excerpt=None,
                             schemas_combined=schemas_excerpt,
                             agents_roster=agents_roster,

@@ -55,6 +55,9 @@ class ErrorCode(str, Enum):
     HARNESS_SETTING_LOCKED = "harness.setting_locked"
     HARNESS_SETTING_LOOSER = "harness.setting_looser"
     HARNESS_PUBLISH_FORBIDDEN = "harness.publish_forbidden"
+    HARNESS_DECISION_NOT_FOUND = "harness.decision_not_found"
+    HARNESS_DECISION_LOCKED = "harness.decision_locked"
+    HARNESS_DECISION_LIMIT = "harness.decision_limit"
 
     # Organization
     ORG_NOT_FOUND = "organization.not_found"
