@@ -90,6 +90,11 @@ if [ -d "$ROOT/frontend/.output/public/libs" ]; then
   cp -n "$ROOT"/frontend/public/libs/*.js "$ROOT/frontend/.output/public/libs/" 2>/dev/null || true
 fi
 
+# BOW's docs for the agent's bow_help tool (the Docker build downloads them too).
+if [ ! -f "$ROOT/backend/app/ai/bow_docs/docs.jsonl" ]; then
+  python3 "$ROOT/scripts/sync_bow_docs.py" || echo "WARN: docs download failed; the agent will not offer bow_help"
+fi
+
 # --- backend -----------------------------------------------------------------
 cd "$ROOT/backend"
 command -v uv >/dev/null || pip install uv

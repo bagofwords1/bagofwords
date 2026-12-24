@@ -2011,7 +2011,11 @@
         "data": "Executou {count} consulta | Executou {count} consultas",
         "create": "Criou e atualizou resultados",
         "tools": "Usou ferramentas",
-        "results": "Executou {count} consulta | Executou {count} consultas"
+        "results": "Executou {count} consulta | Executou {count} consultas",
+        "bowDocs": "Leu a documentação do BOW"
+      },
+      "steps": {
+        "bowDocs": "Consultou a documentação do BOW"
       }
     },
     "tabChat": "Chat",
@@ -3075,6 +3079,16 @@
       "guardStopped": "Interrompido: a condição não é atendida",
       "guardContinues": "Condição atendida, continuando",
       "stopsBelow": "interrompe abaixo de {pct}%"
+    },
+    "bowHelp": {
+      "searching": "Pesquisando “{query}” na documentação do BOW…",
+      "searched": "Pesquisou “{query}” na documentação do BOW",
+      "reading": "Lendo a documentação do BOW…",
+      "read": "Leu a documentação do BOW · {titles}",
+      "empty": "Nada sobre “{query}” na documentação do BOW",
+      "notFound": "Esta página não está na documentação do BOW.",
+      "open": "Abrir na documentação",
+      "overview": "Visão geral"
     }
   },
   "entityCreate": {
@@ -4701,6 +4715,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Espera do WhatsApp (dias)",
           "description": "Quanto tempo uma mensagem de transmissão aguarda a pessoa escrever no WhatsApp antes de ir pelo próximo canal (de 1 a 30 dias)."
+        },
+        "enable_bow_help": {
+          "name": "Ajuda do BOW",
+          "description": "Permite que o agente responda a perguntas sobre o próprio BOW — como fazer algo, o que significa uma configuração ou permissão — com base na documentação incluída nesta versão. Somente no aplicativo web, em chat e treinamento; nunca no Slack, Teams, WhatsApp, e-mail ou aplicativos incorporados."
         }
       },
       "retention": {

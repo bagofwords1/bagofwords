@@ -1,0 +1,4 @@
+{"path": "introduction", "title": "Introduction", "description": "What BOW is", "body": "BOW is a platform for governed data agents."}
+{"path": "guides/scheduled-tasks", "title": "Scheduled tasks", "description": "Run a prompt on a schedule", "body": "A scheduled task runs a prompt again and again.\n\n## Create the task\n\nOpen the report, click **Schedule** and pick `cron_expression`.\n\n## Related\n\n- Schedule a broadcast"}
+{"path": "data-sources/snowflake", "title": "Snowflake", "description": "Connect Snowflake", "body": "Connect a Snowflake warehouse.\n\n## Add the connection\n\nGo to Data Sources and choose Snowflake.\n\n```sql\n## not a heading\nGRANT USAGE ON WAREHOUSE w;\n```\n\n### Key pair\n\nPaste the private key."}
+{"path": "users/roles", "title": "Roles & permissions", "description": "Who can do what", "body": "Roles decide what people can do.\n\n## Invite people\n\nAn admin invites a new user under Settings."}

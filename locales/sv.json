@@ -2011,7 +2011,11 @@
         "data": "Körde {count} fråga | Körde {count} frågor",
         "create": "Skapade och uppdaterade resultat",
         "tools": "Använde verktyg",
-        "results": "Körde {count} fråga | Körde {count} frågor"
+        "results": "Körde {count} fråga | Körde {count} frågor",
+        "bowDocs": "Läste BOW-dokumentationen"
+      },
+      "steps": {
+        "bowDocs": "Slog upp det i BOW-dokumentationen"
       }
     },
     "tabChat": "Chatt",
@@ -3075,6 +3079,16 @@
       "guardStopped": "Stoppad: villkoret är inte uppfyllt",
       "guardContinues": "Villkoret är uppfyllt, fortsätter",
       "stopsBelow": "stoppar under {pct} %"
+    },
+    "bowHelp": {
+      "searching": "Söker efter ”{query}” i BOW-dokumentationen…",
+      "searched": "Sökte efter ”{query}” i BOW-dokumentationen",
+      "reading": "Läser BOW-dokumentationen…",
+      "read": "Läste BOW-dokumentationen · {titles}",
+      "empty": "BOW-dokumentationen har inget om ”{query}”",
+      "notFound": "Sidan finns inte i BOW-dokumentationen.",
+      "open": "Öppna i dokumentationen",
+      "overview": "Översikt"
     }
   },
   "entityCreate": {
@@ -4701,6 +4715,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp-väntetid (dagar)",
           "description": "Hur länge ett utskick väntar på att personen skriver på WhatsApp innan det går via nästa kanal (1 till 30 dagar)."
+        },
+        "enable_bow_help": {
+          "name": "BOW-hjälp",
+          "description": "Låt agenten svara på frågor om själva BOW – hur man gör något, vad en inställning eller behörighet betyder – utifrån dokumentationen som följer med den här versionen. Endast i webbappen, i chatt och träning; aldrig i Slack, Teams, WhatsApp, e-post eller inbäddade appar."
         }
       },
       "retention": {

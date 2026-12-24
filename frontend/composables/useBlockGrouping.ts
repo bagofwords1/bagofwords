@@ -25,6 +25,7 @@
 
 // Read-only / research / bookkeeping tools that may fold into a group.
 export const GROUPABLE_TOOLS = new Set<string>([
+  'bow_help',
   'describe_tables',
   'describe_entity',
   'read_resources',
@@ -173,6 +174,7 @@ function labelToolName(block: any): string {
     `title` arg (e.g. inspect_data/describe_tables don't take one). */
 export function humanToolLabel(toolName: string): string {
   const map: Record<string, string> = {
+    bow_help: 'Searching BOW docs',
     describe_tables: 'Describing tables',
     describe_entity: 'Describing entity',
     search_saved_queries: 'Searching saved queries',
@@ -215,7 +217,7 @@ function verbFamily(toolName: string): string {
   if (toolName === 'execute_mcp' || toolName === 'call_tool' || toolName.startsWith('mcp__')) return 'tool calls'
   if (toolName === 'edit_note') return 'note updates'
   if (toolName === 'inspect_data') return 'inspections'
-  if (toolName.startsWith('search_') || toolName === 'grep_files') return 'searches'
+  if (toolName.startsWith('search_') || toolName === 'grep_files' || toolName === 'bow_help') return 'searches'
   if (toolName.startsWith('read_') || toolName === 'web_fetch') return 'reads'
   if (toolName.startsWith('list_')) return 'lists'
   if (toolName.startsWith('describe_')) return 'lookups'
