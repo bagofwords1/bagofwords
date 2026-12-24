@@ -252,7 +252,7 @@ def step_agent_ids(row: Any, connection=None) -> list:
 
 
 async def backfill_recent(db, *, days: int = 30, batch_size: int = 500, organization_id: Optional[str] = None,
-                          now=None) -> dict:
+                          now=None, pause_seconds: float = 0.0) -> dict:
     """Classify the finished calls of the last ``days`` days that have no outcome.
 
     Writes outcome / agent_ids with outcome_source='backfill' (so the trace
@@ -299,6 +299,9 @@ async def backfill_recent(db, *, days: int = 30, batch_size: int = 500, organiza
             runs.add(str(row.agent_execution_id))
         await db.commit()
         db.expunge_all()
+        if pause_seconds:
+            import asyncio
+            await asyncio.sleep(pause_seconds)
     # Runs of the window with no outcome yet, calls or not.
     pending = select(AgentExecution.id).where(AgentExecution.created_at >= since, AgentExecution.outcome.is_(None),
                                               AgentExecution.status != "in_progress")
@@ -309,4 +312,7 @@ async def backfill_recent(db, *, days: int = 30, batch_size: int = 500, organiza
     for i in range(0, len(run_ids), batch_size):
         await refresh_rollups_bulk(db, run_ids[i:i + batch_size])
         await db.commit()
+        if pause_seconds:
+            import asyncio
+            await asyncio.sleep(pause_seconds)
     return {"calls": calls, "runs": len(run_ids)}
