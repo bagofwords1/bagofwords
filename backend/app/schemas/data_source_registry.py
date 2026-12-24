@@ -3490,9 +3490,12 @@ ATLASSIAN_MCP_TOKEN_URL = "https://mcp.atlassian.com/v2/mcp"   # API tokens
 # Retired 2026-06-30; kept so old connections can be recognised and migrated.
 ATLASSIAN_LEGACY_SSE_URL = "https://mcp.atlassian.com/v1/sse"
 
+# Names from GitLab's MCP server tool reference (2026-12).
 _TOOLS_GITLAB = [
-    "get_issue", "create_issue", "get_merge_request", "get_merge_request_diffs",
-    "get_merge_request_pipelines", "get_pipeline_jobs", "search", "semantic_code_search",
+    "search", "semantic_search", "list_merge_requests", "get_merge_request",
+    "save_merge_request", "save_merge_request_review", "accept_merge_request",
+    "save_note", "list_work_items", "save_work_item", "get_repository_file",
+    "list_pipelines", "get_pipeline", "save_pipeline",
 ]
 # Tool names from Atlassian's Bitbucket announcement (2026-04).
 _TOOLS_BITBUCKET = [
@@ -3556,6 +3559,56 @@ _TOOLS_HUBSPOT = [
     "submit_feedback",
 ]
 
+def _oauth_app_guide(register: SetupStep, redirect: str, credentials: str,
+                     *extra: SetupStep) -> List[SetupStep]:
+    """Setup guide for an MCP server that needs an admin-registered OAuth app."""
+    return [
+        register,
+        SetupStep(title="Add the redirect URL", body=redirect,
+                  code=SETUP_GUIDE_REDIRECT_URI, language="text"),
+        *extra,
+        SetupStep(title="Copy the client ID and secret", body=credentials),
+    ]
+
+
+def _google_workspace_mcp(key: str, title: str, service: str, product_api: str,
+                          scopes: List[str], sample_tools: List[str],
+                          description: str) -> McpPreset:
+    """A Google Workspace MCP server. Same shape as google_drive below: per-user
+    OAuth through the admin's Google OAuth client, read-only scopes, and the
+    token audience-bound to the MCP server. An admin who wants the write tools
+    can widen the scopes under Advanced."""
+    url = f"https://{service}.googleapis.com/mcp/v1"
+    return McpPreset(
+        key=key, title=title, server_url=url,
+        auth="oauth_app", allowed_auth=["oauth_app"],
+        oauth_defaults=McpAuthDefaults(
+            authorize_url=_GOOGLE_AUTHORIZE, token_url=_GOOGLE_TOKEN,
+            scopes=", ".join(["openid", "email",
+                              *(f"https://www.googleapis.com/auth/{x}" for x in scopes)]),
+            audience=url,
+        ),
+        sample_tools=sample_tools,
+        setup_guide=_oauth_app_guide(
+            SetupStep(
+                title="Create a Google OAuth client",
+                body=("In the Google Cloud console go to Google Auth Platform > Clients > Create Client and "
+                      "choose Web application. Select \"Use this client for an AI-powered agent\", or "
+                      "requests fail with an invalid token error."),
+            ),
+            "Under Authorized redirect URIs, click Add URI and paste this URL.",
+            "Copy the client ID and client secret into the fields below.",
+            SetupStep(
+                title="Enable the APIs",
+                body="In the same Google Cloud project, enable both of these services.",
+                code=f"{service}.googleapis.com\n{product_api}.googleapis.com",
+                language="text",
+            ),
+        ),
+        description=description,
+    )
+
+
 MCP_PRESETS: List[McpPreset] = [
     McpPreset(key="monday", title="Monday", server_url="https://mcp.monday.com/mcp",
               allowed_auth=["dcr"], sample_tools=_TOOLS_MONDAY,
@@ -3609,13 +3662,22 @@ MCP_PRESETS: List[McpPreset] = [
               auth="none", allowed_auth=["none"], sample_tools=_TOOLS_MICROSOFT_LEARN,
               description="Search and read official Microsoft and Azure documentation and code samples."),
     McpPreset(key="github", title="GitHub", server_url="https://api.githubcopilot.com/mcp/",
-              auth="oauth_app", allowed_auth=["oauth_app"],
+              auth="oauth_app", allowed_auth=["oauth_app", "bearer"],
               oauth_defaults=McpAuthDefaults(
                   authorize_url="https://github.com/login/oauth/authorize",
                   token_url="https://github.com/login/oauth/access_token",
                   scopes="read:user, repo, read:org",
               ),
-              category="dev", description="Repos, issues and PRs (needs a GitHub OAuth app)."),
+              category="dev",
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Create a GitHub OAuth app",
+                      body="In GitHub go to your organization's (or your own) Settings > Developer settings > OAuth Apps and create a new OAuth app. Enter a name and your Bag of Words address as the homepage URL. To use a personal access token instead, choose Bearer token under Authentication and skip these steps; everyone then shares that token's access.",
+                  ),
+                  "Paste this URL into Authorization callback URL and register the app.",
+                  "On the app's page, copy the Client ID, generate a client secret, and enter both below. If your organization restricts OAuth apps, an owner must also approve this one.",
+              ),
+              description="Repos, issues and PRs (needs a GitHub OAuth app or a personal access token)."),
     # HubSpot's hosted CRM MCP server. No DCR — its AS metadata advertises no
     # registration_endpoint (live probe 2026-09) — so the admin registers a
     # HubSpot app, like github above. server_url is the bare ORIGIN: HubSpot
@@ -3697,6 +3759,225 @@ MCP_PRESETS: List[McpPreset] = [
               ),
               sample_tools=["get_users_by_username", "get_users_timeline", "search_posts", "get_trends"],
               description="Posts, users, search and trends from X (needs an X API bearer token)."),
+    # ── Per-user sign-in via DCR, no admin setup ────────────────────────────
+    # Each server advertises a registration_endpoint (live discovery 2026-12).
+    # No sample_tools: these servers don't list tools without a sign-in.
+    McpPreset(key="stripe", title="Stripe", server_url="https://mcp.stripe.com",
+              allowed_auth=["dcr"],
+              description="Payments, customers, invoices and subscriptions from Stripe."),
+    McpPreset(key="airtable", title="Airtable", server_url="https://mcp.airtable.com/mcp",
+              allowed_auth=["dcr"],
+              description="Bases, tables and records from Airtable."),
+    McpPreset(key="clickup", title="ClickUp", server_url="https://mcp.clickup.com/mcp",
+              allowed_auth=["dcr"],
+              description="Tasks and docs from ClickUp."),
+    McpPreset(key="miro", title="Miro", server_url="https://mcp.miro.com/",
+              allowed_auth=["dcr"],
+              description="Boards and their content from Miro."),
+    McpPreset(key="attio", title="Attio", server_url="https://mcp.attio.com/mcp",
+              allowed_auth=["dcr"],
+              description="CRM records, lists, notes and tasks from Attio."),
+    McpPreset(key="pylon", title="Pylon", server_url="https://mcp.usepylon.com/",
+              allowed_auth=["dcr"],
+              description="Support issues, accounts and contacts from Pylon."),
+    McpPreset(key="granola", title="Granola", server_url="https://mcp.granola.ai/mcp",
+              allowed_auth=["dcr"],
+              description="Meeting notes and transcripts from Granola."),
+    McpPreset(key="zapier", title="Zapier", server_url="https://mcp.zapier.com/api/v1/connect",
+              allowed_auth=["dcr"],
+              description="Actions across the apps connected to your Zapier account."),
+    McpPreset(key="tavily", title="Tavily", server_url="https://mcp.tavily.com/mcp",
+              allowed_auth=["dcr"],
+              description="Web search and page extraction from Tavily (needs a Tavily account)."),
+    # US1 endpoint. Other Datadog sites have their own host, e.g. EU1 is
+    # https://mcp.datadoghq.eu/v1/mcp — editable under Advanced.
+    McpPreset(key="datadog", title="Datadog", server_url="https://mcp.datadoghq.com/v1/mcp",
+              allowed_auth=["dcr"], category="infra",
+              description="Logs, metrics, traces and monitors from Datadog (US1; for another site, change the server URL under Advanced)."),
+    McpPreset(key="grafana", title="Grafana Cloud", server_url="https://mcp.grafana.com/mcp",
+              allowed_auth=["dcr"], category="infra",
+              description="Dashboards, metrics and logs from Grafana Cloud."),
+    McpPreset(key="cloudflare", title="Cloudflare", server_url="https://bindings.mcp.cloudflare.com/mcp",
+              allowed_auth=["dcr"], category="infra",
+              description="Workers, KV, R2 and D1 from your Cloudflare account."),
+    McpPreset(key="supabase", title="Supabase", server_url="https://mcp.supabase.com/mcp",
+              allowed_auth=["dcr"], category="dev",
+              description="Projects, databases and storage from Supabase."),
+    McpPreset(key="postman", title="Postman", server_url="https://mcp.postman.com/mcp",
+              allowed_auth=["dcr"], category="dev",
+              description="Collections, workspaces and APIs from Postman."),
+    # ── Public servers, no sign-in ──────────────────────────────────────────
+    # Tool names below come from each server's live tools/list (2026-12).
+    McpPreset(key="exa", title="Exa", server_url="https://mcp.exa.ai/mcp",
+              auth="none", allowed_auth=["none"],
+              sample_tools=["web_search_exa", "web_fetch_exa"],
+              description="Web search and page content from Exa."),
+    McpPreset(key="parallel_search", title="Parallel Search", server_url="https://search.parallel.ai/mcp",
+              auth="none", allowed_auth=["none"],
+              sample_tools=["web_search", "web_fetch"],
+              description="Web search and page content from Parallel."),
+    McpPreset(key="context7", title="Context7", server_url="https://mcp.context7.com/mcp",
+              auth="none", allowed_auth=["none"],
+              sample_tools=["resolve-library-id", "query-docs"], category="dev",
+              description="Up-to-date documentation and examples for code libraries."),
+    McpPreset(key="deepwiki", title="DeepWiki", server_url="https://mcp.deepwiki.com/mcp",
+              auth="none", allowed_auth=["none"],
+              sample_tools=["ask_wiki_question", "read_wiki_contents", "read_wiki_structure"], category="dev",
+              description="Generated documentation for public GitHub repositories."),
+    McpPreset(key="aws_knowledge", title="AWS Knowledge", server_url="https://knowledge-mcp.global.api.aws",
+              auth="none", allowed_auth=["none"],
+              sample_tools=["aws___search_documentation", "aws___read_documentation", "aws___list_regions", "aws___get_regional_availability"], category="dev",
+              description="Search AWS documentation and check regional availability."),
+    McpPreset(key="hugging_face", title="Hugging Face", server_url="https://huggingface.co/mcp",
+              auth="none", allowed_auth=["none"],
+              sample_tools=["hf_whoami", "hub_repo_details", "hf_fs"], category="dev",
+              description="Public models and datasets on the Hugging Face Hub."),
+    # ── Admin registers an OAuth app ────────────────────────────────────────
+    # Endpoints are the ones each server's metadata advertises (2026-12). No
+    # vendor below documents an RFC 8707 `resource` as required, so audience is
+    # left unset outside Google.
+    _google_workspace_mcp(
+        "google_calendar", "Google Calendar", "calendarmcp", "calendar-json",
+        ["calendar.calendarlist.readonly", "calendar.events.readonly", "calendar.events.freebusy"],
+        ["list_events", "get_event", "list_calendars", "suggest_time", "search_events"],
+        "Events and calendars from Google Calendar (needs a Google OAuth client)."),
+    _google_workspace_mcp(
+        "google_sheets", "Google Sheets", "sheetsmcp", "sheets",
+        ["spreadsheets.readonly", "drive.readonly"], ["get_values", "get_spreadsheet"],
+        "Spreadsheet values from Google Sheets (needs a Google OAuth client)."),
+    _google_workspace_mcp(
+        "google_docs", "Google Docs", "docsmcp", "docs",
+        ["documents.readonly", "drive.readonly"], ["read_doc"],
+        "Documents from Google Docs (needs a Google OAuth client)."),
+    _google_workspace_mcp(
+        "google_slides", "Google Slides", "slidesmcp", "slides",
+        ["presentations.readonly", "drive.readonly"],
+        ["read_presentation", "read_slide_page", "read_slide_page_thumbnail"],
+        "Presentations from Google Slides (needs a Google OAuth client)."),
+    # Asana rejects a `scope` parameter for MCP apps ("Invalid scope(s)
+    # requested"), so scopes must stay empty.
+    McpPreset(key="asana", title="Asana", server_url="https://mcp.asana.com/v2/mcp",
+              auth="oauth_app", allowed_auth=["oauth_app"],
+              oauth_defaults=McpAuthDefaults(
+                  authorize_url="https://app.asana.com/-/oauth_authorize",
+                  token_url="https://app.asana.com/-/oauth_token",
+              ),
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Create an MCP app in Asana",
+                      body="Open app.asana.com/0/my-apps, click Create new app and choose MCP app. Under Manage distribution, pick the workspaces that may use it.",
+                  ),
+                  "On the app's OAuth tab, paste this URL into Redirect URL.",
+                  "Copy the app's client ID and client secret into the fields below. Leave the scopes empty: Asana rejects them for MCP apps.",
+              ),
+              description="Tasks and projects from Asana (needs an Asana app)."),
+    # Scopes are picked on the Box side, on the integration credentials.
+    McpPreset(key="box", title="Box", server_url="https://mcp.box.com",
+              auth="oauth_app", allowed_auth=["oauth_app"], category="files",
+              oauth_defaults=McpAuthDefaults(
+                  authorize_url="https://account.box.com/api/oauth2/authorize",
+                  token_url="https://api.box.com/oauth2/token",
+              ),
+              sample_tools=["who_am_i", "search_files_keyword", "get_file_content", "get_file_details", "list_folder_content_by_folder_id"],
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Enable the Box MCP server",
+                      body="In the Box Admin Console go to Integrations, search for Box MCP server and click Configure. Under Additional Configuration, click Add Integration Credentials, enter a name and save.",
+                  ),
+                  "Open the new credentials, paste this URL as the Redirect URI and select the access scopes.",
+                  "Copy the Client ID and Client Secret from the same entry into the fields below.",
+              ),
+              description="Files and folders from Box (needs a Box admin to enable the MCP server)."),
+    # Dropbox advertises a registration_endpoint but only serves it to a
+    # trusted set of clients, so BOW needs its own Dropbox app — not `dcr`.
+    McpPreset(key="dropbox", title="Dropbox", server_url="https://mcp.dropbox.com/mcp",
+              auth="oauth_app", allowed_auth=["oauth_app"], category="files",
+              oauth_defaults=McpAuthDefaults(
+                  authorize_url="https://www.dropbox.com/oauth2/authorize",
+                  token_url="https://api.dropboxapi.com/oauth2/token",
+                  scopes="account_info.read, files.metadata.read, files.content.read, sharing.read, file_requests.read",
+              ),
+              sample_tools=["ListFolder", "GetFileMetadata", "GetFileContent", "Search"],
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Create a Dropbox app",
+                      body="Open dropbox.com/developers/apps and click Create app. Choose Scoped access and Full Dropbox, and give it a name.",
+                  ),
+                  "On the app's Settings tab, add this URL to the OAuth 2 redirect URIs.",
+                  "On the Settings tab, copy the App key (client ID) and App secret (client secret) into the fields below.",
+                  SetupStep(
+                      title="Allow the read permissions",
+                      body="On the Permissions tab, select these scopes and submit.",
+                      code="account_info.read\nfiles.metadata.read\nfiles.content.read\nsharing.read\nfile_requests.read",
+                      language="text",
+                  ),
+              ),
+              description="Files and folders from Dropbox (needs a Dropbox app)."),
+    # Scopes come from the Zoom app itself; its token endpoint takes HTTP Basic only.
+    McpPreset(key="zoom", title="Zoom", server_url="https://mcp.zoom.us/mcp/zoom/streamable",
+              auth="oauth_app", allowed_auth=["oauth_app"],
+              oauth_defaults=McpAuthDefaults(
+                  authorize_url="https://zoom.us/oauth/authorize",
+                  token_url="https://zoom.us/oauth/token",
+                  token_endpoint_auth_method="client_secret_basic",
+              ),
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Create a Zoom app",
+                      body="In the Zoom App Marketplace go to Develop > Build app, select General app and click Create.",
+                  ),
+                  "Under Basic Information > OAuth Information, paste this URL into OAuth redirect URL.",
+                  "Under Basic Information > App Credentials, copy the client ID and client secret into the fields below.",
+                  SetupStep(
+                      title="Add scopes",
+                      body="Under Scopes > Add scopes, select what the agent may read, for example these.",
+                      code="agentic_search:read:search\nmeeting:read:search\nmeeting:read:assets\ncloud_recording:read:list_user_recordings\ncloud_recording:read:content",
+                      language="text",
+                  ),
+              ),
+              description="Meetings, recordings and notes from Zoom (needs a Zoom app)."),
+    # Production endpoints. Docusign must approve the integration key before a
+    # production account can use it.
+    McpPreset(key="docusign", title="Docusign", server_url="https://mcp.docusign.com/mcp",
+              auth="oauth_app", allowed_auth=["oauth_app"],
+              oauth_defaults=McpAuthDefaults(
+                  authorize_url="https://account.docusign.com/oauth/auth",
+                  token_url="https://account.docusign.com/oauth/token",
+                  scopes="signature, adm_store_unified_repo_read",
+                  token_endpoint_auth_method="client_secret_basic",
+              ),
+              sample_tools=["getEnvelopes", "getEnvelope", "getAccount", "getUserInfo"],
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Create an integration key",
+                      body="Create an integration key in Docusign and submit it to Docusign for approval: production accounts reject keys that are not approved for MCP. An admin must also enable MCP for the account.",
+                  ),
+                  "Add this URL to the integration key's redirect URIs.",
+                  "Copy the integration key (client ID) and its secret into the fields below.",
+              ),
+              description="Envelopes and agreements from Docusign (needs an integration key approved by Docusign)."),
+    # Entra derives the resource from the scope, so no audience here.
+    McpPreset(key="azure_devops", title="Azure DevOps", server_url="https://mcp.dev.azure.com/",
+              auth="oauth_app", allowed_auth=["oauth_app"], category="dev",
+              oauth_defaults=McpAuthDefaults(
+                  authorize_url="https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+                  token_url="https://login.microsoftonline.com/organizations/oauth2/v2.0/token",
+                  scopes="https://mcp.dev.azure.com/.default, offline_access",
+              ),
+              sample_tools=["core_list_orgs", "core_list_projects", "repo_repository", "repo_pull_request", "wit_work_item", "search_workitem", "wiki", "pipelines_build"],
+              setup_guide=_oauth_app_guide(
+                  SetupStep(
+                      title="Register an app in Microsoft Entra",
+                      body="In the Microsoft Entra admin center go to App registrations and create a registration. For a single-tenant app, replace \"organizations\" with your tenant ID in both OAuth URLs under Advanced.",
+                  ),
+                  "Under Authentication, add a Web redirect URI and paste this URL.",
+                  "Copy the Application (client) ID, then create a client secret under Certificates & secrets and copy its value.",
+                  SetupStep(
+                      title="Grant Azure DevOps MCP permissions",
+                      body="Under API permissions > Add a permission > APIs my organization uses, search for Azure DevOps MCP. Select the delegated permissions the agent needs (for example repos.read and wit.read) and grant admin consent.",
+                  ),
+              ),
+              description="Work items, repositories and pipelines from Azure DevOps (needs a Microsoft Entra app)."),
 ]
 
 
