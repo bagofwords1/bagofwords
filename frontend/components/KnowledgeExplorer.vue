@@ -619,7 +619,10 @@
               :key="'evalcase-' + (evalCaseView.caseId || 'new') + '-' + evalCaseView.suiteId"
               :suite-id="evalCaseView.suiteId"
               :case-id="evalCaseView.caseId || undefined"
-              :agent-id="evalCaseView.scope === 'global' ? undefined : evalCaseView.scope"
+              :agent-id="evalCaseView.scope === 'global' || isFolderEvalScope(evalCaseView.scope) ? undefined : evalCaseView.scope"
+              :folder-id="isFolderEvalScope(evalCaseView.scope) ? folderOfScope(evalCaseView.scope) : undefined"
+              :folder-name="isFolderEvalScope(evalCaseView.scope) ? folderExplorer?.folders?.find((f: any) => f.id === folderOfScope(evalCaseView!.scope))?.name : undefined"
+              :folder-suites="isFolderEvalScope(evalCaseView.scope) ? suitesForScope(evalCaseView.scope).filter((su: any) => su.owned) : undefined"
               :closable="false"
               @close="closeEvalCase"
               @created="onEvalCaseSaved"
@@ -1602,7 +1605,7 @@ type DirModalMode = 'create' | 'subfolder' | 'rename' | 'delete'
 // interaction — name a container in the tree — and a native prompt next to a
 // styled tree was jarring, unstyleable and gave no way to report a 403.
 type DirModalKind = 'dir' | 'suite' | 'agent-folder'
-const dirModal = ref<{ open: boolean; mode: DirModalMode; kind: DirModalKind; scope: string; parentId: string | null; dir: Dir | null; suite: any | null; name: string; busy: boolean }>(
+const dirModal = ref<{ open: boolean; mode: DirModalMode; kind: DirModalKind; scope: string; parentId: string | null; dir: Dir | null; suite: any | null; name: string; busy: boolean; thenNewCase?: boolean }>(
   { open: false, mode: 'create', kind: 'dir', scope: GLOBAL_SCOPE, parentId: null, dir: null, suite: null, name: '', busy: false }
 )
 const dirModalInput = ref<HTMLInputElement | null>(null)
@@ -1619,7 +1622,7 @@ const dirModalTitle = computed(() => {
 watch(() => dirModal.value.open, (open) => {
   if (open && dirModal.value.mode !== 'delete') nextTick(() => { dirModalInput.value?.focus(); dirModalInput.value?.select() })
 })
-const openDirModal = (mode: DirModalMode, scope: string, opts: { parentId?: string | null; dir?: Dir; kind?: DirModalKind; suite?: any } = {}) => {
+const openDirModal = (mode: DirModalMode, scope: string, opts: { parentId?: string | null; dir?: Dir; kind?: DirModalKind; suite?: any; thenNewCase?: boolean } = {}) => {
   const kind = opts.kind || 'dir'
   dirModal.value = {
     open: true, mode, kind, scope,
@@ -1628,6 +1631,7 @@ const openDirModal = (mode: DirModalMode, scope: string, opts: { parentId?: stri
     suite: opts.suite ?? null,
     name: mode === 'rename' ? (kind === 'suite' ? (opts.suite?.name || '') : (opts.dir?.name || '')) : '',
     busy: false,
+    thenNewCase: !!opts.thenNewCase,
   }
 }
 const closeDirModal = () => { dirModal.value = { ...dirModal.value, open: false, busy: false } }
@@ -1875,13 +1879,20 @@ const openList = (listId: string | null) => { listView.value = listId; listRowVi
 // Deliberately FLAT: suites do not nest, so there is no parent_id, no cycle
 // check and no recursion here. Instruction directories nest; test suites have
 // not needed to.
-type EvalSuite = { id: string; name: string; data_source_id?: string | null }
+type EvalSuite = { id: string; name: string; data_source_id?: string | null; owned?: boolean }
 type EvalCase = {
   id: string; suite_id: string; status: string; auto_generated?: boolean
   prompt_json?: any; data_source_ids_json?: string[]
 }
 const evalTree = ref<Record<string, { suites: EvalSuite[]; cases: EvalCase[]; unfiled: EvalCase[]; loaded: boolean; loading: boolean }>>({})
 
+// A folder's Evals group in the tree shares this state under 'folder:<id>', so
+// its suites and tests are drawn by the same SuiteNode / CaseLeaf an agent's are.
+const FOLDER_EVAL_PREFIX = 'folder:'
+const isFolderEvalScope = (scope: string) => scope.startsWith(FOLDER_EVAL_PREFIX)
+const folderOfScope = (scope: string) => scope.slice(FOLDER_EVAL_PREFIX.length)
+const folderGrants = (folderId: string, capability: string) =>
+  !!folderExplorer.value?.folders?.find((f: any) => f.id === folderId)?.capabilities?.includes(capability)
 const evalScopeState = (scope: string) =>
   evalTree.value[scope] || { suites: [], cases: [], unfiled: [], loaded: false, loading: false }
 const suitesForScope = (scope: string) => evalScopeState(scope).suites
@@ -1897,6 +1908,20 @@ async function loadEvalTree(scope: string, opts: { force?: boolean } = {}) {
   if (cur?.loaded && !opts.force) return
   evalTree.value = { ...evalTree.value, [scope]: { suites: cur?.suites || [], cases: cur?.cases || [], unfiled: cur?.unfiled || [], loaded: !!cur?.loaded, loading: true } }
   try {
+    if (isFolderEvalScope(scope)) {
+      // A folder's suites are its own plus ones linked from elsewhere (`owned`
+      // tells them apart), read through the folder's routes; cases come per
+      // suite and carry no suite_id there, so it is stamped on. No unfiled
+      // bucket: a folder case cannot live outside its folder's suites.
+      const fid = folderOfScope(scope)
+      const sRes: any = await useMyFetch(`/folders/${fid}/knowledge/evals`)
+      if (sRes?.error?.value) throw sRes.error.value
+      const suites = (sRes?.data?.value || []) as EvalSuite[]
+      const lists: any[] = await Promise.all(suites.map(su => useMyFetch(`/folders/${fid}/knowledge/evals/${su.id}/cases`)))
+      const cases = lists.flatMap((r, i) => ((r?.data?.value || []) as EvalCase[]).map(c => ({ ...c, suite_id: String(suites[i].id) })))
+      evalTree.value = { ...evalTree.value, [scope]: { suites, cases, unfiled: [], loaded: true, loading: false } }
+      return
+    }
     // Suites are asked for by scope. Cases are asked for twice because the two
     // buckets below are answers to different questions, and asking one org-wide
     // question instead used to lose both once an org had more cases than the
@@ -1963,7 +1988,8 @@ async function moveCaseToSuite(scope: string, caseId: string, suiteId: string) {
 // A suite the caller may not manage still shows (they can read its cases), so
 // creating and dropping are gated on the agent, matching the server.
 const canManageEvalScope = (scope: string) =>
-  scope === 'global' ? useCan('manage_evals') : useCan('manage_evals', { type: 'data_source', id: scope })
+  isFolderEvalScope(scope) ? folderGrants(folderOfScope(scope), 'manage_evals')
+  : scope === 'global' ? useCan('manage_evals') : useCan('manage_evals', { type: 'data_source', id: scope })
 
 // Suites use the same in-app dialog as folders — see dirModal. A native
 // window.prompt could not be styled, sat oddly beside the tree, and had nowhere
@@ -1984,12 +2010,15 @@ async function runSuite(scope: string, suite: any) {
   if (runningSuiteId.value) return
   runningSuiteId.value = String(suite.id)
   try {
-    const res: any = await useMyFetch(`/api/tests/suites/${suite.id}/runs`, { method: 'POST' })
+    const folderId = isFolderEvalScope(scope) ? folderOfScope(scope) : ''
+    const res: any = await useMyFetch(folderId ? `/folders/${folderId}/knowledge/evals/${suite.id}/runs` : `/api/tests/suites/${suite.id}/runs`, { method: 'POST' })
     if (res?.error?.value) throw res.error.value
     const run = res?.data?.value
     if (!run?.id) throw new Error('No run returned')
     pendingRunId.value = String(run.id)
-    if (scope === 'global') openGlobalEvals()
+    // A folder suite's runs are listed in the folder's Evals section.
+    if (folderId) pickFolderKnowledge(folderId, 'evals', { id: String(suite.id), name: suite.name })
+    else if (scope === 'global') openGlobalEvals()
     else openPanel('evals', scope)
   } catch (e: any) {
     toast.add({ title: t('agentsPage.runSuiteFailed'), description: getErrorMessage(e), color: 'red' })
@@ -2003,12 +2032,16 @@ async function submitSuiteModal(m: any, name: string) {
     const detail = e?.data?.detail || e?.response?._data?.detail || e?.message
     throw new Error(typeof detail === 'string' ? detail : 'Request failed')
   }
+  let created = ''
   if (m.mode === 'create') {
-    const res: any = await useMyFetch('/api/tests/suites', {
-      method: 'POST',
-      body: { name, data_source_id: m.scope === 'global' ? null : m.scope },
-    })
+    const res: any = isFolderEvalScope(m.scope)
+      ? await useMyFetch(`/folders/${folderOfScope(m.scope)}/knowledge/evals`, { method: 'POST', body: { name } })
+      : await useMyFetch('/api/tests/suites', {
+        method: 'POST',
+        body: { name, data_source_id: m.scope === 'global' ? null : m.scope },
+      })
     if (res?.error?.value) fail(res.error.value)
+    created = String(res?.data?.value?.id || '')
   } else if (m.mode === 'rename' && m.suite) {
     if (name === m.suite.name) return
     const res: any = await useMyFetch(`/api/tests/suites/${m.suite.id}`, { method: 'PATCH', body: { name } })
@@ -2029,6 +2062,10 @@ async function submitSuiteModal(m: any, name: string) {
     if (evalCaseView.value?.scope === m.scope) closeEvalCase()
   }
   await loadEvalTree(m.scope, { force: true })
+  if (isFolderEvalScope(m.scope)) {
+    folderKnowledgeRevision.value++  // the folder pane's suite list
+  }
+  if (created && m.thenNewCase) openNewEvalCase(m.scope, created)
 }
 
 // Whole-row click expands AND opens the runs panel, matching Tables / Tools /
@@ -2051,10 +2088,19 @@ const evalCaseView = ref<null | { caseId: string | null; suiteId: string; scope:
 const evalEditorRef = ref<any | null>(null)
 const closeEvalCase = () => { evalCaseView.value = null }
 const openEvalCase = (scope: string, c: EvalCase) => {
+  // Select the folder first, as a folder instruction row does: opening it
+  // clears the right pane, so the case must be set after.
+  if (isFolderEvalScope(scope)) folderExplorer.value?.open(folderOfScope(scope))
   clearRightPane()
   evalCaseView.value = { caseId: String(c.id), suiteId: String(c.suite_id), scope }
 }
 const openNewEvalCase = (scope: string, suiteId: string) => {
+  if (isFolderEvalScope(scope)) {
+    // A folder test needs a suite the folder owns (the server refuses one in a
+    // linked suite). None yet: name one first, then the new test opens in it.
+    if (!suiteId) { openDirModal('create', scope, { kind: 'suite', thenNewCase: true }); return }
+    folderExplorer.value?.open(folderOfScope(scope))
+  }
   clearRightPane()
   evalCaseView.value = { caseId: null, suiteId, scope }
 }
@@ -4831,6 +4877,11 @@ const SuiteNode = defineComponent({
     const active = () => dropTarget.value === key() && drag.value?.kind === 'case' && drag.value?.scope === props.scope
     return () => {
       const cases = casesInSuite(props.scope, props.suite.id)
+      // In a folder, a suite linked from elsewhere is read-only here (the server
+      // authors only into suites the folder owns) but still runs with the
+      // folder's roster; and cases never move between folder suites (409).
+      const inFolder = isFolderEvalScope(props.scope)
+      const canAuthor = props.canManage && !(inFolder && props.suite.owned === false)
       return createElement('div', {
         // The whole subtree is the target, so a drop anywhere in the folder
         // files the case there.
@@ -4859,9 +4910,9 @@ const SuiteNode = defineComponent({
           icon: 'i-heroicons-folder',
           indent: props.indent,
           count: cases.length,
-          addable: props.canManage,
-          renamable: props.canManage,
-          deletable: props.canManage,
+          addable: canAuthor,
+          renamable: canAuthor,
+          deletable: canAuthor,
           // Only offered when there is something to run. A suite run takes
           // active cases only (drafts and archived are skipped server-side),
           // so a folder of drafts gets no play button — it could only 400.
@@ -4878,7 +4929,7 @@ const SuiteNode = defineComponent({
           default: () => [
             ...cases.map((c: any) => createElement(CaseLeaf, {
               key: c.id, case: c, scope: props.scope, indent: props.indent + 1,
-              draggable: props.canManage,
+              draggable: props.canManage && !inFolder,
             })),
             cases.length === 0
               ? createElement(EmptyHint, { text: t('agentsPage.noTestsInSuite'), pad: 20 + (props.indent + 1) * 14 })
@@ -4887,6 +4938,39 @@ const SuiteNode = defineComponent({
         }),
       ])
     }
+  },
+})
+
+// A folder's Evals group, drawn inside the folder tree (AgentFolders →
+// FolderKnowledgeTree, which keeps its own header row): the same suites-as-
+// folders and test rows an agent's Evals group has, over scope 'folder:<id>'.
+const FolderEvalsBranch = defineComponent({
+  props: { folderId: { type: String, required: true } },
+  setup(props) {
+    return () => {
+      const scope = FOLDER_EVAL_PREFIX + props.folderId
+      const st = evalScopeState(scope)
+      if (!st.loaded) return createElement('div', { class: 'flex items-center gap-2 h-8 text-sm text-ink-muted', style: { paddingInlineStart: '6px' } }, [createElement(resolveComponent('Spinner'), { class: 'w-3.5 h-3.5' }), createElement('span', {}, t('agentsPage.loading'))])
+      const manage = canManageEvalScope(scope)
+      return createElement('div', { class: 'space-y-0.5' }, [
+        ...st.suites.map((su: any) => createElement(SuiteNode, { key: su.id, suite: su, scope, indent: 0, canManage: manage })),
+        st.suites.length === 0 ? createElement(EmptyHint, { text: t('agentsPage.noSuites'), add: manage, onAdd: () => createSuiteIn(scope), pad: 6 }) : null,
+      ])
+    }
+  },
+})
+provide('knowledgeFolderEvals', {
+  Branch: FolderEvalsBranch,
+  load: (folderId: string, force?: boolean) => loadEvalTree(FOLDER_EVAL_PREFIX + folderId, { force }),
+  count: (folderId: string) => {
+    const scope = FOLDER_EVAL_PREFIX + folderId
+    return evalTree.value[scope]?.loaded ? evalCount(scope) : undefined
+  },
+  newSuite: (folderId: string) => createSuiteIn(FOLDER_EVAL_PREFIX + folderId),
+  // The first suite the folder owns, as an agent's "+" takes its first suite.
+  newCase: (folderId: string) => {
+    const scope = FOLDER_EVAL_PREFIX + folderId
+    openNewEvalCase(scope, String(suitesForScope(scope).find((su: any) => su.owned)?.id || ''))
   },
 })
 
