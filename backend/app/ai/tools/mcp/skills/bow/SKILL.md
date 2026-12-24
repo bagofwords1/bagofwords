@@ -2,7 +2,7 @@
 name: bow
 description: Answer data questions with Bag of Words (BOW) - hand a question to BOW's own agent, or run tracked queries step by step against the organization's databases and files. Use for any question about the organization's data, metrics or reports.
 metadata:
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Answering data questions with BOW
@@ -49,6 +49,9 @@ earlier results, do the analysis yourself:
    the answer.
 5. `create_data` for the answer: a tracked, reproducible query with a chart or
    table, saved in the report.
+6. `read_query` to go back to a saved result: page through its rows, read its
+   code, or run it again for another value of its parameters ("now the same for
+   Germany"). Prefer it over a new `create_data` when only the value changes.
 
 ## The org's rules come first
 
@@ -99,4 +102,5 @@ things you can look up yourself (column meaning, current dashboard code).
 
 ## Dashboards
 
-To build or change a dashboard or slide deck, use the `bow-dashboards` skill.
+To build, change, find or share a dashboard, slide deck or written document,
+use the `bow-dashboards` skill.

@@ -350,7 +350,7 @@ def test_mcp_tools_list(
     # (required_ds_permission, send_email without outbound mail; see
     # routes/mcp.py), so the count here is one lower than the unfiltered REST
     # endpoint. The caller is the org admin, so every builder and eval tool is listed.
-    assert len(tools) == 36
+    assert len(tools) == 40
 
     tool_names = [t["name"] for t in tools]
     for name in ("run_completion", "get_completion", "stop_completion", "list_models",
@@ -546,7 +546,7 @@ def test_mcp_rest_tools_endpoint(
     assert "tools" in data
 
     tools = data["tools"]
-    assert len(tools) == 37
+    assert len(tools) == 41
 
     tool_names = [t["name"] for t in tools]
     # Eval management tools (#1696), listed for an org admin.

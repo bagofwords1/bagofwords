@@ -130,6 +130,9 @@ async def _resolve_model_id(db: AsyncSession, organization: Organization, user: 
 
 class RunCompletionTool(MCPTool):
     name = "run_completion"
+    # What the agent does to other systems goes through its own approvals.
+    read_only_hint = False
+    destructive_hint = False
     counts_as_prompt = True
     task_support = "optional"
     description = (
@@ -352,6 +355,7 @@ class GetCompletionTool(MCPTool):
 
 class StopCompletionTool(MCPTool):
     name = "stop_completion"
+    read_only_hint = False
     destructive_hint = True
     description = (
         "Stop a run started with run_completion. What it produced so far stays in the report."
