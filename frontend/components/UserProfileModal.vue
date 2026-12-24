@@ -116,6 +116,35 @@
               </UButton>
             </div>
 
+            <!-- Roles and groups in the active organization (read-only) -->
+            <div v-if="access" class="pt-2 border-t border-line space-y-3" data-testid="profile-access">
+              <div>
+                <div class="text-sm font-medium text-ink">{{ $t('profile.general.accessTitle') }}</div>
+                <p class="text-xs text-ink-muted mt-0.5">{{ $t('profile.general.accessSubtitle') }}</p>
+              </div>
+              <div class="space-y-1.5" data-testid="profile-roles">
+                <div class="text-xs font-medium text-ink-2">{{ $t('profile.general.roles') }}</div>
+                <div v-if="access.roles.length" class="flex flex-wrap gap-1.5">
+                  <UBadge v-for="r in access.roles" :key="r.id" size="xs" :color="roleGroup(r) ? 'blue' : 'gray'" variant="subtle" class="max-w-full">
+                    <span class="truncate">{{ r.name.charAt(0).toUpperCase() + r.name.slice(1) }}</span>
+                    <span v-if="roleGroup(r)" class="ms-1 opacity-70 truncate">{{ $t('profile.general.viaGroup', { group: roleGroup(r) }) }}</span>
+                  </UBadge>
+                </div>
+                <p v-else class="text-xs text-ink-muted italic">{{ $t('profile.general.noRoles') }}</p>
+              </div>
+              <div class="space-y-1.5" data-testid="profile-groups">
+                <div class="text-xs font-medium text-ink-2">{{ $t('profile.general.groups') }}</div>
+                <!-- A directory can put someone in hundreds of groups, so the list scrolls. -->
+                <div v-if="access.groups.length" class="rounded-md border border-line divide-y divide-line max-h-48 overflow-y-auto">
+                  <div v-for="g in access.groups" :key="g.id" class="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                    <span class="text-ink-2 truncate" :title="g.name">{{ g.name }}</span>
+                    <UBadge size="xs" color="gray" variant="subtle" class="shrink-0">{{ groupSource(g) }}</UBadge>
+                  </div>
+                </div>
+                <p v-else class="text-xs text-ink-muted italic">{{ $t('profile.general.noGroups') }}</p>
+              </div>
+            </div>
+
             <!-- Personal default LLM model -->
             <div class="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-3">
               <div>
@@ -816,6 +845,25 @@ async function saveCheckins(enabled: boolean) {
   }
 }
 
+// --- General: own roles and groups (read-only) ---
+interface MyRole { id: string; name: string; source: string }
+interface MyGroup { id: string; name: string; external_provider: string | null }
+const access = ref<{ roles: MyRole[]; groups: MyGroup[] } | null>(null)
+
+async function loadAccess() {
+  try {
+    const res = await useMyFetch('/users/me/access')
+    access.value = res.status.value === 'success' ? (res.data.value as any) : null
+  } catch {
+    access.value = null // non-fatal; the section stays hidden
+  }
+}
+
+// Name of the group a role is inherited from; '' when assigned directly.
+const roleGroup = (r: MyRole) => (r.source.startsWith('group:') ? r.source.slice('group:'.length) : '')
+// Synced groups carry a provider id (oidc, ldap, scim), shown as an acronym.
+const groupSource = (g: MyGroup) => g.external_provider?.toUpperCase() || t('profile.general.groupSourceLocal')
+
 // --- General: external platforms ---
 const externalPlatforms = computed<any[]>(() => (currentUser.value as any)?.external_user_mappings || [])
 
@@ -1248,6 +1296,7 @@ watch(isOpen, (open) => {
     loadOrgLocale()
     loadModels()
     loadCheckins()
+    loadAccess()
     loadProfileAttributes()
     if (activeTab.value === 'instructions') loadInstructions()
     if (activeTab.value === 'apiKeys') loadApiKeys()
