@@ -3074,7 +3074,15 @@
       "addedAgents": "Hinzugefügt",
       "guardStopped": "Gestoppt: Die Bedingung ist nicht erfüllt",
       "guardContinues": "Bedingung erfüllt, es geht weiter",
-      "stopsBelow": "stoppt unter {pct} %"
+      "stopsBelow": "stoppt unter {pct} %",
+      "customBlocked": "Durch eine Regel blockiert",
+      "customMatched": "Zutreffende Prüfungen:",
+      "customNone": "Eigene Prüfungen: keine zutreffend",
+      "customAction": {
+        "tell": "Agent informiert",
+        "block": "blockiert",
+        "record": "aufgezeichnet"
+      }
     }
   },
   "entityCreate": {
@@ -6414,7 +6422,10 @@
     "harness.setting_looser": "Nur ein Administrator der Organisation kann diese Einstellung weniger streng als die Organisation machen",
     "harness.publish_forbidden": "Nur wer alle Harnesses verwaltet, kann eines allen anbieten",
     "data_source.new_tables_unsupported": "Diese Verbindung hat keine gemeinsame Tabellenliste, daher lassen sich neue Tabellen nicht aktivieren.",
-    "data_source.new_tables_patterns_invalid": "Höchstens {max} Muster mit jeweils bis zu {length} Zeichen."
+    "data_source.new_tables_patterns_invalid": "Höchstens {max} Muster mit jeweils bis zu {length} Zeichen.",
+    "harness.decision_not_found": "Entscheidung nicht gefunden",
+    "harness.decision_locked": "Ihre Organisation hat diese Entscheidung gesperrt; ein Harness kann sie nicht ändern",
+    "harness.decision_limit": "Hier können höchstens {limit} Entscheidungen festgelegt werden"
   },
   "email": {
     "dashboardShare": {
@@ -10614,6 +10625,75 @@
       "find": "Einstellung finden",
       "findPlaceholder": "Einstellungen durchsuchen",
       "noMatch": "Keine Einstellung passt."
+    },
+    "decisions": {
+      "title": "Eigene Entscheidungen",
+      "descriptionOrg": "Ihre eigenen Ja/Nein-Prüfungen vor einem Zug oder einem Schritt. Sie gelten für jede Unterhaltung; ein Harness kann eigene hinzufügen und die ändern, die Sie nicht sperren.",
+      "descriptionHarness": "Ja/Nein-Prüfungen vor einem Zug oder einem Schritt. Die der Organisation gelten immer; fügen Sie solche hinzu, die nur für dieses Harness gelten.",
+      "add": "Entscheidung hinzufügen",
+      "editTitle": "Entscheidung bearbeiten",
+      "empty": "Noch keine eigenen Entscheidungen.",
+      "noneOwn": "Noch keine für dieses Harness.",
+      "thisHarness": "Dieses Harness",
+      "fromOrganization": "Von der Organisation",
+      "locked": "Gesperrt",
+      "lockedHint": "Ihre Organisation hat diese Entscheidung gesperrt. Ein Harness kann sie nicht ändern.",
+      "fixed": "Fest",
+      "changeHere": "Was dieses Harness damit macht",
+      "readsList": "Liest {list}",
+      "loadFailed": "Entscheidungen konnten nicht geladen werden",
+      "saveFailed": "Entscheidung konnte nicht gespeichert werden",
+      "actions": {
+        "tell": "Agent informieren",
+        "block": "Blockieren",
+        "record": "Aufzeichnen",
+        "off": "Aus"
+      },
+      "actionChoices": {
+        "tell": "Agent informieren",
+        "block": "Blockieren",
+        "record": "Nur aufzeichnen"
+      },
+      "actionHints": {
+        "tell": "Bei Ja erfährt der Agent, dass die Prüfung zutraf, mit Ihrer Notiz.",
+        "block": "Bei Ja stoppt der Lauf und die Person sieht Ihre Nachricht.",
+        "record": "Bei Ja ändert sich nichts. Die Antwort erscheint im Trace."
+      },
+      "when": {
+        "turn": "Einmal pro Zug",
+        "step": "Bei jedem Schritt"
+      },
+      "sensitivity": {
+        "low": "Niedrig: nur bei hoher Sicherheit",
+        "medium": "Mittel",
+        "high": "Hoch: auch bei schwächeren Anzeichen"
+      },
+      "reads": {
+        "prompt": "Anfrage",
+        "promptHint": "Die Anfrage und die letzten Nachrichten. Immer enthalten.",
+        "result": "Letztes Ergebnis",
+        "resultHint": "Was der letzte Schritt zurückgab. Nur bei „Bei jedem Schritt“.",
+        "instructions": "Anweisungen",
+        "instructionsHint": "Immer aktive Anweisungen und die in dieser Unterhaltung bereits geladenen."
+      },
+      "form": {
+        "question": "Frage",
+        "questionPlaceholder": "Zum Beispiel: Ist diese Anomalie ein Betrugssignal?",
+        "questionHint": "Eine Ja/Nein-Frage. Das Entscheidungsmodell antwortet mit einer Wahrscheinlichkeit.",
+        "yesWhen": "Was als Ja zählt",
+        "yesWhenPlaceholder": "Zum Beispiel: eine Erstattung über 500 $ innerhalb von 24 Stunden nach dem Kauf",
+        "optional": "(optional)",
+        "when": "Wann",
+        "sensitivity": "Empfindlichkeit",
+        "reads": "Liest",
+        "onYes": "Bei Ja",
+        "note": "Notiz an den Agenten",
+        "notePlaceholder": "Zum Beispiel: Belege auflisten und Eskalation empfehlen",
+        "blockMessage": "Nachricht beim Blockieren",
+        "blockMessagePlaceholder": "Zum Beispiel: Dabei kann ich hier nicht helfen.",
+        "lock": "Sperren",
+        "lockHint": "Harnesses können sie weder ausschalten noch ändern, was sie tut."
+      }
     }
   }
 }

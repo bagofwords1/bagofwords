@@ -163,7 +163,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
-const { settingLabel, settingDescription, formatValue, startValue, cleanConfig, lockHint } = useHarnessSettings()
+const { settingLabel, settingDescription, formatValue, startValue, cleanConfig, lockHint, isOffered } = useHarnessSettings()
 
 const open = computed({ get: () => props.modelValue, set: (v) => emit('update:modelValue', v) })
 const isNew = computed(() => !props.harnessId)
@@ -188,7 +188,7 @@ const visibleGroups = computed(() =>
     groupOrder.value
         .map(key => ({
             key,
-            settings: catalog.value.filter(s => s.group === key
+            settings: catalog.value.filter(s => s.group === key && isOffered(s, config)
                 && (!needle.value || settingLabel(s).toLowerCase().includes(needle.value) || s.key.includes(needle.value))),
         }))
         .filter(g => g.settings.length))

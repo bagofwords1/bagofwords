@@ -8724,7 +8724,9 @@ class AgentV2:
                     # Decisions set to run before every step (app.ai.prehook):
                     # after the previous step's results are on the transcript,
                     # before this step's context is built from it.
-                    _custom = await self._start_custom_decisions(loop_index, prompt_text, _step_note)
+                    # (The first step's were asked before the loop, with the turn's.)
+                    _custom = (await self._start_custom_decisions(loop_index, prompt_text, _step_note)
+                               if loop_index > 0 else None)
                     await self._run_prestep_decisions(loop_index, prompt_text, _step_note)
                     await self._finish_custom_decisions(_custom, loop_index)
 

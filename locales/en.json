@@ -3621,7 +3621,15 @@
       "addedAgents": "Added",
       "guardStopped": "Stopped: the condition does not hold",
       "guardContinues": "Condition holds, continuing",
-      "stopsBelow": "stops below {pct}%"
+      "stopsBelow": "stops below {pct}%",
+      "customBlocked": "Blocked by a rule",
+      "customMatched": "Checks matched:",
+      "customNone": "Custom checks: none matched",
+      "customAction": {
+        "tell": "told agent",
+        "block": "blocked",
+        "record": "recorded"
+      }
     }
   },
   "entityCreate": {
@@ -8219,7 +8227,10 @@
     "harness.setting_looser": "Only an organization admin can make this setting less strict than the organization",
     "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone",
     "data_source.new_tables_unsupported": "This connection has no shared list of tables, so new tables can't be activated from it.",
-    "data_source.new_tables_patterns_invalid": "Use at most {max} patterns of up to {length} characters each."
+    "data_source.new_tables_patterns_invalid": "Use at most {max} patterns of up to {length} characters each.",
+    "harness.decision_not_found": "Decision not found",
+    "harness.decision_locked": "Your organization locked this decision; a harness cannot change it",
+    "harness.decision_limit": "At most {limit} decisions can be set here"
   },
   "email": {
     "dashboardShare": {
@@ -12785,6 +12796,75 @@
       "find": "Find a setting",
       "findPlaceholder": "Search settings",
       "noMatch": "No setting matches."
+    },
+    "decisions": {
+      "title": "Custom decisions",
+      "descriptionOrg": "Your own yes/no checks, asked before a turn or a step. They apply to every conversation; a harness can add its own and change the ones you leave unlocked.",
+      "descriptionHarness": "Yes/no checks asked before a turn or a step. The organization's always apply; add ones that are only for this harness.",
+      "add": "Add decision",
+      "editTitle": "Edit decision",
+      "empty": "No custom decisions yet.",
+      "noneOwn": "None for this harness yet.",
+      "thisHarness": "This harness",
+      "fromOrganization": "From the organization",
+      "locked": "Locked",
+      "lockedHint": "Your organization locked this decision. A harness cannot change it.",
+      "fixed": "Fixed",
+      "changeHere": "What this harness does with it",
+      "readsList": "Reads {list}",
+      "loadFailed": "Could not load the decisions",
+      "saveFailed": "Could not save the decision",
+      "actions": {
+        "tell": "Tell agent",
+        "block": "Block",
+        "record": "Record",
+        "off": "Off"
+      },
+      "actionChoices": {
+        "tell": "Tell the agent",
+        "block": "Block",
+        "record": "Record only"
+      },
+      "actionHints": {
+        "tell": "On yes, the agent is told the check matched, with your note.",
+        "block": "On yes, the run stops and the person sees your message.",
+        "record": "On yes, nothing changes. The answer shows in the trace."
+      },
+      "when": {
+        "turn": "Once a turn",
+        "step": "Every step"
+      },
+      "sensitivity": {
+        "low": "Low: only when very sure",
+        "medium": "Medium",
+        "high": "High: also on weaker signs"
+      },
+      "reads": {
+        "prompt": "Prompt",
+        "promptHint": "The request and recent messages. Always included.",
+        "result": "Latest result",
+        "resultHint": "What the last step returned. Only for \"Every step\".",
+        "instructions": "Instructions",
+        "instructionsHint": "Always-on instructions and the ones already loaded in this conversation."
+      },
+      "form": {
+        "question": "Question",
+        "questionPlaceholder": "For example: Is this anomaly a fraud signal?",
+        "questionHint": "A yes/no question. The decision model answers with a probability.",
+        "yesWhen": "What counts as yes",
+        "yesWhenPlaceholder": "For example: a refund over $500 within 24 hours of purchase",
+        "optional": "(optional)",
+        "when": "When",
+        "sensitivity": "Sensitivity",
+        "reads": "Reads",
+        "onYes": "On yes",
+        "note": "Note to the agent",
+        "notePlaceholder": "For example: list the evidence and recommend escalation",
+        "blockMessage": "Message shown when blocked",
+        "blockMessagePlaceholder": "For example: I can't help with that here.",
+        "lock": "Lock",
+        "lockHint": "Harnesses can't turn this off or change what it does."
+      }
     }
   }
 }

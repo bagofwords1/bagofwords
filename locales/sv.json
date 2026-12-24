@@ -3074,7 +3074,15 @@
       "addedAgents": "Tillagda",
       "guardStopped": "Stoppad: villkoret är inte uppfyllt",
       "guardContinues": "Villkoret är uppfyllt, fortsätter",
-      "stopsBelow": "stoppar under {pct} %"
+      "stopsBelow": "stoppar under {pct} %",
+      "customBlocked": "Blockerat av en regel",
+      "customMatched": "Kontroller som slog till:",
+      "customNone": "Egna kontroller: ingen slog till",
+      "customAction": {
+        "tell": "agenten meddelad",
+        "block": "blockerat",
+        "record": "registrerat"
+      }
     }
   },
   "entityCreate": {
@@ -6414,7 +6422,10 @@
     "harness.setting_looser": "Bara en organisationsadministratör kan göra den här inställningen mindre strikt än organisationens",
     "harness.publish_forbidden": "Bara den som hanterar alla selar kan erbjuda en till alla",
     "data_source.new_tables_unsupported": "Anslutningen har ingen delad tabellista, så nya tabeller kan inte aktiveras från den.",
-    "data_source.new_tables_patterns_invalid": "Använd högst {max} mönster på upp till {length} tecken vardera."
+    "data_source.new_tables_patterns_invalid": "Använd högst {max} mönster på upp till {length} tecken vardera.",
+    "harness.decision_not_found": "Beslutet hittades inte",
+    "harness.decision_locked": "Din organisation har låst det här beslutet; en harness kan inte ändra det",
+    "harness.decision_limit": "Högst {limit} beslut kan anges här"
   },
   "email": {
     "dashboardShare": {
@@ -10614,6 +10625,75 @@
       "find": "Hitta en inställning",
       "findPlaceholder": "Sök inställningar",
       "noMatch": "Ingen inställning matchar."
+    },
+    "decisions": {
+      "title": "Egna beslut",
+      "descriptionOrg": "Dina egna ja/nej-kontroller, före en tur eller ett steg. De gäller alla konversationer; en harness kan lägga till egna och ändra dem du lämnar olåsta.",
+      "descriptionHarness": "Ja/nej-kontroller före en tur eller ett steg. Organisationens gäller alltid; lägg till sådana som bara gäller den här harnessen.",
+      "add": "Lägg till beslut",
+      "editTitle": "Redigera beslut",
+      "empty": "Inga egna beslut ännu.",
+      "noneOwn": "Inga för den här harnessen ännu.",
+      "thisHarness": "Den här harnessen",
+      "fromOrganization": "Från organisationen",
+      "locked": "Låst",
+      "lockedHint": "Din organisation har låst det här beslutet. En harness kan inte ändra det.",
+      "fixed": "Fast",
+      "changeHere": "Vad den här harnessen gör med det",
+      "readsList": "Läser {list}",
+      "loadFailed": "Det gick inte att läsa in besluten",
+      "saveFailed": "Det gick inte att spara beslutet",
+      "actions": {
+        "tell": "Meddela agenten",
+        "block": "Blockera",
+        "record": "Registrera",
+        "off": "Av"
+      },
+      "actionChoices": {
+        "tell": "Meddela agenten",
+        "block": "Blockera",
+        "record": "Endast registrera"
+      },
+      "actionHints": {
+        "tell": "Vid ja får agenten veta att kontrollen slog till, med din anteckning.",
+        "block": "Vid ja stoppas körningen och personen ser ditt meddelande.",
+        "record": "Vid ja ändras inget. Svaret syns i spårningen."
+      },
+      "when": {
+        "turn": "En gång per tur",
+        "step": "Vid varje steg"
+      },
+      "sensitivity": {
+        "low": "Låg: bara när det är mycket säkert",
+        "medium": "Medel",
+        "high": "Hög: även vid svagare tecken"
+      },
+      "reads": {
+        "prompt": "Förfrågan",
+        "promptHint": "Förfrågan och de senaste meddelandena. Ingår alltid.",
+        "result": "Senaste resultat",
+        "resultHint": "Vad det senaste steget returnerade. Endast för ”Vid varje steg”.",
+        "instructions": "Instruktioner",
+        "instructionsHint": "Alltid aktiva instruktioner och de som redan lästs in i konversationen."
+      },
+      "form": {
+        "question": "Fråga",
+        "questionPlaceholder": "Till exempel: Är den här avvikelsen en bedrägerisignal?",
+        "questionHint": "En ja/nej-fråga. Beslutsmodellen svarar med en sannolikhet.",
+        "yesWhen": "Vad som räknas som ja",
+        "yesWhenPlaceholder": "Till exempel: en återbetalning över 500 $ inom 24 timmar efter köpet",
+        "optional": "(valfritt)",
+        "when": "När",
+        "sensitivity": "Känslighet",
+        "reads": "Läser",
+        "onYes": "Vid ja",
+        "note": "Anteckning till agenten",
+        "notePlaceholder": "Till exempel: lista bevisen och rekommendera eskalering",
+        "blockMessage": "Meddelande som visas vid blockering",
+        "blockMessagePlaceholder": "Till exempel: Det kan jag inte hjälpa till med här.",
+        "lock": "Lås",
+        "lockHint": "Harnessar kan inte stänga av det eller ändra vad det gör."
+      }
     }
   }
 }
