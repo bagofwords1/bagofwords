@@ -36,6 +36,13 @@ def test_fathom_preset():
     ]
 
 
+def test_linear_preset_is_per_user_oauth_with_token_fallback():
+    p = mcp_preset("linear")
+    assert p.server_url == "https://mcp.linear.app/mcp"
+    assert p.auth == "oauth"
+    assert p.allowed_auth == ["dcr", "bearer"]
+
+
 def test_microsoft_learn_preset_is_public():
     m = mcp_preset("microsoft_learn")
     assert m.server_url == "https://learn.microsoft.com/api/mcp"
