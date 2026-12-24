@@ -12,7 +12,7 @@ with their own data (docs/design/broadcasts-plan.md).
 - ``BroadcastDeliveryReport`` a delivery attached to a recipient's report
                        (in-app follow-up questions and Slack/email replies).
 """
-from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Integer, Text, Index
+from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Integer, Text, Index, true as sa_true
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseSchema
@@ -89,6 +89,8 @@ class Broadcast(BaseSchema):
     channels = Column(JSON, nullable=False, default=lambda: [CHANNEL_IN_APP])
     llm_model_id = Column(String(36), nullable=True)
     auto_send = Column(Boolean, nullable=False, default=False)
+    # Email the approvers (and, on pause, the owner) next to the bell notice.
+    email_approvers = Column(Boolean, nullable=False, default=True, server_default=sa_true())
 
     # Every change to what is sent bumps version and clears approved_version.
     version = Column(Integer, nullable=False, default=1)

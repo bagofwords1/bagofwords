@@ -61,6 +61,7 @@ class BroadcastCreate(BaseModel):
     channels: Optional[List[str]] = None
     llm_model_id: Optional[str] = None
     auto_send: bool = False
+    email_approvers: bool = True
     sample: bool = True
 
 
@@ -78,6 +79,7 @@ class BroadcastUpdate(BaseModel):
     channels: Optional[List[str]] = None
     llm_model_id: Optional[str] = None
     auto_send: Optional[bool] = None
+    email_approvers: Optional[bool] = None
 
 
 class SampleInput(BaseModel):
@@ -175,6 +177,7 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
         "audience_group_ids": b.audience_group_ids or [], "audience_user_ids": b.audience_user_ids or [],
         "shared_step_ids": b.shared_step_ids or [], "details": b.details or [], "message": b.message or {},
         "channels": b.channels or [], "llm_model_id": b.llm_model_id, "auto_send": b.auto_send,
+        "email_approvers": b.email_approvers is not False,
         "version": b.version, "approved_version": b.approved_version, "consecutive_expired": b.consecutive_expired,
         "schedule": await svc.schedule_of(db, b), "latest_run": run_out(run),
         "created_at": _iso(b.created_at), "updated_at": _iso(b.updated_at),
