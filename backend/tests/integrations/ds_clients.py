@@ -71,6 +71,7 @@ DATA_SOURCES = [
     "qvd",
     "teradata",
     "opensearch",
+    "loki",
     # Container mode: {"neo4j": {"enabled": true, "container": true}} in
     # integrations.json (neo4j:5.26, a small movies graph). The deeper live
     # checks are in tests/integrations/test_neo4j_live.py.
@@ -353,6 +354,54 @@ try:
             "port": c.get_exposed_port(9200),
         },
         "seed_fn": _seed_opensearch,
+    }
+except ImportError:
+    pass
+
+try:
+    from testcontainers.core.container import DockerContainer
+
+    class _LokiContainer(DockerContainer):
+        def __init__(self, image: str = "grafana/loki:3.5.0"):
+            super().__init__(image)
+            self.with_exposed_ports(3100)
+
+        def base_url(self) -> str:
+            return f"http://{self.get_container_host_ip()}:{self.get_exposed_port(3100)}"
+
+    def _seed_loki(container: "_LokiContainer") -> None:
+        import time
+        import requests
+
+        base = container.base_url()
+        deadline = time.time() + 120
+        while True:
+            try:
+                if requests.get(f"{base}/ready", timeout=2).status_code == 200:
+                    break
+            except requests.exceptions.RequestException:
+                pass
+            if time.time() > deadline:
+                raise TimeoutError("Loki container did not become ready in 120s")
+            time.sleep(1)
+
+        now = time.time_ns()
+        requests.post(
+            f"{base}/loki/api/v1/push",
+            json={"streams": [
+                {"stream": {"service_name": "checkout", "env": "test"}, "values": [
+                    [str(now - 2_000_000_000), '{"level":"ERROR","message":"payment timeout"}'],
+                    [str(now - 1_000_000_000), '{"level":"INFO","message":"paid"}'],
+                ]},
+            ]},
+            timeout=10,
+        ).raise_for_status()
+
+    CONTAINER_REGISTRY["loki"] = {
+        "container_cls": _LokiContainer,
+        "image": "grafana/loki:3.5.0",
+        "get_kwargs": lambda c: {"base_url": c.base_url()},
+        "seed_fn": _seed_loki,
     }
 except ImportError:
     pass

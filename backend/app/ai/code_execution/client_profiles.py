@@ -221,6 +221,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2636"),
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
+    _refused("loki_client", "LokiClient", "LogQL with no declared renderer, loki_client.py:206"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
              "Metrics / Logs Insights spec with no declared renderer, aws_cloudwatch_client.py:685"),
     _refused("cognos_client", "CognosClient",
@@ -343,6 +344,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_LANGUAGE}: Cosmos DB NoSQL query text through query_items, cosmosdb_client.py:209"),
     _exempt("prometheus_client", "PrometheusClient",
             f"{_LANGUAGE}: PromQL to /api/v1/query and /api/v1/query_range only, prometheus_client.py:453"),
+    _exempt("loki_client", "LokiClient",
+            f"{_LANGUAGE}: LogQL to /loki/api/v1/query and /loki/api/v1/query_range only, every request a GET, "
+            "loki_client.py:243"),
     _exempt("aws_cloudwatch_client", "AwsCloudWatchClient",
             f"{_LANGUAGE}: Logs Insights start_query and metric reads only, aws_cloudwatch_client.py:456"),
     _exempt("elasticsearch_client", "ElasticsearchClient",
