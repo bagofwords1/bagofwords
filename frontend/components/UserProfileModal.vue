@@ -116,6 +116,9 @@
               </UButton>
             </div>
 
+            <!-- An app user sees only name, photo and email: the sections below
+                 read workspace APIs they cannot reach (core/workspace_access). -->
+            <template v-if="!appUser">
             <!-- Personal default LLM model -->
             <div class="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-3">
               <div>
@@ -243,6 +246,7 @@
                 </div>
               </div>
             </div>
+            </template>
           </div>
 
           <!-- Custom Instructions (membership note) -->
@@ -590,10 +594,17 @@ import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 import UserMemoryPanel from '~/components/profile/UserMemoryPanel.vue'
 
-// `only`: show just that section. The app launcher opens the modal on
-// 'apiKeys' for an app user holding `access_api`: every other section reads
-// workspace APIs they cannot reach.
-const props = defineProps<{ modelValue: boolean; only?: 'apiKeys' }>()
+// `appUser`: the app launcher opens the modal for an app user (no
+// `access_workspace`). It shows General cut down to name, photo and email,
+// plus API Keys when `apiKeys` is set (the user holds `access_api`): every
+// other section reads workspace APIs they cannot reach. `tab` is the section
+// it opens on.
+const props = defineProps<{
+  modelValue: boolean
+  appUser?: boolean
+  apiKeys?: boolean
+  tab?: 'general' | 'apiKeys'
+}>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
 
 const isOpen = computed({
@@ -611,7 +622,12 @@ const colorMode = useColorMode()
 const activeTab = ref<'general' | 'instructions' | 'memory' | 'usage' | 'apiKeys' | 'mcp' | 'appearance'>('general')
 
 const navItems = computed(() => {
-  if (props.only === 'apiKeys') return [{ key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' }]
+  if (props.appUser) {
+    return [
+      { key: 'general', label: t('profile.nav.general'), icon: 'i-heroicons-user-circle' },
+      ...(props.apiKeys ? [{ key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' }] : []),
+    ]
+  }
   const items: any[] = [
     { key: 'general', label: t('profile.nav.general'), icon: 'i-heroicons-user-circle' },
     { key: 'instructions', label: t('profile.nav.instructions'), icon: 'i-heroicons-sparkles' },
@@ -1238,12 +1254,16 @@ async function applyLocale(value: string) {
 // so the watcher must be immediate (a non-immediate watch never sees the
 // initial true and the General/Appearance data would never load on first open).
 watch(isOpen, (open) => {
-  if (open && props.only) {
-    // The activeTab watcher loads the section; load here only when the tab
-    // was already on it (no change, so the watcher does not fire).
-    if (activeTab.value === props.only) loadApiKeys()
-    else activeTab.value = props.only
+  if (open && props.appUser) {
+    // Only what an app user can reach: the name (session) and API keys. The
+    // activeTab watcher loads the section; load here only when the tab was
+    // already on it (no change, so the watcher does not fire).
+    syncNameInput()
+    const tab = props.tab === 'apiKeys' && props.apiKeys ? 'apiKeys' : 'general'
+    if (activeTab.value === tab) { if (tab === 'apiKeys') loadApiKeys() }
+    else activeTab.value = tab
   } else if (open) {
+    if (props.tab) activeTab.value = props.tab
     syncNameInput()
     loadOrgLocale()
     loadModels()
