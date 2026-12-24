@@ -381,6 +381,23 @@ class TestFirstTurnPreviews:
         assert "Total pages: 7" in desc
         assert "page_range" in desc
 
+    def test_corrupt_pdf_degrades_gracefully(self, tmp_path):
+        """A malformed/hostile PDF must never crash the API worker.
+
+        PDF parsing runs in a resource-capped child process (the
+        CVE-2026-156183 memory-exhaustion hardening), so any parse failure —
+        garbage bytes, an OOM/CPU kill — comes back as a graceful error entry
+        the planner can still render, not an exception.
+        """
+        from app.services.file_preview import generate_file_preview, render_file_description
+        f = _mk_file(tmp_path, "broken.pdf", b"%PDF-1.4\nnot a real pdf object " * 4, "application/pdf")
+        p = generate_file_preview(f)
+        assert p["type"] == "pdf"
+        assert p.get("error")            # degraded, not crashed
+        assert p.get("pages") == 0
+        # Rendering the degraded preview must not raise and should name the file.
+        assert "broken.pdf" in render_file_description(p, f.path)
+
 
 # ---------------------------------------------------------- history digest
 
