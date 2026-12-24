@@ -3682,6 +3682,31 @@ class CompletionService:
 
         return completion
 
+    async def stop_report_runs(
+        self, db: AsyncSession, report_id: str, current_user: User, organization: Organization,
+    ) -> dict:
+        """Stop the agent run in progress in a report, without knowing its id.
+
+        For API callers on the non-streaming completions endpoint: that call
+        holds its response until the run ends, so the completion id only
+        arrives once there is nothing left to stop. Stops every top-level
+        in-progress agent turn of the report (normally one) the same way the
+        Stop button does; sub-agent children are left to their parent's run.
+        """
+        running = (await db.execute(
+            select(Completion.id).where(
+                Completion.report_id == str(report_id),
+                Completion.role == 'system',
+                Completion.status == 'in_progress',
+                (Completion.trigger_source.is_(None)) | (Completion.trigger_source != 'sub_agent'),
+            ).order_by(Completion.created_at)
+        )).scalars().all()
+        stopped = []
+        for completion_id in running:
+            completion = await self.update_completion_sigkill(db, str(completion_id), current_user, organization)
+            stopped.append({"id": str(completion.id), "status": completion.status})
+        return {"stopped": stopped}
+
     # ------------------------------------------------------------------
     # Prompt queue + steering
     # ------------------------------------------------------------------
