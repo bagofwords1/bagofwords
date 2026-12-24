@@ -192,8 +192,8 @@ Do not add to that pile.
 ### UI evidence (mandatory)
 
 Any change touching `pages/`, `components/`, `layouts/`, or `assets/` must
-include before/after **screenshots** in the PR description — and a short
-**GIF/video** when the change is a flow, animation, or streaming UI. Skip only
+come with before/after **screenshots** (stored in Linear and the PR, never
+committed) — and a short **GIF/video** when the change is a flow, animation, or streaming UI. Skip only
 for refactors with zero visual effect, and say so in the PR description. Full
 capture procedure: `.agents/skills/ui-evidence/SKILL.md`. For RTL-affecting
 work, include a Hebrew (`he`) capture as well.

@@ -119,8 +119,8 @@ uv run pytest tests/integrations/ds_clients.py -k "<type>" -v
    lists tables → run a prompt that queries it. Screenshot the connect form
    and the tables list (**ui-evidence** skill) — the form is
    schema-generated, so this is also the review of your config schemas.
-6. Record the whole loop in the PR description (**sandbox-feedback-loop**
-   skill) so the next agent can re-verify.
+6. Record the whole loop as the **sandbox-feedback-loop** skill says (Linear,
+   plus a summary in the PR) so the next agent can re-verify.
 
 ## Pitfalls
 

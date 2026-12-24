@@ -200,8 +200,8 @@ re-deriving it. That skill owns the fix; this one owns the finding.
 
 ## Deliverable
 
-Give the findings report, P1 first, in your reply (or the PR description when there is a PR);
-don't add a report file to the repo. The raw artifacts go here:
+Put the findings report, P1 first, in a Linear document in the team's "Feedback loops" folder, or
+in your reply when Linear isn't connected; never commit it. The raw artifacts go here:
 
 ```
 audit/<group>/expectations.md                    # every row, passes included

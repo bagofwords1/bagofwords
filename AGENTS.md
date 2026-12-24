@@ -29,8 +29,10 @@ be able to *navigate and reproduce*), distilled from this repo's own issues/PRs:
 - **Docs needed to work on the code** (such as `docs/i18n.md`), user guides
   and `AGENTS.md` files: in this repo.
 - **Design docs, plans and research**: the team's Linear docs, not this repo.
-- **Feedback-loop, QA and UI-audit reports**: the PR description, or the reply to
-  whoever asked when there is no PR. Don't add report files to the repo.
+- **Feedback-loop, QA and UI-audit reports, screenshots and recordings**: Linear
+  ("Feedback loops" folder), with a short summary in the PR description. Without
+  Linear, give them to whoever asked. Never commit them, not even temporarily: this
+  repo is public and its history keeps deleted files.
 - **Unfixed security findings, customer details, business plans**: never in this
   public repo or its PRs. Raise them privately.
 
@@ -51,7 +53,7 @@ Reusable agent procedures live in `.agents/skills/<name>/SKILL.md`
 one of these tasks:
 
 - **sandbox-feedback-loop** — build a runnable reproduce→fix→verify loop for
-  any bug/feature; the write-up goes in the PR description.
+  any bug/feature; the write-up goes to Linear, with a summary in the PR.
 - **qa** — map all user-facing functionality (`docs/qa/functionality-map.md`),
   then live-test flows against a running stack.
 - **ui-audit** — sweep a page group control by control (every button, link,

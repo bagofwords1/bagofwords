@@ -166,8 +166,12 @@ Small numbered Playwright scripts (01_signup.js, 02_login.js, ...) beat one mono
 ## 7. Write it up as a feedback-loop report
 
 When the loop was built for a bug or a fix, record it so anyone can re-run it:
-put the report in the PR description (or in your reply when there is no PR).
-Don't add a report file to the repo; the regression test is what stays.
+put the full report in a Linear document in the team's "Feedback loops" folder, and
+a short version (symptom, root cause, test, before/after result) in the PR
+description. Without Linear, the PR description (or your reply when there is no PR)
+holds the report. Never commit report files, run output or screenshots, not even
+temporarily: the repo is public and its history keeps them. The regression test is
+what stays in the repo.
 
 1. **Reproduce first.** Never fix a bug you haven't watched fail. Write the
    smallest deterministic reproduction (a pytest test, a Playwright spec, or a
