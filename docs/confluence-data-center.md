@@ -18,7 +18,6 @@ Confluence **Cloud** is not covered here. It still goes through the
 | Registry | `"confluence_dc"` in `backend/app/schemas/data_source_registry.py` |
 | Mock server | `tools/confluence/mock_confluence_server.py` |
 | Tests | `backend/tests/unit/test_confluence_dc_client.py`, `test_confluence_html.py`, `backend/tests/e2e/test_confluence_dc.py` |
-| Feedback loop | `docs/feedback-loops/confluence-dc-connector.md` |
 
 ## Setting it up
 
