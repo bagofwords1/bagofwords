@@ -41,9 +41,8 @@ where it disagrees with the code, trust the code and say so. If Linear isn't
 connected, say so in one line and carry on. Never copy internal Linear content,
 links or ids into code, commits or PRs.
 
-`docs/feedback-loops/` and `docs/design/` were removed; don't recreate them. Code
-comments that cite files there refer to git history: `git log --all --oneline -- <path>` finds it
-(a shallow clone needs `git fetch --unshallow` first).
+`docs/feedback-loops/` and `docs/design/` moved to Linear; don't recreate them. Some code
+comments still cite files there: search Linear for the file name.
 
 ### Agent skills
 
