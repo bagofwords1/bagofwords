@@ -207,6 +207,50 @@ def test_whatsapp_text_fits_whatsapps_limit():
     assert len(text) <= eng.WHATSAPP_MAX_CHARS
 
 
+RLM = "\u200f"
+HEBREW_BODY = (
+    "שלום דנה,\n"
+    "נמצאו אצלך 12 הזדמנויות מעל 10,000 ₪.\n"
+    "- לקוח לדוגמה א · מוצר AB12 · 53,925 ₪\n"
+    "- לקוח לדוגמה ב · נייר צילום · 18,400 ₪"
+)
+
+
+def test_whatsapp_text_starts_every_hebrew_line_right_to_left():
+    text = eng.whatsapp_text("[Test] הזדמנויות", HEBREW_BODY)
+    lines = [line for line in text.split("\n") if line.strip()]
+    assert len(lines) == 5
+    assert all(line.startswith(RLM) for line in lines)
+    assert lines[0] == f"{RLM}*[Test] הזדמנויות*"
+
+
+def test_whatsapp_text_keeps_hebrew_list_items_off_whatsapps_left_to_right_list():
+    text = eng.whatsapp_text("הזדמנויות", HEBREW_BODY)
+    items = [line for line in text.split("\n") if "לקוח" in line]
+    assert items == [
+        f"{RLM}• לקוח לדוגמה א {RLM}·{RLM} מוצר AB12 {RLM}·{RLM} 53,925 ₪",
+        f"{RLM}• לקוח לדוגמה ב {RLM}·{RLM} נייר צילום {RLM}·{RLM} 18,400 ₪",
+    ]
+    assert not any(line.lstrip(RLM).startswith("- ") for line in text.split("\n"))
+
+
+def test_whatsapp_text_leaves_an_english_line_in_a_hebrew_message_as_is():
+    footer = "— Test of the weekly update as user42"
+    text = eng.whatsapp_text("הזדמנויות", f"{HEBREW_BODY}\n\n{footer}")
+    assert text.split("\n")[-1] == footer
+
+
+def test_whatsapp_text_leaves_an_english_message_as_is():
+    text = eng.whatsapp_text("Your month", "Hi Dana\n- one · two\n- three")
+    assert RLM not in text
+    assert text == "*Your month*\n\nHi Dana\n- one · two\n- three"
+
+
+def test_whatsapp_text_fits_whatsapps_limit_in_hebrew():
+    text = eng.whatsapp_text("ש", "\n".join(["- שורה · 1"] * 2_000))
+    assert len(text) <= eng.WHATSAPP_MAX_CHARS
+
+
 @pytest.mark.parametrize("days,expected", [(3, 3), (None, 7), ("x", 7), (0, 1), (90, 30), (True, 7)])
 def test_whatsapp_wait_follows_the_setting_within_one_to_thirty_days(days, expected):
     assert eng.whatsapp_wait(days).days == expected

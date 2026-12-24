@@ -406,10 +406,54 @@ def in_whatsapp_window(last_inbound_at: Optional[datetime], now: datetime) -> bo
     return bool(last_inbound_at and now - last_inbound_at < WHATSAPP_WINDOW)
 
 
+_RLM = "\u200f"  # right-to-left mark: invisible, a strong RTL character
+_RTL_LETTER = re.compile(r"[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
+_LATIN_LETTER = re.compile(r"[A-Za-z]")
+_LIST_ITEM = re.compile(r"^\s*[-*•]\s+(?=\S)")
+
+
+def _is_rtl(text: str) -> bool:
+    """Mostly Hebrew/Arabic letters (more than Latin ones)."""
+    rtl = len(_RTL_LETTER.findall(text))
+    return rtl > 0 and rtl >= len(_LATIN_LETTER.findall(text))
+
+
+def _rtl_lines(text: str) -> str:
+    """Make a right-to-left message read right to left on the phone.
+
+    WhatsApp lays out each line by its first strong character and leaves the
+    rest to the Unicode bidi algorithm, so in a Hebrew message:
+    - a line opening with Latin or a symbol ("*[Test] ...", "— Test of ...")
+      runs left to right;
+    - a number after a Latin word ("Model AB12 · 53,925") joins that word's
+      left-to-right run and the two swap places;
+    - "- item" becomes WhatsApp's own list, laid out left to right with the
+      bullet on the wrong side.
+    Every Hebrew/Arabic line starts with a right-to-left mark, list items
+    become "• " lines, and the " · " separator is fenced with marks so each
+    value keeps its place. A line that is mostly Latin (an English footer)
+    is left as it is.
+    """
+    out = []
+    for line in text.split("\n"):
+        if not line.strip():
+            out.append(line)
+            continue
+        if _LATIN_LETTER.search(line) and not _is_rtl(line):
+            out.append(line)
+            continue
+        if _LIST_ITEM.match(line):
+            line = "• " + _LIST_ITEM.sub("", line, count=1)
+        line = line.replace(" · ", f" {_RLM}·{_RLM} ")
+        out.append(_RLM + line.lstrip())
+    return "\n".join(out)
+
+
 def whatsapp_text(subject: Optional[str], body: Optional[str]) -> str:
     """The message as WhatsApp shows it: no tables (each row becomes a line of
     values), *single-asterisk* bold, the subject in bold on top, at most
-    4,096 characters."""
+    4,096 characters. A mostly Hebrew/Arabic message is laid out right to
+    left (see _rtl_lines)."""
     lines = []
     for line in (body or "").splitlines():
         if _TABLE_RULE.match(line):
@@ -422,6 +466,8 @@ def whatsapp_text(subject: Optional[str], body: Optional[str]) -> str:
     subject = re.sub(r"\*+", "", subject or "").strip()
     if subject:
         text = f"*{subject}*\n\n{text}" if text else f"*{subject}*"
+    if _is_rtl(text):
+        text = _rtl_lines(text)
     if len(text) > WHATSAPP_MAX_CHARS:
         text = text[: WHATSAPP_MAX_CHARS - 1].rstrip() + "…"
     return text
