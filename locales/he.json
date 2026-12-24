@@ -3717,7 +3717,8 @@
       "send_broadcasts": "שליחת שידורים",
       "manage_broadcasts": "ניהול שידורים",
       "create_harnesses": "יצירת Harness",
-      "manage_harnesses": "ניהול Harness"
+      "manage_harnesses": "ניהול Harness",
+      "share_to_organization": "שיתוף עם כל הארגון"
     },
     "delete": "מחיקה",
     "duplicate": "שכפול",
@@ -3740,7 +3741,8 @@
       "other": "אחר",
       "workspace": "סביבת עבודה",
       "broadcasts": "שידורים",
-      "harnesses": "Harness"
+      "harnesses": "Harness",
+      "dashboards": "דשבורדים"
     },
     "permissionHints": {
       "create_data_source": "ליצור סוכנים על חיבורים שיש להם גישה אליהם",
@@ -3763,7 +3765,8 @@
       "send_broadcasts": "אישור ושליחה של שידורים שהם יכולים לערוך",
       "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור",
       "create_harnesses": "ליצור Harness ולנהל את אלה שיצרו",
-      "manage_harnesses": "לערוך, לשתף ולמחוק כל Harness, ולקבוע את ברירת המחדל של הארגון"
+      "manage_harnesses": "לערוך, לשתף ולמחוק כל Harness, ולקבוע את ברירת המחדל של הארגון",
+      "share_to_organization": "לשתף דשבורדים עם כל הארגון או בקישור ציבורי. בלי ההרשאה, רק עם אנשים וקבוצות שנבחרו."
     },
     "fullAdminHint": "יכול לעשות הכול בארגון",
     "fullAdminAccessTab": "גישת אדמין מלאה כוללת את כל הסוכנים, החיבורים והמודלים.",
@@ -7737,6 +7740,7 @@
     "visibilityPublic": "כל מי שיש לו קישור",
     "visibilityPublicDesc": "כל אחד יכול לצפות",
     "visibilityPublicDisabledDesc": "כובה על ידי מנהל הארגון",
+    "visibilityOrgWideRoleDesc": "התפקיד שלך מאפשר לשתף רק עם אנשים וקבוצות ספציפיים",
     "runOnBehalf": "הרצה בשמי",
     "runOnBehalfDesc": "לוח מחוונים זה משתמש בחיבורי נתונים אישיים לכל משתמש. כברירת מחדל צופים מריצים אותו עם החיבור שלהם; הפעל כדי שההרצות שלהם ישתמשו בחיבור שלך. כל צופה עדיין רואה רק את התוצאות של עצמו.",
     "runOnBehalfDescDoc": "מסמך זה משתמש בחיבורי נתונים אישיים לכל משתמש. כברירת מחדל צופים מריצים אותו עם החיבור שלהם; הפעל כדי שההרצות שלהם ישתמשו בחיבור שלך. כל צופה עדיין רואה רק את התוצאות של עצמו.",
@@ -8018,6 +8022,7 @@
     "dashboard.published_since": "{by} פרסם/ה את הגלריה מאז שהטיוטה שלך התחילה.",
     "dashboard.draft_name_taken": "כבר קיימת טיוטה בשם הזה.",
     "sharing.public_disabled": "שיתוף בקישור ציבורי כבוי בארגון זה.",
+    "sharing.org_wide_not_allowed": "אפשר לשתף את זה רק עם אנשים וקבוצות ספציפיים. שיתוף עם כל הארגון או בקישור ציבורי כבוי עבור התפקיד שלך.",
     "host_app.not_found": "האפליקציה המארחת הזו לא קיימת.",
     "host_app.disabled": "הגישה של האפליקציה הזו ל־BOW כבויה.",
     "host_app.config_invalid": "הגדרת ההתחברות הזו לא יכולה לעבוד: {field}.",

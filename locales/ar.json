@@ -3207,7 +3207,8 @@
       "send_broadcasts": "إرسال الرسائل الجماعية",
       "manage_broadcasts": "إدارة الرسائل الجماعية",
       "create_harnesses": "إنشاء Harness",
-      "manage_harnesses": "إدارة Harness"
+      "manage_harnesses": "إدارة Harness",
+      "share_to_organization": "المشاركة مع المؤسسة بأكملها"
     },
     "delete": "حذف",
     "duplicate": "تكرار",
@@ -3230,7 +3231,8 @@
       "other": "أخرى",
       "workspace": "مساحة العمل",
       "broadcasts": "الرسائل الجماعية",
-      "harnesses": "Harness"
+      "harnesses": "Harness",
+      "dashboards": "لوحات المعلومات"
     },
     "permissionHints": {
       "create_data_source": "إنشاء وكلاء على الاتصالات المتاحة لهم",
@@ -3253,7 +3255,8 @@
       "send_broadcasts": "الموافقة على الرسائل الجماعية التي يمكنهم تعديلها وإرسالها",
       "manage_broadcasts": "عرض كل رسالة جماعية وتعديلها والموافقة عليها وإيقافها مؤقتًا",
       "create_harnesses": "إنشاء Harness وإدارة ما أنشأوه",
-      "manage_harnesses": "تعديل أي Harness ومشاركته وحذفه، وتعيين الافتراضي للمؤسسة"
+      "manage_harnesses": "تعديل أي Harness ومشاركته وحذفه، وتعيين الافتراضي للمؤسسة",
+      "share_to_organization": "مشاركة لوحات المعلومات مع المؤسسة بأكملها أو عبر رابط عام. بدون هذا الإذن، فقط مع أشخاص ومجموعات مختارة."
     },
     "fullAdminHint": "يمكنه فعل كل شيء في المؤسسة",
     "fullAdminAccessTab": "يشمل الوصول الإداري الكامل جميع الوكلاء والاتصالات والنماذج.",

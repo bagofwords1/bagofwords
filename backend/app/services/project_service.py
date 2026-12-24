@@ -235,6 +235,10 @@ class ProjectService:
         if data.color is not None:
             project.color = data.color
         if data.access is not None:
+            if data.access == "org" and project.access != "org":
+                # Open to the organization: every dashboard in it too.
+                from app.services.org_sharing_policy import assert_may_open_to_org
+                await assert_may_open_to_org(db, current_user, project.organization_id)
             project.access = data.access
         if data.instructions is not None:
             project.instructions = data.instructions or None
@@ -789,6 +793,23 @@ class ProjectService:
 
     # ── Report moves ─────────────────────────────────────────────────────────
 
+    async def assert_may_move_into(self, db: AsyncSession, user: User, project: Project,
+                                   from_project_ids: list) -> None:
+        """A conversation moved into a project open to the organization is
+        shared with everyone, its dashboards with it (they follow it):
+        `share_to_organization` (org_sharing_policy), unless every one of
+        them already sits in a project open to the organization."""
+        if project.access != "org":
+            return
+        sources = {str(p) for p in from_project_ids if p} - {str(project.id)}
+        org_open = set()
+        if sources:
+            org_open = {str(i) for i in (await db.execute(select(Project.id).where(
+                Project.id.in_(sources), Project.access == "org", Project.deleted_at.is_(None)))).scalars().all()}
+        if any(not p or str(p) not in org_open and str(p) != str(project.id) for p in from_project_ids):
+            from app.services.org_sharing_policy import assert_may_open_to_org
+            await assert_may_open_to_org(db, user, project.organization_id)
+
     async def move_reports(
         self, db: AsyncSession, report_ids: list[str], project_id: str | None,
         current_user: User, organization: Organization,
@@ -818,6 +839,8 @@ class ProjectService:
         not_owned = [r for r in reports if str(r.user_id) != str(current_user.id)]
         if not_owned:
             raise HTTPException(status_code=403, detail="Only the report owner can move it")
+        if project is not None and project.access == "org":
+            await self.assert_may_move_into(db, current_user, project, [r.project_id for r in reports])
 
         for r in reports:
             r.project_id = str(project.id) if project else None

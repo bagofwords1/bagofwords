@@ -3207,7 +3207,8 @@
       "send_broadcasts": "Inviare comunicazioni",
       "manage_broadcasts": "Gestire comunicazioni",
       "create_harnesses": "Crea harness",
-      "manage_harnesses": "Gestione degli harness"
+      "manage_harnesses": "Gestione degli harness",
+      "share_to_organization": "Condividi con tutta l'organizzazione"
     },
     "delete": "Elimina",
     "duplicate": "Duplica",
@@ -3230,7 +3231,8 @@
       "other": "Altro",
       "workspace": "Area di lavoro",
       "broadcasts": "Comunicazioni",
-      "harnesses": "Harness"
+      "harnesses": "Harness",
+      "dashboards": "Dashboard"
     },
     "permissionHints": {
       "create_data_source": "Creare agenti sulle connessioni utilizzabili",
@@ -3253,7 +3255,8 @@
       "send_broadcasts": "Approvare e inviare le comunicazioni che possono modificare",
       "manage_broadcasts": "Vedere, modificare, approvare e mettere in pausa tutte le comunicazioni",
       "create_harnesses": "Creare harness e gestire quelli che hanno creato",
-      "manage_harnesses": "Modificare, condividere ed eliminare qualsiasi harness e impostare il predefinito dell'organizzazione"
+      "manage_harnesses": "Modificare, condividere ed eliminare qualsiasi harness e impostare il predefinito dell'organizzazione",
+      "share_to_organization": "Condividere dashboard con tutta l'organizzazione o tramite link pubblico. Senza questo permesso, solo con persone e gruppi scelti."
     },
     "fullAdminHint": "Può fare tutto nell'organizzazione",
     "fullAdminAccessTab": "L'accesso amministrativo completo include tutti gli agenti, le connessioni e i modelli.",

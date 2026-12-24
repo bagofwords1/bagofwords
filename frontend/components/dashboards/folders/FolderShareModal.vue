@@ -266,6 +266,7 @@
 import FolderRoleSelect from '~/components/dashboards/folders/FolderRoleSelect.vue'
 import { folderErrorCode, folderErrorParams, useDashboardFolders, type DashboardFolder, type FolderRole, type FolderSharing } from '~/composables/useDashboardFolders'
 import { sharesPayload } from '~/utils/dashboardFolders'
+import { useCan } from '~/composables/usePermissions'
 
 const props = defineProps<{
     folder: DashboardFolder | null
@@ -321,9 +322,16 @@ const people = computed(() => members.value.filter(o => o.id !== sharing.value?.
 // General access: this folder's own setting; open to everyone from above counts for the icon.
 const orgOwn = computed(() => sharing.value?.org_access === 'view')
 const orgOpen = computed(() => orgOwn.value || (!!sharing.value?.org_access_from && !sharing.value?.limited_access))
+// Org permission share_to_organization (org_sharing_policy): without it the
+// organization stays listed, off, with the reason, unless the folder already is.
+const orgLocked = computed(() => !useCan('share_to_organization') && !orgOpen.value)
 const generalOptions = computed(() => [
     { value: 'none', label: t('dashboardCollab.share.restricted'), description: t('dashboardFolders.share.generalRestrictedDesc'), icon: 'i-heroicons-lock-closed' },
-    { value: 'view', label: t('share.visibilityInternal'), description: t('dashboardFolders.share.generalOrgDesc'), icon: 'i-heroicons-building-office' },
+    {
+        value: 'view', label: t('share.visibilityInternal'), icon: 'i-heroicons-building-office',
+        description: orgLocked.value ? t('share.visibilityOrgWideRoleDesc') : t('dashboardFolders.share.generalOrgDesc'),
+        disabled: orgLocked.value,
+    },
 ])
 const generalOption = computed(() => generalOptions.value.find(o => o.value === (sharing.value?.org_access || 'none'))!)
 const ownerMenu = computed(() => [[{ label: t('dashboardFolders.share.transfer'), icon: 'i-heroicons-arrow-path-rounded-square', click: () => { transferOpen.value = true } }]])

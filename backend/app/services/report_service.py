@@ -447,6 +447,12 @@ class ReportService:
         if visibility == 'public' and previous_visibility != 'public':
             from app.services.public_sharing_policy import assert_public_sharing_allowed
             await assert_public_sharing_allowed(db, report.organization_id)
+        if share_type == 'artifact':
+            # Organization-wide or public sharing of the report's artifact
+            # needs `share_to_organization` (org_sharing_policy).
+            from app.services.org_sharing_policy import assert_may_widen
+            await assert_may_widen(db, current_user, report.organization_id,
+                                   previous=previous_visibility, visibility=visibility)
         setattr(report, field, visibility)
 
         if share_type == 'artifact' and run_identity in ('viewer', 'creator'):
@@ -1343,6 +1349,10 @@ class ReportService:
             if report_data.status == 'published' and report.artifact_visibility != 'public':
                 from app.services.public_sharing_policy import assert_public_sharing_allowed
                 await assert_public_sharing_allowed(db, report.organization_id)
+            if report_data.status == 'published':
+                from app.services.org_sharing_policy import assert_may_widen
+                await assert_may_widen(db, current_user, report.organization_id,
+                                       previous=report.artifact_visibility, visibility='public')
         if report_data.status and dashboard is not None:
             # Phase 9: the conversation's status is its dashboard's sharing --
             # first: refused, nothing else sent with it is saved (the publish
@@ -1459,6 +1469,7 @@ class ReportService:
                 project = await project_service.get_project_for_view(
                     db, report_data.project_id, current_user, organization
                 )
+                await project_service.assert_may_move_into(db, current_user, project, [report.project_id])
                 report.project_id = str(project.id)
             from app.services.artifact_service import follow_conversation_project
             await follow_conversation_project(db, [str(report.id)], report.project_id)
@@ -2327,6 +2338,10 @@ class ReportService:
         if report.status != 'published' and report.artifact_visibility != 'public':
             from app.services.public_sharing_policy import assert_public_sharing_allowed
             await assert_public_sharing_allowed(db, report.organization_id)
+        if report.status != 'published':
+            from app.services.org_sharing_policy import assert_may_widen
+            await assert_may_widen(db, current_user, report.organization_id,
+                                   previous=report.artifact_visibility, visibility='public')
         if report.status == 'published':
             report.status = 'draft'
             report.artifact_visibility = 'none'

@@ -84,6 +84,16 @@ PERMISSION_CATEGORIES = {
         # whoever holds it is effectively root on the sandbox hosts.
         "manage_sandboxes",
     ],
+    # Sharing a dashboard beyond named people: with the whole organization
+    # ('internal') or with anyone who has the link ('public'). Sharing with
+    # chosen people and groups, and publishing, stay open to every member
+    # (publish_reports is baseline). Granted to `member` by default and
+    # backfilled onto every existing role (migration shareorg01), so taking it
+    # off a role is the admin's deliberate act. Enforced in
+    # services/org_sharing_policy.py.
+    "Dashboards": [
+        "share_to_organization",
+    ],
     # Broadcasts: one message sent to many people, each optionally with their
     # own data (docs/design/broadcasts-plan.md). All off by default: an admin
     # grants them to the data people who should reach the org at scale.
@@ -251,6 +261,7 @@ DEFAULT_ON_PERMISSIONS = [
     "access_workspace",
     "view_code",
     "run_custom_code",
+    "share_to_organization",
 ]
 
 # Member: the baseline set plus the default-on permissions. Seeded explicitly so
