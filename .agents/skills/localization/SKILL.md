@@ -5,7 +5,7 @@ description: The locale/i18n architecture of bagofwords — catalogs, resolution
 
 # Localization — architecture & procedures
 
-Authoritative deep-dive: `docs/design/i18n.md`. This skill is the working map.
+Authoritative deep-dive: `docs/i18n.md`. This skill is the working map.
 
 ## Locales
 
@@ -52,7 +52,7 @@ Hebrew vocabulary conventions: "הנחיות" (never "הוראות"), "גלרי�
   `frontend/composables/useMarkdownAutoDir.ts` (app-wide), `v-text-dir`
   (`frontend/plugins/text-dir.ts`) for titles and inputs. Never nest `dir="auto"`
   inside `dir="auto"` — the outer one resolves LTR. Rules and rationale:
-  `docs/design/i18n.md` → "Content direction".
+  `docs/i18n.md` → "Content direction".
 
 **Backend**:
 - Dependencies: `get_current_locale(request)` (unauthed-safe, header→default),

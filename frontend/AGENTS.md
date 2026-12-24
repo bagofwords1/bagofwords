@@ -208,7 +208,7 @@ work, include a Hebrew (`he`) capture as well.
   `he`/`ar`/`fa`/`ur`).
 - **Catalog authoring**: always add the same key path to every catalog in
   one pass (a missing key falls back to English). The sync check in
-  `docs/design/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
+  `docs/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
   never concatenation.
 - **In templates**: `$t('ns.key')` or `:placeholder="$t(...)"`. For inline
   markup, use `<i18n-t keypath="..." tag="span">` with named slots.

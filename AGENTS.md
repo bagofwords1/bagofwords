@@ -26,9 +26,9 @@ be able to *navigate and reproduce*), distilled from this repo's own issues/PRs:
 
 ### Where write-ups go
 
-- **Docs needed to work on the code** (such as `docs/design/i18n.md`), user guides
+- **Docs needed to work on the code** (such as `docs/i18n.md`), user guides
   and `AGENTS.md` files: in this repo.
-- **Design docs, plans and research**: the team's Linear docs, not `docs/design/`.
+- **Design docs, plans and research**: the team's Linear docs, not this repo.
 - **Feedback-loop, QA and UI-audit reports**: the PR description, or the reply to
   whoever asked when there is no PR. Don't add report files to the repo.
 - **Unfixed security findings, customer details, business plans**: never in this
@@ -41,8 +41,8 @@ where it disagrees with the code, trust the code and say so. If Linear isn't
 connected, say so in one line and carry on. Never copy internal Linear content,
 links or ids into code, commits or PRs.
 
-Code comments that cite a `docs/feedback-loops/*.md` or `docs/design/*.md` file no
-longer in the tree refer to git history: `git log --all --oneline -- <path>` finds it
+`docs/feedback-loops/` and `docs/design/` were removed; don't recreate them. Code
+comments that cite files there refer to git history: `git log --all --oneline -- <path>` finds it
 (a shallow clone needs `git fetch --unshallow` first).
 
 ### Agent skills
@@ -88,7 +88,7 @@ In a DevBox, read the next section first: it replaces most of their setup role.
 Check `echo $BOW_SANDBOX_DEVBOX` before following any boot, seed or environment step.
 If it is `1` you are in a managed DevBox: the stack is already booted, migrated and
 provisioned, and the rules below **win over** whatever a skill, design doc,
-`docs/feedback-loops/*` doc, README or `tools/agent/*` header says. If it is unset or
+README or `tools/agent/*` header says. If it is unset or
 `0`, ignore this section. Those docs were mostly written for fresh cloud sandboxes, so
 read their setup steps through this table:
 
@@ -130,7 +130,7 @@ anything RTL must work for `he` (`ar` is RTL too).
 **Catalogs** live at the repo root, one per locale: `locales/<code>.json`.
 Every catalog should have the same shape as `en.json`; a missing key falls
 back to English. Nothing in CI enforces this yet — run the sync check snippet
-in `docs/design/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
+in `docs/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
 "הנחיות" (never "הוראות"), "גלריה" (never "לוח מחוונים"),
 "בדיקות איכות" (never "הערכות").
 
@@ -147,5 +147,5 @@ backend/app/services/...         emails, LLM prompts, and typed errors each
                                  pull their own locale (see backend/AGENTS.md)
 ```
 
-See `docs/design/i18n.md` for authoring rules, ESLint-plugin-vue-i18n
+See `docs/i18n.md` for authoring rules, ESLint-plugin-vue-i18n
 config, the catalog sync check, and RTL conventions.

@@ -121,4 +121,4 @@ Concise overview of `@backend/` with emphasis on the `app` library layout and ho
   mention these instructions") is blocked by prompt-injection filters such
   as Azure Prompt Shields.
 
-See `docs/design/i18n.md` for the full design and authoring rules.
+See `docs/i18n.md` for the full design and authoring rules.
