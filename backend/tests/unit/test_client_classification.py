@@ -441,7 +441,7 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
         frozenset({"_MAX_RESOURCES", "__init__", "_acall_tool", "_alist_tools", "_atest_connection", "_block_part",
                    "_build_headers", "_call_once", "_call_session", "_connect", "_detect_content_type",
                    "_extract_binaries", "_extract_error_message", "_extract_result_data", "_merge_structured",
-                   "_parse_text", "_unwrap_exception", "acall_tool", "alist_resource_templates", "alist_resources",
+                   "_parse_text", "_unwrap_exception", "_is_timeout", "acall_tool", "alist_resource_templates", "alist_resources",
                    "alist_tools", "aread_resource", "atest_connection", "call_tool", "list_tools",
                    "test_connection"}),
         f"{_NO_EXECUTE_QUERY} (mcp_client.py:259); __init__ stores the connection settings (mcp_client.py:266)"),
