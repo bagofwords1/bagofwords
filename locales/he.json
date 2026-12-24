@@ -3731,7 +3731,8 @@
     "moreActions": "פעולות נוספות",
     "tabs": {
       "permissions": "הרשאות",
-      "access": "גישה"
+      "access": "גישה",
+      "assigned": "משויך אל"
     },
     "groups": {
       "agents": "סוכנים ונתונים",
@@ -3800,7 +3801,13 @@
       "modelsMany": "{n} מודלים",
       "everything": "כל ההרשאות",
       "foldersOne": "1 תיקייה",
-      "foldersMany": "{n} תיקיות"
+      "foldersMany": "{n} תיקיות",
+      "groupsOne": "קבוצה אחת",
+      "groupsMany": "{n} קבוצות",
+      "peopleOne": "אדם אחד",
+      "peopleMany": "{n} אנשים",
+      "serviceAccountsOne": "חשבון שירות אחד",
+      "serviceAccountsMany": "{n} חשבונות שירות"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3815,6 +3822,24 @@
         "create_data_sources": "בניית סוכנים עליו",
         "manage_data_sources": "ניהול כל הסוכנים שלו"
       }
+    },
+    "assigned": {
+      "hint": "שינויים כאן חלים מיד.",
+      "addPlaceholder": "בחירת אדם או קבוצה...",
+      "search": "חיפוש אנשים וקבוצות...",
+      "empty": "לאף אחד אין עדיין את התפקיד הזה.",
+      "groups": "קבוצות",
+      "people": "אנשים",
+      "serviceAccounts": "חשבונות שירות",
+      "via": "דרך {name}",
+      "manageGroup": "ניהול הקבוצה",
+      "removeFrom": "הסרת התפקיד מ-{name}",
+      "showMore": "הצגת עוד",
+      "none": "לא משויך",
+      "builtinLocked": "אי אפשר לערוך את התפקיד המובנה הזה. אפשר לשנות למי הוא משויך.",
+      "loadFailed": "לא ניתן לטעון למי משויך כל תפקיד.",
+      "confirmDelete": "למחוק את התפקיד \"{name}\"? הוא עדיין משויך: {usage}.",
+      "direct": "ישיר"
     }
   },
   "groupsManager": {
@@ -3834,8 +3859,6 @@
     "noGroupsFound": "לא נמצאו קבוצות",
     "noGroupsHint": "צור קבוצה כדי לארגן חברים.",
     "createGroup": "יצירת קבוצה",
-    "editGroup": "עריכת קבוצה",
-    "updateGroupDetails": "עדכון פרטי הקבוצה",
     "createNewGroupHint": "צור קבוצה חדשה כדי לארגן חברים",
     "nameLabel": "שם",
     "descriptionLabel": "תיאור",
@@ -3844,7 +3867,6 @@
     "cancel": "ביטול",
     "save": "שמירה",
     "create": "יצירה",
-    "membersSuffix": "— חברים",
     "manageMembersHint": "נהל מי שייך לקבוצה זו",
     "managedByScimHint": "מנוהלת על ידי ספק הזהויות שלך (SCIM). יש לשנות את החברים שם.",
     "addMemberPlaceholder": "הוסף חבר...",
@@ -3861,7 +3883,6 @@
     "failedToCreate": "יצירת הקבוצה נכשלה",
     "failedToUpdate": "עדכון הקבוצה נכשל",
     "failedToDelete": "מחיקת הקבוצה נכשלה",
-    "failedToSave": "שמירת הקבוצה נכשלה",
     "failedToAddMember": "הוספת החבר נכשלה",
     "failedToRemoveMember": "הסרת החבר נכשלה",
     "failedToUpdateRoles": "עדכון תפקידי הקבוצה נכשל",
@@ -3876,6 +3897,14 @@
     "toastManagerAdded": "החבר/ה מנהל/ת כעת את הקבוצה",
     "toastManagerRemoved": "תפקיד המנהל הוסר",
     "failedToUpdateManager": "עדכון מנהל הקבוצה נכשל",
+    "addRole": "הוספת תפקיד",
+    "addRolePlaceholder": "בחירת תפקיד...",
+    "noRoles": "לקבוצה הזו עדיין אין תפקידים.",
+    "rolesHint": "כל חברי הקבוצה מקבלים את התפקידים האלה, בנוסף לתפקידים שלהם.",
+    "viewRole": "הצגת התפקיד",
+    "removeRole": "הסרת התפקיד {role}",
+    "confirmRemoveRole": "להסיר את \"{role}\" מ-{group}? חברים שיאבדו אותו: {n}.",
+    "details": "פרטים",
     "models": {
       "title": "מודלים ברירת מחדל",
       "hint": "במה מתחילים חברי הקבוצה. מוצגים רק מודלים שהקבוצה כבר יכולה להשתמש בהם.",

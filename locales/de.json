@@ -3221,7 +3221,8 @@
     "moreActions": "Weitere Aktionen",
     "tabs": {
       "permissions": "Berechtigungen",
-      "access": "Zugriff"
+      "access": "Zugriff",
+      "assigned": "Zugewiesen an"
     },
     "groups": {
       "agents": "Agenten & Daten",
@@ -3290,7 +3291,13 @@
       "modelsMany": "{n} Modelle",
       "everything": "Alle Berechtigungen",
       "foldersOne": "1 Ordner",
-      "foldersMany": "{n} Ordner"
+      "foldersMany": "{n} Ordner",
+      "groupsOne": "1 Gruppe",
+      "groupsMany": "{n} Gruppen",
+      "peopleOne": "1 Person",
+      "peopleMany": "{n} Personen",
+      "serviceAccountsOne": "1 Dienstkonto",
+      "serviceAccountsMany": "{n} Dienstkonten"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3305,6 +3312,24 @@
         "create_data_sources": "Agenten darauf erstellen",
         "manage_data_sources": "Alle ihre Agenten verwalten"
       }
+    },
+    "assigned": {
+      "hint": "Änderungen hier gelten sofort.",
+      "addPlaceholder": "Person oder Gruppe auswählen...",
+      "search": "Personen und Gruppen suchen...",
+      "empty": "Noch niemand hat diese Rolle.",
+      "groups": "Gruppen",
+      "people": "Personen",
+      "serviceAccounts": "Dienstkonten",
+      "via": "über {name}",
+      "manageGroup": "Gruppe verwalten",
+      "removeFrom": "Rolle von {name} entfernen",
+      "showMore": "Mehr anzeigen",
+      "none": "Nicht zugewiesen",
+      "builtinLocked": "Diese integrierte Rolle kann nicht bearbeitet werden. Sie können ändern, wer sie hat.",
+      "loadFailed": "Es konnte nicht geladen werden, wer welche Rolle hat.",
+      "confirmDelete": "Rolle „{name}“ löschen? Sie ist noch zugewiesen: {usage}.",
+      "direct": "Direkt"
     }
   },
   "groupsManager": {
@@ -3324,8 +3349,6 @@
     "noGroupsFound": "Keine Gruppen gefunden",
     "noGroupsHint": "Erstellen Sie eine Gruppe, um Mitglieder zu organisieren.",
     "createGroup": "Gruppe erstellen",
-    "editGroup": "Gruppe bearbeiten",
-    "updateGroupDetails": "Gruppendetails aktualisieren",
     "createNewGroupHint": "Erstellen Sie eine neue Gruppe, um Mitglieder zu organisieren",
     "nameLabel": "Name",
     "descriptionLabel": "Beschreibung",
@@ -3334,7 +3357,6 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "create": "Erstellen",
-    "membersSuffix": "— Mitglieder",
     "manageMembersHint": "Verwalten, wer zu dieser Gruppe gehört",
     "managedByScimHint": "Wird von Ihrem Identitätsanbieter (SCIM) verwaltet. Ändern Sie die Mitglieder dort.",
     "addMemberPlaceholder": "Mitglied hinzufügen ...",
@@ -3351,7 +3373,6 @@
     "failedToCreate": "Gruppe konnte nicht erstellt werden",
     "failedToUpdate": "Gruppe konnte nicht aktualisiert werden",
     "failedToDelete": "Gruppe konnte nicht gelöscht werden",
-    "failedToSave": "Gruppe konnte nicht gespeichert werden",
     "failedToAddMember": "Mitglied konnte nicht hinzugefügt werden",
     "failedToRemoveMember": "Mitglied konnte nicht entfernt werden",
     "failedToUpdateRoles": "Gruppenrollen konnten nicht aktualisiert werden",
@@ -3366,6 +3387,14 @@
     "toastManagerAdded": "Mitglied ist jetzt Gruppenmanager",
     "toastManagerRemoved": "Managerrolle entfernt",
     "failedToUpdateManager": "Gruppenmanager konnte nicht aktualisiert werden",
+    "addRole": "Rolle hinzufügen",
+    "addRolePlaceholder": "Rolle auswählen...",
+    "noRoles": "Diese Gruppe hat noch keine Rollen.",
+    "rolesHint": "Alle in dieser Gruppe erhalten diese Rollen zusätzlich zu ihren eigenen.",
+    "viewRole": "Rolle anzeigen",
+    "removeRole": "Rolle {role} entfernen",
+    "confirmRemoveRole": "„{role}“ von {group} entfernen? Mitglieder, die sie verlieren: {n}.",
+    "details": "Details",
     "models": {
       "title": "Standardmodelle",
       "hint": "Womit die Mitglieder dieser Gruppe starten. Es werden nur Modelle angezeigt, die die Gruppe bereits verwenden darf.",

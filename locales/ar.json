@@ -3221,7 +3221,8 @@
     "moreActions": "إجراءات أخرى",
     "tabs": {
       "permissions": "الأذونات",
-      "access": "الوصول"
+      "access": "الوصول",
+      "assigned": "معيَّن إلى"
     },
     "groups": {
       "agents": "الوكلاء والبيانات",
@@ -3290,7 +3291,13 @@
       "modelsMany": "{n} نماذج",
       "everything": "كل الأذونات",
       "foldersOne": "1 مجلد",
-      "foldersMany": "{n} مجلدات"
+      "foldersMany": "{n} مجلدات",
+      "groupsOne": "مجموعة واحدة",
+      "groupsMany": "المجموعات: {n}",
+      "peopleOne": "شخص واحد",
+      "peopleMany": "الأشخاص: {n}",
+      "serviceAccountsOne": "حساب خدمة واحد",
+      "serviceAccountsMany": "حسابات الخدمة: {n}"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3305,6 +3312,24 @@
         "create_data_sources": "إنشاء وكلاء عليه",
         "manage_data_sources": "إدارة جميع وكلائه"
       }
+    },
+    "assigned": {
+      "hint": "تُطبَّق التغييرات هنا فورًا.",
+      "addPlaceholder": "اختر شخصًا أو مجموعة...",
+      "search": "ابحث عن أشخاص ومجموعات...",
+      "empty": "لا أحد لديه هذا الدور بعد.",
+      "groups": "المجموعات",
+      "people": "الأشخاص",
+      "serviceAccounts": "حسابات الخدمة",
+      "via": "عبر {name}",
+      "manageGroup": "إدارة المجموعة",
+      "removeFrom": "إزالة الدور من {name}",
+      "showMore": "عرض المزيد",
+      "none": "غير معيَّن",
+      "builtinLocked": "لا يمكن تعديل هذا الدور المدمج. يمكنك تغيير من لديه الدور.",
+      "loadFailed": "تعذّر تحميل من لديه كل دور.",
+      "confirmDelete": "هل تريد حذف الدور \"{name}\"؟ ما زال معيَّنًا: {usage}.",
+      "direct": "مباشر"
     }
   },
   "groupsManager": {
@@ -3324,8 +3349,6 @@
     "noGroupsFound": "لا توجد مجموعات",
     "noGroupsHint": "أنشئ مجموعة لتنظيم الأعضاء.",
     "createGroup": "إنشاء مجموعة",
-    "editGroup": "تعديل المجموعة",
-    "updateGroupDetails": "تحديث تفاصيل المجموعة",
     "createNewGroupHint": "أنشئ مجموعة جديدة لتنظيم الأعضاء",
     "nameLabel": "الاسم",
     "descriptionLabel": "الوصف",
@@ -3334,7 +3357,6 @@
     "cancel": "إلغاء",
     "save": "حفظ",
     "create": "إنشاء",
-    "membersSuffix": "— الأعضاء",
     "manageMembersHint": "إدارة من ينتمي إلى هذه المجموعة",
     "managedByScimHint": "تتم إدارتها بواسطة موفر الهوية لديك (SCIM). قم بتغيير الأعضاء هناك.",
     "addMemberPlaceholder": "أضف عضوًا...",
@@ -3351,7 +3373,6 @@
     "failedToCreate": "تعذّر إنشاء المجموعة",
     "failedToUpdate": "تعذّر تحديث المجموعة",
     "failedToDelete": "تعذّر حذف المجموعة",
-    "failedToSave": "تعذّر حفظ المجموعة",
     "failedToAddMember": "تعذّر إضافة العضو",
     "failedToRemoveMember": "تعذّر إزالة العضو",
     "failedToUpdateRoles": "تعذّر تحديث أدوار المجموعة",
@@ -3366,6 +3387,14 @@
     "toastManagerAdded": "أصبح العضو مديرًا للمجموعة",
     "toastManagerRemoved": "تمت إزالة دور المدير",
     "failedToUpdateManager": "تعذّر تحديث مدير المجموعة",
+    "addRole": "إضافة دور",
+    "addRolePlaceholder": "اختر دورًا...",
+    "noRoles": "لا توجد أدوار لهذه المجموعة بعد.",
+    "rolesHint": "يحصل كل أعضاء هذه المجموعة على هذه الأدوار، إضافةً إلى أدوارهم.",
+    "viewRole": "عرض الدور",
+    "removeRole": "إزالة الدور {role}",
+    "confirmRemoveRole": "هل تريد إزالة \"{role}\" من {group}؟ عدد الأعضاء الذين سيفقدونه: {n}.",
+    "details": "التفاصيل",
     "models": {
       "title": "النماذج الافتراضية",
       "hint": "ما يبدأ به أعضاء هذه المجموعة. تظهر فقط النماذج التي يمكن للمجموعة استخدامها بالفعل.",

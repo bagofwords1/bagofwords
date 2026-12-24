@@ -3221,7 +3221,8 @@
     "moreActions": "Fler åtgärder",
     "tabs": {
       "permissions": "Behörigheter",
-      "access": "Åtkomst"
+      "access": "Åtkomst",
+      "assigned": "Tilldelad till"
     },
     "groups": {
       "agents": "Agenter och data",
@@ -3290,7 +3291,13 @@
       "modelsMany": "{n} modeller",
       "everything": "Alla behörigheter",
       "foldersOne": "1 Mapp",
-      "foldersMany": "{n} mappar"
+      "foldersMany": "{n} mappar",
+      "groupsOne": "1 grupp",
+      "groupsMany": "{n} grupper",
+      "peopleOne": "1 person",
+      "peopleMany": "{n} personer",
+      "serviceAccountsOne": "1 tjänstkonto",
+      "serviceAccountsMany": "{n} tjänstkonton"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3305,6 +3312,24 @@
         "create_data_sources": "Skapa agenter på den",
         "manage_data_sources": "Hantera alla dess agenter"
       }
+    },
+    "assigned": {
+      "hint": "Ändringar här gäller direkt.",
+      "addPlaceholder": "Välj en person eller grupp...",
+      "search": "Sök personer och grupper...",
+      "empty": "Ingen har den här rollen ännu.",
+      "groups": "Grupper",
+      "people": "Personer",
+      "serviceAccounts": "Tjänstkonton",
+      "via": "via {name}",
+      "manageGroup": "Hantera grupp",
+      "removeFrom": "Ta bort rollen från {name}",
+      "showMore": "Visa fler",
+      "none": "Inte tilldelad",
+      "builtinLocked": "Den inbyggda rollen kan inte redigeras. Du kan ändra vem som har den.",
+      "loadFailed": "Det gick inte att läsa in vem som har varje roll.",
+      "confirmDelete": "Radera rollen ”{name}”? Den är fortfarande tilldelad: {usage}.",
+      "direct": "Direkt"
     }
   },
   "groupsManager": {
@@ -3324,8 +3349,6 @@
     "noGroupsFound": "Inga grupper hittades",
     "noGroupsHint": "Skapa en grupp för att organisera medlemmar.",
     "createGroup": "Skapa grupp",
-    "editGroup": "Redigera grupp",
-    "updateGroupDetails": "Uppdatera gruppdetaljer",
     "createNewGroupHint": "Skapa en ny grupp för att organisera medlemmar",
     "nameLabel": "Namn",
     "descriptionLabel": "Beskrivning",
@@ -3334,7 +3357,6 @@
     "cancel": "Avbryt",
     "save": "Spara",
     "create": "Skapa",
-    "membersSuffix": "— Medlemmar",
     "manageMembersHint": "Hantera vilka som tillhör den här gruppen",
     "managedByScimHint": "Hanteras av din identitetsleverantör (SCIM). Ändra medlemmarna där.",
     "addMemberPlaceholder": "Lägg till en medlem...",
@@ -3351,7 +3373,6 @@
     "failedToCreate": "Det gick inte att skapa gruppen",
     "failedToUpdate": "Det gick inte att uppdatera gruppen",
     "failedToDelete": "Det gick inte att radera gruppen",
-    "failedToSave": "Det gick inte att spara gruppen",
     "failedToAddMember": "Det gick inte att lägga till medlemmen",
     "failedToRemoveMember": "Det gick inte att ta bort medlemmen",
     "failedToUpdateRoles": "Det gick inte att uppdatera grupprollerna",
@@ -3366,6 +3387,14 @@
     "toastManagerAdded": "Medlemmen är nu gruppansvarig",
     "toastManagerRemoved": "Ansvarig-rollen borttagen",
     "failedToUpdateManager": "Det gick inte att uppdatera gruppansvarig",
+    "addRole": "Lägg till roll",
+    "addRolePlaceholder": "Välj en roll...",
+    "noRoles": "Gruppen har inga roller ännu.",
+    "rolesHint": "Alla i gruppen får de här rollerna, utöver sina egna.",
+    "viewRole": "Visa roll",
+    "removeRole": "Ta bort rollen {role}",
+    "confirmRemoveRole": "Ta bort ”{role}” från {group}? Medlemmar som förlorar den: {n}.",
+    "details": "Detaljer",
     "models": {
       "title": "Standardmodeller",
       "hint": "Vad gruppens medlemmar börjar med. Bara modeller som gruppen redan får använda visas.",
