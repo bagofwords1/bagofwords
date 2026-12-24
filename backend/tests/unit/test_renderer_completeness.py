@@ -50,7 +50,7 @@ B = {
     # MDX / DAX.
     "SapBwXmlaClient", "InforOlapClient", "AnalysisServicesClient", "PowerBIClient", "InforEpmClient",
     # Other query text with no declared renderer.
-    "PrometheusClient", "LokiClient", "AwsCloudWatchClient", "BusinessObjectsClient", "CognosClient", "TimbrA2aClient",
+    "PrometheusClient", "LokiClient", "TempoClient", "AwsCloudWatchClient", "BusinessObjectsClient", "CognosClient", "TimbrA2aClient",
     "GmailMailClient",
     "SlackMessagesClient", "ExchangeOnpremClient",
     # File / document id or JSON file spec.

@@ -2411,6 +2411,7 @@ def _refused(module: str, class_name: str, query, values, match=None):
 _REFUSING_LITERAL_CLIENTS = [
     ("prometheus_client", "PrometheusClient"),
     ("loki_client", "LokiClient"),
+    ("tempo_client", "TempoClient"),
     ("timbr_a2a_client", "TimbrA2aClient"),
     ("analysis_services_client", "AnalysisServicesClient"),
     ("cassandra_client", "CassandraClient"),
@@ -2853,7 +2854,7 @@ _EXPECTED_LITERAL_RULES = {
     "PostHogClient": "doubled", "PostgresqlClient": "standard", "PostgresqlMultiClient": "standard",
     "PowerBIClient": "standard",
     "PowerBIReportServerClient": "standard", "PrestoClient": "standard", "PriorityErpClient": "standard",
-    "PrometheusClient": None, "LokiClient": None, "QVDClient": "standard", "QlikSenseClient": "standard",
+    "PrometheusClient": None, "LokiClient": None, "TempoClient": None, "QVDClient": "standard", "QlikSenseClient": "standard",
     "QlikSenseOnPremClient": "standard", "S3Client": "standard", "SageIntacctClient": "standard", "SalesforceClient": "backslash",
     "SapBwXmlaClient": "standard", "SapDatasphereClient": "standard", "SapHanaClient": "standard",
     "ServiceNowClient": "standard", "SharepointClient": "standard",

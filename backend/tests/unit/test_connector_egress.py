@@ -76,6 +76,7 @@ CASES = [
     ("prometheus", lambda u: _client("prometheus_client", "PrometheusClient")(base_url=u)),
     ("loki", lambda u: _client("loki_client", "LokiClient")(base_url=u)),
     ("jaeger", lambda u: _client("jaeger_client", "JaegerClient")(base_url=u)),
+    ("tempo", lambda u: _client("tempo_client", "TempoClient")(base_url=u)),
     ("zabbix", lambda u: _client("zabbix_client", "ZabbixClient")(url=u, api_token="t")),
     ("servicenow", lambda u: _client("servicenow_client", "ServiceNowClient")(instance_url=u, access_token="t")),
     ("posthog", lambda u: _client("posthog_client", "PostHogClient")(api_key="k", host=u, project_id="1")),

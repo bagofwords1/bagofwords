@@ -3264,6 +3264,70 @@ class JaegerConfig(BaseModel):
     )
 
 
+# Grafana Tempo (traces via the HTTP API + TraceQL)
+class TempoNoAuthCredentials(BaseModel):
+    # Network-gated Tempo (in-cluster gateway / VPN) needs no secret.
+    class Config:
+        extra = "allow"
+
+
+class TempoBasicCredentials(BaseModel):
+    username: str = Field(
+        ...,
+        title="Username",
+        description="Username for HTTP Basic auth. For Grafana Cloud, the numeric Tempo user ID.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(
+        ...,
+        title="Password",
+        description="Password for HTTP Basic auth. For Grafana Cloud, an access policy token with the traces:read scope.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class TempoBearerCredentials(BaseModel):
+    token: str = Field(
+        ...,
+        title="Bearer Token",
+        description="Sent as 'Authorization: Bearer <token>'. Used when Tempo sits behind an auth proxy or gateway.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class TempoConfig(BaseModel):
+    base_url: str = Field(
+        ...,
+        title="Base URL",
+        description="Tempo URL, including scheme and port, without /api. Example: http://tempo-query-frontend:3200",
+        json_schema_extra={"ui:type": "string"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for self-signed certs on internal hosts.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    org_id: Optional[str] = Field(
+        None,
+        title="Tenant / Org ID",
+        description="Sent as the 'X-Scope-OrgID' header. Needed when Tempo runs with multi-tenancy (multitenancy_enabled: true).",
+        json_schema_extra={"ui:type": "string"},
+    )
+    discovery_lookback_hours: Optional[float] = Field(
+        None,
+        title="Discovery Lookback (hours)",
+        description="How far back to look for services. Defaults to 24. Raise it if a service that is rarely used is missing.",
+        json_schema_extra={"ui:type": "number"},
+    )
+    timeout: Optional[int] = Field(
+        None,
+        title="Request Timeout (seconds)",
+        description="Per-request timeout for the Tempo HTTP API. Defaults to 60.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+
 # Databricks SQL
 class DatabricksSqlCredentials(BaseModel):
     access_token: str = Field(
