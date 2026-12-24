@@ -215,6 +215,25 @@ function fileSourceOf(block: any): CitationSource | null {
   }
 }
 
+/** Only explicit requests in this turn qualify. A citation chip still needs
+    the preview, while a figure in the answer already displays the file. */
+export function requestedFilePreviews(blocks: any[], shownFileIds?: ReadonlySet<string>) {
+  const seen = new Set(shownFileIds)
+  const files = []
+  for (const block of blocks) {
+    const te = block.tool_execution
+    if (te?.arguments_json?.show_in_answer !== true || te.result_json?.success === false) continue
+    const source = fileSourceOf(block)
+    const file = source?.file
+    if (!source || !file?.fileId || (file.kind !== 'pdf' && file.kind !== 'image')) continue
+    if (source.ids.some(id => seen.has(id))) continue
+    for (const id of source.ids) seen.add(id)
+    const { kind, fileId, name, imageFileIds, targetPage, pagesTotal } = file
+    files.push({ kind, fileId, name, imageFileIds, targetPage, pagesTotal, truncated: te.result_json.preview.truncated })
+  }
+  return files
+}
+
 /** One source per file: a later read of a file already listed (any shared id)
     joins the first one — its ids, and a document view if the first had none.
     Mutates and keeps the first source, so its identity is stable across calls. */
@@ -348,7 +367,7 @@ export function citeText(
   text: string,
   sources: CitationSource[],
   numbering: CitationSource[] = [],
-  opts?: { streaming?: boolean; figures?: boolean; pageLabel?: (page: number) => string },
+  opts?: { streaming?: boolean; figures?: boolean; pageLabel?: (page: number) => string; shownFileIds?: Set<string> },
 ): CitedText {
   const cited: CitationSource[] = []
   if (!text || !text.includes('{')) return { markdown: text || '', cited }
@@ -366,6 +385,7 @@ export function citeText(
         const key = source.key.replace(/[^0-9A-Za-z_-]/g, '')
         const number = numbering.indexOf(source) + 1
         if (source.file) {
+          for (const id of source.ids) opts.shownFileIds?.add(id)
           const page = citedPage(source, showAttrs)
           return `\u0000F<bow-file-figure source="${key}" number="${number}"${page ? ` page="${page}"` : ''}></bow-file-figure>\u0000`
         }

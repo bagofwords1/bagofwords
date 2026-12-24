@@ -580,6 +580,18 @@
 																		</div>
 											</template>
 
+											<FilePreview
+												v-for="file in answerFiles(m)"
+												:key="file.fileId"
+												class="mt-4"
+												data-testid="answer-file-preview"
+												whole-page
+												v-bind="file"
+												can-expand
+												@open="openFilePreview(file)"
+												@expand="openFilePreview(file)"
+											/>
+
 											<!-- Outputs of a folded run stay reachable under its conclusion:
 											     the cards the reader would open or act on, latest revision of
 											     each, whether or not the steps are open. -->
@@ -1381,7 +1393,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, requestedFilePreviews, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1922,7 +1934,7 @@ const citationSources = computed<CitationSource[]>(() => {
 })
 const citationPageLabel = (page: number) => t('reportView.citations.page', { page })
 const blockText = (b: any): string => b.content || b.plan_decision?.final_answer || b.plan_decision?.assistant || ''
-type MessageCitations = { text: Map<string, string>; cited: CitationSource[] }
+type MessageCitations = { shownFileIds: Set<string>; text: Map<string, string>; cited: CitationSource[] }
 const _citationCache = new Map<string, { key: string; value: MessageCitations | null }>()
 // Per message: each block's prose with its markers rewritten, and the sources
 // cited, numbered in order of first mention across the message.
@@ -1939,17 +1951,29 @@ const messageCitations = computed(() => {
 		if (hit && hit.key === key) { if (hit.value) out.set(String(m.id), hit.value); continue }
 		const text = new Map<string, string>()
 		const cited: CitationSource[] = []
+		const shownFileIds = new Set<string>()
+		const answerIds = runFold(m)?.answerIds
 		for (const b of blocks) {
 			const raw = blockText(b)
 			if (!raw.includes('{')) continue
-			text.set(String(b.id), citeText(raw, sources, cited, { streaming: !isBlockFinalized(b) && streamingRun, figures: true, pageLabel: citationPageLabel }).markdown)
+			text.set(String(b.id), citeText(raw, sources, cited, {
+				streaming: !isBlockFinalized(b) && streamingRun,
+				figures: true,
+				pageLabel: citationPageLabel,
+				shownFileIds: !answerIds || answerIds.includes(String(b.id)) ? shownFileIds : undefined,
+			}).markdown)
 		}
-		const value = text.size ? { text, cited } : null
+		const value = text.size ? { text, cited, shownFileIds } : null
 		_citationCache.set(String(m.id), { key, value })
 		if (value) out.set(String(m.id), value)
 	}
 	return out
 })
+// Keep explicitly requested documents visible even when all activity is closed.
+function answerFiles(m: ChatMessage) {
+	if (m.status !== 'success') return []
+	return requestedFilePreviews(visibleBlocks(m), messageCitations.value.get(String(m.id))?.shownFileIds)
+}
 function answerMarkdown(m: ChatMessage, block: any): string {
 	return messageCitations.value.get(String(m.id))?.text.get(String(block.id)) ?? blockText(block)
 }

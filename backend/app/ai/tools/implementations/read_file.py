@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import ToolEndEvent, ToolEvent, ToolStartEvent
-from app.ai.tools.schemas.file_tools import ReadFileInput, ReadFileOutput
+from app.ai.tools.schemas.file_tools import ReadDocumentInput, ReadFileInput, ReadFileOutput
 from app.data_sources.clients.base import Capability
 
 from app.data_sources.clients._bi_file_text import is_bi_ext
@@ -415,7 +415,7 @@ class ReadFileTool(Tool):
                 "as_images=true to see the actual pages as images."
             ),
             category="research",
-            input_schema=ReadFileInput.model_json_schema(),
+            input_schema=self.input_model.model_json_schema(),
             output_schema=ReadFileOutput.model_json_schema(),
             idempotent=True,
             timeout_seconds=60,
@@ -425,7 +425,7 @@ class ReadFileTool(Tool):
 
     @property
     def input_model(self) -> Type[BaseModel]:
-        return ReadFileInput
+        return ReadDocumentInput if self._operation_name == "read_file" else ReadFileInput
 
     @property
     def output_model(self) -> Type[BaseModel]:
@@ -434,7 +434,7 @@ class ReadFileTool(Tool):
     async def run_stream(
         self, tool_input: Dict[str, Any], runtime_ctx: Dict[str, Any]
     ) -> AsyncIterator[ToolEvent]:
-        data = ReadFileInput(**tool_input)
+        data = self.input_model(**tool_input)
         yield ToolStartEvent(type="tool.start", payload={
             "title": f"Reading {self._start_noun} {data.file_id}",
             "connection_id": data.connection_id,
