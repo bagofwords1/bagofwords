@@ -190,8 +190,6 @@ interface AppCard {
 const SEARCH_FROM = 8
 
 const { t, locale } = useI18n()
-const { locale: globalLocale } = useI18n({ useScope: 'global' })
-const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 const { data: session, signOut } = useAuth()
 const { organization, ensureOrganization, setOrganization } = useOrganization()
 const toast = useToast()
@@ -374,18 +372,8 @@ async function applyOrganizationLocale() {
     const { data } = await useMyFetch('/organization/locale')
     const body = data.value as any
     enabledLocales.value = body?.enabled_locales || []
-    let stored: string | null = null
-    try { stored = localStorage.getItem('bow.locale') } catch {}
     // A personal choice wins; otherwise follow the organization.
-    // Not through $setLocale: that would store the organization's default
-    // as this person's own choice.
-    const effective = body?.effective_locale
-    if (!stored && effective && effective !== locale.value
-        && typeof nuxtApp.$loadLocaleMessages === 'function' && await nuxtApp.$loadLocaleMessages(effective)) {
-      ;(globalLocale as any).value = effective
-      document.documentElement.setAttribute('lang', effective)
-      document.documentElement.setAttribute('dir', RTL_LOCALES.has(effective) ? 'rtl' : 'ltr')
-    }
+    await nuxtApp.$applyOrgLocale(body)
   } catch {
     // non-fatal: the page stays in the current language
   }

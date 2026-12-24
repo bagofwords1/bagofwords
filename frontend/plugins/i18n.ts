@@ -5,6 +5,9 @@ import { createI18n } from 'vue-i18n'
 // of the entry chunk) in front of every user regardless of their language.
 // They are now separate chunks, fetched on demand by `loadLocaleMessages`.
 import en from '../../locales/en.json'
+import {
+  clearPersonalLocale, initialLocale, rememberOrgLocale, resolvePersonalLocale, savePersonalLocale,
+} from '~/utils/localePreference'
 
 const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 
@@ -52,7 +55,7 @@ function applyDocumentLocale(locale: string) {
 }
 
 export default defineNuxtPlugin(async (nuxtApp) => {
-  const stored = (typeof localStorage !== 'undefined' && localStorage.getItem('bow.locale')) || null
+  const stored = initialLocale()
   const initial = isLocale(stored) ? stored : 'en'
 
   const i18n = createI18n({
@@ -101,19 +104,38 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   ;(i18n.global.locale as any).value = effective
   applyDocumentLocale(effective)
 
-  // Expose a small setter that also persists + updates <html> attrs.
-  const setLocale = async (next: string) => {
-    if (!isLocale(next)) return
-    if (!(await loadLocaleMessages(next))) return
+  // Switch the UI without storing anything.
+  const showLocale = async (next: string): Promise<boolean> => {
+    if (!isLocale(next)) return false
+    if (!(await loadLocaleMessages(next))) return false
     ;(i18n.global.locale as any).value = next
-    try { localStorage.setItem('bow.locale', next) } catch {}
     applyDocumentLocale(next)
+    return true
+  }
+
+  // The person picked this language: stored, and it wins over the
+  // organization's from now on. Never call it with the organization's language.
+  const setLocale = async (next: string) => {
+    if (await showLocale(next)) savePersonalLocale(next)
+  }
+
+  // Follow the organization's language (the GET /organization/locale body)
+  // unless the person picked their own. `reset` drops their pick first.
+  const applyOrgLocale = async (
+    org: { effective_locale: string; default_locale?: string } | null | undefined,
+    { reset = false } = {},
+  ) => {
+    const next = org?.effective_locale
+    if (!org || !isLocale(next)) return
+    if (reset) clearPersonalLocale()
+    rememberOrgLocale(next)
+    if (!resolvePersonalLocale(org)) await showLocale(next)
   }
 
   nuxtApp.provide('setLocale', setLocale)
-  // Callers that switch `i18n.locale` themselves (e.g. the "system default"
-  // branch of the profile language picker, which must NOT persist a choice)
-  // have to await this first or they will render raw keys.
+  nuxtApp.provide('applyOrgLocale', applyOrgLocale)
+  // Callers that switch `i18n.locale` themselves have to await this first or
+  // they will render raw keys.
   nuxtApp.provide('loadLocaleMessages', loadLocaleMessages)
 
   // Backend hydration (applying the org's configured locale when the user
