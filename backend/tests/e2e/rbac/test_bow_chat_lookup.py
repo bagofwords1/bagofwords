@@ -144,6 +144,17 @@ def test_the_reply_and_the_user_message_both_name_the_run(world, key):
         assert list(runs.run_id) == [world["runs"]["lookup"]], completion
 
 
+def test_the_row_shows_both_ids_a_completion_search_matched(world):
+    """Found by the user message's id, the row must show that id too, or the
+    reader compares it with completion_id (the reply) and calls it no match."""
+    row = _service(world, "admin", {"dataset": "runs", "query": f"completion_id:{world['user_message']}",
+                                    "columns": ["run_id", "completion_id", "user_message_id"]}).iloc[0]
+    assert (row.completion_id, row.user_message_id) == (world["reply"], world["user_message"])
+    grouped = _service(world, "admin", {"dataset": "runs", "query": f"run_id:{world['runs']['lookup']}",
+                                        "group_by": ["user_message_id"], "metrics": [{"op": "count", "name": "n"}]})
+    assert grouped.set_index("user_message_id").n.to_dict() == {world["user_message"]: 1}
+
+
 def test_a_run_or_conversation_id_returns_all_its_calls(world):
     run = world["runs"]["lookup"]
     for query in (run, f"run_id:{run}"):
@@ -303,7 +314,7 @@ def test_full_result_search_stays_in_scope_and_skips_private_and_step_results(wo
     assert _calls(world, "admin", f'tool.args:"{world["secret"]}"').empty
     # A call that created a data step: its rows follow the step's visibility.
     _sql("update tool_executions set created_step_id = NULL where agent_execution_id = :r", r=world["runs"]["lookup"])
-    assert len(_calls(world, "admin", "tool.output:row_count")) >= 1
+    assert len(_calls(world, "admin", "tool.output:rows")) >= 1
     create_data = _sql("select id from tool_executions where agent_execution_id = :r and tool_name = 'create_data'",
                        r=world["runs"]["lookup"])[0][0]
 
@@ -315,7 +326,7 @@ def test_full_result_search_stays_in_scope_and_skips_private_and_step_results(wo
         return str(step.id)
     _sql("update tool_executions set created_step_id = :s where id = :c",
          s=_service(world, "admin", None, after=make_step), c=create_data)
-    assert create_data not in set(_calls(world, "admin", "tool.output:row_count").call_id)
+    assert create_data not in set(_calls(world, "admin", "tool.output:rows").call_id)
 
 
 def test_a_search_that_would_read_too_many_results_asks_to_narrow(world, monkeypatch):
@@ -348,3 +359,33 @@ def test_full_results_encrypted_at_rest_are_still_searched(encrypted, world):
     stored = _sql("select result_json from tool_executions where id = :c", c=world["mcp_call"])[0][0]
     assert word not in str(stored)  # ciphertext in the database
     assert list(_calls(world, "admin", f'tool.output:"{word}"').call_id) == [world["mcp_call"]]
+
+
+def test_the_word_error_matches_what_a_tool_said_not_the_envelope(world):
+    """Every stored result carries BOW's own "error_message" field, null on
+    success. Searching "error" must find the calls whose tool said error (in a
+    value, or as a key of its own response), never every call by that field."""
+    import json
+    clean = json.dumps({"success": True, "error_message": None, "connection_name": "x", "agents": []})
+    said_it = json.dumps({"success": True, "error_message": None, "preview": {"error": "ERR-4031: not authorized"}})
+    search = _sql("select id from tool_executions where agent_execution_id = :r and tool_name = 'search_agents'",
+                  r=world["runs"]["lookup"])[0][0]
+    other = _sql("select id from tool_executions where agent_execution_id = :r", r=world["runs"]["other"])[0][0]
+    _sql("update tool_executions set result_json = :j where id = :c", j=clean, c=search)
+    _sql("update tool_executions set result_json = :j where id = :c", j=said_it, c=other)
+    found = set(_calls(world, "admin", 'tool.output:"error"').call_id)
+    assert search not in found
+    assert other in found
+    # Envelope values still count: a call is found by its connection's name.
+    assert search in set(_calls(world, "admin", "tool.output:x").call_id)
+
+
+def test_an_agent_name_that_matches_nothing_lists_the_agents(world):
+    """A folder's name in agent: matched nothing and read as "no calls"."""
+    df = _calls(world, "manager_b", 'tool:execute_mcp agent:"Customer Folder*"')
+    assert df.empty
+    notice = df.attrs["bow_notice"]
+    assert "matches no agent" in notice and "beta-" in notice
+    # Only agents the reader may see are named.
+    assert "alpha-" not in notice
+    assert "matches no agent" not in _calls(world, "admin", "agent:beta* tool:nothing").attrs.get("bow_notice", "")
