@@ -6532,6 +6532,7 @@
     "dailyAt": "Ежедневно в {time}",
     "daysAt": "{days} в {time}",
     "monthlyOn": "Ежемесячно {day} числа в {time}",
+    "monthlyOnDays": "Ежемесячно {days} числа в {time}",
     "onceAt": "Однократно · {date}",
     "onceSpent": "Уже выполнена — измените, чтобы выбрать новое время",
     "daySun": "Вс",
@@ -10211,7 +10212,8 @@
       "modeAgentHint": "агент заново проводит анализ и собирает список",
       "saveScheduleAs": "Сохранить: {schedule}",
       "removeSchedule": "Удалить расписание",
-      "scheduleRemoved": "Расписание удалено."
+      "scheduleRemoved": "Расписание удалено.",
+      "onDates": "числа"
     },
     "chip": {
       "from": "от {name}",

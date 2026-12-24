@@ -8295,6 +8295,7 @@
     "dailyAt": "כל יום בשעה {time}",
     "daysAt": "{days} בשעה {time}",
     "monthlyOn": "חודשי ביום {day} בשעה {time}",
+    "monthlyOnDays": "חודשי בימים {days} בשעה {time}",
     "onceAt": "פעם אחת · {date}",
     "onceSpent": "כבר רצה — יש לערוך כדי לבחור זמן חדש",
     "daySun": "א׳",
@@ -12348,7 +12349,8 @@
       "modeAgentHint": "הסוכן מבצע את הניתוח מחדש ובונה את הרשימה מחדש",
       "saveScheduleAs": "שמירה: {schedule}",
       "removeSchedule": "הסרת התזמון",
-      "scheduleRemoved": "התזמון הוסר."
+      "scheduleRemoved": "התזמון הוסר.",
+      "onDates": "בתאריכים"
     },
     "chip": {
       "from": "מאת {name}",

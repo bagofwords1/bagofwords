@@ -8370,6 +8370,7 @@
     "dailyAt": "Daily at {time}",
     "daysAt": "{days} at {time}",
     "monthlyOn": "Monthly on day {day} at {time}",
+    "monthlyOnDays": "Monthly on days {days} at {time}",
     "onceAt": "Once · {date}",
     "onceSpent": "Already ran — edit it to pick a new time",
     "daySun": "Sun",
@@ -12357,7 +12358,8 @@
       "modeAgentHint": "the agent redoes the analysis and builds the list again",
       "saveScheduleAs": "Save: {schedule}",
       "removeSchedule": "Remove schedule",
-      "scheduleRemoved": "Schedule removed."
+      "scheduleRemoved": "Schedule removed.",
+      "onDates": "on days"
     },
     "chip": {
       "from": "from {name}",

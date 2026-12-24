@@ -8275,6 +8275,7 @@
     "dailyAt": "Diariamente a las {time}",
     "daysAt": "{days} a las {time}",
     "monthlyOn": "Mensualmente el día {day} a las {time}",
+    "monthlyOnDays": "Mensualmente los días {days} a las {time}",
     "onceAt": "Una vez · {date}",
     "onceSpent": "Ya se ejecutó — edítala para elegir otra hora",
     "daySun": "Dom",
@@ -12328,7 +12329,8 @@
       "modeAgentHint": "el agente rehace el análisis y vuelve a armar la lista",
       "saveScheduleAs": "Guardar: {schedule}",
       "removeSchedule": "Quitar programación",
-      "scheduleRemoved": "Programación eliminada."
+      "scheduleRemoved": "Programación eliminada.",
+      "onDates": "los días"
     },
     "chip": {
       "from": "de {name}",

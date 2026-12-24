@@ -6532,6 +6532,7 @@
     "dailyAt": "يوميًا في {time}",
     "daysAt": "{days} في {time}",
     "monthlyOn": "شهريًا في اليوم {day} الساعة {time}",
+    "monthlyOnDays": "شهريًا في الأيام {days} الساعة {time}",
     "onceAt": "مرة واحدة · {date}",
     "onceSpent": "تم تشغيلها بالفعل — عدّلها لاختيار وقت جديد",
     "daySun": "الأحد",
@@ -10211,7 +10212,8 @@
       "modeAgentHint": "يعيد الوكيل التحليل ويبني القائمة من جديد",
       "saveScheduleAs": "حفظ: {schedule}",
       "removeSchedule": "إزالة الجدول",
-      "scheduleRemoved": "تمت إزالة الجدول."
+      "scheduleRemoved": "تمت إزالة الجدول.",
+      "onDates": "في الأيام"
     },
     "chip": {
       "from": "من {name}",
