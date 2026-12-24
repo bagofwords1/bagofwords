@@ -77,5 +77,4 @@ OpenText entitlement was available, so a real 23.4+/OTDS repository has **not**
 been exercised; the items to confirm there are listed in
 `docs/documentum-auth.md` §7.
 
-References: `docs/documentum-auth.md`,
-`docs/documentum-lab-access.md`.
+Reference: `docs/documentum-auth.md`.

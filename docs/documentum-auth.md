@@ -1,7 +1,6 @@
 # Documentum Connector — Identity and Per-User Authentication
 
 **Status:** Research / design only — no implementation.
-**Companion to:** [`documentum-lab-access.md`](documentum-lab-access.md).
 **Researched:** 2026-09-08. Question answered here: *customers keep their users in LDAP/AD or
 Entra ID — how does a BOW user get to Documentum as themselves, so Documentum's ACLs do the
 security trimming?* Every claim carries a source; §7 lists what needs a lab to confirm.
