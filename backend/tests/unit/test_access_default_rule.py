@@ -312,7 +312,7 @@ def test_fabric_validator_reads_each_schema_once_and_reports_every_table():
     from app.data_sources.clients.ms_fabric_client import MsFabricClient
 
     columns = [("dbo", "grants", "employee", "nvarchar"), ("dbo", "grants", "company", "int"),
-               ("dbo", "sales", "company_id", "int"), ("dbo", "costs", "company_id", "nvarchar"),
+               ("dbo", "sales", "company_id", "int"), ("dbo", "costs", "company_id", "uniqueidentifier"),
                ("dbo", "other", "x", "int")]
     queries = []
 
@@ -376,11 +376,12 @@ def _fabric_client_over(columns, queries=None):
     return client
 
 
-def test_fabric_validator_accepts_views_and_key_types_of_one_family():
+def test_fabric_validator_accepts_views_and_whole_number_or_text_key_types():
     """A view is protected like a table (its rows are filtered on its own output
-    column), and a filter column may differ from the grant column in width only:
-    int/bigint, or varchar/nvarchar. Across families, and for uniqueidentifier, the
-    types must match exactly, and the message names both types."""
+    column), and a filter column may differ from the grant column in width or pair
+    a whole number with text (both are compared by their exact text). Otherwise,
+    and for uniqueidentifier, the types must match exactly, and the message names
+    both types."""
     columns = [
         ("dbo", "grants", "employee", "varchar", "BASE TABLE"),
         ("dbo", "grants", "company", "int", "BASE TABLE"),
@@ -390,13 +391,14 @@ def test_fabric_validator_accepts_views_and_key_types_of_one_family():
         ("dbo", "narrow", "company_id", "tinyint", "VIEW"),
         ("dbo", "texty", "company_id", "varchar", "BASE TABLE"),
         ("dbo", "guid", "company_id", "uniqueidentifier", "BASE TABLE"),
+        ("dbo", "money", "company_id", "decimal", "BASE TABLE"),
     ]
     queries = []
     client = _fabric_client_over(columns, queries)
     catalog = {name: (col,) for name, col in [
         ("dbo.sales", "company_id"), ("dbo.v_sales", "company_id"), ("dbo.wide", "company_id"),
         ("dbo.narrow", "company_id"), ("dbo.texty", "company_id"), ("dbo.guid", "company_id"),
-        ("dbo.gone", "company_id")]}
+        ("dbo.money", "company_id"), ("dbo.gone", "company_id")]}
     catalog["dbo.grants"] = ("employee", "company")
     expanded = expand_policy(CompanyPolicy(grants_table="dbo.grants", employee_column="employee",
                                            company_column="company", default_rule={"filter_columns": ["company_id"]}),
@@ -404,11 +406,11 @@ def test_fabric_validator_accepts_views_and_key_types_of_one_family():
     problems = {}
     schemas = client._validated_policy_catalog(expanded, problems)
     assert len(queries) == 1
-    assert set(problems) == {"dbo.texty", "dbo.guid", "dbo.gone"}
-    assert "is varchar" in problems["dbo.texty"] and "is int" in problems["dbo.texty"]
-    assert "is uniqueidentifier" in problems["dbo.guid"]
+    assert set(problems) == {"dbo.guid", "dbo.money", "dbo.gone"}
+    assert "is uniqueidentifier" in problems["dbo.guid"] and "is int" in problems["dbo.guid"]
+    assert "is decimal" in problems["dbo.money"]
     assert "Could not find the mapped table dbo.gone" in problems["dbo.gone"]
-    assert {"dbo.sales", "dbo.v_sales", "dbo.wide", "dbo.narrow"} <= set(schemas)
+    assert {"dbo.sales", "dbo.v_sales", "dbo.wide", "dbo.narrow", "dbo.texty"} <= set(schemas)
     # Unrecorded validation (the draft preview) still fails closed on any problem.
     with pytest.raises(ValueError):
         client.validate_company_policy(expanded)
@@ -418,11 +420,12 @@ def test_fabric_validator_accepts_views_and_key_types_of_one_family():
     ("int", "int", True), ("int", "bigint", True), ("tinyint", "bigint", True), ("smallint", "int", True),
     ("varchar", "nvarchar", True), ("nvarchar", "nvarchar", True),
     ("uniqueidentifier", "uniqueidentifier", True),
-    ("int", "varchar", False), ("nvarchar", "bigint", False),
+    ("int", "varchar", True), ("nvarchar", "bigint", True), ("tinyint", "nvarchar", True),
     ("uniqueidentifier", "varchar", False), ("varchar", "uniqueidentifier", False),
+    ("uniqueidentifier", "int", False),
     ("char", "varchar", False), ("decimal", "int", False), ("int", None, False), (None, "int", False),
 ])
-def test_fabric_key_types_compare_within_one_family_only(key_type, granted_type, ok):
+def test_fabric_key_types_that_compare_by_text(key_type, granted_type, ok):
     from app.data_sources.clients.ms_fabric_client import _comparable_key_types
 
     assert _comparable_key_types(key_type, granted_type) is ok
@@ -464,3 +467,22 @@ def test_duckdb_validator_reports_every_table_for_flat_connectors():
     assert {"sales", "countries", "grants"} <= set(schemas)
     with pytest.raises(PolicyMappingError):
         ProtectedDuckDB._policy_catalog(con, relations, expanded)
+
+
+def test_fabric_grant_join_compares_only_exact_text():
+    """On Fabric a whole-number filter column may meet a text grant column, so the
+    grant join must not compare them natively: T-SQL would convert the grant text
+    to a number and fail on the first value that isn't one. SQL Server keeps the
+    native comparison, which an index can use."""
+    policy = CompanyPolicy(grants_table="dbo.grants", employee_column="employee",
+                           company_column="company_permission",
+                           tables=[{"table": "dbo.shipments", "company_column": "logistic_company"}])
+    fabric, _ = protect_query("SELECT * FROM dbo.shipments", policy, "ana@example.com", dialect="fabric")
+    exists = fabric[fabric.index("EXISTS"):]
+    assert "CONCAT([g].[company_permission], '|') COLLATE Latin1_General_100_BIN2_UTF8" in exists
+    assert "CONCAT([r].[logistic_company], '|') COLLATE Latin1_General_100_BIN2_UTF8" in exists
+    assert "[g].[company_permission] = [r]" not in exists
+    sqlglot.parse_one(fabric, read="fabric")
+
+    tsql, _ = protect_query("SELECT * FROM dbo.shipments", policy, "ana@example.com", dialect="tsql")
+    assert "[g].[company_permission] = [r].[logistic_company]" in tsql

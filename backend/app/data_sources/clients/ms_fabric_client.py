@@ -42,24 +42,22 @@ _CONNECT_RETRY_BACKOFF_SECONDS = 3
 # 08001 = unable to establish connection, 08S01 = communication link failure).
 _TRANSIENT_SQLSTATES = {"HYT00", "HYT01", "08001", "08S01"}
 
-# A grant-table rule compiles to `g.key = r.key AND <exact text of g.key> = <exact
-# text of r.key>` (fabric_company_rls.protect_query). Within one of these families
-# the native comparison widens without a conversion error and every value has a
-# single text form, so a filter column and the grant column may differ in width
-# (int and bigint, varchar and nvarchar). Across families T-SQL would convert text
-# to a number or a GUID and fail on the first value that doesn't parse, and
-# uniqueidentifier compares its text without case, so those must match exactly.
-_KEY_TYPE_FAMILIES = (
-    frozenset({"tinyint", "smallint", "int", "bigint"}),
-    frozenset({"varchar", "nvarchar"}),
-)
+# On Fabric a grant-table rule compiles to `<exact text of g.key> = <exact text of
+# r.key>` (fabric_company_rls.protect_query), so no native conversion runs and the
+# two columns may differ in width (int and bigint, varchar and nvarchar) or pair a
+# whole number with text: an int matches the grant text of its decimal digits
+# ('123', not '0123' or ' 123'). uniqueidentifier compares its text without case
+# and renders upper case, so it must match exactly.
+_WHOLE_NUMBER_TYPES = frozenset({"tinyint", "smallint", "int", "bigint"})
+_TEXT_TYPES = frozenset({"varchar", "nvarchar"})
+_TEXT_COMPARABLE_KEY_TYPES = _WHOLE_NUMBER_TYPES | _TEXT_TYPES
 
 
 def _comparable_key_types(key_type, granted_type) -> bool:
     if key_type is None or granted_type is None:
         return False
-    return key_type == granted_type or any(
-        key_type in family and granted_type in family for family in _KEY_TYPE_FAMILIES)
+    return key_type == granted_type or (
+        key_type in _TEXT_COMPARABLE_KEY_TYPES and granted_type in _TEXT_COMPARABLE_KEY_TYPES)
 
 
 class MsFabricClient(CatalogReaderGuard, DataSourceClient):
@@ -330,8 +328,8 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                             raise ValueError("Incompatible grant schema")
                         raise PolicyMappingError(
                             f"The filter column {rule.company_column} on {rule.table} is {key_type}, and "
-                            f"{policy.grants_table}.{policy.company_column} is {granted_type}. Both must be "
-                            "whole numbers (tinyint, smallint, int, bigint), both text (varchar, nvarchar), "
+                            f"{policy.grants_table}.{policy.company_column} is {granted_type}. Each must be "
+                            "a whole number (tinyint, smallint, int, bigint) or text (varchar, nvarchar), "
                             "or both uniqueidentifier.")
                 except PolicyMappingError as exc:
                     fail(rule.table, str(exc))
