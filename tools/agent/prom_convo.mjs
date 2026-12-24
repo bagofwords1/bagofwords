@@ -2,7 +2,7 @@
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
-const OUT = '../media/prometheus';
+const OUT = '/tmp/ui-evidence/prometheus';
 const BASE = 'http://localhost:3000';
 const PROMPT = process.argv[2] || 'Which scrape targets are currently down? List them with their job and instance.';
 const TAG = process.argv[3] || 'convo';

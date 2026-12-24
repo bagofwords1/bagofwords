@@ -244,5 +244,3 @@ a human. The local script records synthetic-user UI evidence under
 - **xmlsec import/library mismatch:** use the locked compatible wheels. Platforms
   building xmlsec from source need libxml2/libxmlsec development libraries and
   matching lxml/xmlsec libxml2 versions.
-
-The executable reproduce→verify record is `docs/feedback-loops/saml-sso.md`.

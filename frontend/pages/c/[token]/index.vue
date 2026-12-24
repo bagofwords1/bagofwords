@@ -611,7 +611,7 @@ function steersAfterLastBlock(m: any): any[] {
 }
 
 // Prompt bubbles take the direction of their own words (a nested
-// `dir="auto"` pair resolves LTR — see docs/design/i18n.md "Content
+// `dir="auto"` pair resolves LTR — see docs/i18n.md "Content
 // direction"); each reply's question direction is the prior its message
 // direction starts from (ResponseLanguageScope).
 function promptDir(text?: string | null): TextDir | 'auto' {

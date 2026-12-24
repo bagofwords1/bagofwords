@@ -1,6 +1,6 @@
 # Broadcom DX NetOps Spectrum — integration research
 
-Status: research (2026-10-29) → **implemented 2026-10-30** as the `spectrum` connector (see `docs/feedback-loops/spectrum-connector.md`).
+Status: research (2026-10-29) → **implemented 2026-10-30** as the `spectrum` connector.
 Goal: decide how BOW should connect to DX NetOps Spectrum (formerly
 CA Spectrum), Broadcom's network fault-management product, and what the
 connector would look like next to `aria_operations`, `appdynamics`, `brocade`.
@@ -254,8 +254,7 @@ No public Spectrum docker image (licensed, Windows/Linux installer only).
 Follow the `aria_operations` precedent: a small mock OneClick (`tools/spectrum/mock_oneclick.py`,
 XML-in / XML-or-JSON-out, fixture bodies adapted from TechDocs examples) +
 `backend/tests/unit/test_spectrum_client.py` mocking `requests`, plus an
-`integrations.json` entry for a real customer instance. Feedback loop doc
-`docs/feedback-loops/spectrum-connector.md` per the add-connection-type skill.
+`integrations.json` entry for a real customer instance.
 
 ### Effort estimate
 

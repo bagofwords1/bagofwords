@@ -75,8 +75,6 @@ connect form, test connection, discovery, per-user impersonation with ACL
 trimming, and agent reads of CSV/DOCX/PDF through the real tool pipeline. No
 OpenText entitlement was available, so a real 23.4+/OTDS repository has **not**
 been exercised; the items to confirm there are listed in
-`docs/documentum-auth.md` §7. See the
-[feedback loop](feedback-loops/documentum-connector.md).
+`docs/documentum-auth.md` §7.
 
-References: `docs/design/documentum-connector-analysis.md`, `docs/documentum-auth.md`,
-`docs/documentum-lab-access.md`.
+Reference: `docs/documentum-auth.md`.
