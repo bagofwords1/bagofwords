@@ -100,16 +100,19 @@ class EditArtifactMCPTool(MCPTool):
                 success=False, error_message=message,
             ).model_dump()
 
-        if bool(input_data.edits) == bool((input_data.markdown or "").strip()):
+        has_markdown = bool((input_data.markdown or "").strip())
+        rename_only = bool(input_data.title) and not (
+            input_data.edits or input_data.edit_instruction or input_data.markdown is not None)
+        if bool(input_data.edits) == has_markdown and not rename_only:
             return failed("For a document pass either edits (find/replace on its markdown, see get_artifact) "
-                          "or markdown (the full new text). edit_instruction does not apply.")
+                          "or markdown (the full new text), or only a new title. edit_instruction does not apply.")
         tool_input = {"doc_id": str(artifact.id), "title": input_data.title}
         if input_data.edits:
             if any(set(e) != {"find", "replace"} for e in input_data.edits):
                 return failed("Each edit needs exactly 'find' and 'replace'.")
             tool_input["edits"] = input_data.edits
         else:
-            tool_input["markdown"] = input_data.markdown
+            tool_input["markdown"] = (artifact.content or {}).get("markdown") if rename_only else input_data.markdown
 
         tracking = await self._create_tracking_context(
             db, user, organization, report, self.name, {"title": input_data.title or artifact.title},

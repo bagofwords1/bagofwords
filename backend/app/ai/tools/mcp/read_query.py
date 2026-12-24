@@ -62,8 +62,10 @@ class ReadQueryMCPTool(MCPTool):
     read_only_hint = True
     description = (
         "Read a query already saved in a report: its rows (page by page), code and parameters. Pass "
-        "params to run the same query for other values (another region, customer or period) instead "
-        "of writing a new one with create_data. The saved query and its dashboards do not change."
+        "params to run the same query for other values (another region, customer or period); the saved "
+        "query and its dashboards do not change. Only values the query declares as parameters can "
+        "vary: create_data declares none, so for a reusable query ask run_completion for one with "
+        "that value as a parameter."
     )
 
     @property

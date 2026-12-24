@@ -43,6 +43,15 @@ def test_a_document_is_written_read_and_edited_under_one_id(mcp_user):  # noqa: 
     assert u["call"]("get_artifact", {"artifact_id": aid})["markdown"].strip() == "# Q3\n\nAll new."
 
 
+def test_a_document_can_be_renamed_without_resending_it(mcp_user):  # noqa: F811
+    u = mcp_user()
+    aid = _create(u, "# A\n\none")["artifact_id"]
+    out = u["call"]("edit_artifact", {"report_id": u["report_id"], "artifact_id": aid, "title": "Memo"})
+    assert out["success"], out
+    read = u["call"]("get_artifact", {"artifact_id": aid})
+    assert read["title"] == "Memo" and read["markdown"].strip() == "# A\n\none"
+
+
 def test_a_stale_document_edit_returns_the_current_text(mcp_user):  # noqa: F811
     u = mcp_user()
     aid = _create(u, "# A\n\none")["artifact_id"]

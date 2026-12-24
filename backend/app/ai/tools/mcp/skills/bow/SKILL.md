@@ -53,8 +53,10 @@ earlier results, do the analysis yourself:
 5. `create_data` for the answer: a tracked, reproducible query with a chart or
    table, saved in the report.
 6. `read_query` to go back to a saved result: page through its rows, read its
-   code, or run it again for another value of its parameters ("now the same for
-   Germany"). Prefer it over a new `create_data` when only the value changes.
+   code, or run it again for another value of its `parameters` ("now the same for
+   Germany"). `create_data` makes fixed queries without parameters: when the
+   user wants one to reuse with other values, ask `run_completion` for a query
+   with that value as a parameter.
 
 ## The org's rules come first
 
