@@ -3213,7 +3213,8 @@
     "moreActions": "Mais ações",
     "tabs": {
       "permissions": "Permissões",
-      "access": "Acesso"
+      "access": "Acesso",
+      "assigned": "Atribuída a"
     },
     "groups": {
       "agents": "Agentes e dados",
@@ -3280,7 +3281,13 @@
       "modelsMany": "{n} modelos",
       "everything": "Todas as permissões",
       "foldersOne": "1 Pasta",
-      "foldersMany": "{n} pastas"
+      "foldersMany": "{n} pastas",
+      "groupsOne": "1 grupo",
+      "groupsMany": "{n} grupos",
+      "peopleOne": "1 pessoa",
+      "peopleMany": "{n} pessoas",
+      "serviceAccountsOne": "1 conta de serviço",
+      "serviceAccountsMany": "{n} contas de serviço"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3295,6 +3302,24 @@
         "create_data_sources": "Criar agentes nela",
         "manage_data_sources": "Gerenciar todos os seus agentes"
       }
+    },
+    "assigned": {
+      "hint": "As alterações aqui são aplicadas imediatamente.",
+      "addPlaceholder": "Escolha uma pessoa ou um grupo...",
+      "search": "Pesquisar pessoas e grupos...",
+      "empty": "Ninguém tem esta função ainda.",
+      "groups": "Grupos",
+      "people": "Pessoas",
+      "serviceAccounts": "Contas de serviço",
+      "via": "via {name}",
+      "manageGroup": "Gerenciar grupo",
+      "removeFrom": "Remover a função de {name}",
+      "showMore": "Mostrar mais",
+      "none": "Não atribuída",
+      "builtinLocked": "Esta função integrada não pode ser editada. Você pode alterar quem a tem.",
+      "loadFailed": "Não foi possível carregar quem tem cada função.",
+      "confirmDelete": "Excluir a função \"{name}\"? Ela ainda está atribuída: {usage}.",
+      "direct": "Direta"
     }
   },
   "groupsManager": {
@@ -3314,8 +3339,6 @@
     "noGroupsFound": "Nenhum grupo encontrado",
     "noGroupsHint": "Crie um grupo para organizar membros.",
     "createGroup": "Criar grupo",
-    "editGroup": "Editar grupo",
-    "updateGroupDetails": "Atualizar detalhes do grupo",
     "createNewGroupHint": "Crie um novo grupo para organizar membros",
     "nameLabel": "Nome",
     "descriptionLabel": "Descrição",
@@ -3324,7 +3347,6 @@
     "cancel": "Cancelar",
     "save": "Salvar",
     "create": "Criar",
-    "membersSuffix": "— Membros",
     "manageMembersHint": "Gerencie quem pertence a este grupo",
     "managedByScimHint": "Gerenciado pelo seu provedor de identidade (SCIM). Altere os membros lá.",
     "addMemberPlaceholder": "Adicionar um membro...",
@@ -3341,7 +3363,6 @@
     "failedToCreate": "Falha ao criar grupo",
     "failedToUpdate": "Falha ao atualizar grupo",
     "failedToDelete": "Falha ao excluir grupo",
-    "failedToSave": "Falha ao salvar grupo",
     "failedToAddMember": "Falha ao adicionar membro",
     "failedToRemoveMember": "Falha ao remover membro",
     "failedToUpdateRoles": "Falha ao atualizar funções do grupo",
@@ -3356,6 +3377,14 @@
     "toastManagerAdded": "O membro agora é gestor do grupo",
     "toastManagerRemoved": "Função de gestor removida",
     "failedToUpdateManager": "Falha ao atualizar o gestor do grupo",
+    "addRole": "Adicionar função",
+    "addRolePlaceholder": "Escolha uma função...",
+    "noRoles": "Este grupo ainda não tem funções.",
+    "rolesHint": "Todos neste grupo recebem estas funções, além das suas próprias.",
+    "viewRole": "Ver função",
+    "removeRole": "Remover a função {role}",
+    "confirmRemoveRole": "Remover \"{role}\" de {group}? Membros que a perderão: {n}.",
+    "details": "Detalhes",
     "models": {
       "title": "Modelos padrão",
       "hint": "Com que modelo os membros deste grupo começam. Só aparecem os modelos que o grupo já pode usar.",

@@ -3213,7 +3213,8 @@
     "moreActions": "Другие действия",
     "tabs": {
       "permissions": "Разрешения",
-      "access": "Доступ"
+      "access": "Доступ",
+      "assigned": "Кому назначена"
     },
     "groups": {
       "agents": "Агенты и данные",
@@ -3280,7 +3281,13 @@
       "modelsMany": "Моделей: {n}",
       "everything": "Все разрешения",
       "foldersOne": "1 Папка",
-      "foldersMany": "{n} папок"
+      "foldersMany": "{n} папок",
+      "groupsOne": "1 группа",
+      "groupsMany": "Групп: {n}",
+      "peopleOne": "1 человек",
+      "peopleMany": "Людей: {n}",
+      "serviceAccountsOne": "1 сервисный аккаунт",
+      "serviceAccountsMany": "Сервисных аккаунтов: {n}"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3295,6 +3302,24 @@
         "create_data_sources": "Создавать на нём агентов",
         "manage_data_sources": "Управлять всеми его агентами"
       }
+    },
+    "assigned": {
+      "hint": "Изменения здесь применяются сразу.",
+      "addPlaceholder": "Выберите человека или группу...",
+      "search": "Поиск людей и групп...",
+      "empty": "Этой роли пока ни у кого нет.",
+      "groups": "Группы",
+      "people": "Люди",
+      "serviceAccounts": "Сервисные аккаунты",
+      "via": "через {name}",
+      "manageGroup": "Управлять группой",
+      "removeFrom": "Убрать роль у {name}",
+      "showMore": "Показать ещё",
+      "none": "Не назначена",
+      "builtinLocked": "Эту встроенную роль нельзя изменить. Можно изменить, у кого она есть.",
+      "loadFailed": "Не удалось загрузить, у кого какая роль.",
+      "confirmDelete": "Удалить роль «{name}»? Она ещё назначена: {usage}.",
+      "direct": "Напрямую"
     }
   },
   "groupsManager": {
@@ -3314,8 +3339,6 @@
     "noGroupsFound": "Группы не найдены",
     "noGroupsHint": "Создайте группу для организации участников.",
     "createGroup": "Создать группу",
-    "editGroup": "Редактировать группу",
-    "updateGroupDetails": "Обновить детали группы",
     "createNewGroupHint": "Создайте новую группу для организации участников",
     "nameLabel": "Название",
     "descriptionLabel": "Описание",
@@ -3324,7 +3347,6 @@
     "cancel": "Отмена",
     "save": "Сохранить",
     "create": "Создать",
-    "membersSuffix": "— Участники",
     "manageMembersHint": "Управляйте участниками этой группы",
     "managedByScimHint": "Управляется вашим поставщиком удостоверений (SCIM). Изменяйте участников там.",
     "addMemberPlaceholder": "Добавить участника...",
@@ -3341,7 +3363,6 @@
     "failedToCreate": "Не удалось создать группу",
     "failedToUpdate": "Не удалось обновить группу",
     "failedToDelete": "Не удалось удалить группу",
-    "failedToSave": "Не удалось сохранить группу",
     "failedToAddMember": "Не удалось добавить участника",
     "failedToRemoveMember": "Не удалось удалить участника",
     "failedToUpdateRoles": "Не удалось обновить роли группы",
@@ -3356,6 +3377,14 @@
     "toastManagerAdded": "Участник теперь менеджер группы",
     "toastManagerRemoved": "Роль менеджера снята",
     "failedToUpdateManager": "Не удалось обновить менеджера группы",
+    "addRole": "Добавить роль",
+    "addRolePlaceholder": "Выберите роль...",
+    "noRoles": "У этой группы пока нет ролей.",
+    "rolesHint": "Все участники группы получают эти роли в дополнение к своим.",
+    "viewRole": "Открыть роль",
+    "removeRole": "Убрать роль {role}",
+    "confirmRemoveRole": "Убрать «{role}» у группы {group}? Участников, которые её потеряют: {n}.",
+    "details": "Сведения",
     "models": {
       "title": "Модели по умолчанию",
       "hint": "С какой модели начинают участники этой группы. Показаны только модели, которые группа уже может использовать.",

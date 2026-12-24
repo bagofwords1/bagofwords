@@ -3723,7 +3723,8 @@
     "moreActions": "Más acciones",
     "tabs": {
       "permissions": "Permisos",
-      "access": "Acceso"
+      "access": "Acceso",
+      "assigned": "Asignado a"
     },
     "groups": {
       "agents": "Agentes y datos",
@@ -3790,7 +3791,13 @@
       "modelsMany": "{n} modelos",
       "everything": "Todos los permisos",
       "foldersOne": "1 Carpeta",
-      "foldersMany": "{n} Carpetas"
+      "foldersMany": "{n} Carpetas",
+      "groupsOne": "1 grupo",
+      "groupsMany": "{n} grupos",
+      "peopleOne": "1 persona",
+      "peopleMany": "{n} personas",
+      "serviceAccountsOne": "1 cuenta de servicio",
+      "serviceAccountsMany": "{n} cuentas de servicio"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3805,6 +3812,24 @@
         "create_data_sources": "Crear agentes en ella",
         "manage_data_sources": "Gestionar todos sus agentes"
       }
+    },
+    "assigned": {
+      "hint": "Los cambios aquí se aplican al instante.",
+      "addPlaceholder": "Elige una persona o un grupo...",
+      "search": "Buscar personas y grupos...",
+      "empty": "Nadie tiene este rol todavía.",
+      "groups": "Grupos",
+      "people": "Personas",
+      "serviceAccounts": "Cuentas de servicio",
+      "via": "vía {name}",
+      "manageGroup": "Gestionar grupo",
+      "removeFrom": "Quitar el rol a {name}",
+      "showMore": "Mostrar más",
+      "none": "Sin asignar",
+      "builtinLocked": "Este rol integrado no se puede editar. Puedes cambiar quién lo tiene.",
+      "loadFailed": "No se pudo cargar quién tiene cada rol.",
+      "confirmDelete": "¿Eliminar el rol \"{name}\"? Todavía está asignado: {usage}.",
+      "direct": "Directo"
     }
   },
   "groupsManager": {
@@ -3824,8 +3849,6 @@
     "noGroupsFound": "No se encontraron grupos",
     "noGroupsHint": "Crea un grupo para organizar a los miembros.",
     "createGroup": "Crear grupo",
-    "editGroup": "Editar grupo",
-    "updateGroupDetails": "Actualiza los detalles del grupo",
     "createNewGroupHint": "Crea un nuevo grupo para organizar a los miembros",
     "nameLabel": "Nombre",
     "descriptionLabel": "Descripción",
@@ -3834,7 +3857,6 @@
     "cancel": "Cancelar",
     "save": "Guardar",
     "create": "Crear",
-    "membersSuffix": "— Miembros",
     "manageMembersHint": "Gestiona quién pertenece a este grupo",
     "managedByScimHint": "Gestionado por tu proveedor de identidad (SCIM). Cambia los miembros allí.",
     "addMemberPlaceholder": "Añadir un miembro...",
@@ -3851,7 +3873,6 @@
     "failedToCreate": "No se pudo crear el grupo",
     "failedToUpdate": "No se pudo actualizar el grupo",
     "failedToDelete": "No se pudo eliminar el grupo",
-    "failedToSave": "No se pudo guardar el grupo",
     "failedToAddMember": "No se pudo añadir el miembro",
     "failedToRemoveMember": "No se pudo eliminar el miembro",
     "failedToUpdateRoles": "No se pudieron actualizar los roles del grupo",
@@ -3866,6 +3887,14 @@
     "toastManagerAdded": "El miembro ahora es gestor del grupo",
     "toastManagerRemoved": "Rol de gestor retirado",
     "failedToUpdateManager": "No se pudo actualizar el gestor del grupo",
+    "addRole": "Añadir rol",
+    "addRolePlaceholder": "Elige un rol...",
+    "noRoles": "Este grupo aún no tiene roles.",
+    "rolesHint": "Todos los miembros de este grupo reciben estos roles, además de los suyos.",
+    "viewRole": "Ver rol",
+    "removeRole": "Quitar el rol {role}",
+    "confirmRemoveRole": "¿Quitar \"{role}\" de {group}? Miembros que lo perderán: {n}.",
+    "details": "Detalles",
     "models": {
       "title": "Modelos predeterminados",
       "hint": "Con qué empiezan los miembros de este grupo. Solo aparecen los modelos que el grupo ya puede usar.",

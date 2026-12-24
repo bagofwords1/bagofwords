@@ -3764,7 +3764,8 @@
     "moreActions": "More actions",
     "tabs": {
       "permissions": "Permissions",
-      "access": "Access"
+      "access": "Access",
+      "assigned": "Assigned to"
     },
     "groups": {
       "agents": "Agents & data",
@@ -3831,7 +3832,13 @@
       "modelsMany": "{n} models",
       "everything": "All permissions",
       "foldersOne": "1 Folder",
-      "foldersMany": "{n} Folders"
+      "foldersMany": "{n} Folders",
+      "groupsOne": "1 group",
+      "groupsMany": "{n} groups",
+      "peopleOne": "1 person",
+      "peopleMany": "{n} people",
+      "serviceAccountsOne": "1 service account",
+      "serviceAccountsMany": "{n} service accounts"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3846,6 +3853,24 @@
         "create_data_sources": "Build agents on it",
         "manage_data_sources": "Manage all its agents"
       }
+    },
+    "assigned": {
+      "hint": "Changes here apply right away.",
+      "addPlaceholder": "Choose a person or group...",
+      "search": "Search people and groups...",
+      "empty": "No one has this role yet.",
+      "groups": "Groups",
+      "people": "People",
+      "serviceAccounts": "Service accounts",
+      "via": "via {name}",
+      "manageGroup": "Manage group",
+      "removeFrom": "Remove role from {name}",
+      "showMore": "Show more",
+      "none": "Not assigned",
+      "builtinLocked": "This built-in role can't be edited. You can change who has it.",
+      "loadFailed": "Couldn't load who has each role.",
+      "confirmDelete": "Delete role \"{name}\"? It is still assigned: {usage}.",
+      "direct": "Direct"
     }
   },
   "serviceAccounts": {
@@ -3901,8 +3926,6 @@
     "noGroupsFound": "No groups found",
     "noGroupsHint": "Create a group to organize members.",
     "createGroup": "Create Group",
-    "editGroup": "Edit Group",
-    "updateGroupDetails": "Update group details",
     "createNewGroupHint": "Create a new group to organize members",
     "nameLabel": "Name",
     "descriptionLabel": "Description",
@@ -3911,7 +3934,6 @@
     "cancel": "Cancel",
     "save": "Save",
     "create": "Create",
-    "membersSuffix": "— Members",
     "manageMembersHint": "Manage who belongs to this group",
     "managedByScimHint": "Managed by your identity provider (SCIM). Change members there.",
     "addMemberPlaceholder": "Add a member...",
@@ -3928,7 +3950,6 @@
     "failedToCreate": "Failed to create group",
     "failedToUpdate": "Failed to update group",
     "failedToDelete": "Failed to delete group",
-    "failedToSave": "Failed to save group",
     "failedToAddMember": "Failed to add member",
     "failedToRemoveMember": "Failed to remove member",
     "failedToUpdateRoles": "Failed to update group roles",
@@ -3943,6 +3964,14 @@
     "toastManagerAdded": "Member is now a group manager",
     "toastManagerRemoved": "Manager role removed",
     "failedToUpdateManager": "Failed to update group manager",
+    "addRole": "Add role",
+    "addRolePlaceholder": "Choose a role...",
+    "noRoles": "No roles on this group yet.",
+    "rolesHint": "Everyone in this group gets these roles, on top of their own.",
+    "viewRole": "View role",
+    "removeRole": "Remove role {role}",
+    "confirmRemoveRole": "Remove \"{role}\" from {group}? Members who will lose it: {n}.",
+    "details": "Details",
     "models": {
       "title": "Default models",
       "hint": "What this group's members start on. Only models the group can already use are listed.",

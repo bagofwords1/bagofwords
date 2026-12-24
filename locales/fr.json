@@ -3213,7 +3213,8 @@
     "moreActions": "Plus d'actions",
     "tabs": {
       "permissions": "Permissions",
-      "access": "Accès"
+      "access": "Accès",
+      "assigned": "Attribué à"
     },
     "groups": {
       "agents": "Agents et données",
@@ -3280,7 +3281,13 @@
       "modelsMany": "{n} modèles",
       "everything": "Toutes les permissions",
       "foldersOne": "1 Dossier",
-      "foldersMany": "{n} dossiers"
+      "foldersMany": "{n} dossiers",
+      "groupsOne": "1 groupe",
+      "groupsMany": "{n} groupes",
+      "peopleOne": "1 personne",
+      "peopleMany": "{n} personnes",
+      "serviceAccountsOne": "1 compte de service",
+      "serviceAccountsMany": "{n} comptes de service"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3295,6 +3302,24 @@
         "create_data_sources": "Créer des agents dessus",
         "manage_data_sources": "Gérer tous ses agents"
       }
+    },
+    "assigned": {
+      "hint": "Les changements ici s'appliquent immédiatement.",
+      "addPlaceholder": "Choisir une personne ou un groupe...",
+      "search": "Rechercher des personnes et des groupes...",
+      "empty": "Personne n'a encore ce rôle.",
+      "groups": "Groupes",
+      "people": "Personnes",
+      "serviceAccounts": "Comptes de service",
+      "via": "via {name}",
+      "manageGroup": "Gérer le groupe",
+      "removeFrom": "Retirer le rôle à {name}",
+      "showMore": "Afficher plus",
+      "none": "Non attribué",
+      "builtinLocked": "Ce rôle intégré n'est pas modifiable. Vous pouvez changer qui l'a.",
+      "loadFailed": "Impossible de charger qui a chaque rôle.",
+      "confirmDelete": "Supprimer le rôle « {name} » ? Il est encore attribué : {usage}.",
+      "direct": "Direct"
     }
   },
   "groupsManager": {
@@ -3314,8 +3339,6 @@
     "noGroupsFound": "Aucun groupe trouvé",
     "noGroupsHint": "Créez un groupe pour organiser les membres.",
     "createGroup": "Créer un groupe",
-    "editGroup": "Modifier le groupe",
-    "updateGroupDetails": "Mettre à jour les détails du groupe",
     "createNewGroupHint": "Créez un nouveau groupe pour organiser les membres",
     "nameLabel": "Nom",
     "descriptionLabel": "Description",
@@ -3324,7 +3347,6 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "create": "Créer",
-    "membersSuffix": "— Membres",
     "manageMembersHint": "Gérez les membres de ce groupe",
     "managedByScimHint": "Géré par votre fournisseur d'identité (SCIM). Modifiez les membres là-bas.",
     "addMemberPlaceholder": "Ajouter un membre...",
@@ -3341,7 +3363,6 @@
     "failedToCreate": "Échec de la création du groupe",
     "failedToUpdate": "Échec de la mise à jour du groupe",
     "failedToDelete": "Échec de la suppression du groupe",
-    "failedToSave": "Échec de l'enregistrement du groupe",
     "failedToAddMember": "Échec de l'ajout du membre",
     "failedToRemoveMember": "Échec du retrait du membre",
     "failedToUpdateRoles": "Échec de la mise à jour des rôles du groupe",
@@ -3356,6 +3377,14 @@
     "toastManagerAdded": "Le membre est maintenant gestionnaire du groupe",
     "toastManagerRemoved": "Rôle de gestionnaire retiré",
     "failedToUpdateManager": "Échec de la mise à jour du gestionnaire du groupe",
+    "addRole": "Ajouter un rôle",
+    "addRolePlaceholder": "Choisir un rôle...",
+    "noRoles": "Ce groupe n'a pas encore de rôle.",
+    "rolesHint": "Tous les membres de ce groupe reçoivent ces rôles, en plus des leurs.",
+    "viewRole": "Voir le rôle",
+    "removeRole": "Retirer le rôle {role}",
+    "confirmRemoveRole": "Retirer « {role} » de {group} ? Membres qui le perdront : {n}.",
+    "details": "Détails",
     "models": {
       "title": "Modèles par défaut",
       "hint": "Le modèle sur lequel démarrent les membres de ce groupe. Seuls les modèles que le groupe peut déjà utiliser sont proposés.",
