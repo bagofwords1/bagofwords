@@ -3587,7 +3587,15 @@
       "addedAgents": "נוספו",
       "guardStopped": "נעצר: התנאי אינו מתקיים",
       "guardContinues": "התנאי מתקיים, ממשיכים",
-      "stopsBelow": "נעצר מתחת ל-{pct}%"
+      "stopsBelow": "נעצר מתחת ל-{pct}%",
+      "customBlocked": "נחסם על ידי כלל",
+      "customMatched": "בדיקות שהתקיימו:",
+      "customNone": "בדיקות מותאמות: אף אחת לא התקיימה",
+      "customAction": {
+        "tell": "הסוכן עודכן",
+        "block": "נחסם",
+        "record": "תועד"
+      }
     }
   },
   "entityCreate": {
@@ -8185,7 +8193,10 @@
     "harness.setting_looser": "רק מנהל ארגון יכול להקל בהגדרה הזו ביחס לארגון",
     "harness.publish_forbidden": "רק מי שמנהל את כל ה-Harness יכול להציע אחד לכולם",
     "data_source.new_tables_unsupported": "לחיבור הזה אין רשימת טבלאות משותפת, ולכן אי אפשר להפעיל ממנו טבלאות חדשות.",
-    "data_source.new_tables_patterns_invalid": "אפשר להשתמש בעד {max} תבניות, כל אחת עד {length} תווים."
+    "data_source.new_tables_patterns_invalid": "אפשר להשתמש בעד {max} תבניות, כל אחת עד {length} תווים.",
+    "harness.decision_not_found": "ההחלטה לא נמצאה",
+    "harness.decision_locked": "הארגון נעל את ההחלטה הזו; harness לא יכול לשנות אותה",
+    "harness.decision_limit": "אפשר להגדיר כאן עד {limit} החלטות"
   },
   "email": {
     "dashboardShare": {
@@ -12838,6 +12849,75 @@
       "find": "חיפוש הגדרה",
       "findPlaceholder": "חיפוש בהגדרות",
       "noMatch": "אין הגדרה מתאימה."
+    },
+    "decisions": {
+      "title": "החלטות מותאמות",
+      "descriptionOrg": "בדיקות כן/לא משלכם, לפני תור או לפני צעד. הן חלות על כל שיחה; harness יכול להוסיף משלו ולשנות את אלה שלא ננעלו.",
+      "descriptionHarness": "בדיקות כן/לא לפני תור או לפני צעד. אלה של הארגון חלות תמיד; הוסיפו כאלה שמיועדות רק ל-harness הזה.",
+      "add": "הוספת החלטה",
+      "editTitle": "עריכת החלטה",
+      "empty": "אין עדיין החלטות מותאמות.",
+      "noneOwn": "אין עדיין ל-harness הזה.",
+      "thisHarness": "ה-harness הזה",
+      "fromOrganization": "מהארגון",
+      "locked": "נעולה",
+      "lockedHint": "הארגון נעל את ההחלטה הזו. harness לא יכול לשנות אותה.",
+      "fixed": "קבועה",
+      "changeHere": "מה ה-harness הזה עושה איתה",
+      "readsList": "קוראת: {list}",
+      "loadFailed": "לא ניתן לטעון את ההחלטות",
+      "saveFailed": "לא ניתן לשמור את ההחלטה",
+      "actions": {
+        "tell": "עדכון הסוכן",
+        "block": "חסימה",
+        "record": "תיעוד",
+        "off": "כבויה"
+      },
+      "actionChoices": {
+        "tell": "עדכון הסוכן",
+        "block": "חסימה",
+        "record": "תיעוד בלבד"
+      },
+      "actionHints": {
+        "tell": "אם כן, הסוכן מקבל עדכון שהבדיקה התקיימה, עם ההערה שלכם.",
+        "block": "אם כן, הריצה נעצרת והמשתמש רואה את ההודעה שלכם.",
+        "record": "אם כן, דבר לא משתנה. התשובה מופיעה במעקב."
+      },
+      "when": {
+        "turn": "פעם בתור",
+        "step": "בכל צעד"
+      },
+      "sensitivity": {
+        "low": "נמוכה: רק בוודאות גבוהה",
+        "medium": "בינונית",
+        "high": "גבוהה: גם בסימנים חלשים"
+      },
+      "reads": {
+        "prompt": "הבקשה",
+        "promptHint": "הבקשה וההודעות האחרונות. תמיד כלולה.",
+        "result": "התוצאה האחרונה",
+        "resultHint": "מה שהצעד האחרון החזיר. רק עבור \"בכל צעד\".",
+        "instructions": "הנחיות",
+        "instructionsHint": "ההנחיות הקבועות ואלה שכבר נטענו בשיחה הזו."
+      },
+      "form": {
+        "question": "שאלה",
+        "questionPlaceholder": "לדוגמה: האם החריגה הזו היא סימן להונאה?",
+        "questionHint": "שאלת כן/לא. מודל ההחלטות עונה בהסתברות.",
+        "yesWhen": "מה נחשב כן",
+        "yesWhenPlaceholder": "לדוגמה: החזר של יותר מ-500 $ בתוך 24 שעות מהרכישה",
+        "optional": "(לא חובה)",
+        "when": "מתי",
+        "sensitivity": "רגישות",
+        "reads": "קוראת",
+        "onYes": "אם כן",
+        "note": "הערה לסוכן",
+        "notePlaceholder": "לדוגמה: פרט את הראיות והמלץ על הסלמה",
+        "blockMessage": "ההודעה שמוצגת בחסימה",
+        "blockMessagePlaceholder": "לדוגמה: אני לא יכול לעזור בזה כאן.",
+        "lock": "נעילה",
+        "lockHint": "harness לא יכול לכבות אותה או לשנות את פעולתה."
+      }
     }
   }
 }

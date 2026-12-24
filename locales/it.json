@@ -3081,7 +3081,15 @@
       "addedAgents": "Aggiunti",
       "guardStopped": "Interrotto: la condizione non è soddisfatta",
       "guardContinues": "Condizione soddisfatta, si continua",
-      "stopsBelow": "si interrompe sotto {pct}%"
+      "stopsBelow": "si interrompe sotto {pct}%",
+      "customBlocked": "Bloccato da una regola",
+      "customMatched": "Verifiche positive:",
+      "customNone": "Verifiche personalizzate: nessuna positiva",
+      "customAction": {
+        "tell": "agente avvisato",
+        "block": "bloccato",
+        "record": "registrato"
+      }
     }
   },
   "entityCreate": {
@@ -6453,7 +6461,10 @@
     "harness.setting_looser": "Solo un amministratore dell'organizzazione può rendere questa impostazione meno rigida rispetto all'organizzazione",
     "harness.publish_forbidden": "Solo chi gestisce tutti gli harness può offrirne uno a tutti",
     "data_source.new_tables_unsupported": "Questa connessione non ha un elenco di tabelle condiviso, quindi non è possibile attivarne di nuove.",
-    "data_source.new_tables_patterns_invalid": "Usa al massimo {max} pattern di {length} caratteri ciascuno."
+    "data_source.new_tables_patterns_invalid": "Usa al massimo {max} pattern di {length} caratteri ciascuno.",
+    "harness.decision_not_found": "Decisione non trovata",
+    "harness.decision_locked": "La tua organizzazione ha bloccato questa decisione; un harness non può modificarla",
+    "harness.decision_limit": "Qui si possono impostare al massimo {limit} decisioni"
   },
   "email": {
     "dashboardShare": {
@@ -10674,6 +10685,75 @@
       "find": "Trova un'impostazione",
       "findPlaceholder": "Cerca impostazioni",
       "noMatch": "Nessuna impostazione corrisponde."
+    },
+    "decisions": {
+      "title": "Decisioni personalizzate",
+      "descriptionOrg": "Le tue verifiche sì/no, prima di un turno o di un passaggio. Valgono per ogni conversazione; un harness può aggiungere le proprie e modificare quelle che lasci sbloccate.",
+      "descriptionHarness": "Verifiche sì/no prima di un turno o di un passaggio. Quelle dell'organizzazione valgono sempre; aggiungi quelle solo per questo harness.",
+      "add": "Aggiungi decisione",
+      "editTitle": "Modifica decisione",
+      "empty": "Nessuna decisione personalizzata.",
+      "noneOwn": "Nessuna per questo harness.",
+      "thisHarness": "Questo harness",
+      "fromOrganization": "Dall'organizzazione",
+      "locked": "Bloccata",
+      "lockedHint": "La tua organizzazione ha bloccato questa decisione. Un harness non può modificarla.",
+      "fixed": "Fissa",
+      "changeHere": "Cosa ne fa questo harness",
+      "readsList": "Legge {list}",
+      "loadFailed": "Impossibile caricare le decisioni",
+      "saveFailed": "Impossibile salvare la decisione",
+      "actions": {
+        "tell": "Avvisa l'agente",
+        "block": "Blocca",
+        "record": "Registra",
+        "off": "Disattivata"
+      },
+      "actionChoices": {
+        "tell": "Avvisa l'agente",
+        "block": "Blocca",
+        "record": "Solo registrare"
+      },
+      "actionHints": {
+        "tell": "Se sì, l'agente viene avvisato che la verifica ha dato esito positivo, con la tua nota.",
+        "block": "Se sì, l'esecuzione si ferma e la persona vede il tuo messaggio.",
+        "record": "Se sì, non cambia nulla. La risposta compare nella traccia."
+      },
+      "when": {
+        "turn": "Una volta per turno",
+        "step": "A ogni passaggio"
+      },
+      "sensitivity": {
+        "low": "Bassa: solo se molto sicuro",
+        "medium": "Media",
+        "high": "Alta: anche con segnali deboli"
+      },
+      "reads": {
+        "prompt": "Richiesta",
+        "promptHint": "La richiesta e i messaggi recenti. Sempre inclusa.",
+        "result": "Ultimo risultato",
+        "resultHint": "Ciò che ha restituito l'ultimo passaggio. Solo per «A ogni passaggio».",
+        "instructions": "Istruzioni",
+        "instructionsHint": "Le istruzioni sempre attive e quelle già caricate in questa conversazione."
+      },
+      "form": {
+        "question": "Domanda",
+        "questionPlaceholder": "Ad esempio: questa anomalia è un segnale di frode?",
+        "questionHint": "Una domanda sì/no. Il modello decisionale risponde con una probabilità.",
+        "yesWhen": "Cosa conta come sì",
+        "yesWhenPlaceholder": "Ad esempio: un rimborso superiore a 500 $ entro 24 ore dall'acquisto",
+        "optional": "(facoltativo)",
+        "when": "Quando",
+        "sensitivity": "Sensibilità",
+        "reads": "Legge",
+        "onYes": "Se sì",
+        "note": "Nota per l'agente",
+        "notePlaceholder": "Ad esempio: elenca le prove e consiglia l'escalation",
+        "blockMessage": "Messaggio mostrato al blocco",
+        "blockMessagePlaceholder": "Ad esempio: non posso aiutarti con questo qui.",
+        "lock": "Blocca",
+        "lockHint": "Gli harness non possono disattivarla né cambiare ciò che fa."
+      }
     }
   }
 }

@@ -53,6 +53,7 @@ const icon = computed(() => {
   if (decision.value === 'saved_query') return 'heroicons-bookmark'
   if (decision.value === 'pick_instructions') return 'heroicons-book-open'
   if (decision.value === 'guard') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-check-circle'
+  if (decision.value === 'custom') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-shield-check'
   return 'heroicons-bolt'
 })
 
@@ -67,6 +68,10 @@ const label = computed<string>(() => {
   }
   if (decision.value === 'guard') {
     return r.stopped ? t('tools.decision.guardStopped') : t('tools.decision.guardContinues')
+  }
+  if (decision.value === 'custom') {
+    if (r.stopped) return t('tools.decision.customBlocked')
+    return customYes.value.length ? t('tools.decision.customMatched') : t('tools.decision.customNone')
   }
   if (decision.value === 'trim_context') {
     const total = Array.isArray(r.items) ? r.items.length : (r.hidden || 0) + (r.summarized || 0) + (r.kept || 0)
@@ -87,7 +92,9 @@ const label = computed<string>(() => {
 
 // The thing that was chosen, set in a heavier weight after the verb.
 const subject = computed<string>(() => {
-  if (running.value || !changed.value) return ''
+  if (running.value) return ''
+  if (decision.value === 'custom') return customYes.value.map((c: any) => c.question).join('; ')
+  if (!changed.value) return ''
   const r = rj.value
   if (decision.value === 'pick_agents' || decision.value === 'pick_instructions') {
     return (r.picked || []).map((p: any) => p.name).filter(Boolean).join(', ')
@@ -95,6 +102,9 @@ const subject = computed<string>(() => {
   if (decision.value === 'saved_query') return r.picked?.name || ''
   return ''
 })
+
+// Custom decisions: one step per hook, every check with its answer.
+const customYes = computed<any[]>(() => (decision.value === 'custom' ? (rj.value.checks || []).filter((c: any) => c.yes) : []))
 
 // The guard has one line of detail: the condition and how sure the model is.
 const guardRow = computed<Row[]>(() => (
@@ -108,6 +118,14 @@ interface Row { pct: string; text: string; strong?: boolean; tag?: string }
 const rows = computed<Row[]>(() => {
   const r = rj.value
   if (decision.value === 'guard') return guardRow.value
+  if (decision.value === 'custom') {
+    return (r.checks || []).slice(0, 20).map((c: any) => ({
+      pct: pct(c.probability),
+      text: c.question || '',
+      strong: !!c.yes,
+      tag: c.yes ? t(`tools.decision.customAction.${c.action}`) : undefined,
+    }))
+  }
   if (decision.value === 'trim_context') {
     return (r.items || []).slice(0, 12).map((it: any) => ({
       pct: pct(it.probability),

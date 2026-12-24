@@ -86,6 +86,10 @@
                 </SettingsSection>
             </template>
 
+            <!-- Custom decisions: the organization's own on the default, a
+                 harness's own plus the organization's on a harness. -->
+            <HarnessDecisions v-if="!isNew" :harness-id="harnessId" :class="isBase ? 'mt-6' : ''" />
+
             <!-- Settings -->
             <SettingsSection
                 :class="isBase ? 'mt-6' : ''"
@@ -302,7 +306,7 @@ const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const { getErrorMessage } = useErrorMessage()
-const { settingLabel, settingDescription, formatValue, startValue, cleanConfig, lockHint } = useHarnessSettings()
+const { settingLabel, settingDescription, formatValue, startValue, cleanConfig, lockHint, isOffered } = useHarnessSettings()
 
 const harnessId = computed(() => String(route.params.id || ''))
 const isNew = computed(() => harnessId.value === 'new')
@@ -362,7 +366,7 @@ const selectedAgentNames = computed(() =>
 // ── settings ────────────────────────────────────────────────────────────────
 const groups = computed(() =>
     groupOrder.value
-        .map(key => ({ key, settings: catalog.value.filter(s => s.group === key) }))
+        .map(key => ({ key, settings: catalog.value.filter(s => s.group === key && isOffered(s, form.config)) }))
         .filter(g => g.settings.length))
 
 const isChanged = (key: string) => key in form.config

@@ -18,6 +18,8 @@ export interface HarnessSetting {
   lock?: 'system' | 'organization' | null
   // The setting has a strict side: tightening is open, loosening is an admin's.
   strict?: string | null
+  // Superseded: still honoured where set, no longer offered elsewhere.
+  retired?: boolean
 }
 
 export function useHarnessSettings() {
@@ -64,5 +66,14 @@ export function useHarnessSettings() {
   const lockHint = (setting: HarnessSetting): string =>
     setting.lock === 'organization' ? t('harnesses.settings.lockedByAdmin') : t('harnesses.settings.locked')
 
-  return { settingLabel, settingDescription, choiceLabel, formatValue, startValue, cleanConfig, lockHint }
+  // A retired setting is shown only where it is in use: the organization
+  // turned it on, or this harness sets it.
+  function isOffered(setting: HarnessSetting, config: Record<string, any> = {}): boolean {
+    if (!setting.retired) return true
+    if (setting.key in config) return true
+    const value = setting.organization_value
+    return !!value && value !== 'off'
+  }
+
+  return { settingLabel, settingDescription, choiceLabel, formatValue, startValue, cleanConfig, lockHint, isOffered }
 }

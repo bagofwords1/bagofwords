@@ -3081,7 +3081,15 @@
       "addedAgents": "Adicionados",
       "guardStopped": "Interrompido: a condição não é atendida",
       "guardContinues": "Condição atendida, continuando",
-      "stopsBelow": "interrompe abaixo de {pct}%"
+      "stopsBelow": "interrompe abaixo de {pct}%",
+      "customBlocked": "Bloqueado por uma regra",
+      "customMatched": "Verificações que corresponderam:",
+      "customNone": "Verificações personalizadas: nenhuma correspondeu",
+      "customAction": {
+        "tell": "agente avisado",
+        "block": "bloqueado",
+        "record": "registado"
+      }
     }
   },
   "entityCreate": {
@@ -6453,7 +6461,10 @@
     "harness.setting_looser": "Só um administrador da organização pode deixar esta configuração menos restrita que a organização",
     "harness.publish_forbidden": "Só quem gerencia todos os harnesses pode oferecer um a todos",
     "data_source.new_tables_unsupported": "Esta ligação não tem uma lista de tabelas partilhada, por isso não é possível ativar tabelas novas.",
-    "data_source.new_tables_patterns_invalid": "Use no máximo {max} padrões de até {length} caracteres cada."
+    "data_source.new_tables_patterns_invalid": "Use no máximo {max} padrões de até {length} caracteres cada.",
+    "harness.decision_not_found": "Decisão não encontrada",
+    "harness.decision_locked": "A sua organização bloqueou esta decisão; um harness não pode alterá-la",
+    "harness.decision_limit": "Aqui podem ser definidas no máximo {limit} decisões"
   },
   "email": {
     "dashboardShare": {
@@ -10674,6 +10685,75 @@
       "find": "Encontrar uma configuração",
       "findPlaceholder": "Pesquisar configurações",
       "noMatch": "Nenhuma configuração corresponde."
+    },
+    "decisions": {
+      "title": "Decisões personalizadas",
+      "descriptionOrg": "As suas próprias verificações de sim/não, antes de um turno ou de um passo. Aplicam-se a todas as conversas; um harness pode adicionar as suas e alterar as que deixar desbloqueadas.",
+      "descriptionHarness": "Verificações de sim/não antes de um turno ou de um passo. As da organização aplicam-se sempre; adicione as que são só para este harness.",
+      "add": "Adicionar decisão",
+      "editTitle": "Editar decisão",
+      "empty": "Ainda não há decisões personalizadas.",
+      "noneOwn": "Nenhuma para este harness ainda.",
+      "thisHarness": "Este harness",
+      "fromOrganization": "Da organização",
+      "locked": "Bloqueada",
+      "lockedHint": "A sua organização bloqueou esta decisão. Um harness não pode alterá-la.",
+      "fixed": "Fixa",
+      "changeHere": "O que este harness faz com ela",
+      "readsList": "Lê {list}",
+      "loadFailed": "Não foi possível carregar as decisões",
+      "saveFailed": "Não foi possível guardar a decisão",
+      "actions": {
+        "tell": "Avisar o agente",
+        "block": "Bloquear",
+        "record": "Registar",
+        "off": "Desativada"
+      },
+      "actionChoices": {
+        "tell": "Avisar o agente",
+        "block": "Bloquear",
+        "record": "Só registar"
+      },
+      "actionHints": {
+        "tell": "Se sim, o agente é avisado de que a verificação correspondeu, com a sua nota.",
+        "block": "Se sim, a execução para e a pessoa vê a sua mensagem.",
+        "record": "Se sim, nada muda. A resposta aparece no rastreio."
+      },
+      "when": {
+        "turn": "Uma vez por turno",
+        "step": "Em cada passo"
+      },
+      "sensitivity": {
+        "low": "Baixa: só com muita certeza",
+        "medium": "Média",
+        "high": "Alta: também com sinais fracos"
+      },
+      "reads": {
+        "prompt": "Pedido",
+        "promptHint": "O pedido e as mensagens recentes. Sempre incluído.",
+        "result": "Último resultado",
+        "resultHint": "O que o último passo devolveu. Só para «Em cada passo».",
+        "instructions": "Instruções",
+        "instructionsHint": "As instruções sempre ativas e as já carregadas nesta conversa."
+      },
+      "form": {
+        "question": "Pergunta",
+        "questionPlaceholder": "Por exemplo: esta anomalia é um sinal de fraude?",
+        "questionHint": "Uma pergunta de sim/não. O modelo de decisão responde com uma probabilidade.",
+        "yesWhen": "O que conta como sim",
+        "yesWhenPlaceholder": "Por exemplo: um reembolso acima de 500 $ nas 24 horas após a compra",
+        "optional": "(opcional)",
+        "when": "Quando",
+        "sensitivity": "Sensibilidade",
+        "reads": "Lê",
+        "onYes": "Se sim",
+        "note": "Nota para o agente",
+        "notePlaceholder": "Por exemplo: liste as evidências e recomende escalar",
+        "blockMessage": "Mensagem mostrada ao bloquear",
+        "blockMessagePlaceholder": "Por exemplo: não posso ajudar com isso aqui.",
+        "lock": "Bloquear",
+        "lockHint": "Os harnesses não podem desativá-la nem alterar o que faz."
+      }
     }
   }
 }

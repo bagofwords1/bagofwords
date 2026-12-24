@@ -96,6 +96,8 @@ class HarnessSettingSchema(BaseModel):
     lock: Optional[Literal["system", "organization"]] = None
     # "off" | "lower" | "order": the setting has a strict direction.
     strict: Optional[str] = None
+    # Superseded: still honoured where set, no longer offered elsewhere.
+    retired: bool = False
 
 
 class HarnessCatalog(BaseModel):
@@ -141,3 +143,64 @@ class HarnessOrgDefaultUpdate(BaseModel):
     config: Dict[str, Any] = Field(default_factory=dict)
     # The complete list of locked setting keys; None leaves the locks as they are.
     locked: Optional[List[str]] = None
+
+
+# ── custom decisions ─────────────────────────────────────────────────────
+
+DecisionWhen = Literal["turn", "step"]
+DecisionSensitivity = Literal["low", "medium", "high"]
+DecisionAction = Literal["tell", "block", "record"]
+
+
+class HarnessDecisionBase(BaseModel):
+    question: str = Field(..., min_length=3, max_length=300)
+    yes_when: Optional[str] = Field(default=None, max_length=1000)
+    when: DecisionWhen = "turn"
+    sensitivity: DecisionSensitivity = "medium"
+    action: DecisionAction = "record"
+    # What the agent is told (tell) or the message shown (block).
+    note: Optional[str] = Field(default=None, max_length=500)
+    reads_result: bool = False
+    reads_instructions: bool = False
+    # Organization decisions only: no harness may turn it off or change it.
+    is_locked: bool = False
+
+
+class HarnessDecisionCreate(HarnessDecisionBase):
+    pass
+
+
+class HarnessDecisionUpdate(BaseModel):
+    question: Optional[str] = Field(default=None, min_length=3, max_length=300)
+    yes_when: Optional[str] = Field(default=None, max_length=1000)
+    when: Optional[DecisionWhen] = None
+    sensitivity: Optional[DecisionSensitivity] = None
+    action: Optional[DecisionAction] = None
+    note: Optional[str] = Field(default=None, max_length=500)
+    reads_result: Optional[bool] = None
+    reads_instructions: Optional[bool] = None
+    is_locked: Optional[bool] = None
+
+
+class HarnessDecisionSchema(HarnessDecisionBase):
+    id: str
+    source: Literal["organization", "harness"]
+    # On a harness, for an organization decision: what this harness changed
+    # it to ("off" or an action), and the action it runs with here.
+    override: Optional[Literal["off", "tell", "block", "record"]] = None
+    effective_action: Optional[Literal["off", "tell", "block", "record"]] = None
+
+
+class HarnessDecisionOverride(BaseModel):
+    # None puts the decision back to what the organization set.
+    action: Optional[Literal["off", "tell", "block", "record"]] = None
+
+
+class HarnessDecisions(BaseModel):
+    """The custom decisions of one harness, or of the organization
+    (``own`` only). ``inherited`` are the organization's, as this harness
+    runs them."""
+    own: List[HarnessDecisionSchema] = Field(default_factory=list)
+    inherited: List[HarnessDecisionSchema] = Field(default_factory=list)
+    can_edit: bool = False
+    limit: int = 20

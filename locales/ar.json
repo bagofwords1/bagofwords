@@ -3081,7 +3081,15 @@
       "addedAgents": "تمت الإضافة",
       "guardStopped": "تم الإيقاف: الشرط غير متحقق",
       "guardContinues": "الشرط متحقق، جارٍ المتابعة",
-      "stopsBelow": "يتوقف دون {pct}%"
+      "stopsBelow": "يتوقف دون {pct}%",
+      "customBlocked": "تم الحظر بموجب قاعدة",
+      "customMatched": "الفحوصات المتحققة:",
+      "customNone": "الفحوصات المخصصة: لم يتحقق أي منها",
+      "customAction": {
+        "tell": "أُبلغ الوكيل",
+        "block": "تم الحظر",
+        "record": "تم التسجيل"
+      }
     }
   },
   "entityCreate": {
@@ -6453,7 +6461,10 @@
     "harness.setting_looser": "يمكن لمسؤول المؤسسة فقط جعل هذا الإعداد أقل صرامة من المؤسسة",
     "harness.publish_forbidden": "يمكن فقط لمن يدير كل Harness عرض واحد على الجميع",
     "data_source.new_tables_unsupported": "لا يملك هذا الاتصال قائمة جداول مشتركة، لذا لا يمكن تفعيل جداول جديدة منه.",
-    "data_source.new_tables_patterns_invalid": "استخدم {max} نمطاً كحد أقصى، وبحد أقصى {length} حرفاً لكل نمط."
+    "data_source.new_tables_patterns_invalid": "استخدم {max} نمطاً كحد أقصى، وبحد أقصى {length} حرفاً لكل نمط.",
+    "harness.decision_not_found": "لم يُعثر على القرار",
+    "harness.decision_locked": "قفلت مؤسستك هذا القرار؛ لا يمكن لأي harness تغييره",
+    "harness.decision_limit": "يمكن تحديد {limit} قرارات كحد أقصى هنا"
   },
   "email": {
     "dashboardShare": {
@@ -10674,6 +10685,75 @@
       "find": "ابحث عن إعداد",
       "findPlaceholder": "ابحث في الإعدادات",
       "noMatch": "لا يوجد إعداد مطابق."
+    },
+    "decisions": {
+      "title": "قرارات مخصصة",
+      "descriptionOrg": "فحوصاتك الخاصة بنعم/لا، قبل الدور أو قبل الخطوة. تنطبق على كل محادثة؛ يمكن لأي harness إضافة فحوصاته وتغيير ما تتركه غير مقفل.",
+      "descriptionHarness": "فحوصات نعم/لا قبل الدور أو قبل الخطوة. فحوصات المؤسسة تنطبق دائمًا؛ أضف ما يخص هذا الـ harness فقط.",
+      "add": "إضافة قرار",
+      "editTitle": "تعديل القرار",
+      "empty": "لا توجد قرارات مخصصة بعد.",
+      "noneOwn": "لا شيء لهذا الـ harness بعد.",
+      "thisHarness": "هذا الـ harness",
+      "fromOrganization": "من المؤسسة",
+      "locked": "مقفل",
+      "lockedHint": "قفلت مؤسستك هذا القرار. لا يمكن لأي harness تغييره.",
+      "fixed": "ثابت",
+      "changeHere": "ما يفعله هذا الـ harness به",
+      "readsList": "يقرأ: {list}",
+      "loadFailed": "تعذر تحميل القرارات",
+      "saveFailed": "تعذر حفظ القرار",
+      "actions": {
+        "tell": "إبلاغ الوكيل",
+        "block": "حظر",
+        "record": "تسجيل",
+        "off": "متوقف"
+      },
+      "actionChoices": {
+        "tell": "إبلاغ الوكيل",
+        "block": "حظر",
+        "record": "تسجيل فقط"
+      },
+      "actionHints": {
+        "tell": "عند نعم، يُبلَّغ الوكيل بأن الفحص تحقق، مع ملاحظتك.",
+        "block": "عند نعم، يتوقف التشغيل ويرى الشخص رسالتك.",
+        "record": "عند نعم، لا يتغير شيء. تظهر الإجابة في التتبع."
+      },
+      "when": {
+        "turn": "مرة في كل دور",
+        "step": "في كل خطوة"
+      },
+      "sensitivity": {
+        "low": "منخفضة: عند التأكد الشديد فقط",
+        "medium": "متوسطة",
+        "high": "عالية: حتى مع المؤشرات الضعيفة"
+      },
+      "reads": {
+        "prompt": "الطلب",
+        "promptHint": "الطلب والرسائل الأخيرة. مضمَّن دائمًا.",
+        "result": "آخر نتيجة",
+        "resultHint": "ما أعادته الخطوة الأخيرة. فقط مع «في كل خطوة».",
+        "instructions": "التعليمات",
+        "instructionsHint": "التعليمات الدائمة وما تم تحميله بالفعل في هذه المحادثة."
+      },
+      "form": {
+        "question": "السؤال",
+        "questionPlaceholder": "مثال: هل هذا الشذوذ مؤشر احتيال؟",
+        "questionHint": "سؤال بنعم/لا. يجيب نموذج القرار باحتمال.",
+        "yesWhen": "ما الذي يُعد نعم",
+        "yesWhenPlaceholder": "مثال: استرداد يتجاوز 500 $ خلال 24 ساعة من الشراء",
+        "optional": "(اختياري)",
+        "when": "متى",
+        "sensitivity": "الحساسية",
+        "reads": "يقرأ",
+        "onYes": "عند نعم",
+        "note": "ملاحظة للوكيل",
+        "notePlaceholder": "مثال: اذكر الأدلة وأوصِ بالتصعيد",
+        "blockMessage": "الرسالة المعروضة عند الحظر",
+        "blockMessagePlaceholder": "مثال: لا أستطيع المساعدة في ذلك هنا.",
+        "lock": "قفل",
+        "lockHint": "لا يمكن لأي harness إيقافه أو تغيير ما يفعله."
+      }
     }
   }
 }

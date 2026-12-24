@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, ForeignKey, JSON, String, Table, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, JSON, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseSchema
@@ -37,9 +37,37 @@ class Harness(BaseSchema):
     config = Column(JSON, nullable=False, default=dict)
     is_default = Column(Boolean, nullable=False, default=False)
     is_public = Column(Boolean, nullable=False, default=False)
+    # What this harness changes on the organization's custom decisions it may
+    # change: ``{decision_id: "off" | "tell" | "block" | "record"}``.
+    decision_overrides = Column(JSON, nullable=True, default=dict)
 
     data_sources = relationship(
         "DataSource",
         secondary=harness_data_source_association,
         lazy="selectin",
     )
+
+
+class HarnessDecision(BaseSchema):
+    """A custom decision (app/ai/custom_decisions.py): a yes/no question the
+    decision model answers before a turn or a step, and what a yes does.
+
+    ``harness_id`` NULL = the organization's own, asked in every conversation;
+    otherwise the decision belongs to that harness. ``is_locked`` (organization
+    decisions only) stops any harness from turning it off or changing its
+    action.
+    """
+    __tablename__ = "harness_decisions"
+
+    organization_id = Column(String(36), ForeignKey("organizations.id"), nullable=False, index=True)
+    harness_id = Column(String(36), ForeignKey("harnesses.id"), nullable=True, index=True)
+    question = Column(String(300), nullable=False)
+    yes_when = Column(Text, nullable=True)
+    when = Column(String(8), nullable=False, default="turn")
+    sensitivity = Column(String(8), nullable=False, default="medium")
+    action = Column(String(8), nullable=False, default="record")
+    note = Column(Text, nullable=True)
+    reads_result = Column(Boolean, nullable=False, default=False)
+    reads_instructions = Column(Boolean, nullable=False, default=False)
+    is_locked = Column(Boolean, nullable=False, default=False)
+    position = Column(Integer, nullable=False, default=0)

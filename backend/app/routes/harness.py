@@ -11,8 +11,10 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAccessUpdate, HarnessAvailable, HarnessCatalog,
-    HarnessCreate, HarnessOrgDefault, HarnessOrgDefaultUpdate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
+    HarnessCreate, HarnessDecisionCreate, HarnessDecisionOverride, HarnessDecisions, HarnessDecisionSchema,
+    HarnessDecisionUpdate, HarnessOrgDefault, HarnessOrgDefaultUpdate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
 )
+from app.services.harness_decision_service import harness_decision_service
 from app.services.harness_service import harness_service
 
 router = APIRouter(tags=["harnesses"])
@@ -206,3 +208,95 @@ async def set_harness_access(
     await _audit(db, organization, current_user, "harness.access_changed", harness, request,
                  {"grants": [g.model_dump(exclude={"name"}) for g in access.grants]})
     return access
+
+
+# ── custom decisions ─────────────────────────────────────────────────────
+# `harness_id` is a harness, or "default" for the organization's own. Who may
+# change what is checked in harness_decision_service: `manage_settings` for
+# the organization's, the harness's editors for a harness's.
+
+async def _audit_decision(db, organization, user, action: str, decision_id: str, request: Request, details: dict):
+    try:
+        await audit_service.log(
+            db=db, organization_id=organization.id, action=action, user_id=user.id,
+            resource_type="harness_decision", resource_id=str(decision_id), details=details, request=request,
+        )
+    except Exception:
+        pass
+
+
+@router.get("/harnesses/{harness_id}/decisions", response_model=HarnessDecisions)
+@requires_permission("view_reports")
+async def list_harness_decisions(
+    harness_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    return await harness_decision_service.list(db, organization, current_user, harness_id.strip())
+
+
+@router.post("/harnesses/{harness_id}/decisions", response_model=HarnessDecisionSchema)
+@requires_permission("view_reports")
+async def create_harness_decision(
+    harness_id: str,
+    data: HarnessDecisionCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    created = await harness_decision_service.create(db, organization, current_user, harness_id.strip(), data)
+    await _audit_decision(db, organization, current_user, "harness.decision_created", created.id, request,
+                          {"harness_id": harness_id, "question": created.question, "action": created.action})
+    return created
+
+
+@router.put("/harnesses/decisions/{decision_id}", response_model=HarnessDecisionSchema)
+@requires_permission("view_reports")
+async def update_harness_decision(
+    decision_id: str,
+    data: HarnessDecisionUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    updated = await harness_decision_service.update(db, organization, current_user, decision_id.strip(), data)
+    await _audit_decision(db, organization, current_user, "harness.decision_updated", updated.id, request,
+                          {"question": updated.question, "action": updated.action, "locked": updated.is_locked})
+    return updated
+
+
+@router.delete("/harnesses/decisions/{decision_id}")
+@requires_permission("view_reports")
+async def delete_harness_decision(
+    decision_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    row = await harness_decision_service.delete(db, organization, current_user, decision_id.strip())
+    await _audit_decision(db, organization, current_user, "harness.decision_deleted", row.id, request,
+                          {"question": row.question})
+    return {"success": True}
+
+
+@router.put("/harnesses/{harness_id}/decisions/{decision_id}/override", response_model=HarnessDecisionSchema)
+@requires_permission("view_reports")
+async def override_harness_decision(
+    harness_id: str,
+    decision_id: str,
+    data: HarnessDecisionOverride,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """What this harness does with one of the organization's decisions."""
+    result = await harness_decision_service.set_override(
+        db, organization, current_user, harness_id.strip(), decision_id.strip(), data)
+    await _audit_decision(db, organization, current_user, "harness.decision_overridden", result.id, request,
+                          {"harness_id": harness_id, "action": data.action})
+    return result
