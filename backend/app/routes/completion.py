@@ -392,6 +392,26 @@ async def get_completion_v2(
     )
 
 
+@router.post("/api/reports/{report_id}/completions/stop")
+@requires_permission('create_reports', model=Report, owner_only=True)
+async def stop_report_completions(
+    report_id: str,
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Stop the agent run in progress in this report.
+
+    Same effect as `POST /api/completions/{id}/sigkill`, for callers that only
+    know the report: a non-streaming `POST .../completions` returns the
+    completion id only after the run has ended. Also stops the report's active
+    sub-agent waves. Returns `{"stopped": [...], "stopped_waves": [...]}`.
+    An empty `stopped` means no turn was running yet or any more: a stop sent
+    the instant a run is submitted can precede its row, so retry it then.
+    """
+    return await completion_service.stop_report_runs(db, report_id, current_user, organization)
+
+
 @router.post("/api/completions/{completion_id}/sigkill")
 @requires_permission('create_reports')
 async def update_completion_sigkill(completion_id: str, current_user: User = Depends(current_user), organization: Organization = Depends(get_current_organization), db: AsyncSession = Depends(get_async_db)):
