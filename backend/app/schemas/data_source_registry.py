@@ -3664,7 +3664,7 @@ MCP_PRESETS: List[McpPreset] = [
                   "(a group owner must allow MCP access)."
               )),
     McpPreset(key="linear", title="Linear", server_url="https://mcp.linear.app/mcp",
-              allowed_auth=["dcr"], sample_tools=_TOOLS_LINEAR,
+              allowed_auth=["dcr", "bearer"], sample_tools=_TOOLS_LINEAR,
               description="Issues, projects and cycles from Linear."),
     McpPreset(key="sentry", title="Sentry", server_url="https://mcp.sentry.dev/mcp",
               allowed_auth=["dcr"], sample_tools=_TOOLS_SENTRY, category="infra",
