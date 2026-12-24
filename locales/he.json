@@ -1524,6 +1524,7 @@
     "modelAuto": "אוטומטי",
     "modelAutoHint": "הנתב בוחר את המודל המתאים",
     "modelAutoDefaultHint": "משתמש במודל ברירת המחדל שלך",
+    "modelDefaultNamed": "ברירת מחדל · {name}",
     "autoAgentsHint": "כל סוכן שיש לך גישה אליו",
     "searchAgents": "חיפוש סוכנים…",
     "noAgentsMatch": "אין סוכנים תואמים",

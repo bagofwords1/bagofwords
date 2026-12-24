@@ -1432,6 +1432,7 @@
     "modelAuto": "Авто",
     "modelAutoHint": "Маршрутизатор выбирает лучшую модель",
     "modelAutoDefaultHint": "Использует вашу модель по умолчанию",
+    "modelDefaultNamed": "По умолчанию · {name}",
     "autoAgentsHint": "Любой доступный вам агент",
     "loadingDataSources": "Загрузка источников данных…",
     "noDataSources": "Источники данных не найдены",

@@ -1,3 +1,8 @@
+> **Later change:** with the router off, the unpinned pick is now labelled
+> "Default · <model name>" instead of "Auto". What is sent and stored is
+> unchanged. The script below checks the new labels, so its output differs from
+> the runs recorded here.
+
 # Feedback Loop — "for new reports, always show Auto in PromptBoxV2; for old reports, keep the selection"
 
 The ask: a new report should open with the model picker on **Auto** every time.

@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Routern väljer den bästa modellen",
     "modelAutoDefaultHint": "Använder din standardmodell",
+    "modelDefaultNamed": "Standard · {name}",
     "autoAgentsHint": "Alla agenter du har tillgång till",
     "loadingDataSources": "Läser in datakällor…",
     "noDataSources": "Inga datakällor hittades",

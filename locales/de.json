@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Router wählt das beste Modell",
     "modelAutoDefaultHint": "Verwendet dein Standardmodell",
+    "modelDefaultNamed": "Standard · {name}",
     "autoAgentsHint": "Jeder Agent, auf den Sie Zugriff haben",
     "loadingDataSources": "Datenquellen werden geladen…",
     "noDataSources": "Keine Datenquellen gefunden",

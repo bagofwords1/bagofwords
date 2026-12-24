@@ -774,6 +774,8 @@ async function saveDefaultModel(modelId: string | null) {
     if (res.status.value !== 'success') {
       throw new Error((res.error?.value as any)?.data?.detail || t('profile.general.defaultModelFailed'))
     }
+    // The modal opens over the page: a prompt box behind it names this default.
+    window.dispatchEvent(new CustomEvent('default-model:changed', { detail: { modelId } }))
     toast.add({ title: t('profile.general.defaultModelSaved'), color: 'green' })
   } catch (e: any) {
     userDefaultModelId.value = previous

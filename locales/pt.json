@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "O roteador escolhe o melhor modelo",
     "modelAutoDefaultHint": "Usa o seu modelo padrão",
+    "modelDefaultNamed": "Padrão · {name}",
     "autoAgentsHint": "Qualquer agente a que tenha acesso",
     "loadingDataSources": "Carregando fontes de dados…",
     "noDataSources": "Nenhuma fonte de dados encontrada",
