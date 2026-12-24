@@ -2568,7 +2568,14 @@
       "acceptedToast": "Change accepted",
       "acceptFailed": "Failed to accept",
       "rejectedToast": "Change rejected",
-      "rejectFailed": "Failed to reject"
+      "rejectFailed": "Failed to reject",
+      "needsReview": "Instruction needs your review",
+      "acceptAnyway": "Accept anyway",
+      "dismiss": "Dismiss",
+      "dismissed": "Dismissed",
+      "dismissFailed": "Failed to dismiss",
+      "overfitHint": "This looks like a fact about specific records, not a reusable rule.",
+      "sentForApproval": "Sent for approval"
     },
     "listAgentExecutions": {
       "title": "List agent executions",

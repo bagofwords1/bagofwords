@@ -2269,7 +2269,14 @@
       "acceptedToast": "تم قبول التغيير",
       "acceptFailed": "تعذّر القبول",
       "rejectedToast": "تم رفض التغيير",
-      "rejectFailed": "تعذّر الرفض"
+      "rejectFailed": "تعذّر الرفض",
+      "needsReview": "التعليمة تحتاج إلى مراجعتك",
+      "acceptAnyway": "قبول على أي حال",
+      "dismiss": "تجاهل",
+      "dismissed": "تم التجاهل",
+      "dismissFailed": "فشل التجاهل",
+      "overfitHint": "يبدو هذا حقيقة عن سجلات محددة، وليس قاعدة قابلة لإعادة الاستخدام.",
+      "sentForApproval": "أُرسلت للموافقة"
     },
     "editInstruction": {
       "rejected": "تم رفض التعديل",

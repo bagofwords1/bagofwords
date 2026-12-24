@@ -7,6 +7,7 @@
       <template v-if="instructionText">{{ t('tools.createInstruction.creatingPrefix', { text: truncatedText }) }}</template>
       <template v-else>{{ t('tools.createInstruction.creating') }}</template></template>
       <template v-else-if="isSuccess">{{ truncatedText }}</template>
+      <template v-else-if="awaitsAnswer">{{ t('tools.createInstruction.needsReview') }}</template>
       <template v-else-if="isRejected">{{ t('tools.createInstruction.rejected') }}</template>
       <template v-else>{{ t('tools.createInstruction.failed') }}</template></template>
     </ToolCallHeader>
@@ -14,7 +15,7 @@
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="status === 'running'"><span v-if="category" class="ms-1.5 px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 rounded text-chat-3 shrink-0">{{ category }}</span></template>
       <template v-else-if="isSuccess"><span v-if="category" class="ms-1.5 px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 rounded text-chat-3 shrink-0">{{ category }}</span><span v-if="lineCount > 0" class="ms-1.5 text-chat-3 text-green-600 shrink-0">+{{ lineCount }}</span></template>
-      <template v-else-if="isRejected"><span v-if="rejectedReason" class="ms-1.5 text-orange-600 text-chat-3">({{ rejectedReason }})</span></template>
+      <template v-else-if="isRejected"><span v-if="rejectedReason && !awaitsAnswer" class="ms-1.5 text-orange-600 text-chat-3">({{ rejectedReason }})</span></template>
       <template v-else></template></div>
 
     <!-- Expandable content -->
@@ -69,7 +70,11 @@
 
           <!-- Status + Accept/Reject actions -->
           <div v-if="!readonly && isSuccess && instructionId" class="flex items-center gap-1.5 pt-2 border-t border-gray-200 dark:border-gray-700">
-            <template v-if="resolution === 'accepted'">
+            <template v-if="overrideState === 'accepted' && overridePending">
+              <Icon name="heroicons:clock" class="w-3 h-3 text-ink-muted" />
+              <span class="text-chat-3 font-medium text-gray-600 dark:text-gray-400">{{ t('tools.createInstruction.sentForApproval') }}</span>
+            </template>
+            <template v-else-if="resolution === 'accepted' || overrideState === 'accepted'">
               <Icon name="heroicons:check-circle" class="w-3 h-3 text-green-500" />
               <span class="text-chat-3 font-medium text-gray-600 dark:text-gray-400">{{ t('tools.createInstruction.accepted', 'Accepted') }}</span>
             </template>
@@ -105,6 +110,38 @@
             </template>
             <!-- Resolved evals for this agent, pinned to the draft build -->
             <ResolvedEvalStrip v-if="buildId" :instruction-id="instructionId" :build-id="buildId" :agent-ids="reportAgentIds" :report-id="reportId" class="ms-auto" />
+          </div>
+
+          <!-- Rejected by the overfit check: a person may overrule it -->
+          <div v-if="!readonly && proposal && !isSuccess" class="pt-2 border-t border-gray-200 dark:border-gray-700" data-testid="overfit-review">
+            <div class="flex items-start gap-1.5 mb-2 text-chat-2 text-amber-700 dark:text-amber-400">
+              <Icon name="heroicons:exclamation-triangle" class="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span dir="auto">{{ rejectedDetail || t('tools.createInstruction.overfitHint') }}</span>
+            </div>
+            <div v-if="overrideState === 'dismissed'" class="flex items-center gap-1.5">
+              <Icon name="heroicons:x-circle" class="w-3 h-3 text-ink-muted" />
+              <span class="text-chat-3 text-ink-muted">{{ t('tools.createInstruction.dismissed') }}</span>
+            </div>
+            <div v-else-if="awaitsAnswer" class="flex items-center gap-1.5">
+              <button
+                class="inline-flex items-center gap-1 px-2 py-0.5 text-chat-2 font-medium text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950 border border-green-200 rounded hover:bg-green-100 dark:hover:bg-green-900/50 transition-colors disabled:opacity-50"
+                :disabled="!!answering"
+                @click.stop="answerRejection('accept')"
+              >
+                <Spinner v-if="answering === 'accept'" class="w-2.5 h-2.5 text-green-600" />
+                <Icon v-else name="heroicons:check" class="w-2.5 h-2.5" />
+                {{ t('tools.createInstruction.acceptAnyway') }}
+              </button>
+              <button
+                class="inline-flex items-center gap-1 px-2 py-0.5 text-chat-2 font-medium text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+                :disabled="!!answering"
+                @click.stop="answerRejection('dismiss')"
+              >
+                <Spinner v-if="answering === 'dismiss'" class="w-2.5 h-2.5 text-ink-muted" />
+                <Icon v-else name="heroicons:x-mark" class="w-2.5 h-2.5" />
+                {{ t('tools.createInstruction.dismiss') }}
+              </button>
+            </div>
           </div>
 
           <!-- Error message -->
@@ -220,6 +257,34 @@ async function handleAccept() {
   }
 }
 
+// "Accept anyway" / "Dismiss" on an instruction the overfit check rejected.
+// Nothing is stored yet, so the server creates it from the tool's own proposal.
+async function answerRejection(action: 'accept' | 'dismiss') {
+  if (!awaitsAnswer.value || answering.value) return
+  answering.value = action
+  try {
+    const { data, error } = await useMyFetch<any>(
+      `/reports/${props.reportId}/tool_executions/${props.toolExecution.id}/rejected_instruction`,
+      { method: 'POST', body: { action } },
+    )
+    if (error.value || !data.value) {
+      const failed = action === 'accept' ? 'acceptFailed' : 'dismissFailed'
+      toast.add({ title: t(`tools.createInstruction.${failed}`), color: 'red' })
+      return
+    }
+    localAnswer.value = data.value
+    if (action === 'accept') {
+      toast.add({
+        title: t(`tools.createInstruction.${data.value.pending_review ? 'sentForApproval' : 'acceptedToast'}`),
+        color: 'green',
+      })
+      emit('instruction-updated')
+    }
+  } finally {
+    answering.value = null
+  }
+}
+
 async function handleReject() {
   if (!canManageInstruction.value || !buildId.value || !instructionId.value || isRejecting.value) return
   isRejecting.value = true
@@ -269,12 +334,34 @@ onBeforeUnmount(() => {
 
 const status = computed<string>(() => props.toolExecution?.status || '')
 
+// The person's answer to an overfit rejection: this card's own click first,
+// then what the server stored.
+const localAnswer = ref<{ state: string; instruction_id: string | null; pending_review: boolean } | null>(null)
+const answering = ref<'accept' | 'dismiss' | null>(null)
+const overrideState = computed<string | null>(() =>
+  localAnswer.value?.state || props.toolExecution?.result_json?.override?.state || null
+)
+const overridePending = computed(() =>
+  !!(localAnswer.value?.pending_review ?? props.toolExecution?.result_json?.override?.pending_review)
+)
+const proposal = computed<any>(() => props.toolExecution?.result_json?.proposal || null)
+const rejectedDetail = computed<string>(() => props.toolExecution?.result_json?.rejected_detail || '')
+
+// A folder's authority isn't known here, so the server has the last word on it.
+const awaitsAnswer = computed(() =>
+  !props.readonly && !!props.reportId && !!isRejected.value && !!proposal.value
+  && overrideState.value !== 'accepted' && overrideState.value !== 'dismissed'
+  && (!!proposal.value.folder_id || useCanManageInstruction(proposal.value))
+)
+
 const isSuccess = computed(() => {
+  if (localAnswer.value?.state === 'accepted') return true
   const rj = props.toolExecution?.result_json || {}
   return status.value === 'success' && rj.success === true
 })
 
 const isRejected = computed(() => {
+  if (localAnswer.value?.state === 'accepted') return false
   const rj = props.toolExecution?.result_json || {}
   return status.value === 'success' && rj.success === false && rj.rejected_reason
 })
@@ -337,7 +424,7 @@ const tableCount = computed(() => {
 // Extract from result_json (output)
 const instructionId = computed(() => {
   const rj = props.toolExecution?.result_json || {}
-  return rj.instruction_id || null
+  return localAnswer.value?.instruction_id || rj.instruction_id || null
 })
 
 const buildId = computed<string | null>(() => {
@@ -398,7 +485,9 @@ const errorMessage = computed(() => {
     const rj = props.toolExecution?.result_json || {}
     return rj.error || rj.message || t('tools.createInstruction.errorOccurred')
   }
-  if (isRejected.value) {
+  // With a proposal the card shows the critic's reason instead: this message
+  // is written for the agent.
+  if (isRejected.value && (!proposal.value || props.readonly)) {
     const rj = props.toolExecution?.result_json || {}
     return rj.message || ''
   }

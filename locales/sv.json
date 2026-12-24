@@ -2269,7 +2269,14 @@
       "acceptedToast": "Ändring godkänd",
       "acceptFailed": "Kunde inte godkänna",
       "rejectedToast": "Ändring avvisad",
-      "rejectFailed": "Kunde inte avvisa"
+      "rejectFailed": "Kunde inte avvisa",
+      "needsReview": "Instruktionen behöver din granskning",
+      "acceptAnyway": "Godkänn ändå",
+      "dismiss": "Avfärda",
+      "dismissed": "Avfärdad",
+      "dismissFailed": "Kunde inte avfärda",
+      "overfitHint": "Det här ser ut som ett faktum om enskilda poster, inte en återanvändbar regel.",
+      "sentForApproval": "Skickad för godkännande"
     },
     "editInstruction": {
       "rejected": "Redigering avvisad",

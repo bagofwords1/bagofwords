@@ -2475,7 +2475,14 @@
       "acceptedToast": "השינוי אושר",
       "acceptFailed": "האישור נכשל",
       "rejectedToast": "השינוי נדחה",
-      "rejectFailed": "הדחייה נכשלה"
+      "rejectFailed": "הדחייה נכשלה",
+      "needsReview": "ההנחיה ממתינה לבדיקתך",
+      "acceptAnyway": "אשר בכל זאת",
+      "dismiss": "התעלם",
+      "dismissed": "ההצעה נסגרה",
+      "dismissFailed": "הסגירה נכשלה",
+      "overfitHint": "זה נראה כמו עובדה על רשומות מסוימות, ולא כלל שאפשר לעשות בו שימוש חוזר.",
+      "sentForApproval": "נשלחה לאישור"
     },
     "editInstruction": {
       "rejected": "העריכה נדחתה",

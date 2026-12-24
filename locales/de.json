@@ -2269,7 +2269,14 @@
       "acceptedToast": "Änderung akzeptiert",
       "acceptFailed": "Akzeptieren fehlgeschlagen",
       "rejectedToast": "Änderung abgelehnt",
-      "rejectFailed": "Ablehnen fehlgeschlagen"
+      "rejectFailed": "Ablehnen fehlgeschlagen",
+      "needsReview": "Anweisung muss geprüft werden",
+      "acceptAnyway": "Trotzdem annehmen",
+      "dismiss": "Verwerfen",
+      "dismissed": "Verworfen",
+      "dismissFailed": "Verwerfen fehlgeschlagen",
+      "overfitHint": "Das wirkt wie eine Aussage über einzelne Datensätze, nicht wie eine wiederverwendbare Regel.",
+      "sentForApproval": "Zur Genehmigung gesendet"
     },
     "editInstruction": {
       "rejected": "Bearbeitung abgelehnt",
