@@ -87,21 +87,28 @@ test('org chart: switch views, open folders, search and follow a card', async ({
   }
 })
 
-test('org chart: see who has access, share, and create in a folder', async ({ page }) => {
+test('org chart: see who has access, share, and create in a folder', async ({ page, playwright, baseURL }) => {
   const cookie = (await page.context().cookies()).find(c => ['auth.token', 'auth_token'].includes(c.name))
   const authorization = 'Bearer ' + decodeURIComponent(cookie!.value).replace(/^Bearer /, '')
   const session = await page.request.get('/api/users/whoami', { headers: { authorization } })
   const org = (await session.json()).organizations[0].id
   const headers = { authorization, 'X-Organization-Id': org }
-  const stamp = Date.now(), home = `Chart home ${stamp}`, inside = `Chart inside ${stamp}`, team = `Chart team ${stamp}`
+  const stamp = Date.now(), home = `Chart home ${stamp}`, inside = `Chart inside ${stamp}`, mate = `Chart mate ${stamp}`
   const folders: string[] = []
-  let groupId = ''
+  let memberId = ''
   try {
     const made = await page.request.post('/api/folders', { headers, data: { name: home } })
     folders.push((await made.json()).id)
-    const group = await page.request.post(`/api/organizations/${org}/groups`, { headers, data: { name: team } })
-    expect(group.ok(), await group.text()).toBeTruthy()
-    groupId = (await group.json()).id
+    // A person, not a group: groups need an enterprise license, which CI has not.
+    const email = `chart-mate-${stamp}@example.com`
+    const invite = await page.request.post(`/api/organizations/${org}/members`, { headers, data: { organization_id: org, email, role: 'member' } })
+    expect(invite.ok(), await invite.text()).toBeTruthy()
+    memberId = (await invite.json()).id
+    // A context of its own, so signing the member up leaves this session alone.
+    const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } })
+    const signup = await guest.post('/api/auth/register', { data: { name: mate, email, password: 'Password123!' } })
+    expect(signup.ok(), await signup.text()).toBeTruthy()
+    await guest.dispose()
 
     await page.goto('/agents/chart')
     const card = page.getByRole('treeitem', { name: home })
@@ -111,18 +118,18 @@ test('org chart: see who has access, share, and create in a folder', async ({ pa
     await expect(card).toBeInViewport()
     await expect(audience).toHaveText('Only you')
 
-    // Share with a group, then with everyone: the card follows.
+    // Share with a person, then with everyone: the card follows.
     await card.click({ position: { x: 60, y: 12 } })
     await page.getByTestId('pane-share').click()
     const share = page.getByTestId('share-access')
-    await share.getByPlaceholder('Add people and groups').fill(team)
+    await share.getByPlaceholder('Add people and groups').fill(mate)
     await share.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(share.getByRole('combobox', { name: `Direct access for ${team}` })).toHaveValue('Viewer')
-    await expect(audience).toHaveText(team)
+    await expect(share.getByRole('combobox', { name: `Direct access for ${mate}` })).toHaveValue('Viewer')
+    await expect(audience).toHaveText(mate)
     await share.getByTestId('share-everyone').click()
     await expect(audience).toHaveText('Everyone')
     await share.getByRole('button', { name: 'Done' }).click()
-    await expect(page.getByTestId('folder-people')).toContainText(team)
+    await expect(page.getByTestId('folder-people')).toContainText(mate)
 
     // The pane expands and returns; a dragged width survives a reload.
     const pane = page.getByTestId('chart-pane')
@@ -159,6 +166,6 @@ test('org chart: see who has access, share, and create in a folder', async ({ pa
     await expect(page.getByTestId('wizard-folder')).toContainText(inside)
   } finally {
     for (const id of folders) await page.request.delete(`/api/folders/${id}`, { headers })
-    if (groupId) await page.request.delete(`/api/organizations/${org}/groups/${groupId}`, { headers })
+    if (memberId) await page.request.delete(`/api/organizations/${org}/members/${memberId}`, { headers })
   }
 })
