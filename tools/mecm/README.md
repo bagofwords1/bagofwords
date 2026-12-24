@@ -70,5 +70,16 @@ paging-link handling).
    cd backend && uv run pytest tests/integrations/ds_clients.py -k mecm -v
    ```
 
-What is still unverified on a real site is listed in
-`docs/feedback-loops/mecm-connector.md`.
+Still unverified on a real site:
+
+- Real `$metadata` shape and size (entity set names = class names, base types,
+  ~700 classes), and parse time.
+- Whether the real WMI route pages with `nextLink`, and which of `$top`,
+  `$skip`, `$orderby`, `contains()` it implements (the client works either way:
+  it follows links when present and falls back when `$top` is rejected).
+- NTLM against real HTTP.sys with Extended Protection (channel binding is sent
+  by requests-ntlm on HTTPS).
+- Kerberos variant (no KDC in the sandbox; same code path as SharePoint on-prem).
+- Internet access through a cloud management gateway needs Microsoft Entra
+  tokens — not supported in this version.
+- Answers from a real LLM (no funded key in the sandbox).

@@ -15,7 +15,7 @@ This repo is **public**. The PR body, title, commit messages, code, docs, and ev
 
 - **No real customer / organization name.** Never identify a specific customer, by name or by any detail that fingerprints them (domain, logo, deal, ticket wording). State impact through a **generic persona** only — "a paying customer / end user", "an org admin" — exactly as elements 3–4 require. If a real name slipped into a commit message or code comment, fix it before opening the PR.
 - **No PII and no real customer data.** No emails, names, phone numbers, account ids, row values, or anything pulled from a real tenant — in prose, tables, diagrams, logs, or fixtures.
-- **Screenshots: synthetic data only.** ui-evidence before/after shots stay **mandatory**, but they must be captured against **demo / seeded data** (see `.agents/skills/ui-evidence`). A screenshot showing a real customer name, email, or any PII must not be attached — re-capture it with seeded data instead. The evidence requirement is never a reason to leak real data.
+- **Screenshots: synthetic data only.** ui-evidence before/after shots stay **mandatory**, but they must be captured against **demo / seeded data** (see `.agents/skills/ui-evidence`). A screenshot showing a real customer name, email, or any PII must not be attached — re-capture it with seeded data instead. The evidence requirement is never a reason to leak real data. Never commit the image files: the skill says where they go.
 - **No Linear references (for now).** Link and close issues through **GitHub only** (`#NNN`, `Fixes #NNN`). Do not add Linear ids, URLs, or `ENG-xxxx`-style references to the PR, commits, or code.
 
 (Unpatched security findings follow the same rule — keep them out of public PR/issue text; raise them privately.)
