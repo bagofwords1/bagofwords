@@ -376,6 +376,7 @@ function llmTitle(block: any): string {
 /** Plain-language family for a tool with no model-written title. */
 function actionLabelKey(toolName: string): string {
   if (toolName === 'execute_mcp' || toolName === 'call_tool' || toolName.startsWith('mcp__')) return 'usedTool'
+  if (toolName === 'bow_help') return 'bowDocs'
   if (toolName.startsWith('search_') || toolName.startsWith('grep_') || toolName === 'web_search') return 'searched'
   if (toolName.startsWith('read_') || toolName === 'web_fetch') return 'read'
   if (toolName.startsWith('list_') || toolName.startsWith('get_')) return 'lookedUp'
@@ -638,6 +639,7 @@ export interface RunToolGroup {
 
 function toolCategory(name: string): string {
   // create_sandbox makes no result the reader opens: it is a tool call like the rest.
+  if (name === 'bow_help') return 'bowDocs'
   if (/sandbox/.test(name)) return 'tools'
   if (/browser|web_fetch/.test(name)) return 'browser'
   if (/search|grep/.test(name)) return 'search'
@@ -649,6 +651,7 @@ function toolCategory(name: string): string {
   return 'tools'
 }
 const GROUP_ICONS: Record<string, string> = {
+  bowDocs: 'heroicons-book-open',
   browser: 'heroicons-globe-alt', search: 'heroicons-magnifying-glass',
   files: 'heroicons-book-open', inspect: 'heroicons-table-cells',
   results: 'heroicons-chart-bar', data: 'heroicons-chart-bar', create: 'heroicons-pencil-square', tools: 'heroicons-wrench-screwdriver',

@@ -2262,7 +2262,8 @@
         "data": "Ran {count} query | Ran {count} queries",
         "create": "Created and updated results",
         "tools": "Used tools",
-        "results": "Ran {count} query | Ran {count} queries"
+        "results": "Ran {count} query | Ran {count} queries",
+        "bowDocs": "Read BOW docs"
       },
       "workedFor": "Worked for {duration}",
       "worked": "Worked",
@@ -2300,7 +2301,8 @@
         "browsed": "Browsed a page",
         "created": "Created an item",
         "updated": "Made an update",
-        "ran": "Ran {tool}"
+        "ran": "Ran {tool}",
+        "bowDocs": "Looked it up in the BOW docs"
       }
     },
     "citations": {
@@ -3637,6 +3639,16 @@
         "block": "blocked",
         "record": "recorded"
       }
+    },
+    "bowHelp": {
+      "searching": "Searching BOW docs for “{query}”…",
+      "searched": "Searched BOW docs for “{query}”",
+      "reading": "Reading BOW docs…",
+      "read": "Read BOW docs · {titles}",
+      "empty": "Nothing in BOW docs for “{query}”",
+      "notFound": "This page isn't in the BOW docs.",
+      "open": "Open in docs",
+      "overview": "Overview"
     }
   },
   "entityCreate": {
@@ -5703,6 +5715,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp wait (days)",
           "description": "How long a broadcast message waits for someone to write on WhatsApp before it goes by the broadcast's next channel (1 to 30 days)."
+        },
+        "enable_bow_help": {
+          "name": "BOW Help",
+          "description": "Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps."
         }
       },
       "retention": {

@@ -2221,7 +2221,8 @@
         "data": "Ejecutó {count} consulta | Ejecutó {count} consultas",
         "create": "Creó y actualizó resultados",
         "tools": "Usó herramientas",
-        "results": "Ejecutó {count} consulta | Ejecutó {count} consultas"
+        "results": "Ejecutó {count} consulta | Ejecutó {count} consultas",
+        "bowDocs": "Documentación de BOW consultada"
       },
       "workedFor": "Trabajó durante {duration}",
       "worked": "Trabajó",
@@ -2259,7 +2260,8 @@
         "browsed": "Navegó una página",
         "created": "Creó un elemento",
         "updated": "Hizo una actualización",
-        "ran": "Ejecutó {tool}"
+        "ran": "Ejecutó {tool}",
+        "bowDocs": "Consultó la documentación de BOW"
       }
     },
     "citations": {
@@ -3596,6 +3598,16 @@
         "block": "bloqueado",
         "record": "registrado"
       }
+    },
+    "bowHelp": {
+      "searching": "Buscando “{query}” en la documentación de BOW…",
+      "searched": "Se buscó “{query}” en la documentación de BOW",
+      "reading": "Leyendo la documentación de BOW…",
+      "read": "Documentación de BOW consultada · {titles}",
+      "empty": "La documentación de BOW no dice nada sobre “{query}”",
+      "notFound": "Esta página no está en la documentación de BOW.",
+      "open": "Abrir en la documentación",
+      "overview": "Descripción general"
     }
   },
   "entityCreate": {
@@ -5564,6 +5576,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Espera de WhatsApp (días)",
           "description": "Cuánto espera un mensaje a que la persona escriba por WhatsApp antes de enviarse por el siguiente canal (de 1 a 30 días)."
+        },
+        "enable_bow_help": {
+          "name": "Ayuda de BOW",
+          "description": "Permite que el agente responda preguntas sobre el propio BOW (cómo hacer algo, qué significa un ajuste o permiso) a partir de la documentación incluida en esta versión. Solo en la aplicación web, en chat y entrenamiento; nunca en Slack, Teams, WhatsApp, correo electrónico ni aplicaciones integradas."
         }
       },
       "retention": {

@@ -2011,7 +2011,11 @@
         "data": "{count} requête exécutée | {count} requêtes exécutées",
         "create": "Création et mise à jour des résultats",
         "tools": "Utilisation des outils",
-        "results": "{count} requête exécutée | {count} requêtes exécutées"
+        "results": "{count} requête exécutée | {count} requêtes exécutées",
+        "bowDocs": "Documentation BOW consultée"
+      },
+      "steps": {
+        "bowDocs": "A consulté la documentation BOW"
       }
     },
     "tabChat": "Conversation",
@@ -3090,6 +3094,16 @@
         "block": "bloqué",
         "record": "consigné"
       }
+    },
+    "bowHelp": {
+      "searching": "Recherche de « {query} » dans la documentation BOW…",
+      "searched": "« {query} » recherché dans la documentation BOW",
+      "reading": "Lecture de la documentation BOW…",
+      "read": "Documentation BOW consultée · {titles}",
+      "empty": "Rien sur « {query} » dans la documentation BOW",
+      "notFound": "Cette page ne figure pas dans la documentation BOW.",
+      "open": "Ouvrir dans la documentation",
+      "overview": "Vue d'ensemble"
     }
   },
   "entityCreate": {
@@ -4748,6 +4762,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Attente WhatsApp (jours)",
           "description": "Durée pendant laquelle un message de diffusion attend que la personne écrive sur WhatsApp avant de partir par le canal suivant (1 à 30 jours)."
+        },
+        "enable_bow_help": {
+          "name": "Aide BOW",
+          "description": "Permet à l'agent de répondre aux questions sur BOW lui-même (comment faire quelque chose, ce que signifie un paramètre ou une autorisation) à partir de la documentation fournie avec cette version. Application web uniquement, en chat et en entraînement ; jamais dans Slack, Teams, WhatsApp, les e-mails ou les applications intégrées."
         }
       },
       "retention": {
