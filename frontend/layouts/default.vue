@@ -1088,7 +1088,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   const { isExcel } = useExcel()
   const { isMobile } = useMobile()
   const router = useRouter()
-  const { $intercom } = useNuxtApp()
+  const { $intercom, $applyOrgLocale } = useNuxtApp() as any
 
   onMounted(async () => {
     openStream() // live badge/sort updates for every list surface
@@ -1110,23 +1110,13 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       }
     } catch {}
 
-    // Hydrate locale from org config. Runs once per full page load —
-    // the user's personal choice (stored under `bow.locale`) always
-    // wins; we only apply the org override when they haven't picked
-    // anything. Executes here rather than in the i18n plugin because
-    // useMyFetch needs the session + org state that are only ready
-    // after mount.
+    // Follow the org's language. Asked on every full page load, so a change by
+    // an admin reaches everyone; a personal pick still wins. Executes here
+    // rather than in the i18n plugin because useMyFetch needs the session +
+    // org state that are only ready after mount.
     try {
-      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('bow.locale') : null
-      if (!stored) {
-        const resp = await useMyFetch('/api/organization/locale')
-        const body = resp.data?.value as any
-        const effective = body?.effective_locale
-        // Awaited: $setLocale resolves once the catalogue chunk has loaded and
-        // the locale is actually applied, so failures surface in the catch.
-        const setLocale = (useNuxtApp() as any).$setLocale as ((c: string) => Promise<void>) | undefined
-        if (effective && typeof setLocale === 'function') await setLocale(effective)
-      }
+      const resp = await useMyFetch('/api/organization/locale')
+      await $applyOrgLocale(resp.data?.value)
     } catch {
       // non-fatal; user can still pick manually via the settings picker
     }
