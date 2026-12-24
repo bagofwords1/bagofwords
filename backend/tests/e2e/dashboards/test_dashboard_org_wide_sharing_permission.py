@@ -173,3 +173,101 @@ def test_the_agent_is_refused_before_it_publishes(corpus, corpus_rows, test_clie
     assert out["success"] is False and "organization" in out["error"], out
     assert _row(corpus_rows, "SELECT visibility, published_release_id FROM artifacts WHERE id = :a", a=aid) == {
         "visibility": "none", "published_release_id": None}
+
+
+# ── Folders and projects open to the organization ───────────────────────
+
+def _folder(test_client, corpus, person, name, parent=None):
+    resp = test_client.post("/api/dashboard-folders", headers=as_(corpus, person),
+                            json={"name": name, "parent_id": parent})
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+def _admin_org_folder_owner_may_edit(test_client, corpus):
+    """A folder the admin opened to everyone, where the owner may add things."""
+    fid = _folder(test_client, corpus, "admin", "לכולם")
+    assert test_client.put(f"/api/dashboard-folders/{fid}/org-access", headers=as_(corpus, "admin"),
+                           json={"org_access": "view"}).status_code == 200
+    resp = test_client.put(f"/api/dashboard-folders/{fid}/shares", headers=as_(corpus, "admin"),
+                           json={"shares": [{"user_id": corpus.cast.id("owner"), "role": "edit"}]})
+    assert resp.status_code == 200, resp.text
+    return fid
+
+
+@pytest.mark.e2e
+def test_a_folder_is_not_opened_to_the_organization_without_it(corpus, corpus_rows, test_client):
+    _withhold_from_members(test_client, corpus)
+    fid = _folder(test_client, corpus, "owner", "שלי")
+    resp = test_client.put(f"/api/dashboard-folders/{fid}/org-access", headers=as_(corpus, "owner"),
+                           json={"org_access": "view"})
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["error_code"] == REFUSED
+
+
+@pytest.mark.e2e
+def test_nothing_goes_into_a_folder_open_to_the_organization_without_it(corpus, corpus_rows, test_client):
+    aid = own(corpus_rows, corpus, DASH)
+    publish(aid)
+    open_fid = _admin_org_folder_owner_may_edit(test_client, corpus)
+    mine = _folder(test_client, corpus, "owner", "שלי")
+    _withhold_from_members(test_client, corpus)
+
+    # A dashboard moved in.
+    resp = test_client.put(f"/api/artifacts/{aid}/folder", headers=as_(corpus, "owner"), json={"folder_id": open_fid})
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["error_code"] == REFUSED
+    assert test_client.get(f"/api/d/{aid}", headers=as_(corpus, "member")).status_code != 200
+    # Its own folder moved under it (it would inherit the general access).
+    resp = test_client.put(f"/api/dashboard-folders/{mine}/parent", headers=as_(corpus, "owner"),
+                           json={"parent_id": open_fid})
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["error_code"] == REFUSED
+    # Into its own folder: fine.
+    assert test_client.put(f"/api/artifacts/{aid}/folder", headers=as_(corpus, "owner"),
+                           json={"folder_id": mine}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_a_dashboard_already_org_wide_may_still_be_filed_there(corpus, corpus_rows, test_client):
+    aid = own(corpus_rows, corpus, DASH)
+    publish(aid)
+    assert share(test_client, corpus, aid, "internal").status_code == 200
+    open_fid = _admin_org_folder_owner_may_edit(test_client, corpus)
+    _withhold_from_members(test_client, corpus)
+    resp = test_client.put(f"/api/artifacts/{aid}/folder", headers=as_(corpus, "owner"), json={"folder_id": open_fid})
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.e2e
+def test_a_project_is_not_opened_to_the_organization_without_it(corpus, corpus_rows, test_client):
+    _withhold_from_members(test_client, corpus)
+    resp = test_client.post("/api/projects", headers=as_(corpus, "owner"), json={"name": "שלי"})
+    assert resp.status_code == 200, resp.text
+    pid = resp.json()["id"]
+    resp = test_client.put(f"/api/projects/{pid}", headers=as_(corpus, "owner"), json={"access": "org"})
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["error_code"] == REFUSED
+
+
+@pytest.mark.e2e
+def test_a_conversation_does_not_move_into_a_project_open_to_the_organization_without_it(
+        corpus, corpus_rows, test_client):
+    own(corpus_rows, corpus, DASH)
+    resp = test_client.post("/api/projects", headers=as_(corpus, "admin"), json={"name": "לכולם"})
+    assert resp.status_code == 200, resp.text
+    pid = resp.json()["id"]
+    assert test_client.put(f"/api/projects/{pid}", headers=as_(corpus, "admin"),
+                           json={"access": "org"}).status_code == 200
+    _withhold_from_members(test_client, corpus)
+    rid = corpus.ids["conv_three_dash"]
+
+    for call in (
+        lambda: test_client.post("/api/reports/bulk/move", headers=as_(corpus, "owner"),
+                                 json={"report_ids": [rid], "project_id": pid}),
+        lambda: test_client.put(f"/api/reports/{rid}", headers=as_(corpus, "owner"), json={"project_id": pid}),
+    ):
+        resp = call()
+        assert resp.status_code == 403, resp.text
+        assert resp.json()["error_code"] == REFUSED
+    assert _row(corpus_rows, "SELECT project_id FROM reports WHERE id = :r", r=rid)["project_id"] is None

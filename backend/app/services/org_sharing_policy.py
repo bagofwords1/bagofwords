@@ -9,6 +9,13 @@ visibility may be re-sent unchanged (the share window does that when it saves
 other settings) or narrowed by anyone who may share it: taking the
 permission away does not pull back what was shared before.
 
+The same goes for the other ways a dashboard reaches the whole organization
+without its own visibility changing: a dashboard folder open to every member
+(dashboard_folders: general access, a move into or under such a folder,
+inheriting from one again) and a project open to the organization
+(project_service: access 'org', a conversation moved into one -- its
+dashboards follow it). Those call assert_may_open_to_org.
+
 On by default (permissions_registry.DEFAULT_ON_PERMISSIONS, backfilled by
 migration shareorg01); an admin takes it off a role to stop the people who
 hold only that role from sharing org-wide. It sits next to the org setting
@@ -41,8 +48,14 @@ async def assert_may_widen(db: AsyncSession, user, organization_id, *,
                            previous: str | None, visibility: str | None) -> None:
     """Refuse moving an item from `previous` to an org-wide `visibility`
     for someone without the permission."""
-    if not widens_to_org(previous, visibility):
-        return
+    if widens_to_org(previous, visibility):
+        await assert_may_open_to_org(db, user, organization_id)
+
+
+async def assert_may_open_to_org(db: AsyncSession, user, organization_id) -> None:
+    """Refuse opening a container (folder, project) to the whole
+    organization, or putting a dashboard into one, for someone without the
+    permission. The caller decides it widens."""
     if not await may_share_to_organization(db, user, organization_id):
         raise AppError.forbidden(
             ErrorCode.SHARING_ORG_WIDE_NOT_ALLOWED,

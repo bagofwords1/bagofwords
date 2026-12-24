@@ -1469,6 +1469,7 @@ class ReportService:
                 project = await project_service.get_project_for_view(
                     db, report_data.project_id, current_user, organization
                 )
+                await project_service.assert_may_move_into(db, current_user, project, [report.project_id])
                 report.project_id = str(project.id)
             from app.services.artifact_service import follow_conversation_project
             await follow_conversation_project(db, [str(report.id)], report.project_id)
