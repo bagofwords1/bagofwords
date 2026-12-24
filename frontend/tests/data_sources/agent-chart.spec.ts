@@ -93,20 +93,21 @@ test('org chart: see who has access, share, and create in a folder', async ({ pa
   const session = await page.request.get('/api/users/whoami', { headers: { authorization } })
   const org = (await session.json()).organizations[0].id
   const headers = { authorization, 'X-Organization-Id': org }
-  const stamp = Date.now(), home = `Chart home ${stamp}`, inside = `Chart inside ${stamp}`, mate = `Chart mate ${stamp}`
+  const stamp = Date.now(), home = `Chart home ${stamp}`, inside = `Chart inside ${stamp}`, mate = `Chart mate ${stamp}`, email = `chart-mate-${stamp}@example.com`
   const folders: string[] = []
   let memberId = ''
   try {
     const made = await page.request.post('/api/folders', { headers, data: { name: home } })
     folders.push((await made.json()).id)
     // A person, not a group: groups need an enterprise license, which CI has not.
-    const email = `chart-mate-${stamp}@example.com`
+    // The card names them; the dialog and the pane list people by email.
     const invite = await page.request.post(`/api/organizations/${org}/members`, { headers, data: { organization_id: org, email, role: 'member' } })
     expect(invite.ok(), await invite.text()).toBeTruthy()
     memberId = (await invite.json()).id
+    const link = await (await page.request.get(`/api/organizations/${org}/members/${memberId}/invite-link`, { headers })).json()
     // A context of its own, so signing the member up leaves this session alone.
     const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } })
-    const signup = await guest.post('/api/auth/register', { data: { name: mate, email, password: 'Password123!' } })
+    const signup = await guest.post('/api/auth/register', { data: { name: mate, email, password: 'Password123!', invite_token: link.token } })
     expect(signup.ok(), await signup.text()).toBeTruthy()
     await guest.dispose()
 
@@ -122,14 +123,14 @@ test('org chart: see who has access, share, and create in a folder', async ({ pa
     await card.click({ position: { x: 60, y: 12 } })
     await page.getByTestId('pane-share').click()
     const share = page.getByTestId('share-access')
-    await share.getByPlaceholder('Add people and groups').fill(mate)
+    await share.getByPlaceholder('Add people and groups').fill(email)
     await share.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(share.getByRole('combobox', { name: `Direct access for ${mate}` })).toHaveValue('Viewer')
+    await expect(share.getByRole('combobox', { name: `Direct access for ${email}` })).toHaveValue('Viewer')
     await expect(audience).toHaveText(mate)
     await share.getByTestId('share-everyone').click()
     await expect(audience).toHaveText('Everyone')
     await share.getByRole('button', { name: 'Done' }).click()
-    await expect(page.getByTestId('folder-people')).toContainText(mate)
+    await expect(page.getByTestId('folder-people')).toContainText(email)
 
     // The pane expands and returns; a dragged width survives a reload.
     const pane = page.getByTestId('chart-pane')
