@@ -307,6 +307,16 @@
           <h4 class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ $t('triggers.endpointSection') }}</h4>
           <p class="text-2xs text-ink-muted mt-0.5 mb-2">{{ $t('triggers.endpointHint') }}</p>
 
+          <div class="mb-2 flex items-center gap-2">
+            <label for="trigger-event-source" class="text-xs text-gray-500 dark:text-gray-400">{{ $t('triggers.source') }}</label>
+            <span v-if="viewMode" class="text-xs text-gray-700 dark:text-gray-300" data-testid="trigger-view-source">{{ sourceLabel }}</span>
+            <select v-else id="trigger-event-source" :value="form.source" data-testid="trigger-event-source"
+              class="rounded-lg border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-xs text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300"
+              @change="pickSource(($event.target as HTMLSelectElement).value)">
+              <option v-for="s in eventSources" :key="s.source" :value="s.source">{{ s.label }}</option>
+            </select>
+          </div>
+
           <div class="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 px-3 py-2">
             <UIcon name="heroicons-link" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
             <code class="flex-1 text-xs text-gray-700 dark:text-gray-300 truncate" data-testid="trigger-url">{{ current?.delivery_url || '—' }}</code>
@@ -323,7 +333,7 @@
           <!-- In secret-URL mode the URL is the credential, so rotating it is
                the only meaningful revocation. -->
           <button
-            v-if="form.auth_mode === 'url_token'"
+            v-if="form.auth_mode === 'url_token' && !receivingChanged"
             class="mt-1.5 text-2xs text-ink-muted hover:text-gray-600 dark:hover:text-gray-300 inline-flex items-center gap-1"
             data-testid="trigger-rotate-url"
             @click="rotate(current)"
@@ -343,9 +353,23 @@
             <p class="text-2xs text-ink-muted leading-snug pt-1.5">{{ authHint }}</p>
           </div>
 
+          <input
+            v-if="usesProviderKey && !viewMode"
+            v-model="providerKey"
+            type="password"
+            autocomplete="off"
+            :aria-label="$t('triggers.providerKeyPlaceholder', { service: sourceLabel })"
+            :placeholder="providerKeySaved ? $t('triggers.providerKeySaved') : $t('triggers.providerKeyPlaceholder', { service: sourceLabel })"
+            data-testid="trigger-provider-key"
+            class="mt-2 w-full text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+          />
+
+          <p v-if="usesProviderKey && !viewMode && providerKeyTooShort" class="mt-1 text-2xs text-red-500" data-testid="trigger-key-too-short">{{ $t('triggers.providerKeyTooShort') }}</p>
+          <p v-if="viewMode && current?.needs_signing_key" class="mt-2 text-2xs text-amber-600 dark:text-amber-400" data-testid="trigger-needs-key">{{ $t('triggers.providerKeyPlaceholder', { service: sourceLabel }) }}</p>
+
           <!-- Signing secret: only meaningful for the header/HMAC modes, and only
                available in the session that minted it (create or rotate). -->
-          <div v-if="form.auth_mode !== 'url_token'" class="mt-2">
+          <div v-if="form.auth_mode !== 'url_token' && !usesProviderKey" class="mt-2">
             <div v-if="sessionSecret" class="flex items-center gap-2 rounded-lg border border-green-200 dark:border-green-900 bg-green-50/50 dark:bg-green-950/30 px-3 py-2">
               <span class="text-2xs font-medium uppercase tracking-wide text-ink-muted shrink-0">{{ $t('triggers.secret') }}</span>
               <code class="flex-1 text-xs text-gray-700 dark:text-gray-300 truncate" data-testid="trigger-secret">{{ sessionSecret }}</code>
@@ -354,6 +378,7 @@
               </button>
             </div>
             <p v-if="sessionSecret" class="mt-1 text-2xs text-ink-muted">{{ $t('triggers.copyOnce') }}</p>
+            <p v-else-if="receivingChanged" class="text-2xs text-ink-muted" data-testid="trigger-save-for-secret">{{ $t('triggers.saveForSecret') }}</p>
             <button v-else class="text-2xs text-blue-500 hover:text-blue-600 inline-flex items-center gap-1" data-testid="trigger-rotate" @click="rotate(current)">
               <UIcon name="heroicons-arrow-path" class="w-3 h-3" /> {{ $t('triggers.rotate') }}
             </button>
@@ -571,7 +596,7 @@
               <UButton v-if="viewMode" color="blue" size="xs" icon="i-heroicons-pencil-square" data-testid="trigger-edit" @click="viewMode = false">
                 {{ $t('scheduledPrompt.edit') }}
               </UButton>
-              <UButton v-else color="blue" size="xs" :loading="saving" data-testid="trigger-save" @click="save()">
+              <UButton v-else color="blue" size="xs" :loading="saving" :disabled="providerKeyMissing" data-testid="trigger-save" @click="save()">
                 {{ $t('triggers.save') }}
               </UButton>
             </div>
@@ -584,6 +609,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { isTooShortForKey } from '~/utils/webhookKey'
 import { loadAgentFolderOptions } from '~/composables/useAgentFolderOptions'
 import Spinner from '~/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
@@ -765,7 +791,58 @@ const currentProjectForBox = computed(() =>
     : null
 )
 
+type EventSource = { source: string; label: string; default_auth_mode?: string; provider_signing_key?: boolean }
+const fetchedSources = ref<EventSource[]>([])
+const eventSources = computed<EventSource[]>(() => {
+  const named = fetchedSources.value.filter(s => s.source !== 'generic')
+  return [{ source: 'generic', label: t('reportWebhooks.sourceGeneric') }, ...named]
+})
+const pickedSource = computed(() => eventSources.value.find(s => s.source === form.value.source))
+const sourceLabel = computed(() => pickedSource.value?.label || form.value.source)
+
+const providerKey = ref('')
+const usesProviderKey = computed(() => !!pickedSource.value?.provider_signing_key && form.value.auth_mode === 'hmac')
+const receivingChanged = computed(() => !isUnsavedDraft.value && !!current.value
+  && (current.value.source !== form.value.source || current.value.auth_mode !== form.value.auth_mode))
+const providerKeySaved = computed(() => !receivingChanged.value && current.value?.source === form.value.source
+  && current.value?.auth_mode === 'hmac' && !current.value?.needs_signing_key)
+const providerKeyTooShort = computed(() => isTooShortForKey(providerKey.value))
+// A paused trigger may wait for its key; an active one would reject every event.
+const providerKeyMissing = computed(() => usesProviderKey.value
+  && (providerKeyTooShort.value || (form.value.is_active && !providerKeySaved.value && !providerKey.value.trim())))
+
+function pickSource(source: string) {
+  form.value.source = source
+  providerKey.value = ''
+  form.value.auth_mode = authModeFor(source)
+}
+
+// A saved trigger keeps its auth mode when it is only relabelled: the sender is
+// already set up for it, and its secret is no longer on screen.
+function authModeFor(source: string): string {
+  const preset = pickedSource.value?.default_auth_mode || 'url_token'
+  const saved = current.value
+  if (isUnsavedDraft.value || !saved) return source === 'generic' ? 'url_token' : preset
+  if (source === saved.source) return saved.auth_mode
+  if (pickedSource.value?.provider_signing_key) return preset
+  const savedKeyStaysBehind = saved.auth_mode === 'hmac' && eventSources.value.find(s => s.source === saved.source)?.provider_signing_key
+  return savedKeyStaysBehind ? 'url_token' : saved.auth_mode
+}
+
+async function fetchSources() {
+  try {
+    const { data } = await useMyFetch('/webhooks/sources')
+    if (Array.isArray(data.value)) fetchedSources.value = data.value as EventSource[]
+  } catch { /* the picker keeps the generic source */ }
+}
+
+function receivingConfig() {
+  const key = usesProviderKey.value && !providerKeyTooShort.value ? providerKey.value.trim() : ''
+  return { source: form.value.source, auth_mode: form.value.auth_mode, ...(key ? { secret: key } : {}) }
+}
+
 const authHint = computed(() => {
+  if (usesProviderKey.value) return t('triggers.authHintProviderKey', { service: sourceLabel.value })
   const mode = form.value.auth_mode
   if (mode === 'token') return t('triggers.authHintToken')
   if (mode === 'hmac') return t('triggers.authHintHmac')
@@ -837,6 +914,7 @@ async function fetchModels() {
 }
 
 function hydrateForm(trig: any) {
+  providerKey.value = ''
   form.value = {
     name: trig.name === 'Trigger' ? '' : (trig.name || ''),
     source: trig.source,
@@ -941,19 +1019,21 @@ watch(showModal, async (open) => {
   const draft = isUnsavedDraft.value
   const spec = draft && trig ? readRunSpec() : null
   const name = form.value.name
-  const classify = { classify_enabled: form.value.classify_enabled, classifier_prompt: form.value.classifier_prompt, auth_mode: form.value.auth_mode }
+  const config = { classify_enabled: form.value.classify_enabled, classifier_prompt: form.value.classifier_prompt, ...receivingConfig() }
   current.value = null
   sessionSecret.value = null
+  providerKey.value = ''
   isUnsavedDraft.value = false
   if (!draft || !trig) return
 
-  const started = !!name.trim() || !!(spec?.task_template || '').trim() || !!trig.last_event
+  const started = !!name.trim() || !!(spec?.task_template || '').trim() || !!trig.last_event || config.source !== 'generic'
   try {
     if (started) {
-      await useMyFetch(`/triggers/${trig.id}`, {
+      const { error } = await useMyFetch(`/triggers/${trig.id}`, {
         method: 'PUT',
-        body: { name, ...classify, ...spec, is_active: false },
+        body: { name, ...config, ...spec, is_active: false },
       })
+      if (error.value) toast.add({ title: t('common.error'), description: t('triggers.saveFailed'), color: 'red' })
     } else {
       await useMyFetch(`/triggers/${trig.id}`, { method: 'DELETE' })
       triggers.value = triggers.value.filter((x: any) => x.id !== trig.id)
@@ -987,10 +1067,10 @@ function readRunSpec() {
 // One save path — the Active toggle carries the on/off state, so there is no
 // separate activate/pause action to reason about.
 async function save() {
-  if (!current.value || saving.value) return
+  if (!current.value || saving.value || providerKeyMissing.value) return
   saving.value = true
   try {
-    const body = { ...form.value, ...readRunSpec() }
+    const body = { ...form.value, ...receivingConfig(), ...readRunSpec() }
     const { error } = await useMyFetch(`/triggers/${current.value.id}`, { method: 'PUT', body })
     if (error.value) throw error.value
     isUnsavedDraft.value = false
@@ -998,7 +1078,7 @@ async function save() {
     showModal.value = false
     await fetchTriggers()
   } catch (e) {
-    console.error('save trigger failed', e)
+    console.error('save trigger failed', (e as any)?.statusCode)
     toast.add({ title: t('common.error'), description: t('triggers.saveFailed'), color: 'red' })
   } finally { saving.value = false }
 }
@@ -1018,7 +1098,9 @@ async function toggleActive(trig: any) {
   } catch (e) {
     console.error('toggle trigger failed', e)
     trig.is_active = !next
-    toast.add({ title: t('common.error'), description: t('triggers.saveFailed'), color: 'red' })
+    const service = eventSources.value.find(s => s.source === trig.source)?.label || trig.source
+    const description = trig.needs_signing_key ? t('triggers.providerKeyPlaceholder', { service }) : t('triggers.saveFailed')
+    toast.add({ title: t('common.error'), description, color: 'red' })
   } finally {
     togglingId.value = null
   }
@@ -1068,7 +1150,7 @@ function copy(text: string, what: string = 'url') {
 
 onMounted(async () => {
   loadAgentFolderOptions().then(rows => { folderOptions.value = rows }).catch(() => {})
-  await Promise.all([fetchTriggers(), fetchModels(), fetchShared()])
+  await Promise.all([fetchTriggers(), fetchModels(), fetchShared(), fetchSources()])
 })
 </script>
 

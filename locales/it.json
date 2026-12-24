@@ -8140,6 +8140,12 @@
     "authHintUrlToken": "L'URL stesso è il segreto. Ideale per servizi in cui puoi solo incollare un link.",
     "authHintToken": "Il mittente deve includere il segreto in un'intestazione.",
     "authHintHmac": "Il mittente deve firmare il corpo della richiesta con il segreto.",
+    "authHintProviderKey": "{service} firma ogni evento con una propria chiave. Copia la chiave di firma dalle impostazioni del suo webhook.",
+    "source": "Origine",
+    "providerKeyPlaceholder": "Incolla la chiave di firma di {service}",
+    "providerKeySaved": "Chiave salvata. Incollane una nuova per sostituirla",
+    "providerKeyTooShort": "Questa chiave è troppo corta. Copia la chiave completa.",
+    "saveForSecret": "Prima salva. Poi modifica di nuovo questo trigger per creare la sua chiave.",
     "rotateUrl": "Rigenera URL",
     "rotateUrlConfirm": "Generare un nuovo URL di consegna? Quello attuale smette di funzionare subito e dovrai aggiornare il servizio mittente.",
     "rotateConfirm": "Generare una nuova chiave di firma? Le consegne firmate con quella vecchia verranno rifiutate.",
@@ -10087,7 +10093,8 @@
     "droppedAgents": "Rimossi agenti che non puoi usare: {names}",
     "droppedFolders": "Rimosse {n} cartelle che non puoi vedere",
     "droppedProject": "Tolto dal progetto {name}, che non puoi vedere",
-    "droppedModel": "Il suo modello non è disponibile per te, quindi ora usa il tuo predefinito"
+    "droppedModel": "Il suo modello non è disponibile per te, quindi ora usa il tuo predefinito",
+    "droppedSigningKey": "La chiave di firma è stata rimossa ed è in pausa: incolla una nuova chiave dal servizio mittente e attivalo"
   },
   "broadcasts": {
     "channels": {

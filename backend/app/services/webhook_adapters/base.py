@@ -12,6 +12,8 @@ class WebhookAdapter:
     """
 
     source = "generic"
+    # The provider signs with a key it issues, so the owner pastes that key here.
+    provider_signing_key = False
     # Max clock skew (seconds) for timestamped (generic) signatures.
     TIMESTAMP_TOLERANCE = 300
 
@@ -63,7 +65,7 @@ class WebhookAdapter:
 
     @staticmethod
     def _ct_eq(a: str, b: str) -> bool:
-        return hmac.compare_digest(a or "", b or "")
+        return hmac.compare_digest((a or "").encode(), (b or "").encode())
 
     @staticmethod
     def _hexsig(secret: str, body: bytes) -> str:

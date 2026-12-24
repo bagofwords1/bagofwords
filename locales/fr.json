@@ -8140,6 +8140,12 @@
     "authHintUrlToken": "L'URL elle-même est le secret. Idéal pour les services qui n'acceptent qu'un lien.",
     "authHintToken": "L'expéditeur doit inclure le secret dans un en-tête.",
     "authHintHmac": "L'expéditeur doit signer le corps de la requête avec le secret.",
+    "authHintProviderKey": "{service} signe chaque événement avec sa propre clé. Copiez la clé de signature depuis les paramètres de son webhook.",
+    "source": "Source",
+    "providerKeyPlaceholder": "Collez la clé de signature de {service}",
+    "providerKeySaved": "Clé enregistrée. Collez-en une nouvelle pour la remplacer",
+    "providerKeyTooShort": "Cette clé est trop courte. Copiez la clé entière.",
+    "saveForSecret": "Enregistrez d'abord. Modifiez ensuite à nouveau ce déclencheur pour créer sa clé.",
     "rotateUrl": "Régénérer l'URL",
     "rotateUrlConfirm": "Générer une nouvelle URL de livraison ? L'actuelle cessera de fonctionner immédiatement et vous devrez mettre à jour le service émetteur.",
     "rotateConfirm": "Générer une nouvelle clé de signature ? Les livraisons signées avec l'ancienne seront rejetées.",
@@ -10087,7 +10093,8 @@
     "droppedAgents": "Agents retirés que vous ne pouvez pas utiliser : {names}",
     "droppedFolders": "{n} dossier(s) retiré(s) que vous ne pouvez pas voir",
     "droppedProject": "Retiré du projet {name}, que vous ne pouvez pas voir",
-    "droppedModel": "Son modèle ne vous est pas accessible, il utilise donc désormais votre modèle par défaut"
+    "droppedModel": "Son modèle ne vous est pas accessible, il utilise donc désormais votre modèle par défaut",
+    "droppedSigningKey": "Sa clé de signature a été supprimée et il est en pause : collez une nouvelle clé du service émetteur, puis activez-le"
   },
   "broadcasts": {
     "channels": {

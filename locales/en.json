@@ -10046,6 +10046,12 @@
     "authHintUrlToken": "The URL itself is the secret. Best for services that only let you paste a link.",
     "authHintToken": "The sender must include the secret in a request header.",
     "authHintHmac": "The sender must sign the request body with the secret.",
+    "authHintProviderKey": "{service} signs each event with its own key. Copy the signing key from its webhook settings.",
+    "source": "Source",
+    "providerKeyPlaceholder": "Paste the signing key from {service}",
+    "providerKeySaved": "Key saved. Paste a new one to replace it",
+    "providerKeyTooShort": "This key is too short. Copy the whole key.",
+    "saveForSecret": "Save first. Then edit this trigger again to create its key.",
     "rotateUrl": "Rotate URL",
     "rotateUrlConfirm": "Generate a new delivery URL? The current one stops working immediately and you'll need to update the sending service.",
     "rotateConfirm": "Generate a new signing key? Deliveries signed with the old key will be rejected.",
@@ -12165,7 +12171,8 @@
     "droppedAgents": "Removed agents you can't use: {names}",
     "droppedFolders": "Removed {n} folder(s) you can't see",
     "droppedProject": "Moved out of the project {name}, which you can't see",
-    "droppedModel": "Its model is one you can't use, so it now uses your default"
+    "droppedModel": "Its model is one you can't use, so it now uses your default",
+    "droppedSigningKey": "Its signing key was removed and it is paused: paste a new key from the sending service, then turn it on"
   },
   "chartRuns": {
     "updating": "Updating {done} of {total} charts",
