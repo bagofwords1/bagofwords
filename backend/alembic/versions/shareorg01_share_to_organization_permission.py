@@ -1,7 +1,7 @@
 """backfill share_to_organization onto every existing role
 
 Revision ID: shareorg01
-Revises: convdata01
+Revises: bcastmail01
 Create Date: 2026-12-24
 
 `share_to_organization` is a new *withholdable* org permission: sharing a
@@ -30,7 +30,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "shareorg01"
-down_revision: Union[str, Sequence[str], None] = "convdata01"
+down_revision: Union[str, Sequence[str], None] = "bcastmail01"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

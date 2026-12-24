@@ -236,7 +236,6 @@ async def _search_full_results(db, base, ast, ctx):
     only the application can read it. Results of calls that created a step
     are left out (their rows follow the step's own visibility; their errors
     are in tool.error), and so are memory calls (private to their owner)."""
-    import json
     from app.services.diagnosis.compiler import _tool_condition
     terms = _output_terms(ast)
     if not terms:
