@@ -200,11 +200,10 @@ re-deriving it. That skill owns the fix; this one owns the finding.
 
 ## Deliverable
 
-Follow the repo's report convention — file at `docs/feedback-loops/ui-audit-<date>-<group>.md`
-alongside the existing feedback-loop docs, with the raw artifacts beside it:
+Give the findings report, P1 first, in your reply (or the PR description when there is a PR);
+don't add a report file to the repo. The raw artifacts go here:
 
 ```
-docs/feedback-loops/ui-audit-<date>-<group>.md   # findings, P1 first
 audit/<group>/expectations.md                    # every row, passes included
 audit/<group>/routes/*.json                      # sweep output
 audit/<group>/screenshots/                       # mismatches only
@@ -212,7 +211,7 @@ audit/<group>/state.json                         # session JWT — gitignored, n
 ```
 
 `--login` banks a real session token in `state.json`. It is gitignored along with the raw
-sweep output; keep it that way and commit only the markdown.
+sweep output; keep it that way and commit only `expectations.md`.
 
 Lead the report with P1s and P2s. A reader who stops after the first screen should have seen
 the worst thing you found; coverage goes last. Report the mismatch count and the P1/P2 list

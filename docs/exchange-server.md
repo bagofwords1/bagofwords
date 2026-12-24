@@ -161,9 +161,27 @@ credentials are known to be right, check these two conditions first.
 Verified against automated tests and a local protocol-accurate server with a
 real Windows sign-in, including enforced channel binding. **Not yet verified
 against a real Exchange Server.** Before relying on it in production, run the
-connection test and the checks in
-[the feedback loop](feedback-loops/exchange-onprem-connector.md#what-still-needs-a-real-exchange-server)
-against your server.
+connection test against your server and check these points:
+
+1. **Sign-in against Exchange with Extended Protection on**, directly and behind
+   the customer's load balancer. The binding itself is proven correct above; the
+   server-side policy and proxy path are not.
+2. **Keyword search across several folders in one request.** If the server
+   refuses it the client falls back to one folder per request automatically
+   (tested), at the cost of more round-trips.
+3. **Keyword query syntax** as the server's search index interprets it
+   (`from:`, `subject:`, `OR`, phrases) and how fresh the index is.
+4. **The listing extras** (body preview and web link in listings). If the server
+   refuses them the client drops them once and carries on (tested).
+5. **One request schema version across 2013, 2016, 2019 and Subscription
+   Edition.**
+6. **Kerberos** sign-in to the mail service with the deployment's keytab. The
+   session code is the one SharePoint Server (on-prem) already uses.
+7. **Throttling** behaviour under a realistic mailbox size.
+
+Suggested first run on a real server: the connection test, then a listing with
+no folder, a search with no folder, and reading one message — as a service
+account and as one ordinary user.
 
 ## Troubleshooting
 

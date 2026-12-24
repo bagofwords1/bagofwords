@@ -57,7 +57,8 @@ against the current routes/pages and update it rather than regenerating.
    exact repro steps + backend log excerpt (`/tmp/bow-agent/backend.log`).
 5. **Verify both roles** where relevant — admin AND invited member (the seed
    script creates both). Permission gaps are a recurring bug class here.
-6. **File the report** at `docs/feedback-loops/qa-<date>-<scope>.md`:
+6. **Write the report** in the PR description, or in your reply when there is no
+   PR (don't add a report file to the repo):
    scope, environment, table of flows with verdicts + evidence, and a
    findings section where each failure follows the sandbox-feedback-loop
    format (symptom → repro → suspected root cause with file:line).

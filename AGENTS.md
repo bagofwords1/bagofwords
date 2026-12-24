@@ -24,6 +24,27 @@ be able to *navigate and reproduce*), distilled from this repo's own issues/PRs:
   **context map** — ordered so a reviewer can decide from the first screen and a
   future agent can navigate the change from the bottom.
 
+### Where write-ups go
+
+- **Docs needed to work on the code** (such as `docs/design/i18n.md`), user guides
+  and `AGENTS.md` files: in this repo.
+- **Design docs, plans and research**: the team's Linear docs, not `docs/design/`.
+- **Feedback-loop, QA and UI-audit reports**: the PR description, or the reply to
+  whoever asked when there is no PR. Don't add report files to the repo.
+- **Unfixed security findings, customer details, business plans**: never in this
+  public repo or its PRs. Raise them privately.
+
+**Search before you build.** Before a new feature, connector, migration or
+architectural change, search the team's Linear docs for the area (one or two short
+searches). Skip it for small fixes. A doc records what was true when it was written:
+where it disagrees with the code, trust the code and say so. If Linear isn't
+connected, say so in one line and carry on. Never copy internal Linear content,
+links or ids into code, commits or PRs.
+
+Code comments that cite a `docs/feedback-loops/*.md` or `docs/design/*.md` file no
+longer in the tree refer to git history: `git log --all --oneline -- <path>` finds it
+(a shallow clone needs `git fetch --unshallow` first).
+
 ### Agent skills
 
 Reusable agent procedures live in `.agents/skills/<name>/SKILL.md`
@@ -31,7 +52,7 @@ Reusable agent procedures live in `.agents/skills/<name>/SKILL.md`
 one of these tasks:
 
 - **sandbox-feedback-loop** — build a runnable reproduce→fix→verify loop for
-  any bug/feature; reports land in `docs/feedback-loops/`.
+  any bug/feature; the write-up goes in the PR description.
 - **qa** — map all user-facing functionality (`docs/qa/functionality-map.md`),
   then live-test flows against a running stack.
 - **ui-audit** — sweep a page group control by control (every button, link,

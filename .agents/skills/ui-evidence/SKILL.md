@@ -54,21 +54,24 @@ GitHub renders GIFs inline; `.webm` cannot be attached via the API.
 
 ## Attaching evidence to the PR
 
-Commit the files under `media/pr/<branch-slug>/` and reference them in the PR
-body by their raw URL so they render inline:
+Evidence must not reach `main`. Commit the files under `media/pr/<branch-slug>/`,
+push, and note that commit's full SHA. Reference the files in the PR body by raw
+URL **at that SHA**, then delete them in a follow-up commit on the same branch.
+The images keep rendering, because the SHA stays reachable from the PR:
 
 ```markdown
 ## UI changes
 | Before | After |
 |--------|-------|
-| ![before](https://raw.githubusercontent.com/bagofwords1/bagofwords/<branch>/media/pr/<branch-slug>/before.png) | ![after](.../after.png) |
+| ![before](https://raw.githubusercontent.com/bagofwords1/bagofwords/<commit-sha>/media/pr/<branch-slug>/before.png) | ![after](.../after.png) |
 
-![flow](https://raw.githubusercontent.com/bagofwords1/bagofwords/<branch>/media/pr/<branch-slug>/flow.gif) 
+![flow](https://raw.githubusercontent.com/bagofwords1/bagofwords/<commit-sha>/media/pr/<branch-slug>/flow.gif) 
 ```
 
 Rules:
 - Keep each image < 1 MB where possible (GIFs < 5 MB — trim fps/scale, not length).
-- `media/pr/` files may be deleted after the PR merges; they are evidence, not assets.
+- `media/pr/` files are evidence, not assets: remove them before the PR merges, and
+  don't squash or force-push away the commit the URLs name.
 - Never capture screens containing real credentials, tokens, or customer data —
   seeded sandbox data only.
 - Humans attaching evidence may simply drag-and-drop into the PR description

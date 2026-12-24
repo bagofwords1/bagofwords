@@ -3,7 +3,7 @@
 `jira_dc` connects a self-hosted Jira Data Center or Server, read-only and live.
 The agent queries issues and their history **as tables** and reads one issue **as
 a document**. Every call runs as one Jira identity, so project permissions and
-issue security apply. Design and call budget: `docs/design/jira-data-center-connector.md`.
+issue security apply.
 
 Jira **Cloud** is not covered here; it still goes through the "Jira / Atlassian" MCP preset.
 
@@ -15,7 +15,6 @@ Jira **Cloud** is not covered here; it still goes through the "Jira / Atlassian"
 | Registry | `"jira_dc"` in `backend/app/schemas/data_source_registry.py` |
 | Mock server | `tools/jira/mock_jira_server.py` (`--port 8098 --context /jira`) |
 | Tests | `backend/tests/unit/test_jira_dc_client.py`, `backend/tests/e2e/test_jira_dc.py` |
-| Feedback loop | `docs/feedback-loops/jira-dc-connector.md` |
 
 ## Setting it up
 

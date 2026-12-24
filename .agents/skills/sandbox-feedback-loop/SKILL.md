@@ -166,9 +166,8 @@ Small numbered Playwright scripts (01_signup.js, 02_login.js, ...) beat one mono
 ## 7. Write it up as a feedback-loop report
 
 When the loop was built for a bug or a fix, record it so anyone can re-run it:
-a report in `docs/feedback-loops/<topic>.md` (never a new
-`sandbox-feedback-loop-*.md` at the repo root). Examples: `save-button.md`,
-`fabric-obo-second-admin-tables.md`.
+put the report in the PR description (or in your reply when there is no PR).
+Don't add a report file to the repo; the regression test is what stays.
 
 1. **Reproduce first.** Never fix a bug you haven't watched fail. Write the
    smallest deterministic reproduction (a pytest test, a Playwright spec, or a
@@ -211,7 +210,7 @@ Rules for the report:
 
 - **Loop A must be self-contained** — seeded data, stubbed boundaries, no live
   credentials. Loop B is the exception, not the default.
-- **Secrets: env vars only.** Never in the doc, the repo, or command output.
+- **Secrets: env vars only.** Never in the report, the repo, or command output.
 - The reproduction test should survive as a regression test — follow
   `backend/tests/AGENTS.md`: assert the general invariant, not the one magic
   scenario that happened to be reported.

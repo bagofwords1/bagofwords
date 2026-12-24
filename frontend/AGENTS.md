@@ -159,8 +159,7 @@ If you change a token's value, run `node scripts/check-contrast.mjs` — it
 recomputes every pairing the stylesheet asserts and fails on a regression.
 
 **Organization branding.** An organization can replace the accent, the dark
-page colour, the fonts and the corner radius (Settings → Branding;
-`docs/design/org-branding.md`). It does so by overriding variables at
+page colour, the fonts and the corner radius (Settings → Branding). It does so by overriding variables at
 runtime, so a colour only follows the brand if it resolves through one:
 
 - `blue-*` and Nuxt UI `primary` read `--bow-accent-50…950`; `gray-*` reads

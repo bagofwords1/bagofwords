@@ -119,16 +119,15 @@ uv run pytest tests/integrations/ds_clients.py -k "<type>" -v
    lists tables → run a prompt that queries it. Screenshot the connect form
    and the tables list (**ui-evidence** skill) — the form is
    schema-generated, so this is also the review of your config schemas.
-6. Record the whole loop as `docs/feedback-loops/<type>-connector.md`
-   (**sandbox-feedback-loop** skill) so the next agent can re-verify.
+6. Record the whole loop in the PR description (**sandbox-feedback-loop**
+   skill) so the next agent can re-verify.
 
 ## Pitfalls
 
 - Missing `client_path` → silent dynamic-import fallback that breaks with
   confusing errors on any module rename.
 - Skipping the `user` scope decision: `user_required` auth-policy sources
-  need per-user overlays to behave (see
-  `docs/feedback-loops/fabric-obo-second-admin-tables.md` for how that bites).
+  need per-user overlays to behave.
 - Registry `description` and config field descriptions are user-facing copy —
   write them like product text, not comments.
 - No Verify SSL switch on a connector to a customer-hosted HTTPS server →
@@ -212,5 +211,3 @@ the server).
   catalog serialization.
 - Live pass: catalog tile → prefilled form → Test/Verify → create → tools
   discovered on first sign-in. Screenshots via the **ui-evidence** skill.
-- Reference loops: `docs/feedback-loops/mcp-preset-form-defaults.md` and
-  `docs/feedback-loops/x-mcp-preset.md`.
