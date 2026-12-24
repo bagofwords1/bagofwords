@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.665 (December 24, 2026)
+- Fixed Run now in a scheduled task's summary removing the task's agents, so the run used the report's agents (#2296)
+
 ## Version 0.0.661 (December 22, 2026)
 - Added an org chart view to the Agents page: folders and agents as cards, with search, zoom and a details panel (#2266)
 - Added who has access to each folder and agent in the org chart: everyone, a group or only you; names show only to managers (#2266)
