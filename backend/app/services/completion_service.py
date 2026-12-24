@@ -3691,8 +3691,14 @@ class CompletionService:
         holds its response until the run ends, so the completion id only
         arrives once there is nothing left to stop. Stops every top-level
         in-progress agent turn of the report (normally one) the same way the
-        Stop button does; sub-agent children are left to their parent's run.
+        Stop button does, then stops the report's active sub-agent waves:
+        sigkill does not cascade to them, and a wave left running would end in
+        a fan-in turn that starts the agent again after the caller stopped it.
+        Sub-agent children's own rows are stopped through their wave.
         """
+        from app.models.sub_agent import SubAgentWave, WAVE_COLLECTING, WAVE_RUNNING
+        from app.services.sub_agent_service import sub_agent_service
+
         running = (await db.execute(
             select(Completion.id).where(
                 Completion.report_id == str(report_id),
@@ -3705,7 +3711,19 @@ class CompletionService:
         for completion_id in running:
             completion = await self.update_completion_sigkill(db, str(completion_id), current_user, organization)
             stopped.append({"id": str(completion.id), "status": completion.status})
-        return {"stopped": stopped}
+
+        active_waves = (await db.execute(
+            select(SubAgentWave.id).where(
+                SubAgentWave.report_id == str(report_id),
+                SubAgentWave.status.in_((WAVE_COLLECTING, WAVE_RUNNING)),
+            )
+        )).scalars().all()
+        stopped_waves = []
+        for wave_id in active_waves:
+            wave = await sub_agent_service.stop_wave(db, str(wave_id), reason="report stopped")
+            if wave is not None:
+                stopped_waves.append({"id": str(wave.id), "status": wave.status})
+        return {"stopped": stopped, "stopped_waves": stopped_waves}
 
     # ------------------------------------------------------------------
     # Prompt queue + steering

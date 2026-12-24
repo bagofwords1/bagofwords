@@ -56,7 +56,7 @@ def test_stop_by_report_stops_the_running_turn_and_is_idempotent(
     # Nothing left running: a second Stop is a no-op, not an error.
     r = test_client.post(f"/api/reports/{report['id']}/completions/stop", headers=_headers(token, org_id))
     assert r.status_code == 200, r.json()
-    assert r.json()["stopped"] == []
+    assert r.json() == {"stopped": [], "stopped_waves": []}
 
 
 @pytest.mark.e2e
@@ -70,7 +70,7 @@ def test_stop_by_report_on_an_idle_report_stops_nothing(
     report = create_report(title=f"idle-{uuid.uuid4().hex[:8]}", user_token=token, org_id=org_id, data_sources=[])
     r = test_client.post(f"/api/reports/{report['id']}/completions/stop", headers=_headers(token, org_id))
     assert r.status_code == 200, r.json()
-    assert r.json()["stopped"] == []
+    assert r.json() == {"stopped": [], "stopped_waves": []}
 
 
 @pytest.mark.e2e

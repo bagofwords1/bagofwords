@@ -404,8 +404,10 @@ async def stop_report_completions(
 
     Same effect as `POST /api/completions/{id}/sigkill`, for callers that only
     know the report: a non-streaming `POST .../completions` returns the
-    completion id only after the run has ended. Returns `{"stopped": [...]}`,
-    empty when nothing was running.
+    completion id only after the run has ended. Also stops the report's active
+    sub-agent waves. Returns `{"stopped": [...], "stopped_waves": [...]}`.
+    An empty `stopped` means no turn was running yet or any more: a stop sent
+    the instant a run is submitted can precede its row, so retry it then.
     """
     return await completion_service.stop_report_runs(db, report_id, current_user, organization)
 

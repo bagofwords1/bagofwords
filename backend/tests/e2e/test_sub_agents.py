@@ -479,6 +479,39 @@ def test_stop_one_child_keeps_wave_alive_and_stop_wave_skips_fan_in(
 
 
 @pytest.mark.e2e
+def test_stop_by_report_also_stops_running_sub_agent_waves(
+    live_client, create_user, login_user, whoami, create_report, create_llm_provider_and_models,
+    monkeypatch, scripted_llm,
+):
+    """POST /reports/{id}/completions/stop leaves nothing running in the report:
+    sigkill alone does not reach sub-agents, and a wave left running would fan
+    in and start the agent again after the caller stopped it."""
+    hyps = [("Slow A hypothesis", "slow"), ("Slow B hypothesis", "slow")]
+    scripted_llm(hypotheses=hyps, slow_seconds=40.0)
+    report, headers, _, _ = _env(create_user, login_user, whoami, create_report, create_llm_provider_and_models, monkeypatch, "Stop report")
+    rid = report["id"]
+    _post_completion(live_client, rid, "Why did paid orders drop?", headers)
+    data = _wait_for(lambda: (lambda d: d if d["waves"] and d["waves"][-1]["status"] == "running" else None)(_sub_agents(live_client, rid, headers)),
+                     timeout_s=60, what="wave to start")
+    wave_id = data["waves"][-1]["id"]
+
+    r = live_client.post(f"/api/reports/{rid}/completions/stop", headers=headers)
+    assert r.status_code == 200, r.text
+    assert [w["id"] for w in r.json()["stopped_waves"]] == [wave_id]
+    assert r.json()["stopped_waves"][0]["status"] == "stopped"
+
+    data = _sub_agents(live_client, rid, headers)
+    assert data["waves"][-1]["status"] == "stopped"
+    assert all(x["status"] == "interrupted" for x in data["waves"][-1]["sub_agents"]), data["waves"][-1]["sub_agents"]
+    assert data["background_tasks"] == []
+
+    # Nothing left: a second stop finds no turn and no wave.
+    r = live_client.post(f"/api/reports/{rid}/completions/stop", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"stopped": [], "stopped_waves": []}
+
+
+@pytest.mark.e2e
 def test_stop_reaches_a_child_that_is_still_starting(
     live_client, create_user, login_user, whoami, create_report, create_llm_provider_and_models,
     monkeypatch, scripted_llm,
