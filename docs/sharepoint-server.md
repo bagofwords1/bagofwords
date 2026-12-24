@@ -107,8 +107,7 @@ A restricted account reading a known denied file must fail. No fixture files are
 created on SharePoint by this script.
 
 Remaining deployment checks: actual NTLM/Kerberos negotiation, endpoint exposure,
-public URL/alternate-access mappings, permissions, and farm query limits. See the
-[2010 feedback loop and source comparison](feedback-loops/sharepoint-2010.md).
+public URL/alternate-access mappings, permissions, and farm query limits.
 
 ## Lists (`sharepoint_onprem_lists`)
 
@@ -242,7 +241,7 @@ Kerberos configuration and fail-closed behavior have deterministic tests, but
 **live Kerberos is not verified**: the provided site advertises NTLM only and
 no private KDC/keytab was supplied. Acceptance requires a real Kerberos-only
 session plus server-side authentication evidence, ticket expiry/rotation tests,
-and denied-user tests. See the [feedback loop](feedback-loops/sharepoint-onprem-connector.md).
+and denied-user tests.
 
 References: [Microsoft SharePoint REST files](https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-folders-and-files-with-rest),
 [ResourcePath names](https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/supporting-and-in-file-and-folder-with-the-resourcepath-api),

@@ -3,7 +3,7 @@
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
-const OUT = process.argv[2] || '../media/prometheus';
+const OUT = process.argv[2] || '/tmp/ui-evidence/prometheus';
 const BASE = 'http://localhost:3000';
 const EMAIL = 'admin@example.com';
 const PASSWORD = 'Password123!';

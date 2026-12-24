@@ -159,8 +159,7 @@ If you change a token's value, run `node scripts/check-contrast.mjs` — it
 recomputes every pairing the stylesheet asserts and fails on a regression.
 
 **Organization branding.** An organization can replace the accent, the dark
-page colour, the fonts and the corner radius (Settings → Branding;
-`docs/design/org-branding.md`). It does so by overriding variables at
+page colour, the fonts and the corner radius (Settings → Branding). It does so by overriding variables at
 runtime, so a colour only follows the brand if it resolves through one:
 
 - `blue-*` and Nuxt UI `primary` read `--bow-accent-50…950`; `gray-*` reads
@@ -193,8 +192,8 @@ Do not add to that pile.
 ### UI evidence (mandatory)
 
 Any change touching `pages/`, `components/`, `layouts/`, or `assets/` must
-include before/after **screenshots** in the PR description — and a short
-**GIF/video** when the change is a flow, animation, or streaming UI. Skip only
+come with before/after **screenshots** (stored in Linear and the PR, never
+committed) — and a short **GIF/video** when the change is a flow, animation, or streaming UI. Skip only
 for refactors with zero visual effect, and say so in the PR description. Full
 capture procedure: `.agents/skills/ui-evidence/SKILL.md`. For RTL-affecting
 work, include a Hebrew (`he`) capture as well.
@@ -209,7 +208,7 @@ work, include a Hebrew (`he`) capture as well.
   `he`/`ar`/`fa`/`ur`).
 - **Catalog authoring**: always add the same key path to every catalog in
   one pass (a missing key falls back to English). The sync check in
-  `docs/design/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
+  `docs/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
   never concatenation.
 - **In templates**: `$t('ns.key')` or `:placeholder="$t(...)"`. For inline
   markup, use `<i18n-t keypath="..." tag="span">` with named slots.

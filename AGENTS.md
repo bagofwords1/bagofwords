@@ -24,6 +24,28 @@ be able to *navigate and reproduce*), distilled from this repo's own issues/PRs:
   **context map** — ordered so a reviewer can decide from the first screen and a
   future agent can navigate the change from the bottom.
 
+### Where write-ups go
+
+- **Docs needed to work on the code** (such as `docs/i18n.md`), user guides
+  and `AGENTS.md` files: in this repo.
+- **Design docs, plans and research**: the team's Linear docs, not this repo.
+- **Feedback-loop, QA and UI-audit reports, screenshots and recordings**: Linear
+  ("Feedback loops" folder), with a short summary in the PR description. Without
+  Linear, give them to whoever asked. Never commit them, not even temporarily: this
+  repo is public and its history keeps deleted files.
+- **Unfixed security findings, customer details, business plans**: never in this
+  public repo or its PRs. Raise them privately.
+
+**Search before you build.** Before a new feature, connector, migration or
+architectural change, search the team's Linear docs for the area (one or two short
+searches). Skip it for small fixes. A doc records what was true when it was written:
+where it disagrees with the code, trust the code and say so. If Linear isn't
+connected, say so in one line and carry on. Never copy internal Linear content,
+links or ids into code, commits or PRs.
+
+`docs/feedback-loops/` and `docs/design/` moved to Linear; don't recreate them. Some code
+comments still cite files there: search Linear for the file name.
+
 ### Agent skills
 
 Reusable agent procedures live in `.agents/skills/<name>/SKILL.md`
@@ -31,7 +53,7 @@ Reusable agent procedures live in `.agents/skills/<name>/SKILL.md`
 one of these tasks:
 
 - **sandbox-feedback-loop** — build a runnable reproduce→fix→verify loop for
-  any bug/feature; reports land in `docs/feedback-loops/`.
+  any bug/feature; the write-up goes to Linear, with a summary in the PR.
 - **qa** — map all user-facing functionality (`docs/qa/functionality-map.md`),
   then live-test flows against a running stack.
 - **ui-audit** — sweep a page group control by control (every button, link,
@@ -67,7 +89,7 @@ In a DevBox, read the next section first: it replaces most of their setup role.
 Check `echo $BOW_SANDBOX_DEVBOX` before following any boot, seed or environment step.
 If it is `1` you are in a managed DevBox: the stack is already booted, migrated and
 provisioned, and the rules below **win over** whatever a skill, design doc,
-`docs/feedback-loops/*` doc, README or `tools/agent/*` header says. If it is unset or
+README or `tools/agent/*` header says. If it is unset or
 `0`, ignore this section. Those docs were mostly written for fresh cloud sandboxes, so
 read their setup steps through this table:
 
@@ -109,7 +131,7 @@ anything RTL must work for `he` (`ar` is RTL too).
 **Catalogs** live at the repo root, one per locale: `locales/<code>.json`.
 Every catalog should have the same shape as `en.json`; a missing key falls
 back to English. Nothing in CI enforces this yet — run the sync check snippet
-in `docs/design/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
+in `docs/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
 "הנחיות" (never "הוראות"), "גלריה" (never "לוח מחוונים"),
 "בדיקות איכות" (never "הערכות").
 
@@ -126,5 +148,5 @@ backend/app/services/...         emails, LLM prompts, and typed errors each
                                  pull their own locale (see backend/AGENTS.md)
 ```
 
-See `docs/design/i18n.md` for authoring rules, ESLint-plugin-vue-i18n
+See `docs/i18n.md` for authoring rules, ESLint-plugin-vue-i18n
 config, the catalog sync check, and RTL conventions.

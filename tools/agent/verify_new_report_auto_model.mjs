@@ -1,6 +1,6 @@
 // Feedback loop: PromptBoxV2 opens NEW reports unpinned; OLD reports keep
 // the model stored on them. With the router off the unpinned pick is labelled
-// "Default · <model name>"; "Auto" is kept for the router. See docs/feedback-loops/2026-12-16-new-report-auto-model.md
+// "Default · <model name>"; "Auto" is kept for the router.
 //
 //   tools/agent/boot_stack.sh --dev
 //   cd backend && uv run python ../tools/agent/seed_org.py --demo   # an agent, so send is enabled

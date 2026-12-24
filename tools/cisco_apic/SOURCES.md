@@ -68,4 +68,3 @@ the synthetic story.
 - DataDog Cisco ACI integration: https://github.com/DataDog/integrations-core/tree/master/cisco_aci
 - Signature auth walkthrough: https://community.cisco.com/t5/data-center-documents/cisco-apic-signature-based-transactions-rest-api-using-postman/m-p/3388216
 - Read access for non-admin users: https://community.cisco.com/t5/application-centric-infrastructure/cisco-aci-read-access-to-rest-apis-using-non-admin-user/m-p/4034818
-- Research write-up: `docs/design/cisco-apic-connector-research.md`

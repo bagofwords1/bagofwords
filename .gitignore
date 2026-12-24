@@ -88,3 +88,6 @@ tools/agent/node_modules
 
 # Audit-log spill files written at runtime (and by test runs)
 backend/data/audit-spill/
+
+# UI evidence goes to Linear and the PR, never into git (.agents/skills/ui-evidence).
+**/media/pr/
