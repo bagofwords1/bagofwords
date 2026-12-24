@@ -3200,7 +3200,8 @@
       "send_broadcasts": "Envoyer des diffusions",
       "manage_broadcasts": "Gérer les diffusions",
       "create_harnesses": "Créer des harnais",
-      "manage_harnesses": "Gérer les harnais"
+      "manage_harnesses": "Gérer les harnais",
+      "share_to_organization": "Partager avec toute l'organisation"
     },
     "delete": "Supprimer",
     "duplicate": "Dupliquer",
@@ -3223,7 +3224,8 @@
       "other": "Autres",
       "workspace": "Espace de travail",
       "broadcasts": "Diffusions",
-      "harnesses": "Harnais"
+      "harnesses": "Harnais",
+      "dashboards": "Tableaux de bord"
     },
     "permissionHints": {
       "create_data_source": "Créer des agents sur les connexions accessibles",
@@ -3246,7 +3248,8 @@
       "send_broadcasts": "Approuver et envoyer les diffusions qu'ils peuvent modifier",
       "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions",
       "create_harnesses": "Créer des harnais et gérer ceux qu'ils ont créés",
-      "manage_harnesses": "Modifier, partager et supprimer tout harnais, et définir le défaut de l'organisation"
+      "manage_harnesses": "Modifier, partager et supprimer tout harnais, et définir le défaut de l'organisation",
+      "share_to_organization": "Partager des tableaux de bord avec toute l'organisation ou par lien public. Sans cette permission, seulement avec des personnes et groupes choisis."
     },
     "fullAdminHint": "Peut tout faire dans l'organisation",
     "fullAdminAccessTab": "L'accès administrateur complet inclut tous les agents, connexions et modèles.",

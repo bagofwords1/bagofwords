@@ -243,7 +243,7 @@
                                 </template>
                                 <template #option="{ option }">
                                     <!-- Public without make_public (collab01): listed, off, and says why. -->
-                                    <div class="flex items-start gap-2.5 py-0.5" :data-testid="option.disabledReason ? 'share-public-locked' : undefined">
+                                    <div class="flex items-start gap-2.5 py-0.5" :data-testid="option.disabledReason ? (option.value === 'internal' ? 'share-org-locked' : 'share-public-locked') : undefined">
                                         <Icon :name="option.icon" class="w-4 h-4 flex-shrink-0 mt-0.5 text-ink-muted" />
                                         <div class="flex flex-col">
                                             <span class="text-sm">{{ option.label }}</span>
@@ -335,6 +335,7 @@
 <script lang="ts" setup>
 import { ref, computed, watch } from 'vue'
 import RoleSelect from '~/components/dashboard/share/RoleSelect.vue'
+import { useCan } from '~/composables/usePermissions'
 
 const props = withDefaults(defineProps<{
     report: any
@@ -427,17 +428,32 @@ const storedVisibility = computed(() => (dashboardMode.value
     : (props.report?.[visibilityField.value] || 'none')))
 const publicOffByOrg = computed(() => !publicSharingAllowed.value && storedVisibility.value !== 'public')
 const publicLinkSuspended = computed(() => !publicSharingAllowed.value && storedVisibility.value === 'public')
-const generalOptions = computed(() => [
-    { value: 'restricted', label: t('dashboardCollab.share.restricted'), description: t('dashboardCollab.share.restrictedDesc'), icon: 'heroicons:lock-closed' },
-    { value: 'internal', label: t('share.visibilityInternal'), description: t('dashboardCollab.share.organizationDesc'), icon: 'heroicons:building-office' },
-    {
-        value: 'public', label: t('share.visibilityPublic'), description: t('dashboardCollab.share.publicDesc'), icon: 'heroicons:globe-alt',
-        disabled: publicOffByOrg.value || publicLocked.value,
-        disabledReason: publicOffByOrg.value
-            ? t('share.visibilityPublicDisabledDesc')
-            : publicLocked.value ? tm('dashboardCollab.share.publicOwnerOnly', props.artifactMode) : '',
-    },
-])
+// Org permission share_to_organization (org_sharing_policy): without it a
+// dashboard goes to chosen people and groups only. The organization and the
+// link stay listed, off, with the reason; one it already has stays selectable
+// (re-saving it widens nothing). Conversations are not gated.
+const orgWideRoleLocked = (value: string) => props.shareType === 'artifact'
+    && !useCan('share_to_organization') && storedVisibility.value !== value
+const generalOptions = computed(() => {
+    const internalLocked = orgWideRoleLocked('internal')
+    const publicRoleLocked = orgWideRoleLocked('public')
+    return [
+        { value: 'restricted', label: t('dashboardCollab.share.restricted'), description: t('dashboardCollab.share.restrictedDesc'), icon: 'heroicons:lock-closed' },
+        {
+            value: 'internal', label: t('share.visibilityInternal'), description: t('dashboardCollab.share.organizationDesc'), icon: 'heroicons:building-office',
+            disabled: internalLocked,
+            disabledReason: internalLocked ? t('share.visibilityOrgWideRoleDesc') : '',
+        },
+        {
+            value: 'public', label: t('share.visibilityPublic'), description: t('dashboardCollab.share.publicDesc'), icon: 'heroicons:globe-alt',
+            disabled: publicOffByOrg.value || publicLocked.value || publicRoleLocked,
+            disabledReason: publicOffByOrg.value
+                ? t('share.visibilityPublicDisabledDesc')
+                : publicRoleLocked ? t('share.visibilityOrgWideRoleDesc')
+                : publicLocked.value ? tm('dashboardCollab.share.publicOwnerOnly', props.artifactMode) : '',
+        },
+    ]
+})
 const generalAccess = computed(() => (['internal', 'public'].includes(currentVisibility.value) ? currentVisibility.value : 'restricted'))
 const generalOption = computed(() => generalOptions.value.find(o => o.value === generalAccess.value) || generalOptions.value[0])
 // The list shows for a dashboard always (its editors), for a conversation
@@ -863,7 +879,7 @@ const saveVisibility = async (visibility: string, userIds?: string[], groupIds?:
 // the viewer list server-side, so it lands on private.
 const onGeneralAccessChange = async (value: string) => {
     if (value === generalAccess.value) return
-    if (value === 'public' && publicOffByOrg.value) return
+    if (generalOptions.value.find(o => o.value === value)?.disabled) return
     const target = value === 'restricted' ? 'none' : value
     currentVisibility.value = target
     await saveVisibility(target)

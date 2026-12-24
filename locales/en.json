@@ -3751,7 +3751,8 @@
       "send_broadcasts": "Send broadcasts",
       "manage_broadcasts": "Manage broadcasts",
       "create_harnesses": "Create harnesses",
-      "manage_harnesses": "Manage harnesses"
+      "manage_harnesses": "Manage harnesses",
+      "share_to_organization": "Share with the whole organization"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3774,7 +3775,8 @@
       "other": "Other",
       "workspace": "Workspace",
       "broadcasts": "Broadcasts",
-      "harnesses": "Harnesses"
+      "harnesses": "Harnesses",
+      "dashboards": "Dashboards"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3797,7 +3799,8 @@
       "send_broadcasts": "Approve and send broadcasts they can edit",
       "manage_broadcasts": "See, edit, approve and pause every broadcast",
       "create_harnesses": "Create harnesses and manage the ones they created",
-      "manage_harnesses": "Edit, share and delete any harness, and set the organization default"
+      "manage_harnesses": "Edit, share and delete any harness, and set the organization default",
+      "share_to_organization": "Share dashboards with everyone in the organization or by public link. Without it, only with chosen people and groups."
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -7807,6 +7810,7 @@
     "visibilityPublic": "Anyone with link",
     "visibilityPublicDesc": "Anyone can view",
     "visibilityPublicDisabledDesc": "Turned off by your organization's admin",
+    "visibilityOrgWideRoleDesc": "Your role can share only with specific people and groups",
     "runOnBehalf": "Run on my behalf",
     "runOnBehalfDesc": "This dashboard uses per-user data connections. By default viewers run it with their own connection; turn this on to let their runs use yours. Each viewer still sees only their own results.",
     "runOnBehalfDescDoc": "This document uses per-user data connections. By default viewers run it with their own connection; turn this on to let their runs use yours. Each viewer still sees only their own results.",
@@ -8086,6 +8090,7 @@
     "dashboard.published_since": "{by} published this dashboard since your draft started.",
     "dashboard.draft_name_taken": "A draft with this name already exists.",
     "sharing.public_disabled": "Public link sharing is turned off for this organization.",
+    "sharing.org_wide_not_allowed": "You can share this only with specific people and groups. Sharing with the whole organization or by public link is turned off for your role.",
     "host_app.not_found": "That host application doesn't exist.",
     "host_app.disabled": "This application's access to BOW is turned off.",
     "host_app.config_invalid": "This sign-in setup can't work: {field}.",

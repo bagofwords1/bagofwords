@@ -3200,7 +3200,8 @@
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gerenciar comunicados",
       "create_harnesses": "Criar harnesses",
-      "manage_harnesses": "Gerenciar harnesses"
+      "manage_harnesses": "Gerenciar harnesses",
+      "share_to_organization": "Compartilhar com toda a organização"
     },
     "delete": "Excluir",
     "duplicate": "Duplicar",
@@ -3223,7 +3224,8 @@
       "other": "Outros",
       "workspace": "Espaço de trabalho",
       "broadcasts": "Comunicados",
-      "harnesses": "Harnesses"
+      "harnesses": "Harnesses",
+      "dashboards": "Painéis"
     },
     "permissionHints": {
       "create_data_source": "Criar agentes nas conexões que podem usar",
@@ -3246,7 +3248,8 @@
       "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
       "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados",
       "create_harnesses": "Criar harnesses e gerenciar os que criaram",
-      "manage_harnesses": "Editar, compartilhar e excluir qualquer harness e definir o padrão da organização"
+      "manage_harnesses": "Editar, compartilhar e excluir qualquer harness e definir o padrão da organização",
+      "share_to_organization": "Compartilhar painéis com toda a organização ou por link público. Sem esta permissão, apenas com pessoas e grupos escolhidos."
     },
     "fullAdminHint": "Pode fazer tudo na organização",
     "fullAdminAccessTab": "O acesso total de administrador inclui todos os agentes, conexões e modelos.",

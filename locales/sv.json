@@ -3200,7 +3200,8 @@
       "send_broadcasts": "Skicka utskick",
       "manage_broadcasts": "Hantera utskick",
       "create_harnesses": "Skapa selar",
-      "manage_harnesses": "Hantera selar"
+      "manage_harnesses": "Hantera selar",
+      "share_to_organization": "Dela med hela organisationen"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -3223,7 +3224,8 @@
       "other": "Övrigt",
       "workspace": "Arbetsyta",
       "broadcasts": "Utskick",
-      "harnesses": "Selar"
+      "harnesses": "Selar",
+      "dashboards": "Instrumentpaneler"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -3246,7 +3248,8 @@
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
       "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick",
       "create_harnesses": "Skapa selar och hantera dem de själva har skapat",
-      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard"
+      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard",
+      "share_to_organization": "Dela instrumentpaneler med hela organisationen eller via offentlig länk. Utan behörigheten bara med valda personer och grupper."
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",

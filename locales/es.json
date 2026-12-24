@@ -3710,7 +3710,8 @@
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gestionar comunicados",
       "create_harnesses": "Crear arneses",
-      "manage_harnesses": "Gestionar arneses"
+      "manage_harnesses": "Gestionar arneses",
+      "share_to_organization": "Compartir con toda la organización"
     },
     "delete": "Eliminar",
     "duplicate": "Duplicar",
@@ -3733,7 +3734,8 @@
       "other": "Otros",
       "workspace": "Espacio de trabajo",
       "broadcasts": "Comunicados",
-      "harnesses": "Arneses"
+      "harnesses": "Arneses",
+      "dashboards": "Paneles"
     },
     "permissionHints": {
       "create_data_source": "Crear agentes en las conexiones que pueden usar",
@@ -3756,7 +3758,8 @@
       "send_broadcasts": "Aprobar y enviar los comunicados que pueden editar",
       "manage_broadcasts": "Ver, editar, aprobar y pausar cualquier comunicado",
       "create_harnesses": "Crear arneses y gestionar los que hayan creado",
-      "manage_harnesses": "Editar, compartir y eliminar cualquier arnés, y establecer el predeterminado de la organización"
+      "manage_harnesses": "Editar, compartir y eliminar cualquier arnés, y establecer el predeterminado de la organización",
+      "share_to_organization": "Compartir paneles con toda la organización o con un enlace público. Sin este permiso, solo con personas y grupos elegidos."
     },
     "fullAdminHint": "Puede hacer todo en la organización",
     "fullAdminAccessTab": "El acceso de administrador total incluye todos los agentes, conexiones y modelos.",
@@ -7730,6 +7733,7 @@
     "visibilityPublic": "Cualquiera con el enlace",
     "visibilityPublicDesc": "Cualquiera puede ver",
     "visibilityPublicDisabledDesc": "Desactivado por el administrador de su organización",
+    "visibilityOrgWideRoleDesc": "Tu rol solo puede compartir con personas y grupos específicos",
     "runOnBehalf": "Ejecutar en mi nombre",
     "runOnBehalfDesc": "Este panel usa conexiones de datos por usuario. Por defecto, los espectadores lo ejecutan con su propia conexión; actívalo para que sus ejecuciones usen la tuya. Cada espectador sigue viendo solo sus propios resultados.",
     "runOnBehalfDescDoc": "Este documento usa conexiones de datos por usuario. Por defecto, los espectadores lo ejecutan con su propia conexión; actívalo para que sus ejecuciones usen la tuya. Cada espectador sigue viendo solo sus propios resultados.",
@@ -8011,6 +8015,7 @@
     "dashboard.published_since": "{by} publicó este panel después de que empezara tu borrador.",
     "dashboard.draft_name_taken": "Ya existe un borrador con este nombre.",
     "sharing.public_disabled": "Compartir con enlace público está desactivado en esta organización.",
+    "sharing.org_wide_not_allowed": "Solo puedes compartir esto con personas y grupos específicos. Compartir con toda la organización o por enlace público está desactivado para tu rol.",
     "host_app.not_found": "Esa aplicación anfitriona no existe.",
     "host_app.disabled": "El acceso de esta aplicación a BOW está desactivado.",
     "host_app.config_invalid": "Esta configuración de inicio de sesión no puede funcionar: {field}.",

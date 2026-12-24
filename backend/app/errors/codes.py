@@ -62,6 +62,7 @@ class ErrorCode(str, Enum):
     LOCALE_INVALID = "locale.invalid"
     MCP_DISABLED = "mcp.disabled"
     SHARING_PUBLIC_DISABLED = "sharing.public_disabled"
+    SHARING_ORG_WIDE_NOT_ALLOWED = "sharing.org_wide_not_allowed"
     MCP_DYNAMIC_PARAMS_INVALID = "mcp.dynamic_params_invalid"
     CONNECTION_USER_HEADERS_INVALID = "connection.user_headers_invalid"
 

@@ -3200,7 +3200,8 @@
       "send_broadcasts": "Rundsendungen senden",
       "manage_broadcasts": "Rundsendungen verwalten",
       "create_harnesses": "Harnesses erstellen",
-      "manage_harnesses": "Harnesses verwalten"
+      "manage_harnesses": "Harnesses verwalten",
+      "share_to_organization": "Mit der ganzen Organisation teilen"
     },
     "delete": "Löschen",
     "duplicate": "Duplizieren",
@@ -3223,7 +3224,8 @@
       "other": "Sonstiges",
       "workspace": "Arbeitsbereich",
       "broadcasts": "Rundsendungen",
-      "harnesses": "Harnesses"
+      "harnesses": "Harnesses",
+      "dashboards": "Dashboards"
     },
     "permissionHints": {
       "create_data_source": "Agenten auf nutzbaren Verbindungen erstellen",
@@ -3246,7 +3248,8 @@
       "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
       "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren",
       "create_harnesses": "Harnesses erstellen und die selbst erstellten verwalten",
-      "manage_harnesses": "Jedes Harness bearbeiten, teilen und löschen und den Standard der Organisation festlegen"
+      "manage_harnesses": "Jedes Harness bearbeiten, teilen und löschen und den Standard der Organisation festlegen",
+      "share_to_organization": "Dashboards mit der ganzen Organisation oder per öffentlichem Link teilen. Ohne diese Berechtigung nur mit ausgewählten Personen und Gruppen."
     },
     "fullAdminHint": "Darf alles in der Organisation",
     "fullAdminAccessTab": "Voller Admin-Zugriff umfasst alle Agenten, Verbindungen und Modelle.",

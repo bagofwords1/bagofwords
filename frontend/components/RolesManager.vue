@@ -477,6 +477,7 @@ const GROUPS: { key: string; perms: string[] }[] = [
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
     { key: 'harnesses', perms: ['create_harnesses', 'manage_harnesses'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
+    { key: 'dashboards', perms: ['share_to_organization'] },
     { key: 'broadcasts', perms: ['create_broadcasts', 'send_broadcasts', 'manage_broadcasts'] },
     { key: 'admin', perms: ['manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs', 'manage_identity_providers'] },
 ]
@@ -527,6 +528,7 @@ const KNOWN_PERMISSIONS = new Set([
     'manage_connection', 'create_data_sources', 'manage_data_sources',
     'create_broadcasts', 'send_broadcasts', 'manage_broadcasts',
     'create_harnesses', 'manage_harnesses',
+    'share_to_organization',
 ])
 
 function formatPermission(perm: string) {
@@ -720,7 +722,7 @@ async function runLoad(loader: () => Promise<void>) {
 const retryLoad = () => pendingLoad && runLoad(pendingLoad)
 
 // Mirrors permissions_registry.DEFAULT_ON_PERMISSIONS.
-const DEFAULT_ON_PERMISSIONS = ['access_workspace', 'view_code', 'run_custom_code']
+const DEFAULT_ON_PERMISSIONS = ['access_workspace', 'view_code', 'run_custom_code', 'share_to_organization']
 
 function openModal(role: RoleData | null, source: RoleData | null) {
     editingRole.value = role
