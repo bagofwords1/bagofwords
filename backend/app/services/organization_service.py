@@ -39,7 +39,7 @@ from app.core.user_lifecycle import (
 )
 
 if TYPE_CHECKING:  # names used only in annotations
-    from app.schemas.organization_schema import RoleSummarySchema
+    from app.schemas.organization_schema import MyAccessSchema, RoleSummarySchema
 
 logger = get_logger(__name__)
 
@@ -396,6 +396,34 @@ class OrganizationService:
 
         return roles
     
+    async def get_user_access(self, db: AsyncSession, organization: Organization, user: User) -> "MyAccessSchema":
+        """The user's roles (direct and group-inherited) and groups in this org."""
+        from app.models.group import Group
+        from app.models.group_membership import GroupMembership
+        from app.schemas.organization_schema import MyAccessSchema, MyGroupSchema
+
+        roles = await self._resolve_member_roles(
+            db, organization.id,
+            direct_principal_type="user",
+            direct_principal_id=user.id,
+            group_filter=GroupMembership.user_id == user.id,
+        )
+        groups = (await db.execute(
+            select(Group)
+            .join(GroupMembership, GroupMembership.group_id == Group.id)
+            .where(
+                GroupMembership.user_id == user.id,
+                GroupMembership.deleted_at.is_(None),
+                Group.organization_id == organization.id,
+                Group.deleted_at.is_(None),
+            )
+            .order_by(Group.name)
+        )).scalars().all()
+        return MyAccessSchema(
+            roles=roles,
+            groups=[MyGroupSchema.model_validate(g) for g in groups],
+        )
+
     async def get_member(self, db: AsyncSession, membership_id: str, organization_id: str, current_user: User) -> MembershipSchema:
         result = await db.execute(
             select(Membership)

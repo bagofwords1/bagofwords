@@ -10,7 +10,9 @@ stale.
 The prompts already instruct the model to generalize; this module adds an
 independent server-side check so an overfit instruction is rejected at the
 tool boundary with ``rejected_reason="overfit"`` and a reason the planner can
-act on (generalize or skip). The critic is a single small-model call and
+act on (generalize or skip). A person can overrule the verdict from the chat
+card ("Accept anyway", app/services/instruction_override_service.py); the agent
+cannot. Edits are not gated. The critic is a single small-model call and
 FAILS OPEN: if no LLM is available or the call errors, the instruction is
 allowed — capture must never break because the gate is unavailable.
 """

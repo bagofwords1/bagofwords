@@ -5,6 +5,7 @@
 import AddParameterTool from '~/components/tools/AddParameterTool.vue'
 import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
 import AttachFileTool from '~/components/tools/AttachFileTool.vue'
+import BowHelpTool from '~/components/tools/BowHelpTool.vue'
 import BrowserTool from '~/components/tools/BrowserTool.vue'
 import BrowserVisionTool from '~/components/tools/BrowserVisionTool.vue'
 import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
@@ -106,6 +107,8 @@ export function getToolComponent(toolName: string): any {
       return CreateDataTool
 			case 'describe_tables':
 				return DescribeTablesTool
+		case 'bow_help':
+			return BowHelpTool
 		case 'describe_entity':
 			return DescribeEntityTool
 		case 'create_and_execute_code':

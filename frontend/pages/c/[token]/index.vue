@@ -394,6 +394,7 @@ import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
+import BowHelpTool from '~/components/tools/BowHelpTool.vue'
 import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
 import ReadQueryTool from '~/components/tools/ReadQueryTool.vue'
@@ -984,6 +985,8 @@ function getToolComponent(toolName: string) {
             return CreateDataTool
         case 'describe_tables':
             return DescribeTablesTool
+        case 'bow_help':
+            return BowHelpTool
         case 'describe_entity':
             return DescribeEntityTool
         case 'read_query':

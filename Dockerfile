@@ -70,6 +70,13 @@ RUN rm -rf /opt/python/cpython-*/lib/python3*/site-packages/pip \
 COPY ./backend /app/backend
 RUN rm -f /app/backend/db/app.db
 
+# BOW's own docs, searched by the agent's bow_help tool. In the image so help
+# works air-gapped and matches this release; VERSION is copied first so a new
+# release never reuses the previous one's cached layer.
+COPY ./VERSION /app/VERSION
+COPY ./scripts/sync_bow_docs.py /app/scripts/sync_bow_docs.py
+RUN python3 /app/scripts/sync_bow_docs.py
+
 # Pre-cache tiktoken encodings for airgapped environments
 RUN TIKTOKEN_CACHE_DIR=/opt/tiktoken_cache python3 -c \
     "import tiktoken; tiktoken.get_encoding('cl100k_base'); tiktoken.get_encoding('o200k_base')"

@@ -361,6 +361,8 @@ app.include_router(entity.router, prefix="/api")
 app.include_router(completion.router)
 from app.routes import tool_jobs as _tool_job_routes  # noqa: E402
 app.include_router(_tool_job_routes.router)
+from app.routes import instruction_override as _instruction_override_routes  # noqa: E402
+app.include_router(_instruction_override_routes.router)
 app.include_router(completion_feedback.router, prefix="/api")
 app.include_router(file.router, prefix="/api")
 app.include_router(file_reference.router, prefix="/api")

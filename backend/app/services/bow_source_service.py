@@ -11,6 +11,7 @@ from app.models.step import Step
 from app.models.user import User
 from app.models.report import Report
 from app.models.data_source import DataSource
+from app.models.completion import Completion
 from app.services.folder_monitoring import execution_links, readable_reports
 from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
 from app.services.diagnosis.compiler import compile_query, tool_match_conditions, stale_clause
@@ -28,6 +29,11 @@ from app.services.diagnosis.service import diagnosis_service, RunQueryParams, _u
 
 RUN_FIELDS = {
     "run_id": AE.id, "report_id": AE.report_id, "completion_id": AE.completion_id,
+    # A run has two completions: its reply (completion_id) and the user
+    # message it answered. The Trace shows both, and completion_id: finds the
+    # run by either, so the row carries both for the reader to match.
+    "user_message_id": select(Completion.parent_id).where(Completion.id == AE.completion_id)
+                       .correlate(AE).scalar_subquery(),
     "created_at": AE.created_at, "prompt": AE.prompt_text, "error": AE.error_text,
     "user_id": AE.user_id, "user_name": User.name, "user_email": User.email,
     "report_title": Report.title, "platform": AE.platform,
@@ -198,6 +204,30 @@ def _text_matcher(op, values):
     return lambda text: any(n in text for n in needles)
 
 
+def _searchable_text(result):
+    """The text tool.output matches in a full result: what the tool said.
+    The top level is BOW's envelope (success, error_message, file_id ...):
+    its values count (a connection or file name), its key names do not, or
+    "error" would match every call through the always-present error_message
+    key. Below it is the tool's own response, keys included ({"error": ...})."""
+    import json
+    parts = []
+
+    def walk(value, keys):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                if keys:
+                    parts.append(str(k))
+                walk(v, True)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v, True)
+        elif value is not None and not isinstance(value, bool):
+            parts.append(value if isinstance(value, str) else json.dumps(value, default=str))
+    walk(result, False)
+    return "\n".join(parts).lower()
+
+
 async def _search_full_results(db, base, ast, ctx):
     """Find each tool.output term's text inside calls' full results, and hand
     the matching call ids to the compiler (ctx.output_matches).
@@ -206,7 +236,6 @@ async def _search_full_results(db, base, ast, ctx):
     only the application can read it. Results of calls that created a step
     are left out (their rows follow the step's own visibility; their errors
     are in tool.error), and so are memory calls (private to their owner)."""
-    import json
     from app.services.diagnosis.compiler import _tool_condition
     terms = _output_terms(ast)
     if not terms:
@@ -225,7 +254,38 @@ async def _search_full_results(db, base, ast, ctx):
         matches = _text_matcher(node["op"], node["values"])
         ctx.output_matches[node.get("_pos")] = [
             str(cid) for cid, result in rows
-            if result is not None and matches(json.dumps(result, ensure_ascii=False, default=str).lower())]
+            if result is not None and matches(_searchable_text(result))]
+
+
+async def _unknown_agent_notices(db, organization, scope_ids, ast):
+    """agent: values that name no agent this reader can see (a folder's name,
+    a typo), with the names that do exist, so an empty result is not read as
+    "nothing happened"."""
+    from sqlalchemy import or_
+    from app.services.diagnosis.compiler import _ci_eq, _wild
+    terms, stack = [], [(ast or {}).get("root")]
+    while stack:
+        node = stack.pop()
+        if not node:
+            continue
+        if node["t"] == "term" and node["field"] == "agent" and node["op"] != "has":
+            terms.append(node)
+        children = node.get("c")
+        stack.extend(children if isinstance(children, list) else [children] if isinstance(children, dict) else [])
+    if not terms:
+        return []
+    visible = select(DataSource.name).where(DataSource.organization_id == str(organization.id))
+    if scope_ids is not None:
+        visible = visible.where(DataSource.id.in_(scope_ids))
+    notes = []
+    for t in terms:
+        values = [v["s"] for v in t["values"]]
+        match = _wild(DataSource.name, values[0]) if t["op"] == "wild" else or_(*[_ci_eq(DataSource.name, v) for v in values])
+        if await db.scalar(visible.where(match).limit(1)) is None:
+            names = sorted({n for n in (await db.execute(visible.limit(50))).scalars() if n})
+            notes.append(f'agent:{", ".join(values)} matches no agent (a folder is not an agent). '
+                         f'Agents: {", ".join(names) or "none in scope"}.')
+    return notes
 
 
 def _instruction_label(item):
@@ -687,6 +747,7 @@ class BowSourceService:
         notices = _query_notices(q, parsed.ast)
         if not records:
             notices += _empty_notices(parsed.ast, start, end)
+            notices += await _unknown_agent_notices(db, organization, scope_ids, parsed.ast)
         if notices:
             # code_execution.QUERY_NOTICE_ATTR: printed beside the code's output.
             df.attrs["bow_notice"] = " ".join(notices)

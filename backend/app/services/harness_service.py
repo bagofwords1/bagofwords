@@ -371,6 +371,8 @@ class HarnessService:
         harness.is_default = False
         harness.deleted_at = datetime.utcnow()
         db.add(harness)
+        from app.services.harness_decision_service import harness_decision_service
+        await harness_decision_service.delete_for_harness(db, organization, harness)
         # The unique constraint on grants covers deleted rows, so remove them.
         await db.execute(sa_delete(ResourceGrant).where(
             ResourceGrant.resource_type == RESOURCE, ResourceGrant.resource_id == str(harness.id)))

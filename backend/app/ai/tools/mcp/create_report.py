@@ -118,6 +118,8 @@ class CreateReportTool(MCPTool):
     """
 
     name = "create_report"
+    read_only_hint = False
+    destructive_hint = False
     description = (
         "Create a new analysis session (report). "
         "Call this once at the start of a conversation to get a report_id. "

@@ -7,7 +7,7 @@ from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, console_scope
 from app.ee.license import require_enterprise
-from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics
+from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics, CostBreakdownPage
 from typing import Literal, Optional
 from datetime import datetime
 import logging
@@ -146,11 +146,14 @@ async def get_llm_usage(
 @require_enterprise(feature="cost_dashboard")
 async def get_cost_metrics(
     group_by: str = "model",
-    granularity: Literal["day", "month"] = Query(
-        "day", description="Bucket size of `timeseries` and of each item's `series` (UTC): day → YYYY-MM-DD, month → YYYY-MM."
+    granularity: Literal["day", "month", "auto"] = Query(
+        "day", description="Bucket size of `timeseries` and of each item's `series` (UTC): day → YYYY-MM-DD, month → YYYY-MM, auto → day for ranges up to about four months, else month."
     ),
     item_series: bool = Query(
         False, description="Also return a dense per-period `series` on every breakdown item (e.g. monthly cost per model)."
+    ),
+    include_items: bool = Query(
+        True, description="Set to false for totals and timeseries only; read rows from /console/metrics/cost/breakdown."
     ),
     params: MetricsQueryParams = Depends(),
     organization: Organization = Depends(get_current_organization),
@@ -164,6 +167,35 @@ async def get_cost_metrics(
     _result = await console_service.get_cost_metrics(
         db, organization, scope.scoped_params(params),
         group_by=group_by, granularity=granularity, item_series=item_series,
+        include_items=include_items,
+    )
+    await release_request_db(db)
+    return _result
+
+@router.get("/console/metrics/cost/breakdown", response_model=CostBreakdownPage)
+@require_enterprise(feature="cost_dashboard")
+async def get_cost_breakdown(
+    group_by: Literal["model", "provider", "user", "data_source", "group", "scope"] = "user",
+    granularity: Literal["day", "month", "auto"] = "day",
+    item_series: bool = Query(
+        False, description="Also return a dense per-period `series` on every item. Needs `limit` of at most 50."
+    ),
+    search: Optional[str] = Query(None, max_length=200, description="Case-insensitive match on the row's name (or a user's email)."),
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
+    offset: int = Query(0, ge=0),
+    params: MetricsQueryParams = Depends(),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    scope: ConsoleScope = Depends(console_scope)
+):
+    """One page of LLM spend per user, group, model, etc., highest cost first."""
+    if item_series and (limit is None or limit > 50):
+        raise HTTPException(status_code=422, detail="item_series needs a limit of at most 50")
+    _result = await console_service.get_cost_breakdown(
+        db, organization, scope.scoped_params(params),
+        group_by=group_by, granularity=granularity, item_series=item_series,
+        search=search, limit=limit, offset=offset,
     )
     await release_request_db(db)
     return _result

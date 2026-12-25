@@ -58,7 +58,8 @@ _GLOSSARY = """Words users say, and the query that means them (the organization'
 - one specific conversation, order, customer or value -> query it (tool.args:<value>, or the run's prompt text)
   and answer from its rows; never guess whether it was counted.
 - an id the user pastes (from the Trace, a link, a file name) -> use the key when you know what it is:
-  run_id:<id>, report_id:<id>, completion_id:<id> (the reply or the user message), call_id:<id> (tool execution
+  run_id:<id>, report_id:<id>, completion_id:<id> (the reply OR the user message: a run has both, in the columns
+  completion_id = the reply and user_message_id = the user's message; the id matches if it equals either), call_id:<id> (tool execution
   id), step_id:<id>. Unsure: put the bare id in query; a bare id matches every one of those, and also a file or object id inside a call's
   arguments or result summary. On tool_calls a call's id returns that call; a run's id returns all its calls.
 - a message the user says a tool returned ("Object not found", "query failed", a code) -> search it:
@@ -74,7 +75,13 @@ _REPORTING = """When answering from this source:
   filter, answer without it, or guess.
 - 0 rows comes with a note on what was searched. Answer from it (the window, the conversations searched); never
   claim an id or record does not exist, is "in another layer" or "not indexed".
-- Count what the user asked about (calls vs runs) and say which one you counted."""
+- Count what the user asked about (calls vs runs) and say which one you counted.
+- Counts come from the query, never from reading rows: put every condition in query (tool.outcome:, tool.output:,
+  tool:, agent:) so the server returns only the calls that match; then count in code (len, value_counts on
+  step_agent_names exploded, groupby). Request only the columns the count needs, not output. Never decide per row
+  whether a call failed by reading output or output_preview.
+  Example, failed or empty MCP calls per sub-agent: query 'tool:execute_mcp (tool.outcome:(error OR empty) OR
+  tool.output:("<text the user named>"))', columns ["call_id","run_id","step_agent_names"], then explode and count."""
 
 
 def query_reference() -> str:

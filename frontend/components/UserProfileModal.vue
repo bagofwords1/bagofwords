@@ -116,6 +116,38 @@
               </UButton>
             </div>
 
+            <!-- An app user sees only name, photo and email: the sections below
+                 read workspace APIs they cannot reach (core/workspace_access). -->
+            <template v-if="!appUser">
+            <!-- Roles and groups in the active organization (read-only) -->
+            <div v-if="access" class="pt-2 border-t border-line space-y-3" data-testid="profile-access">
+              <div>
+                <div class="text-sm font-medium text-ink">{{ $t('profile.general.accessTitle') }}</div>
+                <p class="text-xs text-ink-muted mt-0.5">{{ $t('profile.general.accessSubtitle') }}</p>
+              </div>
+              <div class="space-y-1.5" data-testid="profile-roles">
+                <div class="text-xs font-medium text-ink-2">{{ $t('profile.general.roles') }}</div>
+                <div v-if="access.roles.length" class="flex flex-wrap gap-1.5">
+                  <UBadge v-for="r in access.roles" :key="r.id" size="xs" :color="roleGroup(r) ? 'blue' : 'gray'" variant="subtle" class="max-w-full">
+                    <span class="truncate">{{ r.name.charAt(0).toUpperCase() + r.name.slice(1) }}</span>
+                    <span v-if="roleGroup(r)" class="ms-1 opacity-70 truncate">{{ $t('profile.general.viaGroup', { group: roleGroup(r) }) }}</span>
+                  </UBadge>
+                </div>
+                <p v-else class="text-xs text-ink-muted italic">{{ $t('profile.general.noRoles') }}</p>
+              </div>
+              <div class="space-y-1.5" data-testid="profile-groups">
+                <div class="text-xs font-medium text-ink-2">{{ $t('profile.general.groups') }}</div>
+                <!-- A directory can put someone in hundreds of groups, so the list scrolls. -->
+                <div v-if="access.groups.length" class="rounded-md border border-line divide-y divide-line max-h-48 overflow-y-auto">
+                  <div v-for="g in access.groups" :key="g.id" class="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                    <span class="text-ink-2 truncate" :title="g.name">{{ g.name }}</span>
+                    <UBadge size="xs" color="gray" variant="subtle" class="shrink-0">{{ groupSource(g) }}</UBadge>
+                  </div>
+                </div>
+                <p v-else class="text-xs text-ink-muted italic">{{ $t('profile.general.noGroups') }}</p>
+              </div>
+            </div>
+
             <!-- Personal default LLM model -->
             <div class="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-3">
               <div>
@@ -243,6 +275,7 @@
                 </div>
               </div>
             </div>
+            </template>
           </div>
 
           <!-- Custom Instructions (membership note) -->
@@ -590,10 +623,17 @@ import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 import UserMemoryPanel from '~/components/profile/UserMemoryPanel.vue'
 
-// `only`: show just that section. The app launcher opens the modal on
-// 'apiKeys' for an app user holding `access_api`: every other section reads
-// workspace APIs they cannot reach.
-const props = defineProps<{ modelValue: boolean; only?: 'apiKeys' }>()
+// `appUser`: the app launcher opens the modal for an app user (no
+// `access_workspace`). It shows General cut down to name, photo and email,
+// plus API Keys when `apiKeys` is set (the user holds `access_api`): every
+// other section reads workspace APIs they cannot reach. `tab` is the section
+// it opens on.
+const props = defineProps<{
+  modelValue: boolean
+  appUser?: boolean
+  apiKeys?: boolean
+  tab?: 'general' | 'apiKeys'
+}>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
 
 const isOpen = computed({
@@ -611,7 +651,12 @@ const colorMode = useColorMode()
 const activeTab = ref<'general' | 'instructions' | 'memory' | 'usage' | 'apiKeys' | 'mcp' | 'appearance'>('general')
 
 const navItems = computed(() => {
-  if (props.only === 'apiKeys') return [{ key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' }]
+  if (props.appUser) {
+    return [
+      { key: 'general', label: t('profile.nav.general'), icon: 'i-heroicons-user-circle' },
+      ...(props.apiKeys ? [{ key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' }] : []),
+    ]
+  }
   const items: any[] = [
     { key: 'general', label: t('profile.nav.general'), icon: 'i-heroicons-user-circle' },
     { key: 'instructions', label: t('profile.nav.instructions'), icon: 'i-heroicons-sparkles' },
@@ -774,6 +819,8 @@ async function saveDefaultModel(modelId: string | null) {
     if (res.status.value !== 'success') {
       throw new Error((res.error?.value as any)?.data?.detail || t('profile.general.defaultModelFailed'))
     }
+    // The modal opens over the page: a prompt box behind it names this default.
+    window.dispatchEvent(new CustomEvent('default-model:changed', { detail: { modelId } }))
     toast.add({ title: t('profile.general.defaultModelSaved'), color: 'green' })
   } catch (e: any) {
     userDefaultModelId.value = previous
@@ -815,6 +862,25 @@ async function saveCheckins(enabled: boolean) {
     savingCheckins.value = false
   }
 }
+
+// --- General: own roles and groups (read-only) ---
+interface MyRole { id: string; name: string; source: string }
+interface MyGroup { id: string; name: string; external_provider: string | null }
+const access = ref<{ roles: MyRole[]; groups: MyGroup[] } | null>(null)
+
+async function loadAccess() {
+  try {
+    const res = await useMyFetch('/users/me/access')
+    access.value = res.status.value === 'success' ? (res.data.value as any) : null
+  } catch {
+    access.value = null // non-fatal; the section stays hidden
+  }
+}
+
+// Name of the group a role is inherited from; '' when assigned directly.
+const roleGroup = (r: MyRole) => (r.source.startsWith('group:') ? r.source.slice('group:'.length) : '')
+// Synced groups carry a provider id (oidc, ldap, scim), shown as an acronym.
+const groupSource = (g: MyGroup) => g.external_provider?.toUpperCase() || t('profile.general.groupSourceLocal')
 
 // --- General: external platforms ---
 const externalPlatforms = computed<any[]>(() => (currentUser.value as any)?.external_user_mappings || [])
@@ -1176,14 +1242,12 @@ function setTheme(value: string) {
 // Language is per-user: the org sets a default, but each user can override it,
 // persisted per-browser under `bow.locale` (see plugins/i18n.ts). Picking
 // "System default" clears the override so the user follows the org default.
-const { locale: i18nLocale } = useI18n({ useScope: 'global' })
-const { $setLocale, $loadLocaleMessages } = useNuxtApp() as any
+const { $setLocale, $applyOrgLocale } = useNuxtApp() as any
 
 const LOCALE_NATIVE_LABELS: Record<string, string> = {
   en: 'English', es: 'Español', he: 'עברית', fr: 'Français', sv: 'Svenska',
   ar: 'العربية', ru: 'Русский', de: 'Deutsch', pt: 'Português (Brasil)', it: 'Italiano',
 }
-const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 
 const orgLocale = ref<{ default_locale: string; enabled_locales: string[]; effective_locale: string }>({
   default_locale: 'en', enabled_locales: ['en'], effective_locale: 'en',
@@ -1211,43 +1275,31 @@ async function loadOrgLocale() {
   } catch { selectedLocale.value = '' }
 }
 
-function applyDocumentLocale(code: string) {
-  if (typeof document === 'undefined') return
-  document.documentElement.setAttribute('lang', code)
-  document.documentElement.setAttribute('dir', RTL_LOCALES.has(code) ? 'rtl' : 'ltr')
-}
-
 async function applyLocale(value: string) {
-  if (value) {
-    // Explicit per-user override (persists to bow.locale).
-    if (typeof $setLocale === 'function') await $setLocale(value)
-    else { (i18nLocale as any).value = value; applyDocumentLocale(value) }
-  } else {
-    // System default: clear the override and follow the org's effective locale.
-    // Only English is bundled eagerly, so the org's catalogue has to be fetched
-    // before switching or the UI renders raw message keys.
-    try { localStorage.removeItem('bow.locale') } catch {}
-    const eff = orgLocale.value.effective_locale || 'en'
-    if (typeof $loadLocaleMessages === 'function' && !(await $loadLocaleMessages(eff))) return
-    ;(i18nLocale as any).value = eff
-    applyDocumentLocale(eff)
-  }
+  // A pick is stored; "System default" drops it and follows the org again.
+  if (value) await $setLocale(value)
+  else await $applyOrgLocale(orgLocale.value, { reset: true })
 }
 
 // Load data when the modal opens. The component is v-if-mounted already-open,
 // so the watcher must be immediate (a non-immediate watch never sees the
 // initial true and the General/Appearance data would never load on first open).
 watch(isOpen, (open) => {
-  if (open && props.only) {
-    // The activeTab watcher loads the section; load here only when the tab
-    // was already on it (no change, so the watcher does not fire).
-    if (activeTab.value === props.only) loadApiKeys()
-    else activeTab.value = props.only
+  if (open && props.appUser) {
+    // Only what an app user can reach: the name (session) and API keys. The
+    // activeTab watcher loads the section; load here only when the tab was
+    // already on it (no change, so the watcher does not fire).
+    syncNameInput()
+    const tab = props.tab === 'apiKeys' && props.apiKeys ? 'apiKeys' : 'general'
+    if (activeTab.value === tab) { if (tab === 'apiKeys') loadApiKeys() }
+    else activeTab.value = tab
   } else if (open) {
+    if (props.tab) activeTab.value = props.tab
     syncNameInput()
     loadOrgLocale()
     loadModels()
     loadCheckins()
+    loadAccess()
     loadProfileAttributes()
     if (activeTab.value === 'instructions') loadInstructions()
     if (activeTab.value === 'apiKeys') loadApiKeys()

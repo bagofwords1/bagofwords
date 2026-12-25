@@ -143,6 +143,9 @@ class PlannerInput(BaseModel):
     # because inside <original_user_prompt> it gets demoted to background
     # context after the first iteration and ignored on plan-driven runs.
     steering_context: Optional[str] = None
+    # Rendered <decision_checks> block: the organization's custom decisions
+    # that answered yes and tell the agent (app/ai/custom_decisions.py).
+    decision_checks_context: Optional[str] = None
     # A compact dictionary describing the most recent tool observation (if any)
     last_observation: Optional[Dict[str, Any]] = None
     # Full list of recorded tool observations in execution order

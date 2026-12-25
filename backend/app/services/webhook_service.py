@@ -72,6 +72,7 @@ class WebhookService:
         s = WebhookSchema.model_validate(wh)
         s.delivery_url = self._delivery_url(wh.token)
         s.secret = secret
+        s.needs_signing_key = self.uses_provider_key(wh.source, wh.auth_mode) and not wh.has_secret
         s.run_count = run_count
         s.last_run_status = last_run_status
         try:
@@ -86,9 +87,53 @@ class WebhookService:
 
     # ---------- CRUD ----------
 
+    @staticmethod
+    def uses_provider_key(source: str, auth_mode: str) -> bool:
+        """True when deliveries are signed with a key the sending service issued."""
+        return auth_mode == "hmac" and WebhookAdapterFactory.create(source).provider_signing_key
+
+    def _check_provider_key(self, source: str, auth_mode: str, is_active: bool, key, has_key: bool = False) -> None:
+        if not self.uses_provider_key(source, auth_mode):
+            if key:
+                raise HTTPException(status_code=422, detail="This source does not take a signing key of its own")
+        elif is_active and not key and not has_key:
+            raise HTTPException(status_code=422, detail="Paste the signing key from the sending service")
+
+    def _init_secret(self, wh: Webhook, key) -> Optional[str]:
+        """Set a new webhook's secret; returns it when it was generated here."""
+        if key:
+            wh.set_secret(key.get_secret_value())
+        elif self.uses_provider_key(wh.source, wh.auth_mode):
+            wh.clear_secret()
+        else:
+            secret = Webhook.generate_secret()
+            wh.set_secret(secret)
+            return secret
+        return None
+
+    def _change_receiving(self, wh: Webhook, source: str, auth_mode: str, is_active: bool, key) -> Optional[str]:
+        """Move a webhook to this source and auth mode, keeping its secret only
+        while it still fits; returns a secret generated for the move."""
+        used_provider_key = self.uses_provider_key(wh.source, wh.auth_mode)
+        uses_provider_key = self.uses_provider_key(source, auth_mode)
+        has_key = used_provider_key and source == wh.source and wh.has_secret
+        self._check_provider_key(source, auth_mode, is_active, key, has_key)
+        wh.source, wh.auth_mode, wh.is_active = source, auth_mode, is_active
+        if key or (uses_provider_key and not has_key) or (used_provider_key and not uses_provider_key):
+            return self._init_secret(wh, key)
+        return None
+
+    def _reject_provider_key_rotation(self, wh: Webhook) -> None:
+        if self.uses_provider_key(wh.source, wh.auth_mode):
+            raise HTTPException(
+                status_code=409,
+                detail="The sending service issues this signing key. Change it there, then paste the new one here",
+            )
+
     async def create_webhook(self, db, report_id, data: WebhookCreate, current_user: User, organization: Organization) -> WebhookSchema:
         if not await self._flag_enabled(db, str(organization.id)):
             raise HTTPException(status_code=403, detail="Report webhooks are disabled for this organization")
+        self._check_provider_key(data.source, data.auth_mode, data.is_active, data.secret)
 
         res = await db.execute(select(Report).where(Report.id == report_id))
         if not res.scalar_one_or_none():
@@ -103,7 +148,6 @@ class WebhookService:
         if count >= await self._max_webhooks(db, str(organization.id)):
             raise HTTPException(status_code=409, detail="Webhook limit reached for this organization")
 
-        secret = Webhook.generate_secret()
         wh = Webhook(
             report_id=report_id,
             organization_id=organization.id,
@@ -115,9 +159,9 @@ class WebhookService:
             auth_header_name=data.auth_header_name or "Authorization",
             classify_enabled=data.classify_enabled,
             classifier_prompt=data.classifier_prompt,
-            is_active=True,
+            is_active=data.is_active,
         )
-        wh.set_secret(secret)
+        secret = self._init_secret(wh, data.secret)
         db.add(wh)
         await db.commit()
         await db.refresh(wh)
@@ -146,13 +190,16 @@ class WebhookService:
 
     async def update_webhook(self, db, report_id, webhook_id, data: WebhookUpdate) -> WebhookSchema:
         wh = await self._get_or_404(db, webhook_id, report_id)
-        for field in ("name", "source", "auth_mode", "auth_header_name", "classify_enabled", "classifier_prompt", "is_active"):
+        secret = self._change_receiving(
+            wh, data.source or wh.source, data.auth_mode or wh.auth_mode,
+            wh.is_active if data.is_active is None else data.is_active, data.secret)
+        for field in ("name", "auth_header_name", "classify_enabled", "classifier_prompt"):
             val = getattr(data, field)
             if val is not None:
                 setattr(wh, field, val)
         await db.commit()
         await db.refresh(wh)
-        return self._to_schema(wh)
+        return self._to_schema(wh, secret=secret)
 
     async def delete_webhook(self, db, report_id, webhook_id) -> None:
         wh = await self._get_or_404(db, webhook_id, report_id)
@@ -168,6 +215,7 @@ class WebhookService:
         new one). HMAC/header modes keep a stable URL and only get a new secret.
         """
         wh = await self._get_or_404(db, webhook_id, report_id)
+        self._reject_provider_key_rotation(wh)
         secret = Webhook.generate_secret()
         wh.set_secret(secret)
         if wh.auth_mode == "url_token":
@@ -216,6 +264,7 @@ class WebhookService:
     async def create_trigger(self, db, data: TriggerCreate, current_user: User, organization: Organization) -> WebhookSchema:
         if not await self._flag_enabled(db, str(organization.id)):
             raise HTTPException(status_code=403, detail="Webhooks are disabled for this organization")
+        self._check_provider_key(data.source, data.auth_mode, data.is_active, data.secret)
 
         count = (await db.execute(
             select(func.count()).select_from(Webhook).where(
@@ -228,7 +277,6 @@ class WebhookService:
         ds_rows = await self._validate_trigger_spec(db, current_user, organization, data.data_source_ids, data.model_id)
         project_id = await self._validate_project(db, data.project_id, current_user, organization)
 
-        secret = Webhook.generate_secret()
         wh = Webhook(
             report_id=None,
             organization_id=organization.id,
@@ -247,7 +295,7 @@ class WebhookService:
             project_id=project_id,
             is_active=data.is_active,
         )
-        wh.set_secret(secret)
+        secret = self._init_secret(wh, data.secret)
         from app.services.folder_service import validate_scope_folders
         wh.agent_folder_ids = await validate_scope_folders(db, organization.id, current_user.id, data.agent_folder_ids)
         wh.data_sources = ds_rows
@@ -352,6 +400,7 @@ class WebhookService:
         from app.services import trigger_sharing_service as sharing
         before = sharing.runs_as(wh)
         payload = data.model_dump(exclude_unset=True)
+        provider_secret = payload.pop("secret", None)
         if "agent_folder_ids" in payload:
             from app.services.folder_service import validate_scope_folders
             payload["agent_folder_ids"] = await validate_scope_folders(db, organization.id, current_user.id, payload["agent_folder_ids"])
@@ -366,6 +415,10 @@ class WebhookService:
             payload["project_id"] = await self._validate_project(
                 db, payload["project_id"], current_user, organization
             )
+        source, auth_mode, is_active = (payload.pop(f, None) for f in ("source", "auth_mode", "is_active"))
+        secret = self._change_receiving(
+            wh, source or wh.source, auth_mode or wh.auth_mode,
+            wh.is_active if is_active is None else is_active, provider_secret)
         for field, val in payload.items():
             setattr(wh, field, val)
         if ds_ids is not None:
@@ -373,7 +426,7 @@ class WebhookService:
         sharing.note_revision(wh, before)
         await db.commit()
         await db.refresh(wh)
-        return self._to_schema(wh)
+        return self._to_schema(wh, secret=secret)
 
     async def get_trigger(self, db, trigger_id, current_user: User, organization: Organization) -> WebhookSchema:
         """Single owner-scoped trigger — the setup UI polls this while waiting
@@ -406,6 +459,7 @@ class WebhookService:
         only get a fresh secret.
         """
         wh = await self._get_owned_trigger_or_404(db, trigger_id, current_user, organization)
+        self._reject_provider_key_rotation(wh)
         secret = Webhook.generate_secret()
         wh.set_secret(secret)
         if wh.auth_mode == "url_token":
@@ -493,7 +547,7 @@ class WebhookService:
     # Header names whose values can carry credentials — never stored/echoed.
     _SENSITIVE_HEADER_MARKERS = ("auth", "token", "secret", "key", "signature", "cookie", "password")
     # Non-`x-` headers worth keeping for debugging a delivery.
-    _KEEP_HEADERS = ("content-type", "user-agent", "date")
+    _KEEP_HEADERS = ("content-type", "user-agent", "date", "linear-event", "linear-delivery")
 
     def _safe_headers(self, headers: dict, limit: int = 25) -> dict:
         """Whitelist the delivery headers that are safe to show the owner.
@@ -558,6 +612,8 @@ class WebhookService:
         treat None as "no credential matches", so the delivery is rejected on
         auth instead.
         """
+        if not wh.has_secret:
+            return None
         try:
             return wh.get_secret()
         except Exception:
@@ -577,15 +633,14 @@ class WebhookService:
         secret = self._secret_or_none(wh)
         if secret is None:
             return False
+        adapter = WebhookAdapterFactory.create(wh.source)
         if wh.auth_mode == "token":
             header_name = (wh.auth_header_name or "Authorization").lower()
             presented = headers.get(header_name, "")
             if header_name == "authorization":
                 presented = presented[7:] if presented.lower().startswith("bearer ") else presented
-            import hmac as _h
-            return _h.compare_digest(presented or "", secret)
+            return adapter._ct_eq(presented, secret)
         # hmac (default) — adapter-specific
-        adapter = WebhookAdapterFactory.create(wh.source)
         return adapter.verify_hmac(secret, raw_body, headers)
 
     # ---------- delivery processing (background) ----------

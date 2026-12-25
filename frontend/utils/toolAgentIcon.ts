@@ -10,10 +10,15 @@ export interface ToolAgent {
 }
 
 export interface AgentToolExecution {
+  tool_name?: string | null
   data_sources?: ToolAgent[] | null
   arguments_json?: Record<string, any> | null
   result_json?: Record<string, any> | null
 }
+
+// BOW itself: its docs (bow_help) and its own run data (builtin:bow) show the
+// product's logo instead of an agent's icon.
+export const BOW_AGENT: ToolAgent = { id: 'builtin:bow', icon_token: 'type:bow' }
 
 // undefined = a nested tool row, null = the composer's generic agent icon.
 export const toolAgentIconKey: InjectionKey<ComputedRef<ToolAgent | null | undefined>> = Symbol('tool-agent-icon')
@@ -21,6 +26,12 @@ export const toolAgentIconKey: InjectionKey<ComputedRef<ToolAgent | null | undef
 export function resolveToolAgent(executions: AgentToolExecution[], agents: ToolAgent[] = []): ToolAgent | null {
   const owners = new Map<string, ToolAgent>()
   for (const execution of executions) {
+    // No arguments name BOW as the source here, and the logo must show while
+    // the call is still running, so the tool's name decides.
+    if (execution.tool_name === 'bow_help') {
+      owners.set(BOW_AGENT.id, BOW_AGENT)
+      continue
+    }
     const args = execution.arguments_json || {}
     const result = execution.result_json || {}
     const sources = execution.data_sources || []
@@ -36,7 +47,7 @@ export function resolveToolAgent(executions: AgentToolExecution[], agents: ToolA
     for (const id of ids) {
       const owner = sources.find(source => source.id === id) || agents.find(agent => agent.id === id)
       if (owner) owners.set(id, owner)
-      else if (id === 'builtin:bow') owners.set(id, { id, icon_token: 'type:bow' })
+      else if (id === BOW_AGENT.id) owners.set(id, BOW_AGENT)
       else return null
     }
     if (ids.size) continue

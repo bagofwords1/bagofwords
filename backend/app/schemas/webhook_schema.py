@@ -1,14 +1,20 @@
 from datetime import datetime
-from typing import List, Optional, Literal
+from typing import Annotated, List, Optional, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, field_validator
 
 from app.utils.reasoning_effort import normalize_effort
 
 
-WebhookSource = Literal["github", "jira", "generic"]
+WebhookSource = Literal["github", "jira", "linear", "generic"]
 AuthMode = Literal["hmac", "token", "url_token"]
 TriggerMode = Literal["chat"]
+# A signing key issued by the sending service. Write-only: no response returns it.
+ProviderSecret = Annotated[
+    SecretStr,
+    BeforeValidator(lambda v: v.strip() if isinstance(v, str) else v),
+    Field(min_length=16, max_length=512),
+]
 
 
 class WebhookCreate(BaseModel):
@@ -17,8 +23,10 @@ class WebhookCreate(BaseModel):
     source: WebhookSource = "generic"
     auth_mode: AuthMode = "token"
     auth_header_name: Optional[str] = "Authorization"
+    secret: Optional[ProviderSecret] = None
     classify_enabled: bool = True
     classifier_prompt: Optional[str] = None
+    is_active: bool = True
 
 
 class WebhookUpdate(BaseModel):
@@ -26,6 +34,7 @@ class WebhookUpdate(BaseModel):
     source: Optional[WebhookSource] = None
     auth_mode: Optional[AuthMode] = None
     auth_header_name: Optional[str] = None
+    secret: Optional[ProviderSecret] = None
     classify_enabled: Optional[bool] = None
     classifier_prompt: Optional[str] = None
     is_active: Optional[bool] = None
@@ -42,6 +51,7 @@ class TriggerCreate(BaseModel):
     # credential; HMAC/token remain opt-in for providers that support them.
     auth_mode: AuthMode = "url_token"
     auth_header_name: Optional[str] = "Authorization"
+    secret: Optional[ProviderSecret] = None
     classify_enabled: bool = False
     classifier_prompt: Optional[str] = None
     # Drafts: the UI creates the trigger up-front (so the delivery URL exists and
@@ -69,6 +79,7 @@ class TriggerUpdate(BaseModel):
     source: Optional[WebhookSource] = None
     auth_mode: Optional[AuthMode] = None
     auth_header_name: Optional[str] = None
+    secret: Optional[ProviderSecret] = None
     classify_enabled: Optional[bool] = None
     classifier_prompt: Optional[str] = None
     is_active: Optional[bool] = None
@@ -146,6 +157,8 @@ class WebhookSchema(BaseModel):
     delivery_url: Optional[str] = None
     # Full secret — only present in the create / rotate responses, shown once.
     secret: Optional[str] = None
+    # The sending service issues the signing key and it has not been pasted yet.
+    needs_signing_key: bool = False
     # Number of sessions this trigger has spawned (list view).
     run_count: int = 0
     # Verdict of the most recent spawned session, so a trigger whose runs are

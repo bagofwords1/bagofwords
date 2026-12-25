@@ -1,5 +1,40 @@
 # Release Notes
 
+## Version 0.0.662 (December 25, 2026)
+- Added Grafana Loki as a data source: search and count logs with LogQL (#2289)
+- Added Grafana Tempo as a data source: search traces and measure latency with TraceQL (#2290)
+- Added 30 MCP servers to the connector catalog (#2302)
+- Added API key sign-in to the Linear connector, next to per-user sign-in (#2294)
+- Added Linear as a source for triggers and report webhooks: start an agent run from a ticket event, verified with Linear's own signing key (#2291) — Automations → Triggers, "Source"
+- Added custom decisions: your own yes/no checks on a run that tell the agent, block the run or only record it (#2305) — Admin → Harnesses
+- Added answers about BOW itself in chat, from its own docs with a link (#2306) — AI Settings, "BOW Help" (on by default)
+- Added a role permission for sharing dashboards with the whole organization or by public link (#2300) — on for every existing role
+- Added who holds each role to the Roles page, and one panel for a group's members, roles and details (#2303)
+- Added spend per user and per group to Monitoring → Cost, with a trend line per top row, search and paging (#2308)
+- Added MCP tools to find saved queries and artifacts, publish and share them inside the organization, list eval suites and upload files; documents can be written over MCP (#2311)
+- Added your own roles and groups to Account Settings (#2292)
+- Added Account Settings to the app launcher, so app users can edit their name and photo (#2299)
+- Added emails to approvers when a broadcast run waits for them, and to the owner when a broadcast is paused (#2285) — on by default, switch per broadcast
+- Added several dates in the month to a broadcast schedule (#2283)
+- Added accepting or dismissing an instruction rejected as overfit, from its card in chat (#2277)
+- Added an API call that stops a report's running agent turn by report id (#2295)
+- Added New suite and New test buttons to a folder's Evals row in the Agents tree, with suites opening to their tests (#2301)
+- Changed step outcomes for the last 7 days to be filled in on server start, without a script (#2287)
+- Changed the model picker to show the default model's name instead of "Auto" when auto-routing is off (#2309)
+- Changed requested PDFs and images to show below the completed answer (#2307)
+- Changed PDF upload previews to be skipped for files over 10 MB (#2279)
+- Changed Google MCP connections to ask for consent at each sign-in, so the sign-in lasts (#2302)
+- Removed the "weekdays" option from broadcast schedules; pick "week" and the days instead (#2284)
+- Fixed Hebrew and Arabic broadcasts on WhatsApp laid out left to right (#2282)
+- Fixed Run now in a scheduled task's summary removing the task's agents (#2296)
+- Fixed the organization's language not reaching existing members after a change (#2297)
+- Fixed blank errors when an MCP connection fails (#2298)
+- Fixed Fabric access rules refusing views, and keys of different integer or text types (#2288)
+- Fixed run lookups by the user message's id, tool output search and unknown agent names in the chat's BOW source (#2286)
+- Fixed an access-rule refusal on a saved query run not being shown to the reader (#2280)
+- Fixed connections without access rules being unreachable next to one that has them (#2281)
+- Fixed a PDF memory-exhaustion denial-of-service in upload previews by parsing them in a memory-capped process (#2293)
+
 ## Version 0.0.661 (December 22, 2026)
 - Added an org chart view to the Agents page: folders and agents as cards, with search, zoom and a details panel (#2266)
 - Added who has access to each folder and agent in the org chart: everyone, a group or only you; names show only to managers (#2266)

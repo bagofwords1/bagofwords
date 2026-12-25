@@ -176,6 +176,10 @@ async def share(db, dashboard, *, visibility: str, user_ids, group_ids, current_
         # does not publish either (set_sharing checks it again).
         from app.services.public_sharing_policy import assert_public_sharing_allowed
         await assert_public_sharing_allowed(db, dashboard.organization_id)
+    # Likewise org-wide sharing (set_sharing checks it again).
+    from app.services.org_sharing_policy import assert_may_widen
+    await assert_may_widen(db, current_user, dashboard.organization_id,
+                           previous=dashboard.visibility, visibility=visibility)
     unpublished = not dashboard.published_release_id and visibility != "none"
     release = None
     if unpublished:

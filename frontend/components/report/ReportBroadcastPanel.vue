@@ -168,7 +168,6 @@
                       <span>{{ $t('scheduledPrompt.every') }}</span>
                       <select v-model="sched.interval" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-schedule-interval">
                         <option value="day">{{ $t('scheduledPrompt.intervalDay') }}</option>
-                        <option value="weekdays">{{ $t('scheduledPrompt.intervalWeekdays') }}</option>
                         <option value="week">{{ $t('scheduledPrompt.intervalWeek') }}</option>
                         <option value="month">{{ $t('scheduledPrompt.intervalMonth') }}</option>
                       </select>
@@ -182,10 +181,15 @@
                         </span>
                       </template>
                       <template v-if="sched.interval === 'month'">
-                        <span>{{ $t('scheduledPrompt.onDay') }}</span>
-                        <select v-model.number="sched.dayOfMonth" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-schedule-dom">
-                          <option v-for="d in 28" :key="d" :value="d">{{ d }}</option>
-                        </select>
+                        <div class="basis-full order-last flex items-start gap-2">
+                        <span class="pt-1">{{ $t('broadcasts.panel.onDates') }}</span>
+                        <span class="grid grid-cols-[repeat(7,1.75rem)] gap-1" data-testid="broadcast-schedule-dom">
+                          <button v-for="d in 28" :key="d" type="button" :aria-pressed="sched.daysOfMonth.includes(d)"
+                            class="flex items-center justify-center w-7 h-6 rounded text-2xs font-medium border transition-colors"
+                            :class="sched.daysOfMonth.includes(d) ? 'bg-blue-600 text-white border-blue-500' : 'bg-white dark:bg-gray-900 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-gray-300'"
+                            :data-testid="`broadcast-schedule-dom-${d}`" @click="toggleDate(d)">{{ d }}</button>
+                        </span>
+                        </div>
                       </template>
                       <span>{{ $t('scheduledPrompt.at') }}</span>
                       <select v-model.number="sched.hour" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-schedule-hour">
@@ -221,6 +225,17 @@
                     </div>
                   </div>
                 </div>
+              </div>
+              <div class="flex gap-2 items-start" data-testid="broadcast-approver-email-row">
+                <span class="text-ink-muted w-24 flex-shrink-0">{{ $t('broadcasts.panel.approvals') }}</span>
+                <span class="space-y-0.5">
+                  <label class="inline-flex items-center gap-1" :class="!canEdit ? 'opacity-50' : ''">
+                    <input type="checkbox" class="rounded" :checked="bc.email_approvers !== false" :disabled="!canEdit || busy"
+                      data-testid="broadcast-email-approvers" @change="toggleApproverEmail" />
+                    {{ $t('broadcasts.panel.emailApprovers') }}
+                  </label>
+                  <span class="block text-ink-muted" dir="auto">{{ perms?.email_configured === false ? $t('broadcasts.panel.emailApproversNoSmtp') : $t('broadcasts.panel.emailApproversHint') }}</span>
+                </span>
               </div>
             </section>
 
@@ -361,13 +376,15 @@ const review = ref<any>({})
 const later = ref(false)
 const sendAt = ref('')
 const draft = ref({ subject: '', template: '', ai_prompt: '' })
-// Schedule: a builder (every day / weekdays / week / month, at an hour) in
+// Schedule: a builder (every day / week / month, at an hour) in
 // place of raw cron. A saved cron the builder can't express is shown in words
 // and only replaced when someone saves a new one.
 const scheduleOpen = ref(false)
 const scheduleMode = ref('saved')
-const sched = ref<{ interval: 'day' | 'weekdays' | 'week' | 'month', hour: number, minute: number, days: number[], dayOfMonth: number }>(
-  { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1 })
+// No "weekdays" option: it saves Mon-Fri, which is not the work week
+// everywhere (Sun-Thu in Israel). "Week" with the days picked covers it.
+const sched = ref<{ interval: 'day' | 'week' | 'month', hour: number, minute: number, days: number[], dayOfMonth: number, daysOfMonth: number[] }>(
+  { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1, daysOfMonth: [1] })
 const shareUserId = ref('')
 const shareRole = ref('edit')
 const setupOpen = ref(false)
@@ -466,8 +483,8 @@ const { getCronLabel } = useCronLabel()
 const savedCron = computed<string>(() => bc.value?.schedule?.cron || '')
 const scheduleZone = computed<string>(() => bc.value?.schedule?.timezone || (_df.timeZone.value as string) || 'UTC')
 const draftCron = computed<string>(() => buildRecurringCron({ ...sched.value, everyN: 1 }))
-// The saved cron is something the builder can't show (a range, a list of
-// days of the month, …): saving will replace it, so say so.
+// The saved cron is something the builder can't show (a range, a date
+// after the 28th, …): saving will replace it, so say so.
 const unsupportedCron = computed<boolean>(() => !!savedCron.value && !cronFitsBuilder(savedCron.value))
 const weekdays = computed(() => [0, 1, 2, 3, 4, 5, 6].map((v) => {
   const k = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][v]
@@ -476,24 +493,34 @@ const weekdays = computed(() => [0, 1, 2, 3, 4, 5, 6].map((v) => {
 function cronFitsBuilder(cron: string): boolean {
   const p = parseRecurringCron(cron)
   if (!p || p.interval === 'minutes' || p.interval === 'hours') return false
-  if (p.interval === 'month' && (p.dayOfMonth ?? 1) > 28) return false
+  // A saved Mon-Fri ("1-5") opens as "week" with those five days.
+  if (p.interval === 'weekdays') return true
+  if (p.interval === 'month' && (p.daysOfMonth ?? [1]).some((d) => d > 28)) return false
   const norm = (c: string) => c.trim().split(/\s+/).join(' ')
   return buildRecurringCron({ interval: p.interval, everyN: 1, hour: p.hour ?? 0, minute: p.minute ?? 0,
-    days: p.days ?? [1], dayOfMonth: p.dayOfMonth ?? 1 }) === norm(cron)
+    days: p.days ?? [1], dayOfMonth: p.dayOfMonth ?? 1, daysOfMonth: p.daysOfMonth }) === norm(cron)
 }
 function hydrateSchedule() {
   const sc = bc.value?.schedule
   scheduleMode.value = sc?.mode || 'saved'
   const p = sc?.cron && cronFitsBuilder(sc.cron) ? parseRecurringCron(sc.cron) : null
+  if (p?.interval === 'weekdays') Object.assign(p, { interval: 'week', days: [1, 2, 3, 4, 5] })
   sched.value = p
-    ? { interval: p.interval as any, hour: p.hour ?? 8, minute: p.minute ?? 0, days: p.days ?? [0], dayOfMonth: p.dayOfMonth ?? 1 }
-    : { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1 }
+    ? { interval: p.interval as any, hour: p.hour ?? 8, minute: p.minute ?? 0, days: p.days ?? [0], dayOfMonth: p.dayOfMonth ?? 1, daysOfMonth: p.daysOfMonth ?? [1] }
+    : { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1, daysOfMonth: [1] }
 }
 function openSchedule() { hydrateSchedule(); scheduleOpen.value = true }
 function toggleDay(v: number) {
   const days = sched.value.days
   if (!days.includes(v)) sched.value.days = [...days, v].sort((a, b) => a - b)
   else if (days.length > 1) sched.value.days = days.filter((d) => d !== v)
+}
+
+// Dates in the month (1..28, so every month has them); at least one stays on.
+function toggleDate(d: number) {
+  const dates = sched.value.daysOfMonth
+  if (!dates.includes(d)) sched.value.daysOfMonth = [...dates, d].sort((a, b) => a - b)
+  else if (dates.length > 1) sched.value.daysOfMonth = dates.filter((x) => x !== d)
 }
 
 function apply(data: any) {
@@ -566,6 +593,11 @@ async function toggleChannel(c: string) {
   const next = bc.value.channels.includes(c) ? bc.value.channels.filter((x: string) => x !== c) : [...bc.value.channels, c]
   if (!next.length) return
   await act('channels', () => api.update(bc.value.id, { channels: next }))
+  await loadOne(bc.value.id)
+}
+// Settings, not content: changing it keeps the approval.
+async function toggleApproverEmail() {
+  await act('approverEmail', () => api.update(bc.value.id, { email_approvers: bc.value.email_approvers === false }))
   await loadOne(bc.value.id)
 }
 async function approve() {

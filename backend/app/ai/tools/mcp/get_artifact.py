@@ -29,7 +29,7 @@ class GetArtifactInput(BaseModel):
     )
     include_code: bool = Field(
         default=True,
-        description="Return the artifact's code (needed to write exact find/replace edits).",
+        description="Return the artifact's code or markdown (needed to write exact find/replace edits).",
     )
 
 
@@ -37,8 +37,8 @@ class GetArtifactMCPTool(MCPTool):
     name = "get_artifact"
     read_only_hint = True
     description = (
-        "Read a dashboard, deck or document artifact: its latest version number, code, title, "
-        "the visualizations it shows and its version history. Call it before edit_artifact when "
+        "Read a dashboard, deck or document artifact: its latest version number, code "
+        "(a document's markdown), title, the visualizations it shows and its version history. Call it before edit_artifact when "
         "you want to write exact find/replace edits, and pass its version as "
         "expected_latest_version to make sure nobody edited it in between."
     )

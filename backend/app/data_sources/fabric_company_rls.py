@@ -813,7 +813,14 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                 matches = exp.and_(matches, match_values(policy.grants_table, source_key, [rule.source]))
             if not grant_probe:
                 granted = exp.column(policy.company_column, table="g", quoted=True)
-                same_company = exp.and_(granted.copy().eq(key.copy()), exact(granted).eq(exact(key)))
+                if dialect == "fabric":
+                    # Text form only: a whole-number filter column may meet a text
+                    # grant column (validated in ms_fabric_client._comparable_key_types).
+                    # A native `=` would convert the text to a number and fail on the
+                    # first grant value that doesn't parse; Fabric has no index it could use.
+                    same_company = exact(granted).eq(exact(key))
+                else:
+                    same_company = exp.and_(granted.copy().eq(key.copy()), exact(granted).eq(exact(key)))
                 if dialect == "sqlite":
                     same_company = exp.and_(supported_key(granted), supported_key(key), same_company)
                 matches = exp.and_(matches, same_company)

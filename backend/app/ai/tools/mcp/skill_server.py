@@ -175,8 +175,9 @@ def server_instructions(visible_tools: set[str]) -> str:
     ]
     if "bow-dashboards" in names:
         lines.append(
-            "- Dashboards: create_artifact makes a new one each time; change an existing one with "
-            "edit_artifact and its artifact_id, after reading it with get_artifact."
+            "- Dashboards, decks and documents: find them with list_artifacts. create_artifact makes a new "
+            "one each time; change an existing one with edit_artifact and its artifact_id, after reading "
+            "it with get_artifact. Publish or share with artifact_settings, only when asked."
         )
     if "bow-train" in names:
         lines.append(

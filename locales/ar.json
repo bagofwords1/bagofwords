@@ -1432,6 +1432,7 @@
     "modelAuto": "تلقائي",
     "modelAutoHint": "يختار الموجّه أفضل نموذج",
     "modelAutoDefaultHint": "يستخدم نموذجك الافتراضي",
+    "modelDefaultNamed": "الافتراضي · {name}",
     "autoAgentsHint": "أي وكيل يمكنك الوصول إليه",
     "loadingDataSources": "جارٍ تحميل مصادر البيانات…",
     "noDataSources": "لم يتم العثور على مصادر بيانات",
@@ -2011,7 +2012,11 @@
         "data": "تنفيذ استعلام واحد | تنفيذ {count} استعلامات",
         "create": "إنشاء النتائج وتحديثها",
         "tools": "استخدام الأدوات",
-        "results": "تنفيذ استعلام واحد | تنفيذ {count} استعلامات"
+        "results": "تنفيذ استعلام واحد | تنفيذ {count} استعلامات",
+        "bowDocs": "تمت قراءة وثائق BOW"
+      },
+      "steps": {
+        "bowDocs": "تم الرجوع إلى وثائق BOW"
       }
     },
     "tabChat": "محادثة",
@@ -2269,7 +2274,14 @@
       "acceptedToast": "تم قبول التغيير",
       "acceptFailed": "تعذّر القبول",
       "rejectedToast": "تم رفض التغيير",
-      "rejectFailed": "تعذّر الرفض"
+      "rejectFailed": "تعذّر الرفض",
+      "needsReview": "التعليمة تحتاج إلى مراجعتك",
+      "acceptAnyway": "قبول على أي حال",
+      "dismiss": "تجاهل",
+      "dismissed": "تم التجاهل",
+      "dismissFailed": "فشل التجاهل",
+      "overfitHint": "يبدو هذا حقيقة عن سجلات محددة، وليس قاعدة قابلة لإعادة الاستخدام.",
+      "sentForApproval": "أُرسلت للموافقة"
     },
     "editInstruction": {
       "rejected": "تم رفض التعديل",
@@ -3074,7 +3086,25 @@
       "addedAgents": "تمت الإضافة",
       "guardStopped": "تم الإيقاف: الشرط غير متحقق",
       "guardContinues": "الشرط متحقق، جارٍ المتابعة",
-      "stopsBelow": "يتوقف دون {pct}%"
+      "stopsBelow": "يتوقف دون {pct}%",
+      "customBlocked": "تم الحظر بموجب قاعدة",
+      "customMatched": "الفحوصات المتحققة:",
+      "customNone": "الفحوصات المخصصة: لم يتحقق أي منها",
+      "customAction": {
+        "tell": "أُبلغ الوكيل",
+        "block": "تم الحظر",
+        "record": "تم التسجيل"
+      }
+    },
+    "bowHelp": {
+      "searching": "جارٍ البحث عن “{query}” في وثائق BOW…",
+      "searched": "تم البحث عن “{query}” في وثائق BOW",
+      "reading": "جارٍ قراءة وثائق BOW…",
+      "read": "تمت قراءة وثائق BOW · {titles}",
+      "empty": "لا يوجد شيء عن “{query}” في وثائق BOW",
+      "notFound": "هذه الصفحة غير موجودة في وثائق BOW.",
+      "open": "فتح في الوثائق",
+      "overview": "نظرة عامة"
     }
   },
   "entityCreate": {
@@ -3200,7 +3230,8 @@
       "send_broadcasts": "إرسال الرسائل الجماعية",
       "manage_broadcasts": "إدارة الرسائل الجماعية",
       "create_harnesses": "إنشاء Harness",
-      "manage_harnesses": "إدارة Harness"
+      "manage_harnesses": "إدارة Harness",
+      "share_to_organization": "المشاركة مع المؤسسة بأكملها"
     },
     "delete": "حذف",
     "duplicate": "تكرار",
@@ -3213,7 +3244,8 @@
     "moreActions": "إجراءات أخرى",
     "tabs": {
       "permissions": "الأذونات",
-      "access": "الوصول"
+      "access": "الوصول",
+      "assigned": "معيَّن إلى"
     },
     "groups": {
       "agents": "الوكلاء والبيانات",
@@ -3223,7 +3255,8 @@
       "other": "أخرى",
       "workspace": "مساحة العمل",
       "broadcasts": "الرسائل الجماعية",
-      "harnesses": "Harness"
+      "harnesses": "Harness",
+      "dashboards": "لوحات المعلومات"
     },
     "permissionHints": {
       "create_data_source": "إنشاء وكلاء على الاتصالات المتاحة لهم",
@@ -3246,7 +3279,8 @@
       "send_broadcasts": "الموافقة على الرسائل الجماعية التي يمكنهم تعديلها وإرسالها",
       "manage_broadcasts": "عرض كل رسالة جماعية وتعديلها والموافقة عليها وإيقافها مؤقتًا",
       "create_harnesses": "إنشاء Harness وإدارة ما أنشأوه",
-      "manage_harnesses": "تعديل أي Harness ومشاركته وحذفه، وتعيين الافتراضي للمؤسسة"
+      "manage_harnesses": "تعديل أي Harness ومشاركته وحذفه، وتعيين الافتراضي للمؤسسة",
+      "share_to_organization": "مشاركة لوحات المعلومات مع المؤسسة بأكملها أو عبر رابط عام. بدون هذا الإذن، فقط مع أشخاص ومجموعات مختارة."
     },
     "fullAdminHint": "يمكنه فعل كل شيء في المؤسسة",
     "fullAdminAccessTab": "يشمل الوصول الإداري الكامل جميع الوكلاء والاتصالات والنماذج.",
@@ -3280,7 +3314,13 @@
       "modelsMany": "{n} نماذج",
       "everything": "كل الأذونات",
       "foldersOne": "1 مجلد",
-      "foldersMany": "{n} مجلدات"
+      "foldersMany": "{n} مجلدات",
+      "groupsOne": "مجموعة واحدة",
+      "groupsMany": "المجموعات: {n}",
+      "peopleOne": "شخص واحد",
+      "peopleMany": "الأشخاص: {n}",
+      "serviceAccountsOne": "حساب خدمة واحد",
+      "serviceAccountsMany": "حسابات الخدمة: {n}"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3295,6 +3335,24 @@
         "create_data_sources": "إنشاء وكلاء عليه",
         "manage_data_sources": "إدارة جميع وكلائه"
       }
+    },
+    "assigned": {
+      "hint": "تُطبَّق التغييرات هنا فورًا.",
+      "addPlaceholder": "اختر شخصًا أو مجموعة...",
+      "search": "ابحث عن أشخاص ومجموعات...",
+      "empty": "لا أحد لديه هذا الدور بعد.",
+      "groups": "المجموعات",
+      "people": "الأشخاص",
+      "serviceAccounts": "حسابات الخدمة",
+      "via": "عبر {name}",
+      "manageGroup": "إدارة المجموعة",
+      "removeFrom": "إزالة الدور من {name}",
+      "showMore": "عرض المزيد",
+      "none": "غير معيَّن",
+      "builtinLocked": "لا يمكن تعديل هذا الدور المدمج. يمكنك تغيير من لديه الدور.",
+      "loadFailed": "تعذّر تحميل من لديه كل دور.",
+      "confirmDelete": "هل تريد حذف الدور \"{name}\"؟ ما زال معيَّنًا: {usage}.",
+      "direct": "مباشر"
     }
   },
   "groupsManager": {
@@ -3314,8 +3372,6 @@
     "noGroupsFound": "لا توجد مجموعات",
     "noGroupsHint": "أنشئ مجموعة لتنظيم الأعضاء.",
     "createGroup": "إنشاء مجموعة",
-    "editGroup": "تعديل المجموعة",
-    "updateGroupDetails": "تحديث تفاصيل المجموعة",
     "createNewGroupHint": "أنشئ مجموعة جديدة لتنظيم الأعضاء",
     "nameLabel": "الاسم",
     "descriptionLabel": "الوصف",
@@ -3324,7 +3380,6 @@
     "cancel": "إلغاء",
     "save": "حفظ",
     "create": "إنشاء",
-    "membersSuffix": "— الأعضاء",
     "manageMembersHint": "إدارة من ينتمي إلى هذه المجموعة",
     "managedByScimHint": "تتم إدارتها بواسطة موفر الهوية لديك (SCIM). قم بتغيير الأعضاء هناك.",
     "addMemberPlaceholder": "أضف عضوًا...",
@@ -3341,7 +3396,6 @@
     "failedToCreate": "تعذّر إنشاء المجموعة",
     "failedToUpdate": "تعذّر تحديث المجموعة",
     "failedToDelete": "تعذّر حذف المجموعة",
-    "failedToSave": "تعذّر حفظ المجموعة",
     "failedToAddMember": "تعذّر إضافة العضو",
     "failedToRemoveMember": "تعذّر إزالة العضو",
     "failedToUpdateRoles": "تعذّر تحديث أدوار المجموعة",
@@ -3356,6 +3410,14 @@
     "toastManagerAdded": "أصبح العضو مديرًا للمجموعة",
     "toastManagerRemoved": "تمت إزالة دور المدير",
     "failedToUpdateManager": "تعذّر تحديث مدير المجموعة",
+    "addRole": "إضافة دور",
+    "addRolePlaceholder": "اختر دورًا...",
+    "noRoles": "لا توجد أدوار لهذه المجموعة بعد.",
+    "rolesHint": "يحصل كل أعضاء هذه المجموعة على هذه الأدوار، إضافةً إلى أدوارهم.",
+    "viewRole": "عرض الدور",
+    "removeRole": "إزالة الدور {role}",
+    "confirmRemoveRole": "هل تريد إزالة \"{role}\" من {group}؟ عدد الأعضاء الذين سيفقدونه: {n}.",
+    "details": "التفاصيل",
     "models": {
       "title": "النماذج الافتراضية",
       "hint": "ما يبدأ به أعضاء هذه المجموعة. تظهر فقط النماذج التي يمكن للمجموعة استخدامها بالفعل.",
@@ -4701,6 +4763,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "مدة انتظار واتساب (أيام)",
           "description": "المدة التي تنتظر فيها رسالة البث أن يكتب الشخص على واتساب قبل إرسالها عبر القناة التالية (من 1 إلى 30 يومًا)."
+        },
+        "enable_bow_help": {
+          "name": "مساعدة BOW",
+          "description": "السماح للوكيل بالإجابة عن الأسئلة المتعلقة بـ BOW نفسه، مثل كيفية القيام بشيء ما أو معنى إعداد أو صلاحية، من الوثائق المرفقة بهذا الإصدار. في تطبيق الويب فقط، في الدردشة والتدريب؛ وليس في Slack أو Teams أو WhatsApp أو البريد الإلكتروني أو التطبيقات المضمّنة."
         }
       },
       "retention": {
@@ -6414,7 +6480,10 @@
     "harness.setting_looser": "يمكن لمسؤول المؤسسة فقط جعل هذا الإعداد أقل صرامة من المؤسسة",
     "harness.publish_forbidden": "يمكن فقط لمن يدير كل Harness عرض واحد على الجميع",
     "data_source.new_tables_unsupported": "لا يملك هذا الاتصال قائمة جداول مشتركة، لذا لا يمكن تفعيل جداول جديدة منه.",
-    "data_source.new_tables_patterns_invalid": "استخدم {max} نمطاً كحد أقصى، وبحد أقصى {length} حرفاً لكل نمط."
+    "data_source.new_tables_patterns_invalid": "استخدم {max} نمطاً كحد أقصى، وبحد أقصى {length} حرفاً لكل نمط.",
+    "harness.decision_not_found": "لم يُعثر على القرار",
+    "harness.decision_locked": "قفلت مؤسستك هذا القرار؛ لا يمكن لأي harness تغييره",
+    "harness.decision_limit": "يمكن تحديد {limit} قرارات كحد أقصى هنا"
   },
   "email": {
     "dashboardShare": {
@@ -6525,6 +6594,7 @@
     "dailyAt": "يوميًا في {time}",
     "daysAt": "{days} في {time}",
     "monthlyOn": "شهريًا في اليوم {day} الساعة {time}",
+    "monthlyOnDays": "شهريًا في الأيام {days} الساعة {time}",
     "onceAt": "مرة واحدة · {date}",
     "onceSpent": "تم تشغيلها بالفعل — عدّلها لاختيار وقت جديد",
     "daySun": "الأحد",
@@ -7310,13 +7380,21 @@
     "cost": {
       "title": "التكلفة",
       "subtitle": "استهلاك الرموز وتكلفة نماذج اللغة عبر الزمن",
-      "groupBy": "تجميع حسب",
-      "groupByModel": "النموذج",
-      "groupByProvider": "المزود",
-      "groupByUser": "المستخدم",
-      "groupByDataSource": "الوكيل (مصدر البيانات)",
-      "groupByGroup": "المجموعة",
-      "groupByScope": "الميزة (النطاق)",
+      "tabUsers": "المستخدمون",
+      "tabGroups": "المجموعات",
+      "tabModels": "النماذج",
+      "tabAgents": "الوكلاء",
+      "tabProviders": "المزودون",
+      "tabFeatures": "الميزات",
+      "searchPlaceholder": "البحث بالاسم...",
+      "topNote": "أعلى {n} من أصل {total} حسب التكلفة",
+      "legendOther": "أخرى",
+      "legendTotal": "الإجمالي",
+      "noGroup": "بلا مجموعة",
+      "noMatches": "لا توجد نتائج",
+      "loadFailed": "تعذر تحميل بيانات التكلفة. حاول مرة أخرى.",
+      "pageRange": "{from}–{to} من {total}",
+      "groupNote": "يُحتسب المستخدم المنتمي إلى عدة مجموعات بالكامل في كل منها، لذا قد يتجاوز مجموع المجموعات الإجمالي العام. تعتمد المجموعات على العضوية الحالية.",
       "metricCost": "التكلفة",
       "metricTokens": "الرموز",
       "exportCsv": "تصدير CSV",
@@ -7788,6 +7866,14 @@
       "defaultModelSaved": "تم تحديث النموذج الافتراضي",
       "defaultModelFailed": "فشل تحديث النموذج الافتراضي",
       "directorySubtitle": "بيانات وظيفية مُزامَنة من موفّر الهوية في مؤسستك. مرئية للذكاء الاصطناعي كسياق.",
+      "accessTitle": "الأدوار والمجموعات",
+      "accessSubtitle": "صلاحيات وصولك في هذه المؤسسة. تُدار نيابةً عنك ولا يمكن تغييرها هنا.",
+      "roles": "الأدوار",
+      "groups": "المجموعات",
+      "viaGroup": "عبر {group}",
+      "groupSourceLocal": "أُنشئت في التطبيق",
+      "noRoles": "لا توجد أدوار مُسندة.",
+      "noGroups": "لست عضوًا في أي مجموعة.",
       "directoryTitle": "ملف الدليل التنظيمي",
       "checkinsTitle": "متابعات الوكيل",
       "checkinsSubtitle": "يتيح للوكيل العودة من تلقاء نفسه بعد المحادثة عندما يستحق أمر ما إعادة النظر (مثلًا بعد تحديث البيانات). لن يُشعرك إلا عند حدوث تغيير مهم.",
@@ -8132,6 +8218,12 @@
     "authHintUrlToken": "الرابط نفسه هو السر. الأنسب للخدمات التي تسمح بلصق رابط فقط.",
     "authHintToken": "على المُرسِل تضمين السر في ترويسة الطلب.",
     "authHintHmac": "على المُرسِل توقيع محتوى الطلب بالسر.",
+    "authHintProviderKey": "يوقّع {service} كل حدث بمفتاحه الخاص. انسخ مفتاح التوقيع من إعدادات webhook لديه.",
+    "source": "المصدر",
+    "providerKeyPlaceholder": "الصق مفتاح التوقيع من {service}",
+    "providerKeySaved": "تم حفظ المفتاح. الصق مفتاحًا جديدًا لاستبداله",
+    "providerKeyTooShort": "هذا المفتاح قصير جدًا. انسخ المفتاح كاملًا.",
+    "saveForSecret": "احفظ أولًا. ثم عدّل هذا المشغّل مرة أخرى لإنشاء مفتاحه.",
     "rotateUrl": "تغيير الرابط",
     "rotateUrlConfirm": "إنشاء رابط تسليم جديد؟ سيتوقف الرابط الحالي فورًا وسيلزم تحديث الخدمة المُرسِلة.",
     "rotateConfirm": "إنشاء مفتاح توقيع جديد؟ ستُرفض عمليات التسليم الموقّعة بالمفتاح القديم.",
@@ -10079,7 +10171,8 @@
     "droppedAgents": "أُزيل وكلاء لا يمكنك استخدامهم: {names}",
     "droppedFolders": "أُزيل {n} من المجلدات التي لا يمكنك رؤيتها",
     "droppedProject": "نُقل خارج المشروع {name} الذي لا يمكنك رؤيته",
-    "droppedModel": "نموذجه غير متاح لك، لذا يستخدم الآن نموذجك الافتراضي"
+    "droppedModel": "نموذجه غير متاح لك، لذا يستخدم الآن نموذجك الافتراضي",
+    "droppedSigningKey": "أُزيل مفتاح التوقيع وأُوقف المشغّل مؤقتًا: الصق مفتاحًا جديدًا من الخدمة المُرسِلة ثم فعّله"
   },
   "broadcasts": {
     "channels": {
@@ -10133,6 +10226,10 @@
       "detailInline": "جدول لكل شخص",
       "channels": "القنوات",
       "emailNoSmtp": "البريد الإلكتروني محدد، لكن لا يوجد خادم SMTP مُعدّ (الإعدادات ← SMTP)، لذا لن يصل أحدًا بالبريد.",
+      "approvals": "الموافقات",
+      "emailApprovers": "إرسال بريد إلى المعتمِدين عندما ينتظر تشغيلٌ موافقتهم",
+      "emailApproversHint": "يصل إشعار الجرس دائمًا. أوقف هذا إن لم يرغب المعتمِدون في الرسائل.",
+      "emailApproversNoSmtp": "لم يُعدّ بريد صادر (الإعدادات ← SMTP)، لذا يصل إشعار الجرس فقط.",
       "runAsRecipient": "تُستعلم البيانات بصلاحيات كل مستلم (أمان على مستوى الصف)",
       "data": "البيانات",
       "message": "الرسالة",
@@ -10204,7 +10301,8 @@
       "modeAgentHint": "يعيد الوكيل التحليل ويبني القائمة من جديد",
       "saveScheduleAs": "حفظ: {schedule}",
       "removeSchedule": "إزالة الجدول",
-      "scheduleRemoved": "تمت إزالة الجدول."
+      "scheduleRemoved": "تمت إزالة الجدول.",
+      "onDates": "في الأيام"
     },
     "chip": {
       "from": "من {name}",
@@ -10614,6 +10712,75 @@
       "find": "ابحث عن إعداد",
       "findPlaceholder": "ابحث في الإعدادات",
       "noMatch": "لا يوجد إعداد مطابق."
+    },
+    "decisions": {
+      "title": "قرارات مخصصة",
+      "descriptionOrg": "فحوصاتك الخاصة بنعم/لا، قبل الدور أو قبل الخطوة. تنطبق على كل محادثة؛ يمكن لأي harness إضافة فحوصاته وتغيير ما تتركه غير مقفل.",
+      "descriptionHarness": "فحوصات نعم/لا قبل الدور أو قبل الخطوة. فحوصات المؤسسة تنطبق دائمًا؛ أضف ما يخص هذا الـ harness فقط.",
+      "add": "إضافة قرار",
+      "editTitle": "تعديل القرار",
+      "empty": "لا توجد قرارات مخصصة بعد.",
+      "noneOwn": "لا شيء لهذا الـ harness بعد.",
+      "thisHarness": "هذا الـ harness",
+      "fromOrganization": "من المؤسسة",
+      "locked": "مقفل",
+      "lockedHint": "قفلت مؤسستك هذا القرار. لا يمكن لأي harness تغييره.",
+      "fixed": "ثابت",
+      "changeHere": "ما يفعله هذا الـ harness به",
+      "readsList": "يقرأ: {list}",
+      "loadFailed": "تعذر تحميل القرارات",
+      "saveFailed": "تعذر حفظ القرار",
+      "actions": {
+        "tell": "إبلاغ الوكيل",
+        "block": "حظر",
+        "record": "تسجيل",
+        "off": "متوقف"
+      },
+      "actionChoices": {
+        "tell": "إبلاغ الوكيل",
+        "block": "حظر",
+        "record": "تسجيل فقط"
+      },
+      "actionHints": {
+        "tell": "عند نعم، يُبلَّغ الوكيل بأن الفحص تحقق، مع ملاحظتك.",
+        "block": "عند نعم، يتوقف التشغيل ويرى الشخص رسالتك.",
+        "record": "عند نعم، لا يتغير شيء. تظهر الإجابة في التتبع."
+      },
+      "when": {
+        "turn": "مرة في كل دور",
+        "step": "في كل خطوة"
+      },
+      "sensitivity": {
+        "low": "منخفضة: عند التأكد الشديد فقط",
+        "medium": "متوسطة",
+        "high": "عالية: حتى مع المؤشرات الضعيفة"
+      },
+      "reads": {
+        "prompt": "الطلب",
+        "promptHint": "الطلب والرسائل الأخيرة. مضمَّن دائمًا.",
+        "result": "آخر نتيجة",
+        "resultHint": "ما أعادته الخطوة الأخيرة. فقط مع «في كل خطوة».",
+        "instructions": "التعليمات",
+        "instructionsHint": "التعليمات الدائمة وما تم تحميله بالفعل في هذه المحادثة."
+      },
+      "form": {
+        "question": "السؤال",
+        "questionPlaceholder": "مثال: هل هذا الشذوذ مؤشر احتيال؟",
+        "questionHint": "سؤال بنعم/لا. يجيب نموذج القرار باحتمال.",
+        "yesWhen": "ما الذي يُعد نعم",
+        "yesWhenPlaceholder": "مثال: استرداد يتجاوز 500 $ خلال 24 ساعة من الشراء",
+        "optional": "(اختياري)",
+        "when": "متى",
+        "sensitivity": "الحساسية",
+        "reads": "يقرأ",
+        "onYes": "عند نعم",
+        "note": "ملاحظة للوكيل",
+        "notePlaceholder": "مثال: اذكر الأدلة وأوصِ بالتصعيد",
+        "blockMessage": "الرسالة المعروضة عند الحظر",
+        "blockMessagePlaceholder": "مثال: لا أستطيع المساعدة في ذلك هنا.",
+        "lock": "قفل",
+        "lockHint": "لا يمكن لأي harness إيقافه أو تغيير ما يفعله."
+      }
     }
   }
 }

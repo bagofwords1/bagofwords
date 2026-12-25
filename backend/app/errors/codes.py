@@ -55,6 +55,9 @@ class ErrorCode(str, Enum):
     HARNESS_SETTING_LOCKED = "harness.setting_locked"
     HARNESS_SETTING_LOOSER = "harness.setting_looser"
     HARNESS_PUBLISH_FORBIDDEN = "harness.publish_forbidden"
+    HARNESS_DECISION_NOT_FOUND = "harness.decision_not_found"
+    HARNESS_DECISION_LOCKED = "harness.decision_locked"
+    HARNESS_DECISION_LIMIT = "harness.decision_limit"
 
     # Organization
     ORG_NOT_FOUND = "organization.not_found"
@@ -62,6 +65,7 @@ class ErrorCode(str, Enum):
     LOCALE_INVALID = "locale.invalid"
     MCP_DISABLED = "mcp.disabled"
     SHARING_PUBLIC_DISABLED = "sharing.public_disabled"
+    SHARING_ORG_WIDE_NOT_ALLOWED = "sharing.org_wide_not_allowed"
     MCP_DYNAMIC_PARAMS_INVALID = "mcp.dynamic_params_invalid"
     CONNECTION_USER_HEADERS_INVALID = "connection.user_headers_invalid"
 

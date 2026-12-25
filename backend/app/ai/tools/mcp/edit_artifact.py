@@ -34,13 +34,17 @@ class EditArtifactMCPTool(MCPTool):
     """
 
     name = "edit_artifact"
+    # Saves a new version; the earlier ones stay.
+    read_only_hint = False
+    destructive_hint = False
     counts_as_prompt = True
     description = (
-        "Edit an existing dashboard or artifact by applying targeted changes. "
+        "Edit an existing dashboard, slide deck or document by applying targeted changes. "
         "Preserves the existing design and only modifies what is requested. "
         "Use this instead of create_artifact when you want to modify an existing artifact. "
         "Pass the artifact_id from create_artifact, get_artifact or a previous edit: it stays the "
         "same across edits, and the edit always applies to the artifact's latest version. "
+        "A document takes edits to its markdown, or a full replacement in markdown. "
         "Each successful edit saves a new version and returns its version number."
     )
 
@@ -82,6 +86,57 @@ class EditArtifactMCPTool(MCPTool):
             latest_code=(artifact.content or {}).get('code') if (conflict and not success) else None,
             error_message=None if success else str(error_text or 'Edit requires repair'),
             url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={output.get('artifact_id')}" if success else None).model_dump()
+
+    async def _edit_doc(self, input_data, db, user, organization, report, artifact) -> Dict[str, Any]:
+        """Edit a document's markdown with the in-app edit_doc tool."""
+        from app.ai.tools.implementations.edit_doc import EditDocTool
+        from app.settings.config import settings
+
+        report_id, parent_id, based_on = str(report.id), str(artifact.artifact_id), artifact.version
+
+        def failed(message: str) -> Dict[str, Any]:
+            return MCPEditArtifactOutput(
+                report_id=report_id, artifact_id=parent_id, resource_artifact_id=parent_id,
+                success=False, error_message=message,
+            ).model_dump()
+
+        has_markdown = bool((input_data.markdown or "").strip())
+        rename_only = bool(input_data.title) and not (
+            input_data.edits or input_data.edit_instruction or input_data.markdown is not None)
+        if bool(input_data.edits) == has_markdown and not rename_only:
+            return failed("For a document pass either edits (find/replace on its markdown, see get_artifact) "
+                          "or markdown (the full new text), or only a new title. edit_instruction does not apply.")
+        tool_input = {"doc_id": str(artifact.id), "title": input_data.title}
+        if input_data.edits:
+            if any(set(e) != {"find", "replace"} for e in input_data.edits):
+                return failed("Each edit needs exactly 'find' and 'replace'.")
+            tool_input["edits"] = input_data.edits
+        else:
+            tool_input["markdown"] = (artifact.content or {}).get("markdown") if rename_only else input_data.markdown
+
+        tracking = await self._create_tracking_context(
+            db, user, organization, report, self.name, {"title": input_data.title or artifact.title},
+        )
+        output: Dict[str, Any] = {}
+        async for event in EditDocTool().run_stream(
+            tool_input, {"db": db, "user": user, "organization": organization, "report": report},
+        ):
+            if event.type == "tool.end":
+                output = event.payload.get("output") or {}
+        success = output.get("success") is True
+        error = None if success else str(output.get("error") or "The document could not be edited.")
+        await self._finish_tracking(
+            db, tracking, success=success, summary=error or f"Edited document (version {output.get('version')})",
+            result_json={"artifact_id": output["doc_id"]} if success else None,
+        )
+        if not success:
+            return failed(error)
+        return MCPEditArtifactOutput(
+            report_id=report_id, artifact_id=parent_id, resource_artifact_id=parent_id, success=True,
+            version=output.get("version"), version_id=output.get("doc_id"), based_on_version=based_on,
+            diff_applied=bool(output.get("diff_applied")),
+            url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={output.get('doc_id')}",
+        ).model_dump()
 
     async def execute(
         self,
@@ -138,10 +193,11 @@ class EditArtifactMCPTool(MCPTool):
                 conflict=True,
                 latest_version=artifact.version,
                 latest_code=(artifact.content or {}).get("code"),
+                latest_markdown=(artifact.content or {}).get("markdown") if artifact.mode == "doc" else None,
                 error_message=(
                     f"The artifact is at version {artifact.version}, not "
                     f"{input_data.expected_latest_version}. Nothing was changed: build the edit on "
-                    f"latest_code and retry with expected_latest_version={artifact.version}."
+                    f"{'latest_markdown' if artifact.mode == 'doc' else 'latest_code'} and retry with expected_latest_version={artifact.version}."
                 ),
             ).model_dump()
         rebased_note = (
@@ -151,13 +207,13 @@ class EditArtifactMCPTool(MCPTool):
         )
 
         if artifact.mode == "doc":
+            result = await self._edit_doc(input_data, db, user, organization, report, artifact)
+            result["note"] = result.get("note") or rebased_note
+            return result
+        if input_data.markdown is not None:
             return MCPEditArtifactOutput(
-                report_id=input_data.report_id,
-                success=False,
-                error_message=(
-                    f"Artifact {input_data.artifact_id} is a document (mode='doc'); "
-                    f"edit_artifact only edits dashboards/slides."
-                ),
+                report_id=str(report.id), artifact_id=str(artifact.artifact_id), success=False,
+                error_message="markdown is for documents. Pass edits or edit_instruction for this artifact.",
             ).model_dump()
 
         # Extract existing code and viz IDs

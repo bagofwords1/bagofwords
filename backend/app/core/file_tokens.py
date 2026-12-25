@@ -21,6 +21,9 @@ from app.settings.config import settings
 
 _ALGO = "HS256"
 DEFAULT_TTL_SECONDS = 3600  # 1 hour; minted fresh per render, re-mint on expiry.
+# Upload links (MCP create_file_upload).
+UPLOAD_TTL_SECONDS = 600
+UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 
 
 def _secret() -> str:
@@ -97,3 +100,28 @@ def verify_file_token(token: str, file_id: str) -> bool:
 def file_embed_url(file_id: str, token: str) -> str:
     """Build the relative embed URL for an already-minted token."""
     return f"/api/files/{file_id}/embed?token={token}"
+
+
+def mint_upload_token(file_id: str, *, organization_id: str, user_id: str, report_id: str, filename: str,
+                      ttl_seconds: int = UPLOAD_TTL_SECONDS) -> str:
+    """Mint a token that lets its holder upload one file, as `user_id`, into
+    one report. The file is stored under `file_id`, so a second upload with
+    the same token finds the id taken: that is what makes it single-use."""
+    now = int(time.time())
+    return jwt.encode({
+        "fid": str(file_id), "org": str(organization_id), "uid": str(user_id), "rid": str(report_id),
+        "name": filename, "iat": now, "exp": now + int(ttl_seconds), "scope": "file-upload",
+    }, _secret(), algorithm=_ALGO)
+
+
+def decode_upload_token(token: str, file_id: str) -> Optional[dict]:
+    """The token's claims iff it is a valid, unexpired upload link for file_id."""
+    try:
+        payload = jwt.decode(token or "", _secret(), algorithms=[_ALGO], options={"require": ["exp"]})
+    except jwt.PyJWTError:
+        return None
+    if payload.get("scope") != "file-upload" or str(payload.get("fid")) != str(file_id):
+        return None
+    if not all(payload.get(k) for k in ("org", "uid", "rid", "name")):
+        return None
+    return payload

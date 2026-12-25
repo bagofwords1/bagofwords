@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "O roteador escolhe o melhor modelo",
     "modelAutoDefaultHint": "Usa o seu modelo padrão",
+    "modelDefaultNamed": "Padrão · {name}",
     "autoAgentsHint": "Qualquer agente a que tenha acesso",
     "loadingDataSources": "Carregando fontes de dados…",
     "noDataSources": "Nenhuma fonte de dados encontrada",
@@ -2011,7 +2012,11 @@
         "data": "Executou {count} consulta | Executou {count} consultas",
         "create": "Criou e atualizou resultados",
         "tools": "Usou ferramentas",
-        "results": "Executou {count} consulta | Executou {count} consultas"
+        "results": "Executou {count} consulta | Executou {count} consultas",
+        "bowDocs": "Leu a documentação do BOW"
+      },
+      "steps": {
+        "bowDocs": "Consultou a documentação do BOW"
       }
     },
     "tabChat": "Chat",
@@ -2269,7 +2274,14 @@
       "acceptedToast": "Alteração aceita",
       "acceptFailed": "Falha ao aceitar",
       "rejectedToast": "Alteração rejeitada",
-      "rejectFailed": "Falha ao rejeitar"
+      "rejectFailed": "Falha ao rejeitar",
+      "needsReview": "A instrução precisa da sua revisão",
+      "acceptAnyway": "Aceitar mesmo assim",
+      "dismiss": "Dispensar",
+      "dismissed": "Dispensada",
+      "dismissFailed": "Falha ao dispensar",
+      "overfitHint": "Parece um fato sobre registros específicos, não uma regra reutilizável.",
+      "sentForApproval": "Enviada para aprovação"
     },
     "editInstruction": {
       "rejected": "Edição rejeitada",
@@ -3074,7 +3086,25 @@
       "addedAgents": "Adicionados",
       "guardStopped": "Interrompido: a condição não é atendida",
       "guardContinues": "Condição atendida, continuando",
-      "stopsBelow": "interrompe abaixo de {pct}%"
+      "stopsBelow": "interrompe abaixo de {pct}%",
+      "customBlocked": "Bloqueado por uma regra",
+      "customMatched": "Verificações que corresponderam:",
+      "customNone": "Verificações personalizadas: nenhuma correspondeu",
+      "customAction": {
+        "tell": "agente avisado",
+        "block": "bloqueado",
+        "record": "registado"
+      }
+    },
+    "bowHelp": {
+      "searching": "Pesquisando “{query}” na documentação do BOW…",
+      "searched": "Pesquisou “{query}” na documentação do BOW",
+      "reading": "Lendo a documentação do BOW…",
+      "read": "Leu a documentação do BOW · {titles}",
+      "empty": "Nada sobre “{query}” na documentação do BOW",
+      "notFound": "Esta página não está na documentação do BOW.",
+      "open": "Abrir na documentação",
+      "overview": "Visão geral"
     }
   },
   "entityCreate": {
@@ -3200,7 +3230,8 @@
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gerenciar comunicados",
       "create_harnesses": "Criar harnesses",
-      "manage_harnesses": "Gerenciar harnesses"
+      "manage_harnesses": "Gerenciar harnesses",
+      "share_to_organization": "Compartilhar com toda a organização"
     },
     "delete": "Excluir",
     "duplicate": "Duplicar",
@@ -3213,7 +3244,8 @@
     "moreActions": "Mais ações",
     "tabs": {
       "permissions": "Permissões",
-      "access": "Acesso"
+      "access": "Acesso",
+      "assigned": "Atribuída a"
     },
     "groups": {
       "agents": "Agentes e dados",
@@ -3223,7 +3255,8 @@
       "other": "Outros",
       "workspace": "Espaço de trabalho",
       "broadcasts": "Comunicados",
-      "harnesses": "Harnesses"
+      "harnesses": "Harnesses",
+      "dashboards": "Painéis"
     },
     "permissionHints": {
       "create_data_source": "Criar agentes nas conexões que podem usar",
@@ -3246,7 +3279,8 @@
       "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
       "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados",
       "create_harnesses": "Criar harnesses e gerenciar os que criaram",
-      "manage_harnesses": "Editar, compartilhar e excluir qualquer harness e definir o padrão da organização"
+      "manage_harnesses": "Editar, compartilhar e excluir qualquer harness e definir o padrão da organização",
+      "share_to_organization": "Compartilhar painéis com toda a organização ou por link público. Sem esta permissão, apenas com pessoas e grupos escolhidos."
     },
     "fullAdminHint": "Pode fazer tudo na organização",
     "fullAdminAccessTab": "O acesso total de administrador inclui todos os agentes, conexões e modelos.",
@@ -3280,7 +3314,13 @@
       "modelsMany": "{n} modelos",
       "everything": "Todas as permissões",
       "foldersOne": "1 Pasta",
-      "foldersMany": "{n} pastas"
+      "foldersMany": "{n} pastas",
+      "groupsOne": "1 grupo",
+      "groupsMany": "{n} grupos",
+      "peopleOne": "1 pessoa",
+      "peopleMany": "{n} pessoas",
+      "serviceAccountsOne": "1 conta de serviço",
+      "serviceAccountsMany": "{n} contas de serviço"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3295,6 +3335,24 @@
         "create_data_sources": "Criar agentes nela",
         "manage_data_sources": "Gerenciar todos os seus agentes"
       }
+    },
+    "assigned": {
+      "hint": "As alterações aqui são aplicadas imediatamente.",
+      "addPlaceholder": "Escolha uma pessoa ou um grupo...",
+      "search": "Pesquisar pessoas e grupos...",
+      "empty": "Ninguém tem esta função ainda.",
+      "groups": "Grupos",
+      "people": "Pessoas",
+      "serviceAccounts": "Contas de serviço",
+      "via": "via {name}",
+      "manageGroup": "Gerenciar grupo",
+      "removeFrom": "Remover a função de {name}",
+      "showMore": "Mostrar mais",
+      "none": "Não atribuída",
+      "builtinLocked": "Esta função integrada não pode ser editada. Você pode alterar quem a tem.",
+      "loadFailed": "Não foi possível carregar quem tem cada função.",
+      "confirmDelete": "Excluir a função \"{name}\"? Ela ainda está atribuída: {usage}.",
+      "direct": "Direta"
     }
   },
   "groupsManager": {
@@ -3314,8 +3372,6 @@
     "noGroupsFound": "Nenhum grupo encontrado",
     "noGroupsHint": "Crie um grupo para organizar membros.",
     "createGroup": "Criar grupo",
-    "editGroup": "Editar grupo",
-    "updateGroupDetails": "Atualizar detalhes do grupo",
     "createNewGroupHint": "Crie um novo grupo para organizar membros",
     "nameLabel": "Nome",
     "descriptionLabel": "Descrição",
@@ -3324,7 +3380,6 @@
     "cancel": "Cancelar",
     "save": "Salvar",
     "create": "Criar",
-    "membersSuffix": "— Membros",
     "manageMembersHint": "Gerencie quem pertence a este grupo",
     "managedByScimHint": "Gerenciado pelo seu provedor de identidade (SCIM). Altere os membros lá.",
     "addMemberPlaceholder": "Adicionar um membro...",
@@ -3341,7 +3396,6 @@
     "failedToCreate": "Falha ao criar grupo",
     "failedToUpdate": "Falha ao atualizar grupo",
     "failedToDelete": "Falha ao excluir grupo",
-    "failedToSave": "Falha ao salvar grupo",
     "failedToAddMember": "Falha ao adicionar membro",
     "failedToRemoveMember": "Falha ao remover membro",
     "failedToUpdateRoles": "Falha ao atualizar funções do grupo",
@@ -3356,6 +3410,14 @@
     "toastManagerAdded": "O membro agora é gestor do grupo",
     "toastManagerRemoved": "Função de gestor removida",
     "failedToUpdateManager": "Falha ao atualizar o gestor do grupo",
+    "addRole": "Adicionar função",
+    "addRolePlaceholder": "Escolha uma função...",
+    "noRoles": "Este grupo ainda não tem funções.",
+    "rolesHint": "Todos neste grupo recebem estas funções, além das suas próprias.",
+    "viewRole": "Ver função",
+    "removeRole": "Remover a função {role}",
+    "confirmRemoveRole": "Remover \"{role}\" de {group}? Membros que a perderão: {n}.",
+    "details": "Detalhes",
     "models": {
       "title": "Modelos padrão",
       "hint": "Com que modelo os membros deste grupo começam. Só aparecem os modelos que o grupo já pode usar.",
@@ -4701,6 +4763,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Espera do WhatsApp (dias)",
           "description": "Quanto tempo uma mensagem de transmissão aguarda a pessoa escrever no WhatsApp antes de ir pelo próximo canal (de 1 a 30 dias)."
+        },
+        "enable_bow_help": {
+          "name": "Ajuda do BOW",
+          "description": "Permite que o agente responda a perguntas sobre o próprio BOW — como fazer algo, o que significa uma configuração ou permissão — com base na documentação incluída nesta versão. Somente no aplicativo web, em chat e treinamento; nunca no Slack, Teams, WhatsApp, e-mail ou aplicativos incorporados."
         }
       },
       "retention": {
@@ -6414,7 +6480,10 @@
     "harness.setting_looser": "Só um administrador da organização pode deixar esta configuração menos restrita que a organização",
     "harness.publish_forbidden": "Só quem gerencia todos os harnesses pode oferecer um a todos",
     "data_source.new_tables_unsupported": "Esta ligação não tem uma lista de tabelas partilhada, por isso não é possível ativar tabelas novas.",
-    "data_source.new_tables_patterns_invalid": "Use no máximo {max} padrões de até {length} caracteres cada."
+    "data_source.new_tables_patterns_invalid": "Use no máximo {max} padrões de até {length} caracteres cada.",
+    "harness.decision_not_found": "Decisão não encontrada",
+    "harness.decision_locked": "A sua organização bloqueou esta decisão; um harness não pode alterá-la",
+    "harness.decision_limit": "Aqui podem ser definidas no máximo {limit} decisões"
   },
   "email": {
     "dashboardShare": {
@@ -6525,6 +6594,7 @@
     "dailyAt": "Diariamente às {time}",
     "daysAt": "{days} às {time}",
     "monthlyOn": "Mensalmente no dia {day} às {time}",
+    "monthlyOnDays": "Mensalmente nos dias {days} às {time}",
     "onceAt": "Uma vez · {date}",
     "onceSpent": "Já foi executada — edite para escolher um novo horário",
     "daySun": "Dom",
@@ -7310,13 +7380,21 @@
     "cost": {
       "title": "Custo",
       "subtitle": "Consumo de tokens e custo de LLM ao longo do tempo",
-      "groupBy": "Agrupar por",
-      "groupByModel": "Modelo",
-      "groupByProvider": "Provedor",
-      "groupByUser": "Usuário",
-      "groupByDataSource": "Agente (fonte de dados)",
-      "groupByGroup": "Grupo",
-      "groupByScope": "Recurso (escopo)",
+      "tabUsers": "Usuários",
+      "tabGroups": "Grupos",
+      "tabModels": "Modelos",
+      "tabAgents": "Agentes",
+      "tabProviders": "Provedores",
+      "tabFeatures": "Recursos",
+      "searchPlaceholder": "Pesquisar por nome...",
+      "topNote": "Os {n} primeiros de {total} por custo",
+      "legendOther": "Outros",
+      "legendTotal": "Total",
+      "noGroup": "Sem grupo",
+      "noMatches": "Nenhum resultado",
+      "loadFailed": "Não foi possível carregar os dados de custo. Tente novamente.",
+      "pageRange": "{from}–{to} de {total}",
+      "groupNote": "Um usuário em vários grupos conta integralmente em cada um deles, portanto a soma dos grupos pode exceder o total geral. Os grupos usam a associação atual.",
       "metricCost": "Custo",
       "metricTokens": "Tokens",
       "exportCsv": "Exportar CSV",
@@ -7788,6 +7866,14 @@
       "defaultModelSaved": "Modelo padrão atualizado",
       "defaultModelFailed": "Falha ao atualizar o modelo padrão",
       "directorySubtitle": "Dados profissionais sincronizados do provedor de identidade da sua organização. Visíveis para a IA como contexto.",
+      "accessTitle": "Funções e grupos",
+      "accessSubtitle": "Seu acesso nesta organização. Ele é gerenciado para você e não pode ser alterado aqui.",
+      "roles": "Funções",
+      "groups": "Grupos",
+      "viaGroup": "via {group}",
+      "groupSourceLocal": "Criado no app",
+      "noRoles": "Nenhuma função atribuída.",
+      "noGroups": "Você não está em nenhum grupo.",
       "directoryTitle": "Perfil do diretório",
       "checkinsTitle": "Acompanhamentos do agente",
       "checkinsSubtitle": "Permite que o agente volte por conta própria após uma conversa quando vale a pena revisitar algo (por exemplo, após uma atualização de dados). Ele só notifica você quando algo significativo mudou.",
@@ -8132,6 +8218,12 @@
     "authHintUrlToken": "O próprio URL é o segredo. Ideal para serviços que só permitem colar um link.",
     "authHintToken": "O remetente deve incluir o segredo num cabeçalho.",
     "authHintHmac": "O remetente deve assinar o corpo do pedido com o segredo.",
+    "authHintProviderKey": "{service} assina cada evento com a própria chave. Copie a chave de assinatura nas configurações do webhook.",
+    "source": "Origem",
+    "providerKeyPlaceholder": "Cole a chave de assinatura de {service}",
+    "providerKeySaved": "Chave salva. Cole uma nova para substituí-la",
+    "providerKeyTooShort": "Esta chave é curta demais. Copie a chave completa.",
+    "saveForSecret": "Salve primeiro. Depois edite este gatilho novamente para criar a chave dele.",
     "rotateUrl": "Rodar URL",
     "rotateUrlConfirm": "Gerar um novo URL de entrega? O atual deixa de funcionar imediatamente e será preciso atualizar o serviço remetente.",
     "rotateConfirm": "Gerar uma nova chave de assinatura? Entregas assinadas com a antiga serão rejeitadas.",
@@ -10079,7 +10171,8 @@
     "droppedAgents": "Agentes removidos que você não pode usar: {names}",
     "droppedFolders": "{n} pasta(s) removida(s) que você não pode ver",
     "droppedProject": "Retirado do projeto {name}, que você não pode ver",
-    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão"
+    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão",
+    "droppedSigningKey": "A chave de assinatura foi removida e ele está pausado: cole uma nova chave do serviço de envio e ative-o"
   },
   "broadcasts": {
     "channels": {
@@ -10133,6 +10226,10 @@
       "detailInline": "Tabela por pessoa",
       "channels": "Canais",
       "emailNoSmtp": "O e-mail está selecionado, mas nenhum servidor SMTP está configurado (Configurações → SMTP), então ninguém o receberá por e-mail.",
+      "approvals": "Aprovações",
+      "emailApprovers": "Enviar e-mail a quem aprova quando uma execução aguarda",
+      "emailApproversHint": "O aviso do sino é sempre enviado. Desative se quem aprova não quiser e-mails.",
+      "emailApproversNoSmtp": "Não há e-mail de saída configurado (Configurações → SMTP), então só o aviso do sino é enviado.",
       "runAsRecipient": "Os dados são consultados como cada destinatário (segurança em nível de linha)",
       "data": "Dados",
       "message": "Mensagem",
@@ -10204,7 +10301,8 @@
       "modeAgentHint": "o agente refaz a análise e monta a lista novamente",
       "saveScheduleAs": "Salvar: {schedule}",
       "removeSchedule": "Remover agendamento",
-      "scheduleRemoved": "Agendamento removido."
+      "scheduleRemoved": "Agendamento removido.",
+      "onDates": "nos dias"
     },
     "chip": {
       "from": "de {name}",
@@ -10614,6 +10712,75 @@
       "find": "Encontrar uma configuração",
       "findPlaceholder": "Pesquisar configurações",
       "noMatch": "Nenhuma configuração corresponde."
+    },
+    "decisions": {
+      "title": "Decisões personalizadas",
+      "descriptionOrg": "As suas próprias verificações de sim/não, antes de um turno ou de um passo. Aplicam-se a todas as conversas; um harness pode adicionar as suas e alterar as que deixar desbloqueadas.",
+      "descriptionHarness": "Verificações de sim/não antes de um turno ou de um passo. As da organização aplicam-se sempre; adicione as que são só para este harness.",
+      "add": "Adicionar decisão",
+      "editTitle": "Editar decisão",
+      "empty": "Ainda não há decisões personalizadas.",
+      "noneOwn": "Nenhuma para este harness ainda.",
+      "thisHarness": "Este harness",
+      "fromOrganization": "Da organização",
+      "locked": "Bloqueada",
+      "lockedHint": "A sua organização bloqueou esta decisão. Um harness não pode alterá-la.",
+      "fixed": "Fixa",
+      "changeHere": "O que este harness faz com ela",
+      "readsList": "Lê {list}",
+      "loadFailed": "Não foi possível carregar as decisões",
+      "saveFailed": "Não foi possível guardar a decisão",
+      "actions": {
+        "tell": "Avisar o agente",
+        "block": "Bloquear",
+        "record": "Registar",
+        "off": "Desativada"
+      },
+      "actionChoices": {
+        "tell": "Avisar o agente",
+        "block": "Bloquear",
+        "record": "Só registar"
+      },
+      "actionHints": {
+        "tell": "Se sim, o agente é avisado de que a verificação correspondeu, com a sua nota.",
+        "block": "Se sim, a execução para e a pessoa vê a sua mensagem.",
+        "record": "Se sim, nada muda. A resposta aparece no rastreio."
+      },
+      "when": {
+        "turn": "Uma vez por turno",
+        "step": "Em cada passo"
+      },
+      "sensitivity": {
+        "low": "Baixa: só com muita certeza",
+        "medium": "Média",
+        "high": "Alta: também com sinais fracos"
+      },
+      "reads": {
+        "prompt": "Pedido",
+        "promptHint": "O pedido e as mensagens recentes. Sempre incluído.",
+        "result": "Último resultado",
+        "resultHint": "O que o último passo devolveu. Só para «Em cada passo».",
+        "instructions": "Instruções",
+        "instructionsHint": "As instruções sempre ativas e as já carregadas nesta conversa."
+      },
+      "form": {
+        "question": "Pergunta",
+        "questionPlaceholder": "Por exemplo: esta anomalia é um sinal de fraude?",
+        "questionHint": "Uma pergunta de sim/não. O modelo de decisão responde com uma probabilidade.",
+        "yesWhen": "O que conta como sim",
+        "yesWhenPlaceholder": "Por exemplo: um reembolso acima de 500 $ nas 24 horas após a compra",
+        "optional": "(opcional)",
+        "when": "Quando",
+        "sensitivity": "Sensibilidade",
+        "reads": "Lê",
+        "onYes": "Se sim",
+        "note": "Nota para o agente",
+        "notePlaceholder": "Por exemplo: liste as evidências e recomende escalar",
+        "blockMessage": "Mensagem mostrada ao bloquear",
+        "blockMessagePlaceholder": "Por exemplo: não posso ajudar com isso aqui.",
+        "lock": "Bloquear",
+        "lockHint": "Os harnesses não podem desativá-la nem alterar o que faz."
+      }
     }
   }
 }

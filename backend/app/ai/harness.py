@@ -344,6 +344,11 @@ class HarnessSettings:
         return getattr(self._base, name)
 
 
+# Superseded by custom decisions (a decision with the action "block"). They
+# keep working where they are set; the editors stop offering them elsewhere.
+RETIRED = frozenset({"decision_guard", "decision_guard_condition"})
+
+
 def describe_catalog(base_settings: Any) -> List[dict]:
     """The catalog for the editor: each setting with its type, bounds and the
     organization's current value (what a harness that leaves it alone gets)."""
@@ -364,6 +369,7 @@ def describe_catalog(base_settings: Any) -> List[dict]:
             "description": getattr(feature, "description", None) or "",
             "organization_value": getattr(feature, "value", feature),
             "strict": setting.strict,
+            "retired": setting.key in RETIRED,
             # "system": fixed by the deployment or licence; "organization": an
             # admin locked it for every harness.
             "lock": "system" if _is_locked(feature) else ("organization" if setting.key in locks else None),

@@ -815,6 +815,7 @@
                                 :model-value="selectedModel"
                                 :effort="selectedEffort"
                                 show-auto
+                                :auto-label="autoLabel"
                                 :auto-hint="routingOn ? $t('prompt.modelAutoHint') : $t('prompt.modelAutoDefaultHint')"
                                 @update:model-value="(v) => selectModel(v || AUTO)"
                                 @update:effort="selectEffort"
@@ -1444,8 +1445,16 @@ const selectedModel = ref<string>('')
 // It's truthy so canSubmit passes; payloads map it back to null (see modelIdForPayload).
 const AUTO = 'auto'
 const routingOn = ref(false)
+// What the unpinned pick is called. With the router off it always runs the
+// caller's default, so name that model; "Auto" is kept for the router, and for
+// when the settings could not be loaded and we don't know which applies.
+const autoLabel = computed(() => {
+    if (routingOn.value || permissionSettingsFailed.value) return t('prompt.modelAuto')
+    const def = models.value.find(m => m.is_user_default) || models.value.find(m => m.is_inherited_default)
+    return def?.name ? t('prompt.modelDefaultNamed', { name: def.name }) : t('prompts.modelDefault')
+})
 const selectedModelLabel = computed(() => {
-    if (selectedModel.value === AUTO) return t('prompt.modelAuto')
+    if (selectedModel.value === AUTO) return autoLabel.value
     const model = models.value.find(m => m.id === selectedModel.value)
     return model?.name || t('prompt.selectModel')
 })
@@ -1731,6 +1740,13 @@ async function permissionModeSettled(): Promise<boolean> {
 // Use a small fixed skid so content hugs the left edge of the chip
 // Use absolute strategy so transforms from split-screen don't affect placement
 const popperLegacy = computed(() => ({ strategy: 'absolute' as const, placement: 'bottom-start' as const, offset: [ 0, 8 ] }))
+
+// The user changed their personal default in the profile window (null = follow
+// the organization), so the Default label must name the new one.
+function onDefaultModelChanged(e: Event) {
+    const id = (e as CustomEvent).detail?.modelId ?? null
+    models.value = models.value.map(m => ({ ...m, is_user_default: m.id === id }))
+}
 
 async function loadModels() {
     try {
@@ -2539,6 +2555,7 @@ function handlePromptPrefill(event: Event) {
 onMounted(async () => {
     // Listen for prompt prefill events
     window.addEventListener('prompt:prefill', handlePromptPrefill)
+    window.addEventListener('default-model:changed', onDefaultModelChanged)
     window.addEventListener('keydown', handleEscKey)
 
     await loadModels()
@@ -2570,6 +2587,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     window.removeEventListener('prompt:prefill', handlePromptPrefill)
+    window.removeEventListener('default-model:changed', onDefaultModelChanged)
     window.removeEventListener('keydown', handleEscKey)
     if (compactRO) { compactRO.disconnect(); compactRO = null }
     closeMore()
