@@ -49,8 +49,23 @@
                 </template>
             </div>
 
+            <!-- Settings and custom decisions share the scrolling body. -->
+            <div v-if="!loading" class="shrink-0 flex gap-1 px-5 border-b border-line-subtle" role="tablist">
+                <button
+                    v-for="name in tabs" :key="name" type="button" role="tab" :aria-selected="tab === name"
+                    class="px-3 py-2 text-xs font-medium border-b-2 -mb-px"
+                    :class="tab === name ? 'border-primary-500 text-ink' : 'border-transparent text-ink-muted hover:text-ink'"
+                    :data-testid="`harness-quick-tab-${name}`"
+                    @click="tab = name"
+                >{{ $t(`harnesses.quick.tabs.${name}`) }}</button>
+            </div>
+            <div v-if="tab === 'decisions'" class="flex-1 min-h-0 overflow-y-auto px-5 py-4" data-testid="harness-quick-decisions">
+                <HarnessDecisions v-if="harnessId" :harness-id="harnessId" />
+                <p v-else class="py-8 text-center text-sm text-ink-muted">{{ $t('harnesses.quick.decisionsAfterCreate') }}</p>
+            </div>
+
             <!-- Settings: the one part that scrolls -->
-            <div class="flex-1 min-h-0 overflow-y-auto" data-testid="harness-quick-settings">
+            <div v-show="tab === 'settings'" class="flex-1 min-h-0 overflow-y-auto" data-testid="harness-quick-settings">
                 <SettingsLoading v-if="loading" />
                 <p v-else-if="!visibleGroups.length" class="px-5 py-8 text-center text-sm text-ink-muted">{{ $t('harnesses.quick.noMatch') }}</p>
                 <div v-for="group in visibleGroups" v-else :key="group.key" :data-testid="`harness-quick-group-${group.key}`" class="border-b border-line-subtle last:border-b-0">
@@ -167,6 +182,8 @@ const { settingLabel, settingDescription, formatValue, startValue, cleanConfig, 
 
 const open = computed({ get: () => props.modelValue, set: (v) => emit('update:modelValue', v) })
 const isNew = computed(() => !props.harnessId)
+const tabs = ['settings', 'decisions'] as const
+const tab = ref<'settings' | 'decisions'>('settings')
 const canOpenFull = computed(() => useCanAccessHarnesses())
 
 const loading = ref(false)
@@ -260,5 +277,5 @@ async function save(asCopy: boolean) {
     }
 }
 
-watch(() => [props.modelValue, props.harnessId], ([isOpen]) => { if (isOpen) load() }, { immediate: true })
+watch(() => [props.modelValue, props.harnessId], ([isOpen]) => { if (isOpen) { tab.value = 'settings'; load() } }, { immediate: true })
 </script>

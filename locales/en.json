@@ -3628,8 +3628,12 @@
       "customAction": {
         "tell": "told agent",
         "block": "blocked",
-        "record": "recorded"
-      }
+        "record": "recorded",
+        "use_model": "switched model",
+        "add_agent": "added agent",
+        "start_fresh": "started fresh"
+      },
+      "customSkipped": "not applied"
     }
   },
   "entityCreate": {
@@ -8230,7 +8234,8 @@
     "data_source.new_tables_patterns_invalid": "Use at most {max} patterns of up to {length} characters each.",
     "harness.decision_not_found": "Decision not found",
     "harness.decision_locked": "Your organization locked this decision; a harness cannot change it",
-    "harness.decision_limit": "At most {limit} decisions can be set here"
+    "harness.decision_limit": "At most {limit} decisions can be set here",
+    "harness.decision_target_invalid": "Choose {what} from this organization"
   },
   "email": {
     "dashboardShare": {
@@ -12795,7 +12800,12 @@
       "hint": "Change only what should differ. Everything else follows the organization.",
       "find": "Find a setting",
       "findPlaceholder": "Search settings",
-      "noMatch": "No setting matches."
+      "noMatch": "No setting matches.",
+      "tabs": {
+        "settings": "Settings",
+        "decisions": "Decisions"
+      },
+      "decisionsAfterCreate": "Create the harness first, then add its decisions."
     },
     "decisions": {
       "title": "Custom decisions",
@@ -12818,17 +12828,26 @@
         "tell": "Tell agent",
         "block": "Block",
         "record": "Record",
-        "off": "Off"
+        "off": "Off",
+        "use_model": "Use model",
+        "add_agent": "Add agent",
+        "start_fresh": "Start fresh"
       },
       "actionChoices": {
         "tell": "Tell the agent",
         "block": "Block",
-        "record": "Record only"
+        "record": "Record only",
+        "use_model": "Use model",
+        "add_agent": "Add agent",
+        "start_fresh": "Start fresh"
       },
       "actionHints": {
         "tell": "On yes, the agent is told the check matched, with your note.",
         "block": "On yes, the run stops and the person sees your message.",
-        "record": "On yes, nothing changes. The answer shows in the trace."
+        "record": "On yes, nothing changes. The answer shows in the trace.",
+        "use_model": "On yes, the conversation runs on the model you pick. A model the person chose themselves is kept.",
+        "add_agent": "On yes, the agent you pick is put in focus, if the conversation may use it.",
+        "start_fresh": "On yes, results from earlier turns are taken out of the context."
       },
       "when": {
         "turn": "Once a turn",
@@ -12863,7 +12882,15 @@
         "blockMessage": "Message shown when blocked",
         "blockMessagePlaceholder": "For example: I can't help with that here.",
         "lock": "Lock",
-        "lockHint": "Harnesses can't turn this off or change what it does."
+        "lockHint": "Harnesses can't turn this off or change what it does.",
+        "model": "Model",
+        "agent": "Agent",
+        "choose": "Choose…",
+        "answeredBy": "Answered by",
+        "answeredByDefault": "This harness's decision model",
+        "answeredByChatHint": "A regular model takes about a second and costs tokens on every check.",
+        "show": "Show in the conversation",
+        "showHint": "When it answers yes, the person sees the check. Scores and the model's name are never shown."
       }
     }
   }

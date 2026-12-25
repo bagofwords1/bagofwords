@@ -6382,12 +6382,16 @@ class AgentV2:
         return {"applied": True, "target": name}
 
     def _custom_start_fresh(self) -> dict:
-        """Take earlier turns' results out of the context."""
-        from app.ai.context.parts import Tier
+        """Take every earlier turn's results out of the context, whatever
+        their size (the built-in cleaning only weighs the large ones)."""
+        from app.ai.context.parts import Tier, ToolResultPart
         dropped = 0
-        for cand in self._prehook_result_candidates():
-            cand.part.tier = Tier.DROPPED
-            dropped += 1
+        k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
+        for turn in self.transcript.turns[:k]:
+            for part in getattr(turn, "parts", None) or []:
+                if isinstance(part, ToolResultPart) and part.tier is not Tier.DROPPED:
+                    part.tier = Tier.DROPPED
+                    dropped += 1
         return {"applied": bool(dropped), "dropped": dropped,
                 **({} if dropped else {"reason": "there were no earlier results"})}
 

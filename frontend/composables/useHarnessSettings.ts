@@ -20,6 +20,8 @@ export interface HarnessSetting {
   strict?: string | null
   // Superseded: still honoured where set, no longer offered elsewhere.
   retired?: boolean
+  // 'decision_model': the value is a decision model's id.
+  picker?: string | null
 }
 
 export function useHarnessSettings() {
@@ -39,7 +41,9 @@ export function useHarnessSettings() {
     const path = `harnesses.choices.${value}`
     return te(path) ? t(path) : value
   }
+  const { modelName } = useHarnessModels()
   const formatValue = (setting: HarnessSetting, value: any): string => {
+    if (setting.picker === 'decision_model') return modelName(value) || t('harnesses.settings.notSet')
     if (setting.type === 'boolean') return value ? t('harnesses.settings.on') : t('harnesses.settings.off')
     if (setting.type === 'choice') return choiceLabel(String(value ?? ''))
     if (setting.type === 'text') return String(value || '').trim() || t('harnesses.settings.notSet')

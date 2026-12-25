@@ -3081,8 +3081,12 @@
       "customAction": {
         "tell": "agente avvisato",
         "block": "bloccato",
-        "record": "registrato"
-      }
+        "record": "registrato",
+        "use_model": "modello cambiato",
+        "add_agent": "agente aggiunto",
+        "start_fresh": "ricominciato da capo"
+      },
+      "customSkipped": "non applicato"
     }
   },
   "entityCreate": {
@@ -6425,7 +6429,8 @@
     "data_source.new_tables_patterns_invalid": "Usa al massimo {max} pattern di {length} caratteri ciascuno.",
     "harness.decision_not_found": "Decisione non trovata",
     "harness.decision_locked": "La tua organizzazione ha bloccato questa decisione; un harness non può modificarla",
-    "harness.decision_limit": "Qui si possono impostare al massimo {limit} decisioni"
+    "harness.decision_limit": "Qui si possono impostare al massimo {limit} decisioni",
+    "harness.decision_target_invalid": "Scegli {what} di questa organizzazione"
   },
   "email": {
     "dashboardShare": {
@@ -10624,7 +10629,12 @@
       "hint": "Cambia solo ciò che deve essere diverso. Il resto segue l'organizzazione.",
       "find": "Trova un'impostazione",
       "findPlaceholder": "Cerca impostazioni",
-      "noMatch": "Nessuna impostazione corrisponde."
+      "noMatch": "Nessuna impostazione corrisponde.",
+      "tabs": {
+        "settings": "Impostazioni",
+        "decisions": "Decisioni"
+      },
+      "decisionsAfterCreate": "Crea prima l'harness, poi aggiungi le sue decisioni."
     },
     "decisions": {
       "title": "Decisioni personalizzate",
@@ -10647,17 +10657,26 @@
         "tell": "Avvisa l'agente",
         "block": "Blocca",
         "record": "Registra",
-        "off": "Disattivata"
+        "off": "Disattivata",
+        "use_model": "Usa modello",
+        "add_agent": "Aggiungi agente",
+        "start_fresh": "Ricomincia da capo"
       },
       "actionChoices": {
         "tell": "Avvisa l'agente",
         "block": "Blocca",
-        "record": "Solo registrare"
+        "record": "Solo registrare",
+        "use_model": "Usa modello",
+        "add_agent": "Aggiungi agente",
+        "start_fresh": "Ricomincia da capo"
       },
       "actionHints": {
         "tell": "Se sì, l'agente viene avvisato che la verifica ha dato esito positivo, con la tua nota.",
         "block": "Se sì, l'esecuzione si ferma e la persona vede il tuo messaggio.",
-        "record": "Se sì, non cambia nulla. La risposta compare nella traccia."
+        "record": "Se sì, non cambia nulla. La risposta compare nella traccia.",
+        "use_model": "Se sì, la conversazione usa il modello scelto. Un modello scelto dalla persona viene mantenuto.",
+        "add_agent": "Se sì, l'agente scelto viene messo a fuoco, se la conversazione può usarlo.",
+        "start_fresh": "Se sì, i risultati dei turni precedenti vengono tolti dal contesto."
       },
       "when": {
         "turn": "Una volta per turno",
@@ -10692,7 +10711,15 @@
         "blockMessage": "Messaggio mostrato al blocco",
         "blockMessagePlaceholder": "Ad esempio: non posso aiutarti con questo qui.",
         "lock": "Blocca",
-        "lockHint": "Gli harness non possono disattivarla né cambiare ciò che fa."
+        "lockHint": "Gli harness non possono disattivarla né cambiare ciò che fa.",
+        "model": "Modello",
+        "agent": "Agente",
+        "choose": "Scegli…",
+        "answeredBy": "Risponde",
+        "answeredByDefault": "Il modello decisionale di questo harness",
+        "answeredByChatHint": "Un modello normale impiega circa un secondo e consuma token a ogni verifica.",
+        "show": "Mostra nella conversazione",
+        "showHint": "Quando risponde sì, la persona vede la verifica. Punteggi e nome del modello non vengono mai mostrati."
       }
     }
   }
