@@ -20,6 +20,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import update
@@ -46,13 +47,27 @@ class Crawl:
     """Slows the SQLite catalog crawl at the driver boundary and records how each
     crawl ended. `pause_at` makes the first crawl stop at that table and wait
     (calling back so a stop can reach it); `hang_at` makes it go silent there
-    for `hang_s` (no progress at all), which trips the idle timeout."""
+    (no progress at all) and moves the service's monotonic clock past the idle
+    window, which trips the idle timeout. The clock is moved rather than the
+    window shortened: a short window also covers the run's work before the
+    crawl, and on a loaded runner that alone outlasted it, so the run timed
+    out before the crawl began. The crawl stays silent until `released` is
+    set, or for `hang_s` at most."""
 
     def __init__(self, monkeypatch, *, per_item_s=0.0, pause_at=None, hang_at=None, hang_s=0.0):
         self.attempts: list[dict] = []
         self.reached = threading.Event()
+        self.released = threading.Event()
         original = sqlite_client.SqliteClient.get_tables
         crawl = self
+        skew = [0.0]
+        if hang_at is not None:
+            from app.services import connection_indexing_service as svc
+
+            # The service reads only perf_counter from `time`.
+            monkeypatch.setattr(
+                svc, "time", SimpleNamespace(perf_counter=lambda: time.perf_counter() + skew[0])
+            )
 
         def get_tables(client, progress_callback=None, **kwargs):
             if progress_callback is None:  # connection test / non-indexing reads
@@ -74,7 +89,8 @@ class Crawl:
                             time.sleep(0.05)
                     if first and hang_at is not None and attempt["items"] == hang_at:
                         crawl.reached.set()
-                        time.sleep(hang_s)
+                        skew[0] += svc._IDLE_TIMEOUT_SECONDS + 1
+                        crawl.released.wait(hang_s)
                 return progress_callback(phase, item, done, total)
 
             try:
@@ -287,7 +303,10 @@ def _interrupt_first_run(test_client, admin, conn_id, crawl, how, scope="org"):
         )
         r = test_client.post(path, headers=admin["headers"])
         assert r.status_code == 200, r.text
-    return _wait_terminal(test_client, conn_id, admin["headers"], scope=scope)
+    try:
+        return _wait_terminal(test_client, conn_id, admin["headers"], scope=scope)
+    finally:
+        crawl.released.set()
 
 
 @pytest.mark.e2e
@@ -295,13 +314,10 @@ def _interrupt_first_run(test_client, admin, conn_id, crawl, how, scope="org"):
 def test_interrupted_org_run_continues_from_what_it_finished(
     how, monkeypatch, tmp_path, test_client, admin
 ):
-    from app.services import connection_indexing_service as svc
-
     total, cut = 60, 35
     db_path = _make_sqlite(tmp_path / "src.db", total)
     if how == "timed_out":
-        monkeypatch.setattr(svc, "_IDLE_TIMEOUT_SECONDS", 1.0)
-        crawl = Crawl(monkeypatch, hang_at=cut, hang_s=3.0)
+        crawl = Crawl(monkeypatch, hang_at=cut, hang_s=20.0)
     else:
         crawl = Crawl(monkeypatch, pause_at=cut)
     conn_id = _create_sqlite_connection(test_client, admin, db_path)
