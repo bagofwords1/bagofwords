@@ -190,6 +190,14 @@ class TestExecuteQuery:
 
 class TestRegistryWiring:
 
+    def test_registry_entry_shape(self):
+        from app.schemas.data_source_registry import REGISTRY
+        entry = REGISTRY["sharepoint_lists"]
+        assert entry.data_shape == "tables"
+        assert entry.catalog_ownership == "shared"
+        assert entry.catalog_nouns == ("list", "lists")
+        assert "oauth" in entry.credentials_auth.by_auth
+
 
     def test_client_identity(self):
         client = make_client()

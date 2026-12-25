@@ -41,6 +41,10 @@ class TestUrlNormalization:
         assert c._api_base() == "http://pbi/Reports/api/v2.0"
         assert c._report_server_root() == "http://pbi"
 
+    def test_trailing_slash_stripped(self):
+        c = PowerBIReportServerClient("http://pbi/", "u", "p")
+        assert c._api_base() == "http://pbi/Reports/api/v2.0"
+
 
 class TestNtlmUser:
     def test_domain_prepended_when_missing(self):

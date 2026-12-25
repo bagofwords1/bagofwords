@@ -173,11 +173,50 @@ def test_transient_error_retries_then_returns_complete_data(client, http, monkey
     assert len(df) == 1 and len(http[1]) == 2
 
 
+def test_query_alias_and_async_wrapper_use_same_contract(client, http):
+    import asyncio
+
+    http[0].extend([(200, {"records": []}), (200, {"records": []})])
+    assert client.query({"table": "volumes"}).empty
+    assert asyncio.run(client.aexecute_query({"table": "volumes"})).empty
+
+
 @pytest.mark.parametrize("query", ["refresh=true", "name=other", "start=1&start=2"])
 def test_continuation_rejects_added_controls_and_duplicate_keys(client, http, query):
     http[0].append((200, {"records": [], "_links": {"next": {"href": "/api/storage/volumes?" + query}}}))
     with pytest.raises(OntapQueryError, match="unsupported query controls"):
         client.execute_query({"table": "volumes"})
+
+
+# The executor records each query against its connection (query_executions).
+@pytest.mark.db
+def test_rca_query_runs_through_bow_code_executor(client, http):
+    from app.ai.code_execution.code_execution import StreamingCodeExecutor
+
+    http[0].append(
+        (
+            200,
+            {
+                "records": [
+                    {"uuid": "a", "name": "a", "space": {"used": 20, "size": 100}},
+                    {"uuid": "b", "name": "b", "space": {"used": 80, "size": 100}},
+                ]
+            },
+        )
+    )
+    code = """
+def generate_df(ds_clients, excel_files):
+    df = ds_clients["ontap"].execute_query({"table": "volumes", "fields": ["name", "space.used", "space.size"]})
+    df["used_percent"] = 100 * df["space.used"] / df["space.size"]
+    return df.sort_values("used_percent", ascending=False)
+"""
+    client._bow_connection_id = "synthetic-connection"
+    frame, _, queries = StreamingCodeExecutor().execute_code(code=code, ds_clients={"ontap": client}, excel_files=[])
+    assert list(frame["used_percent"]) == [80, 20]
+    assert len(queries) == 1
+    assert json.loads(queries[0])["table"] == "volumes"
+    assert set(frame["_bow_connection"]) == {"synthetic-connection"}
+    assert len(http[1]) == 1
 
 
 @pytest.mark.parametrize(

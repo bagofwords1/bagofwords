@@ -145,3 +145,8 @@ class TestGatewayRoutes:
         sent = _send(llm.client.client, _chat)
 
         assert _query(sent) == {"api-version": ["2025-02-01-preview"], "tenant": ["se"]}
+
+    def test_a_repeated_query_parameter_is_refused_not_collapsed(self):
+        with pytest.raises(ValueError, match="scope"):
+            _azure_llm(f"{GW}/deployments/{DEPLOYMENT}?api-version=2025-02-01-preview&scope=a&scope=b",
+                       model_id="gpt-4o")

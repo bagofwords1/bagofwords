@@ -340,6 +340,27 @@ class TestIncrementalDiscovery:
         })
         assert [t.name for t in out] == ["Sales/Orders"]
 
+    def test_prior_entry_without_columns_is_reintrospected(self):
+        c = _mk_client()
+        calls = _wire_discovery(
+            c,
+            [{"id": "d1", "name": "Sales"}],
+            {"d1": [{"name": "Orders", "columns": [{"name": "Id", "dataType": "Int64"}]}]},
+        )
+        out = c.get_schemas(prior_tables={"Sales/Orders": _prior_entry("d1", "Orders", cols=())})
+        assert calls == ["d1"]
+        assert [t.name for t in out] == ["Sales/Orders"]
+
+    def test_no_prior_tables_introspects_everything(self):
+        c = _mk_client()
+        calls = _wire_discovery(
+            c,
+            [{"id": "d1", "name": "Sales"}],
+            {"d1": [{"name": "Orders", "columns": [{"name": "Id", "dataType": "Int64"}]}]},
+        )
+        c.get_schemas()
+        assert calls == ["d1"]
+
 
 class TestGeneratedDateTableRelationships:
     """A relationship may not name a table the catalog refuses to emit.

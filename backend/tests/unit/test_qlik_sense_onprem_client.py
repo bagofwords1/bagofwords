@@ -76,6 +76,7 @@ def make_client(**overrides) -> QlikSenseOnPremClient:
 # QRS fixtures
 # ---------------------------------------------------------------------------
 
+ABOUT = {"buildVersion": "31.62.0.0", "buildDate": "5/8/2026 10:00:00 AM", "requiresBootstrap": False}
 
 STREAMS = [
     {"id": "str-everyone", "name": "Everyone", "createdDate": "2026-05-08T10:00:00.000Z"},
@@ -476,6 +477,17 @@ class TestQrsRequestContract:
         client.connect()
         client._http = _Session()
         return seen
+
+    def test_xrfkey_is_sent_in_both_the_query_string_and_the_header(self):
+        """QRS rejects a request carrying only one of them, with an HTTP 400
+        whose body never mentions xrfkey — so this is pinned."""
+        client = make_client()
+        seen = self._capture(client, ABOUT)
+        client._qrs_get("about")
+
+        assert seen["params"]["xrfkey"] == seen["headers"]["X-Qlik-Xrfkey"]
+        assert len(seen["params"]["xrfkey"]) == 16
+        client.close()
 
 
     def test_http_error_body_is_surfaced(self):

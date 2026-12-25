@@ -22,7 +22,7 @@ from app.ai.tools.implementations._file_tool_common import _AUTH_ERROR_MARKERS
 from app.data_sources.clients import kms_lighthouse_client as kc
 from app.data_sources.clients._file_source_common import FileTooLargeError, GlobScopeError
 from app.data_sources.clients.base import SearchStopped
-from app.schemas.data_source_registry import REGISTRY
+from app.schemas.data_source_registry import REGISTRY, is_overlay_auth
 
 _MOCK_PATH = Path(__file__).resolve().parents[3] / "tools" / "kms_lighthouse" / "mock_kms_server.py"
 
@@ -138,6 +138,32 @@ def _http_200(body: bytes, *headers: str, length: int | None = None) -> bytes:
     head = ["HTTP/1.1 200 OK", "Content-Type: application/json",
             f"Content-Length: {len(body) if length is None else length}", "Connection: close", *headers]
     return ("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + body
+
+
+def test_registry_contract():
+    entry = REGISTRY["kms_lighthouse"]
+    assert entry.type == "kms_lighthouse"
+    assert entry.category == "files" and entry.data_shape == "files"
+    assert entry.catalog_ownership == "none"
+    assert entry.catalog_nouns == ("document", "documents")
+    assert entry.requires_license == "enterprise"
+    variants = entry.credentials_auth.by_auth
+    assert set(variants) == {"userpass", "token"}
+    assert entry.credentials_auth.default == "token", "the password login is undocumented: never the default"
+    for name, variant in variants.items():
+        assert variant.scopes == ["system", "user"]
+        assert not is_overlay_auth("kms_lighthouse", name)
+    module_path, cls_name = entry.client_path.rsplit(".", 1)
+    assert getattr(importlib.import_module(module_path), cls_name) is kc.KmsLighthouseClient
+
+    valid = {"userpass": {"username": "alice", "password": "pw"}, "token": {"api_token": "tok"}}
+    for name, variant in variants.items():
+        for field in valid[name]:
+            for blank in ("", "   "):
+                with pytest.raises(pydantic.ValidationError):
+                    variant.schema(**{**valid[name], field: blank})
+        dumped = variant.schema(**valid[name], base_url="http://169.254.169.254", allow_http=True).model_dump()
+        assert dumped == valid[name]
 
 
 def test_pasted_token_is_trimmed_and_must_be_plain_text():

@@ -76,6 +76,22 @@ def _persisted_summary(step_id):
     return _run(load())
 
 
+def test_queries_section_shows_sums_when_previews_visible(sums_report):
+    scenario = _seed(sums_report, _departments_df())
+    persisted = _persisted_summary(scenario.step_id)
+    assert len(persisted["preview_rows"]) == 5  # 5 of 12 rows: incomplete
+
+    section = _section(scenario)
+
+    [item] = section.items
+    assert item.row_count == 12
+    assert item.column_sums == {"note": NOTE_12, "sum": EXPECTED_SUMS}
+    rendered = section.render()
+    assert "<column_sums>" in rendered
+    assert NOTE_12 in rendered
+    assert "&quot;budget_eur&quot;: 2140" in rendered  # xml_escape, as every tag
+
+
     # Control: test_queries_section_shows_sums_when_previews_visible (same
     # step without the total row) gets the block.
 

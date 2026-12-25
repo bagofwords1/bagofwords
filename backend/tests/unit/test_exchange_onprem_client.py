@@ -13,7 +13,7 @@ from app.data_sources.clients import _exchange_ews
 from app.data_sources.clients._exchange_ews import ExchangeError
 from app.data_sources.clients.exchange_onprem_client import ExchangeOnpremClient
 from app.schemas.data_sources.configs import ExchangeOnpremConfig
-from tests.fixtures.fake_exchange import FakeExchange, Message
+from tests.fixtures.fake_exchange import READ_OPERATIONS, FakeExchange, Message
 
 URL = "https://mail.example.com/EWS/Exchange.asmx"
 SUPPORT = "support@example.com"
@@ -404,6 +404,15 @@ def test_html_only_bodies_are_reduced_to_text(exchange):
 
 
 # ------------------------------------------------------------ transport & safety
+
+def test_only_read_operations_are_ever_sent(exchange):
+    c = client()
+    c.test_connection()
+    c.list_mail_folders()
+    items = c.list_messages()["items"]
+    c.search_messages("revenue")
+    c.read_file(items[0]["id"])
+    assert exchange.operations and set(exchange.operations) <= READ_OPERATIONS
 
 
 def test_rejection_is_forgotten_after_a_while(exchange, monkeypatch):

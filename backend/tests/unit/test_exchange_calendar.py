@@ -144,6 +144,17 @@ def test_an_email_id_is_not_read_as_an_event(exchange):
 
 # --------------------------------------------------------------- free time
 
+def test_free_times_skip_busy_tentative_and_away_but_not_free(exchange):
+    """09:00-17:00 UTC Monday. Mine: Board prep 08:00-09:30 busy, Lunch 11-12
+    tentative, Hold 14-15 free. Noa: busy 10:00-10:30, away 15-16.
+    Avi: free 12-13 (does not block)."""
+    data = _call(_client(), "find_meeting_times", attendees=["noa@example.com", "avi@example.com"],
+                 after=f"{MONDAY}T00:00", before="2026-12-15", time_zone="UTC")
+    got = [(s["start"][11:16], s["end"][11:16]) for s in data["slots"]]
+    assert got == [("09:30", "10:00"), ("10:30", "11:00"), ("12:00", "15:00"), ("16:00", "17:00")]
+    assert [a.get("busy_blocks") for a in data["attendees"]] == [2, 2, 0]
+    assert "NOT CHECKED" not in data["note"]
+
 
 def test_attendees_whose_free_busy_cannot_be_read_are_named(exchange):
     data = _call(_client(), "find_meeting_times", attendees=["ceo@example.com", "ghost@example.com"],

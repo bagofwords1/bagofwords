@@ -154,6 +154,22 @@ def files(request, tmp_path, monkeypatch):
 # ------------------------------------------------------------ reading a statement
 
 
+@pytest.mark.parametrize("sql", [
+    "SELECT 1; SELECT 2",
+    "COPY sales TO 'out.csv'",
+    "INSTALL httpfs",
+    "LOAD httpfs",
+    "ATTACH 'other.db'",
+    "SET enable_external_access = true",
+    "PRAGMA show_tables",
+    "EXPLAIN SELECT 1",
+    "",
+])
+def test_anything_but_one_select_is_refused(sql):
+    with pytest.raises(ReadOnlyViolation):
+        inspect_duckdb_sql(sql)
+
+
 @pytest.mark.parametrize("sql, refusal", [
     ("SHOW TABLES FROM other_schema", TableScopeViolation),
     ("SHOW TABLES FROM other_db.main", TableScopeViolation),
@@ -289,6 +305,12 @@ def test_any_statement_of_lock_down_that_fails_is_a_refusal(tmp_path):
 
 
 # ------------------------------------------------------------ through each client
+
+
+def test_each_connection_refuses_a_copy_onto_its_own_file(files):
+    kind, client, run = files
+    with pytest.raises(ReadOnlyViolation):
+        run("COPY (SELECT 1 AS id) TO 'copied.csv'")
 
 
 def test_a_qvd_table_whose_cache_is_not_built_is_named_as_not_ready(tmp_path, monkeypatch):

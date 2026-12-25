@@ -60,6 +60,16 @@ class TestIndexSearch:
 # ------------------------------------------------------ attach_file
 
 
+class TestAttachFileRegistration:
+
+    def test_metadata(self):
+        m = AttachFileTool().metadata
+        assert m.name == "attach_file"
+        assert m.category == "action"
+        assert m.requires_capability == "read_file"
+        assert "attach" in m.tags
+
+
 class TestAttachFileRun:
 
     def test_partial_failure_reported(self):

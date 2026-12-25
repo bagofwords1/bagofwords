@@ -108,10 +108,29 @@ class TestRemoteUrl:
         assert c.remote_url == "sc://h:15002/;use_ssl=true;token=a%2Fb%20c"
 
 
+class TestDatabaseParsing:
+    def test_comma_separated_dedup_and_order(self):
+        c = SparkConnectClient(host="h", database=" a , b ,a, c ")
+        assert c._databases == ["a", "b", "c"]
+
+    def test_empty(self):
+        c = SparkConnectClient(host="h")
+        assert c._databases == []
+
+
 # ---------- query / schema / connection ---------- #
 
 
 class TestQueryAndSchema:
+    def test_execute_query_returns_dataframe(self, monkeypatch):
+        spark, sql_result = _make_fake_spark()
+        _install_fake_pyspark(monkeypatch, spark)
+        c = SparkConnectClient(host="h")
+        df = c.execute_query("SELECT 1 AS x")
+        spark.sql.assert_called_once_with("SELECT 1 AS x")
+        sql_result.toPandas.assert_called_once()
+        assert isinstance(df, pd.DataFrame) and list(df["x"]) == [1]
+        spark.stop.assert_called_once()  # session always stopped
 
     def test_connect_prefers_create(self, monkeypatch):
         spark, _ = _make_fake_spark()

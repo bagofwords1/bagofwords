@@ -152,6 +152,12 @@ class TestConnect:
         with pytest.raises(RuntimeError, match=r"1042.*username or password"):
             client._list_catalogs()
 
+    def test_http_error_raises(self):
+        client = _client()
+        _install_post(client, [_make_response(b"boom", status=500)])
+        with pytest.raises(RuntimeError, match="HTTP 500"):
+            client._list_catalogs()
+
 
 # ---------------------------------------------------------------------------
 # Discovery
@@ -185,11 +191,23 @@ class TestExecuteQuery:
         assert df.empty
 
 
+    def test_empty_query_rejected(self):
+        client = _client()
+        with pytest.raises(ValueError, match="MDX query is required"):
+            client.execute_query("   ")
+
+
 # ---------------------------------------------------------------------------
 # test_connection smoke / prompt / registry wiring
 # ---------------------------------------------------------------------------
 
 class TestTopLevel:
+    def test_test_connection_ok(self):
+        client = _client()
+        _install_post(client, [_make_response(CATALOGS_TWO)])
+        result = client.test_connection()
+        assert result["success"] is True
+        assert result["catalogs"] == 2
 
     def test_test_connection_empty(self):
         client = _client()
@@ -205,6 +223,10 @@ class TestTopLevel:
         text = client.description
         assert "Infor OLAP" in text
         assert "MDX" in text
+
+    def test_resolve_client_class(self):
+        from app.schemas.data_source_registry import resolve_client_class
+        assert resolve_client_class("infor_olap") is InforOlapClient
 
 
 # ---------------------------------------------------------------------------

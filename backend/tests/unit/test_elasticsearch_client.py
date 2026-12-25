@@ -166,6 +166,19 @@ def test_stream_discovery_failed_fallback_batch_skips_streams(monkeypatch):
     assert c.get_tables() == []  # degraded, no exception
 
 
+def test_analyzed_text_dtype_points_at_keyword_subfield(monkeypatch):
+    # A text field WITH a keyword subfield: the schema should route aggs/sort
+    # to the subfield rather than describing the base field as aggregatable.
+    c = ElasticsearchClient(host="h")
+    props = {"message": {"type": "text", "fields": {"keyword": {"type": "keyword"}}}}
+    responses = {"/_mapping": {"idx": _mapping(props)}, "/_alias": {},
+                 "/_data_stream": {"data_streams": []}}
+    monkeypatch.setattr(c, "_request", lambda m, p, json_body=None, params=None: responses.get(p, {}))
+    dtypes = {col.name: col.dtype for col in c.get_tables()[0].columns}
+    assert dtypes["message"] == "string (full-text; aggregate/sort on message.keyword)"
+    assert dtypes["message.keyword"] == "string"
+
+
 # ---------- query execution ---------- #
 
 
@@ -175,6 +188,29 @@ def test_execute_query_requires_index():
         c.execute_query('{"query": {"match_all": {}}}')
 
 
+def test_aggs_default_size_zero(monkeypatch):
+    c = ElasticsearchClient(host="h")
+    captured = {}
+    monkeypatch.setattr(c, "_request",
+                        lambda m, p, json_body=None, params=None, timeout=None: captured.update(body=json_body) or {"aggregations": {}})
+    c.execute_query('{"index": "x", "aggs": {"a": {"terms": {"field": "f"}}}}')
+    assert captured["body"]["size"] == 0
+
+
+def test_sql_escape_hatch(monkeypatch):
+    c = ElasticsearchClient(host="h")
+
+    def fake_request(method, path, json_body=None, params=None, timeout=None):
+        assert path == "/_sql" and params == {"format": "json"}
+        return {"columns": [{"name": "level"}, {"name": "n"}],
+                "rows": [["error", 5], ["info", 20]]}
+
+    monkeypatch.setattr(c, "_request", fake_request)
+    df = c.execute_query('{"sql": "SELECT level, COUNT(*) n FROM x GROUP BY level"}')
+    assert list(df.columns) == ["level", "n"]
+    assert df.iloc[0]["n"] == 5
+
+
 def test_invalid_json_raises():
     c = ElasticsearchClient(host="h")
     with pytest.raises(ValueError, match="Invalid JSON"):
@@ -182,6 +218,24 @@ def test_invalid_json_raises():
 
 
 # ---------- connection ---------- #
+
+def test_test_connection_success(monkeypatch):
+    c = ElasticsearchClient(host="h")
+    monkeypatch.setattr(c, "_request",
+                        lambda m, p, json_body=None, params=None: {"version": {"number": "8.15.3"}})
+    res = c.test_connection()
+    assert res["success"] and "8.15.3" in res["message"]
+
+
+def test_test_connection_failure(monkeypatch):
+    c = ElasticsearchClient(host="h")
+
+    def boom(*a, **k):
+        raise RuntimeError("refused")
+
+    monkeypatch.setattr(c, "_request", boom)
+    res = c.test_connection()
+    assert res["success"] is False and "refused" in res["message"]
 
 
 # ---------- least privilege (index privileges only, no cluster ones) ------- #

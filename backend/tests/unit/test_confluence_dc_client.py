@@ -460,7 +460,28 @@ def test_an_untrusted_certificate_is_refused_by_default(tls_conf):
     assert "certificate" in result["message"].lower()
 
 
+@pytest.mark.parametrize("ca_bundle", [False, True], ids=["no-bundle", "with-REQUESTS_CA_BUNDLE"])
+def test_verify_ssl_off_accepts_an_untrusted_certificate(tls_conf, monkeypatch, ca_bundle):
+    # A deployment CA bundle in the environment must not silently re-enable verification.
+    import certifi
+    for name in ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        if ca_bundle:
+            monkeypatch.setenv(name, certifi.where())
+        else:
+            monkeypatch.delenv(name, raising=False)
+    with pytest.warns(Warning):
+        result = _tls_client(tls_conf, verify_ssl=False).test_connection()
+    assert result["success"] is True, result
+
+
 @pytest.mark.parametrize("raw", [False, "false", "0"])
 def test_verify_ssl_reads_form_values(raw):
     assert cc.ConfluenceDcClient(base_url="https://c.example.com", personal_access_token="t",
                                  verify_ssl=raw).verify_ssl is False
+
+
+def test_verify_ssl_is_on_unless_switched_off_in_the_form():
+    cfg = REGISTRY["confluence_dc"].config_schema
+    assert cfg(base_url="https://c.example.com").verify_ssl is True
+    assert cfg(base_url="https://c.example.com", verify_ssl=False).verify_ssl is False
+    assert cc.ConfluenceDcClient(base_url="https://c.example.com", personal_access_token="t").verify_ssl is True

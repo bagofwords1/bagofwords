@@ -111,6 +111,29 @@ def _results_newest_first(t: Transcript):
             if isinstance(p, ToolResultPart)]
 
 
+def test_one_step_over_the_cap_is_kept_whole_until_the_next_read():
+    """Parallel reads in a single step can exceed the cap on their own: that
+    step is kept in full (the model must see what it just read), everything
+    older goes, and the next read releases it in turn."""
+    t = _run(steps=1, pages_per_step=2)
+    t.add_assistant_step(calls=[ToolCallPart(id=f"b{j}", tool_name="read_file", args={}) for j in range(5)])
+    t.add_tool_results([_read_result(f"b{j}", pages=8) for j in range(5)])
+    per_msg, _, _ = _rendered(t)
+    assert per_msg[-1] == 40 and sum(per_msg) == 40
+
+    # A note step does not change that ...
+    t.add_assistant_step(calls=[ToolCallPart(id="note", tool_name="edit_note", args={})])
+    t.add_tool_results([build_result_part(call_id="note", tool_name="edit_note", observation={"success": True})])
+    assert sum(_rendered(t)[0]) == 40
+    # ... the next read does: the big step is no longer protected, so its
+    # newest results stay while they fit (whole), the rest go.
+    t.add_assistant_step(calls=[ToolCallPart(id="next", tool_name="read_file", args={})])
+    t.add_tool_results([_read_result("next", pages=1)])
+    assert sum(_rendered(t)[0]) == 1 + 8 + 8
+    big = [p for p in _results_newest_first(t) if p.call_id.startswith("b")]
+    assert [len(p.images) for p in big] == [8, 8, 0, 0, 0]
+
+
 # --- 2. budget ------------------------------------------------------------
 
 

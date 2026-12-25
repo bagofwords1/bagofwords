@@ -47,6 +47,23 @@ def _make_client(**overrides) -> S3Client:
 # ---------------------------------------------------------------- registry
 
 
+class TestRegistry:
+    def test_registered_and_file_shaped(self):
+        from app.schemas.data_source_registry import REGISTRY, resolve_client_class
+
+        entry = REGISTRY["s3"]
+        assert entry.is_connection is True
+        assert entry.data_shape == "files"
+        assert entry.catalog_ownership == "shared"
+        assert entry.requires_license is None  # community / open tier
+        assert resolve_client_class("s3") is S3Client
+
+    def test_type_is_a_file_source(self):
+        from app.ai.tools.implementations._file_tool_common import FILE_SOURCE_TYPES
+
+        assert "s3" in FILE_SOURCE_TYPES
+
+
 # ------------------------------------------------------------ capabilities
 
 
@@ -184,6 +201,90 @@ class TestWindowedRead:
         assert out["encoding"] == "base64"
         assert base64.b64decode(out["content"]) == raw
         assert out["total_size"] == 100
+
+
+# Mixed 1/2/3/4-byte characters so most window boundaries fall inside a
+# multi-byte sequence.
+_UNICODE_RAW = (
+    "café — naïve résumé, 日本語のテキスト, emoji 😀🎉🚀, שלום עולם\n"
+    "second line: Ωmega ∑um ∫ntegral 🧪 data ∆ with ünïcödé and 中文字符\n"
+).encode() * 3
+
+
+def _stub_range(stub, key: str, raw: bytes, offset: int, length: int) -> None:
+    """Queue the S3 response for the ranged GET a `length`-byte window issues
+    (the client asks for 3 extra bytes to complete a straddling character)."""
+    from app.data_sources.clients._file_source_common import UTF8_SLACK
+
+    want = length + UTF8_SLACK
+    chunk = raw[offset: offset + want]
+    end = offset + len(chunk) - 1
+    stub.add_response(
+        "get_object",
+        {"Body": _body(chunk), "ContentRange": f"bytes {offset}-{end}/{len(raw)}",
+         "ContentLength": len(chunk)},
+        {"Bucket": "test-bucket", "Key": f"docs/{key}", "Range": f"bytes={offset}-{offset + want - 1}"},
+    )
+
+
+def _char_boundary_at_or_after(raw: bytes, pos: int) -> int:
+    """Independent oracle for where a window ending at `pos` must stop: the
+    first byte at/after `pos` that does not continue a character."""
+    while pos < len(raw) and (raw[pos] & 0xC0) == 0x80:
+        pos += 1
+    return pos
+
+
+class TestWindowedReadUnicode:
+
+    @pytest.mark.parametrize("length", [7, 50, 128])
+    def test_chained_cursor_paging_is_lossless_text(self, length):
+        client, stub = _make_client()
+        # The Stubber needs every Range request queued up front, so walk the
+        # chain the client must follow: each window ends at the first
+        # character boundary at/after offset+length.
+        offsets, off = [], 0
+        while off < len(_UNICODE_RAW):
+            offsets.append(off)
+            off = _char_boundary_at_or_after(_UNICODE_RAW, off + length)
+        for o in offsets:
+            _stub_range(stub, "u.txt", _UNICODE_RAW, o, length)
+
+        parts, off = [], 0
+        with stub:
+            while True:
+                w = client.read_file("u.txt", offset=off, length=length)
+                assert w["encoding"] == "text"
+                assert "\ufffd" not in w["content"]
+                assert w["offset"] == off
+                assert w["next_cursor"] == off + w["length"]
+                parts.append(w["content"])
+                if w["eof"]:
+                    break
+                assert w["next_cursor"] > off
+                off = w["next_cursor"]
+        assert "".join(parts).encode() == _UNICODE_RAW
+
+    def test_boundary_inside_multibyte_char_never_splits_it(self):
+        client, stub = _make_client()
+        emoji_at = _UNICODE_RAW.index("😀".encode())
+        length = emoji_at + 2  # cuts 2 bytes into the 4-byte emoji
+        _stub_range(stub, "u.txt", _UNICODE_RAW, 0, length)
+        _stub_range(stub, "u.txt", _UNICODE_RAW, length, length)
+        with stub:
+            out = client.read_file("u.txt", offset=0, length=length)
+            nxt = client.read_file("u.txt", offset=length, length=length)
+        assert out["encoding"] == "text"
+        assert "\ufffd" not in out["content"]
+        assert out["content"].endswith("😀")
+        assert out["length"] == emoji_at + 4
+        assert out["next_cursor"] == emoji_at + 4
+        # The fixed-stride neighbour that lands inside the emoji yields the
+        # bytes the previous window already returned and starts clean.
+        assert nxt["encoding"] == "text"
+        assert nxt["offset"] == out["next_cursor"]
+        assert nxt["content"].startswith("🎉")
+        assert "\ufffd" not in nxt["content"]
 
 
 # ------------------------------------------------------------ test_connection

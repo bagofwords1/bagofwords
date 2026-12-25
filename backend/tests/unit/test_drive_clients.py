@@ -61,6 +61,13 @@ class TestRegistry:
         assert data_shape_for("onedrive") == "files"
 
 
+    def test_resolve_client_class(self):
+        from app.schemas.data_source_registry import resolve_client_class
+
+        assert resolve_client_class("sharepoint") is SharepointClient
+        assert resolve_client_class("onedrive") is OnedriveClient
+        assert resolve_client_class("google_drive") is GoogleDriveClient
+
     def test_admin_credential_fields(self):
         """Default auth variant must collect the admin OAuth-app creds."""
         from app.schemas.data_source_registry import default_credentials_schema_for
@@ -127,6 +134,49 @@ class TestGoogleDriveConstruction:
 
 
 # -------------------------------------------- list_files end-to-end (mocked)
+
+
+class TestGraphListFiles:
+    def _client(self, **kwargs):
+        c = SharepointClient(
+            tenant_id="t", client_id="c", client_secret="s",
+            site_url="https://x.sharepoint.com/sites/A",
+            **kwargs,
+        )
+        # Skip the resolution roundtrip; pretend we already resolved.
+        c._site_id = "site-id"
+        c._drive_id = "drive-id"
+        c._root_item_id = "root-item-id"
+        c.access_token = "fake-token"
+        return c
+
+
+    def test_list_files_recursive(self, monkeypatch):
+        # Pins the folder walk; the delta path is covered in test_graph_throttling.
+        import app.data_sources.clients.graph_drive_client as gdc
+        monkeypatch.setattr(gdc, "GRAPH_USE_DELTA", False)
+        c = self._client(recursive=True)
+        # First page: 1 file + 1 folder. Second page (folder children): 1 file.
+        responses = iter([
+            {"value": [
+                {"id": "1", "name": "a.csv",
+                 "lastModifiedDateTime": "2025-01-01T00:00:00Z",
+                 "file": {"mimeType": "text/csv"}, "webUrl": "https://x/1"},
+                {"id": "f1", "name": "sub", "folder": {"childCount": 1}},
+            ]},
+            {"value": [
+                {"id": "2", "name": "b.csv",
+                 "lastModifiedDateTime": "2025-01-02T00:00:00Z",
+                 "file": {"mimeType": "text/csv"}, "webUrl": "https://x/2"},
+            ]},
+        ])
+        with patch.object(c, "_get", side_effect=lambda *a, **k: next(responses)):
+            files = c.list_files()
+        names = sorted(f["name"] for f in files)
+        assert names == ["a.csv", "b.csv"]
+        # Path reflects nesting for the second file
+        b = next(f for f in files if f["name"] == "b.csv")
+        assert b["path"] == "sub/b.csv"
 
 
 class TestTrimToData:
