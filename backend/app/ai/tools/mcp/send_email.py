@@ -28,6 +28,9 @@ class SendEmailMCPTool(MCPTool):
     authenticated user's own inbox."""
 
     name = "send_email"
+    # An email cannot be unsent.
+    read_only_hint = False
+    destructive_hint = True
     description = (
         "Send an email to the current user (yourself), and optionally to other members "
         "of your organization via 'recipients' (their email addresses; outside addresses "

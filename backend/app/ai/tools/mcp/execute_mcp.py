@@ -33,6 +33,9 @@ class ExecuteMCPMCPTool(MCPTool):
     """
 
     name = "execute_mcp"
+    # Runs whatever the connected tool does, which BOW cannot vouch for.
+    read_only_hint = False
+    destructive_hint = True
     description = (
         "Execute a tool exposed by an agent's connected MCP server or custom API "
         "(Notion, Jira, Datadog, internal REST APIs, etc.). Provide the agent's "

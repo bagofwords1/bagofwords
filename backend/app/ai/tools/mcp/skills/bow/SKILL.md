@@ -2,7 +2,7 @@
 name: bow
 description: Answer data questions with Bag of Words (BOW) - hand a question to BOW's own agent, or run tracked queries step by step against the organization's databases and files. Use for any question about the organization's data, metrics or reports.
 metadata:
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Answering data questions with BOW
@@ -25,6 +25,9 @@ investigation and has not asked to steer each step.
 - Scope a new report with `agent_folder_ids` / `data_source_ids` (from
   `browse_agents`) when the user names an area; otherwise BOW uses every agent
   the user can access.
+- The user has a file (spreadsheet, CSV, PDF)? If you can make HTTP requests:
+  `create_file_upload` with the `report_id`, PUT the file to its `upload_url`,
+  then pass the `file_id` in `file_ids`. Otherwise ask them to attach it in BOW.
 - `model_id` and `reasoning_effort` are optional; `list_models` shows the choices.
 - Runs take from seconds to a few minutes. If your client supports MCP tasks or
   progress, use them. Otherwise pass `wait: false` and poll `get_completion`
@@ -49,6 +52,11 @@ earlier results, do the analysis yourself:
    the answer.
 5. `create_data` for the answer: a tracked, reproducible query with a chart or
    table, saved in the report.
+6. `read_query` to go back to a saved result: page through its rows, read its
+   code, or run it again for another value of its `parameters` ("now the same for
+   Germany"). `create_data` makes fixed queries without parameters: when the
+   user wants one to reuse with other values, ask `run_completion` for a query
+   with that value as a parameter.
 
 ## The org's rules come first
 
@@ -99,4 +107,5 @@ things you can look up yourself (column meaning, current dashboard code).
 
 ## Dashboards
 
-To build or change a dashboard or slide deck, use the `bow-dashboards` skill.
+To build, change, find or share a dashboard, slide deck or written document,
+use the `bow-dashboards` skill.
