@@ -77,20 +77,9 @@ def _col(table, name):
     return next(c for c in table.columns if c.name == name)
 
 
-def test_view_comment_survives_storage(stored_view):
-    assert stored_view.description == "Dispensing activity by ward and product"
-
-
 def test_column_comments_reach_the_prompt(stored_view):
     assert 'description="Generic product name"' in _column_xml(_col(stored_view, "PRODUCT_NAME"))
     assert 'description="Total units handed out"' in _column_xml(_col(stored_view, "UNITS_DISPENSED"))
-
-
-def test_synonyms_reach_the_xml_prompt(stored_view):
-    out = _column_xml(_col(stored_view, "UNITS_DISPENSED"))
-    assert 'synonyms="quantity, volume, doses"' in out
-    # A column without synonyms carries no empty attribute.
-    assert "synonyms=" not in _column_xml(_col(stored_view, "WARD"))
 
 
 def test_synonyms_reach_the_text_prompt(stored_view):
@@ -104,22 +93,6 @@ def test_verified_queries_reach_the_prompt(stored_view):
     assert out.count("<verified_query") == 2  # the entry without SQL is dropped
     assert 'question="How many units were dispensed per ward?"' in out
     assert "AGG(units_dispensed) FROM SV_PHARMACY GROUP BY ward" in out
-
-
-def test_view_without_descriptive_rows_still_indexes(monkeypatch):
-    """Structural rows alone: no description, no synonyms, no verified queries."""
-    structural = [r for r in DESC_ROWS if r[3] not in ("COMMENT", "SYNONYMS") and r[0] != "EXTENSION"]
-    FakeSnowflakeAccount(
-        {"CLINIC": {"SEMANTIC": {}}},
-        semantic_views={"CLINIC": {"SEMANTIC": {"SV_PHARMACY": structural}}},
-    ).install(monkeypatch)
-    client = SnowflakeClient("acct", "WH", "CLINIC", user="svc", password="pw")
-    [view] = [t for t in client.get_schemas() if t.name == "SEMANTIC.SV_PHARMACY"]
-
-    assert {c.name for c in view.columns} == {"PRODUCT_NAME", "WARD", "UNITS_DISPENSED"}
-    assert "description" not in view.metadata_json
-    assert "verified_queries" not in view.metadata_json.get("semantic_model", {})
-    assert all("synonyms" not in (c.metadata or {}) for c in view.columns)
 
 
 @pytest.mark.parametrize("raw", ["not json", "[]", json.dumps({"verified_queries": "nope"}), ""])

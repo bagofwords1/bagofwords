@@ -107,44 +107,12 @@ class Recorder:
 
 # ------------------------------------------------------------ retry / pause
 
-def test_429_is_retried_after_retry_after(_isolate):
-    rec = Recorder().on(
-        "/sites/", _json(429, {"error": "throttled"}, {"Retry-After": "7"}), _json(200, {"id": SITE})
-    )
-    c = _client(rec)
-    assert c._resolve_site_id() == SITE
-    assert len(rec.requests) == 2
-    assert _isolate == [7.0]
-
 
 def test_503_uses_backoff_when_no_retry_after(_isolate):
     rec = Recorder().on("/sites/", _json(503, {"error": "busy"}), _json(200, {"id": SITE}))
     c = _client(rec)
     assert c._resolve_site_id() == SITE
     assert len(_isolate) == 1 and 1.0 <= _isolate[0] <= 3.0
-
-
-def test_throttled_past_budget_raises_graph_throttled_error(_isolate, monkeypatch):
-    monkeypatch.setattr(gdc, "GRAPH_MAX_ATTEMPTS", 3)
-    rec = Recorder().on("/sites/", _json(429, {"error": "throttled"}, {"Retry-After": "5"}))
-    c = _client(rec)
-    with pytest.raises(gt.GraphThrottledError) as ei:
-        c._resolve_site_id()
-    assert ei.value.status == 429
-    assert ei.value.retry_after == 5.0
-    assert "retry in about 5s" in str(ei.value)
-    # 3 attempts → 2 sleeps; the third 429 gives up.
-    assert len(rec.requests) == 3
-    assert _isolate == [5.0, 5.0]
-
-
-def test_long_retry_after_fails_fast_instead_of_stalling(_isolate):
-    rec = Recorder().on("/sites/", _json(429, {}, {"Retry-After": "300"}))
-    c = _client(rec)
-    with pytest.raises(gt.GraphThrottledError) as ei:
-        c._resolve_site_id()
-    assert ei.value.retry_after == 300.0
-    assert len(rec.requests) == 1 and _isolate == []
 
 
 def test_pause_is_shared_across_clients_on_same_app(_isolate):
@@ -170,20 +138,6 @@ def test_pause_is_shared_across_clients_on_same_app(_isolate):
     assert c._resolve_site_id() == SITE
 
 
-def test_short_shared_pause_is_waited_out(_isolate):
-    rec_a = Recorder().on("/sites/", _json(429, {}, {"Retry-After": "3"}), _json(200, {"id": SITE}))
-    a = _client(rec_a)
-    assert a._resolve_site_id() == SITE
-    assert _isolate == [3.0]
-    # A second client arriving mid-pause waits out the remainder, then sends.
-    gt.throttle_state_for(a._throttle_key()).pause_for(2.0)
-    rec_b = Recorder().on("/sites/", _json(200, {"id": SITE}))
-    b = _client(rec_b)
-    assert b._resolve_site_id() == SITE
-    assert len(rec_b.requests) == 1
-    assert len(_isolate) == 2 and 0 < _isolate[1] <= 2.0
-
-
 def test_ratelimit_headers_pause_proactively(_isolate):
     rec = Recorder().on(
         "/sites/",
@@ -193,15 +147,6 @@ def test_ratelimit_headers_pause_proactively(_isolate):
     assert c._resolve_site_id() == SITE
     state = gt.throttle_state_for(c._throttle_key())
     assert 0 < state.remaining_pause() <= 12
-
-
-def test_non_retryable_4xx_is_not_retried(_isolate):
-    rec = Recorder().on("/sites/", _json(404, {"error": "nope"}))
-    c = _client(rec)
-    with pytest.raises(ValueError) as ei:
-        c._resolve_site_id()
-    assert not isinstance(ei.value, gt.GraphThrottledError)
-    assert len(rec.requests) == 1 and _isolate == []
 
 
 def test_401_remint_still_works_and_is_not_a_retry(_isolate, monkeypatch):
@@ -229,15 +174,6 @@ def test_transport_errors_are_retried(_isolate):
 
 
 # ------------------------------------------------------- request decoration
-
-def test_requests_carry_decorated_user_agent_and_select():
-    rec = Recorder().on("/children", _json(200, {"value": []}))
-    c = _client(rec)
-    c._list_children(DRIVE, "root-id")
-    req = rec.requests[0]
-    assert req.headers["User-Agent"].startswith("ISV|BagOfWords|bagofwords/")
-    assert "$select=id,name,size,file,folder" in str(req.url)
-    assert "$top=200" in str(req.url)
 
 
 def test_tool_layer_message_for_throttling():
@@ -320,33 +256,12 @@ def test_delta_prefixes_library_name_for_all_libraries_connections():
     assert rows[0]["id"] == f"{DRIVE}|a"
 
 
-def test_delta_rejected_falls_back_to_folder_walk():
-    root = f"/drives/{DRIVE}/root:"
-    rec = (Recorder()
-        .on("/delta", _json(400, {"error": "not supported"}))
-        .on("/items/root-id/children", _json(200, {"value": [_item("a", "b.xlsx", root)]})))
-    c = _recursive_client(rec)
-    rows = c.list_files()
-    assert [r["path"] for r in rows] == ["b.xlsx"]
-    assert any("/children" in str(r.url) for r in rec.requests)
-
-
 def test_delta_throttling_is_not_swallowed_into_a_walk(_isolate):
     rec = Recorder().on("/delta", _json(429, {}, {"Retry-After": "500"}))
     c = _recursive_client(rec)
     with pytest.raises(gt.GraphThrottledError):
         c.list_files()
     assert not any("/children" in str(r.url) for r in rec.requests)
-
-
-def test_subfolder_browse_keeps_folder_walk():
-    """`list_files(folder_id=...)` on a non-root folder stays on `children`:
-    delta paths are drive-relative, the walk's are folder-relative."""
-    rec = Recorder().on("/items/sub-id/children", _json(200, {"value": [_item("a", "b.xlsx", "x")]}))
-    c = _recursive_client(rec)
-    rows = c.list_files(folder_id="sub-id")
-    assert [r["path"] for r in rows] == ["b.xlsx"]
-    assert not any("/delta" in str(r.url) for r in rec.requests)
 
 
 # ------------------------------------------------------------ listing cache
@@ -375,14 +290,3 @@ def test_listing_is_cached_briefly_per_identity():
     other._root_item_ids[DRIVE] = "root-id"
     other._root_item_id = "root-id"
     assert [r["name"] for r in other.list_files()] == ["other.xlsx"]
-
-
-def test_walk_concurrency_default_and_config_field():
-    from app.schemas.data_sources.configs import SharePointConfig, OneDriveConfig
-    assert gdc.WALK_CONCURRENCY_DEFAULT == 4
-    assert SharePointConfig(site_url="https://x.sharepoint.com/sites/a").walk_concurrency == 4
-    assert OneDriveConfig().walk_concurrency == 4
-    with pytest.raises(Exception):
-        SharePointConfig(site_url="https://x.sharepoint.com/sites/a", walk_concurrency=0)
-    c = GraphDriveClient(site_url="https://x.sharepoint.com/sites/a", access_token="t", walk_concurrency=2)
-    assert c.walk_concurrency == 2

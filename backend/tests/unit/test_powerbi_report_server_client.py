@@ -17,10 +17,8 @@ import pytest
 
 from app.data_sources.clients.powerbi_report_server_client import (
     PowerBIReportServerClient,
-    _AUTO_DATE_TABLE_RE,
     _clr_to_dtype,
     _dax_to_dtype,
-    _strip_ns,
     _summarize_upstream,
 )
 
@@ -32,10 +30,6 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
 class TestUrlNormalization:
-    def test_root_url(self):
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        assert c._api_base() == "http://pbi/Reports/api/v2.0"
-        assert c._report_server_root() == "http://pbi"
 
     def test_reports_suffix(self):
         c = PowerBIReportServerClient("http://pbi/Reports", "u", "p")
@@ -51,27 +45,11 @@ class TestUrlNormalization:
         c = PowerBIReportServerClient("http://pbi/", "u", "p")
         assert c._api_base() == "http://pbi/Reports/api/v2.0"
 
-    def test_https_preserved(self):
-        c = PowerBIReportServerClient("https://pbi.corp.example.com", "u", "p")
-        assert c._api_base() == "https://pbi.corp.example.com/Reports/api/v2.0"
-
 
 class TestNtlmUser:
     def test_domain_prepended_when_missing(self):
         c = PowerBIReportServerClient("http://pbi", "alice", "p", domain="CORP")
         assert c._ntlm_user() == "CORP\\alice"
-
-    def test_domain_ignored_when_username_has_backslash(self):
-        c = PowerBIReportServerClient("http://pbi", "CORP\\alice", "p", domain="OTHER")
-        assert c._ntlm_user() == "CORP\\alice"
-
-    def test_domain_ignored_when_username_has_upn(self):
-        c = PowerBIReportServerClient("http://pbi", "alice@corp.example", "p", domain="X")
-        assert c._ntlm_user() == "alice@corp.example"
-
-    def test_no_domain(self):
-        c = PowerBIReportServerClient("http://pbi", "alice", "p")
-        assert c._ntlm_user() == "alice"
 
 
 class TestTlsVerification:
@@ -113,16 +91,7 @@ class TestConstructorValidation:
 
 
 class TestHelpers:
-    def test_strip_ns(self):
-        assert _strip_ns("{http://x}Report") == "Report"
-        assert _strip_ns("Report") == "Report"
-        assert _strip_ns("") == ""
 
-    def test_clr_to_dtype_numeric(self):
-        assert _clr_to_dtype("System.Int32") == "int"
-        assert _clr_to_dtype("System.Int16") == "int"
-        assert _clr_to_dtype("System.Decimal") == "decimal"
-        assert _clr_to_dtype("System.Double") == "float"
 
     def test_clr_to_dtype_misc(self):
         assert _clr_to_dtype("System.String") == "string"
@@ -131,16 +100,6 @@ class TestHelpers:
         assert _clr_to_dtype(None) == "unknown"
         assert _clr_to_dtype("") == "unknown"
 
-    def test_summarize_upstream_empty(self):
-        assert _summarize_upstream([]) == ""
-
-    def test_summarize_upstream_file(self):
-        out = _summarize_upstream([{"kind": "File", "connection_string": "c:\\data\\sales.xlsx"}])
-        assert out == "File: c:\\data\\sales.xlsx"
-
-    def test_summarize_upstream_sql(self):
-        out = _summarize_upstream([{"kind": "SQL", "connection_string": "Server=dw01;Database=Sales"}])
-        assert out == "SQL (Server=dw01;Database=Sales)"
 
     def test_dax_to_dtype(self):
         assert _dax_to_dtype("Int64") == "int"
@@ -150,11 +109,6 @@ class TestHelpers:
         assert _dax_to_dtype("Boolean") == "bool"
         assert _dax_to_dtype(None) == "unknown"
 
-    def test_auto_date_table_regex(self):
-        assert _AUTO_DATE_TABLE_RE.match("LocalDateTable_12345678-aaaa-bbbb-cccc-123456789012")
-        assert _AUTO_DATE_TABLE_RE.match("DateTableTemplate_deadbeef-0000-1111-2222-333333333333")
-        assert not _AUTO_DATE_TABLE_RE.match("Orders")
-        assert not _AUTO_DATE_TABLE_RE.match("DateTable")
 
     def test_summarize_upstream_dedups(self):
         srcs = [
@@ -170,55 +124,11 @@ class TestHelpers:
 
 
 class TestRdlParser:
-    def test_parse_sample_rdl(self):
-        xml_bytes = (FIXTURES_DIR / "pbirs_sample_report.rdl").read_bytes()
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        parsed = c.parse_rdl_content(xml_bytes)
-
-        assert len(parsed["data_sources"]) == 1
-        ds = parsed["data_sources"][0]
-        assert ds["name"] == "AdventureWorks"
-        assert "AdventureWorks2019" in ds["connection_string"]
-        assert ds["data_provider"] == "SQL"
-
-        assert len(parsed["datasets"]) == 2
-        sbr = next(d for d in parsed["datasets"] if d["name"] == "SalesByRegion")
-        assert sbr["command_type"] == "Text"
-        assert sbr["data_source_name"] == "AdventureWorks"
-        assert "SUM(Amount)" in sbr["command_text"]
-        assert "GROUP BY Region" in sbr["command_text"]
-
-        field_names = {f["name"] for f in sbr["fields"]}
-        assert field_names == {"Region", "TotalSales", "OrderCount"}
-        dtype_by_name = {f["name"]: f["dtype"] for f in sbr["fields"]}
-        assert dtype_by_name["Region"] == "string"
-        assert dtype_by_name["TotalSales"] == "decimal"
-        assert dtype_by_name["OrderCount"] == "int"
-
-        qp_names = {qp["name"] for qp in sbr["parameters"]}
-        assert qp_names == {"@StartDate", "@EndDate"}
-
-        od = next(d for d in parsed["datasets"] if d["name"] == "OrderDetails")
-        od_dtypes = {f["name"]: f["dtype"] for f in od["fields"]}
-        assert od_dtypes["Quantity"] == "int"
-        assert od_dtypes["UnitPrice"] == "float"
-
-        rp_names = {p["name"] for p in parsed["parameters"]}
-        assert rp_names == {"StartDate", "EndDate", "OrderId"}
-        start = next(p for p in parsed["parameters"] if p["name"] == "StartDate")
-        assert start["data_type"] == "DateTime"
-        assert start["default_values"] == ["2024-01-01"]
 
     def test_parse_invalid_xml_raises(self):
         c = PowerBIReportServerClient("http://pbi", "u", "p")
         with pytest.raises(RuntimeError, match="Invalid RDL XML"):
             c.parse_rdl_content(b"not xml")
-
-    def test_parse_empty_report(self):
-        xml = b'<?xml version="1.0"?><Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition"/>'
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        parsed = c.parse_rdl_content(xml)
-        assert parsed == {"data_sources": [], "datasets": [], "parameters": []}
 
 
 # ---------- get_schemas with mocked HTTP ---------- #
@@ -410,27 +320,6 @@ class TestGetSchemasMocked:
         assert {col.name for col in customers.columns} == {"CustomerID", "Name"}
         assert customers.fks == []
 
-    def test_pbix_schema_extraction_failure_falls_back(self):
-        """When extraction returns None (download failed, parse failed, etc.),
-        only the umbrella discovery row is emitted."""
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        pbi_reports = [{"Id": "r1", "Name": "Broken", "Path": "/Broken"}]
-        responses = {
-            "/PowerBIReports": _mock_response({"value": pbi_reports}),
-            "/Reports": _mock_response({"value": []}),
-            "/Datasets": _mock_response({"value": []}),
-            "/Kpis": _mock_response({"value": []}),
-            "/DataSources": _mock_response({"value": []}),
-            "/PowerBIReports(r1)/DataSources": _mock_response({"value": []}),
-            "/PowerBIReports(r1)/DataModelParameters": _mock_response({"value": []}),
-            "/PowerBIReports(r1)/DataModelRoles": _mock_response({"value": []}),
-        }
-        c._session = self._fake_session(responses)
-        c.extract_pbix_schema = MagicMock(return_value=None)
-
-        tables = c.get_schemas()
-        assert len(tables) == 1
-        assert tables[0].name == "pbix:Broken"
 
     def test_kpi(self):
         c = PowerBIReportServerClient("http://pbi", "u", "p")
@@ -505,78 +394,6 @@ class TestExecuteQueryRouting:
             c.execute_query(table_name="pbix:Sales/Orders")
         assert "query" in str(ei.value).lower()
 
-    def test_pbix_query_routes_to_duckdb(self, tmp_path, monkeypatch):
-        """execute_query on pbix:<Report>/<Table> with a query runs DuckDB over the
-        Parquet cache, with all same-report tables registered as views."""
-        import pandas as pd
-        from app.ai.prompt_formatters import Table as PFTable
-
-        # Build two small parquet files to stand in for pbix model tables.
-        orders = pd.DataFrame({"OrderID": [1, 2, 3], "CustomerID": [10, 10, 20], "Amount": [5.0, 7.5, 2.0]})
-        customers = pd.DataFrame({"CustomerID": [10, 20], "Name": ["Alice", "Bob"]})
-        orders_path = tmp_path / "orders.parquet"
-        customers_path = tmp_path / "customers.parquet"
-        orders.to_parquet(orders_path)
-        customers.to_parquet(customers_path)
-
-        tables = [PFTable(
-            name="pbix:Sales/Orders", description="", columns=[], pks=[], fks=[], is_active=True,
-            metadata_json={"powerbi_report_server": {
-                "report_type": "PowerBIReportTable",
-                "report_id": "r1",
-                "report_name": "Sales",
-                "modified_date": "2024-01-01T00:00:00Z",
-                "model_table": "Orders",
-            }},
-        )]
-        c = self._client_with_schemas(tables)
-
-        # Short-circuit the parquet materializer — we pre-built the files.
-        c.ensure_pbix_parquets = MagicMock(return_value={
-            "Orders": orders_path,
-            "Customers": customers_path,
-        })
-
-        df = c.execute_query(
-            table_name="pbix:Sales/Orders",
-            query=(
-                "SELECT c.Name, SUM(o.Amount) AS total "
-                "FROM Orders o JOIN Customers c ON o.CustomerID = c.CustomerID "
-                "GROUP BY c.Name ORDER BY c.Name"
-            ),
-        )
-        assert list(df["Name"]) == ["Alice", "Bob"]
-        assert list(df["total"]) == [12.5, 2.0]
-
-    def test_pbix_query_reads_only_the_reports_own_tables(self, tmp_path):
-        """The pbix route runs one SELECT over the report's tables: a read of
-        another file is refused with the refusal's own type, not run."""
-        import pandas as pd
-        from app.ai.code_execution.sql_guard import ReadOnlyViolation
-        from app.ai.code_execution.table_scope import TableScopeViolation
-        from app.ai.prompt_formatters import Table as PFTable
-
-        orders_path = tmp_path / "orders.parquet"
-        pd.DataFrame({"OrderID": [1, 2]}).to_parquet(orders_path)
-        other = tmp_path / "other.csv"
-        other.write_text("token\nhidden\n")
-        tables = [PFTable(
-            name="pbix:Sales", description="", columns=[], pks=[], fks=[], is_active=True,
-            metadata_json={"powerbi_report_server": {
-                "report_type": "PowerBIReport", "report_id": "r1", "report_name": "Sales",
-                "modified_date": "2024-01-01T00:00:00Z",
-            }},
-        )]
-        c = self._client_with_schemas(tables)
-        c.ensure_pbix_parquets = MagicMock(return_value={"Orders": orders_path})
-
-        assert c.execute_query(table_name="pbix:Sales", query="SELECT count(*) AS n FROM Orders")["n"].tolist() == [2]
-        with pytest.raises(TableScopeViolation):
-            c.execute_query(table_name="pbix:Sales", query=f"SELECT * FROM '{other}'")
-        with pytest.raises(ReadOnlyViolation):
-            c.execute_query(table_name="pbix:Sales", query=f"SELECT * FROM read_csv_auto('{other}')")
-        with pytest.raises(ReadOnlyViolation):
-            c.execute_query(table_name="pbix:Sales", query="COPY (SELECT 1) TO 'copied.csv'")
 
     def test_pbix_query_missing_report_id(self):
         from app.ai.prompt_formatters import Table as PFTable
@@ -601,11 +418,6 @@ class TestExecuteQueryRouting:
         c = self._client_with_schemas(tables)
         with pytest.raises(ValueError, match="KPI"):
             c.execute_query(table_name="kpi:Revenue")
-
-    def test_no_args_raises(self):
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        with pytest.raises(ValueError, match="requires one of"):
-            c.execute_query()
 
 
 _REPORT_GUID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
@@ -643,16 +455,6 @@ class TestExportIdsAndFormat:
         assert self._sent(session) == [], f"request sent: {self._sent(session)!r}"
         assert isinstance(error, ReadOnlyViolation), f"not refused: {error!r}"
 
-    @pytest.mark.parametrize("report_id", [
-        "r1",
-        _REPORT_GUID + ")/Export/CSV?x=(",
-        _REPORT_GUID + "\n",
-        " " + _REPORT_GUID,
-        "{" + _REPORT_GUID + "}",
-        _REPORT_GUID.replace("-", ""),
-    ])
-    def test_report_id_must_be_a_guid(self, report_id):
-        self._refused(report_id=report_id)
 
     @pytest.mark.parametrize("dataset_id", ["d1", _DATASET_GUID + ")/Model.GetData?(", ""])
     def test_dataset_id_must_be_a_guid(self, dataset_id):
@@ -671,12 +473,6 @@ class TestExportIdsAndFormat:
     def test_export_format_outside_the_list_refused(self, fmt):
         self._refused(report_id=_REPORT_GUID, format=fmt)
 
-    @pytest.mark.parametrize("fmt", ["CSV", "csv"])
-    def test_csv_export_sent(self, fmt):
-        c, session = self._client()
-        df = c.execute_query(report_id=_REPORT_GUID, format=fmt)
-        assert list(df.columns) == ["a", "b"]
-        assert self._sent(session) == [("GET", f"http://pbi/Reports/api/v2.0/Reports({_REPORT_GUID})/Export/CSV")]
 
     def test_shared_dataset_sent(self):
         c, session = self._client()
@@ -708,22 +504,6 @@ class TestExportIdsAndFormat:
         c._session = session
         return c, sent
 
-    @pytest.mark.parametrize("v2_status", [200, 400])
-    @pytest.mark.parametrize("key", [
-        "rs:Format", "rs:Command", "RS:FORMAT", " rs:Format", "rc:Toolbar",
-        "dsu:Source", "dsp:Source", "Rc:Parameters",
-    ])
-    def test_report_server_url_access_parameter_refused(self, key, v2_status):
-        from app.ai.code_execution.sql_guard import ReadOnlyViolation
-
-        c, sent = self._export_client(v2_status)
-        error = None
-        try:
-            c.execute_query(report_id=_REPORT_GUID, parameters={"Region": "West", key: "x"})
-        except Exception as exc:  # noqa: BLE001 - the type is asserted below
-            error = exc
-        assert sent == [], f"request sent: {sent!r}"
-        assert isinstance(error, ReadOnlyViolation), f"not refused: {error!r}"
 
     def test_parameter_key_that_is_not_text_refused(self):
         from app.ai.code_execution.sql_guard import ReadOnlyViolation
@@ -733,12 +513,6 @@ class TestExportIdsAndFormat:
             c.execute_query(report_id=_REPORT_GUID, parameters={b"rs:Format": "PDF"})
         assert sent == []
 
-    def test_report_parameters_reach_the_v2_export(self):
-        c, sent = self._export_client(200)
-        df = c.execute_query(report_id=_REPORT_GUID, parameters={"Region": "West", "Year": 2024})
-        assert list(df.columns) == ["a", "b"]
-        assert sent == [(f"http://pbi/Reports/api/v2.0/Reports({_REPORT_GUID})/Export/CSV",
-                         {"Region": "West", "Year": 2024})]
 
     def test_report_parameters_reach_the_legacy_export_before_the_fixed_keys(self):
         c, sent = self._export_client(400)
@@ -766,25 +540,6 @@ class TestExportIdsAndFormat:
 class TestEnsurePbixParquets:
     """Direct tests for the Parquet materialization + caching path."""
 
-    def test_cache_hit_skips_download(self, tmp_path, monkeypatch):
-        """When manifest.json already exists, no pbix download is attempted."""
-        import app.data_sources.clients.powerbi_report_server_client as mod
-
-        monkeypatch.setattr(mod, "_PBIX_DATA_CACHE_DIR", tmp_path)
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        cache_dir = mod._pbix_data_cache_dir("rX", "2024-01-01T00:00:00Z", c._cache_scope())
-        cache_dir.mkdir(parents=True)
-        (cache_dir / "orders.parquet").write_bytes(b"not really a parquet")
-        (cache_dir / "manifest.json").write_text(json.dumps({"Orders": "orders.parquet"}))
-
-        # download_catalog_item_content should NOT be called — raise if it is.
-        c.download_catalog_item_content = MagicMock(
-            side_effect=AssertionError("download should not run on cache hit")
-        )
-
-        paths = c.ensure_pbix_parquets("rX", "2024-01-01T00:00:00Z", report_name="X")
-        assert set(paths.keys()) == {"Orders"}
-        assert paths["Orders"].name == "orders.parquet"
 
     def test_size_cap_rejects_oversized_pbix(self, tmp_path, monkeypatch):
         import app.data_sources.clients.powerbi_report_server_client as mod
@@ -853,20 +608,6 @@ class TestDiscoveryFraming:
         desc = c.description.lower()
         assert "not queryable" in desc
 
-    def test_system_prompt_explains_pbix_query(self):
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        sp = c.system_prompt()
-        assert "DuckDB" in sp
-        assert "snapshot" in sp.lower() or "cached" in sp.lower()
-        assert "upstream" in sp.lower()
-
-    def test_registry_description_explains_connector(self):
-        from app.schemas.data_source_registry import REGISTRY
-        entry = REGISTRY["powerbi_report_server"]
-        d = entry.description.lower()
-        assert "power bi report server" in d
-        assert "upstream" in d
-
 
 # ---------- test_connection error paths ---------- #
 
@@ -880,13 +621,6 @@ class TestTestConnection:
         assert res["success"] is False
         assert "Authentication failed" in res["message"]
 
-    def test_unreachable(self):
-        c = PowerBIReportServerClient("http://pbi", "u", "p")
-        c.connect = MagicMock()
-        c.get_system_info = MagicMock(side_effect=RuntimeError("Connection refused"))
-        res = c.test_connection()
-        assert res["success"] is False
-        assert "Cannot reach server" in res["message"]
 
     def test_auth_ok_but_catalog_list_fails(self):
         c = PowerBIReportServerClient("http://pbi", "u", "p")

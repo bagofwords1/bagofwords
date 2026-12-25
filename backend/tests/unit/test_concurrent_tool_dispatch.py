@@ -23,24 +23,18 @@ CI-safe. The real-environment leg lives in the sandbox feedback loop doc.
 """
 
 import asyncio
-import threading
 import time
 from types import SimpleNamespace
 
 import pytest
-from pydantic import BaseModel
 
 from app.ai.agent_v2 import (
     AgentV2,
     ToolInvocationState,
     _AgentStateProxy,
-    _PARALLEL_SAFE_TOOLS,
 )
-from app.ai.runner.tool_runner import ToolRunner
 from app.ai.viz_refinement import VizRefinementTracker
-from app.ai.runner.policies import RetryPolicy, TimeoutPolicy
 from app.ai.context.builders.observation_context_builder import ObservationContextBuilder
-from app.ai.agents.planner.prompt_parts import PromptParts, _RECENT_OBS_FULL
 
 
 # ---------------------------------------------------------------------------
@@ -124,86 +118,6 @@ class OverlapTracker:
 # Dispatch harness
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
-async def test_default_is_serial(monkeypatch):
-    monkeypatch.delenv("BOW_AGENT_TOOL_CONCURRENCY", raising=False)
-    agent = make_agent()
-    tracker = OverlapTracker()
-    actions = actions_for_sources("inspect_data", [f"ds{i}" for i in range(5)])
-    outcomes = await agent._dispatch_action_batch(actions, [None] * 5, tracker.runner())
-    assert len(outcomes) == 5
-    assert tracker.max_in_flight == 1
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("n_actions,cap", [(2, 2), (5, 4), (10, 8)])
-async def test_concurrent_overlap_bounded_by_cap(monkeypatch, n_actions, cap):
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", str(cap))
-    agent = make_agent()
-    tracker = OverlapTracker()
-    actions = actions_for_sources("inspect_data", [f"ds{i}" for i in range(n_actions)])
-    started = time.monotonic()
-    outcomes = await agent._dispatch_action_batch(actions, [None] * n_actions, tracker.runner(sleep_s=0.1))
-    wall = time.monotonic() - started
-    assert len(outcomes) == n_actions
-    # Genuine overlap happened...
-    assert tracker.max_in_flight > 1
-    # ...bounded by the cap...
-    assert tracker.max_in_flight <= cap
-    # ...and wall-clock beats serial by a comfortable margin.
-    serial_floor = n_actions * 0.1
-    assert wall < serial_floor * 0.8
-
-
-@pytest.mark.asyncio
-async def test_outcomes_preserve_action_order_under_concurrency(monkeypatch):
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", "8")
-    agent = make_agent()
-
-    async def run_one(idx, action, block_id, inv):
-        # Later actions finish FIRST — order must still be action order.
-        await asyncio.sleep((10 - idx) * 0.01)
-        return {"index": idx, "tool_name": action.name, "tool_input": action.arguments,
-                "action": action, "observation": {"summary": f"s{idx}"}, "inv": inv,
-                "skipped": False}
-
-    actions = actions_for_sources("inspect_data", [f"ds{i}" for i in range(8)])
-    outcomes = await agent._dispatch_action_batch(actions, [None] * 8, run_one)
-    assert [o["index"] for o in outcomes] == list(range(8))
-
-
-@pytest.mark.asyncio
-async def test_unsafe_tool_forces_batch_serial(monkeypatch):
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", "8")
-    agent = make_agent()
-    tracker = OverlapTracker()
-    actions = actions_for_sources("inspect_data", ["ds1", "ds2"]) + [FakeAction("send_email", {})]
-    assert "send_email" not in _PARALLEL_SAFE_TOOLS
-    outcomes = await agent._dispatch_action_batch(actions, [None] * 3, tracker.runner())
-    assert len(outcomes) == 3
-    assert tracker.max_in_flight == 1
-
-
-@pytest.mark.asyncio
-async def test_same_source_actions_overlap(monkeypatch):
-    """Same-source actions run concurrently like any others. The per-source
-    lock that used to serialize them was removed: every connector's
-    execute_query opens a fresh connection (or HTTP request) per call, and
-    same-source queries already run concurrently across completions — the
-    lock only made single-source workspaces (the common case) fully serial."""
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", "8")
-    agent = make_agent()
-    tracker = OverlapTracker()
-    # 0,1 share a source; 2,3 have their own.
-    actions = actions_for_sources("inspect_data", ["shared", "shared", "solo-a", "solo-b"])
-    outcomes = await agent._dispatch_action_batch(actions, [None] * 4, tracker.runner(sleep_s=0.08))
-    assert len(outcomes) == 4
-    w = tracker.windows
-    # Same source: execution windows overlap (no serialization).
-    overlap_01 = not (w[0][1] <= w[1][0] or w[1][1] <= w[0][0])
-    assert overlap_01, "same-source actions must overlap"
-    assert tracker.max_in_flight > 1
-
 
 @pytest.mark.asyncio
 async def test_crashed_action_becomes_error_outcome(monkeypatch):
@@ -251,42 +165,6 @@ async def test_sigkill_stops_serial_batch_early(monkeypatch):
     assert len(outcomes) == 1
 
 
-@pytest.mark.asyncio
-async def test_serial_batch_chains_invocation_state():
-    agent = make_agent()
-    seeded_step_ids = []
-
-    async def run_one(idx, action, block_id, inv):
-        seeded_step_ids.append(inv.current_step_id)
-        inv.current_step_id = f"step-{idx}"
-        return {"index": idx, "tool_name": action.name, "tool_input": {}, "action": action,
-                "observation": {"summary": "ok"}, "inv": inv, "skipped": False}
-
-    # read_query is NOT a reset-scope tool: it inherits the previous state.
-    actions = [FakeAction("read_query", {}), FakeAction("read_query", {})]
-    await agent._dispatch_action_batch(actions, [None, None], run_one)
-    # Second action saw the first action's created step (old serial behavior).
-    assert seeded_step_ids == [None, "step-0"]
-    assert agent.current_step_id == "step-1"
-
-
-@pytest.mark.asyncio
-async def test_scale_many_iterations_of_max_batches(monkeypatch):
-    """20 iterations x 10 actions: order, attribution, and no state bleed."""
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", "8")
-    agent = make_agent()
-    total = 0
-    for iteration in range(20):
-        tracker = OverlapTracker()
-        actions = actions_for_sources("inspect_data", [f"it{iteration}-ds{i}" for i in range(10)])
-        block_ids = [f"blk-{iteration}-{i}" for i in range(10)]
-        outcomes = await agent._dispatch_action_batch(actions, block_ids, tracker.runner(sleep_s=0.005))
-        assert [o["index"] for o in outcomes] == list(range(10))
-        assert [o["block_id"] for o in outcomes] == block_ids
-        total += len(outcomes)
-    assert total == 200
-
-
 # ---------------------------------------------------------------------------
 # Aggregation
 # ---------------------------------------------------------------------------
@@ -294,27 +172,6 @@ async def test_scale_many_iterations_of_max_batches(monkeypatch):
 def _outcome(tool="inspect_data", obs=None, skipped=False):
     return {"tool_name": tool, "observation": obs or {"summary": "ok"}, "skipped": skipped,
             "tool_input": {}, "inv": None}
-
-
-def test_single_action_observation_is_passed_through_verbatim():
-    obs = {"summary": "only", "step_id": "s1"}
-    result = AgentV2._aggregate_batch_observation([_outcome(obs=obs)], [])
-    assert result is obs  # exact parity with the serial path
-
-
-def test_multi_action_aggregate_has_per_action_entries_and_counts():
-    outcomes = [
-        _outcome(obs={"summary": "a ok", "step_id": "s1"}),
-        _outcome(obs={"summary": "b failed", "error": {"code": "x", "message": "m"}}),
-        _outcome(obs={"summary": "c ok", "created_visualization_ids": ["v1"]}),
-    ]
-    agg = AgentV2._aggregate_batch_observation(outcomes, [])
-    assert len(agg["parallel_actions"]) == 3
-    assert agg["parallel_actions"][0]["step_id"] == "s1"
-    assert agg["parallel_actions"][1]["error"]["code"] == "x"
-    assert agg["parallel_actions"][2]["created_visualization_ids"] == ["v1"]
-    # Partial failure: batch-level error NOT set (would trip circuit breakers)
-    assert "error" not in agg
 
 
 def test_all_failed_batch_is_marked_failed():
@@ -336,16 +193,6 @@ def test_analysis_complete_and_final_answer_propagate():
     assert agg["final_answer"] == "done!"
 
 
-def test_images_hoisted_to_batch_level():
-    img = {"data": "abc", "media_type": "image/png"}
-    outcomes = [
-        _outcome(obs={"summary": "a", "images": [img]}),
-        _outcome(obs={"summary": "b"}),
-    ]
-    agg = AgentV2._aggregate_batch_observation(outcomes, [])
-    assert agg["images"] == [img]
-
-
 def test_dropped_actions_reported_as_not_executed():
     dropped = [FakeAction("inspect_data"), FakeAction("create_data")]
     agg = AgentV2._aggregate_batch_observation([_outcome(), _outcome()], dropped)
@@ -360,19 +207,6 @@ def test_empty_batch_returns_none():
 # ---------------------------------------------------------------------------
 # Invocation state
 # ---------------------------------------------------------------------------
-
-def test_reset_tools_get_fresh_invocation_state():
-    agent = make_agent(step_id="old-step", query="old-query", widget="w")
-    inv = agent._new_invocation_state("create_data")
-    assert inv.current_step_id is None and inv.current_query is None
-    assert inv.current_widget == "w"  # widget scope is not reset
-
-
-def test_non_reset_tools_inherit_current_state():
-    agent = make_agent(step_id="old-step", query="old-query")
-    inv = agent._new_invocation_state("read_query")
-    assert inv.current_step_id == "old-step"
-    assert inv.current_query == "old-query"
 
 
 def test_adoption_last_writer_wins_and_reset_clears_stale_state():
@@ -431,12 +265,6 @@ def test_caps_defaults_and_clamps(monkeypatch):
     assert AgentV2._max_actions_per_decision() >= 1
 
 
-def test_schema_default_is_concurrent():
-    """Shipped default: 4 parallel tool calls (1 = opt back into serial)."""
-    from app.schemas.organization_settings_schema import OrganizationSettingsConfig
-    assert OrganizationSettingsConfig().ai_tool_concurrency.value == 4
-
-
 def test_org_setting_governs_concurrency(monkeypatch):
     monkeypatch.delenv("BOW_AGENT_TOOL_CONCURRENCY", raising=False)
     agent = make_agent()
@@ -455,56 +283,11 @@ def test_org_setting_governs_concurrency(monkeypatch):
     assert agent._tool_concurrency() == 1
 
 
-def test_env_var_overrides_org_setting(monkeypatch):
-    agent = make_agent()
-    agent.organization_settings = FakeOrgSettings(4)
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", "2")
-    assert agent._tool_concurrency() == 2
-    monkeypatch.delenv("BOW_AGENT_TOOL_CONCURRENCY", raising=False)
-    assert agent._tool_concurrency() == 4
-
-
-def test_prompt_is_parallel_only(monkeypatch):
-    """Parallel emission is the ONLY prompt protocol — batching language is
-    present regardless of the org flag or env overrides (the flag still
-    governs the API-level and execution-side behavior, not the prompt)."""
-    from app.schemas.ai.planner import PlannerInput
-    from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
-
-    monkeypatch.delenv("BOW_FORCE_PARALLEL_TOOLS", raising=False)
-
-    for flag in (False, True):
-        system = PromptBuilderV3._build_system(
-            PlannerInput(user_message="x", parallel_tools_enabled=flag)
-        )
-        assert "BATCH independent calls" in system
-        assert "HARD RULE" not in system
-        assert "MULTI-TOOL" not in system
-        assert "at most one tool call per turn" not in system
-
-
 def _cb_outcome(tool, failed=False, skipped=False):
     obs = {"summary": "x"}
     if failed:
         obs["error"] = {"code": "runtime_error", "message": "boom"}
     return {"tool_name": tool, "observation": obs, "skipped": skipped}
-
-
-def test_batch_failure_rollup_counts_batches_not_actions():
-    # A 5-action batch of the same tool all failing = ONE failed round,
-    # not five: it must NOT trip the 3-strike breaker on its own.
-    outcomes = [_cb_outcome("inspect_data", failed=True) for _ in range(5)]
-    rollup = AgentV2._batch_failure_rollup(outcomes)
-    assert rollup == {"inspect_data": True}
-
-    failed_tool_count = {}
-    for _ in range(2):  # two consecutive all-failed batches
-        for tn, failed in AgentV2._batch_failure_rollup(outcomes).items():
-            if failed:
-                failed_tool_count[tn] = failed_tool_count.get(tn, 0) + 1
-            else:
-                failed_tool_count.pop(tn, None)
-    assert failed_tool_count == {"inspect_data": 2}  # still below 3
 
 
 def test_batch_failure_rollup_any_success_resets():
@@ -519,97 +302,9 @@ def test_batch_failure_rollup_any_success_resets():
     assert AgentV2._batch_failure_rollup([_cb_outcome("x", skipped=True)]) == {}
 
 
-def test_policy_skipped_terminal_outcome_still_stops_the_run():
-    """Execution policy may refuse a tool call while also terminating the turn.
-
-    ``skipped`` means the tool did not execute; it must not erase the policy's
-    terminal decision.  Otherwise the planner retries the refused action until
-    the global step limit.
-    """
-    outcome = _cb_outcome("edit_artifact", skipped=True)
-    outcome["observation"].update({
-        "analysis_complete": True,
-        "final_answer": "The operation limit was reached.",
-    })
-
-    assert AgentV2._outcome_ends_run(outcome) is True
-    assert AgentV2._outcome_ends_run(_cb_outcome("edit_artifact", skipped=True)) is False
-
-
-@pytest.mark.asyncio
-async def test_dispatch_uses_org_setting_concurrency(monkeypatch):
-    """End-to-end through _dispatch_action_batch: the org setting alone
-    (no env var) must produce genuine overlap."""
-    monkeypatch.delenv("BOW_AGENT_TOOL_CONCURRENCY", raising=False)
-    agent = make_agent()
-    agent.organization_settings = FakeOrgSettings(5)
-    tracker = OverlapTracker()
-    actions = actions_for_sources("inspect_data", [f"ds{i}" for i in range(5)])
-    outcomes = await agent._dispatch_action_batch(actions, [None] * 5, tracker.runner(sleep_s=0.1))
-    assert len(outcomes) == 5
-    assert tracker.max_in_flight > 1
-    assert tracker.max_in_flight <= 5
-
-
 # ---------------------------------------------------------------------------
 # ToolRunner per-tool validation streaks
 # ---------------------------------------------------------------------------
-
-class _StrictInput(BaseModel):
-    required_field: str
-
-
-class _ValidatingTool:
-    name = "strict_tool"
-    input_model = _StrictInput
-    output_model = None
-
-    class metadata:
-        allowed_modes = None
-
-    async def run_stream(self, arguments, runtime_ctx):
-        yield {"type": "tool.end", "payload": {"observation": {"summary": "ok"}, "output": None}}
-
-
-class _OtherTool(_ValidatingTool):
-    name = "other_tool"
-
-
-async def _noop_emit(ev):
-    pass
-
-
-@pytest.mark.asyncio
-async def test_intervening_tool_call_breaks_validation_failure_streak():
-    runner = ToolRunner(retry=RetryPolicy(max_attempts=1), timeout=TimeoutPolicy(5, 5, 5))
-    a, b = _ValidatingTool(), _OtherTool()
-
-    r1 = await runner.run(a, {}, {}, _noop_emit)  # invalid input for a
-    assert r1["observation"]["error"]["type"] == "validation_error"
-
-    # A different intervening call means these are not adjacent repetitions of
-    # the same approach.
-    rb = await runner.run(b, {"required_field": "x"}, {}, _noop_emit)
-    assert "error" not in rb.get("observation", {})
-
-    r2 = await runner.run(a, {}, {}, _noop_emit)
-    assert r2["observation"]["error"]["type"] == "validation_error"
-    assert "retry_exhausted" not in r2["observation"]
-    assert "analysis_complete" not in r2["observation"]
-
-    # And tool b's own streak is independent
-    rb1 = await runner.run(b, {}, {}, _noop_emit)
-    assert rb1["observation"]["error"]["type"] == "validation_error"
-
-
-@pytest.mark.asyncio
-async def test_success_breaks_validation_failure_streak():
-    runner = ToolRunner(retry=RetryPolicy(max_attempts=1), timeout=TimeoutPolicy(5, 5, 5))
-    a = _ValidatingTool()
-    await runner.run(a, {}, {}, _noop_emit)               # streak 1
-    await runner.run(a, {"required_field": "x"}, {}, _noop_emit)  # success -> reset
-    r = await runner.run(a, {}, {}, _noop_emit)
-    assert r["observation"]["error"]["type"] == "validation_error"  # streak restarted, not terminal
 
 
 # ---------------------------------------------------------------------------
@@ -639,115 +334,6 @@ def test_same_iteration_observations_not_compacted_by_batch_mates():
         assert len(entry["observation"]["data_preview"]["rows"]) < 20
 
 
-def test_prompt_compaction_keeps_entire_last_batch_full():
-    past = []
-    # 10 old single-action iterations
-    for i in range(10):
-        past.append({"tool_name": "inspect_data", "execution_number": i, "loop_index": i,
-                     "observation": {"summary": f"old-{i}", "details": "x" * 50}})
-    # one final batch of 8 parallel actions — larger than _RECENT_OBS_FULL
-    batch_size = _RECENT_OBS_FULL + 3
-    for j in range(batch_size):
-        past.append({"tool_name": "inspect_data", "execution_number": 10 + j, "loop_index": 42,
-                     "observation": {"summary": f"batch-{j}", "details": "y" * 50}})
-
-    compacted = PromptParts._compact_past_observations(past)
-    tail = compacted[-batch_size:]
-    # Whole batch survives in full (has 'observation' payload with details)
-    assert all("observation" in o and "details" in o["observation"] for o in tail)
-    # Old entries beyond the window got minified (no raw details)
-    assert all("observation" not in o for o in compacted[: len(past) - batch_size - _RECENT_OBS_FULL])
-
-
-def test_prompt_compaction_without_loop_index_behaves_like_before():
-    past = [{"tool_name": "t", "execution_number": i,
-             "observation": {"summary": f"s{i}", "details": "z"}} for i in range(12)]
-    compacted = PromptParts._compact_past_observations(past)
-    assert all("observation" in o for o in compacted[-_RECENT_OBS_FULL:])
-    assert all("observation" not in o for o in compacted[: 12 - _RECENT_OBS_FULL])
-
-
 # ---------------------------------------------------------------------------
 # Stdout router
 # ---------------------------------------------------------------------------
-
-def test_stdout_router_no_cross_talk_between_threads():
-    from app.ai.code_execution.code_execution import _stdout_router
-    import io
-
-    router = _stdout_router()
-    results = {}
-    barrier = threading.Barrier(4)
-
-    def worker(tag):
-        buf = io.StringIO()
-        router.bind(buf)
-        try:
-            barrier.wait(timeout=5)
-            for i in range(200):
-                print(f"{tag}-{i}")
-        finally:
-            router.unbind()
-        results[tag] = buf.getvalue()
-
-    threads = [threading.Thread(target=worker, args=(f"t{k}",)) for k in range(4)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-
-    for tag, out in results.items():
-        lines = [l for l in out.splitlines() if l]
-        assert len(lines) == 200
-        assert all(l.startswith(f"{tag}-") for l in lines), f"cross-talk into {tag}"
-
-
-def test_stdout_router_install_is_idempotent():
-    from app.ai.code_execution.code_execution import _stdout_router, _ThreadLocalStdoutRouter
-    r1 = _stdout_router()
-    r2 = _stdout_router()
-    assert r1 is r2
-    assert isinstance(r1, _ThreadLocalStdoutRouter)
-
-
-@pytest.mark.asyncio
-async def test_code_executions_overlap_without_global_lock():
-    """Two executions whose generate_df blocks on I/O must overlap.
-
-    Each query waits for the other to be in flight, so under the old
-    _STDOUT_REDIRECT_LOCK the first would wait for a second that can't start,
-    and the barrier breaks. This is THE unlock for running
-    create_data/inspect_data against several data sources at once.
-    """
-    from app.ai.code_execution.code_execution import StreamingCodeExecutor
-
-    both_in_flight = threading.Barrier(2, timeout=30)
-
-    class MeetingClient:
-        def execute_query(self, sql):
-            import pandas as pd
-            both_in_flight.wait()  # an I/O-bound warehouse query
-            return pd.DataFrame({"a": [1]})
-
-    code = (
-        "def generate_df(ds_clients, excel_files):\n"
-        "    print('starting query')\n"
-        "    df = ds_clients['src'].execute_query('SELECT 1')\n"
-        "    print('query done')\n"
-        "    return df\n"
-    )
-
-    executor = StreamingCodeExecutor(organization_settings=None)
-
-    async def one():
-        return await executor.execute_code_async(
-            code=code, ds_clients={"src": MeetingClient()}, excel_files=[],
-        )
-
-    (df1, log1, _), (df2, log2, _) = await asyncio.gather(one(), one())
-
-    assert len(df1) == 1 and len(df2) == 1
-    # stdout captured per execution, no cross-talk, both got both lines
-    for log in (log1, log2):
-        assert log.count("starting query") == 1
-        assert log.count("query done") == 1

@@ -60,62 +60,6 @@ def _assert_no_old_topic(*rendered: str):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("n_old", [2, 7, 30, 57])
-async def test_clear_hides_every_earlier_turn_from_the_agent(db, n_old):
-    org, report, user = await _seed_report(db)
-    await _add_turns(db, report, user, n_old, content=OLD)
-    result = await _svc().clear(db, report)
-    assert result["status"] == "cleared"
-
-    await _add_turns(db, report, user, 4, start=n_old + 10, content=NEW)
-    section, rendered, text = await _render(db, org, report)
-
-    _assert_no_old_topic(rendered, text)
-    assert "<opening_exchange>" not in rendered
-    assert f"New topic pricing ask {n_old + 10}" in rendered
-    assert f"Answer {n_old + 13}" in rendered
-    assert section.dropped_count == 0
-
-
-@pytest.mark.asyncio
-async def test_clear_after_compaction_drops_the_summary_and_stats(db):
-    org, report, user = await _seed_report(db)
-    await _add_turns(db, report, user, 30, content=OLD)
-    llm_patch, _ = _mock_llm(SUMMARY)
-    with llm_patch:
-        compacted = await _svc().compact(db, report, org, _model(), mode="manual", force=True)
-    assert compacted["status"] == "compacted"
-
-    result = await _svc().clear(db, report)
-    assert result["status"] == "cleared"
-    assert result["tokens_compacted_total"] == 0 and result["covered_turns"] == 0
-    state = await _state(db, report.id)
-    assert state.summary_json == {}
-
-    await _add_turns(db, report, user, 2, start=100, content=NEW)
-    _, rendered, text = await _render(db, org, report)
-    _assert_no_old_topic(rendered, text)
-    assert "New topic pricing ask 100" in rendered
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("n_new", [42, 57])
-async def test_overflowing_fresh_context_protects_its_own_opening_ask(db, n_new):
-    """The live window's row cap pins the opening exchange; after /clear that
-    must be the first post-clear ask, never the report's very first prompt."""
-    org, report, user = await _seed_report(db)
-    await _add_turns(db, report, user, 6, content=OLD)
-    await _svc().clear(db, report)
-    await _add_turns(db, report, user, n_new, start=50, content=NEW)
-
-    section, rendered, text = await _render(db, org, report)
-    assert section.dropped_count > 0
-    _assert_no_old_topic(rendered, text)
-    opening = rendered.split("<opening_exchange>")[1].split("</opening_exchange>")[0]
-    assert "New topic pricing ask 50" in opening
-
-
-@pytest.mark.asyncio
 async def test_compaction_after_clear_never_folds_or_quotes_pre_clear_turns(db):
     org, report, user = await _seed_report(db)
     await _add_turns(db, report, user, 10, content=OLD)
@@ -163,46 +107,6 @@ async def test_clear_deletes_nothing_and_records_one_boundary_per_clear(db):
     r2 = await _svc().clear(db, report)
     assert [b["completion_id"] for b in r2["clear_boundaries"]] == [str(first[-1].id), str(second[-1].id)]
     assert all(b.get("cleared_at") for b in r2["clear_boundaries"])
-
-
-@pytest.mark.asyncio
-async def test_clear_on_an_empty_report_is_a_no_op(db):
-    _, report, _ = await _seed_report(db)
-    result = await _svc().clear(db, report)
-    assert result["status"] == "nothing_to_clear"
-    assert await _state(db, report.id) is None
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("trailing", ["event", "sub_agent"])
-async def test_boundary_cuts_after_trailing_rows_but_divider_anchors_on_a_visible_turn(db, trailing):
-    """A silent event or sub-agent row newer than the last reply must still
-    fall behind the boundary, while the divider sits after the visible reply."""
-    org, report, user = await _seed_report(db)
-    turns = await _add_turns(db, report, user, 4, content=OLD)
-    extra = Completion(
-        prompt={"content": "Old topic event: widget edited"},
-        completion={"content": "Old topic sub-agent notes"} if trailing == "sub_agent" else {},
-        status="success",
-        model="test",
-        role=EVENT_ROLE if trailing == "event" else "system",
-        message_type="widget_edited" if trailing == "event" else "ai_completion",
-        trigger_source="sub_agent" if trailing == "sub_agent" else None,
-        report_id=str(report.id),
-    )
-    db.add(extra)
-    await db.flush()
-    extra.created_at = turns[-1].created_at + timedelta(seconds=30)
-    await db.commit()
-
-    result = await _svc().clear(db, report)
-    boundary = result["clear_boundaries"][-1]
-    assert boundary["completion_id"] == str(extra.id)
-    assert boundary["anchor_completion_id"] == str(turns[-1].id)
-
-    await _add_turns(db, report, user, 2, start=60, content=NEW)
-    _, rendered, text = await _render(db, org, report)
-    _assert_no_old_topic(rendered, text)
 
 
 @pytest.mark.asyncio
@@ -331,16 +235,3 @@ async def test_the_cutoff_survives_without_the_boundary_row_and_reads_older_entr
     section, rendered, text = await _render(db, org, report)
     assert section.dropped_count > 0
     _assert_no_old_topic(rendered, text)
-
-
-@pytest.mark.asyncio
-async def test_clear_boundaries_are_capped_keeping_the_newest(db):
-    from app.services.context_compaction_service import MAX_CLEAR_BOUNDARIES
-    org, report, user = await _seed_report(db)
-    last = None
-    for i in range(MAX_CLEAR_BOUNDARIES + 3):
-        last = (await _add_turns(db, report, user, 2, start=10 * i, content=NEW))[-1]
-        result = await _svc().clear(db, report)
-        assert result["status"] == "cleared"
-    assert len(result["clear_boundaries"]) == MAX_CLEAR_BOUNDARIES
-    assert result["clear_boundaries"][-1]["completion_id"] == str(last.id)

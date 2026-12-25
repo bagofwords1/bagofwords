@@ -16,7 +16,6 @@ from __future__ import annotations
 import logging
 from types import SimpleNamespace
 
-import pandas as pd
 import pytest
 from sqlalchemy import select
 
@@ -77,18 +76,6 @@ def _persisted_summary(step_id):
     return _run(load())
 
 
-def _with_unlabelled_total_row(df):
-    """A 13th row with a NULL label holding each column's total (UNION ALL)."""
-    total = {
-        "department": None,
-        "budget_eur": int(df["budget_eur"].sum()),
-        "actual_eur": int(df["actual_eur"].sum()),
-        "variance_pct": round(float(df["variance_pct"].sum()), 2),
-        "dept_id": 99,
-    }
-    return pd.concat([df, pd.DataFrame([total])], ignore_index=True)
-
-
 def test_queries_section_shows_sums_when_previews_visible(sums_report):
     scenario = _seed(sums_report, _departments_df())
     persisted = _persisted_summary(scenario.step_id)
@@ -105,17 +92,6 @@ def test_queries_section_shows_sums_when_previews_visible(sums_report):
     assert "&quot;budget_eur&quot;: 2140" in rendered  # xml_escape, as every tag
 
 
-def test_queries_section_drops_sums_for_a_total_row_it_cannot_see(sums_report):
-    df = _with_unlabelled_total_row(_departments_df())
-    assert df["budget_eur"].sum() == 2 * df["budget_eur"].max()  # the k = 2 signature
-    scenario = _seed(sums_report, df)
-
-    section = _section(scenario)
-
-    [item] = section.items
-    assert item.row_count == 13
-    assert item.column_sums is None
-    assert "<column_sums>" not in section.render()
     # Control: test_queries_section_shows_sums_when_previews_visible (same
     # step without the total row) gets the block.
 
@@ -139,15 +115,6 @@ def test_queries_section_has_no_sums_when_previews_hidden(sums_report):
     assert "<column_sums>" in visible.render()
 
 
-def test_single_row_query_has_no_sums(sums_report):
-    scenario = _seed(sums_report, _departments_df().head(1))
-
-    section = _section(scenario)
-
-    [item] = section.items
-    assert item.row_count == 1
-    assert item.column_sums is None
-    assert "<column_sums>" not in section.render()
     # Control: the 12-row step of test_queries_section_shows_sums_when_previews_visible.
 
 

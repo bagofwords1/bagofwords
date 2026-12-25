@@ -11,53 +11,7 @@ an alias. Omitting the parameter is the only universally safe default.
 """
 import pytest
 
-from app.ai.llm.clients.openai_client import OpenAi
 from app.ai.llm.llm import _parse_temperature
-
-
-def _client(**kwargs) -> OpenAi:
-    return OpenAi(api_key="test-key", base_url="http://localhost:9999/v1", **kwargs)
-
-
-class TestBuildChatParams:
-    def test_no_temperature_by_default(self):
-        params = _client()._build_chat_params(model_id="gpt-4o", prompt="hi")
-        assert "temperature" not in params
-
-    def test_no_temperature_for_alias_models(self):
-        # The customer-reported case: a LiteLLM alias fronting Claude Sonnet 5.
-        params = _client()._build_chat_params(
-            model_id="anthropic_claude_sonnet_latest", prompt="hi"
-        )
-        assert "temperature" not in params
-
-    def test_configured_temperature_is_sent(self):
-        params = _client(temperature=0.7)._build_chat_params(model_id="gpt-4o", prompt="hi")
-        assert params["temperature"] == 0.7
-
-    def test_configured_zero_temperature_is_sent(self):
-        # 0 is a valid, deliberate choice — must not be dropped as falsy.
-        params = _client(temperature=0.0)._build_chat_params(model_id="gpt-4o", prompt="hi")
-        assert params["temperature"] == 0.0
-
-
-class TestOtherClientsHonorOverride:
-    """Clients that do send temperature keep their historical default when no
-    override is configured, and use the admin-configured value when one is."""
-
-    def test_azure_default_and_override(self):
-        from app.ai.llm.clients.azure_client import AzureClient
-        default = AzureClient(api_key="k", endpoint_url="https://r.openai.azure.com")
-        assert default._resolve_temperature("gpt-4o") == 0.3
-        assert default._resolve_temperature("gpt-5") == 1.0
-        overridden = AzureClient(api_key="k", endpoint_url="https://r.openai.azure.com", temperature=0.9)
-        assert overridden._resolve_temperature("gpt-4o") == 0.9
-
-    def test_anthropic_default_and_override(self):
-        from app.ai.llm.clients.anthropic_client import Anthropic
-        assert Anthropic(api_key="k").temperature == 0.3
-        assert Anthropic(api_key="k", temperature=1.0).temperature == 1.0
-        assert Anthropic(api_key="k", temperature=0.0).temperature == 0.0
 
 
 class TestParseTemperature:

@@ -71,10 +71,10 @@ jobs:
             - '**/{Dockerfile*,*.lock,*-lock.*}'
 
   # `if` is evaluated before the matrix expands, so when this job is skipped
-  # GitHub reports one check named `e2e-tests`. `e2e-tests (sqlite-dashboards)`,
-  # `e2e-tests (sqlite-rest)`, `e2e-tests (postgres-dashboards)` and
-  # `e2e-tests (postgres-rest)` then never appear, and a PR that required any of them
-  # would wait forever. Require `e2e-tests-result` instead.
+  # GitHub reports one check named `e2e-tests`. `e2e-tests (sqlite-dashboards)`
+  # and `e2e-tests (sqlite-rest)` then never appear (the two Postgres ones never
+  # appear on a PR at all), and a PR that required any of them would wait
+  # forever. Require `e2e-tests-result` instead.
   e2e-tests:
     needs: changes
     # !cancelled(): if `changes` itself fails, run the suite rather than skip it.
@@ -86,7 +86,7 @@ jobs:
     # 122, not 120: pytest stops itself at 115 minutes (--session-timeout below),
     # and this leaves room for it to finish a running test and upload its timings.
     timeout-minutes: 122
-    name: e2e-tests (${{ matrix.name }})
+    name: e2e-tests (${{ matrix.db }}-${{ matrix.half }})
     strategy:
       fail-fast: false
       # Each database runs in two halves on separate runners: tests/e2e/dashboards
@@ -94,22 +94,19 @@ jobs:
       # 117 minutes on #1650's CI; SQLite: 95 and 100 on a Nov 16 fork run), so
       # each finishes in about half the wall time. The AI tests (-m ai, not
       # path-scoped) run once per database, on the dashboards half.
+      #
+      # Pull requests run SQLite only. Postgres runs on pushes to main and on
+      # manual runs: it doubled the compute of every push for the few tests
+      # whose result depends on the database, and a Postgres-only failure now
+      # shows on main right after the merge instead of before it.
       matrix:
+        db: ${{ fromJSON(github.event_name == 'pull_request' && '["sqlite"]' || '["sqlite", "postgres"]') }}
+        half: [dashboards, rest]
         include:
-          - name: sqlite-dashboards
-            db: sqlite
+          - half: dashboards
             paths: tests/e2e/dashboards
             ai: true
-          - name: sqlite-rest
-            db: sqlite
-            paths: tests/e2e --ignore=tests/e2e/dashboards tests/unit/test_fast_artifact_lifecycle.py
-            ai: false
-          - name: postgres-dashboards
-            db: postgres
-            paths: tests/e2e/dashboards
-            ai: true
-          - name: postgres-rest
-            db: postgres
+          - half: rest
             paths: tests/e2e --ignore=tests/e2e/dashboards tests/unit/test_fast_artifact_lifecycle.py
             ai: false
 
@@ -126,11 +123,11 @@ jobs:
 
     # The packet-capture tests live outside tests/e2e/dashboards.
     - name: Install offline packet decoder
-      if: ${{ !endsWith(matrix.name, '-dashboards') }}
+      if: matrix.half != 'dashboards'
       run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tshark
 
     - name: Verify sandboxed packet decoding on Linux
-      if: matrix.name == 'sqlite-rest'
+      if: matrix.db == 'sqlite' && matrix.half == 'rest'
       working-directory: ./backend
       env:
         TESTING: "true"
@@ -220,7 +217,7 @@ jobs:
       # container, and a failure in it is a failure of this run, not a gate
       # that skips the whole E2E suite.
       run: |
-        uv run pytest ${{ matrix.paths }} -n 4 --dist=worksteal -v -m "e2e or db" --db=${{ matrix.db }} --durations=50 --disable-warnings --timeout=600 --timeout-method=thread --session-timeout=6900 --junitxml=test-results/junit-${{ matrix.name }}.xml -p tests.ci_phase_times
+        uv run pytest ${{ matrix.paths }} -n 4 --dist=worksteal -v -m "e2e or db" --db=${{ matrix.db }} --durations=50 --disable-warnings --timeout=600 --timeout-method=thread --session-timeout=6900 --junitxml=test-results/junit-${{ matrix.db }}-${{ matrix.half }}.xml -p tests.ci_phase_times
 
     # always(), not !cancelled(): a run stopped by the job timeout counts as
     # cancelled, and that is the run whose data is most wanted.
@@ -228,7 +225,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: junit-${{ matrix.name }}
+        name: junit-${{ matrix.db }}-${{ matrix.half }}
         path: backend/test-results/
         if-no-files-found: warn
         retention-days: 30
@@ -238,7 +235,7 @@ jobs:
     - name: Report slow tests
       if: always()
       continue-on-error: true
-      run: python3 backend/scripts/ci_time_budget.py backend/test-results/junit-${{ matrix.name }}.xml
+      run: python3 backend/scripts/ci_time_budget.py backend/test-results/junit-${{ matrix.db }}-${{ matrix.half }}.xml
 
   # The one e2e test a frontend change can break: it reads frontend/**/*.{vue,ts}
   # and checks each useCan('x') against the permission registry. It runs on its
@@ -297,8 +294,7 @@ jobs:
   # depended on this job.
   unit-tests:
     runs-on: ubuntu-latest
-    # The suite takes about 7 minutes at -n 4 on a hosted runner. The limit is
-    # far above that and only bounds a hang.
+    # The limit is far above the suite's run time and only bounds a hang.
     timeout-minutes: 120
     continue-on-error: true
 
@@ -333,8 +329,12 @@ jobs:
       # (@pytest.mark.db, see tests/unit/conftest.py) so the ~90% of tests that
       # never open a session no longer pay ~1s of engine-dispose + file-swap
       # overhead each — that overhead was most of the hour this job once took.
+      #
+      # --sample-params (pull requests only): a test parametrized over a product
+      # of lists runs just enough cases for every value to appear once, see
+      # tests/param_sample.py. Pushes to main run every case.
       run: |
-        uv run pytest tests/unit -n 4 --db=sqlite --disable-warnings --timeout=600 --timeout-method=thread
+        uv run pytest tests/unit -n 4 --db=sqlite --disable-warnings --timeout=600 --timeout-method=thread ${{ github.event_name == 'pull_request' && '--sample-params' || '' }}
 
   # The frontend unit tests (frontend/tests/unit/*.mjs): artifact runtime
   # components (charts, tables, kit controls), locales, embed SDK and more.

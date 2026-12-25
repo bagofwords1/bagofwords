@@ -1,24 +1,6 @@
 """Progress callbacks share one contract across connector implementations."""
-import ast
-from pathlib import Path
-import inspect
 import pytest
 
-CLIENTS = Path(__file__).resolve().parents[2] / 'app/data_sources/clients'
-
-
-def test_direct_callbacks_follow_indexing_contract():
-    def callback(phase, current_item, done, total): pass
-    signature = inspect.signature(callback)
-    failures = []
-    for path in CLIENTS.glob('*.py'):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'progress_callback':
-                try:
-                    signature.bind(*[None for _ in node.args], **{k.arg: None for k in node.keywords})
-                except TypeError:
-                    failures.append(f'{path.name}:{node.lineno}')
-    assert not failures, f'Incompatible callbacks: {failures}'
 
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 

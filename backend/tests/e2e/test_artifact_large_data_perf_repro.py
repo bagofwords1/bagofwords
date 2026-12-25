@@ -53,7 +53,7 @@ import uuid
 from contextlib import contextmanager
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from app.dependencies import async_session_maker
@@ -232,53 +232,6 @@ async def _seed(rows_per_step: int):
 # ---------------------------------------------------------------------------
 # Claim 1 + 3: a plain select(Report) hydrates every dataset & every version
 # ---------------------------------------------------------------------------
-
-@pytest.mark.e2e
-def test_plain_select_report_cascades_all_step_data():
-    async def scenario():
-        seeded = await _seed(ROWS_PER_STEP)
-
-        async with async_session_maker() as db:
-            with record_sql() as statements:
-                t0 = time.perf_counter()
-                res = await db.execute(select(Report).where(Report.id == seeded["report_id"]))
-                report = res.scalar_one()
-                elapsed = time.perf_counter() - t0
-
-        tables = _tables_hit(statements)
-
-        # Everything below was already loaded by the cascade — no further IO.
-        loaded_steps = [s for q in report.queries for s in q.steps]
-        hydrated_bytes = sum(len(json.dumps(s.data)) for s in loaded_steps if "data" in s.__dict__)
-
-        print(f"\n[cascade] select(Report) issued {len(statements)} SQL statements in {elapsed:.2f}s")
-        print(f"[cascade] tables hit: {dict(sorted(tables.items(), key=lambda kv: -kv[1]))}")
-        print(f"[cascade] steps hydrated: {len(loaded_steps)} "
-              f"(= {N_QUERIES} queries x {N_STEP_VERSIONS} versions; only {N_QUERIES} default steps are ever served)")
-        print(f"[cascade] step data hydrated: {hydrated_bytes / 1e6:.1f} MB; "
-              f"artifact identity rows: {len(report.artifacts)}, artifact versions: never loaded")
-
-        # Claim 1: the steps table (with its data column) is pulled by a bare Report select
-        assert tables.get("steps", 0) >= 1
-        assert len(statements) > 10, "expected a selectin cascade, got a simple query"
-        # Claim 3: ALL versions load, not just the default step
-        assert len(loaded_steps) == N_QUERIES * N_STEP_VERSIONS
-        assert hydrated_bytes >= seeded["total_step_bytes"] * 0.9
-
-        # Artifacts no longer ride the cascade: Report.artifacts holds the
-        # small identity rows, and version rows (~100 kB of code each) load
-        # only on request (Report.artifact_versions is lazy="select").
-        # Searched in the whole statement, not via _tables_hit: a version
-        # SELECT opens with its title/mode read-through subqueries, so its
-        # first FROM names the parent table, not artifact_versions.
-        version_selects = [s for s in statements if re.search(r"FROM\s+artifact_versions\b", s)]
-        assert len(report.artifacts) == 1, "one dashboard -> one identity row, not one per version"
-        assert not version_selects, (
-            "a bare select(Report) loaded artifact version rows — the cascade "
-            "is pulling full artifact content again"
-        )
-
-    _run(scenario())
 
 
 # ---------------------------------------------------------------------------

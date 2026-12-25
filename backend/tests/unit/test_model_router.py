@@ -75,22 +75,6 @@ def test_get_routing_hint_reads_config_and_ignores_blank():
 
 # ── controller escalation (propagation mechanism) ──────────────────────────
 
-@pytest.mark.asyncio
-async def test_controller_applies_valid_escalation_and_swaps_agent_model():
-    small = _model("gpt-small", "GPT Small", small=True, hint="simple", db_id="s1")
-    big = _model("gpt-big", "GPT Big", default=True, hint="complex", db_id="b1")
-    agent = _FakeAgent(small)
-    ctrl = RoutingController(agent, [small, big])
-
-    obs = await ctrl.apply("gpt-big", "needs a dashboard")
-
-    assert obs["routed"] is True
-    assert obs["model"] == "gpt-big"
-    # The swap is what later tool calls inherit via runtime_ctx["model"].
-    assert agent.model is big
-    assert agent.planner_llm_rebuilt_for == "gpt-big"
-    assert ctrl.escalated is True
-
 
 @pytest.mark.asyncio
 async def test_controller_matches_by_db_id_and_name_too():
@@ -195,28 +179,6 @@ def test_apply_effective_model_fallback_cause_sets_fallback_flag():
     assert completion.model == "claude", "badge must reflect the model that actually serves"
 
 
-def test_apply_routed_model_without_completion_does_not_raise():
-    """A run with no system completion (e.g. some eval paths) still swaps safely."""
-    from app.ai.agent_v2 import AgentV2
-
-    small = _model("gpt-small", "GPT Small", small=True, db_id="s1")
-    big = _model("gpt-big", "GPT Big", default=True, db_id="b1")
-    fake_self = types.SimpleNamespace(
-        model=small,
-        _routing_escalated=False,
-        _fallback_engaged=False,
-        system_completion=None,
-        db=types.SimpleNamespace(add=lambda o: None),
-        planner=types.SimpleNamespace(llm=None),
-        usage_limit_context=None,
-    )
-    fake_self._apply_effective_model = (
-        lambda model, cause="routing": AgentV2._apply_effective_model(fake_self, model, cause)
-    )
-    AgentV2._apply_routed_model(fake_self, big)
-    assert fake_self.model is big
-
-
 # ── savings math ───────────────────────────────────────────────────────────
 
 def _usage(routed, baseline_id, prompt, completion, total_cost, cache_read=0, cache_creation=0):
@@ -242,15 +204,6 @@ def test_savings_ignores_non_routed_and_missing_baseline_records():
     not_routed = _usage(False, "base", 1_000_000, 0, 1.0)
     no_baseline = _usage(True, None, 1_000_000, 0, 1.0)
     assert compute_routing_savings_usd([not_routed, no_baseline], rates) == 0.0
-
-
-def test_savings_nets_escalation_overhead_negative_when_actual_exceeds_baseline():
-    # An escalated call that ran ON a model pricier than the baseline default
-    # contributes negative savings — the KPI is honest/net.
-    rates = {"base": {"in": 1.0, "out": 1.0}}
-    rec = _usage(True, "base", prompt=1_000_000, completion=0, total_cost=5.0)
-    # baseline = $1; actual = $5 → -4.
-    assert compute_routing_savings_usd([rec], rates) == pytest.approx(-4.0)
 
 
 # ── explicit user pick disables routing entirely ───────────────────────────

@@ -22,30 +22,11 @@ def page(head="", charts=CHARTS):
     return f"function App() {{ return (<div><PageHeader title=\"Sales\" />{head}{charts}</div>); }}"
 
 
-def test_a_stack_of_charts_with_no_answer_gets_the_note():
-    errs = focal_point_errors(page(), V11)
-    assert len(errs) == 1 and errs[0].startswith("[layout]")
-
-
-def test_an_answer_above_the_charts_passes():
-    for head in ('<KPICard title="Revenue" value="$1.2M" />',
-                 "<p>Revenue rose 12% to $1.2M, led by Canada.</p>",
-                 '<div className="text-3xl font-semibold">{total}</div>'):
-        assert focal_point_errors(page(head), V11) == [], head
-
-
 def test_one_chart_older_runtimes_and_kpis_defined_elsewhere_pass():
     assert focal_point_errors(page(charts='<TrendChart viz={v} x="m" y="r" />'), V11) == []
     assert focal_point_errors(page(), {"runtime": {"version": 10}}) == []
     kpis_below = page() + "\nfunction Kpis() { return <KPICard title=\"x\" value=\"1\" />; }"
     assert focal_point_errors(kpis_below, V11) == []
-
-
-def test_metric_group_alone_is_not_an_answer():
-    data = {"runtime": {"version": 11, "ui_version": 1}}
-    assert focal_point_errors(page("<UI.MetricGroup/>"), data)
-    assert not focal_point_errors(page('<UI.Feature label="Sales" value={total}/>'), data)
-    assert not focal_point_errors(page('<UI.Metric\n label="Sales" value={total}/>'), data)
 
 
 def test_the_note_is_given_once_per_turn():

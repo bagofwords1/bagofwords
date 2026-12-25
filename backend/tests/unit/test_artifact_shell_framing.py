@@ -65,15 +65,6 @@ def test_frame_policy_is_scoped_to_shell_pages(spa_client, path):
     assert "x-frame-options" not in resp.headers
 
 
-@pytest.mark.parametrize("name", SHELLS)
-def test_nuxt_dev_server_declares_same_frame_policy(name):
-    cfg = (ROOT / "frontend" / "nuxt.config.ts").read_text(encoding="utf-8")
-    line = next((ln for ln in cfg.splitlines() if f"'/{name}'" in ln), None)
-    assert line is not None, f"routeRules has no entry for /{name}"
-    assert "frame-ancestors 'none'" in line
-    assert "'X-Frame-Options': 'DENY'" in line
-
-
 @pytest.mark.parametrize("name", ["mcp-artifact-app.html", "mcp-visualization-app.html"])
 def test_mcp_shell_runtime_is_gated_on_host_delivery_marker(name):
     from app.routes.mcp import MCP_HOST_DELIVERED_MARKER

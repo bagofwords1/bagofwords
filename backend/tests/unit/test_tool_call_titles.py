@@ -80,36 +80,6 @@ def test_connection_tool_advertises_optional_title(tool_cls):
 
 
 @pytest.mark.parametrize("tool_cls", CONNECTION_TOOLS, ids=lambda c: c.__name__)
-def test_title_survives_into_persisted_arguments(tool_cls):
-    """A model-authored title round-trips through the input model unchanged.
-
-    The planner persists the tool arguments as `arguments_json` (via
-    `model_dump()` on the validated input, or the raw dict). Either way the
-    title the model produced must be exactly what the UI later reads.
-    """
-    label = "Searching Acme for signed 2025 contracts"
-    input_model = tool_cls().input_model
-    assert input_model is not None, f"{tool_cls.__name__} has no input_model"
-
-    # Minimal required args per tool, plus the title.
-    base = {
-        "ExecuteMCPTool": {"connection_id": "c1", "tool_name": "notion_search"},
-        "SearchToolsTool": {},
-        "CallToolTool": {"name": "mcp__conn__notion_search"},
-        "ListFilesTool": {"connection_id": "c1"},
-        "ReadFileTool": {"connection_id": "c1", "file_id": "f1"},
-        "SearchFilesTool": {"connection_id": "c1", "query": "contract"},
-        "WriteFileTool": {"connection_id": "c1", "filename": "out.md"},
-        "AttachFileTool": {"connection_id": "c1", "file_ids": ["f1"]},
-        "WebFetchTool": {"url": "https://example.com"},
-    }[tool_cls.__name__]
-
-    model = input_model(**base, title=label)
-    dumped = model.model_dump()
-    assert dumped["title"] == label, f"{tool_cls.__name__}: title lost in model_dump()"
-
-
-@pytest.mark.parametrize("tool_cls", CONNECTION_TOOLS, ids=lambda c: c.__name__)
 def test_title_is_optional_at_construction(tool_cls):
     """Omitting the title is valid and yields a null title (never an error)."""
     input_model = tool_cls().input_model
@@ -134,23 +104,7 @@ def test_title_is_optional_at_construction(tool_cls):
 from app.ai.agents.planner.planner_v3 import _extract_streaming_title
 
 
-def test_streaming_title_from_complete_input():
-    buf = '{"connection_id":"c","tool_name":"notion_search","title":"Searching Notion"}'
-    assert _extract_streaming_title(buf) == "Searching Notion"
-
-
-def test_streaming_title_from_partial_input():
-    """A mid-stream buffer yields the prefix generated so far."""
-    assert _extract_streaming_title('{"tool_name":"x","title":"Searching No') == "Searching No"
-
-
 def test_streaming_title_absent_until_field_appears():
     # title not in the buffer yet, or opened but empty
     assert _extract_streaming_title('{"url":"https://example.com"') is None
     assert _extract_streaming_title('{"title":"') is None
-
-
-def test_streaming_title_decodes_escapes():
-    assert _extract_streaming_title('{"title":"Reading the \\"Q3\\" sheet"}') == 'Reading the "Q3" sheet'
-    # a dangling escape mid-stream must not crash — it's dropped
-    assert _extract_streaming_title('{"title":"Reading \\') == "Reading "

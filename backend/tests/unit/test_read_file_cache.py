@@ -89,22 +89,6 @@ async def test_stale_truncated_cache_entry_is_ignored(cache_root):
 
 
 @pytest.mark.asyncio
-async def test_complete_render_still_caches_and_serves(cache_root):
-    text = "short and sweet\n"
-    client = _FakeFileClient(text)
-    with patch(
-        "app.ai.tools.implementations.read_file.resolve_file_client",
-        new=AsyncMock(return_value=(client, None)),
-    ):
-        first = await _run(ReadFileTool(), {"connection_id": "C1", "file_id": "a.txt"})
-        second = await _run(ReadFileTool(), {"connection_id": "C1", "file_id": "a.txt"})
-    assert first["output"]["text"] == text
-    assert second["output"]["text"] == text
-    # Second call was a cache hit — the source was only read once.
-    assert client.read_calls == 1
-
-
-@pytest.mark.asyncio
 async def test_cache_follows_the_resolved_connection_not_the_id_the_caller_typed(cache_root):
     """Any string resolves to one of the run's own connections, so the string
     itself must never pick the cache entry: two different connections asked

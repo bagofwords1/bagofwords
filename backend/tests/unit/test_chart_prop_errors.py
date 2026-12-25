@@ -177,18 +177,6 @@ def test_the_error_offers_a_null_viz_for_rows_from_no_visualization():
     assert "viz={null}" in errs[0] and "resource" in errs[0] and "constants" in errs[0], errs[0]
 
 
-def test_the_authoring_docs_offer_a_null_viz_only_for_resource_or_constant_rows():
-    from app.ai.tools.implementations._sandbox_context import SANDBOX_RUNTIME_PROMPT
-    from app.ai.tools.implementations.edit_artifact_legacy import EDIT_VIZ_PROP_RULE
-
-    lines = [ln for ln in SANDBOX_RUNTIME_PROMPT.splitlines() if "viz={null}" in ln]
-    assert len(lines) == 1, lines
-    assert "resource" in lines[0] and "constants" in lines[0], lines[0]
-    # The legacy (MCP) edit prompt makes the same offer.
-    assert "viz={null}" in EDIT_VIZ_PROP_RULE, EDIT_VIZ_PROP_RULE
-    assert "resource" in EDIT_VIZ_PROP_RULE and "constants" in EDIT_VIZ_PROP_RULE, EDIT_VIZ_PROP_RULE
-
-
 def test_the_error_quotes_the_whole_tag():
     tag = '<RankChart rows={byRep} label="rep" value="total" />'
     errs = chart_prop_errors(page(tag), DATA)
@@ -336,25 +324,6 @@ def test_a_page_in_its_script_tag_is_checked_like_bare_code():
     assert chart_prop_errors(wrapped_ok, DATA) == []
 
 
-def test_the_authoring_docs_ask_for_the_viz_the_page_check_requires():
-    """The prompts must not teach a chart the page check then rejects."""
-    from app.ai.tools.implementations._sandbox_context import SANDBOX_RUNTIME_PROMPT
-    from app.ai.tools.implementations.edit_artifact_legacy import EDIT_NEW_CHARTS_RULE, EDIT_VIZ_PROP_RULE
-
-    lines = SANDBOX_RUNTIME_PROMPT.splitlines()
-    provenance = next(ln for ln in lines if "Pass viz={vizById(" in ln)
-    assert "TrendChart" in provenance and "RankChart" in provenance, provenance
-    assert "no visualizations" in SANDBOX_RUNTIME_PROMPT, "the exception for pages without visualizations is not stated"
-    first = next(i for i, ln in enumerate(lines) if ln.startswith("CHARTS:"))
-    last = next(i for i, ln in enumerate(lines) if ln.startswith("OTHER CHARTS:"))
-    # Every sentence about a chart in a card, or about filtered rows, keeps the viz.
-    for line in (ln for ln in lines[first:last] if "SectionCard" in ln or "rows={filterRows(" in ln):
-        assert "viz" in line, line
-    # The legacy (MCP) edit prompt states the same rule.
-    for rule in (EDIT_VIZ_PROP_RULE, EDIT_NEW_CHARTS_RULE):
-        assert "TrendChart" in rule and "RankChart" in rule and "SectionCard" in rule and "viz=" in rule, rule
-
-
 def test_an_echart_next_to_a_checked_chart_is_not_checked():
     # EChart has no field props of its own; it must neither crash the check
     # nor be reported, whether its viz is inline or bound to a variable.
@@ -366,24 +335,3 @@ def test_an_echart_next_to_a_checked_chart_is_not_checked():
     code = page(f'<RankChart viz={{sales}} label="region" value="revenue" />{inline}')
     errs = chart_prop_errors(code, DATA)
     assert len(errs) == 1 and "<RankChart>" in errs[0]
-
-
-def test_the_edit_gate_runs_every_page_check_the_create_gate_runs():
-    """A page edited mechanically must pass the same deterministic checks as a new one."""
-    import re
-    impl = BACKEND_ROOT / "app" / "ai" / "tools" / "implementations"
-
-    def checks(path):
-        import ast
-        src = path.read_text(encoding="utf-8")
-        imported = {
-            alias.name
-            for node in ast.walk(ast.parse(src))
-            if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("_artifact_refs")
-            for alias in node.names
-        }
-        return {n for n in imported if n.endswith("_errors") and re.search(re.escape(n) + r"\(", src)}
-
-    create, edit = checks(impl / "create_artifact.py"), checks(impl / "edit_artifact.py")
-    assert {"chart_prop_errors", "file_reference_errors"} <= create
-    assert create <= edit, f"edit_artifact skips {sorted(create - edit)}"

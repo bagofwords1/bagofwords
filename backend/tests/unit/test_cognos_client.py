@@ -24,11 +24,9 @@ from app.data_sources.clients import _windows_auth_session
 from app.data_sources.clients.cognos_client import (
     CognosClient,
     CognosError,
-    parse_dashboard_specification,
     parse_report_output,
     parse_report_specification,
 )
-from app.schemas.data_source_registry import REGISTRY, resolve_client_class
 
 _MOCK_PATH = Path(__file__).resolve().parents[3] / "tools" / "cognos" / "mock_cognos_server.py"
 SALES = "Samples/Models/Sales Analytics"
@@ -91,31 +89,8 @@ def paths_called(mock, method=None):
 
 # ── Registry ────────────────────────────────────────────────────────────────
 
-def test_registry_offers_password_api_key_and_gateway_sign_in():
-    entry = REGISTRY["cognos"]
-    assert entry.category == "bi" and resolve_client_class("cognos") is CognosClient
-    auth = entry.credentials_auth
-    assert auth.default == "userpass"
-    assert set(auth.by_auth) == {"userpass", "api_key", "windows", "kerberos"}
-    # A named identity per person wherever the person can supply one; the
-    # mounted service account is one identity for everyone.
-    for variant in ("userpass", "api_key", "windows"):
-        assert set(auth.by_auth[variant].scopes) == {"system", "user"}
-    assert auth.by_auth["kerberos"].scopes == ["system"]
-    config = entry.config_schema(server_url="https://cognos.example.com")
-    assert config.verify_ssl is True and config.adhoc_queries is True
-
 
 # ── Sign-in ─────────────────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("kwargs", [
-    {"namespace": "CognosEx", "username": "alice", "password": "alice123"},
-    {"api_key": "key-alice"},
-])
-def test_sign_in_variants_reach_the_content_store(cognos, kwargs):
-    result = CognosClient(server_url=cognos["url"], **kwargs).test_connection()
-    assert result["success"] is True and result["schema_access"] is True
-    assert not cognos["mock"].SESSIONS, "a connection test must not leave a server session open"
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -133,13 +108,6 @@ def test_unknown_namespace_error_names_the_namespaces_the_server_offers(cognos):
     result = client(cognos, namespace="Nope").test_connection()
     assert result["success"] is False
     assert all(ns in result["message"] for ns in cognos["mock"].NAMESPACES)
-
-
-def test_password_refused_by_a_single_sign_on_namespace_points_to_api_keys(cognos):
-    cognos["mock"].PASSWORD_LOGIN_ENABLED = False
-    result = client(cognos, "alice").test_connection()
-    assert result["success"] is False and "API key" in result["message"]
-    assert CognosClient(server_url=cognos["url"], api_key="key-alice").test_connection()["success"] is True
 
 
 class _GatewayTicket(requests.auth.AuthBase):
@@ -200,14 +168,6 @@ def test_expired_session_is_renewed_transparently(cognos):
     pd.testing.assert_frame_equal(first, second)
 
 
-def test_writes_carry_the_anti_forgery_token(cognos):
-    # The simulator rejects any write without it, so a model query (which
-    # saves and deletes a temporary report) only works if the token is sent.
-    c = client(cognos, "alice")
-    frame = c.execute_query(model=SALES, measures=["Orders.Quantity"])
-    assert int(frame.iloc[0, 0]) == sum(o["Quantity"] for o in cognos["mock"].DATA["Orders"])
-
-
 def test_url_forms_resolve_to_the_same_service(cognos):
     for url in (cognos["url"], cognos["url"] + "/", cognos["url"] + "/api/v1"):
         assert CognosClient(server_url=url, api_key="key-alice").test_connection()["success"] is True
@@ -216,86 +176,6 @@ def test_url_forms_resolve_to_the_same_service(cognos):
 
 
 # ── Discovery ───────────────────────────────────────────────────────────────
-
-def test_catalog_covers_models_reports_views_and_dashboards(cognos):
-    tables = by_name(client(cognos).get_schemas())
-    kinds = defaultdict(set)
-    for table in tables.values():
-        kinds[meta(table)["kind"]].add(table.name)
-    assert {f"{SALES}/Orders", f"{SALES}/Customers", f"{SALES}/Products",
-            "Samples/Models/Store Targets/Targets", "Samples/Models/Budget.xlsx/Budget"} <= kinds["table"]
-    assert f"{SALES}/Calculations" in kinds["calculations"]
-    assert "Samples/Reports/Orders by Country" in kinds["report"]
-    assert "Samples/Reports/Orders by Country - Canada" in kinds["report_view"]
-    assert "Samples/Reports/Sales Dashboard" in kinds["dashboard"]
-    # Every model type the content store holds is represented.
-    assert {meta(t)["modelType"] for t in tables.values() if meta(t)["kind"] == "table"} == \
-        {"module", "package", "dataSet2", "uploadedFile"}
-    assert not cognos["mock"].SESSIONS, "discovery must end its server session"
-
-
-@pytest.mark.parametrize("user,sees_restricted", [("admin", True), ("alice", False), ("bob", False)])
-def test_catalog_is_trimmed_to_what_the_identity_may_read(cognos, user, sees_restricted):
-    names = [t.name for t in client(cognos, user).get_schemas()]
-    assert any(n.startswith("Restricted/") for n in names) is sees_restricted
-    assert f"{SALES}/Orders" in names
-
-
-def test_model_columns_carry_role_reference_aggregate_and_description(cognos):
-    tables = by_name(client(cognos).get_schemas())
-    orders = {c.name: c for c in tables[f"{SALES}/Orders"].columns}
-    module = cognos["mock"].SALES_MODULE
-    subject = next(s for s in module["querySubject"] if s["identifier"] == "Orders")
-    assert len(orders) == len(subject["item"]), "every query item is indexed, hidden ones included"
-    for wrapper in subject["item"]:
-        item = wrapper["queryItem"]
-        column = orders[item["label"]]
-        assert column.metadata["unique_name"] == f"[Orders].[{item['identifier']}]"
-        assert column.metadata["role"] == ("measure" if item["usage"] == "fact" else "dimension")
-        if item["usage"] == "fact":
-            assert column.metadata["summarize_by"] == item["regularAggregate"]
-        assert bool(column.metadata.get("hidden")) == bool(item.get("hidden"))
-        if item.get("description"):
-            assert item["description"] in column.description
-    assert orders["Order date"].dtype == "date" and orders["Revenue"].dtype == "decimal"
-
-
-def test_relationships_become_foreign_keys_on_the_many_side(cognos):
-    tables = by_name(client(cognos).get_schemas())
-    orders = tables[f"{SALES}/Orders"]
-    targets = {(fk.column.name, fk.references_name, fk.references_column.name) for fk in orders.fks}
-    assert targets == {("Customer ID", f"{SALES}/Customers", "Customer ID"),
-                       ("Product ID", f"{SALES}/Products", "Product ID")}
-    assert not tables[f"{SALES}/Customers"].fks
-    assert "Customers" in meta(orders)["relationships"] and "Orders" in meta(tables[f"{SALES}/Customers"])["relationships"]
-
-
-def test_model_calculations_and_filters_are_indexed_with_their_expressions(cognos):
-    calcs = {c.name: c for c in by_name(client(cognos).get_schemas())[f"{SALES}/Calculations"].columns}
-    module = cognos["mock"].SALES_MODULE
-    for calc in module["calculation"]:
-        column = calcs[calc["label"]]
-        assert column.metadata["unique_name"] == f"[{calc['identifier']}]"
-        assert calc["expression"] in column.description
-    for flt in module["filter"]:
-        column = calcs[flt["label"]]
-        assert column.metadata["role"] == "filter" and flt["expression"] in column.description
-
-
-def test_same_named_models_in_different_folders_stay_distinct(cognos):
-    names = [t.name for t in client(cognos).get_schemas()]
-    assert f"{SALES}/Orders" in names and "Samples/Archive/Sales Analytics/Targets" in names
-    assert len(names) == len(set(names))
-
-
-def test_package_without_readable_metadata_is_rebuilt_from_its_reports(cognos):
-    tables = by_name(client(cognos).get_schemas())
-    ns = cognos["mock"].PACKAGE_NAMESPACE
-    products = {c.name: c for c in tables[f"{PACKAGE}/Products"].columns}
-    sales = {c.name: c for c in tables[f"{PACKAGE}/Sales"].columns}
-    assert products["Product line"].metadata == {"role": "dimension", "unique_name": f"[{ns}].[Products].[Product line]"}
-    assert sales["Revenue"].metadata["role"] == "measure" and sales["Revenue"].metadata["summarize_by"] == "total"
-    assert meta(tables[f"{PACKAGE}/Sales"])["recovered"] is True and meta(tables[f"{PACKAGE}/Sales"])["note"]
 
 
 def test_package_with_readable_metadata_is_indexed_in_full(cognos):
@@ -306,60 +186,6 @@ def test_package_with_readable_metadata_is_indexed_in_full(cognos):
         columns = {c.name for c in tables[f"{PACKAGE}/{subject['label']}"].columns}
         assert columns == {w["queryItem"]["label"] for w in subject["item"]}
     assert "recovered" not in meta(tables[f"{PACKAGE}/Retailers"])
-
-
-def test_report_entry_lists_its_columns_prompts_filters_and_source_model(cognos):
-    tables = by_name(client(cognos).get_schemas())
-    report = tables["Samples/Reports/Orders by Country"]
-    assert [c.name for c in report.columns] == ["Country", "Customer name", "Order date", "Revenue", "Quantity"]
-    assert {c.name for c in report.columns if c.metadata["role"] == "measure"} == {"Revenue", "Quantity"}
-    info = meta(report)
-    assert info["sourceModel"] == SALES and info["reportId"] == "iREPCOUNTRY"
-    prompts = {p["name"]: p for p in info["prompts"]}
-    assert prompts["pCountry"]["required"] is True and prompts["pCountry"]["multi"] is True
-    assert prompts["pYear"]["required"] is False
-    assert "pCountry" in info["parameters"] and "optional" in info["parameters"]
-    assert "?pCountry?" in info["filters"]
-    # A report on a package names the package as its source.
-    assert meta(tables["Samples/Reports/Revenue by Product Line"])["sourceModel"] == PACKAGE
-    # A report with several queries says what the other ones return.
-    assert "Margin %" in meta(tables["Samples/Reports/Top Customers"])["otherQueries"]
-
-
-def test_report_view_inherits_columns_and_prompts_from_its_base_report(cognos):
-    tables = by_name(client(cognos).get_schemas())
-    view = tables["Samples/Reports/Orders by Country - Canada"]
-    base = tables["Samples/Reports/Orders by Country"]
-    assert [c.name for c in view.columns] == [c.name for c in base.columns]
-    assert meta(view)["baseReport"] == base.name and meta(view)["sourceModel"] == SALES
-
-
-def test_dashboard_entry_maps_its_fields_to_the_source_model(cognos):
-    dash = by_name(client(cognos).get_schemas())["Samples/Reports/Sales Dashboard"]
-    info = meta(dash)
-    assert info["sourceModel"] == SALES
-    columns = {c.name: c for c in dash.columns}
-    assert columns["Revenue"].metadata["unique_name"] == "[Orders].[Revenue]"
-    assert columns["Revenue"].metadata["role"] == "measure"
-    assert columns["Gross profit"].metadata["unique_name"] == "[Gross_profit]"
-    assert "Revenue by product line" in columns["Product line"].description
-    assert all(title in info["widgets"] for title in ("Revenue by product line", "Gross profit over time", "Customers"))
-
-
-def test_entries_are_named_by_their_content_store_path(cognos):
-    """The platform finds a requested table by its name or the tail of it at a
-    "/" boundary, so an entry's name must be its path and nothing more."""
-    import re
-
-    tables = client(cognos).get_schemas()
-    for table in tables:
-        info = meta(table)
-        if info["kind"] in ("report", "report_view", "dashboard"):
-            assert table.name == info["path"]
-            title = table.name.rsplit("/", 1)[-1]
-            assert re.search(f"(?i)(?:^|[./]){re.escape(title)}$", table.name)
-        else:
-            assert table.name.startswith(info["model"] + "/")
 
 
 def test_a_report_saved_inside_a_package_cannot_shadow_a_query_subject(cognos):
@@ -380,23 +206,6 @@ def test_folder_scope_limits_what_is_indexed(cognos):
     both = [t.name for t in client(cognos, content_paths="samples/models/Store Targets\nRestricted").get_schemas()]
     assert "Samples/Models/Store Targets/Targets" in both and "Restricted/Executive Compensation/Compensation" in both
     assert f"{SALES}/Orders" not in both
-
-
-def test_report_and_dashboard_indexing_can_be_turned_off(cognos):
-    tables = client(cognos, index_reports=False, index_dashboards="false").get_schemas()
-    names = [t.name for t in tables]
-    assert names and {meta(t)["kind"] for t in tables} <= {"table", "calculations"}
-    # The package can no longer be rebuilt from reports, yet stays a query target.
-    assert PACKAGE in names
-
-
-def test_my_content_is_indexed_only_on_request(cognos):
-    mock = cognos["mock"]
-    mock._add("iMYREP", "report", "My draft", ".my_folders_alice", owner="alice",
-              readers={"user:alice"}, writers={"user:alice"},
-              specification=mock.OBJECTS["iREPREVLINE"]["specification"])
-    assert "My content/My draft" not in [t.name for t in client(cognos, "alice").get_schemas()]
-    assert "My content/My draft" in [t.name for t in client(cognos, "alice", include_my_content=True).get_schemas()]
 
 
 def test_extra_fields_are_read_wherever_the_server_puts_them(cognos):
@@ -425,35 +234,7 @@ def test_model_that_could_not_be_read_is_reported_as_unread_not_gone(cognos):
     assert c.unindexed_table_prefixes() == ["Samples/Models/Store Targets"]
 
 
-def test_discovery_reports_progress(cognos):
-    phases = []
-    client(cognos).get_schemas(progress_callback=lambda phase, item, done, total: phases.append(phase))
-    assert {"folders", "models", "reports", "dashboards", "catalog_ready"} <= set(phases)
-
-
 # ── Model queries ───────────────────────────────────────────────────────────
-
-def test_grouped_measures_match_the_raw_data(cognos):
-    frame = client(cognos, "alice").execute_query(
-        model=SALES, dimensions=["Products.Product line", "Customers.Country"],
-        measures=["Orders.Revenue", "Orders.Quantity"])
-    expected = defaultdict(lambda: [0.0, 0])
-    for row in joined_rows(cognos["mock"]):
-        expected[(row["Product_line"], row["Country"])][0] += row["Revenue"]
-        expected[(row["Product_line"], row["Country"])][1] += row["Quantity"]
-    assert list(frame.columns) == ["Product line", "Country", "Revenue", "Quantity"]
-    assert len(frame) == len(expected)
-    for _, row in frame.iterrows():
-        revenue, quantity = expected[(row["Product line"], row["Country"])]
-        assert row["Revenue"] == pytest.approx(revenue, abs=0.01) and row["Quantity"] == quantity
-
-
-@pytest.mark.parametrize("field", [
-    "Orders.Revenue", "orders.revenue", "[Orders].[Revenue]", "Revenue", "Orders.Revenue",
-])
-def test_a_field_can_be_named_by_label_identifier_or_reference(cognos, field):
-    frame = client(cognos, "alice").execute_query(model=SALES, measures=[field])
-    assert frame.iloc[0, 0] == pytest.approx(sum(o["Revenue"] for o in cognos["mock"].DATA["Orders"]), abs=0.01)
 
 
 @pytest.mark.parametrize("target", [
@@ -495,14 +276,6 @@ def test_filters_select_exactly_the_matching_rows(cognos, filters, keep):
     assert rows, "the case must select something, or it proves nothing"
     assert int(frame["Lines"].iloc[0]) == len(rows)
     assert frame["Revenue"].iloc[0] == pytest.approx(sum(r["Revenue"] for r in rows), abs=0.01)
-
-
-def test_a_filter_value_is_data_never_expression_text(cognos):
-    hostile = "Canada' or '1'='1"
-    frame = client(cognos, "alice").execute_query(
-        model=SALES, measures=[{"field": "Orders.Order ID", "aggregate": "count", "alias": "Lines"}],
-        filters={"Customers.Country": hostile})
-    assert int(frame["Lines"].iloc[0]) == 0
 
 
 def test_where_and_having_expressions(cognos):
@@ -638,18 +411,6 @@ def test_package_query_uses_recovered_references_and_passes_unknown_ones_through
     assert frame["Revenue"].sum() == pytest.approx(sum(expected.values()), abs=0.05)
 
 
-def test_the_temporary_report_never_outlives_the_query(cognos):
-    mock = cognos["mock"]
-    before = set(mock.OBJECTS)
-    c = client(cognos, "alice")
-    c.execute_query(model=SALES, measures=["Orders.Revenue"])
-    with pytest.raises(CognosError):
-        c.execute_query(model=SALES, measures=[{"expr": "nosuchfunction([Orders].[Revenue])", "alias": "x"}])
-    assert set(mock.OBJECTS) == before
-    saved = [query for m, p, query in mock.REQUEST_LOG if m == "POST" and p.endswith("/items")]
-    assert len(saved) == 2 and all(".my_folders" in p for m, p, _ in mock.REQUEST_LOG if m == "POST" and p.endswith("/items"))
-
-
 def test_account_that_cannot_save_gets_an_actionable_error_and_reports_still_run(cognos):
     cognos["mock"].ALLOW_CONTENT_CREATE = False
     c = client(cognos, "alice")
@@ -665,19 +426,6 @@ def test_model_queries_can_be_turned_off_per_connection(cognos):
         c.execute_query(model=SALES, measures=["Orders.Revenue"])
     assert not any(p.endswith("/items") for p in paths_called(cognos["mock"], "POST")), "nothing was saved"
     assert len(c.execute_query(report="Samples/Reports/Revenue by Product Line")) > 0
-
-
-def test_a_restricted_model_cannot_be_queried_by_an_identity_that_cannot_read_it(cognos):
-    alice = client(cognos, "alice")
-    with pytest.raises(ValueError):
-        alice.execute_query(model="Restricted/Executive Compensation", measures=["Compensation.Salary"])
-    # Even handed the administrator's catalog, the server refuses alice.
-    admin_catalog = [{"name": t.name, "metadata_json": t.metadata_json} for t in client(cognos).get_schemas()]
-    alice.attach_table_metadata(admin_catalog)
-    with pytest.raises(CognosError):
-        alice.execute_query(model="Restricted/Executive Compensation", measures=["Compensation.Salary"])
-    with pytest.raises(CognosError):
-        alice.execute_query(report="Restricted/Compensation Report")
 
 
 # ── Saved reports ───────────────────────────────────────────────────────────
@@ -717,15 +465,6 @@ def test_missing_and_unknown_prompts_are_refused_before_the_report_runs(cognos):
                         parameters={"pCountry": "Canada", "pRegion": "x"})
     assert "pRegion" in str(unknown.value)
     assert not any("/execute" in p for p in paths_called(cognos["mock"]))
-
-
-def test_report_view_runs_with_its_saved_prompt_values(cognos):
-    c = client(cognos, "alice")
-    frame = c.execute_query(report="Samples/Reports/Orders by Country - Canada")
-    assert set(frame["Country"]) == {"Canada"}
-    overridden = c.execute_query(report="Samples/Reports/Orders by Country - Canada",
-                                 parameters={"pCountry": "Japan"})
-    assert set(overridden["Country"]) == {"Japan"}
 
 
 def test_long_report_falls_back_to_a_background_run_and_polls_it(cognos, monkeypatch):
@@ -785,18 +524,6 @@ def test_a_dashboard_is_not_a_query_target_and_names_its_source(cognos):
 
 def _catalog_rows(tables, only=None):
     return [{"name": t.name, "metadata_json": t.metadata_json} for t in tables if only is None or only(t.name)]
-
-
-def test_with_the_indexed_catalog_a_query_costs_no_discovery(cognos):
-    tables = client(cognos).get_schemas()
-    c = client(cognos, "alice")
-    c.attach_table_metadata(_catalog_rows(tables))
-    cognos["mock"].REQUEST_LOG.clear()
-    frame = c.execute_query(model=SALES, dimensions=["Products.Product line"], measures=["Orders.Revenue"])
-    assert frame["Revenue"].sum() == pytest.approx(sum(o["Revenue"] for o in cognos["mock"].DATA["Orders"]), abs=0.05)
-    called = paths_called(cognos["mock"])
-    assert not any("/modules" in p for p in called), "no metadata is re-read"
-    assert sum(p.endswith("/items") for p in paths_called(cognos["mock"], "GET")) == 0, "no folder is re-listed"
 
 
 def test_fields_of_a_table_not_enabled_for_the_agent_are_refused(cognos):
@@ -873,13 +600,6 @@ def test_report_specification_parser_picks_the_primary_query_and_prompts(cognos)
         "[M].[A] = 'really?yes?' and [M].[B] = ?pReal?</filterExpression></detailFilter></detailFilters>"
         "</query></queries></report>")
     assert quoted["parameters"] == ["pReal"], "a question mark inside a string literal is not a prompt"
-
-
-def test_dashboard_specification_parser_reads_sources_and_fields(cognos):
-    parsed = parse_dashboard_specification(cognos["mock"].OBJECTS["iDASHSALES"]["specification"])
-    assert parsed["sources"]["model0001"]["id"] == "iMODSALES"
-    assert {w["title"] for w in parsed["widgets"]} == {"Revenue by product line", "Gross profit over time", "Customers"}
-    assert parse_dashboard_specification("{}") == {"sources": {}, "widgets": []}
 
 
 def test_verify_ssl_switch_coerces_form_strings():

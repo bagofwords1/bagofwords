@@ -36,6 +36,17 @@ def pytest_configure(config):
     )
 
 
+def pytest_collection_modifyitems(config, items):
+    if not config.getoption("--sample-params"):
+        return
+    from tests.param_sample import sample
+
+    kept, dropped = sample(items)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = kept
+
+
 @pytest.fixture(scope="function", autouse=True)
 def run_migrations(request):
     """Override the root autouse fixture: only build the DB when asked for."""

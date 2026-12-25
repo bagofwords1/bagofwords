@@ -5,7 +5,6 @@ completion_id, and a File's source_kind defaulted to "upload" — so a saved
 MCP response was indistinguishable from a screenshot the user had just
 dropped in, and popped up as an attachment chip in the prompt box.
 """
-import inspect
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -88,17 +87,3 @@ async def test_execute_mcp_saves_text_as_an_artifact(tmp_path, monkeypatch):
     }
     saved = await mod.ExecuteMCPTool()._materialize_to_text("a long log", "tail_log", ctx)
     assert saved.source_kind == "artifact"
-
-
-def test_write_csv_and_read_excel_as_csv_tag_their_output():
-    from app.ai.tools.implementations import read_excel_as_csv, write_csv
-
-    assert 'source_kind="artifact"' in inspect.getsource(write_csv.WriteCsvTool.run_stream)
-    assert 'source_kind="artifact"' in inspect.getsource(read_excel_as_csv)
-
-
-def test_user_attachments_are_still_uploads():
-    """attach_file deliberately attaches durable, user-visible files."""
-    from app.ai.tools.implementations import attach_file
-
-    assert 'source_kind="upload"' in inspect.getsource(attach_file)

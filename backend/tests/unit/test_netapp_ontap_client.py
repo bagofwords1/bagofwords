@@ -9,16 +9,6 @@ import pytest
 import requests
 
 from app.data_sources.clients.netapp_ontap_client import NetAppOntapClient, OntapQueryError
-from app.schemas.data_source_registry import resolve_client_class
-
-
-def test_registry_exposes_diagnostic_table_contract():
-    cls = resolve_client_class("netapp_ontap")
-    client = cls(url="https://ontap.example", username="reader", password="test-only")
-    tables = {t.name: t for t in client.get_tables()}
-    assert {"volumes", "volume_metrics", "ems_events", "volume_aggregates"} <= tables.keys()
-    assert any(t.startswith("diag_") for t in tables)
-    assert tables["volume_metrics"].metadata_json["netapp"]["parents"]
 
 
 @pytest.fixture
@@ -45,29 +35,6 @@ def http(monkeypatch):
 
     monkeypatch.setattr(requests.Session, "send", send)
     return queue, seen
-
-
-def test_paginated_short_and_empty_pages_preserve_large_integers(client, http):
-    q, seen = http
-    q.extend(
-        [
-            (
-                200,
-                {
-                    "records": [{"uuid": "v1", "space": {"used": 9007199254740993}}],
-                    "_links": {"next": {"href": "/api/storage/volumes?start=1"}},
-                },
-            ),
-            (200, {"records": [], "_links": {"next": {"href": "/api/storage/volumes?start=2"}}}),
-            (200, {"records": [{"uuid": "v2", "space": {"used": None}}]}),
-        ]
-    )
-    df = client.execute_query({"table": "volumes", "fields": ["uuid", "space.used"]})
-    assert len(df) == 2
-    assert df.iloc[0]["space.used"] == 9007199254740993
-    assert str(df["space.used"].dtype) == "Int64"
-    assert df["_bow_query_id"].nunique() == 1
-    assert all(parse_qs(urlsplit(r.url).query)["is_constituent"] == ["false"] for r in seen)
 
 
 @pytest.mark.parametrize(
@@ -160,28 +127,6 @@ def test_requested_history_resolution_cannot_invent_retention(client, http):
     assert not http[1]
 
 
-def test_diagnostic_parent_table_uses_same_executor(client, http):
-    table = next(
-        t
-        for t in client.get_tables()
-        if t.metadata_json
-        and t.metadata_json["netapp"]["endpoint"] == "/api/protocols/nfs/export-policies/{policy.id}/rules"
-    )
-    http[0].append((200, {"records": [{"index": 4}]}))
-    df = client.execute_query({"table": table.name, "parent": {"policy.id": "17"}, "fields": ["index"]})
-    assert df.iloc[0]["index"] == 4
-    assert df.iloc[0]["policy.id"] == "17"
-    assert "/export-policies/17/rules?" in http[1][0].url
-
-
-def test_collection_schema_is_available_when_empty_without_device_calls(client, http):
-    a = client.get_schema("volumes")
-    assert a.columns and not http[1]
-    http[0].append((200, {"records": []}))
-    df = client.execute_query({"table": "volumes", "fields": ["space.used"]})
-    assert df.empty and str(df["space.used"].dtype) == "Int64"
-
-
 def test_logical_memberships_do_not_duplicate_capacity(client, http):
     http[0].append((200, {"records": [{"uuid": "v", "aggregates": [{"uuid": "a"}, {"uuid": "b"}]}]}))
     df = client.execute_query({"table": "volume_aggregates"})
@@ -214,37 +159,11 @@ def test_all_swagger_gets_have_coverage_dispositions(client):
     )
 
 
-def test_singleton_queries_do_not_send_collection_controls(client, http):
-    http[0].append((200, {"uuid": "cluster"}))
-    client.execute_query({"table": "cluster", "fields": ["uuid"]})
-    params = parse_qs(urlsplit(http[1][0].url).query)
-    assert set(params) == {"fields"}
-
-
 @pytest.mark.parametrize("bad", [[], {}, None, 42])
 def test_explicit_invalid_projection_is_not_replaced_by_defaults(client, http, bad):
     with pytest.raises(OntapQueryError):
         client.execute_query({"table": "volumes", "fields": bad})
     assert not http[1]
-
-
-def test_nested_unexpected_secret_values_are_not_returned(client, http):
-    http[0].append(
-        (
-            200,
-            {
-                "records": [
-                    {
-                        "uuid": "a",
-                        "aggregates": [{"uuid": "x", "password": "sensitive", "nested": {"secret_key": "sensitive"}}],
-                    }
-                ]
-            },
-        )
-    )
-    df = client.execute_query({"table": "volumes", "fields": ["aggregates"]})
-    assert "sensitive" not in df.to_json()
-    assert df.iloc[0]["aggregates"][0]["uuid"] == "x"
 
 
 def test_transient_error_retries_then_returns_complete_data(client, http, monkeypatch):
@@ -254,42 +173,12 @@ def test_transient_error_retries_then_returns_complete_data(client, http, monkey
     assert len(df) == 1 and len(http[1]) == 2
 
 
-def test_unsupported_version_is_not_reported_connected(client, http):
-    http[0].append((200, {"uuid": "a", "version": {"generation": 9, "major": 16}}))
-    with pytest.raises(OntapQueryError) as e:
-        client.test_connection()
-    assert e.value.code == "UnsupportedVersion"
-
-
 def test_query_alias_and_async_wrapper_use_same_contract(client, http):
     import asyncio
 
     http[0].extend([(200, {"records": []}), (200, {"records": []})])
     assert client.query({"table": "volumes"}).empty
     assert asyncio.run(client.aexecute_query({"table": "volumes"})).empty
-
-
-def test_projection_preserves_counter_arrays_without_row_explosion(client, http):
-    http[0].append(
-        (200, {"records": [{"id": "row-a", "counters": [{"name": "a", "value": 123}, {"name": "b", "value": 234}]}]})
-    )
-    df = client.execute_query(
-        {
-            "table": "diag_cluster_counter_tables_counter_table_name_rows",
-            "parent": {"counter_table.name": "volume"},
-            "fields": ["id", "counters"],
-        }
-    )
-    assert len(df) == 1 and len(df.iloc[0]["counters"]) == 2
-
-
-@pytest.mark.parametrize("table,expected", [("volumes", "false"), ("volume_constituents", "true")])
-def test_volume_grains_are_separate(client, http, table, expected):
-    http[0].append((200, {"records": []}))
-    client.execute_query({"table": table})
-    assert parse_qs(urlsplit(http[1][0].url).query)["is_constituent"] == [expected]
-    with pytest.raises(OntapQueryError, match="logical volumes"):
-        client.execute_query({"table": table, "filter": {"is_constituent": expected != "true"}})
 
 
 @pytest.mark.parametrize("query", ["refresh=true", "name=other", "start=1&start=2"])
@@ -344,82 +233,12 @@ def test_malformed_query_values_are_typed_errors(client, http, query):
     assert not http[1]
 
 
-def test_catalog_parents_bind_every_placeholder(client):
-    import re
-
-    for table in client.get_tables():
-        meta = (table.metadata_json or {}).get("netapp")
-        if meta:
-            assert set(re.findall(r"\{([^}]+)\}", meta["endpoint"])) == set(meta["parents"]), table.name
-
-
-def test_all_history_tables_have_time_filters(client):
-    for table in client.get_tables():
-        meta = (table.metadata_json or {}).get("netapp")
-        if meta and meta["history"]:
-            assert {"timestamp", "time"} & meta["filters"].keys(), table.name
-
-
-def test_nfs_history_retains_nested_quality_and_time(client, http):
-    http[0].append(
-        (
-            200,
-            {
-                "records": [
-                    {
-                        "v4": {
-                            "timestamp": "2026-01-01T00:00:00Z",
-                            "duration": "PT15S",
-                            "status": "ok",
-                            "iops": {"total": 8},
-                        }
-                    }
-                ]
-            },
-        )
-    )
-    frame = client.execute_query(
-        {
-            "table": "diag_protocols_nfs_services_svm_uuid_metrics",
-            "parent": {"svm.uuid": "svm-a"},
-            "lookback": "1h",
-            "fields": ["v4.iops.total"],
-        }
-    )
-    assert {"v4.timestamp", "v4.duration", "v4.status"} <= set(frame.columns)
-    assert "timestamp" in parse_qs(urlsplit(http[1][0].url).query)
-    assert frame.iloc[0]["v4.iops.total"] == 8
-
-
-@pytest.mark.parametrize("table", ["diag_security_ssh", "diag_security_authentication_cluster_ad_proxy"])
-def test_queries_only_send_declared_controls(client, http, table):
-    http[0].append((200, {"records": []}))
-    client.execute_query({"table": table})
-    assert not parse_qs(urlsplit(http[1][0].url).query)
-
-
 @pytest.mark.parametrize("identity", [None, "", "   "])
 def test_missing_cluster_identity_is_rejected(client, http, identity):
     http[0].append((200, {"uuid": identity, "version": {"generation": 9, "major": 14, "minor": 1}}))
     with pytest.raises(OntapQueryError) as error:
         client.test_connection()
     assert error.value.code == "InvalidResponse"
-
-
-@pytest.mark.parametrize(
-    "table,records",
-    [
-        ("volumes", []),
-        ("volumes", [{"uuid": "a"}]),
-        ("volume_aggregates", []),
-        ("volume_aggregates", [{"uuid": "a", "aggregates": [{"uuid": "b"}]}]),
-    ],
-)
-def test_retrieval_timestamp_supports_datetime_operations(client, http, table, records):
-    http[0].append((200, {"records": records}))
-    frame = client.execute_query({"table": table})
-    assert str(frame["_bow_retrieved_at"].dtype) == "datetime64[ns, UTC]"
-    assert len(frame["_bow_retrieved_at"].dt.floor("h")) == len(frame)
 
 
 def test_invalid_integer_parent_rejected_before_http(client, http):

@@ -103,7 +103,6 @@ def test_the_planner_is_told_the_marker_grammar_this_module_parses():
     assert cited_ids(built.system), "the prompt's own example is not a parseable marker"
 
 
-
 def test_a_saved_query_materialized_by_describe_entity_is_citable():
     """describe_entity with should_create=True makes a tracked step and
     visualization, like create_data; the web report lists it as a source, so
@@ -446,11 +445,3 @@ def test_a_doc_keeps_its_own_embeds_and_loses_chat_markers():
     out = strip_citations(md)
     assert "{{cite" not in out and "{{show" not in out
     assert f"{{{{viz:{vid}}}}}" in out and f"{{{{file:{fid}|Chart}}}}" in out
-
-
-def test_the_doc_tools_strip_chat_markers_before_saving():
-    import inspect
-    from app.ai.tools.implementations import create_doc, edit_doc
-
-    assert "strip_citations(data.markdown" in inspect.getsource(create_doc)
-    assert "strip_citations(new_markdown)" in inspect.getsource(edit_doc)

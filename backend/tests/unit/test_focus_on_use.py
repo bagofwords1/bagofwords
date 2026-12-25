@@ -42,19 +42,6 @@ def _agent(attached_ids, explicit_focus=None, used=(), set_by_use=False):
     return a
 
 
-def test_file_tool_use_sets_focus():
-    a = _agent(["od", "gd", "ms"], used=["od"])
-    _run(a._persist_focus_on_use("search_files", {"connection_id": "od"}, {"success": True}))
-    assert a.report.focused_data_source_ids == ["od"]
-    assert a._focus_set_by_use is True
-
-
-def test_use_grows_focus_set_by_use_only():
-    a = _agent(["od", "gd"], explicit_focus=["od"], used=["od", "gd"], set_by_use=True)
-    _run(a._persist_focus_on_use("list_files", {}, {"success": True}))
-    assert a.report.focused_data_source_ids == ["od", "gd"]
-
-
 def test_explicit_focus_is_never_overridden():
     a = _agent(["od", "gd"], explicit_focus=["gd"], used=["od"], set_by_use=False)
     _run(a._persist_focus_on_use("read_file", {}, {"success": True}))

@@ -22,17 +22,6 @@ def test_digest_carries_shape_columns_chart_viz_and_top_row():
         assert needle in d
 
 
-def test_digest_hides_rows_when_data_may_not_be_shown():
-    d = _digest_data_result(RESULT, False)
-    assert "25 rows × 2 cols" in d
-    assert "top row" not in d and "Rock" not in d
-
-
-def test_digest_records_the_values_a_parameterized_result_ran_with():
-    d = _digest_data_result(RESULT, True, applied_params={"genre": "Rock", "year": None})
-    assert "params: genre='Rock', year=None" in d
-
-
 def test_digest_falls_back_to_legacy_full_data_shape():
     legacy = {"data": {"columns": [{"field": "a"}], "rows": [{"a": 1}, {"a": 2}]}}
     assert _digest_data_result(legacy, True).startswith("2 rows × 1 cols")

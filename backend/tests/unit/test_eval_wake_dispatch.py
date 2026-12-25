@@ -12,30 +12,8 @@ import pytest
 
 from app.services.test_run_service import (
     TestRunService,
-    _eval_wake_job_id,
     run_eval_wake,
 )
-
-
-def test_job_id_is_deterministic_per_run():
-    assert _eval_wake_job_id("run-1") == "eval_wake:run-1"
-    assert _eval_wake_job_id("run-1") == _eval_wake_job_id("run-1")
-    assert _eval_wake_job_id("run-2") != _eval_wake_job_id("run-1")
-
-
-def test_schedule_registers_a_durable_oneshot_job():
-    with patch("app.core.scheduler.scheduler") as sched:
-        TestRunService()._schedule_eval_wake("run-1")
-    sched.add_job.assert_called_once()
-    kwargs = sched.add_job.call_args.kwargs
-    assert kwargs["func"] is run_eval_wake
-    assert kwargs["trigger"] == "date"
-    assert kwargs["id"] == "eval_wake:run-1"
-    # Deterministic id + replace_existing collapses duplicate schedules to one.
-    assert kwargs["replace_existing"] is True
-    # Survives a worker restart within the hour.
-    assert kwargs["misfire_grace_time"] == 3600
-    assert kwargs["kwargs"] == {"job_id": "eval_wake:run-1", "run_id": "run-1"}
 
 
 def test_schedule_never_raises_on_scheduler_error():

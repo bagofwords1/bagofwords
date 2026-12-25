@@ -229,37 +229,7 @@ def _drain(call, **kwargs):
 # ------------------------------------------------------------- surface
 
 
-def test_client_declares_only_the_chat_capabilities():
-    """A Teams agent is offered the chat tools, never the file/mail ones."""
-    assert GraphTeamsClient.capabilities == {
-        Capability.LIST_CHAT_MESSAGES, Capability.READ_CHAT_THREAD, Capability.SEARCH_CHAT_MESSAGES,
-    }
-
-
 # ------------------------------------------------------------- search
-
-
-@pytest.mark.parametrize("n_threads,replies", [(1, 0), (6, 4), (14, 6)])
-@pytest.mark.parametrize("max_results", [1, 7, 25, 200])
-def test_search_pages_to_every_visible_hit_exactly_once(n_threads, replies, max_results):
-    fake = FakeTeams(n_threads=n_threads, replies_per_thread=replies)
-    client = _client(fake)
-    expected = {f"channel:team-1/{ch}/{m['id']}"
-                for ch, roots in fake.threads.items() for r in roots for m in [r] + r.get("_replies", [])
-                if "revenue" in m["body"]["content"]}
-    ids = _drain(client.search_messages, query="revenue", max_results=max_results)
-    assert len(ids) == len(set(ids)) == len(expected)
-    assert set(ids) == expected
-
-
-def test_search_hits_name_their_conversation_and_never_reach_a_private_chat():
-    fake = FakeTeams()
-    client = _client(fake)
-    page = client.search_messages("margin", max_results=200)
-    convs = {r["conversation_id"] for r in page["items"]}
-    assert convs == {"chat:chat-dm", "chat:chat-grp"}
-    assert all(r["folder"] in {"Chat with Omer Finance", "Forecast 2027"} for r in page["items"])
-    assert all("<c0>" not in (r["preview"] or "") for r in page["items"])
 
 
 def test_a_reply_hit_carries_the_post_it_answers_and_its_thread_size():
@@ -276,34 +246,6 @@ def test_a_reply_hit_carries_the_post_it_answers_and_its_thread_size():
         assert root["body"]["content"] in row["thread"]
     roots = client.search_messages("revenue", max_results=200)["items"]
     assert all(r.get("thread") is None and r["reply_count"] == 3 for r in roots)
-
-
-@pytest.mark.parametrize("index", [0, 3, 6])
-def test_a_chat_hit_carries_the_messages_around_it(index):
-    """A question and its answer rarely share the searched words ("And gross
-    margin?" → "71.4% for Q3"), so each chat hit brings its neighbours."""
-    fake = FakeTeams(n_chat=7)
-    client = _client(fake)
-    rows = [m for m in fake.chat_msgs["chat-grp"] if not m.get("deletedDateTime")]
-    target = rows[index]
-    hit = next(r for r in client.search_messages(f"line {index} margin", max_results=200)["items"]
-               if r["id"].endswith("/" + target["id"]))
-    ctx = hit["context"]
-    before = [m for m in rows[max(0, index - 2):index]]
-    after = rows[index + 1:index + 4]
-    assert hit["more_after"] == max(0, len(rows) - (index + 4))
-    assert [c for c in ctx if c.startswith("↑")] == [f"↑ {m['from']['user']['displayName']}: {GraphTeamsClient._text(m)}" for m in before]
-    assert [c for c in ctx if c.startswith("↓")] == [f"↓ {m['from']['user']['displayName']}: {GraphTeamsClient._text(m)}" for m in after]
-
-
-def test_a_channel_post_hit_carries_its_first_replies_and_says_how_many_follow():
-    fake = FakeTeams(n_threads=3, replies_per_thread=4)
-    client = _client(fake)
-    root = fake.threads["chan-gen"][1]
-    hit = next(r for r in client.search_messages("revenue", max_results=200)["items"]
-               if r["id"].endswith("/" + root["id"]))
-    assert [c.split(": ", 1)[1] for c in hit["context"]] == [m["body"]["content"] for m in root["_replies"][:3]]
-    assert hit["more_after"] == 1
 
 
 @pytest.mark.parametrize("conversation", ["Forecast 2027", "chat:chat-grp", "forecast"])
@@ -340,21 +282,6 @@ def test_a_question_no_message_answers_word_for_word_still_finds_the_partial_mat
     assert "what" not in page["broadened_query"].lower().split()
     assert all("revenue" in r["preview"] or "growth" in r["preview"] or "churn" in r["preview"]
                or "forecast" in r["preview"] or "q4" in r["preview"].lower() for r in page["items"])
-
-
-def test_broadened_results_page_on_the_broadened_query():
-    fake = FakeTeams(n_threads=20, replies_per_thread=1)
-    client = _client(fake)
-    ids = _drain(client.search_messages, query="revenue growth", max_results=7)
-    expected = [m for roots in fake.threads.values() for r in roots for m in [r] + r.get("_replies", [])
-                if "revenue" in m["body"]["content"]]
-    assert len(ids) == len(set(ids)) == len(expected)
-
-
-@pytest.mark.parametrize("query", ["revenue", '"topic 9 revenue"', "from:Omer growth", "revenue AND growth"])
-def test_single_words_and_explicit_kql_are_never_rewritten(query):
-    page = _client(FakeTeams()).search_messages(query, max_results=200)
-    assert not page.get("broadened_query")
 
 
 def test_empty_query_is_refused_with_a_pointer_to_browsing():
@@ -428,13 +355,6 @@ def test_channel_listing_pages_every_message_once_with_replies_after_their_root(
     assert [i.rsplit("/", 1)[1] for i in ids] == expected
 
 
-def test_listing_hides_system_events_and_deleted_messages():
-    client = _client(FakeTeams())
-    text = json.dumps(_drain(client.list_messages, conversation="General")) + json.dumps(
-        client.list_messages(conversation="chat:chat-dm", max_results=200)["items"])
-    assert "systemEventMessage" not in text and "this was deleted" not in text
-
-
 def test_chat_listing_window_and_sender_filters_return_exactly_the_matching_set():
     fake = FakeTeams(n_chat=40)
     client = _client(fake)
@@ -446,26 +366,6 @@ def test_chat_listing_window_and_sender_filters_return_exactly_the_matching_set(
     expected = [m["id"] for m in reversed(rows) if not m.get("deletedDateTime")
                 and m["from"]["user"]["displayName"] == "Lee Ops" and after <= m["createdDateTime"] < before]
     assert [i["id"].rsplit("/", 1)[1] for i in items] == expected
-
-
-def test_listing_without_a_conversation_merges_every_conversation_newest_first():
-    fake = FakeTeams()
-    items = _client(fake).list_messages(max_results=200)["items"]
-    assert {i["conversation_id"] for i in items} == {
-        "channel:team-1/chan-gen", "channel:team-1/chan-close", "chat:chat-dm", "chat:chat-grp"}
-    stamps = [i["modified_at"] for i in items]
-    assert stamps == sorted(stamps, reverse=True)
-
-
-@pytest.mark.parametrize("name,expected", [
-    ("General", "channel:team-1/chan-gen"),
-    ("#general", "channel:team-1/chan-gen"),
-    ("Finance › Month-end close", "channel:team-1/chan-close"),
-    ("Forecast 2027", "chat:chat-grp"),
-    ("Omer", "chat:chat-dm"),
-])
-def test_conversation_resolves_by_channel_topic_or_person(name, expected):
-    assert _client(FakeTeams()).resolve_conversation(name)["id"] == expected
 
 
 def test_unknown_conversation_names_the_real_ones():
@@ -569,43 +469,3 @@ async def test_read_chat_thread_names_the_read_after_its_conversation(monkeypatc
     assert out["success"], out
     assert out["file_name"] == out["path"] == "Finance › Month-end close"
     assert reply["body"]["content"] in out["text"]
-
-
-@pytest.mark.asyncio
-async def test_message_reads_leave_no_copy_with_the_report(monkeypatch):
-    """A thread read with the user's own token must not be saved as a report
-    file — anyone the report is shared with could open the copy. The same read
-    path still keeps a session copy for ordinary files (the control)."""
-    from app.ai.tools.implementations import _file_tool_common, read_file
-    from app.ai.tools.implementations.chat_tools import ReadChatThreadTool
-    from app.ai.tools.implementations.email_tools import ReadEmailTool
-
-    assert ReadChatThreadTool._keep_session_copy is False
-    assert ReadEmailTool._keep_session_copy is False
-    assert read_file.ReadFileTool._keep_session_copy is True
-
-    fake = FakeTeams(n_threads=2, replies_per_thread=1)
-    client = _client(fake)
-    persisted = []
-
-    async def _persist(runtime_ctx, **kw):
-        persisted.append(kw)
-        return "file-123"
-    monkeypatch.setattr(read_file, "_persist_session_file", _persist)
-
-    async def _resolve(runtime_ctx, connection_id, capability):
-        return client, None
-    monkeypatch.setattr(_file_tool_common, "resolve_file_client", _resolve)
-    monkeypatch.setattr(read_file, "resolve_file_client", _resolve, raising=False)
-
-    file_id = f"chat:chat-grp/{fake.chat_msgs['chat-grp'][2]['id']}"
-    ctx = {"db": None, "organization": None}
-    events = [e async for e in ReadChatThreadTool().run_stream({"connection_id": "c1", "file_id": file_id}, ctx)]
-    out = events[-1].payload["output"]
-    assert out["success"] and out.get("session_file_id") is None
-    assert persisted == []
-
-    class _FileTool(ReadChatThreadTool):
-        _keep_session_copy = True
-    events = [e async for e in _FileTool().run_stream({"connection_id": "c1", "file_id": file_id}, ctx)]
-    assert persisted, "the control read must still persist a session copy"

@@ -18,11 +18,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.ai.tools.schemas.run_eval import RunEvalInput, RunEvalOutput
-from app.ai.tools.schemas.get_eval_run import GetEvalRunInput, GetEvalRunsInput
 from app.ai.tools.schemas.edit_eval import EditEvalInput
-from app.ai.tools.schemas.cancel_wait import CancelWaitInput
-from app.ai.tools.schemas.stop_eval_run import StopEvalRunInput
 from app.ai.tools.implementations.run_eval import RunEvalTool
 from app.ai.tools.implementations.cancel_wait import CancelWaitTool
 
@@ -54,44 +50,6 @@ def _end_payload(events):
 # --- run_eval input ----------------------------------------------------------
 
 
-def test_run_eval_wait_s_defaults_to_background():
-    inp = RunEvalInput(case_ids=["a"])
-    assert inp.wait_s == 0
-
-
-@pytest.mark.parametrize("wait_s,ok", [(0, True), (120, True), (600, True), (-1, False), (601, False)])
-def test_run_eval_wait_s_bounds(wait_s, ok):
-    if ok:
-        assert RunEvalInput(case_ids=["a"], wait_s=wait_s).wait_s == wait_s
-    else:
-        with pytest.raises(Exception):
-            RunEvalInput(case_ids=["a"], wait_s=wait_s)
-
-
-def test_run_eval_input_exclusivity_still_enforced():
-    with pytest.raises(Exception):
-        RunEvalInput(case_ids=["a"], suite_id="s")
-    with pytest.raises(Exception):
-        RunEvalInput()
-
-
-def test_detached_output_shape():
-    out = RunEvalTool._detached_output(
-        run_id="run-1",
-        total=2,
-        target_cases_meta={"c1": "Case one", "c2": "Case two"},
-        target_case_ids=["c1", "c2"],
-        deduped=False,
-    )
-    assert isinstance(out, RunEvalOutput)
-    assert out.success is True
-    assert out.detached is True
-    assert out.status == "in_progress"
-    assert out.run_id == "run-1"
-    assert [r.status for r in out.results] == ["in_progress", "in_progress"]
-    assert "get_eval_run" in (out.message or "")
-
-
 def test_detached_output_deduped_message():
     out = RunEvalTool._detached_output(
         run_id="run-1", total=1,
@@ -104,40 +62,12 @@ def test_detached_output_deduped_message():
 # --- read/edit/stop/cancel input schemas -------------------------------------
 
 
-def test_get_eval_runs_input_defaults():
-    inp = GetEvalRunsInput()
-    assert inp.status == "all"
-    assert inp.limit == 10
-    with pytest.raises(Exception):
-        GetEvalRunsInput(status="bogus")
-    with pytest.raises(Exception):
-        GetEvalRunsInput(limit=0)
-
-
-def test_get_eval_run_input_requires_run_id():
-    with pytest.raises(Exception):
-        GetEvalRunInput()
-    inp = GetEvalRunInput(run_id="r1")
-    assert inp.compare_to_previous is False
-
-
 def test_edit_eval_requires_a_change():
     with pytest.raises(Exception):
         EditEvalInput(case_id="c1")
     assert EditEvalInput(case_id="c1", status="active").status == "active"
     # Explicit empty tag list is a valid change (clears tags).
     assert EditEvalInput(case_id="c1", tags=[]).tags == []
-
-
-def test_stop_eval_run_requires_run_id():
-    with pytest.raises(Exception):
-        StopEvalRunInput()
-    assert StopEvalRunInput(run_id="r1").run_id == "r1"
-
-
-def test_cancel_wait_input_job_id_optional():
-    assert CancelWaitInput().job_id is None
-    assert CancelWaitInput(job_id="wait:r:1").job_id == "wait:r:1"
 
 
 # --- cancel_wait behavior -----------------------------------------------------

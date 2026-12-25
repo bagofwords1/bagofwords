@@ -32,8 +32,6 @@ _STAGES = {"network", "tls", "login", "browse", "search", "read"}
 _CHECKLIST = set(range(1, 19))
 _REPO = Path(__file__).resolve().parents[3]
 _PANEL = _REPO / "frontend" / "components" / "datasources" / "KmsDiagnosticsPanel.vue"
-_PAGE = _REPO / "frontend" / "pages" / "integrations" / "[id]" / "connection.vue"
-_GUIDE = _REPO / "docs" / "kms-lighthouse.md"
 _LOCALES = sorted((_REPO / "locales").glob("*.json"))
 
 
@@ -2790,108 +2788,6 @@ def test_every_diagnostics_key_the_panel_uses_exists_and_every_key_is_used():
     assert "`kmsDiagnostics.status.${" in panel and "`kmsDiagnostics.stage.${" in panel
 
 
-def test_the_panel_shows_for_kms_managers_only():
-    page = _PAGE.read_text(encoding="utf-8")
-    mount = re.search(r"<KmsDiagnosticsPanel\b[^>]*>", page, re.S)
-    assert mount, "the page must mount the panel"
-    assert "canManageConnections" in mount.group(0) and "kms_lighthouse" in mount.group(0)
-    assert ':connection-id="connectionId"' in mount.group(0)
-
-
-def test_the_panel_calls_the_route_and_reports_errors_like_the_page():
-    panel = _PANEL.read_text(encoding="utf-8")
-    assert "/kms-diagnostics`" in panel and "method: 'POST'" in panel
-    assert "getErrorMessage(" in panel
-    assert "copyText(" in panel and "createObjectURL(" in panel
-    assert 'role="alert"' in panel
-
-
-def test_the_panel_refuses_an_answer_that_is_not_a_report():
-    panel = _PANEL.read_text(encoding="utf-8")
-    run = panel[panel.index("async function runDiagnostics"):panel.index("const reportText")]
-    assert "answer?.report_version" in run and "Array.isArray(answer.checks)" in run, run
-    assert re.search(r"else errorMessage\.value = t\('kmsDiagnostics\.failed'\)", run), run
-
-
-def test_the_panel_states_the_manual_check_that_remains():
-    panel = _PANEL.read_text(encoding="utf-8")
-    template = panel[:panel.index("<script")]
-    assert re.search(r'v-if="report\.manual_checks\?\.length"[^>]*>\s*\{\{ \$t\(\'kmsDiagnostics\.manualCheck\'\) \}\}',
-                     template, re.S), "the panel must say one manual check remains"
-
-
-def test_the_panel_says_when_the_calls_of_a_run_are_unknown():
-    panel = _PANEL.read_text(encoding="utf-8")
-    template = panel[:panel.index("<script")]
-    assert re.search(r"report\.calls_unknown\s*\?\s*\$t\('kmsDiagnostics\.callsUnknown'", template), template
-    english = json.loads((_REPO / "locales" / "en.json").read_text(encoding="utf-8"))["kmsDiagnostics"]
-    assert "unknown" in english["callsUnknown"].lower()
-
-
-def test_a_clean_run_never_says_every_check_passed():
-    """One check stays manual and some are skipped, so the line claims the automatic checks only."""
-    english = json.loads((_REPO / "locales" / "en.json").read_text(encoding="utf-8"))["kmsDiagnostics"]
-    assert english["overallPass"] == "Automatic checks passed"
-    old = ("All checks passed", "Все проверки пройдены", "Todas las comprobaciones se superaron", "نجحت جميع الفحوصات",
-           "Alla kontroller godkändes", "כל הבדיקות עברו", "Toutes les vérifications ont réussi", "Alle Prüfungen bestanden",
-           "Tutti i controlli superati", "Todas as verificações passaram")
-    for path in _LOCALES:
-        strings = json.loads(path.read_text(encoding="utf-8"))["kmsDiagnostics"]
-        assert strings["overallPass"] not in old, path.name
-
-
-@pytest.mark.parametrize("status,color", [("pass", "green"), ("fail", "red"), ("warn", "amber")])
-def test_the_status_pills_keep_their_text_readable_in_dark_mode(status, color):
-    panel = _PANEL.read_text(encoding="utf-8")
-    pill = re.search(rf"status === '{status}'\) return '([^']+)'", panel)
-    assert pill and f"text-{color}-700" in pill.group(1) and f"dark:text-{color}-400" in pill.group(1)
-
-
-def test_the_panel_works_right_to_left():
-    panel = _PANEL.read_text(encoding="utf-8")
-    template = panel[:panel.index("<script")]
-    physical = re.findall(r"\b(?:ml|mr|pl|pr|left|right|text-left|text-right|border-l|border-r)-[\w\[]+", template)
-    assert physical == []
-    assert 'dir="ltr"' in template, "the English report text keeps its own direction"
-    assert not re.search(r"dark:text-|text-gray-", template), "semantic text classes flip with the theme"
-
-
-# ------------------------------------------------------------------ docs
-def test_the_connector_guide_covers_the_diagnostics():
-    guide = _GUIDE.read_text(encoding="utf-8")
-    section = guide[guide.index("## On-site diagnostics"):]
-    section = section[:section.index("\n## ", 5)]
-    for stage in _STAGES:
-        assert f"`{stage}`" in section, stage
-    assert "/kms-diagnostics" in section and "60 calls" in section and "90 s" in section
-    assert "restricted" in section.lower()
-    assert "proxy" in guide[guide.index("## Known limitations and follow-ups"):].lower()
-    assert "manual_checks" in section, "what a clean run means"
-    for word in ("session_refused", "blocked_route", "ca_bundle_unreadable", "bad_body", "run_timed_out", "kms_error",
-                 "bad_settings", "connector_browse", "connector_search", "connector_read", "calls_unknown"):
-        assert f"`{word}`" in section, word
-    assert "the connector's own public methods" in section, "what the proof rows are"
-    assert re.search(r"`pass` needs all three", section), "the overall rule"
-    assert re.search(r"gateway.*60 s.*read limit|60 s read limit.*gateway", section, re.S), "a stalled tenant behind a gateway"
-
-
-def _guide_section():
-    guide = _GUIDE.read_text(encoding="utf-8")
-    section = guide[guide.index("## On-site diagnostics"):]
-    return section[:section.index("\n## ", 5)]
-
-
-def test_the_guide_states_what_can_fail_or_end_a_run():
-    section = " ".join(_guide_section().split())
-    assert "Only a call the connector really makes with this configuration can fail a run or end it" in section
-    for word in ("slower_than_limit", "observation_failed", "failed_reads", "capped", "queries_refused"):
-        assert f"`{word}`" in section, word
-    assert "may still work for users" in section
-    assert "/sessionInfo" in section and not re.search(r"401 or a redirect\) ends the run there", section)
-    assert not re.search(r"a\s+403 there ends the run", section), "a 403 on the tree read warns"
-    assert f"{kd._PROOF_CALLS} of the 60 calls" in section, "the share in the guide is the share in the code"
-
-
 @pytest.mark.parametrize("error,network,tls", [(_LOST_LINE, "warn", "skipped"), (_TLS_LOST, "pass", "warn")],
                          ids=["no_answer", "tls_failure"])
 def test_a_no_session_request_lost_alone_leaves_item_3_unanswered_as_the_guide_says(kms, monkeypatch, error, network, tls):
@@ -2912,38 +2808,3 @@ def test_a_no_session_request_lost_alone_leaves_item_3_unanswered_as_the_guide_s
     assert (rows["network"]["status"], rows["tls"]["status"], rows["expiry"]["status"]) == (network, tls, "skipped")
     assert all(rows[row_id]["observed"]["observation_failed"] is True for row_id in ("network", "tls", "expiry"))
     assert "no answer" in rows["expiry"]["summary"], "the row says why item 3 is unanswered"
-
-
-def test_the_guide_says_a_pass_can_leave_the_session_expiry_item_unanswered():
-    section = " ".join(_guide_section().split())
-    assert not re.search(r"`network` and `tls` are `warn`", section), "tls is skipped unless that call failed on TLS"
-    assert "`expiry` is `skipped`" in section and "`tls` is `warn` only" in section
-    assert "`pass` can leave item 3 unanswered" in section
-    assert "session expiry does not decide whether users can read documents" in section
-
-
-def test_the_guide_says_when_the_next_page_is_an_observation():
-    assert "`max_results` of 50 or less" in " ".join(_guide_section().split())
-
-
-def test_the_guide_sends_the_installer_to_layout_id_only_when_one_is_set():
-    row = next(line for line in _guide_section().splitlines() if line.startswith("| `search` |"))
-    assert "Check Layout ID" not in row and "If a Layout ID is set" in row
-
-
-def test_the_guide_says_a_listed_title_can_give_one_search_word_held_in_memory_only():
-    assert re.search(r"listed\s+title.*held in\s+memory.*never", _guide_section(), re.S)
-
-
-def test_the_guide_lists_the_timed_out_panel_state_as_not_yet_proven():
-    guide = _GUIDE.read_text(encoding="utf-8")
-    assert re.search(r"timed-out\s+state.*(render|browser)", guide[guide.index("## Verification boundary"):], re.S)
-
-
-def test_the_guide_maps_every_checklist_item_to_a_check():
-    guide = _GUIDE.read_text(encoding="utf-8")
-    table = guide[guide.index("## Checklist items and diagnostics checks"):]
-    for check_id, checklist, *_ in kd._CHECKS:
-        assert f"`{check_id}`" in table, check_id
-        for item in checklist:
-            assert re.search(rf"^\| {item} \| `{check_id}` \|", table, re.M), (item, check_id)

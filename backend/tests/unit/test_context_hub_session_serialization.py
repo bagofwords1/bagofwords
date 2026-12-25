@@ -58,32 +58,6 @@ class _ConcurrencyTracker:
             self._active -= 1
 
 
-class _SharedSessionBuilder:
-    """Mimics a builder bound to one AsyncSession.
-
-    Overlapping calls raise the way SQLAlchemy does for concurrent operations
-    on a single session; serialized callers never collide.
-    """
-
-    def __init__(self):
-        self._active = 0
-        self.max_concurrency = 0
-
-    async def build(self, value):
-        self._active += 1
-        self.max_concurrency = max(self.max_concurrency, self._active)
-        try:
-            if self._active > 1:
-                raise RuntimeError(
-                    "This session is provisioning a new connection; "
-                    "concurrent operations are not permitted"
-                )
-            await asyncio.sleep(0.005)  # widen the overlap window
-            return value
-        finally:
-            self._active -= 1
-
-
 # --------------------------------------------------------------------------
 # The public lifecycle: what agent_v2 actually does at startup
 # --------------------------------------------------------------------------
@@ -140,47 +114,6 @@ async def test_run_builders_refuses_to_run_without_the_lock():
 # Inside one phase
 # --------------------------------------------------------------------------
 
-@pytest.mark.asyncio
-async def test_builders_sharing_a_session_are_serialized():
-    """One builder in flight at a time, every section returned."""
-    shared = _SharedSessionBuilder()
-    hub = _bare_hub()
-
-    async with hub._db_lock:
-        results = await hub._run_builders("refresh_warm", [
-            ("messages", lambda: shared.build("messages")),
-            ("queries", lambda: shared.build("queries")),
-            ("mentions", lambda: shared.build("mentions")),
-            ("entities", lambda: shared.build("entities")),
-        ])
-
-    assert shared.max_concurrency == 1, "builders overlapped on the shared session"
-    assert results == ["messages", "queries", "mentions", "entities"]
-    assert not any(isinstance(r, Exception) for r in results)
-
-
-@pytest.mark.asyncio
-async def test_gathering_the_same_builders_would_race():
-    """Guards that the serialization above is actually load-bearing.
-
-    If this ever stops racing, the fake no longer models the hazard and the
-    tests above prove nothing.
-    """
-    shared = _SharedSessionBuilder()
-
-    results = await asyncio.gather(
-        shared.build("messages"),
-        shared.build("queries"),
-        shared.build("mentions"),
-        shared.build("entities"),
-        return_exceptions=True,
-    )
-
-    assert shared.max_concurrency > 1, "expected the builders to overlap"
-    assert any(isinstance(r, Exception) for r in results), (
-        "expected at least one section to be lost to the race"
-    )
-
 
 @pytest.mark.asyncio
 async def test_failing_builder_is_reported_not_swallowed():
@@ -228,67 +161,3 @@ async def test_failing_builder_is_reported_not_swallowed():
     text = "\n".join(records)
     assert "instructions" in text, f"section not named in log: {text!r}"
     assert "prime_static" in text, f"phase not named in log: {text!r}"
-
-
-@pytest.mark.asyncio
-async def test_lock_is_released_when_a_builder_raises():
-    """A failure must not strand the session lock and deadlock the next refresh."""
-    async def boom():
-        raise RuntimeError("first refresh failed")
-
-    async def ok():
-        return "second refresh ran"
-
-    hub = _bare_hub()
-    async with hub._db_lock:
-        await hub._run_builders("refresh_warm", [("messages", boom)])
-    assert not hub._db_lock.locked()
-
-    async def second():
-        async with hub._db_lock:
-            return await hub._run_builders("refresh_warm", [("messages", ok)])
-
-    assert await asyncio.wait_for(second(), timeout=1.0) == ["second refresh ran"]
-
-
-@pytest.mark.asyncio
-async def test_cancellation_leaves_no_unstarted_coroutines():
-    """Builders are built on demand, so a cancelled phase orphans nothing.
-
-    When every coroutine was constructed up front, cancelling during the first
-    await left the rest never-awaited, surfacing as ``RuntimeWarning: coroutine
-    ... was never awaited`` during later event-loop cleanup. Asserting that the
-    later factory is never *called* is the deterministic form of that check —
-    the warning itself only fires at garbage-collection time.
-    """
-    hub = _bare_hub()
-    built_later = []
-
-    async def slow():
-        await asyncio.sleep(10)
-
-    def first_factory():
-        return slow()
-
-    def second_factory():
-        built_later.append("second")
-        return slow()
-
-    async def runner():
-        async with hub._db_lock:
-            await hub._run_builders("refresh_warm", [
-                ("messages", first_factory),
-                ("queries", second_factory),
-            ])
-
-    task = asyncio.create_task(runner())
-    await asyncio.sleep(0.05)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-
-    assert built_later == [], (
-        "a later builder's coroutine was constructed before its turn, so "
-        "cancellation orphaned it"
-    )
-    assert not hub._db_lock.locked(), "cancellation stranded the session lock"

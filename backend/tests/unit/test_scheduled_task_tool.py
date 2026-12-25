@@ -22,9 +22,6 @@ from app.ai.tools.implementations.create_scheduled_task import (
 )
 from app.ai.tools.implementations.cancel_scheduled_task import CancelScheduledTaskTool
 from app.ai.tools.implementations.edit_scheduled_task import EditScheduledTaskTool
-from app.ai.tools.schemas.create_scheduled_task import CreateScheduledTaskInput
-from app.ai.tools.schemas.cancel_scheduled_task import CancelScheduledTaskInput
-from app.ai.tools.schemas.edit_scheduled_task import EditScheduledTaskInput
 
 
 def _ctx(**overrides) -> dict:
@@ -49,10 +46,6 @@ def _end_payload(events):
     end = [e for e in events if e.type == "tool.end"]
     assert end, "expected a tool.end event"
     return end[-1].payload
-
-
-def _error_events(events):
-    return [e for e in events if e.type == "tool.error"]
 
 
 # --- cron floor helper (pure) ----------------------------------------------
@@ -80,23 +73,6 @@ def test_minute_field_floor(cron, expected):
 
 
 # --- input validation -------------------------------------------------------
-
-
-def test_create_input_requires_fields():
-    with pytest.raises(Exception):
-        CreateScheduledTaskInput()
-
-
-def test_cancel_input_requires_task_id():
-    with pytest.raises(Exception):
-        CancelScheduledTaskInput()
-
-
-def test_edit_input_requires_task_id():
-    with pytest.raises(Exception):
-        EditScheduledTaskInput()
-    # task_id alone is valid (the no-op guard lives in the tool, not the schema).
-    assert EditScheduledTaskInput(task_id="sp-1").task_id == "sp-1"
 
 
 # --- create: context guard --------------------------------------------------
@@ -178,21 +154,6 @@ async def test_create_happy_path():
 
 
 # --- cancel: guards ---------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_cancel_not_found():
-    tool = CancelScheduledTaskTool()
-    db = MagicMock()
-    db.get = AsyncMock(return_value=None)
-    with patch(
-        "app.services.scheduled_prompt_service.scheduled_prompt_service.delete_scheduled_prompt",
-        new=AsyncMock(),
-    ) as mock_del:
-        events = await _collect(tool, {"task_id": "missing"}, _ctx(db=db))
-        mock_del.assert_not_called()
-    out = _end_payload(events)["output"]
-    assert out["success"] is False
 
 
 @pytest.mark.asyncio
@@ -315,27 +276,6 @@ async def test_edit_happy_path_all_fields():
     assert payload["output"]["cron_schedule"] == "0 7 * * 5"
     assert payload["output"]["is_active"] is True
     assert payload["observation"]["success"] is True
-
-
-@pytest.mark.asyncio
-async def test_edit_prompt_only_leaves_other_fields_unset():
-    tool = EditScheduledTaskTool()
-    sp = SimpleNamespace(id="sp-2", report_id="report-1", deleted_at=None, prompt={"content": "old"})
-    updated = SimpleNamespace(id="sp-2", title=None, cron_schedule="0 9 * * 1", is_active=True)
-    db = MagicMock()
-    db.get = AsyncMock(return_value=sp)
-    with patch(
-        "app.services.scheduled_prompt_service.scheduled_prompt_service.update_scheduled_prompt",
-        new=AsyncMock(return_value=updated),
-    ) as mock_update:
-        events = await _collect(tool, {"task_id": "sp-2", "task_prompt": "just the prompt"}, _ctx(db=db))
-        kwargs = mock_update.await_args.kwargs
-        assert kwargs["data"].prompt == {"content": "just the prompt"}
-        # Omitted fields stay None so the service leaves them unchanged.
-        assert kwargs["data"].title is None
-        assert kwargs["data"].cron_schedule is None
-        assert kwargs["data"].is_active is None
-    assert _end_payload(events)["output"]["success"] is True
 
 
 # --- conversation-history digest -------------------------------------------

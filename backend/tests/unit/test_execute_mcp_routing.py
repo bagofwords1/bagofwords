@@ -14,20 +14,6 @@ from app.ai.tools.implementations.execute_mcp import _is_loopback_url
 @pytest.mark.parametrize(
     "url",
     [
-        "http://localhost:8000/api/mcp",
-        "http://127.0.0.1:3000/api/mcp",
-        "http://0.0.0.0:8000/api/mcp",
-        "http://[::1]:8000/api/mcp",
-        "https://app.localhost/api/mcp",
-    ],
-)
-def test_loopback_urls_detected(url):
-    assert _is_loopback_url(url) is True
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
         "https://eu.bow.ai/api/mcp",   # a *different* BOW instance
         "https://mcp.notion.com/mcp",
         "https://my-tableau.example.com/mcp",

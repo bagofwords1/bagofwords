@@ -164,6 +164,12 @@ def pytest_addoption(parser):
         choices=["sqlite", "postgres", "external"],
         help="Database backend for tests: sqlite (default, fast), postgres (testcontainers, thorough), or external (use pre-set TEST_DATABASE_URL — for sandboxes without Docker)"
     )
+    parser.addoption(
+        "--sample-params",
+        action="store_true",
+        default=False,
+        help="Run a sample of each large parametrize matrix instead of every case (see tests/param_sample.py). CI passes it on pull requests."
+    )
 
 
 def pytest_sessionstart(session):

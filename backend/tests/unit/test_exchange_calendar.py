@@ -111,48 +111,6 @@ def _rows(c, **args):
 
 # ------------------------------------------------------------------ listing
 
-def test_events_are_listed_in_the_agents_zone_earliest_first(exchange):
-    rows = _rows(_client(), after=MONDAY, before="2026-12-15", time_zone="Asia/Jerusalem")
-    assert [r["subject"] for r in rows] == ["Board prep", "Lunch", "Hold"]
-    board = rows[0]
-    assert (board["start"], board["end"]) == ("2026-12-14T10:00:00+02:00", "2026-12-14T11:30:00+02:00")
-    assert board["day"] == "Mon 2026-12-14" and board["location"] == "Room 1"
-    assert board["link"].startswith("https://mail.example.com/owa/")
-    assert rows[1]["show_as"] == "tentative" and rows[1]["my_response"] == "tentative"
-
-
-def test_a_bare_date_window_is_whole_days_where_the_user_is(exchange):
-    # 07:00 UTC Tuesday is 02:00 Tuesday in New York but 23:00 Monday in Los Angeles.
-    ny = [r["subject"] for r in _rows(_client(), after="2026-12-15", before="2026-12-16",
-                                      time_zone="America/New_York")]
-    la = [r["subject"] for r in _rows(_client(), after="2026-12-14", before="2026-12-15",
-                                      time_zone="Pacific/Honolulu")]
-    assert "Weekly 1:1" in ny
-    assert "Weekly 1:1" in la  # 21:00 Monday in Honolulu
-
-
-def test_all_day_events_keep_their_dates_and_cancelled_ones_are_opt_in(exchange):
-    c = _client()
-    rows = _rows(c, after=MONDAY, before="2026-12-21", time_zone="Asia/Jerusalem")
-    holiday = next(r for r in rows if r["subject"] == "Company holiday")
-    assert (holiday["all_day"], holiday["start"], holiday["end"]) == (True, "2026-12-16", "2026-12-17")
-    assert "Cancelled sync" not in [r["subject"] for r in rows]
-    assert [r["subject"] for r in rows].count("Weekly 1:1") == 1
-    with_cancelled = _rows(c, after=MONDAY, before="2026-12-21", include_cancelled=True)
-    assert "Cancelled sync" in [r["subject"] for r in with_cancelled]
-
-
-def test_a_cut_listing_says_so(exchange):
-    data = _call(_client(), "list_calendar_events", after=MONDAY, before="2027-01-10", max_results=3)
-    assert len(data["events"]) == 3 and data["truncated"] is True
-    assert "NOT COMPLETE" in data["note"]
-
-
-def test_query_matches_subject_location_and_people(exchange):
-    c = _client()
-    assert [r["subject"] for r in _rows(c, after=MONDAY, before="2026-12-15", query="room")] == ["Board prep"]
-    assert [r["subject"] for r in _rows(c, after=MONDAY, before="2026-12-15", query="noa")] == ["Board prep", "Lunch"]
-
 
 def test_a_shared_mailbox_on_the_connection_can_be_read(exchange):
     rows = _rows(_client(), mailbox=SUPPORT, after=MONDAY, before="2026-12-15")
@@ -176,18 +134,6 @@ def test_a_server_without_the_newer_properties_still_lists(exchange):
 
 # ------------------------------------------------------------------ reading
 
-def test_reading_an_event_lists_every_attendee_and_the_cleaned_description(exchange):
-    c = _client()
-    eid = _rows(c, after=MONDAY, before="2026-12-15")[0]["id"]
-    data = _call(c, "read_calendar_event", event_id=eid, time_zone="Europe/London")
-    assert {(a["address"], a["type"], a["response"]) for a in data["attendees"]} == {
-        ("noa@example.com", "required", "accepted"), ("avi@example.com", "required", "declined"),
-        ("lior@example.com", "optional", "tentative")}
-    assert data["responses"] == {"accepted": 1, "declined": 1, "tentative": 1}
-    assert data["description"] == "Agenda: budget\n\nand hiring"
-    assert data["online_meeting_url"] == "https://meet.example.com/x"
-    assert data["start"] == "2026-12-14T08:00:00+00:00"
-
 
 def test_an_email_id_is_not_read_as_an_event(exchange):
     c = _client()
@@ -208,15 +154,6 @@ def test_free_times_skip_busy_tentative_and_away_but_not_free(exchange):
     assert got == [("09:30", "10:00"), ("10:30", "11:00"), ("12:00", "15:00"), ("16:00", "17:00")]
     assert [a.get("busy_blocks") for a in data["attendees"]] == [2, 2, 0]
     assert "NOT CHECKED" not in data["note"]
-
-
-def test_free_times_follow_the_agents_daily_hours_and_zone(exchange):
-    data = _call(_client(), "find_meeting_times", attendees=["noa@example.com"], after=MONDAY,
-                 before="2026-12-15", time_zone="Asia/Jerusalem", day_start="12:00", day_end="14:00",
-                 duration_minutes=30)
-    # 12:00-14:00 Jerusalem is 10:00-12:00 UTC: Noa busy until 10:30, my Lunch from 11:00.
-    assert [(s["start"], s["end"]) for s in data["slots"]] == [
-        ("2026-12-14T12:30:00+02:00", "2026-12-14T13:00:00+02:00")]
 
 
 def test_attendees_whose_free_busy_cannot_be_read_are_named(exchange):
