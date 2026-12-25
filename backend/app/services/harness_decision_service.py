@@ -45,8 +45,55 @@ class HarnessDecisionService:
         rows = (await db.execute(stmt.order_by(HarnessDecision.position, HarnessDecision.created_at))).scalars().all()
         return list(rows)
 
+    async def _names(self, db: AsyncSession, organization, rows: List[HarnessDecision]) -> Dict[str, str]:
+        """Display names of the models and agents these decisions name."""
+        from app.models.data_source import DataSource
+        from app.models.llm_model import LLMModel
+        ids = {i for r in rows for i in (r.action_target_id, r.answered_by_model_id) if i}
+        if not ids:
+            return {}
+        out: Dict[str, str] = {}
+        for model, label in ((LLMModel, "name"), (DataSource, "name")):
+            found = (await db.execute(select(model.id, getattr(model, label)).where(
+                model.id.in_(ids), model.organization_id == str(organization.id)))).all()
+            out.update({str(i): str(n or "") for i, n in found})
+        return out
+
+    async def _check_refs(self, db: AsyncSession, organization, action: str,
+                          target_id: Optional[str], answered_by: Optional[str]) -> Optional[str]:
+        """The target this action may store (None when it takes none). Raises
+        when a named model or agent is not this organization's."""
+        from app.models.data_source import DataSource
+        from app.models.llm_model import LLMModel
+
+        def bad(what: str):
+            return AppError(ErrorCode.HARNESS_DECISION_TARGET_INVALID, f"Choose {what} from this organization.",
+                            status_code=422, params={"what": what})
+
+        async def exists(model, ident, *extra) -> bool:
+            return (await db.execute(select(model.id).where(
+                model.id == str(ident), model.organization_id == str(organization.id),
+                model.deleted_at.is_(None), *extra))).first() is not None
+
+        if answered_by and not await exists(LLMModel, answered_by, LLMModel.is_enabled.is_(True)):
+            raise bad("a model")
+        kind = rules.TARGET_KIND.get(action)
+        if kind is None:
+            return None
+        if not target_id:
+            raise bad("a model" if kind == "model" else "an agent")
+        if kind == "model":
+            # The run switches to it, so it has to be a chat model.
+            if not await exists(LLMModel, target_id, LLMModel.is_enabled.is_(True), LLMModel.model_kind != "decision"):
+                raise bad("a model")
+        elif not await exists(DataSource, target_id):
+            raise bad("an agent")
+        return str(target_id)
+
     @staticmethod
-    def _schema(row: HarnessDecision, overrides: Optional[Dict[str, str]] = None) -> HarnessDecisionSchema:
+    def _schema(row: HarnessDecision, overrides: Optional[Dict[str, str]] = None,
+                names: Optional[Dict[str, str]] = None) -> HarnessDecisionSchema:
+        names = names or {}
         org = row.harness_id is None
         override = None
         if org and overrides is not None and not row.is_locked:
@@ -57,6 +104,10 @@ class HarnessDecisionService:
             action=row.action, note=row.note, reads_result=bool(row.reads_result),
             reads_instructions=bool(row.reads_instructions), is_locked=bool(row.is_locked and org),
             override=override, effective_action=override or row.action,
+            target_id=row.action_target_id, target_name=names.get(str(row.action_target_id or "")),
+            answered_by=row.answered_by_model_id, answered_by_name=names.get(str(row.answered_by_model_id or "")),
+            show_in_conversation=(rules.default_show(row.action) if row.show_in_conversation is None
+                                  else bool(row.show_in_conversation)),
         )
 
     async def _can_edit_org(self, db: AsyncSession, organization, user) -> bool:
@@ -87,15 +138,19 @@ class HarnessDecisionService:
         harness = await self._harness(db, organization, harness_id)
         if harness is None:
             own = await self._rows(db, organization, None)
-            return HarnessDecisions(own=[self._schema(r) for r in own], limit=rules.MAX_DECISIONS,
+            names = await self._names(db, organization, own)
+            return HarnessDecisions(own=[self._schema(r, names=names) for r in own], limit=rules.MAX_DECISIONS,
                                     can_edit=await self._can_edit_org(db, organization, user))
         can_edit = await harness_service.can_manage(db, organization, user, harness)
         if not can_edit and not await harness_service.can_pick(db, organization, user, harness):
             raise AppError.forbidden(ErrorCode.HARNESS_FORBIDDEN, "You cannot see this harness.")
         overrides = dict(harness.decision_overrides or {})
+        own_rows = await self._rows(db, organization, str(harness.id))
+        org_rows = await self._rows(db, organization, None)
+        names = await self._names(db, organization, own_rows + org_rows)
         return HarnessDecisions(
-            own=[self._schema(r) for r in await self._rows(db, organization, str(harness.id))],
-            inherited=[self._schema(r, overrides) for r in await self._rows(db, organization, None)],
+            own=[self._schema(r, names=names) for r in own_rows],
+            inherited=[self._schema(r, overrides, names) for r in org_rows],
             can_edit=can_edit, limit=rules.MAX_DECISIONS,
         )
 
@@ -110,7 +165,10 @@ class HarnessDecisionService:
             raise AppError(ErrorCode.HARNESS_DECISION_LIMIT,
                            f"At most {rules.MAX_DECISIONS} decisions can be set here.", status_code=422,
                            params={"limit": rules.MAX_DECISIONS})
+        target = await self._check_refs(db, organization, data.action, data.target_id, data.answered_by)
         row = HarnessDecision(
+            action_target_id=target, answered_by_model_id=data.answered_by or None,
+            show_in_conversation=data.show_in_conversation,
             organization_id=str(organization.id), harness_id=str(harness.id) if harness else None,
             question=data.question.strip(), yes_when=_text(data.yes_when), when=data.when,
             sensitivity=data.sensitivity, action=data.action, note=_text(data.note),
@@ -122,7 +180,7 @@ class HarnessDecisionService:
         db.add(row)
         await db.commit()
         await db.refresh(row)
-        return self._schema(row)
+        return self._schema(row, names=await self._names(db, organization, [row]))
 
     async def _require_row(self, db: AsyncSession, organization, decision_id: str) -> HarnessDecision:
         row = (await db.execute(select(HarnessDecision).where(
@@ -154,10 +212,16 @@ class HarnessDecisionService:
             row.is_locked = bool(sent["is_locked"] and row.harness_id is None)
         if row.when != "step":
             row.reads_result = False   # there is no result to read before a turn
+        if "answered_by" in sent:
+            row.answered_by_model_id = sent["answered_by"] or None
+        if "show_in_conversation" in sent:
+            row.show_in_conversation = sent["show_in_conversation"]
+        row.action_target_id = await self._check_refs(
+            db, organization, row.action, sent.get("target_id", row.action_target_id), row.answered_by_model_id)
         db.add(row)
         await db.commit()
         await db.refresh(row)
-        return self._schema(row)
+        return self._schema(row, names=await self._names(db, organization, [row]))
 
     async def delete(self, db: AsyncSession, organization, user, decision_id: str) -> HarnessDecision:
         from datetime import datetime
@@ -190,7 +254,7 @@ class HarnessDecisionService:
         flag_modified(harness, "decision_overrides")
         db.add(harness)
         await db.commit()
-        return self._schema(row, overrides)
+        return self._schema(row, overrides, await self._names(db, organization, [row]))
 
     async def delete_for_harness(self, db: AsyncSession, organization, harness: Harness) -> None:
         """A deleted harness takes its own decisions with it. No commit."""
@@ -210,6 +274,9 @@ class HarnessDecisionService:
             note=row.note or "", reads_result=bool(row.reads_result),
             reads_instructions=bool(row.reads_instructions),
             source="organization" if row.harness_id is None else "harness",
+            target_id=str(row.action_target_id or ""), answered_by=str(row.answered_by_model_id or ""),
+            show=(rules.default_show(row.action) if row.show_in_conversation is None
+                  else bool(row.show_in_conversation)),
         )
 
     async def for_run(self, db: AsyncSession, organization, harness_id: Optional[str]) -> List[rules.CustomDecision]:

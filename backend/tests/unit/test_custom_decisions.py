@@ -57,9 +57,16 @@ def test_decisions_that_read_the_same_things_share_a_call():
     ds = [_d("a"), _d("b", reads_instructions=True), _d("c"), _d("d", reads_result=True, when=WHEN_STEP)]
     step = cd.groups(ds, 2)
     assert {k: [d.id for _, d in v] for k, v in step.items()} == {
-        (False, False): ["a", "c"], (False, True): ["b"], (True, False): ["d"]}
+        ("", False, False): ["a", "c"], ("", False, True): ["b"], ("", True, False): ["d"]}
     # Before the first step there is no result yet, so nobody reads one.
-    assert all(key[0] is False for key in cd.groups(ds, 0))
+    assert all(key[1] is False for key in cd.groups(ds, 0))
+
+
+def test_a_decision_with_its_own_model_is_asked_apart_from_the_rest():
+    ds = [_d("a"), _d("b", answered_by="m2"), _d("c"), _d("d", answered_by="m1")]
+    got = {k[0]: [d.id for _, d in v] for k, v in cd.groups(ds, 0, default_model="m1").items()}
+    # "d" names the default model itself, so it rides with the others.
+    assert got == {"m1": ["a", "c", "d"], "m2": ["b"]}
 
 
 def test_a_group_keeps_each_decisions_own_question_name():
@@ -173,3 +180,95 @@ def test_a_record_only_yes_changes_nothing():
     res = cd.outcomes([_d(action=cd.ACTION_RECORD)], {"custom_0": _yes(1.0)})
     out = cd.to_json(res, None)
     assert out["changed"] is False and out["stopped"] is False
+
+
+# ── what a person sees by default ────────────────────────────────────────
+
+@pytest.mark.parametrize("action,shown", [
+    (cd.ACTION_BLOCK, False), (cd.ACTION_RECORD, False), (cd.ACTION_TELL, True),
+    (cd.ACTION_USE_MODEL, True), (cd.ACTION_ADD_AGENT, True), (cd.ACTION_START_FRESH, True),
+])
+def test_a_block_and_a_record_stay_out_of_the_conversation_by_default(action, shown):
+    assert cd.default_show(action) is shown
+
+
+def test_a_harness_change_takes_the_new_actions_default_visibility_and_drops_the_target():
+    org = [_d("x", action=cd.ACTION_USE_MODEL, target_id="m1", show=True)]
+    got = cd.resolve(org, [], {"x": "block"})[0]
+    assert (got.action, got.target_id, got.show) == (cd.ACTION_BLOCK, "", False)
+
+
+@pytest.mark.parametrize("change", [cd.ACTION_USE_MODEL, cd.ACTION_ADD_AGENT, cd.ACTION_START_FRESH])
+def test_a_harness_cannot_switch_a_decision_to_an_action_that_needs_more_than_a_name(change):
+    got = cd.resolve([_d("x", action=cd.ACTION_RECORD)], [], {"x": change})[0]
+    assert got.action == cd.ACTION_RECORD
+
+
+# ── the actions that change the run ──────────────────────────────────────
+
+def test_the_first_matching_decision_names_the_model():
+    ds = [_d("no", action=cd.ACTION_USE_MODEL, target_id="m0"), _d("a", action=cd.ACTION_USE_MODEL, target_id="m1"),
+          _d("b", action=cd.ACTION_USE_MODEL, target_id="m2")]
+    res = cd.outcomes(ds, {"custom_0": _yes(0.1), "custom_1": _yes(0.99), "custom_2": _yes(0.99)})
+    assert cd.model_switch(res).decision.target_id == "m1"
+    assert cd.model_switch(cd.outcomes(ds, {})) is None
+
+
+def test_every_matching_agent_decision_adds_its_agent():
+    ds = [_d("a", action=cd.ACTION_ADD_AGENT, target_id="ds1"), _d("b", action=cd.ACTION_ADD_AGENT, target_id="ds2"),
+          _d("c", action=cd.ACTION_ADD_AGENT, target_id="ds3"), _d("d", action=cd.ACTION_TELL)]
+    res = cd.outcomes(ds, {f"custom_{i}": _yes(p) for i, p in enumerate([0.99, 0.2, 0.99, 0.99])})
+    assert [o.decision.target_id for o in cd.agents_to_add(res)] == ["ds1", "ds3"]
+
+
+def test_an_action_without_its_target_does_nothing():
+    ds = [_d("m", action=cd.ACTION_USE_MODEL), _d("a", action=cd.ACTION_ADD_AGENT)]
+    res = cd.outcomes(ds, {"custom_0": _yes(1.0), "custom_1": _yes(1.0)})
+    assert cd.model_switch(res) is None and cd.agents_to_add(res) == []
+
+
+def test_starting_fresh_needs_a_yes():
+    d = _d(action=cd.ACTION_START_FRESH)
+    assert cd.starts_fresh(cd.outcomes([d], {"custom_0": _yes(0.99)})) is not None
+    assert cd.starts_fresh(cd.outcomes([d], {"custom_0": _yes(0.3)})) is None
+
+
+def test_the_record_says_what_each_action_did_and_who_answered():
+    d = _d("m", action=cd.ACTION_USE_MODEL, target_id="m1", show=True)
+    res = cd.outcomes([d], {"custom_0": _yes(0.99)})
+    out = cd.to_json(res, None, {"m": {"applied": False, "target": "Big", "reason": "the user chose the model"}},
+                     {"m": "Jev"})
+    chk = out["checks"][0]
+    assert (chk["applied"], chk["target"], chk["reason"], chk["answered_by"], chk["show"]) == (
+        False, "Big", "the user chose the model", "Jev", True)
+
+
+# ── a chat model answering ───────────────────────────────────────────────
+
+def test_a_chat_model_is_asked_every_check_by_name():
+    qs = [cd.question(0, _d(question="Is it fraud?")), cd.question(3, _d(question="Is it spam?"))]
+    prompt = cd.chat_prompt("User request:\nhello", qs)
+    assert "User request:\nhello" in prompt and "Is it fraud?" in prompt and "Is it spam?" in prompt
+    assert '"custom_0"' in prompt and '"custom_3"' in prompt
+
+
+@pytest.mark.parametrize("text,expected", [
+    ('{"custom_0": 0.9, "custom_1": 0.1}', {"custom_0": 0.9, "custom_1": 0.1}),
+    ('Sure:\n```json\n{"custom_0": 1, "custom_1": 0}\n```', {"custom_0": 1.0, "custom_1": 0.0}),
+    ('{"custom_0": true, "custom_1": "no"}', {"custom_0": 1.0, "custom_1": 0.0}),
+    ('{"custom_0": 7, "custom_1": -2}', {"custom_0": 1.0, "custom_1": 0.0}),
+    ('{"custom_0": "maybe", "custom_1": 0.4}', {"custom_1": 0.4}),
+    ('{"custom_0": 0.8}', {"custom_0": 0.8}),
+])
+def test_a_chat_models_reply_becomes_probabilities(text, expected):
+    qs = [cd.question(0, _d()), cd.question(1, _d())]
+    got = cd.parse_chat_answers(text, qs)
+    assert {k: v["probability"] for k, v in got.items()} == expected
+    assert all(v["type"] == "predicate" for v in got.values())
+
+
+@pytest.mark.parametrize("text", ["", "I cannot answer that.", "{not json}", "[0.9, 0.1]", '"yes"'])
+def test_an_unreadable_reply_answers_nothing_so_nothing_matches(text):
+    d = _d(action=cd.ACTION_BLOCK, sensitivity=cd.SENSITIVITY_HIGH)
+    answers = cd.parse_chat_answers(text, [cd.question(0, d)])
+    assert answers == {} and cd.blocking(cd.outcomes([d], answers)) is None

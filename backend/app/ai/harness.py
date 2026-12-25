@@ -56,6 +56,8 @@ class Setting:
     # may tighten them freely, loosening takes an organization admin, and when
     # several harnesses apply to a run the strictest value is used.
     strict: Optional[str] = None
+    # The value names something the editor offers in a picker.
+    picker: Optional[str] = None
 
 
 STRICT_OFF = "off"      # a switch: off is the strict side
@@ -82,6 +84,8 @@ _SETTINGS: Tuple[Setting, ...] = (
     Setting("decision_load_instructions", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
     Setting("decision_saved_query", GROUP_DECISIONS, CHOICE, choices=("off", "turn")),
     Setting("decision_clean_context", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
+    # The decision model this harness's decisions are answered by.
+    Setting("default_decision_model_id", GROUP_DECISIONS, TEXT, max_length=36, picker="decision_model"),
     Setting("decision_guard", GROUP_DECISIONS, CHOICE, choices=("off", "turn", "step")),
     Setting("decision_guard_condition", GROUP_DECISIONS, TEXT, max_length=500),
 
@@ -370,6 +374,7 @@ def describe_catalog(base_settings: Any) -> List[dict]:
             "organization_value": getattr(feature, "value", feature),
             "strict": setting.strict,
             "retired": setting.key in RETIRED,
+            "picker": setting.picker,
             # "system": fixed by the deployment or licence; "organization": an
             # admin locked it for every harness.
             "lock": "system" if _is_locked(feature) else ("organization" if setting.key in locks else None),

@@ -96,6 +96,8 @@ class HarnessSettingSchema(BaseModel):
     lock: Optional[Literal["system", "organization"]] = None
     # "off" | "lower" | "order": the setting has a strict direction.
     strict: Optional[str] = None
+    # "decision_model": the value is a decision model's id; offer a picker.
+    picker: Optional[str] = None
     # Superseded: still honoured where set, no longer offered elsewhere.
     retired: bool = False
 
@@ -149,7 +151,7 @@ class HarnessOrgDefaultUpdate(BaseModel):
 
 DecisionWhen = Literal["turn", "step"]
 DecisionSensitivity = Literal["low", "medium", "high"]
-DecisionAction = Literal["tell", "block", "record"]
+DecisionAction = Literal["tell", "block", "record", "use_model", "add_agent", "start_fresh"]
 
 
 class HarnessDecisionBase(BaseModel):
@@ -164,6 +166,13 @@ class HarnessDecisionBase(BaseModel):
     reads_instructions: bool = False
     # Organization decisions only: no harness may turn it off or change it.
     is_locked: bool = False
+    # use_model: the model to run on. add_agent: the agent to put in focus.
+    target_id: Optional[str] = Field(default=None, max_length=36)
+    # The model that answers this decision; None = the run's decision model.
+    answered_by: Optional[str] = Field(default=None, max_length=36)
+    # Whether a yes shows in the conversation; None = the action's default
+    # (a block or a record stays out of it).
+    show_in_conversation: Optional[bool] = None
 
 
 class HarnessDecisionCreate(HarnessDecisionBase):
@@ -180,15 +189,20 @@ class HarnessDecisionUpdate(BaseModel):
     reads_result: Optional[bool] = None
     reads_instructions: Optional[bool] = None
     is_locked: Optional[bool] = None
+    target_id: Optional[str] = Field(default=None, max_length=36)
+    answered_by: Optional[str] = Field(default=None, max_length=36)
+    show_in_conversation: Optional[bool] = None
 
 
 class HarnessDecisionSchema(HarnessDecisionBase):
     id: str
     source: Literal["organization", "harness"]
+    target_name: Optional[str] = None
+    answered_by_name: Optional[str] = None
     # On a harness, for an organization decision: what this harness changed
     # it to ("off" or an action), and the action it runs with here.
     override: Optional[Literal["off", "tell", "block", "record"]] = None
-    effective_action: Optional[Literal["off", "tell", "block", "record"]] = None
+    effective_action: Optional[Literal["off", "tell", "block", "record", "use_model", "add_agent", "start_fresh"]] = None
 
 
 class HarnessDecisionOverride(BaseModel):

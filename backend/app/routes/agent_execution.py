@@ -45,7 +45,9 @@ async def _assert_execution_visible(
 
 
 async def _trace(db, organization, user, execution_id):
+    from app.core.decision_visibility import allow_decision_detail_for
     from app.core.permission_resolver import resolve_permissions
+    await allow_decision_detail_for(db, user, organization)
     from app.models.folder import Folder
     from app.models.data_source import DataSource
     from app.models.agent_execution import folder_execution_agents
@@ -154,6 +156,8 @@ async def get_report_conversation(
 ):
     """Get the whole report conversation as ordered turns for the trace modal."""
     runs = await scope.assert_report_partly_visible(db, report_id)
+    from app.core.decision_visibility import allow_decision_detail_for
+    await allow_decision_detail_for(db, current_user, organization)
     if await org_has_company_policy(db, organization.id):
         from app.schemas.agent_execution_trace_schema import ConversationTurnSchema
         stmt = select(AgentExecution).where(AgentExecution.report_id == report_id,
