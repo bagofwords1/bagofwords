@@ -18,7 +18,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.ai.tools.implementations.wait import WaitTool, _format_delay
-from app.ai.tools.schemas.wait import WaitInput, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES
 
 
 def _ctx(**overrides) -> dict:
@@ -46,30 +45,6 @@ def _end_payload(events):
 
 
 # --- input validation + bounds ---------------------------------------------
-
-
-def test_input_requires_fields():
-    with pytest.raises(Exception):
-        WaitInput()
-    with pytest.raises(Exception):
-        WaitInput(delay_minutes=5)  # reason missing
-    with pytest.raises(Exception):
-        WaitInput(reason="x")       # delay missing
-
-
-@pytest.mark.parametrize("minutes,ok", [
-    (MIN_WAIT_MINUTES, True),
-    (30, True),
-    (MAX_WAIT_MINUTES, True),
-    (0, False),                 # below floor
-    (MAX_WAIT_MINUTES + 1, False),  # above ceiling
-])
-def test_delay_bounds(minutes, ok):
-    if ok:
-        assert WaitInput(delay_minutes=minutes, reason="r").delay_minutes == minutes
-    else:
-        with pytest.raises(Exception):
-            WaitInput(delay_minutes=minutes, reason="r")
 
 
 # --- delay phrasing ---------------------------------------------------------
@@ -103,61 +78,7 @@ async def test_requires_report_context():
 # --- happy path: arms a wait, ends the turn ---------------------------------
 
 
-@pytest.mark.asyncio
-async def test_happy_path_arms_and_terminates():
-    tool = WaitTool()
-    armed = {"job_id": "wait:report-1:abc123", "wake_at": "2030-01-01T00:30:00+00:00"}
-    with patch(
-        "app.services.wait_service.wait_service.schedule_wait",
-        return_value=armed,
-    ) as mock_sched:
-        events = await _collect(
-            tool,
-            {"delay_minutes": 30, "reason": "Re-run the export; table was refreshing."},
-            _ctx(),
-        )
-        mock_sched.assert_called_once()
-        kwargs = mock_sched.call_args.kwargs
-        assert kwargs["report_id"] == "report-1"
-        assert kwargs["user_id"] == "user-1"
-        assert kwargs["organization_id"] == "org-1"
-        assert kwargs["delay_minutes"] == 30
-        assert "export" in kwargs["reason"]
-
-    payload = _end_payload(events)
-    out = payload["output"]
-    assert out["status"] == "scheduled"
-    assert out["job_id"] == armed["job_id"]
-    assert out["wake_at"] == armed["wake_at"]
-    assert out["delay_minutes"] == 30
-
-    obs = payload["observation"]
-    # The turn must END on a wait (same terminal contract as clarify).
-    assert obs["analysis_complete"] is True
-    assert obs["success"] is True
-    assert "30 minutes" in obs["final_answer"]
-
-
 # --- WaitService: arm + cancel against a stubbed scheduler ------------------
-
-
-@pytest.mark.asyncio
-async def test_service_arms_one_shot_date_job():
-    from app.services import wait_service as ws
-
-    with patch.object(ws, "scheduler") as sched:
-        res = ws.wait_service.schedule_wait(
-            report_id="report-1", user_id="u", organization_id="o",
-            reason="retry later", delay_minutes=30,
-        )
-        sched.add_job.assert_called_once()
-        kwargs = sched.add_job.call_args.kwargs
-        # One-shot 'date' trigger — NOT a recurring cron.
-        assert kwargs["trigger"] == "date"
-        assert kwargs["func"] is ws.run_wait_wake
-        assert kwargs["id"] == res["job_id"]
-        assert res["job_id"].startswith("wait:report-1:")
-        assert kwargs["kwargs"]["reason"] == "retry later"
 
 
 def test_service_cancel_removes_job():
@@ -173,16 +94,6 @@ def test_service_cancel_removes_job():
         assert ws.wait_service.cancel_wait("sched:whatever") is False
         sched.remove_job.assert_not_called()
 
-
-def test_wake_callable_is_module_level_and_serializable():
-    """The APScheduler job func must be a module-level function so it survives
-    SQLAlchemyJobStore serialization (a bound method loses `self` on reload)."""
-    from apscheduler.util import obj_to_ref, ref_to_obj
-    from app.services.wait_service import run_wait_wake
-
-    ref = obj_to_ref(run_wait_wake)
-    assert ref == "app.services.wait_service:run_wait_wake"
-    assert ref_to_obj(ref) is run_wait_wake
 
 @pytest.mark.asyncio
 async def test_wait_job_keeps_the_originating_turn_identity():

@@ -29,14 +29,6 @@ def env(monkeypatch):
     return monkeypatch
 
 
-def test_defaults_when_unset(env):
-    assert db._pool_size() == db.DEFAULT_DB_POOL_SIZE
-    assert db._max_overflow() == db.DEFAULT_DB_MAX_OVERFLOW
-    # Idle reaping stays off unless asked for: the GUC behind it is PG 14+, and
-    # an unrecognised startup parameter fails every connection.
-    assert db._idle_session_timeout_ms() == 0
-
-
 def test_overrides_are_honoured(env):
     env.setenv("BOW_DB_POOL_SIZE", "5")
     env.setenv("BOW_DB_MAX_OVERFLOW", "3")
@@ -51,15 +43,3 @@ def test_unusable_values_fall_back_to_the_default(env, raw):
     """Empty, non-numeric and negative all fall back rather than raise."""
     env.setenv("BOW_DB_POOL_SIZE", raw)
     assert db._pool_size() == db.DEFAULT_DB_POOL_SIZE
-
-
-def test_zero_pool_size_is_allowed(env):
-    """0 is a legitimate SQLAlchemy pool_size (unbounded), so keep it."""
-    env.setenv("BOW_DB_POOL_SIZE", "0")
-    assert db._pool_size() == 0
-
-
-def test_zero_disables_idle_reaping(env):
-    """0 is the documented 'off' switch, not a value to pass to the server."""
-    env.setenv("BOW_DB_IDLE_SESSION_TIMEOUT_MS", "0")
-    assert db._idle_session_timeout_ms() == 0

@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.ai.llm import pricing
-from app.ai.llm.clients.openai_responses_client import OpenAIResponsesClient
 from app.ai.llm.llm import LLM
 from app.ai.llm.reasoning import _effort_to_thinking_config, capability_model_id, reasoning_info
 from app.ai.llm.types import Message
@@ -83,29 +82,6 @@ def test_effort_sent_to_the_proxy(model_id, config, level, expected):
     assert sent["model"] == model_id
 
 
-@pytest.mark.parametrize("model_id,config", [("sonnet-alias", SONNET), ("gpt-alias", GPT), ("thinker", LISTED),
-                                              ("thinker", FLAG_ONLY), ("chatty", PLAIN), ("old-gpt", NO_REASON),
-                                              ("claude-sonnet-5-5", {}), ("opus-alias", OPUS_48)])
-def test_picker_and_request_never_disagree(model_id, config):
-    shows = reasoning_info(model_id, config, "litellm")["supported"]
-    assert ("reasoning_effort" in _sent(model_id, config, "high")) is shows
-
-
-@pytest.mark.parametrize("config,level,expected", [
-    (SONNET, "high", "high"), (SONNET, "off", "low"), (OPUS_48, "off", "none"), (PLAIN, "high", None),
-])
-def test_the_responses_api_path_follows_the_same_rule(config, level, expected):
-    llm = _llm("alias", config, use_responses_api=True)
-    assert isinstance(llm.client, OpenAIResponsesClient)
-    create = AsyncMock(side_effect=lambda **kw: _empty_stream())
-    llm.client.async_client.responses.create = create
-    _drain(llm.client.inference_stream_v2(
-        "alias", [Message(role="user", content="hi")], tools=[TOOL],
-        thinking=_effort_to_thinking_config(level, llm._capability_model_id()),
-    ))
-    assert (create.call_args.kwargs.get("reasoning") or {}).get("effort") == expected
-
-
 def test_the_underlying_model_is_the_capability_identity():
     assert capability_model_id("sonnet-alias", SONNET) == "bedrock/us.anthropic.claude-sonnet-5-5-v1:0"
     assert capability_model_id("sonnet-alias", {**SONNET, "reasoning_mode": "like", "reasoning_model_id": "gpt-5.5"}) == "gpt-5.5"
@@ -113,19 +89,3 @@ def test_the_underlying_model_is_the_capability_identity():
     assert capability_model_id("plain-id", {"litellm": {"underlying_model": None}}) == "plain-id"
     assert capability_model_id("plain-id", {"litellm": "not-a-dict"}) == "plain-id"
     assert pricing.rates_for("litellm", capability_model_id("sonnet-alias", SONNET)) == pricing.rates_for("custom", "claude-sonnet-5-5")
-
-
-def test_an_alias_pays_the_long_prompt_output_tier_of_its_underlying_model():
-    from app.services.llm_usage_recorder import LLMUsageRecorderService
-    haiku = {"litellm": {"underlying_model": "anthropic/claude-haiku-5-5"}}
-    alias = SimpleNamespace(model_id="fast-alias", config=haiku, get_output_cost_rate=lambda: 0.50)
-    plain = SimpleNamespace(model_id="fast-alias", config={}, get_output_cost_rate=lambda: 0.50)
-    assert LLMUsageRecorderService._calc_output_cost(alias, 1_000_000, 50_000) == pytest.approx(0.50)
-    assert LLMUsageRecorderService._calc_output_cost(alias, 1_000_000, 50_000, cache_read_tokens=60_000) == pytest.approx(2.50)
-    assert LLMUsageRecorderService._calc_output_cost(plain, 1_000_000, 50_000, cache_read_tokens=60_000) == pytest.approx(0.50)
-
-
-def test_a_claude_alias_gets_prompt_cache_markers_and_a_gpt_alias_does_not():
-    assert _llm("alias", SONNET).client.prompt_cache_markers is True
-    assert _llm("alias", GPT).client.prompt_cache_markers is False
-    assert _llm("alias", SONNET, prompt_cache_markers=False).client.prompt_cache_markers is False

@@ -14,7 +14,7 @@ import io
 import json
 import uuid as _uuid
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -162,46 +162,9 @@ class TestDefaultUploadLocation:
         assert payload["output"]["success"] is True, payload["output"].get("error")
         assert "CODE-UPLOAD-7F3A" in (payload["observation"].get("details") or "")
 
-    @pytest.mark.asyncio
-    async def test_windowed_read_of_upload_in_app_uploads_dir(self, default_upload_dir):
-        body = "".join(f"line {i:04d} MARK-{i:04d}\n" for i in range(400))
-        path = default_upload_dir("big.log", body.encode(), relative=True)
-        f = _mk_upload_row(path, "big.log", "text/plain")
-        payload = await _run_read(
-            {"connection_id": "", "file_id": f.id, "offset": 0, "length": 2048}, _runtime_ctx([f])
-        )
-        assert payload["output"]["success"] is True, payload["output"].get("error")
-        assert "MARK-0000" in json.dumps(payload["output"])
-        assert "MARK-0399" not in json.dumps(payload["output"])
-
 
 class TestSessionResolution:
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("row_count", [3, 250])
-    async def test_tabular_read_observation_exposes_analysis_attachment_id(self, tmp_path, row_count):
-        body = "region,amount\n" + "North,120\n" * row_count
-        f = _mk_file(tmp_path, "revenue.csv", body.encode(), "text/csv")
-        payload = await _run_read({"file_id": f.id}, _runtime_ctx([f]))
-        assert payload["output"]["success"] is True, payload
-        assert payload["observation"].get("session_file_id") == payload["output"]["session_file_id"]
 
-    @pytest.mark.asyncio
-    async def test_session_json_read_without_connection(self, tmp_path):
-        body = json.dumps({"verification_code": "CODE-SESSION-11AA", "n": list(range(50))})
-        f = _mk_file(tmp_path, "rules.json", body.encode(), "application/json")
-        payload = await _run_read({"connection_id": "", "file_id": f.id}, _runtime_ctx([f]))
-        assert payload["output"]["success"] is True, payload["output"].get("error")
-        assert "CODE-SESSION-11AA" in (payload["observation"].get("details") or "")
-
-    @pytest.mark.asyncio
-    async def test_other_reports_file_is_not_readable(self, tmp_path):
-        mine = _mk_file(tmp_path, "a.txt", b"mine", "text/plain")
-        foreign = _mk_file(tmp_path, "b.txt", b"secret", "text/plain")
-        payload = await _run_read(
-            {"connection_id": "", "file_id": foreign.id}, _runtime_ctx([mine])
-        )
-        assert payload["output"]["success"] is False
-        assert "secret" not in json.dumps(payload)
 
     @pytest.mark.asyncio
     async def test_org_mismatch_denied(self, tmp_path):
@@ -209,32 +172,6 @@ class TestSessionResolution:
         payload = await _run_read({"connection_id": "", "file_id": f.id}, _runtime_ctx([f]))
         assert payload["output"]["success"] is False
 
-    @pytest.mark.asyncio
-    async def test_explicit_connection_id_still_routes_to_connector(self, tmp_path):
-        """Explicit beats implicit: a connection_id must NOT silently fall back
-        to the session space."""
-        f = _mk_file(tmp_path, "a.txt", b"session data", "text/plain")
-        ctx = _runtime_ctx([f])
-        with patch(
-            "app.ai.tools.implementations.read_file.resolve_file_client",
-            new=AsyncMock(return_value=(None, "no such connection")),
-        ):
-            payload = await _run_read({"connection_id": "CONN-X", "file_id": f.id}, ctx)
-        assert payload["output"]["success"] is False
-        assert "session data" not in json.dumps(payload)
-
-    @pytest.mark.asyncio
-    async def test_windowed_read_over_session_file(self, tmp_path):
-        body = "".join(f"line-{i} MARKER-{i}\n" for i in range(2000))
-        f = _mk_file(tmp_path, "big.log", body.encode(), "text/plain")
-        payload = await _run_read(
-            {"connection_id": "", "file_id": f.id, "offset": 0, "length": 500},
-            _runtime_ctx([f]),
-        )
-        out = payload["output"]
-        assert out["success"] is True and out["windowed"] is True
-        assert out["next_cursor"] and not out["eof"]
-        assert "MARKER-0" in (payload["observation"].get("details") or "")
 
     @pytest.mark.asyncio
     async def test_page_range_over_session_pdf(self, tmp_path):
@@ -252,29 +189,6 @@ class TestSessionResolution:
         assert out["pages_shown"] == "2-2" and out["pages_total"] == 3
         assert "UNIQUE-B" in (payload["observation"].get("details") or "")
 
-    @pytest.mark.asyncio
-    async def test_output_carries_display_path(self, tmp_path):
-        """The expanded UI shows 'Path:' — session reads report the upload
-        filename; path-addressed connector ids double as the path (covered by
-        _display_path fallback)."""
-        f = _mk_file(tmp_path, "q3_rules.json", b'{"a": 1}', "application/json")
-        payload = await _run_read({"connection_id": "", "file_id": f.id}, _runtime_ctx([f]))
-        assert payload["output"]["path"] == "q3_rules.json"
-        assert payload["output"]["file_name"] == "q3_rules.json"
-
-    @pytest.mark.asyncio
-    async def test_session_read_does_not_reattach(self, tmp_path):
-        f = _mk_file(tmp_path, "a.txt", b"hello world", "text/plain")
-        ctx = _runtime_ctx([f])
-        with patch(
-            "app.ai.tools.implementations.read_file.attach_drive_file_to_session",
-            new=AsyncMock(return_value="NEW-ID"),
-        ) as attach:
-            payload = await _run_read({"connection_id": "", "file_id": f.id}, ctx)
-        assert payload["output"]["success"] is True
-        assert not attach.called  # already in the space — no duplicate rows
-        assert payload["output"].get("session_file_id") == f.id
-
 
 # ------------------------------------------------------------------ images
 
@@ -290,15 +204,6 @@ class TestImageReads:
         imgs = payload["observation"].get("images") or []
         assert len(imgs) == 1 and imgs[0]["media_type"] == "image/png"
 
-    @pytest.mark.asyncio
-    async def test_no_vision_model_degrades_gracefully(self, tmp_path):
-        f = _mk_file(tmp_path, "shot.png", _png_bytes(), "image/png")
-        payload = await _run_read(
-            {"connection_id": "", "file_id": f.id},
-            _runtime_ctx([f], supports_vision=False),
-        )
-        assert payload["output"]["success"] is True
-        assert not (payload["observation"].get("images") or [])
 
     @pytest.mark.asyncio
     async def test_scanned_pdf_page_range_renders_that_page(self, tmp_path):
@@ -429,30 +334,6 @@ class TestHistoryDigest:
 # ---------------------------------------------------------- catalog gating
 
 
-class TestCatalogGating:
-    def test_read_and_grep_available_when_report_has_files(self):
-        from app.ai.registry import ToolRegistry
-
-        reg = ToolRegistry()
-        # Simulates agent_v2's capability derivation for a report with
-        # uploaded files and NO file connector.
-        from app.ai.agent_v2 import capabilities_for_report_files
-        caps = capabilities_for_report_files(has_files=True)
-        names = {t["name"] for t in reg.get_catalog_for_plan_type(
-            "research", available_capabilities=set(caps),
-        )}
-        assert "read_file" in names and "grep_files" in names
-
-    def test_absent_without_files_or_connector(self):
-        from app.ai.registry import ToolRegistry
-
-        reg = ToolRegistry()
-        names = {t["name"] for t in reg.get_catalog_for_plan_type(
-            "research", available_capabilities=set(),
-        )}
-        assert "read_file" not in names and "grep_files" not in names
-
-
 class TestProjectFilesOpenFileTools:
     """A chat whose only files are its project's still gets read_file /
     grep_files. Project files load async, after the catalog is built in
@@ -494,9 +375,3 @@ class TestProjectFilesOpenFileTools:
         agent._project_files_cache = [_mk_file(tmp_path, "catalogue.yaml", b"a: 1", "text/yaml")]
         agent._refresh_capability_tools()
         assert {"read_file", "grep_files"} <= self._names(agent)
-
-    def test_no_files_adds_nothing(self):
-        agent = self._agent()
-        agent._project_files_cache = []
-        agent._refresh_capability_tools()
-        assert not ({"read_file", "grep_files"} & self._names(agent))

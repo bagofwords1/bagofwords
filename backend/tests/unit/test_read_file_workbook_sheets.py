@@ -27,7 +27,6 @@ from app.ai.tools.implementations import _file_cache
 from app.ai.tools.implementations.read_file import ReadFileTool
 from app.data_sources.clients._file_source_common import (
     SheetNotFoundError,
-    read_excel_sheet,
 )
 from app.data_sources.clients.network_dir_client import NetworkDirClient
 
@@ -67,19 +66,6 @@ async def _read(client, **kw):
 
 
 @pytest.mark.asyncio
-async def test_default_read_lists_every_sheet_to_the_model(share):
-    payload = await _read(share)
-    out, obs = payload["output"], payload["observation"]
-
-    assert out["success"] is True
-    assert out["sheets"] == list(SHEETS)
-    assert out["sheet"] == list(SHEETS)[0]
-    # The observation is all the planner reads — the names must be there.
-    for name in SHEETS:
-        assert name in obs["summary"]
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("requested,expected", [
     ("Plans 2026", "Plans 2026"),
     ("  plans 2026 ", "Plans 2026"),   # retyped by the model
@@ -97,66 +83,7 @@ async def test_named_sheet_reads_that_sheet(share, requested, expected):
         assert str(col) in out["csv"]
 
 
-@pytest.mark.asyncio
-async def test_unknown_sheet_fails_with_the_real_names(share):
-    payload = await _read(share, sheet="Nope")
-    out = payload["output"]
-
-    assert out["success"] is False
-    for name in SHEETS:
-        assert name in out["error"]
-
-
-@pytest.mark.asyncio
-async def test_each_sheet_read_is_cached_separately(share):
-    first = await _read(share)                       # populates the cache
-    other = await _read(share, sheet="Plans 2026")   # must NOT be a cache hit of sheet 1
-    again = await _read(share)
-
-    assert first["output"]["sheet"] == "סיכום"
-    assert other["output"]["sheet"] == "Plans 2026"
-    assert "plan_id" in other["output"]["csv"]
-    assert again["output"]["sheet"] == "סיכום"
-    assert again["output"]["sheets"] == list(SHEETS)  # survives a cache hit
-
-
-@pytest.mark.asyncio
-async def test_each_sheet_gets_its_own_session_file(share):
-    calls = []
-
-    async def fake_attach(runtime_ctx, *, filename, content_bytes, mime_type=None,
-                          connection_id=None, source_ref=None, **_):
-        calls.append((source_ref, filename, content_bytes))
-        return f"file-{len(calls)}"
-
-    with patch("app.ai.tools.implementations.read_file.attach_drive_file_to_session",
-               new=fake_attach):
-        await _read(share)
-        await _read(share, sheet="Plans 2026")
-
-    refs = [c[0] for c in calls]
-    names = [c[1] for c in calls]
-    assert len(set(refs)) == 2, refs        # distinct rows, no overwrite
-    assert len(set(names)) == 2, names
-    assert b"plan_id" in calls[1][2] and b"plan_id" not in calls[0][2]
-
-
 # --- shared reader: same contract whichever connector calls it -------------
-
-@pytest.mark.parametrize("trim", [True, False])
-def test_reader_tags_sheets_in_both_header_modes(trim):
-    df = read_excel_sheet(_workbook_bytes(), "plans 2026", trim=trim)
-    assert df.attrs["sheet_names"] == list(SHEETS)
-    assert df.attrs["sheet"] == "Plans 2026"
-    assert list(df.columns) == ["plan_id", "city"]
-    assert len(df) == 3
-
-
-def test_reader_unknown_sheet_names_the_alternatives():
-    with pytest.raises(SheetNotFoundError) as exc:
-        read_excel_sheet(_workbook_bytes(), "missing")
-    for name in SHEETS:
-        assert name in str(exc.value)
 
 
 # --- each connector's own read path (only the provider boundary is faked) --

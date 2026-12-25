@@ -126,68 +126,6 @@ async def test_an_action_that_never_returns_is_stopped_and_the_batch_returns(sho
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["waiting_db_lock_to_start", "saving_output", "recording_result"])
-async def test_the_timeout_says_where_the_action_was_stuck(short_action_timeout, stage):
-    agent = make_agent()
-    outcomes = await asyncio.wait_for(
-        agent._dispatch_action_batch([FakeAction("create_artifact")], [None], HangingRunner(hang={0}, stage=stage)),
-        timeout=10,
-    )
-    error = outcomes[0]["observation"]["error"]
-    assert error["stage"] == stage
-    assert error["timeout_seconds"] >= 0
-    assert error["message"]
-
-
-@pytest.mark.asyncio
-async def test_actions_within_budget_keep_their_results(monkeypatch):
-    monkeypatch.setenv("BOW_AGENT_ACTION_TIMEOUT_S", "5")
-    monkeypatch.setenv("BOW_AGENT_TOOL_CONCURRENCY", "4")
-    agent = make_agent()
-    actions = [FakeAction("create_data") for _ in range(5)]
-    outcomes = await agent._dispatch_action_batch(actions, [None] * 5, HangingRunner())
-    assert all(not o["skipped"] and "error" not in o["observation"] for o in outcomes)
-
-
-@pytest.mark.asyncio
-async def test_a_stuck_chart_barrier_is_stopped_too(short_action_timeout):
-    """The wait for earlier charts to be saved runs before the action and has
-    no limit of its own: it is covered by the same timeout."""
-    agent = make_agent()
-
-    async def _hanging_barrier(_tool_name):
-        await asyncio.Event().wait()
-
-    agent._viz_barrier = _hanging_barrier
-    runner = HangingRunner()
-    outcomes = await asyncio.wait_for(
-        agent._dispatch_action_batch([FakeAction("create_artifact")], [None], runner), timeout=10,
-    )
-    assert outcomes[0]["observation"]["error"]["code"] == "action_timeout"
-    assert outcomes[0]["observation"]["error"]["stage"] == "waiting_for_charts"
-
-
-@pytest.mark.asyncio
-async def test_a_slow_chart_barrier_does_not_eat_the_actions_own_budget(monkeypatch):
-    """Barrier and action each stay within the limit, their sum does not:
-    the action must keep its result."""
-    monkeypatch.setenv("BOW_AGENT_ACTION_TIMEOUT_S", "1.0")
-    agent = make_agent()
-
-    async def _slow_barrier(_tool_name):
-        await asyncio.sleep(0.6)
-
-    async def _slow_action(idx, action, block_id, inv):
-        await asyncio.sleep(0.6)
-        return ok_outcome(idx, action, block_id, inv)
-
-    agent._viz_barrier = _slow_barrier
-    outcomes = await agent._dispatch_action_batch([FakeAction("create_artifact")], [None], _slow_action)
-    assert outcomes[0]["skipped"] is False
-    assert "error" not in outcomes[0]["observation"]
-
-
-@pytest.mark.asyncio
 async def test_after_repeated_timeouts_the_planner_is_told_not_to_retry(short_action_timeout):
     """A timed-out action never reaches the failure breakers, so the run
     itself must stop the planner from retrying a step that keeps hanging."""

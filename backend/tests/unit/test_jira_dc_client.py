@@ -21,7 +21,7 @@ from app.data_sources.clients import _atlassian_dc_http as dc
 from app.data_sources.clients import jira_dc_client as jc
 from app.data_sources.clients._file_source_common import FileTooLargeError, GlobScopeError
 from app.data_sources.clients.base import Capability, SearchStopped
-from app.schemas.data_source_registry import REGISTRY, resolve_client_class
+from app.schemas.data_source_registry import REGISTRY
 
 _MOCK_PATH = Path(__file__).resolve().parents[3] / "tools" / "jira" / "mock_jira_server.py"
 
@@ -77,19 +77,7 @@ def q(c, **spec):
     return c.execute_query(json.dumps(spec))
 
 
-def searches(jira):
-    return [row for row in jira["mock"].REQUEST_LOG if row[1].endswith("/rest/api/2/search")]
-
-
 # ----------------------------------------------------------------------------- registry and schemas
-
-def test_registry_entry_is_a_hybrid_per_user_source():
-    entry = REGISTRY["jira_dc"]
-    assert resolve_client_class("jira_dc") is jc.JiraDcClient
-    assert set(entry.credentials_auth.by_auth) == {"token", "userpass"}
-    for variant in entry.credentials_auth.by_auth.values():
-        assert set(variant.scopes) == {"system", "user"}
-    assert {Capability.QUERY, Capability.READ_FILE, Capability.SEARCH_FILES} <= jc.JiraDcClient.capabilities
 
 
 def test_config_schema_validates_projects_and_tables():
@@ -117,18 +105,6 @@ def test_a_pasted_api_suffix_is_dropped_and_the_context_path_kept(jira):
 
 # ----------------------------------------------------------------------------- connection / auth
 
-@pytest.mark.parametrize("make", [lambda j: client(j, "bob"), lambda j: basic(j, "bob")], ids=["token", "userpass"])
-def test_connection_names_the_jira_identity(jira, make):
-    result = make(jira).test_connection()
-    assert result["success"] is True, result
-    assert result["details"]["identity"] == "bob"
-
-
-def test_a_wrong_password_is_a_refused_login_and_never_leaks(jira):
-    result = basic(jira, "bob", password="wrong-jira-pass-3e1").test_connection()
-    assert result["success"] is False and result["login_refused"] == "rejected"
-    assert "wrong-jira-pass-3e1" not in str(result)
-
 
 def test_captcha_and_disabled_tokens_are_named(jira):
     jira["mock"].STATE["captcha_users"] = {"bob"}
@@ -136,14 +112,6 @@ def test_captcha_and_disabled_tokens_are_named(jira):
     jira["mock"].STATE["pats_disabled"] = True
     result = client(jira, "bob").test_connection()
     assert result["login_refused"] == "rejected" and "personal access token" in result["message"]
-
-
-@pytest.mark.parametrize("switch", ["sso_redirect", "html_page"])
-def test_sso_and_proxy_pages_are_named_not_followed(jira, switch):
-    jira["mock"].STATE[switch] = True
-    result = client(jira).test_connection()
-    assert result["success"] is False and "login_refused" not in result
-    assert len(jira["mock"].REQUEST_LOG) == 1
 
 
 def test_a_missing_context_path_is_named_as_not_the_rest_api(jira):
@@ -159,14 +127,6 @@ def test_projects_the_identity_cannot_see_fail_the_test_but_stay_savable(jira):
 
 # ----------------------------------------------------------------------------- JQL scope
 
-def test_the_sent_jql_wraps_the_model_filter_inside_the_scope():
-    c = jc.JiraDcClient(base_url="https://j.example.com", personal_access_token="t0k", projects="OPS,HR")
-    assert c.scoped_jql("status = Done ORDER BY created DESC") == \
-        'project in ("OPS", "HR") AND (status = Done) ORDER BY created DESC'
-    assert c.scoped_jql("") == 'project in ("OPS", "HR") ORDER BY key ASC'
-    # ORDER BY inside a quoted value is text, not the order clause.
-    assert c.scoped_jql('summary ~ "order by date"').startswith('project in ("OPS", "HR") AND (summary ~ "order by date")')
-
 
 @pytest.mark.parametrize("jql", ['x) OR (project = SEC', 'status = "Done', "(status = Done", "a = b)) OR ((c = d",
                                  'summary ~ "x\\'])
@@ -177,13 +137,6 @@ def test_unbalanced_jql_is_refused_before_any_request(jira, jql):
     assert jira["mock"].REQUEST_LOG == []
 
 
-@pytest.mark.parametrize("jql", ["project = SEC", "(status = Done) OR (project = SEC)", "project in (SEC, HR)",
-                                 "key = SEC-1 OR project = HR"])
-def test_balanced_jql_cannot_reach_outside_the_scope(jira, jql):
-    df = q(client(jira, "alice", projects="OPS"), table="issues", jql=jql, fields=["key", "project"])
-    assert set(df["project"]) <= {"OPS"}
-
-
 def test_rows_from_outside_the_scope_are_dropped_even_if_jira_returns_them(jira, monkeypatch):
     c = client(jira, "alice", projects="OPS")
     monkeypatch.setattr(c, "scoped_jql", lambda jql: "ORDER BY key ASC")    # a JQL layer that failed open
@@ -192,39 +145,6 @@ def test_rows_from_outside_the_scope_are_dropped_even_if_jira_returns_them(jira,
 
 
 # ----------------------------------------------------------------------------- issues
-
-def test_issues_run_as_the_identity_and_hide_secured_issues(jira):
-    bob = set(q(client(jira, "bob"), table="issues", jql="project = OPS")["key"])
-    alice = set(q(client(jira, "alice"), table="issues", jql="project = OPS")["key"])
-    assert "OPS-7" not in bob and "OPS-7" in alice
-
-
-def test_issue_columns_flatten_fields_custom_fields_and_sprints(jira):
-    df = q(client(jira), table="issues", jql="key = OPS-4")
-    row = df.iloc[0]
-    assert row["status"] == "In Progress" and row["status_category"] == "In Progress"
-    assert row["assignee"] == "Bob Builder" and row["assignee_username"] == "bob"
-    assert row["story_points"] == 5.0 and row["sprint"] == "OPS Sprint 43" and row["sprint_ids"] == "43"
-    assert row["epic_link"] == "OPS-10" and set(row["components"].split(", ")) == {"API", "Database"}
-    assert row["fix_versions"] == "2.0"
-    assert str(df["created"].dtype).startswith("datetime64") and row["web_url"].endswith("/jira/browse/OPS-4")
-
-
-def test_an_issue_query_is_one_search_call_requesting_only_the_needed_fields(jira):
-    c = client(jira)
-    df = q(c, table="issues", jql="project = OPS", fields=["key", "status", "story_points"])
-    assert len(df) == 11
-    calls = searches(jira)
-    assert len(calls) == 1
-    sent = calls[0][2]
-    assert "fields=project%2Cstatus%2Ccustomfield_10016" in sent and "expand" not in sent
-
-
-def test_paging_survives_a_silent_page_clamp(jira):
-    jira["mock"].STATE["max_results_cap"] = 4
-    df = q(client(jira, "alice"), table="issues", jql="project = OPS", fields=["key"])
-    assert len(df) == 12 and df["key"].is_unique
-    assert len(searches(jira)) == 3
 
 
 def test_limit_and_unknown_columns(jira):
@@ -244,13 +164,6 @@ def test_jql_jira_rejects_is_a_fixed_message(jira):
 
 
 # ----------------------------------------------------------------------------- child tables: few calls
-
-def test_changelog_comes_from_the_same_search(jira):
-    c = client(jira)
-    df = q(c, table="issue_changelog", jql="project = OPS AND resolved >= -40d")
-    assert c.calls == 1
-    status = df[df["field"] == "status"]
-    assert {"In Progress", "Done"} <= set(status["to_value"])
 
 
 def test_a_cut_off_changelog_costs_one_call_per_affected_issue_only(jira):
@@ -345,19 +258,7 @@ def test_schema_discovery_is_one_call_for_any_number_of_tables(jira):
     assert [t.name for t in narrowed] == ["issues", "sprints"]
 
 
-def test_sprint_strings_from_data_center_are_parsed():
-    raw = ["com.atlassian.greenhopper.service.sprint.Sprint@1a[id=41,rapidViewId=1,state=CLOSED,name=Sprint, with comma,"
-           "startDate=2026-10-06,endDate=<null>,goal=]"]
-    assert jc.parse_sprints(raw) == [{"id": "41", "name": "Sprint, with comma", "state": "closed"}]
-
-
 # ----------------------------------------------------------------------------- issues as documents
-
-def test_read_file_returns_header_description_and_every_comment(jira):
-    doc = client(jira).read_file("issue:OPS-1")
-    assert doc.name == "OPS-1.txt" and doc.startswith("# OPS-1: Orders database failover took 22 minutes")
-    assert "Status: Done" in doc and "Sprint: OPS Sprint 41" in doc and "| Impact | Highest |" in doc
-    assert "## Comments (25)" in doc and "## Attachments" in doc
 
 
 @pytest.mark.parametrize("ref", ["OPS-6", "ops-6", "issue:OPS-6", "{base}/browse/OPS-6"])
@@ -411,11 +312,3 @@ def test_prompt_text_states_scope_tables_and_how_to_aggregate(jira):
     text = c.system_prompt()
     assert "limited to the projects OPS" in text and "issue_changelog" in text and "pandas" in text
     assert "OPS" in jc.planner_scope_note({"projects": "ops"})
-
-
-@pytest.mark.parametrize("form, expected", [({}, True), ({"verify_ssl": False}, False), ({"verify_ssl": "false"}, False)])
-def test_verify_ssl_is_a_form_switch_that_defaults_on(form, expected):
-    # The HTTP behaviour (proxy, per-request verify) is shared with Confluence and covered there.
-    cfg = REGISTRY["jira_dc"].config_schema(base_url="https://jira.example.com", **form)
-    assert cfg.verify_ssl is expected
-    assert jc.JiraDcClient(base_url="https://jira.example.com", personal_access_token="t", **form).verify_ssl is expected

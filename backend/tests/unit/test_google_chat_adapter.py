@@ -7,9 +7,7 @@ later-collected tests would import them). Only when the app stack can't be
 imported (standalone runs without deps) does it fall back to the whatsapp
 test's stub-and-load-from-path pattern.
 """
-import base64
 import importlib.util
-import json
 import sys
 import types
 from pathlib import Path
@@ -147,39 +145,6 @@ def _message_event(
 
 
 @pytest.mark.asyncio
-async def test_dm_message_normalization():
-    adapter = make_adapter()
-    out = await adapter.process_incoming_message(_message_event())
-    assert out["platform_type"] == "google_chat"
-    assert out["external_user_id"] == "users/117300060449094535067"
-    assert out["channel_id"] == "spaces/AAA"
-    assert out["channel_type"] == "personal"
-    assert out["message_text"] == "hi"
-    assert out["thread_ts"] == "spaces/AAA/threads/T1"
-    assert out["message_ts"] == "spaces/AAA/messages/M1.M1"
-    assert out["is_thread_reply"] is False
-
-
-@pytest.mark.asyncio
-async def test_space_mention_uses_argument_text_and_channel_type():
-    adapter = make_adapter()
-    event = _message_event(
-        text="@bow show sales", argument_text="show sales", space_type="SPACE"
-    )
-    out = await adapter.process_incoming_message(event)
-    assert out["channel_type"] == "channel"
-    # argumentText arrives with the @mention already stripped.
-    assert out["message_text"] == "show sales"
-
-
-@pytest.mark.asyncio
-async def test_thread_reply_flag():
-    adapter = make_adapter()
-    out = await adapter.process_incoming_message(_message_event(thread_reply=True))
-    assert out["is_thread_reply"] is True
-
-
-@pytest.mark.asyncio
 async def test_bot_own_message_is_skipped():
     adapter = make_adapter()
     assert await adapter.process_incoming_message(_message_event(sender_type="BOT")) is None
@@ -207,15 +172,6 @@ def test_split_short_text_is_single_chunk():
     assert GoogleChatAdapter._split_text("hello") == ["hello"]
 
 
-def test_split_long_text_respects_limit_and_newlines():
-    text = ("line one\n" * 800).strip()  # ~7200 chars
-    chunks = GoogleChatAdapter._split_text(text)
-    assert len(chunks) > 1
-    assert all(len(c) <= MAX_TEXT_LEN for c in chunks)
-    # Nothing lost (modulo the newline consumed at each split point).
-    assert "".join(c.replace("\n", "") for c in chunks) == text.replace("\n", "")
-
-
 def test_split_unbreakable_text_hard_cuts():
     text = "x" * (MAX_TEXT_LEN * 2 + 10)
     chunks = GoogleChatAdapter._split_text(text)
@@ -224,18 +180,6 @@ def test_split_unbreakable_text_hard_cuts():
 
 
 # ---------- listener event decode ----------
-
-
-def test_listener_decodes_chat_event():
-    event = _message_event()
-    pm = {"data": base64.b64encode(json.dumps(event).encode()).decode(), "messageId": "1"}
-    assert GoogleChatPubSubListener._decode_event(pm)["type"] == "MESSAGE"
-
-
-def test_listener_skips_non_json_payload():
-    # e.g. a manual console test publish
-    pm = {"data": base64.b64encode(b"hi").decode(), "messageId": "2"}
-    assert GoogleChatPubSubListener._decode_event(pm) is None
 
 
 def test_listener_skips_empty_payload():

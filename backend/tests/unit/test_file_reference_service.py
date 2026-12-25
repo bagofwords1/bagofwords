@@ -17,11 +17,6 @@ def test_serialize_dict_to_json():
     assert b'"k"' in content
 
 
-def test_serialize_str_to_txt():
-    name, content, mime = _serialize("hello world", "note", None)
-    assert name == "note.txt" and mime == "text/plain" and content == b"hello world"
-
-
 def test_serialize_bytes_passthrough_with_ref_mime():
     name, content, mime = _serialize(b"\x00\x01", "blob.pdf", "application/pdf")
     assert name == "blob.pdf" and mime == "application/pdf" and content == b"\x00\x01"

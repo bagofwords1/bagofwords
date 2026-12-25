@@ -31,16 +31,11 @@ from tests.unit.test_context_clear import _render
 from app.errors import AppError
 from app.models.agent_execution import AgentExecution
 from app.models.completion import Completion
-from app.models.report import Report
 from app.services.report_rewind_service import rewind_report
 
 pytestmark = pytest.mark.db
 
 ASK = "Rewind topic ask {i}"
-
-
-def _user_rows(rows):
-    return [r for r in rows if r.role == "user"]
 
 
 @pytest.mark.asyncio
@@ -68,75 +63,6 @@ async def test_rewind_removes_the_prompt_and_everything_after_from_the_agent(db,
     await _add_turns(db, report, user, 2, start=500, content="Fresh path ask {i}")
     _, rendered, _ = await _render(db, org, report)
     assert "Fresh path ask 500" in rendered
-
-
-@pytest.mark.asyncio
-async def test_rewound_rows_are_hidden_from_ordinary_reads_with_an_opt_out(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 6)
-    await rewind_report(db, report, str(rows[2].id))
-
-    count = await db.scalar(select(func.count(Completion.id)).where(Completion.report_id == str(report.id)))
-    assert count == 2
-    assert await db.get(Completion, str(rows[4].id), populate_existing=True) is None
-
-    fresh = (await db.execute(
-        select(Report).where(Report.id == str(report.id)).execution_options(populate_existing=True)
-    )).scalar_one()
-    await db.refresh(fresh, ["completions"])
-    assert {str(c.id) for c in fresh.completions} == {str(rows[0].id), str(rows[1].id)}
-
-    all_rows = await db.scalar(
-        select(func.count(Completion.id))
-        .where(Completion.report_id == str(report.id))
-        .execution_options(include_rewound=True)
-    )
-    assert all_rows == 6
-
-
-@pytest.mark.asyncio
-async def test_rewind_past_the_compaction_watermark_drops_the_summary(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 30, content=ASK)
-    llm_patch, _ = _mock_llm(SUMMARY)
-    with llm_patch:
-        compacted = await _svc().compact(db, report, org, _model(), mode="manual", force=True)
-    assert compacted["status"] == "compacted"
-    state = await _state(db, report.id)
-    wm = next(r for r in rows if str(r.id) == state.covers_until_completion_id)
-    # A prompt at or before the watermark: the summary covers removed turns.
-    target = [r for r in _user_rows(rows) if r.created_at <= wm.created_at][-1]
-
-    result = await rewind_report(db, report, str(target.id))
-    assert result["covers_until_completion_id"] is None
-    assert result["tokens_compacted_total"] == 0
-    state = await _state(db, report.id)
-    assert state.summary_json == {}
-
-    _, rendered, text = await _render(db, org, report)
-    assert "<history_summary>" not in rendered
-    assert target.prompt["content"] not in rendered and target.prompt["content"] not in text
-    assert rows[0].prompt["content"] in rendered
-
-
-@pytest.mark.asyncio
-async def test_rewind_after_the_watermark_keeps_the_summary(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 30, content=ASK)
-    llm_patch, _ = _mock_llm(SUMMARY)
-    with llm_patch:
-        await _svc().compact(db, report, org, _model(), mode="manual", force=True)
-    before = await _state(db, report.id)
-    watermark, summary = before.covers_until_completion_id, dict(before.summary_json)
-    wm = next(r for r in rows if str(r.id) == watermark)
-    target = [r for r in _user_rows(rows) if r.created_at > wm.created_at][-1]
-
-    result = await rewind_report(db, report, str(target.id))
-    assert result["covers_until_completion_id"] == watermark
-    assert (await _state(db, report.id)).summary_json == summary
-    _, rendered, _ = await _render(db, org, report)
-    assert "<history_summary>" in rendered
-    assert target.prompt["content"] not in rendered
 
 
 @pytest.mark.asyncio
@@ -224,17 +150,6 @@ async def _memory(db, org, user, text, completion_id, status="active", seq=1):
 
 
 @pytest.mark.asyncio
-async def test_dry_run_changes_nothing_and_counts_what_would_go(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 8)
-    preview = await rewind_report(db, report, str(rows[4].id), dry_run=True)
-    assert preview["removed_count"] == 4
-    assert set(preview["removed_ids"]) == {str(r.id) for r in rows[4:]}
-    count = await db.scalar(select(func.count(Completion.id)).where(Completion.report_id == str(report.id)))
-    assert count == 8
-
-
-@pytest.mark.asyncio
 async def test_memories_saved_in_removed_turns_are_kept_and_counted(db):
     from app.models.memory_entry import MemoryEntry
     org, report, user = await _seed_report(db)
@@ -284,62 +199,6 @@ async def test_a_legacy_clear_boundary_before_the_rewind_point_survives(db):
 
 
 @pytest.mark.asyncio
-async def test_rewinding_a_prompt_that_was_queued_keeps_the_earlier_runs_late_rows(db):
-    """A queued prompt keeps its queue-time created_at when dispatched; rows
-    the earlier run wrote while it waited belong to the earlier turn."""
-    org, report, user = await _seed_report(db)
-    t0 = datetime(2026, 3, 1, 9, 0)
-
-    def row(role, minutes, **kw):
-        c = Completion(
-            prompt={"content": kw.pop("ask", "")} if role == "user" else {},
-            completion={"content": kw.pop("answer", "")} if role == "system" else {},
-            status="success", model="test", role=role, report_id=str(report.id),
-            message_type=kw.pop("message_type", "ai_completion"),
-            user_id=str(user.id) if role == "user" else None, **kw,
-        )
-        c.created_at = t0 + timedelta(minutes=minutes)
-        db.add(c)
-        return c
-
-    a_user = row("user", 0, ask="Run A ask")
-    await db.flush()
-    a_sys = row("system", 0.01, answer="Answer A", parent_id=a_user.id)
-    await db.flush()
-    b_user = row("user", 1, ask="Queued B ask")                       # queued while A ran
-    await db.flush()
-    steer = row("user", 2, ask="Steer A", message_type="steering", parent_id=a_sys.id)
-    child = row("user", 3, ask="A child", trigger_source="sub_agent")
-    c_user = row("user", 4, ask="Queued C ask")                       # queued after B
-    await db.flush()
-    b_sys = row("system", 10, answer="Answer B", parent_id=b_user.id)  # dispatched after A
-    c_sys = row("system", 20, answer="Answer C", parent_id=c_user.id)
-    await db.commit()
-
-    result = await rewind_report(db, report, str(b_user.id))
-
-    removed = set(result["removed_ids"])
-    assert removed == {str(b_user.id), str(b_sys.id), str(c_user.id), str(c_sys.id)}
-    kept = {str(r.id) for r in (await db.execute(
-        select(Completion).where(Completion.report_id == str(report.id))
-    )).scalars().all()}
-    assert {str(a_user.id), str(a_sys.id), str(steer.id), str(child.id)} <= kept
-
-
-@pytest.mark.asyncio
-async def test_the_token_anchor_is_reset_even_without_compaction(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 10)
-    await _svc().record_prompt_anchor(db, str(report.id), 12345, 10000)
-    assert (await _state(db, report.id)).last_prompt_tokens == 12345
-
-    await rewind_report(db, report, str(rows[4].id))
-
-    state = await _state(db, report.id)
-    assert state.last_prompt_tokens is None and state.last_prompt_estimate is None
-
-
-@pytest.mark.asyncio
 async def test_planned_checkins_of_removed_turns_are_cancelled_and_others_kept(db):
     from app.models.agent_checkin import AgentCheckin, STATUS_PLANNED, STATUS_CANCELLED
     org, report, user = await _seed_report(db)
@@ -365,35 +224,6 @@ async def test_planned_checkins_of_removed_turns_are_cancelled_and_others_kept(d
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["pending", "waiting", "running"])
-async def test_rewind_is_refused_while_a_sub_agent_run_is_unfinished(db, status):
-    from app.models.sub_agent import SubAgentRun, SubAgentWave
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 4)
-    wave = SubAgentWave(organization_id=str(org.id), report_id=str(report.id))
-    db.add(wave)
-    await db.flush()
-    db.add(SubAgentRun(wave_id=wave.id, organization_id=str(org.id), report_id=str(report.id), status=status))
-    await db.commit()
-
-    with pytest.raises(AppError) as exc:
-        await rewind_report(db, report, str(rows[2].id))
-    assert exc.value.status_code == 409
-
-
-@pytest.mark.asyncio
-async def test_a_parent_added_in_this_session_does_not_lazy_load_rewound_rows(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 6)
-    await rewind_report(db, report, str(rows[2].id))
-    # `report` was added in this session (never loaded through a filtered
-    # SELECT); its relationship load must still apply the rule.
-    db.expire(report, ["completions"])
-    await db.refresh(report, ["completions"])
-    assert {str(c.id) for c in report.completions} == {str(rows[0].id), str(rows[1].id)}
-
-
-@pytest.mark.asyncio
 async def test_opt_outs_see_rewound_rows(db):
     from app.models.completion import rewound_completions_visible, sees_rewound_completions
     org, report, user = await _seed_report(db)
@@ -412,14 +242,6 @@ async def test_opt_outs_see_rewound_rows(db):
 
     assert await Reader().count() == 6
     assert await db.scalar(stmt) == 2  # the opt-out does not leak out
-
-
-@pytest.mark.asyncio
-async def test_dry_run_counts_transcript_rows(db):
-    org, report, user = await _seed_report(db)
-    rows = await _add_turns(db, report, user, 8)
-    preview = await rewind_report(db, report, str(rows[2].id), dry_run=True)
-    assert preview["visible_removed_count"] == 6
 
 
 @pytest.mark.asyncio

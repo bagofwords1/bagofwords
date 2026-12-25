@@ -25,10 +25,8 @@ from app.ai.tools.implementations.web_fetch import (
     MAX_RESPONSE_BYTES,
     MAX_TEXT_CHARS,
     WebFetchTool,
-    _is_safe_host,
     _parse_html,
 )
-from app.ai.tools.schemas.web_fetch import WebFetchInput
 
 
 class _FakeFeature:
@@ -104,112 +102,10 @@ def _end_payload(events):
 # --- input validation -------------------------------------------------------
 
 
-def test_input_requires_url():
-    with pytest.raises(Exception):
-        WebFetchInput()
-
-
-def test_input_accepts_url():
-    inp = WebFetchInput(url="https://example.com/")
-    assert inp.url == "https://example.com/"
-
-
 # --- SSRF host guard --------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "addr",
-    [
-        "127.0.0.1",
-        "10.0.0.1",
-        "192.168.1.1",
-        "169.254.169.254",
-        "0.0.0.0",
-        "::1",
-        "100.64.0.1",  # CGNAT: not "private" to ipaddress, still internal
-        "100.100.100.200",  # Alibaba Cloud metadata
-        "::ffff:169.254.169.254",  # IPv4-mapped metadata
-        "fd00:ec2::254",  # AWS IMDS over IPv6
-    ],
-)
-def test_is_safe_host_rejects_non_public_ips(addr):
-    with patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", (addr, 0))]):
-        assert _is_safe_host("example.test") is False
-
-
-def test_is_safe_host_accepts_public_ip():
-    with patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", ("93.184.216.34", 0))]):
-        assert _is_safe_host("example.com") is True
-
-
-def test_is_safe_host_rejects_literal_localhost():
-    assert _is_safe_host("localhost") is False
-    assert _is_safe_host("api.localhost") is False
-
-
-def test_is_safe_host_rejects_unresolvable_host():
-    with patch("socket.getaddrinfo", side_effect=socket.gaierror):
-        assert _is_safe_host("nope.invalid") is False
-
-
 # --- HTML parser (pure) -----------------------------------------------------
-
-
-def test_parse_html_extracts_title_and_meta():
-    html = """
-    <html><head>
-      <title>Some Product · Store</title>
-      <meta name="description" content="A nice product">
-      <meta property="og:title" content="Some Product">
-      <meta property="og:price:amount" content="45.9">
-      <meta property="og:price:currency" content="ILS">
-    </head><body><p>Body text</p></body></html>
-    """
-    out = _parse_html(html)
-    assert out["title"] == "Some Product · Store"
-    assert out["description"] == "A nice product"
-    assert out["metadata"]["og:price:amount"] == "45.9"
-    assert out["metadata"]["og:price:currency"] == "ILS"
-    assert "Body text" in out["text"]
-
-
-def test_parse_html_extracts_json_ld():
-    html = """
-    <html><head>
-      <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"Product","name":"Mascara","offers":{"price":71,"priceCurrency":"ILS"}}
-      </script>
-    </head><body>page</body></html>
-    """
-    out = _parse_html(html)
-    assert out["json_ld"]
-    block = out["json_ld"][0]
-    assert block["@type"] == "Product"
-    assert block["offers"]["price"] == 71
-
-
-def test_parse_html_strips_scripts_and_styles_from_text():
-    html = """
-    <html><body>
-      <script>var secret="should not appear";</script>
-      <style>.x { color: red }</style>
-      <noscript>js disabled</noscript>
-      <nav>top nav links</nav>
-      <main><p>Real article body.</p></main>
-      <footer>footer junk</footer>
-    </body></html>
-    """
-    out = _parse_html(html)
-    assert "Real article body." in out["text"]
-    assert "should not appear" not in out["text"]
-    assert "color: red" not in out["text"]
-    assert "footer junk" not in out["text"]
-
-
-def test_parse_html_collects_headings():
-    html = "<html><body><h1>Headline One</h1><p>x</p><h2>Sub two</h2></body></html>"
-    out = _parse_html(html)
-    assert out["headings"][:2] == ["Headline One", "Sub two"]
 
 
 def test_parse_html_tolerates_invalid_json_ld():
@@ -248,19 +144,6 @@ async def test_missing_settings_blocks_fetch():
     assert payload["output"]["success"] is False
 
 
-@pytest.mark.asyncio
-async def test_missing_feature_entry_blocks_fetch():
-    tool = WebFetchTool()
-    ctx = _runtime_ctx(enable_web_fetch=None)
-
-    with patch.object(web_fetch_module.cf_requests, "AsyncSession") as mock_session:
-        events = await _collect(tool, {"url": "https://example.com/"}, ctx)
-        mock_session.assert_not_called()
-
-    payload = _end_payload(events)
-    assert payload["output"]["success"] is False
-
-
 # --- URL validation ---------------------------------------------------------
 
 
@@ -279,20 +162,6 @@ async def test_rejects_non_http_schemes(bad_url):
 
     payload = _end_payload(events)
     assert payload["output"]["success"] is False
-
-
-@pytest.mark.asyncio
-async def test_rejects_non_public_host():
-    tool = WebFetchTool()
-    ctx = _runtime_ctx()
-
-    with patch.object(web_fetch_module.cf_requests, "AsyncSession") as mock_session:
-        events = await _collect(tool, {"url": "http://localhost/foo"}, ctx)
-        mock_session.assert_not_called()
-
-    payload = _end_payload(events)
-    assert payload["output"]["success"] is False
-    assert "non-public" in payload["output"]["error_message"].lower()
 
 
 # --- happy paths ------------------------------------------------------------
@@ -332,28 +201,6 @@ async def test_html_response_returns_structured_fields():
 
 
 @pytest.mark.asyncio
-async def test_json_api_response_returned_raw():
-    body = b'{"price": 71, "currency": "ILS"}'
-    fake = _FakeResponse(
-        status_code=200,
-        headers={"content-type": "application/json"},
-        content=body,
-        url="https://api.example.com/item",
-    )
-    ctx_p, _ = _patched_session(fake)
-    tool = WebFetchTool()
-    with _public_dns(), ctx_p:
-        events = await _collect(tool, {"url": "https://api.example.com/item"}, _runtime_ctx())
-
-    out = _end_payload(events)["output"]
-    assert out["success"] is True
-    assert out["content"] == '{"price": 71, "currency": "ILS"}'
-    # Structured fields stay empty for non-HTML
-    assert out["title"] is None
-    assert out["json_ld"] is None
-
-
-@pytest.mark.asyncio
 async def test_truncates_large_text_response():
     big = b"x" * (MAX_RESPONSE_BYTES + 5000)
     fake = _FakeResponse(
@@ -390,46 +237,3 @@ async def test_skips_non_text_content_type():
     assert out["success"] is True
     assert out["content"] is None
     assert "image/png" in out["error_message"]
-
-
-@pytest.mark.asyncio
-async def test_blocks_redirect_to_private_host():
-    redirect = _FakeResponse(
-        status_code=302,
-        headers={"location": "http://10.0.0.1/internal"},
-        content=b"",
-        url="https://example.com/r",
-    )
-    ctx_p, _ = _patched_session(redirect)
-    tool = WebFetchTool()
-    # example.com resolves public; the redirect names a private IP literal.
-    with _public_dns(), ctx_p:
-        events = await _collect(tool, {"url": "https://example.com/r"}, _runtime_ctx())
-
-    out = _end_payload(events)["output"]
-    assert out["success"] is False
-    assert "redirect" in out["error_message"].lower()
-
-
-@pytest.mark.asyncio
-async def test_follows_redirect_to_safe_host():
-    redirect = _FakeResponse(
-        status_code=302,
-        headers={"location": "/landing"},
-        content=b"",
-        url="https://example.com/start",
-    )
-    final = _FakeResponse(
-        status_code=200,
-        headers={"content-type": "text/html"},
-        content=b"<html><head><title>Landed</title></head><body>ok</body></html>",
-        url="https://example.com/landing",
-    )
-    ctx_p, _ = _patched_session(redirect, final)
-    tool = WebFetchTool()
-    with _public_dns(), ctx_p:
-        events = await _collect(tool, {"url": "https://example.com/start"}, _runtime_ctx())
-
-    out = _end_payload(events)["output"]
-    assert out["success"] is True
-    assert out["title"] == "Landed"

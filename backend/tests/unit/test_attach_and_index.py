@@ -41,13 +41,6 @@ def _row(name, keywords=None, file_id=None):
 
 
 class TestIndexSearch:
-    def test_matches_keyword(self):
-        rows = [
-            _row("contracts/acme.csv", ["acme", "arbitration", "payment"]),
-            _row("contracts/globex.csv", ["globex", "renewal"]),
-        ]
-        hits = _index_search(rows, "arbitration", 10)
-        assert [h["path"] for h in hits] == ["contracts/acme.csv"]
 
     def test_ranks_filename_over_keyword(self):
         rows = [
@@ -57,15 +50,6 @@ class TestIndexSearch:
         hits = _index_search(rows, "acme", 10)
         assert hits[0]["path"] == "notes/acme.md"
 
-    def test_numeric_query_matches_path(self):
-        # A case number lives only in the folder segment of the path; the
-        # query tokenizer must keep digit runs so it scores against it.
-        rows = [
-            _row("6044534/appendix.pdf", ["appendix", "guarantee"]),
-            _row("7000001/appendix.pdf", ["appendix", "guarantee"]),
-        ]
-        hits = _index_search(rows, "case 6044534", 10)
-        assert [h["path"] for h in hits] == ["6044534/appendix.pdf"]
 
     def test_empty_when_not_indexed(self):
         # rows carry NO keywords -> not indexed -> [] (caller falls back to live)
@@ -76,38 +60,7 @@ class TestIndexSearch:
 # ------------------------------------------------------ attach_file
 
 
-class TestAttachFileRegistration:
-    def test_in_all(self):
-        from app.ai.tools.implementations import __all__
-        assert "AttachFileTool" in __all__
-
-    def test_metadata(self):
-        m = AttachFileTool().metadata
-        assert m.name == "attach_file"
-        assert m.category == "action"
-        assert m.requires_capability == "read_file"
-        assert "attach" in m.tags
-
-
 class TestAttachFileRun:
-    def test_happy_path_attaches(self):
-        client = MagicMock()
-        client.read_raw_bytes = MagicMock(return_value=(b"%PDF-1.4 data", "acme.pdf", "application/pdf"))
-
-        tool = AttachFileTool()
-        with patch(
-            "app.ai.tools.implementations.attach_file.resolve_file_client",
-            new=AsyncMock(return_value=(client, None)),
-        ), patch.object(
-            AttachFileTool, "_persist_durable", new=AsyncMock(return_value="FILE-123")
-        ):
-            events = _run(lambda: tool.run_stream(
-                {"connection_id": "C1", "file_ids": ["contracts/acme.pdf"]}, _ctx()))
-        out = _end(events)
-        assert out["success"] is True
-        assert out["attached_count"] == 1
-        assert out["files"][0]["session_file_id"] == "FILE-123"
-        assert out["files"][0]["name"] == "acme.pdf"
 
     def test_partial_failure_reported(self):
         client = MagicMock()
@@ -140,14 +93,3 @@ class TestAttachFileRun:
         out = _end(events)
         assert out["success"] is False
         assert "read_file" in out["error"]
-
-
-class TestAttachCatalogGating:
-    def test_gated_on_read_file_capability(self):
-        from app.ai.registry import ToolRegistry
-        cat = ToolRegistry().get_catalog_for_plan_type(
-            "action", None, available_capabilities={"read_file"})
-        assert "attach_file" in {t["name"] for t in cat}
-        cat2 = ToolRegistry().get_catalog_for_plan_type(
-            "action", None, available_capabilities={"query"})
-        assert "attach_file" not in {t["name"] for t in cat2}

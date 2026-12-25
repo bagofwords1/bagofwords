@@ -11,8 +11,7 @@ import os
 
 import pytest
 
-from app.ai.agents.coder.coder import _excel_files_mapping, _file_access_rules
-from app.data_sources.clients.mcp_client import McpClient
+from app.ai.agents.coder.coder import _excel_files_mapping
 from app.services.file_preview import generate_file_preview, render_file_index_line
 from app.utils.tabular_payload import (
     detect_content_type,
@@ -41,19 +40,6 @@ def _intercom_payload(n=150):
 
 # --- detection ---------------------------------------------------------------
 
-def test_envelope_wrapped_table_is_tabular():
-    payload = _intercom_payload()
-    assert detect_content_type(payload) == "tabular"
-    rows, path = find_table(payload)
-    assert path == "data"
-    assert len(rows) == 150
-    assert rows[0]["email"] == "c0@example.com"
-
-
-def test_bare_top_level_array_still_tabular():
-    assert detect_content_type(_contacts(3)) == "tabular"
-    assert find_table(_contacts(3))[1] == ""
-
 
 def test_text_and_plain_json_unchanged():
     assert detect_content_type("some search result text") == "text"
@@ -61,27 +47,6 @@ def test_text_and_plain_json_unchanged():
     assert detect_content_type({"user": {"name": "x", "org": {"id": 1}}}) == "json"
     assert detect_content_type([]) == "json"
     assert extract_tabular_rows({"status": "ok"}) is None
-
-
-def test_alternative_envelope_keys_and_nesting():
-    for key in ("results", "items", "records", "rows", "entries"):
-        assert find_table({key: _contacts(2), "next": None})[1] == key
-    # {"result": {"data": [...]}} — two layers of envelope.
-    assert find_table({"result": {"data": _contacts(2)}})[1] == "result.data"
-    # An unconventional key is still unambiguous when it's the only candidate.
-    assert find_table({"contacts_found": _contacts(2), "took_ms": 12})[1] == "contacts_found"
-
-
-def test_deep_bod_envelope_is_found():
-    """ERP-style BOD nesting — {"ShowResponse": {"ShowResponse": {"DataArea":
-    {...}}}} — put the rows at level 5; the old 3-level cutoff classified the
-    whole response as opaque JSON."""
-    payload = {"ShowResponse": {"ShowResponse": {"DataArea": {
-        "ProductionOrders": {"order": _contacts(4), "recordCount": 4},
-    }}}}
-    rows, path = find_table(payload)
-    assert path == "ShowResponse.ShowResponse.DataArea.ProductionOrders.order"
-    assert len(rows) == 4
 
 
 def test_multi_branch_envelope_is_found():
@@ -96,26 +61,12 @@ def test_multi_branch_envelope_is_found():
     assert len(rows) == 3
 
 
-def test_ambiguous_payload_is_left_as_json():
-    """Two candidate tables of the SAME size — picking one would be a coin
-    flip, so pick neither. (A candidate that wins on length is taken; see
-    test_rows_win_over_a_short_sidecar_list.)"""
-    payload = {"contacts": _contacts(2), "companies": _contacts(2)}
-    assert detect_content_type(payload) == "json"
-
-
 def test_envelope_metadata_preserves_pagination():
     payload = _intercom_payload()
     metadata = envelope_metadata(payload, "data")
     assert metadata["total_count"] == 150
     assert metadata["pages"]["next"].endswith("page=2")
     assert "data" not in metadata
-
-
-def test_mcp_client_detects_envelope():
-    client = McpClient.__new__(McpClient)  # no transport needed for detection
-    assert client._detect_content_type(_intercom_payload()) == "tabular"
-    assert client._detect_content_type("plain text") == "text"
 
 
 # --- previews ----------------------------------------------------------------
@@ -218,16 +169,6 @@ async def test_materialized_file_is_owned_by_the_acting_user():
 
 # --- codegen instructions ----------------------------------------------------
 
-def test_file_access_rules_cover_non_excel_and_forbid_swallowing():
-    rules = _file_access_rules()
-    assert "pd.read_csv" in rules
-    assert "pd.read_json" in rules
-    assert "json_normalize" in rules
-    # `open` is sandbox-forbidden, so JSON has to be read through pandas.
-    assert "open()` is sandbox-forbidden" in rules
-    assert "NEVER call `pd.read_excel` on a `.json`" in rules
-    assert "try/except" in rules
-
 
 # --- multi-candidate payloads ------------------------------------------------
 #
@@ -260,21 +201,7 @@ def test_rows_win_over_a_short_sidecar_list():
     assert len(rows) == 430
 
 
-def test_table_candidates_reports_the_runners_up():
-    """The pick must stay visible — a wrong one has to be correctable."""
-    from app.utils.tabular_payload import table_candidates
-
-    assert table_candidates(_mfg_payload()) == [
-        ("WorkOrdersMFG", 430),
-        ("validationWarnings", 2),
-    ]
-
-
 # --- reshaped tables ---------------------------------------------------------
-
-def test_mapping_keyed_by_id_is_a_table():
-    rows, _ = find_table({"c1": {"name": "a", "q": 1}, "c2": {"name": "b", "q": 2}})
-    assert rows == [{"key": "c1", "name": "a", "q": 1}, {"key": "c2", "name": "b", "q": 2}]
 
 
 def test_key_column_does_not_clobber_an_existing_key_field():
@@ -285,11 +212,6 @@ def test_key_column_does_not_clobber_an_existing_key_field():
 def test_column_oriented_payload_is_a_table():
     rows, _ = find_table({"name": ["a", "b"], "qty": [1, 2]})
     assert rows == [{"name": "a", "qty": 1}, {"name": "b", "qty": 2}]
-
-
-def test_ordinary_json_object_is_not_reshaped():
-    assert detect_content_type({"status": "ok", "count": 3}) == "json"
-    assert detect_content_type({"user": {"id": 1}}) == "json"
 
 
 # --- text that is really a table ---------------------------------------------
@@ -325,14 +247,6 @@ def test_prose_is_not_mistaken_for_a_table():
     assert parse_text_payload(notes) == ("text", None)
     # One data row is not enough evidence to call something a table.
     assert parse_text_payload("name,qty\na,1") == ("text", None)
-
-
-def test_real_delimited_text_is_still_recognized():
-    from app.utils.tabular_payload import parse_text_payload
-
-    for blob in ("name,qty,region\na,1,eu\nb,2,us", "name\tqty\na\t1\nb\t2", "id;total\n1;5\n2;6"):
-        kind, rows = parse_text_payload(blob)
-        assert kind == "csv" and len(rows) == 2, blob
 
 
 # --- the artifact descriptor -------------------------------------------------

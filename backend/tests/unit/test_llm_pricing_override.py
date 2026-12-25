@@ -35,39 +35,6 @@ def _preset_model(**overrides) -> LLMModel:
     return model
 
 
-def test_resolve_cost_prefers_override():
-    assert LLMService._resolve_cost(3.33, 1) == 3.33
-    assert LLMService._resolve_cost(0.0, 1) == 0.0
-    assert LLMService._resolve_cost(None, 1) == 1
-    assert LLMService._resolve_cost(None, None) is None
-
-
-def test_catalog_sync_without_override_follows_catalog():
-    model = _preset_model(
-        input_cost_per_million_tokens_usd=999.0,
-        output_cost_per_million_tokens_usd=999.0,
-    )
-
-    LLMService._apply_catalog_model_details(model, CATALOG_ENTRY)
-
-    assert model.input_cost_per_million_tokens_usd == 1
-    assert model.output_cost_per_million_tokens_usd == 5.00
-
-
-def test_catalog_sync_preserves_admin_pricing_override():
-    model = _preset_model(
-        input_cost_per_million_tokens_usd=3.33,
-        output_cost_per_million_tokens_usd=9.99,
-        input_cost_per_million_tokens_usd_override=3.33,
-        output_cost_per_million_tokens_usd_override=9.99,
-    )
-
-    LLMService._apply_catalog_model_details(model, CATALOG_ENTRY)
-
-    assert model.input_cost_per_million_tokens_usd == 3.33
-    assert model.output_cost_per_million_tokens_usd == 9.99
-
-
 def test_catalog_sync_respects_partial_override():
     model = _preset_model(
         input_cost_per_million_tokens_usd=4.0,

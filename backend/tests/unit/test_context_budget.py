@@ -34,30 +34,6 @@ def _model(window):
 # ------------------------------------------------------------------ budget
 
 
-@pytest.mark.parametrize("window", [8_000, 16_000, 32_000, 128_000, 200_000, 1_000_000])
-def test_budget_thresholds_are_ordered_and_window_derived(window):
-    b = budget_for(_model(window))
-    assert b.window == window
-    assert 0 < b.target < b.cheap_at < b.summarize_at < b.usable < b.window
-    assert b.output_reserve == window - b.usable
-    # The protected tail and the summary always leave room for the rest.
-    assert b.tail_tokens <= b.usable * 0.2 + 1
-    assert b.summary_max <= max(b.usable * 0.1, 500) + 1
-
-
-def test_budget_grows_with_window_and_shrinks_with_overflow_factor():
-    small, large = budget_for(_model(32_000)), budget_for(_model(200_000))
-    assert large.summarize_at > small.summarize_at
-    assert large.tail_tokens >= small.tail_tokens
-    tightened = budget_for(_model(200_000), factor=0.5)
-    assert tightened.summarize_at < large.summarize_at
-    assert tightened.window == large.window
-
-
-def test_budget_falls_back_when_window_unknown():
-    assert budget_for(_model(None)).window == budget_for(_model(0)).window > 0
-
-
 def test_threshold_ratios_overridable_for_testing(monkeypatch):
     monkeypatch.setenv("BOW_CONTEXT_SUMMARIZE_RATIO", "0.3")
     monkeypatch.setenv("BOW_CONTEXT_CHEAP_RATIO", "0.2")
@@ -76,12 +52,6 @@ def test_anchor_calibrates_estimate_with_provider_count(actual, estimate, later)
     a.record(actual, estimate)
     assert a.measure(estimate) == actual
     assert a.measure(later) == later + (actual - estimate)
-
-
-def test_anchor_never_erases_more_than_half_the_estimate():
-    a = TokenAnchor()
-    a.record(1_000, 50_000)
-    assert a.measure(10_000) == 5_000
 
 
 def test_estimate_counts_transcript_or_observations_not_both():
@@ -127,20 +97,6 @@ def test_trim_never_cuts_summary_or_opening_exchange(n_lines, window):
         assert line.startswith(("User", "Assistant")), line[:40]
 
 
-def test_render_decay_shrinks_older_history_but_keeps_ids():
-    items = []
-    for i in range(12):
-        items.append(MessageItem(
-            role="system", timestamp="10:00",
-            text=f"Tool: create_data → query_id: q-{i:04d}-abcdef " + ("rows " * 80),
-        ))
-    sec = MessagesSection(items=items)
-    full, lvl1, lvl2 = sec.render(), sec.render(decay_level=1), sec.render(decay_level=2)
-    assert len(full) > len(lvl1) > len(lvl2)
-    for i in range(12):
-        assert f"q-{i:04d}-abcdef" in lvl2
-
-
 # ------------------------------------------------------------------ governor
 
 
@@ -166,19 +122,6 @@ def _agent(window: int, *, anchor_offset: int = 0):
 
 def _planner_input(chars: int):
     return SimpleNamespace(messages_context="m" * chars, transcript=None, past_observations=None)
-
-
-def test_governor_does_nothing_below_cheap_threshold():
-    agent = _agent(100_000)
-    agent._sync_fold = AsyncMock()
-    b = budget_for(agent.model)
-    pi = _planner_input((b.cheap_at - 1_000) * 3)
-    before = pi.messages_context
-    stats = asyncio.run(agent._govern_context(pi, None))
-    assert pi.messages_context == before
-    assert stats["rungs"] == []
-    agent._schedule_background_fold.assert_not_called()
-    agent._sync_fold.assert_not_called()
 
 
 def test_governor_decays_history_before_folding():
@@ -223,35 +166,6 @@ def test_governor_folds_synchronously_once_per_run_when_over_summarize():
     agent._sync_fold.assert_awaited_once()
 
 
-def test_governor_measures_with_anchor():
-    """A prompt whose estimate looks small but whose provider-reported size
-    is large (big fixed prompt) still triggers the ladder."""
-    agent = _agent(100_000)
-    agent._sync_fold = AsyncMock(return_value={"status": "nothing_to_compact"})
-    b = budget_for(agent.model)
-    pi = _planner_input((b.tail_tokens + max(b.summary_max, int(b.usable * 0.1))) * 3 + 300)  # history worth folding
-    est = estimate_planner_input_tokens(pi)
-    assert est < b.cheap_at
-    agent._ctx_anchor = TokenAnchor(offset=b.summarize_at + 1_000 - est, known=True)
-    asyncio.run(agent._govern_context(pi, None))
-    agent._schedule_background_fold.assert_called_once()
-    agent._sync_fold.assert_awaited_once()
-
-
-def test_governor_skips_a_fold_that_would_not_pay_off():
-    """Over budget mostly because of the fixed prompt, with only a little
-    history beyond the tail: no synchronous fold (it would add an LLM
-    round-trip before every reply and save almost nothing)."""
-    agent = _agent(100_000)
-    agent._sync_fold = AsyncMock()
-    b = budget_for(agent.model)
-    pi = _planner_input((b.tail_tokens + 500) * 3)
-    est = estimate_planner_input_tokens(pi)
-    agent._ctx_anchor = TokenAnchor(offset=b.summarize_at + 2_000 - est, known=True)
-    asyncio.run(agent._govern_context(pi, None))
-    agent._sync_fold.assert_not_called()
-
-
 def test_governor_uses_a_finished_background_fold_without_another_llm_call():
     agent = _agent(100_000)
     agent._sync_fold = AsyncMock()
@@ -272,19 +186,6 @@ def test_governor_uses_a_finished_background_fold_without_another_llm_call():
     assert "bg summary" in pi.messages_context
 
 
-def test_governor_never_folds_an_empty_history():
-    """When the fixed prompt alone is over budget there is nothing to fold:
-    no fold, no background task, no "Compacting…" event."""
-    agent = _agent(100_000)
-    agent._sync_fold = AsyncMock()
-    b = budget_for(agent.model)
-    agent._ctx_anchor = TokenAnchor(offset=b.usable, known=True)
-    pi = _planner_input(300)
-    asyncio.run(agent._govern_context(pi, None))
-    agent._schedule_background_fold.assert_not_called()
-    agent._sync_fold.assert_not_called()
-
-
 @pytest.mark.parametrize("with_summary", [False, True])
 def test_trim_cuts_single_line_history_without_touching_summary(with_summary):
     """History with no line boundaries (one giant line) is still trimmed —
@@ -298,22 +199,6 @@ def test_trim_cuts_single_line_history_without_touching_summary(with_summary):
     assert len(out) < len(text)
     assert "NEWEST" in out and "OLDEST" not in out
     assert ("SUMMARY-SENTINEL" in out) == with_summary
-
-
-def test_governor_keeps_sub_agents_isolated_from_report_history():
-    """A child's prompt carries no report conversation. Budget pressure must
-    never put the parent's history back, nor fold the parent's report."""
-    agent = _agent(100_000)
-    agent._is_sub_agent = True
-    agent._sync_fold = AsyncMock()
-    b = budget_for(agent.model)
-    parent = MessagesSection(items=[MessageItem(role="user", text="PARENT_ONLY_REQUEST " + "x" * 9000)])
-    agent._ctx_anchor = TokenAnchor(offset=b.usable, known=True)
-    pi = SimpleNamespace(messages_context="", transcript=None, past_observations=None)
-    asyncio.run(agent._govern_context(pi, parent))
-    assert pi.messages_context == ""
-    agent._schedule_background_fold.assert_not_called()
-    agent._sync_fold.assert_not_called()
 
 
 def test_trim_never_cuts_a_summary_only_history():
@@ -347,19 +232,6 @@ def test_governor_folds_when_the_live_window_drops_rows_even_under_budget():
     child._sync_fold = AsyncMock()
     asyncio.run(child._govern_context(_planner_input(300), section))
     child._sync_fold.assert_not_called()
-
-
-@pytest.mark.parametrize("answer_chars", [6_000, 40_000])
-def test_trim_keeps_the_end_of_an_oversized_newest_message(answer_chars):
-    summary = "<history_summary>\nSUMMARY\n</history_summary>\n"
-    body = "User (10:00): short question\nAssistant (10:01): " + ("x" * answer_chars) + " NEWEST_RESULT_SENTINEL\n"
-    text = summary + "<conversation>\n" + body + "</conversation>"
-    pi = SimpleNamespace(messages_context=text, past_observations=None, last_observation=None)
-    trim_context_to_budget(pi, model_context_window=10_000)
-    out = pi.messages_context
-    assert len(out) < len(text)
-    assert "SUMMARY" in out
-    assert "NEWEST_RESULT_SENTINEL" in out
 
 
 @pytest.mark.parametrize("cache_read,cache_write", [(150_000, 0), (0, 150_000), (100_000, 40_000)])

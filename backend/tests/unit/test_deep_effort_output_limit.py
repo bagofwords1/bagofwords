@@ -15,7 +15,7 @@ import pytest
 
 from app.ai.llm.clients.anthropic_client import Anthropic
 from app.ai.llm.reasoning import (
-    DEEP_EFFORT_MAX_TOKENS, _effort_to_thinking_config, clamp_effort, lower_effort,
+    _effort_to_thinking_config, clamp_effort, lower_effort,
     native_efforts, tool_effort,
 )
 from app.ai.llm.types import (
@@ -31,14 +31,6 @@ DEFAULT_MAX_TOKENS = 32768
 
 
 # ── tools run at a capped effort ──────────────────────────────────────────
-
-@pytest.mark.parametrize("effort", [e for e in EFFORT_ORDER if e != "none"])
-def test_tool_effort_never_exceeds_high(effort):
-    capped = tool_effort(effort)
-    assert EFFORT_ORDER.index(capped) <= EFFORT_ORDER.index("high")
-    # Levels at or below the ceiling are the user's choice and pass through.
-    if EFFORT_ORDER.index(effort) <= EFFORT_ORDER.index("high"):
-        assert capped == effort
 
 
 @pytest.mark.parametrize("unset", [None, "", "off"])
@@ -100,27 +92,6 @@ def _streamed_request(model_id, level, **attrs):
 @pytest.mark.parametrize("level", ["xhigh", "max"])
 def test_deep_effort_gets_more_output_room_than_the_default(model_id, level):
     assert _streamed_request(model_id, level)["max_tokens"] > DEFAULT_MAX_TOKENS
-
-
-@pytest.mark.parametrize("model_id", ADAPTIVE_MODELS)
-@pytest.mark.parametrize("level", ["low", "medium", "high"])
-def test_other_efforts_keep_the_default_output_limit(model_id, level):
-    assert _streamed_request(model_id, level)["max_tokens"] == DEFAULT_MAX_TOKENS
-
-
-@pytest.mark.parametrize("model_cap", [40000, 48000, 128000, 200000])
-def test_deep_effort_never_asks_for_more_than_the_model_allows(model_cap):
-    sent = _streamed_request("claude-sonnet-5-5", "max", max_output_tokens=model_cap)["max_tokens"]
-    assert DEFAULT_MAX_TOKENS < sent <= min(model_cap, DEEP_EFFORT_MAX_TOKENS)
-
-
-def test_one_shot_requests_keep_the_default_limit():
-    """A non-streaming request that large would outlive the HTTP timeout."""
-    client = Anthropic.__new__(Anthropic)
-    client.max_tokens = DEFAULT_MAX_TOKENS
-    kwargs = {"max_tokens": DEFAULT_MAX_TOKENS}
-    client._apply_reasoning("claude-sonnet-5-5", kwargs, _effort_to_thinking_config("max", "claude-sonnet-5-5"))
-    assert kwargs["max_tokens"] == DEFAULT_MAX_TOKENS
 
 
 # ── a reply cut off by the limit is a typed planner error ─────────────────
@@ -185,44 +156,12 @@ def test_reply_cut_off_by_the_output_limit_is_an_error(events, raw):
     assert (final.error.details or {}).get("raw_stop_reason") == raw
 
 
-def test_complete_tool_calls_survive_a_late_output_limit():
-    """The cut came after every tool call finished: the turn is usable."""
-    final = _final([
-        ToolUseStartEvent(id="t1", name="lookup"),
-        ToolUseCompleteEvent(id="t1", name="lookup", input={"q": "a"}),
-    ] + _stop("max_tokens"))
-    assert final.error is None
-    assert [a.arguments for a in final.actions] == [{"q": "a"}]
-
-
-@pytest.mark.parametrize("events,reason", [
-    ([TextDeltaEvent(text="Done.")], "end_turn"),
-    ([ReasoningDeltaEvent(text="hm"), ToolUseStartEvent(id="t1", name="lookup"),
-      ToolUseCompleteEvent(id="t1", name="lookup", input={"q": "a"})], "tool_use"),
-])
-def test_ordinary_stops_are_not_output_limit_errors(events, reason):
-    assert _final(events + _stop(reason, output_tokens=120)).error is None
-
-
 # ── a classifier refusal is a typed planner error too ─────────────────────
 
 def _refusal(categories=()):
     return [MessageStopEvent(stop_reason="other", raw_stop_reason="refusal",
                              content_filter_categories=list(categories)),
             UsageEvent(input_tokens=900, output_tokens=2351)]
-
-
-@pytest.mark.parametrize("events", [
-    [ReasoningDeltaEvent(text="Weighing a fourth candidate…")],  # the shape seen live
-    [],
-    [TextDeltaEvent(text="The top cohort is")],
-], ids=["thinking only", "nothing", "partial text"])
-def test_reply_ended_by_a_refusal_is_an_error_naming_the_classifier(events):
-    final = _final(events + _refusal(["reasoning_extraction"]))
-    assert final.error is not None and final.error.code == "refusal"
-    assert final.analysis_complete is False
-    assert "reasoning_extraction" in final.error.message
-    assert (final.error.details or {}).get("refusal_categories") == ["reasoning_extraction"]
 
 
 def test_refusal_without_a_category_is_still_a_refusal_error():

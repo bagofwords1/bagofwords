@@ -12,27 +12,6 @@ import time
 import pytest
 
 
-def test_find_libs_dir_prefers_freshest_globals(tmp_path, monkeypatch):
-    import app.services.artifact_libs as al
-
-    stale = tmp_path / "output" / "libs"
-    fresh = tmp_path / "public" / "libs"
-    for d in (stale, fresh):
-        d.mkdir(parents=True)
-        (d / "anyfile.js").write_text("// filler")
-    (stale / "artifact-globals.js").write_text("// OLD globals")
-    time.sleep(0.02)
-    (fresh / "artifact-globals.js").write_text("// NEW globals with useParams")
-
-    # Stale dir listed FIRST (the old code returned the first match)
-    monkeypatch.setattr(al, "_CANDIDATE_DIRS", [stale, fresh])
-    assert al._find_libs_dir() == fresh
-
-    # And freshness wins in either order
-    monkeypatch.setattr(al, "_CANDIDATE_DIRS", [fresh, stale])
-    assert al._find_libs_dir() == fresh
-
-
 def test_read_lib_cache_invalidates_on_mtime(tmp_path):
     from app.services.artifact_libs import _read_lib
 

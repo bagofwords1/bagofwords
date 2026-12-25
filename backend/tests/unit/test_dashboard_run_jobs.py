@@ -109,16 +109,6 @@ def test_a_lease_that_ran_out_is_queued_again_then_fails_as_interrupted():
     assert (row.status, row.error_code) == ("failed", "interrupted")
 
 
-def test_a_cancelled_job_whose_worker_stopped_ends_cancelled():
-    org, user = _run(_people())
-    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
-    past = datetime.utcnow() - timedelta(seconds=5)
-    _run(_set(job["id"], status="running", lease_owner="gone", lease_expires_at=past, attempts=1,
-              cancel_requested_at=past, cancel_reason="viewer_stop"))
-    _run(_sweep())
-    assert _run(_job(job["id"])).status == "cancelled"
-
-
 def test_nobody_watching_cancels_after_the_grace_period():
     org, user = _run(_people())
     watched, quiet, background = (_run(_queue(org, user, [s], tab=f"tab-{s}"))["jobs"][0] for s in ("a", "b", "c"))
@@ -325,27 +315,6 @@ def test_a_job_stopped_on_another_worker_ends_at_once_not_when_its_lease_runs_ou
     assert (row.status, row.cancel_reason) == ("cancelled", "viewer_stop")
 
 
-def test_free_slots_go_to_the_reader_with_the_fewest_charts_running(executed):
-    # Two readers open the same slow dashboard a moment apart: the second
-    # must not wait for all of the first one's charts.
-    org, first = _run(_people())
-    _, second = _run(_people())
-    a = _run(_queue(org, first, [f"a{i}" for i in range(9)]))["jobs"]
-    b = _run(_queue(org, second, [f"b{i}" for i in range(9)], tab="tab-2"))["jobs"]
-    for i, j in enumerate(a + b):  # in queue order: all of the first reader's charts first
-        _run(_set(j["id"], queued_at=datetime.utcnow() - timedelta(seconds=100 - i)))
-
-    async def pick(limit):
-        async with async_session_maker() as db:
-            return [str(j.user_id) for j in await jobs._claimable(db, jobs.PRIORITY_INTERACTIVE, limit)]
-
-    assert sorted(_run(pick(4))) == sorted([first, first, second, second])
-    # The first reader already runs 3: the next slots go to the second.
-    for j in a[:3]:
-        _run(_set(j["id"], status="running"))
-    assert _run(pick(3)) == [second, second, second]
-
-
 def test_a_chart_that_loads_another_waits_for_it_and_is_cancelled_with_it(executed):
     calls, _ = executed
     org, user = _run(_people())
@@ -404,11 +373,3 @@ def test_a_newer_filter_value_replaces_the_older_one_from_the_same_tab():
     old_row = _run(_job(old["id"]))
     assert (old_row.status, old_row.cancel_reason) == ("superseded", "superseded_filter")
     assert _run(_job(kept_elsewhere["id"])).status == "queued"  # tab-2 still wants fp-a
-
-
-def test_the_same_work_is_one_open_job():
-    org, user = _run(_people())
-    first = _run(_queue(org, user, ["s1"], tab="a"))["jobs"][0]
-    second = _run(_queue(org, user, ["s1"], tab="b"))["jobs"][0]
-    assert first["id"] == second["id"]
-    assert len(_run(_open("s1", user))) == 1

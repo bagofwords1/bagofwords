@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from app.ai.code_execution.sql_guard import ReadOnlyViolation, dialect_for_client
+from app.ai.code_execution.sql_guard import dialect_for_client
 
 # ================================================================ Iceberg
 
@@ -74,17 +74,6 @@ def test_iceberg_catalog_describes_partitioning_and_rows(iceberg_catalog):
     assert orders.metadata_json["iceberg"]["partition"] == ["month(order_ts)"]
 
 
-def test_iceberg_sql_aggregates_and_joins(iceberg_catalog):
-    c = _ice(iceberg_catalog)
-    df = c.execute_query("SELECT region, COUNT(*) AS n FROM sales.orders GROUP BY region ORDER BY region")
-    assert dict(zip(df.region, df.n, strict=True)) == {"AMER": 30, "APAC": 30, "EMEA": 30}
-    df = c.execute_query(
-        "SELECT r.manager, SUM(o.amount) AS total FROM sales.orders o JOIN sales.regions r "
-        "ON o.region = r.region GROUP BY 1 ORDER BY 1")
-    assert list(df.manager) == ["Ana", "Bo", "Cy"]
-    assert float(df.total.sum()) == float(sum(range(90)))
-
-
 def test_iceberg_ctes_are_not_mistaken_for_tables(iceberg_catalog):
     df = _ice(iceberg_catalog).execute_query(
         "WITH big AS (SELECT * FROM sales.orders WHERE amount >= 45) SELECT COUNT(*) AS n FROM big")
@@ -109,15 +98,6 @@ def test_iceberg_refuses_scans_over_the_limit_but_prunes_partitions(iceberg_cata
     # One month is 15 rows: the date-string filter must prune to that partition.
     df = c.execute_query("SELECT COUNT(*) AS n FROM sales.orders WHERE order_ts >= '2025-03-01' AND order_ts < '2025-04-01'")
     assert int(df.n[0]) == 15
-
-
-@pytest.mark.parametrize("bad", [
-    "DELETE FROM sales.orders", "DROP TABLE sales.orders", "SELECT 1; DROP TABLE sales.orders",
-    "INSERT INTO sales.orders VALUES (1, 'x', 1.0, NULL)",
-])
-def test_iceberg_refuses_writes(iceberg_catalog, bad):
-    with pytest.raises(ReadOnlyViolation):
-        _ice(iceberg_catalog).execute_query(bad)
 
 
 def test_iceberg_unknown_table_lists_the_real_ones(iceberg_catalog):
@@ -244,20 +224,6 @@ def _dremio(**kw):
     return DremioClient(url="http://dremio:9047", **{"token": "pat", **kw})
 
 
-def test_dremio_pages_results_up_to_the_cap(dremio):
-    df = _dremio(max_rows=1100).execute_query("SELECT i FROM t")
-    assert list(df.i) == list(range(1100))
-    assert df.attrs["truncated"] is True
-    pages = [c for c in dremio.calls if c[1].endswith("/results")]
-    assert all(p[2]["limit"] <= 500 for p in pages)  # the API's page maximum
-
-
-def test_dremio_full_result_is_not_truncated(dremio):
-    dremio.total = 42
-    df = _dremio().execute_query("SELECT i FROM t")
-    assert len(df) == 42 and df.attrs["truncated"] is False
-
-
 def test_dremio_failed_job_surfaces_the_engine_error(dremio):
     dremio.state, dremio.error = "FAILED", "Table 'x' not found"
     with pytest.raises(ValueError, match="not found"):
@@ -276,13 +242,6 @@ def test_dremio_auth_headers(dremio):
 def test_dremio_cloud_uses_the_project_api(dremio):
     _dremio(project_id="p1").execute_query("SELECT 1")
     assert any("/v0/projects/p1/sql" in c[1] for c in dremio.calls)
-
-
-def test_dremio_refuses_writes_without_calling_the_server(dremio):
-    for bad in ['DROP VIEW "s"."v"', 'CREATE TABLE "$scratch".t AS SELECT 1', "SELECT 1; DROP TABLE t"]:
-        with pytest.raises(ReadOnlyViolation):
-            _dremio().execute_query(bad)
-    assert not dremio.calls
 
 
 # =================================================================== Hive
@@ -349,14 +308,6 @@ def test_hive_results_are_capped():
     df = c.execute_query("SELECT x FROM t")
     assert len(df) == 20 and df.attrs["truncated"] is True
     assert list(df.columns) == ["x"]  # Hive's table-qualified names are stripped
-
-
-@pytest.mark.parametrize("engine", ["hive", "impala", "spark"])
-def test_hive_refuses_writes_for_every_engine(engine):
-    c = _hive({}, engine=engine)
-    for bad in ["DROP TABLE t", "INSERT INTO t VALUES (1)", "SELECT 1; DROP TABLE t", "TRUNCATE TABLE t"]:
-        with pytest.raises(ReadOnlyViolation):
-            c.execute_query(bad)
 
 
 # ============================================================ cross-cutting

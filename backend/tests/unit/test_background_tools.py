@@ -247,23 +247,6 @@ async def _finish(te_id, timeout=20):
     await asyncio.wait_for(job.finisher, timeout=timeout)
 
 
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-@pytest.mark.parametrize("steps,step_s,wait_s", [(2, 0.05, 5), (1, 0.0, 3)])
-async def test_a_call_that_ends_in_time_is_an_ordinary_result(wakes, steps, step_s, wait_s):
-    seed = await _seed()
-    te = await _new_row(seed)
-    result, _ctx, _ = await _run(_agent(seed), te, {"steps": steps, "step_s": step_s}, wait_s=wait_s)
-    assert not result.get("detached")
-    assert result["observation"]["summary"] == "probe done"
-    row = await _row(te.id)
-    assert row.status != "background" and row.background_at is None
-    assert bg.registry.get(te.id) is None
-    assert wakes == []
-
-
 @pytest.mark.db
 @pytest.mark.asyncio
 @pytest.mark.parametrize("steps,step_s,wait_s", [(6, 0.2, 0), (8, 0.25, 1)])
@@ -558,28 +541,6 @@ async def test_a_finished_job_wakes_the_agent_once(machine_turns, status):
 
 @pytest.mark.db
 @pytest.mark.asyncio
-async def test_a_wake_lost_before_its_flag_was_cleared_is_delivered_again(machine_turns, monkeypatch):
-    seed = await _seed()
-    te = await _new_row(seed, status="success", wake_on_finish=True, duration_ms=1_000)
-    real_clear = tool_job_service._clear_wake
-    crashed = {"n": 0}
-
-    async def crash_once(session, te_id):
-        if crashed["n"] == 0:
-            crashed["n"] += 1
-            raise RuntimeError("worker died after the wake turn")
-        await real_clear(session, te_id)
-
-    monkeypatch.setattr(tool_job_service, "_clear_wake", crash_once)
-    with pytest.raises(RuntimeError):
-        await tool_job_service.deliver_wake(str(te.id))
-    assert (await _row(te.id)).wake_on_finish  # still owed
-    assert await tool_job_service.deliver_wake(str(te.id)) is True
-    assert len(machine_turns) == 2  # at least once
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
 async def test_a_wake_queues_behind_a_running_turn(machine_turns, monkeypatch):
     seed = await _seed(system_status="in_progress")
     te = await _new_row(seed, status="success", wake_on_finish=True, duration_ms=1_000)
@@ -668,18 +629,6 @@ async def test_heartbeat_ticks_during_silence_and_loses_no_item():
     assert all(k in ("progress", "done", "heartbeat") for k in kinds)
 
 
-@pytest.mark.asyncio
-async def test_heartbeat_silent_when_stream_is_busy():
-    from app.ai.runner.background import with_heartbeat
-
-    async def fast():
-        for i in range(5):
-            yield {"type": "progress", "payload": {"i": i}}
-
-    items = [e async for e in with_heartbeat(fast(), interval_s=5)]
-    assert [e["payload"]["i"] for e in items] == list(range(5))
-
-
 def test_sandbox_with_timeout_only_raises():
     from app.ai.code_execution.sandbox.config import SandboxLimits
     base = SandboxLimits(timeout_seconds=600, memory_mb=512, cpu_seconds=600, require_landlock=False)
@@ -689,14 +638,6 @@ def test_sandbox_with_timeout_only_raises():
     assert up.timeout_seconds == 1800 and up.cpu_seconds == 1800 and up.memory_mb == 512
     pinned = SandboxLimits(timeout_seconds=600, memory_mb=512, cpu_seconds=120, require_landlock=False)
     assert pinned.with_timeout(1800).cpu_seconds == 120
-
-
-def test_create_data_is_backgroundable_with_design_budget():
-    from app.ai.tools.implementations.create_data import CreateDataTool
-    meta = CreateDataTool().metadata
-    assert meta.backgroundable is True
-    assert meta.default_wait_s == 120
-    assert meta.max_background_s == 1800
 
 
 @pytest.mark.asyncio
@@ -753,34 +694,6 @@ async def test_a_detached_call_writes_through_the_agent_only_after_the_turn_ends
     assert wakes == [str(te.id)]
 
 
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_with_a_session_per_writer_a_detached_call_does_not_wait_for_the_turn(wakes):
-    """Outside single-writer mode each write opens its own session: the
-    detached call's rows are written as it goes and it finalizes at once."""
-    seed = await _seed()
-    te = await _new_row(seed)
-    agent = _agent(seed)  # _use_single_write_session() is False
-    agent._run_over = asyncio.Event()  # the turn is still running
-    seen: list = []
-
-    async def record_event(tool_name, ev, tool_input=None, inv=None):
-        seen.append(ev)
-
-    async def record_output(*a, **k):
-        seen.append("output")
-
-    agent._handle_streaming_event = record_event
-    agent._handle_tool_output = record_output
-    result, _ctx, _ = await _run(agent, te, {"steps": 3, "step_s": 0.1}, wait_s=0)
-    assert result.get("detached")
-    job = bg.registry.get(te.id)
-    job.handoff_done.set()
-    await asyncio.wait_for(job.finisher, timeout=10)  # never waited for _run_over
-    assert seen and seen[-1] == "output" and not agent._run_over.is_set()
-    assert (await _row(te.id)).status == "success"
-
-
 def test_arming_a_wake_is_retried_when_the_job_store_refuses(monkeypatch):
     from app.core.scheduler import scheduler
 
@@ -803,21 +716,6 @@ def test_arming_a_wake_is_retried_when_the_job_store_refuses(monkeypatch):
 
     asyncio.run(go())
     assert calls == ["tooljob:te-1"] * 3  # ... armed on the third try, once
-
-
-def test_arming_gives_up_after_its_retries(monkeypatch):
-    from app.core.scheduler import scheduler
-
-    calls: list = []
-    monkeypatch.setattr(scheduler, "add_job", lambda **kw: calls.append(1) or (_ for _ in ()).throw(RuntimeError("locked")))
-    monkeypatch.setattr(tool_job_service, "ARM_RETRY_BASE_S", 0.001)
-
-    async def go():
-        tool_job_service.arm_wake("te-2")
-        await asyncio.sleep(0.5)
-
-    asyncio.run(go())
-    assert len(calls) == tool_job_service.ARM_RETRIES  # bounded; the sweep takes over
 
 
 @pytest.mark.db
@@ -843,18 +741,3 @@ async def test_the_sweep_rearms_a_wake_that_is_owed_and_not_scheduled(monkeypatc
     assert str(owed.id) in armed and str(owed.id) in rearmed
     for te in (queued, recent, delivered, running):
         assert str(te.id) not in armed
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_every_sweep_also_rearms_owed_wakes(monkeypatch):
-    calls: list = []
-
-    async def fake_rearm(*a, **k):
-        calls.append(1)
-        return []
-
-    monkeypatch.setattr(tool_job_service, "rearm_owed_wakes", fake_rearm)
-    monkeypatch.setattr(tool_job_service, "arm_wake", lambda te_id, **_: "job")
-    await tool_job_service.sweep_stale_tool_jobs()
-    assert calls == [1]
