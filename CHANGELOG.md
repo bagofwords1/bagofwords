@@ -6,7 +6,8 @@
 - Added 30 MCP servers to the connector catalog (#2302)
 - Added API key sign-in to the Linear connector, next to per-user sign-in (#2294)
 - Added Linear as a source for triggers and report webhooks: start an agent run from a ticket event, verified with Linear's own signing key (#2291) — Automations → Triggers, "Source"
-- Added custom decisions: your own yes/no checks on a run that tell the agent, block the run or only record it (#2305) — Admin → Harnesses
+- Added custom decisions: your own yes/no checks on a run that tell the agent, block, switch model, add an agent, start fresh or only record (#2305) — Admin → Harnesses
+- Changed decision steps in a conversation to hide scores and the decision model's name; the trace shows them to people who manage settings or harnesses (#2305)
 - Added answers about BOW itself in chat, from its own docs with a link (#2306) — AI Settings, "BOW Help" (on by default)
 - Added a role permission for sharing dashboards with the whole organization or by public link (#2300) — on for every existing role
 - Added who holds each role to the Roles page, and one panel for a group's members, roles and details (#2303)
