@@ -1,9 +1,9 @@
 <template>
     <span class="inline-flex items-center">
-        <!-- Custom provider: just show chip icon -->
+        <!-- Custom provider: just show chip icon; a LiteLLM proxy, arrows -->
         <Icon
             v-if="isCustomProvider"
-            name="heroicons-cpu-chip"
+            :name="isLiteLLM(brand) ? 'heroicons:arrows-right-left' : 'heroicons-cpu-chip'"
             :class="[computedClass, 'text-gray-500 dark:text-gray-400']"
         />
         <!-- Regular providers: show image -->
@@ -35,7 +35,7 @@
 import { computed, ref, watch } from 'vue';
 
 import { resolveModelBrand } from '~/utils/llmBrand';
-import { isOpenAICompatible } from '~/utils/llmProviderTypes';
+import { isLiteLLM, isOpenAICompatible } from '~/utils/llmProviderTypes';
 
 const props = defineProps<{
     provider: string;

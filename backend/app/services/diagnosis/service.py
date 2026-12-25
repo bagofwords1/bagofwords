@@ -17,6 +17,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.custom_decisions import DECISION_CUSTOM
 from app.models.agent_execution import AgentExecution as AE
 from app.models.connection import Connection
 from app.models.data_source import DataSource
@@ -64,6 +65,8 @@ class RunQueryParams:
     include: Set[str] = field(default_factory=lambda: {"items", "summary", "histogram", "tools"})
 
     folder_report_ids: Optional[Iterable[str]] = ()
+    # may_see_decision_detail for the caller (app/core/decision_visibility.py).
+    decision_detail: bool = False
 
 
 class BadQuery(Exception):
@@ -158,7 +161,8 @@ class DiagnosisService:
         return clauses
 
     def _ctx(self, p: RunQueryParams) -> CompileContext:
-        return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0))
+        return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0),
+                              decision_detail=p.decision_detail)
 
     def _from(self, stmt):
         return stmt.select_from(AE).outerjoin(User, User.id == AE.user_id).outerjoin(Report, Report.id == AE.report_id)
@@ -537,7 +541,8 @@ class DiagnosisService:
     # tool calls for a page of runs
     # ------------------------------------------------------------------
     async def tool_calls(
-        self, db: AsyncSession, organization_id: str, scope_ids: Optional[List[str]], run_ids: Iterable[str], folder_report_ids=()
+        self, db: AsyncSession, organization_id: str, scope_ids: Optional[List[str]], run_ids: Iterable[str], folder_report_ids=(),
+        decision_detail: bool = False,
     ) -> Dict[str, List[Dict[str, Any]]]:
         ids = [str(r) for r in run_ids][:MAX_LIMIT]
         if not ids:
@@ -561,6 +566,9 @@ class DiagnosisService:
                 tables.setdefault(str(step_id), []).append(fqn)
         out: Dict[str, List[Dict[str, Any]]] = {i: [] for i in ids}
         for te in calls:
+            # The summary of an organization's own checks quotes its questions.
+            own_checks = te.kind == "decision" and te.tool_action == DECISION_CUSTOM
+            summary = None if own_checks and not decision_detail else te.result_summary
             out.setdefault(str(te.agent_execution_id), []).append({
                 "id": str(te.id),
                 "tool": te.tool_name,
@@ -571,9 +579,9 @@ class DiagnosisService:
                 "duration_ms": te.duration_ms,
                 "started_at": te.started_at.isoformat() + "Z" if te.started_at else None,
                 "error": (te.error_message or "")[:ERROR_CHARS] or None,
-                "result_summary": (te.result_summary or "")[:ERROR_CHARS] or None,
+                "result_summary": (summary or "")[:ERROR_CHARS] or None,
                 "args_preview": _args_preview(te.arguments_json),
-                "output_preview": _one_line(te.result_summary, PREVIEW_CHARS),
+                "output_preview": _one_line(summary, PREVIEW_CHARS),
                 "tables": tables.get(str(te.created_step_id), []) if te.created_step_id else [],
                 "step_id": str(te.created_step_id) if te.created_step_id else None,
             })

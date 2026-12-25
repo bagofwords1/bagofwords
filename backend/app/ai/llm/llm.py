@@ -518,8 +518,13 @@ class LLM:
             self._loop = asyncio.get_running_loop()
         except RuntimeError:
             self._loop = _MAIN_LOOP
+        provider_row = self.model.provider
         try:
-            self.api_key = self.model.provider.decrypt_credentials()[0]
+            if is_openai_compatible(self.provider) and getattr(provider_row, "api_key", "") is None:
+                # A local server may need no key, and then none is stored.
+                self.api_key = None
+            else:
+                self.api_key = provider_row.decrypt_credentials()[0]
         except Exception as exc:
             # For most providers, failing to decrypt credentials is a hard error.
             # The exceptions are auth modes that don't need an API key: Bedrock

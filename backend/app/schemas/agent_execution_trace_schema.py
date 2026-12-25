@@ -68,6 +68,10 @@ class AgentExecutionTraceResponse(BaseModel):
     # Every model the run called, largest share first. Empty for runs from
     # before per-call usage attribution: the UI shows the model as unknown.
     models: List[RunModelUsageSchema] = []
+    # False when no agent step was planned: a check stopped the run, so the
+    # models above only answered checks or did housekeeping, and none of them is
+    # the run's agent model. None when the run has no usage records to tell by.
+    agent_ran: Optional[bool] = None
     # Auto routing was on for this run (any of its calls was recorded routed).
     auto_routed: bool = False
 

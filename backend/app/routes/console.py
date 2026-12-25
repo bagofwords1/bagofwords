@@ -6,6 +6,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, console_scope
+from app.core.decision_visibility import may_see_decision_detail
 from app.ee.license import require_enterprise
 from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics, CostBreakdownPage
 from typing import Literal, Optional
@@ -319,6 +320,7 @@ async def diagnosis_runs(
     and the per-tool strip (``include=items`` on cursor pages skips those)."""
     try:
         params.folder_report_ids = scope.readable_folders
+        params.decision_detail = await may_see_decision_detail(db, current_user, organization)
         _result = await diagnosis_service.run_query(db, str(organization.id), scope.data_source_ids, params)
     except (BadQuery, BadRequest) as exc:
         raise _diag_error(exc)
@@ -337,7 +339,8 @@ async def diagnosis_tool_calls(
     """Tool calls for the runs on one page, keyed by run id. Runs outside the
     caller's scope are silently absent."""
     ids = [r.strip() for r in run_ids.split(",") if r.strip()]
-    _result = await diagnosis_service.tool_calls(db, str(organization.id), scope.data_source_ids, ids, scope.readable_folders)
+    _result = await diagnosis_service.tool_calls(db, str(organization.id), scope.data_source_ids, ids, scope.readable_folders,
+        decision_detail=await may_see_decision_detail(db, current_user, organization))
     await release_request_db(db)
     return _result
 
@@ -355,6 +358,7 @@ async def diagnosis_facets(
     """Top values for a field within the time range and the rest of the query."""
     try:
         params.folder_report_ids = scope.readable_folders
+        params.decision_detail = await may_see_decision_detail(db, current_user, organization)
         _result = await diagnosis_service.facets(db, str(organization.id), scope.data_source_ids, field_name, params, prefix)
     except (BadQuery, BadRequest) as exc:
         raise _diag_error(exc)

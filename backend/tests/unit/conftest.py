@@ -17,6 +17,7 @@ without it.
 import asyncio
 from functools import partial
 import logging
+import sys
 
 import pytest
 
@@ -55,6 +56,22 @@ def run_migrations(request):
         # session-scoped template; its teardown is chained after ours.
         request.getfixturevalue("_fresh_test_database")
     yield
+    # For every test: one on an in-memory database can start a job as well.
+    _stop_indexing_loop()
+
+
+def _stop_indexing_loop():
+    """Stop the indexing jobs a test started, before the next test runs.
+
+    They run on a loop of their own, in a thread that outlives the test, so
+    ``finish_loop_tasks`` below never sees them. One still going (or an audit
+    write it queued there) opens the next test's database file: that test then
+    fails with "database is locked", or the worker crashes. The e2e suite does
+    the same after each of its tests.
+    """
+    indexing = sys.modules.get("app.services.connection_indexing_service")
+    if indexing is not None:  # else nothing in this worker could have started one
+        indexing.shutdown_background_loop()
 
 
 def finish_loop_tasks(loop, grace_seconds=SPAWNED_TASK_GRACE_SECONDS):

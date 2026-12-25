@@ -6309,7 +6309,15 @@ class AgentV2:
             # leaves it. A model that cannot be used falls back to the run's.
             answerers = {}
             for key in grouped:
-                answerers[key] = await self._custom_llm(key[0]) or await self._custom_llm("")
+                named = await self._custom_llm(key[0]) if key[0] else None
+                entry = named or await self._custom_llm("")
+                if entry is None:
+                    continue
+                llm, is_decision, name = entry
+                fallback = None
+                if named is None:
+                    fallback = custom.FALLBACK_UNAVAILABLE if key[0] else custom.FALLBACK_NO_DECISION_MODEL
+                answerers[key] = (llm, custom.Answerer(name, "decision" if is_decision else "chat", fallback))
 
             async def ask():
                 answers: dict = {}
@@ -6317,18 +6325,18 @@ class AgentV2:
                 latency = 0
 
                 async def one(key, members):
-                    llm, is_decision, name = answerers[key]
+                    llm, answerer = answerers[key]
                     state = custom.build_state(
                         base, result=result if key[1] else "", instructions=instructions if key[2] else "")
                     questions = [custom.question(i, d) for i, d in members]
-                    if is_decision:
+                    if answerer.kind == "decision":
                         res = await llm.decide(state, questions, usage_scope=prehook.USAGE_SCOPE)
-                        return res.by_name(), int(res.latency_ms or 0), name
+                        return res.by_name(), int(res.latency_ms or 0)
                     started = _time.monotonic()
                     text = await llm.ainference(custom.chat_prompt(state, questions), system=custom.CHAT_SYSTEM,
                                                 usage_scope=prehook.USAGE_SCOPE)
                     return (custom.parse_chat_answers(text, questions),
-                            int((_time.monotonic() - started) * 1000), name)
+                            int((_time.monotonic() - started) * 1000))
 
                 keys = [k for k in grouped if answerers.get(k)]
                 done = await asyncio.gather(*(one(k, grouped[k]) for k in keys), return_exceptions=True)
@@ -6336,10 +6344,10 @@ class AgentV2:
                     if isinstance(res, Exception):
                         logger.warning("[custom decisions] a decision call failed: %s", res)
                         continue
-                    got, ms, name = res
+                    got, ms = res
                     answers.update(got)
                     latency = max(latency, ms)
-                    answered_by.update({d.id: name for _, d in grouped[key]})
+                    answered_by.update({d.id: answerers[key][1] for _, d in grouped[key]})
                 return wanted, answers, latency, answered_by
 
             return asyncio.create_task(ask())
@@ -6474,7 +6482,9 @@ class AgentV2:
         try:
             payload = dict(result_json or {})
             payload["decision"] = action
-            payload["decision_model"] = getattr(self, "_prehook_model_name", None)
+            # Custom decisions name their own answering models; the built-in ones
+            # are always asked of the run's decision model.
+            payload.setdefault("decision_model", getattr(self, "_prehook_model_name", None))
             payload["latency_ms"] = int(latency_ms or 0)
             payload["hook"] = "step" if loop_index else "turn"
             te = await self.project_manager.start_tool_execution(

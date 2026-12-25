@@ -389,6 +389,7 @@ def seed_agent_executions():
                             agent_execution_id=ae.id,
                             tool_name=tool["name"],
                             tool_action=tool.get("action"),
+                            kind=tool.get("kind"),
                             arguments_json=tool.get("arguments") or {},
                             result_json=tool.get("result_json"),
                             result_summary=tool.get("summary"),

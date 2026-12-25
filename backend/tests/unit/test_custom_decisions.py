@@ -237,10 +237,25 @@ def test_the_record_says_what_each_action_did_and_who_answered():
     d = _d("m", action=cd.ACTION_USE_MODEL, target_id="m1", show=True)
     res = cd.outcomes([d], {"custom_0": _yes(0.99)})
     out = cd.to_json(res, None, {"m": {"applied": False, "target": "Big", "reason": "the user chose the model"}},
-                     {"m": "Jev"})
+                     {"m": cd.Answerer("Jev", "decision")})
     chk = out["checks"][0]
     assert (chk["applied"], chk["target"], chk["reason"], chk["answered_by"], chk["show"]) == (
         False, "Big", "the user chose the model", "Jev", True)
+
+
+def test_the_record_names_every_model_that_answered_and_why_it_stood_in():
+    ds = [_d("a"), _d("b"), _d("c"), _d("lost")]
+    res = cd.outcomes(ds, {f"custom_{n}": _yes(0.9) for n in range(3)})
+    chat = cd.Answerer("Haiku", "chat", cd.FALLBACK_NO_DECISION_MODEL)
+    out = cd.to_json(res, None, None, {"a": cd.Answerer("Jev", "decision"), "b": chat, "c": chat})
+    assert out["answerers"] == [{"name": "Jev", "kind": "decision", "fallback": None},
+                                {"name": "Haiku", "kind": "chat", "fallback": cd.FALLBACK_NO_DECISION_MODEL}]
+    assert out["decision_model"] == "Jev, Haiku"
+    by_id = {c["id"]: c for c in out["checks"]}
+    assert (by_id["a"]["answered_by"], by_id["a"]["answered_by_kind"]) == ("Jev", "decision")
+    assert by_id["b"]["answered_by_fallback"] == cd.FALLBACK_NO_DECISION_MODEL
+    # A check whose call failed was answered by nobody.
+    assert by_id["lost"]["answered_by"] is None and by_id["lost"]["probability"] is None
 
 
 # ── a chat model answering ───────────────────────────────────────────────

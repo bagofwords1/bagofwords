@@ -407,12 +407,11 @@
             </SettingsEmpty>
         </div>
 
-        <!-- Provider Modal (add provider = existing flow; gear = provider settings) -->
+        <!-- Provider Modal (add provider, or a provider's settings) -->
         <LLMProviderModalComponent
             v-model="providerModalOpen"
             :org-admin="isLlmAdmin"
             :edit-provider-id="editProviderId"
-            :start-with-new="startWithNewProvider"
             @update:modelValue="handleProviderModalClose"
         />
 
@@ -755,7 +754,6 @@ const saveHint = async (model: Model) => {
 
 const providerModalOpen = ref(false);
 const editProviderId = ref<string | null>(null);
-const startWithNewProvider = ref(false);
 const addModelModalOpen = ref(false);
 // Back to a chat model after the add-model dialog closes (it may have been
 // opened for a decision model from the Auto-router modal).
@@ -906,13 +904,11 @@ const handleProviderModalClose = async (value: boolean) => {
         await getModels();
         await getProviders();
         editProviderId.value = null;
-        startWithNewProvider.value = false;
     }
 };
 
 const openAddProvider = () => {
     editProviderId.value = null;
-    startWithNewProvider.value = true;
     providerModalOpen.value = true;
 };
 
@@ -970,7 +966,6 @@ const toggleModel = async (modelId: string, enabled: boolean) => {
 };
 
 const openManageProvider = (providerId: string) => {
-    startWithNewProvider.value = false;
     editProviderId.value = providerId;
     providerModalOpen.value = true;
 };

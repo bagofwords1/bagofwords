@@ -126,8 +126,6 @@ const props = defineProps<{
     providerId?: string
     credentials: Record<string, any>
     providerName?: string
-    // Lets the parent fold unsaved form state into `credentials` first.
-    beforeLoad?: () => void
 }>()
 
 const emit = defineEmits<{
@@ -240,7 +238,6 @@ function reset() {
 }
 
 async function load() {
-    props.beforeLoad?.()
     loading.value = true
     error.value = ''
     const body: Record<string, any> = { name: props.providerName || null, credentials: props.credentials || {} }

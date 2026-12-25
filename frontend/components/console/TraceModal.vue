@@ -96,7 +96,7 @@
                     <div v-else ref="railEl" class="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
                         <div v-for="(turn, i) in turns" :key="turn.completion_id || i"
                              :data-completion-id="turn.completion_id || ''"
-                             :class="['rounded-lg px-1.5 py-1.5 transition-colors', turn.completion_id === selectedCompletionId ? 'bg-blue-50/40 ring-1 ring-blue-100' : (selectedParentTurn && selectedParentTurn.completion_id === turn.completion_id ? 'ring-1 ring-indigo-100 dark:ring-indigo-500/30' : '')]">
+                             :class="['rounded-lg px-1.5 py-1.5 transition-colors', turn.completion_id === selectedCompletionId ? 'bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-100 dark:ring-blue-900' : (selectedParentTurn && selectedParentTurn.completion_id === turn.completion_id ? 'ring-1 ring-indigo-100 dark:ring-indigo-500/30' : '')]">
                             <!-- Machine turn (e.g. agent check-in): the prompt is the
                                  hidden trigger, not something the user typed. -->
                             <div v-if="turn.trigger_source" class="flex items-center gap-1.5 mb-1.5 text-2xs text-indigo-600 dark:text-indigo-300" :data-testid="`trace-machine-turn-${turn.trigger_source}`">
@@ -114,7 +114,7 @@
                                      :class="[
                                         'rounded-lg border px-3 py-2 cursor-pointer transition-colors',
                                         selectedItem?.id === block.id && turn.completion_id === selectedCompletionId
-                                            ? 'border-blue-300 bg-blue-50/60'
+                                            ? 'border-blue-300 dark:border-blue-700 bg-blue-50/60 dark:bg-blue-950/40'
                                             : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
                                      ]">
                                     <div class="flex items-center gap-1.5">
@@ -274,11 +274,12 @@
                         <button v-if="traceData" type="button" data-testid="turn-model"
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-400 disabled:cursor-default"
                                 :disabled="!runModels.length" :aria-expanded="showRunModels"
-                                :title="primaryModelId ? $t('traceModal.modelsHeading') : $t('traceModal.modelUnknownTooltip')"
+                                :title="noAgentStep ? $t('traceModal.noAgentStepTooltip') : primaryModelId ? $t('traceModal.modelsHeading') : $t('traceModal.modelUnknownTooltip')"
                                 @click="showRunModels = !showRunModels">
                             <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
-                            <span class="font-mono" dir="ltr">{{ primaryModelId || $t('traceModal.modelUnknown') }}</span>
-                            <span v-if="runModels.length > 1" class="text-ink-muted">{{ $t('traceModal.modelsMore', { count: runModels.length - 1 }) }}</span>
+                            <span v-if="noAgentStep">{{ $t('traceModal.noAgentStep') }}</span>
+                            <span v-else class="font-mono" dir="ltr">{{ primaryModelId || $t('traceModal.modelUnknown') }}</span>
+                            <span v-if="!noAgentStep && runModels.length > 1" class="text-ink-muted">{{ $t('traceModal.modelsMore', { count: runModels.length - 1 }) }}</span>
                             <span v-if="traceData.auto_routed" class="px-1.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-2xs font-medium"
                                   :title="routedModel ? $t('traceModal.autoRoutedTooltip', { model: routedModel.model_id, baseline: routedModel.baseline_model_id || '—' }) : $t('traceModal.autoRoutedRunTooltip')"
                                   data-testid="turn-model-routed">{{ $t('traceModal.autoRouted') }}</span>
@@ -315,7 +316,7 @@
                         <div v-for="m in runModels" :key="m.model_id + (m.provider || '')" class="flex items-center gap-2 text-2xs text-ink-2 py-0.5 nums">
                             <span class="font-mono text-ink truncate min-w-0" dir="ltr" :title="m.model_id">{{ m.model_id }}</span>
                             <span v-if="m.provider" class="text-ink-muted flex-shrink-0">{{ m.provider }}</span>
-                            <span v-if="m.model_id === primaryModelId" class="flex-shrink-0 px-1.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300">{{ $t('traceModal.primaryModel') }}</span>
+                            <span v-if="!noAgentStep && m.model_id === primaryModelId" class="flex-shrink-0 px-1.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300">{{ $t('traceModal.primaryModel') }}</span>
                             <span v-if="m.routed" class="flex-shrink-0 px-1.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300" :title="$t('traceModal.autoRoutedTooltip', { model: m.model_id, baseline: m.baseline_model_id || '—' })">{{ $t('traceModal.autoRouted') }}</span>
                             <span class="ms-auto flex-shrink-0">{{ $t('traceModal.modelCalls', { count: m.calls }, m.calls) }}</span>
                             <span class="font-mono flex-shrink-0">{{ $t('traceModal.tokensInOut', { input: formatTokens(m.input_tokens), output: formatTokens(m.output_tokens) }) }}</span>
@@ -962,6 +963,7 @@ interface AgentExecutionTraceResponse {
     completion_blocks: CompletionBlockV2[]
     models?: RunModelUsage[]
     auto_routed?: boolean
+    agent_ran?: boolean | null
     agents?: Array<{ id: string, name: string, type?: string | null, connector_key?: string | null, icon?: string | null }>
     head_prompt_snippet?: string
     head_context_snapshot?: any
@@ -1245,6 +1247,9 @@ const selectedTurnSplit = computed(() => {
 // planner's usage record). No usage records → unknown, never a guess.
 const runModels = computed(() => traceData.value?.models || [])
 const primaryModelId = computed<string | null>(() => traceData.value?.agent_execution?.primary_model_id || null)
+// A run stopped before the agent's first step (a check blocked it): the models
+// it did call answered the check or named the chat, so none is the agent's.
+const noAgentStep = computed(() => traceData.value?.agent_ran === false)
 // A model that ran instead of the baseline (not the baseline after escalation).
 const routedModel = computed(() => runModels.value.find(m => m.routed) || null)
 const showRunModels = ref(false)

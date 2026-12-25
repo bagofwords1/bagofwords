@@ -73,14 +73,8 @@ test.describe('Onboarding Wizard', () => {
     // Wait for the configuration form to appear
     await page.waitForTimeout(1000);
     
-    // Fill in the Name field (first input)
-    const nameInput = page.locator('input[type="text"]').first();
-    await nameInput.clear();
-    await nameInput.fill('OpenAI Test Provider');
-    
-    // Fill in the API Key field (second input)
-    const apiKeyInput = page.locator('input[type="text"]').nth(1);
-    await apiKeyInput.fill(OPENAI_API_KEY!);
+    await page.getByTestId('provider-name').fill('OpenAI Test Provider');
+    await page.getByTestId('provider-api_key').fill(OPENAI_API_KEY!);
     
     // Verify GPT models are displayed (models are auto-selected when provider is chosen)
     await expect(page.getByText(/GPT/i).first()).toBeVisible({ timeout: 5000 });
