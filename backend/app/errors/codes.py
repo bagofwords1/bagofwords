@@ -58,6 +58,7 @@ class ErrorCode(str, Enum):
     HARNESS_DECISION_NOT_FOUND = "harness.decision_not_found"
     HARNESS_DECISION_LOCKED = "harness.decision_locked"
     HARNESS_DECISION_LIMIT = "harness.decision_limit"
+    HARNESS_DECISION_TARGET_INVALID = "harness.decision_target_invalid"
 
     # Organization
     ORG_NOT_FOUND = "organization.not_found"

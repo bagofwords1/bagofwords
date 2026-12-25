@@ -23,6 +23,20 @@
         :data-testid="`harness-value-${setting.key}`"
         @update:model-value="emit('update:modelValue', $event)"
     />
+    <USelect
+        v-else-if="setting.picker === 'decision_model'"
+        :model-value="modelValue"
+        :options="decisionModels.map(m => ({ value: m.id, label: m.name }))"
+        option-attribute="label"
+        value-attribute="value"
+        size="sm"
+        :class="compact ? 'w-44' : 'w-56'"
+        :disabled="disabled"
+        :placeholder="$t('harnesses.settings.notSet')"
+        :aria-label="label"
+        :data-testid="`harness-value-${setting.key}`"
+        @update:model-value="emit('update:modelValue', $event)"
+    />
     <UInput
         v-else-if="setting.type === 'text'"
         :model-value="modelValue ?? ''"
@@ -65,4 +79,6 @@ defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: any): void }>()
 
 const { choiceLabel } = useHarnessSettings()
+const { decisionModels, load } = useHarnessModels()
+onMounted(load)
 </script>

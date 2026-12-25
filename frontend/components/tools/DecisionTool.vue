@@ -8,12 +8,12 @@
     <div v-show="expanded" class="tool-call-details w-full min-w-0 mt-2 ms-1 space-y-1 text-chat-3 text-ink-muted">
       <ul v-if="rows.length" class="space-y-0.5">
         <li v-for="(row, i) in rows" :key="i" class="flex items-baseline gap-2 min-w-0">
-          <span class="w-10 flex-shrink-0 text-end font-mono tabular-nums">{{ row.pct }}</span>
+          <span v-if="hasScores" class="w-10 flex-shrink-0 text-end font-mono tabular-nums">{{ row.pct }}</span>
           <span class="truncate" :class="{ 'text-ink-2': row.strong }">{{ row.text }}</span>
           <span v-if="row.tag" class="flex-shrink-0 px-1 rounded-sm bg-surface-muted">{{ row.tag }}</span>
         </li>
       </ul>
-      <div data-testid="decision-meta">{{ meta }}</div>
+      <div v-if="meta" data-testid="decision-meta">{{ meta }}</div>
     </div>
   </div>
 </template>
@@ -104,7 +104,11 @@ const subject = computed<string>(() => {
 })
 
 // Custom decisions: one step per hook, every check with its answer.
-const customYes = computed<any[]>(() => (decision.value === 'custom' ? (rj.value.checks || []).filter((c: any) => c.yes) : []))
+// The conversation is given only the matched checks someone chose to show,
+// without scores (see backend app/core/decision_visibility.py); the trace of
+// someone who writes the rules has every check with its probability.
+const customYes = computed<any[]>(() =>
+  (decision.value === 'custom' ? (rj.value.checks || []).filter((c: any) => c.yes !== false) : []))
 
 // The guard has one line of detail: the condition and how sure the model is.
 const guardRow = computed<Row[]>(() => (
@@ -122,8 +126,10 @@ const rows = computed<Row[]>(() => {
     return (r.checks || []).slice(0, 20).map((c: any) => ({
       pct: pct(c.probability),
       text: c.question || '',
-      strong: !!c.yes,
-      tag: c.yes ? t(`tools.decision.customAction.${c.action}`) : undefined,
+      strong: c.yes !== false,
+      tag: c.yes === false ? undefined
+        : [t(`tools.decision.customAction.${c.action}`), c.target, c.applied === false ? t('tools.decision.customSkipped') : '']
+            .filter(Boolean).join(' · '),
     }))
   }
   if (decision.value === 'trim_context') {
@@ -146,6 +152,9 @@ const rows = computed<Row[]>(() => {
     strong: pickedNames.has(String(o.value ?? '')),
   }))
 })
+
+// Scores are only in the full record; without them the column is dropped.
+const hasScores = computed(() => rows.value.some(r => !!r.pct))
 
 const meta = computed<string>(() => {
   const r = rj.value

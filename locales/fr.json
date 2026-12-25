@@ -3093,8 +3093,12 @@
       "customAction": {
         "tell": "agent informé",
         "block": "bloqué",
-        "record": "consigné"
-      }
+        "record": "consigné",
+        "use_model": "modèle changé",
+        "add_agent": "agent ajouté",
+        "start_fresh": "reparti de zéro"
+      },
+      "customSkipped": "non appliqué"
     },
     "bowHelp": {
       "searching": "Recherche de « {query} » dans la documentation BOW…",
@@ -6492,7 +6496,8 @@
     "data_source.new_tables_patterns_invalid": "Utilisez au plus {max} motifs de {length} caractères maximum chacun.",
     "harness.decision_not_found": "Décision introuvable",
     "harness.decision_locked": "Votre organisation a verrouillé cette décision ; un harness ne peut pas la modifier",
-    "harness.decision_limit": "Au plus {limit} décisions peuvent être définies ici"
+    "harness.decision_limit": "Au plus {limit} décisions peuvent être définies ici",
+    "harness.decision_target_invalid": "Choisissez {what} de cette organisation"
   },
   "email": {
     "dashboardShare": {
@@ -10720,7 +10725,12 @@
       "hint": "Modifiez seulement ce qui doit différer. Le reste suit l'organisation.",
       "find": "Trouver un paramètre",
       "findPlaceholder": "Rechercher des paramètres",
-      "noMatch": "Aucun paramètre ne correspond."
+      "noMatch": "Aucun paramètre ne correspond.",
+      "tabs": {
+        "settings": "Paramètres",
+        "decisions": "Décisions"
+      },
+      "decisionsAfterCreate": "Créez d'abord le harness, puis ajoutez ses décisions."
     },
     "decisions": {
       "title": "Décisions personnalisées",
@@ -10743,17 +10753,26 @@
         "tell": "Informer l'agent",
         "block": "Bloquer",
         "record": "Consigner",
-        "off": "Désactivée"
+        "off": "Désactivée",
+        "use_model": "Utiliser un modèle",
+        "add_agent": "Ajouter un agent",
+        "start_fresh": "Repartir de zéro"
       },
       "actionChoices": {
         "tell": "Informer l'agent",
         "block": "Bloquer",
-        "record": "Consigner seulement"
+        "record": "Consigner seulement",
+        "use_model": "Utiliser un modèle",
+        "add_agent": "Ajouter un agent",
+        "start_fresh": "Repartir de zéro"
       },
       "actionHints": {
         "tell": "Si oui, l'agent est informé que la vérification a répondu oui, avec votre note.",
         "block": "Si oui, l'exécution s'arrête et la personne voit votre message.",
-        "record": "Si oui, rien ne change. La réponse apparaît dans la trace."
+        "record": "Si oui, rien ne change. La réponse apparaît dans la trace.",
+        "use_model": "Si oui, la conversation s'exécute sur le modèle choisi. Un modèle choisi par la personne est conservé.",
+        "add_agent": "Si oui, l'agent choisi est mis en avant, si la conversation peut l'utiliser.",
+        "start_fresh": "Si oui, les résultats des tours précédents sont retirés du contexte."
       },
       "when": {
         "turn": "Une fois par tour",
@@ -10788,7 +10807,15 @@
         "blockMessage": "Message affiché en cas de blocage",
         "blockMessagePlaceholder": "Par exemple : je ne peux pas aider sur ce sujet ici.",
         "lock": "Verrouiller",
-        "lockHint": "Les harness ne peuvent ni la désactiver ni changer ce qu'elle fait."
+        "lockHint": "Les harness ne peuvent ni la désactiver ni changer ce qu'elle fait.",
+        "model": "Modèle",
+        "agent": "Agent",
+        "choose": "Choisir…",
+        "answeredBy": "Répondue par",
+        "answeredByDefault": "Le modèle de décision de ce harness",
+        "answeredByChatHint": "Un modèle classique prend environ une seconde et consomme des jetons à chaque vérification.",
+        "show": "Afficher dans la conversation",
+        "showHint": "Quand la réponse est oui, la personne voit la vérification. Les scores et le nom du modèle ne sont jamais affichés."
       }
     }
   }

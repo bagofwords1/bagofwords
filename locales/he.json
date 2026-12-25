@@ -3597,8 +3597,12 @@
       "customAction": {
         "tell": "הסוכן עודכן",
         "block": "נחסם",
-        "record": "תועד"
-      }
+        "record": "תועד",
+        "use_model": "המודל הוחלף",
+        "add_agent": "נוסף סוכן",
+        "start_fresh": "התחיל מחדש"
+      },
+      "customSkipped": "לא הוחל"
     },
     "bowHelp": {
       "searching": "מחפש “{query}” בתיעוד של BOW…",
@@ -8222,7 +8226,8 @@
     "data_source.new_tables_patterns_invalid": "אפשר להשתמש בעד {max} תבניות, כל אחת עד {length} תווים.",
     "harness.decision_not_found": "ההחלטה לא נמצאה",
     "harness.decision_locked": "הארגון נעל את ההחלטה הזו; harness לא יכול לשנות אותה",
-    "harness.decision_limit": "אפשר להגדיר כאן עד {limit} החלטות"
+    "harness.decision_limit": "אפשר להגדיר כאן עד {limit} החלטות",
+    "harness.decision_target_invalid": "בחרו {what} מהארגון הזה"
   },
   "email": {
     "dashboardShare": {
@@ -12882,7 +12887,12 @@
       "hint": "שנו רק את מה שצריך להיות שונה. כל השאר נשאר לפי הארגון.",
       "find": "חיפוש הגדרה",
       "findPlaceholder": "חיפוש בהגדרות",
-      "noMatch": "אין הגדרה מתאימה."
+      "noMatch": "אין הגדרה מתאימה.",
+      "tabs": {
+        "settings": "הגדרות",
+        "decisions": "החלטות"
+      },
+      "decisionsAfterCreate": "צרו קודם את ה-harness ואז הוסיפו את ההחלטות שלו."
     },
     "decisions": {
       "title": "החלטות מותאמות",
@@ -12905,17 +12915,26 @@
         "tell": "עדכון הסוכן",
         "block": "חסימה",
         "record": "תיעוד",
-        "off": "כבויה"
+        "off": "כבויה",
+        "use_model": "שימוש במודל",
+        "add_agent": "הוספת סוכן",
+        "start_fresh": "התחלה מחדש"
       },
       "actionChoices": {
         "tell": "עדכון הסוכן",
         "block": "חסימה",
-        "record": "תיעוד בלבד"
+        "record": "תיעוד בלבד",
+        "use_model": "שימוש במודל",
+        "add_agent": "הוספת סוכן",
+        "start_fresh": "התחלה מחדש"
       },
       "actionHints": {
         "tell": "אם כן, הסוכן מקבל עדכון שהבדיקה התקיימה, עם ההערה שלכם.",
         "block": "אם כן, הריצה נעצרת והמשתמש רואה את ההודעה שלכם.",
-        "record": "אם כן, דבר לא משתנה. התשובה מופיעה במעקב."
+        "record": "אם כן, דבר לא משתנה. התשובה מופיעה במעקב.",
+        "use_model": "אם כן, השיחה רצה על המודל שתבחרו. מודל שהמשתמש בחר בעצמו נשמר.",
+        "add_agent": "אם כן, הסוכן שתבחרו נכנס למיקוד, אם השיחה רשאית להשתמש בו.",
+        "start_fresh": "אם כן, תוצאות מתורות קודמים מוסרות מההקשר."
       },
       "when": {
         "turn": "פעם בתור",
@@ -12950,7 +12969,15 @@
         "blockMessage": "ההודעה שמוצגת בחסימה",
         "blockMessagePlaceholder": "לדוגמה: אני לא יכול לעזור בזה כאן.",
         "lock": "נעילה",
-        "lockHint": "harness לא יכול לכבות אותה או לשנות את פעולתה."
+        "lockHint": "harness לא יכול לכבות אותה או לשנות את פעולתה.",
+        "model": "מודל",
+        "agent": "סוכן",
+        "choose": "בחירה…",
+        "answeredBy": "מי עונה",
+        "answeredByDefault": "מודל ההחלטות של ה-harness הזה",
+        "answeredByChatHint": "מודל רגיל לוקח כשנייה וצורך טוקנים בכל בדיקה.",
+        "show": "הצגה בשיחה",
+        "showHint": "כשהתשובה כן, המשתמש רואה את הבדיקה. ציונים ושם המודל לא מוצגים אף פעם."
       }
     }
   }

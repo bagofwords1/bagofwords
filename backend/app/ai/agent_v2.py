@@ -5322,6 +5322,8 @@ class AgentV2:
         )
         if not chosen and not via_prehook:
             return
+        if getattr(self, "_custom_model_pinned", False):
+            return  # a custom decision named the model
         prompt_text = ""
         if self.head_completion is not None and getattr(self.head_completion, "prompt", None):
             prompt_text = (self.head_completion.prompt or {}).get("content", "") or ""
@@ -5868,6 +5870,8 @@ class AgentV2:
         controller = getattr(self, "_routing_controller", None)
         if controller is None or not controller.has_candidates() or self._user_picked_model():
             return None
+        if getattr(self, "_custom_model_pinned", False):
+            return None  # a custom decision named the model
         from app.ai.model_router import build_routing_question
         return build_routing_question(controller.candidates)
 
@@ -6233,16 +6237,60 @@ class AgentV2:
         except Exception:
             return []
 
+    async def _custom_llm(self, model_id: str):
+        """``(llm, is_decision_model, name)`` for one answering model, or None
+        when it cannot be used: gone, disabled, or not open to this user.
+        ``""`` is the run's own chat model. Loaded once per run."""
+        cache = self.__dict__.setdefault("_custom_llms", {})
+        if model_id in cache:
+            return cache[model_id]
+        entry = None
+        try:
+            from app.ai.llm import LLM
+            from app.ai.model_router import user_may_use_model
+            from app.dependencies import async_session_maker
+            from app.models.llm_model import LLMModel
+            from app.models.llm_provider import LLMProvider
+            model = self.model
+            if model_id:
+                model = (await self.db.execute(
+                    select(LLMModel).join(LLMModel.provider)
+                    .filter(LLMModel.id == str(model_id), LLMModel.organization_id == self.organization.id)
+                    .filter(LLMModel.deleted_at == None, LLMModel.is_enabled == True)  # noqa: E711,E712
+                    .filter(LLMProvider.deleted_at == None, LLMProvider.is_enabled == True)  # noqa: E711,E712
+                )).unique().scalar_one_or_none()
+            user = getattr(self.head_completion, "user", None) if self.head_completion else None
+            # The answering model reads the user's request: same access rule
+            # as any model they chat with.
+            if model is not None and await user_may_use_model(self.db, self.organization, user, model):
+                entry = (
+                    LLM(model, usage_session_maker=async_session_maker, usage_context=self.usage_limit_context),
+                    getattr(model, "model_kind", None) == "decision",
+                    getattr(model, "name", None) or getattr(model, "model_id", None) or "",
+                )
+        except Exception:
+            logger.warning("[custom decisions] could not load model %s", model_id, exc_info=True)
+        cache[model_id] = entry
+        return entry
+
     async def _start_custom_decisions(self, loop_index: int, prompt_text: str, note: str = ""):
         """Start asking this hook's custom decisions and return the pending
         ask (or None). It runs while the built-in decisions are asked, so it
-        adds no wait of its own; only the decision model is called here, the
-        run's database session is left alone. Never raises."""
+        adds no wait of its own; only models are called here, the run's
+        database session is left alone. Never raises.
+
+        Custom decisions are someone's explicit rules, so they do not depend
+        on the built-in decisions' switch. Each is answered by the model it
+        names, else the run's decision model (the harness's, else the
+        organization's), else the run's own chat model: a rule still works
+        where no decision model is connected."""
         try:
-            llm = await self._prehook_decision_llm()
-            if llm is None:
+            if self._is_sub_agent or (self.mode or "chat") != "chat":
+                return None
+            if self.report is None or self.organization is None or self.db is None:
                 return None
             from app.ai import custom_decisions as custom, prehook
+            from app.ai.model_router import default_decision_model_id
             wanted = custom.for_hook(await self._custom_decisions(), loop_index)
             if not wanted:
                 return None
@@ -6256,55 +6304,151 @@ class AgentV2:
                 base = self._prehook_state(prompt_text)
             result = self._latest_result_text() if loop_index > 0 else ""
             instructions = custom.render_instructions(self._instructions_in_play())
+            grouped = custom.groups(wanted, loop_index, default_decision_model_id(self.organization_settings) or "")
+            # Models are loaded here, on the run's session, before the ask
+            # leaves it. A model that cannot be used falls back to the run's.
+            answerers = {}
+            for key in grouped:
+                answerers[key] = await self._custom_llm(key[0]) or await self._custom_llm("")
 
             async def ask():
                 answers: dict = {}
+                answered_by: dict = {}
                 latency = 0
 
                 async def one(key, members):
+                    llm, is_decision, name = answerers[key]
                     state = custom.build_state(
-                        base, result=result if key[0] else "", instructions=instructions if key[1] else "")
-                    return await llm.decide(state, [custom.question(i, d) for i, d in members],
-                                            usage_scope=prehook.USAGE_SCOPE)
+                        base, result=result if key[1] else "", instructions=instructions if key[2] else "")
+                    questions = [custom.question(i, d) for i, d in members]
+                    if is_decision:
+                        res = await llm.decide(state, questions, usage_scope=prehook.USAGE_SCOPE)
+                        return res.by_name(), int(res.latency_ms or 0), name
+                    started = _time.monotonic()
+                    text = await llm.ainference(custom.chat_prompt(state, questions), system=custom.CHAT_SYSTEM,
+                                                usage_scope=prehook.USAGE_SCOPE)
+                    return (custom.parse_chat_answers(text, questions),
+                            int((_time.monotonic() - started) * 1000), name)
 
-                grouped = custom.groups(wanted, loop_index)
-                for res in await asyncio.gather(*(one(k, m) for k, m in grouped.items()), return_exceptions=True):
+                keys = [k for k in grouped if answerers.get(k)]
+                done = await asyncio.gather(*(one(k, grouped[k]) for k in keys), return_exceptions=True)
+                for key, res in zip(keys, done):
                     if isinstance(res, Exception):
                         logger.warning("[custom decisions] a decision call failed: %s", res)
                         continue
-                    answers.update(res.by_name())
-                    latency = max(latency, int(res.latency_ms or 0))
-                return wanted, answers, latency
+                    got, ms, name = res
+                    answers.update(got)
+                    latency = max(latency, ms)
+                    answered_by.update({d.id: name for _, d in grouped[key]})
+                return wanted, answers, latency, answered_by
 
             return asyncio.create_task(ask())
         except Exception:
             logger.warning("[custom decisions] could not start", exc_info=True)
             return None
 
+    async def _custom_use_model(self, outcome) -> dict:
+        """Run on the model a decision names. The user's own pick, and their
+        access to the model, both win over the rule."""
+        from app.ai.model_router import user_may_use_model
+        from app.models.llm_model import LLMModel
+        from app.models.llm_provider import LLMProvider
+        if self._user_picked_model():
+            return {"applied": False, "reason": "the user chose the model"}
+        model = (await self.db.execute(
+            select(LLMModel).join(LLMModel.provider)
+            .filter(LLMModel.id == outcome.decision.target_id, LLMModel.organization_id == self.organization.id)
+            .filter(LLMModel.deleted_at == None, LLMModel.is_enabled == True)  # noqa: E711,E712
+            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMProvider.deleted_at == None, LLMProvider.is_enabled == True)  # noqa: E711,E712
+        )).unique().scalar_one_or_none()
+        if model is None:
+            return {"applied": False, "reason": "the model is not available"}
+        name = getattr(model, "name", None) or getattr(model, "model_id", None)
+        user = getattr(self.head_completion, "user", None) if self.head_completion else None
+        if not await user_may_use_model(self.db, self.organization, user, model):
+            return {"applied": False, "target": name, "reason": "this user may not use the model"}
+        # A rule someone wrote decides the model: the built-in router stays out.
+        self._custom_model_pinned = True
+        if str(model.id) != str(getattr(self.model, "id", "")):
+            self._apply_effective_model(model, cause="routing")
+        return {"applied": True, "target": name}
+
+    async def _custom_add_agent(self, outcome, loop_index: int) -> dict:
+        """Put the agent a decision names in focus, if this run may use it."""
+        target = outcome.decision.target_id
+        pool = {str(d.id): d for d in self._prehook_agent_pool()}
+        if target not in pool:
+            return {"applied": False, "reason": "the agent is not available in this conversation"}
+        name = str(getattr(pool[target], "name", "") or target)
+        focus = [str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])]
+        if target in focus:
+            return {"applied": False, "target": name, "reason": "already in focus"}
+        self.report.focused_data_source_ids = focus + [target]
+        self.db.add(self.report)
+        await self.db.commit()
+        if loop_index == 0:
+            await self._prehook_rescope_instructions()
+        return {"applied": True, "target": name}
+
+    def _custom_start_fresh(self) -> dict:
+        """Take every earlier turn's results out of the context, whatever
+        their size (the built-in cleaning only weighs the large ones)."""
+        from app.ai.context.parts import Tier, ToolResultPart
+        dropped = 0
+        k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
+        for turn in self.transcript.turns[:k]:
+            for part in getattr(turn, "parts", None) or []:
+                if isinstance(part, ToolResultPart) and part.tier is not Tier.DROPPED:
+                    part.tier = Tier.DROPPED
+                    dropped += 1
+        return {"applied": bool(dropped), "dropped": dropped,
+                **({} if dropped else {"reason": "there were no earlier results"})}
+
     async def _finish_custom_decisions(self, pending, loop_index: int) -> None:
-        """Apply the answers: a blocking yes ends the run with its message, a
-        "tell the agent" yes becomes a note in the planner's context, and the
-        hook's checks are recorded as one decision step. Never raises."""
+        """Apply the answers: a blocking yes ends the run with its message; a
+        "tell the agent" yes becomes a note in the planner's context; a model,
+        agent or fresh-start yes does that; and the hook's checks are recorded
+        as one decision step. Never raises."""
         if pending is None:
             return
         try:
-            wanted, answers, latency_ms = await pending
+            wanted, answers, latency_ms, answered_by = await pending
             from app.ai import custom_decisions as custom
             results = custom.outcomes(wanted, answers)
             if not hasattr(self, "_decision_notes"):
                 self._decision_notes = {}
-            custom.update_notes(self._decision_notes, results)
             blocked = custom.blocking(results)
+            effects: dict = {}
             if blocked is not None:
                 from app.schemas.ai.planner import PlannerDecision
                 # A block wins over anything the built-in decisions queued.
                 self._prehook_pending_decision = PlannerDecision(
                     analysis_complete=True, final_answer=custom.block_message(blocked), streaming_complete=True)
+            else:
+                custom.update_notes(self._decision_notes, results)
+                for kind, picked, apply in (
+                    ("model", [custom.model_switch(results)], self._custom_use_model),
+                    ("agent", custom.agents_to_add(results), lambda o: self._custom_add_agent(o, loop_index)),
+                ):
+                    for outcome in [o for o in picked if o is not None]:
+                        try:
+                            effects[outcome.decision.id] = await apply(outcome)
+                        except Exception:
+                            logger.warning("[custom decisions] could not apply the %s action", kind, exc_info=True)
+                            try:
+                                await self.db.rollback()
+                            except Exception:
+                                pass
+                            effects[outcome.decision.id] = {"applied": False, "reason": "it could not be applied"}
+                fresh = custom.starts_fresh(results)
+                if fresh is not None:
+                    effects[fresh.decision.id] = self._custom_start_fresh()
             if loop_index and not any(o.yes for o in results):
                 return  # a later step where nothing matched is not worth showing
             await self._record_prehook_decision(
-                custom.DECISION_CUSTOM, custom.summary(results), custom.to_json(results, blocked),
-                latency_ms, loop_index=loop_index)
+                custom.DECISION_CUSTOM, custom.summary(results),
+                custom.to_json(results, blocked, effects, answered_by), latency_ms, loop_index=loop_index)
         except Exception:
             logger.warning("[custom decisions] could not apply", exc_info=True)
 
