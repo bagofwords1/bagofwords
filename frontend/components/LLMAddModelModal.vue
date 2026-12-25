@@ -258,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { OPENAI_COMPATIBLE_PROVIDER_TYPES } from '~/utils/llmProviderTypes'
+import { decisionModelConfig, defaultDecisionFormat, servesDecisions, servesOnlyDecisions, type DecisionFormat } from '~/utils/llmProviderTypes'
 // Add a model to an existing provider. Same minimal card layout as the model
 // settings modal: provider (icon select), model id, vision/image-gen toggles,
 // context window and cost. Creates via POST /llm/models.
@@ -306,16 +306,11 @@ const testing = ref(false);
 const testResult = ref<{ success: boolean; transcript?: string | null; message?: string } | null>(null);
 // Providers with a speech-to-text API wired (see voice_transcription.py).
 const TRANSCRIPTION_PROVIDER_TYPES = ['openai', 'azure'];
-const decisionFormat = ref<'openai' | 'systemone' | 'foundry_decision_1'>('systemone');
-const FOUNDRY_DECISION_PATH = '/providers/microsoft/v1/systemone';
-// Providers with a decision API (Bedrock, Anthropic, Google and Vertex have none).
-const DECISION_PROVIDER_TYPES = ['openai', 'azure', ...OPENAI_COMPATIBLE_PROVIDER_TYPES, 'typesafe'];
-// Providers that serve decision models only — never offered for a chat model.
-const DECISION_ONLY_PROVIDER_TYPES = ['typesafe'];
+const decisionFormat = ref<DecisionFormat>('systemone');
 const visibleProviders = computed(() => {
-    if (kind.value === 'decision') return props.providers.filter(p => DECISION_PROVIDER_TYPES.includes(p.provider_type));
+    if (kind.value === 'decision') return props.providers.filter(p => servesDecisions(p.provider_type));
     if (kind.value === 'transcription') return props.providers.filter(p => TRANSCRIPTION_PROVIDER_TYPES.includes(p.provider_type));
-    return props.providers.filter(p => !DECISION_ONLY_PROVIDER_TYPES.includes(p.provider_type));
+    return props.providers.filter(p => !servesOnlyDecisions(p.provider_type));
 });
 // Suggested ids the selected provider does not have yet.
 const suggestions = computed<Suggestion[]>(() => {
@@ -363,8 +358,7 @@ watch(kind, (k) => {
         selectedProviderId.value = visibleProviders.value[0]?.id ?? null;
     }
     if (k === 'decision') {
-        const t = selectedProvider.value?.provider_type;
-        decisionFormat.value = t === 'openai' || t === 'azure' ? 'openai' : 'systemone';
+        decisionFormat.value = defaultDecisionFormat(selectedProvider.value?.provider_type);
     }
     if (k === 'transcription' && !Object.keys(suggestionsByProvider.value).length) loadSuggestions();
 });
@@ -372,8 +366,7 @@ watch(kind, (k) => {
 // The format a new decision model starts with follows its provider.
 watch(selectedProviderId, () => {
     if (kind.value !== 'decision') return;
-    const t = selectedProvider.value?.provider_type;
-    decisionFormat.value = t === 'openai' || t === 'azure' ? 'openai' : 'systemone';
+    decisionFormat.value = defaultDecisionFormat(selectedProvider.value?.provider_type);
 });
 
 watch(open, (isOpen) => {
@@ -459,9 +452,7 @@ const submit = async () => {
                 model_kind: kind.value,
                 // Empty field → no config key → no temperature is ever sent.
                 config: kind.value === 'decision'
-                    ? (decisionFormat.value === 'foundry_decision_1'
-                        ? { decision_format: 'systemone', decision_path: FOUNDRY_DECISION_PATH }
-                        : { decision_format: decisionFormat.value })
+                    ? decisionModelConfig(decisionFormat.value)
                     : (temp != null ? { temperature: temp } : null),
             },
         });

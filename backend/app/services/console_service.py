@@ -49,6 +49,7 @@ from app.schemas.console_schema import ToolUsageMetrics, ToolUsageItem
 from app.ai.llm import pricing
 from app.models.llm_usage_record import LLMUsageRecord
 from app.models.llm_model import LLMModel
+from app.services.diagnosis.rollup import PRIMARY_SCOPES
 from app.models.usage_policy import UsageEvent
 from app.models.instruction_build import InstructionBuild
 from app.services.folder_monitoring import agent_links, detail_condition, reports_in_scope, visible_runs
@@ -2201,7 +2202,7 @@ class ConsoleService:
         if not ae_payload.primary_model_id and usage_rows:
             # Not rolled up yet: the rollup's rule (planner calls first, then size).
             primary = max(usage_rows, key=lambda r: (
-                r.scope in ("planner", "agent"),
+                r.scope in PRIMARY_SCOPES,
                 _input_tokens(r.provider_type, r.model_id, r.prompt_tokens, r.cache_read_tokens,
                               r.cache_creation_tokens) + int(r.completion_tokens or 0)))
             ae_payload.primary_model_id, ae_payload.primary_provider = primary.model_id, primary.provider_type
@@ -2234,6 +2235,7 @@ class ConsoleService:
             build=build,
             timing_breakdown=timing_breakdown,
             models=_run_models(usage_rows, baseline_names),
+            agent_ran=any(r.scope in PRIMARY_SCOPES for r in usage_rows) if usage_rows else None,
             auto_routed=any(r.routed for r in usage_rows),
         )
 

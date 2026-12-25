@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 TEXT_LIMIT = 2000
 # Usage scopes that carry the planner's own model (vs. judges, coders, ...).
-_PRIMARY_SCOPES = ("planner", "agent")
+PRIMARY_SCOPES = ("planner", "agent")
 _PLATFORMS = {"slack", "teams", "email", "mcp", "api", "web"}
 
 
@@ -158,7 +158,7 @@ def _rollup_values(ae, head, user_c, sys_c, fb, tool_counts, usage_rows, cost_is
             cache_read_tokens += int(r.cache_read_tokens or 0)
             total_tokens += _row_tokens(r)
             total_cost += float(r.total_cost_usd or 0)
-            key = (1 if (r.scope or "") in _PRIMARY_SCOPES else 0, _row_tokens(r))
+            key = (1 if (r.scope or "") in PRIMARY_SCOPES else 0, _row_tokens(r))
             if key > best_key:
                 best_key, best = key, r
         if best is not None:

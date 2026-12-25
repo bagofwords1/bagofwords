@@ -13,7 +13,7 @@ def _record(*specs):
     ds = [cd.CustomDecision(id=i, question=f"Secret rule {i}?", action=a, show=s) for i, a, _, s in specs]
     res = cd.outcomes(ds, {f"custom_{n}": {"type": "predicate", "probability": p}
                            for n, (_, _, p, _) in enumerate(specs)})
-    out = cd.to_json(res, cd.blocking(res), None, {d.id: "Jev 1.14" for d in ds})
+    out = cd.to_json(res, cd.blocking(res), None, {d.id: cd.Answerer("Jev 1.14", "decision") for d in ds})
     return {**out, "decision": "custom", "decision_model": "Jev 1.14", "latency_ms": 120, "hook": "turn"}
 
 
@@ -49,7 +49,7 @@ def test_a_block_someone_chose_to_show_says_it_stopped():
 ])
 def test_no_score_and_no_model_name_ever_reach_the_conversation(specs):
     text = _text(dv.public_result(_record(*specs)))
-    for leaked in ("probability", "0.95", "0.99", "yes_at", "Jev", "latency", "answered_by", "decision_model"):
+    for leaked in ("probability", "0.95", "0.99", "yes_at", "Jev", "latency", "answer", "decision_model"):
         assert leaked not in text, leaked
 
 

@@ -21,7 +21,8 @@ _detail_visible: ContextVar[bool] = ContextVar("decision_detail_visible", defaul
 # Never sent with the public projection, at any depth.
 _HIDDEN_KEYS = frozenset({
     "probability", "probabilities", "confidence", "decision_model", "latency_ms", "yes_at",
-    "stop_below", "threshold", "options", "asked", "min_confidence", "answered_by",
+    "stop_below", "threshold", "options", "asked", "min_confidence", "answered_by", "answered_by_kind",
+    "answered_by_fallback", "answerers",
 })
 
 
@@ -33,16 +34,20 @@ def decision_detail_visible() -> bool:
     return bool(_detail_visible.get())
 
 
-async def allow_decision_detail_for(db: Any, user: Any, organization: Any) -> bool:
-    """Set this request's answer for ``user``: the people who write the
-    rules (organization AI settings, or every harness) see the full record."""
-    allowed = False
+async def may_see_decision_detail(db: Any, user: Any, organization: Any) -> bool:
+    """Whether ``user`` may see the full record: the people who write the
+    rules (organization AI settings, or every harness)."""
     try:
         from app.core.permission_resolver import resolve_permissions
         resolved = await resolve_permissions(db, str(user.id), str(organization.id))
-        allowed = resolved.has_org_permission("manage_settings") or resolved.has_org_permission("manage_harnesses")
+        return bool(resolved.has_org_permission("manage_settings") or resolved.has_org_permission("manage_harnesses"))
     except Exception:
-        allowed = False
+        return False
+
+
+async def allow_decision_detail_for(db: Any, user: Any, organization: Any) -> bool:
+    """Set this request's answer for ``user`` (see may_see_decision_detail)."""
+    allowed = await may_see_decision_detail(db, user, organization)
     set_decision_detail_visible(allowed)
     return allowed
 

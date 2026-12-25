@@ -498,8 +498,125 @@ def test_typesafe_provider_gets_pinned_jev_with_official_price(test_client, boot
 def test_typesafe_provider_rejects_chat_models(test_client, bootstrap_admin):
     admin = bootstrap_admin("typesafe-chat")
     t, org = admin["token"], admin["org_id"]
-    r = _create_typesafe(test_client, t, org, models=[{"model_id": "some-chat-model", "is_custom": True}])
+    r = _create_typesafe(test_client, t, org, models=[{"model_id": "some-chat-model", "is_custom": True, "model_kind": "chat"}])
     assert r.status_code == 400, r.text
+
+
+def _offered_by_the_form(client, t, org, provider_type):
+    """The model rows a provider form sends for a type: the catalog's own, as
+    listed, with no word on what each one is for."""
+    r = client.get("/api/llm/available_models", headers=_h(t, org))
+    assert r.status_code == 200, r.text
+    rows = [m for m in r.json() if m["provider_type"] == provider_type]
+    assert rows, provider_type
+    return [{"model_id": m["model_id"], "name": m["name"], "is_preset": True, "is_custom": False, "is_enabled": True}
+            for m in rows]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("extra", [
+    [], [{"model_id": "jev-next", "name": "Jev next", "is_custom": True, "is_enabled": True}],
+])
+def test_typesafe_provider_tests_and_saves_what_the_form_sends(test_client, bootstrap_admin, fake_decisions, extra):
+    """Nothing in the form's rows says "decision": the catalog knows its own
+    models, and a row typed in by hand can only be one on this provider."""
+    admin = bootstrap_admin("typesafe-form")
+    t, org = admin["token"], admin["org_id"]
+    body = {"name": f"typesafe-{uuid.uuid4().hex[:6]}", "provider_type": "typesafe",
+            "credentials": {"api_key": "dummy-typesafe-key"},
+            "models": _offered_by_the_form(test_client, t, org, "typesafe") + extra}
+
+    tested = test_client.post("/api/llm/test_connection", json=body, headers=_h(t, org))
+    assert tested.status_code == 200 and tested.json()["success"] is True, tested.text
+    assert fake_decisions.requests, "the connection test asks the decision API"
+
+    saved = test_client.post("/api/llm/providers", json=body, headers=_h(t, org))
+    assert saved.status_code == 200, saved.text
+    decision = {m["model_id"] for m in _models(test_client, t, org, kind="decision")}
+    assert {m["model_id"] for m in body["models"]} <= decision
+    assert _models(test_client, t, org) == [], "none of them became a chat model"
+
+
+@pytest.mark.e2e
+def test_a_model_added_to_a_saved_typesafe_provider_is_a_decision_model(test_client, bootstrap_admin):
+    admin = bootstrap_admin("typesafe-edit")
+    t, org = admin["token"], admin["org_id"]
+    provider = _create_typesafe(test_client, t, org).json()
+    row = {"model_id": "jev-next", "name": "Jev next", "is_custom": True}
+    r = test_client.put(f"/api/llm/providers/{provider['id']}", json={"models": [row]}, headers=_h(t, org))
+    assert r.status_code == 200, r.text
+    assert "jev-next" in {m["model_id"] for m in _models(test_client, t, org, kind="decision")}
+
+    single = test_client.post("/api/llm/models", headers=_h(t, org), json={
+        "provider_id": provider["id"], "model_id": "jev-single", "name": "Jev single", "is_custom": True})
+    assert single.status_code == 200, single.text
+    assert "jev-single" in {m["model_id"] for m in _models(test_client, t, org, kind="decision")}
+
+    chat = test_client.put(f"/api/llm/providers/{provider['id']}", headers=_h(t, org),
+                           json={"models": [{**row, "model_id": "gpt-ish", "model_kind": "chat"}]})
+    assert chat.status_code == 400, chat.text
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("answers", [True, False])
+def test_the_connection_test_asks_an_added_decision_model_too(
+        test_client, bootstrap_admin, fake_decisions, monkeypatch, answers):
+    """A decision model on a chat provider answers on another API, so a
+    working chat model says nothing about it."""
+    from app.ai.llm import LLM
+
+    async def ok(self, *a, **k):
+        return {"success": True, "message": "ok"}
+    monkeypatch.setattr(LLM, "test_connection", ok)
+    monkeypatch.setattr(LLM, "test_agent_call", ok)
+    if not answers:
+        fake_decisions.fail(404)
+    admin = bootstrap_admin("mixed-kinds")
+    t, org = admin["token"], admin["org_id"]
+    r = test_client.post("/api/llm/test_connection", headers=_h(t, org), json={
+        "name": "mixed", "provider_type": "custom",
+        "credentials": {"base_url": "https://models.example.com/v1", "api_key": "dummy"},
+        "models": [{"model_id": "decider", "is_custom": True, "is_enabled": True, "model_kind": "decision"},
+                   {"model_id": "chatter", "is_custom": True, "is_enabled": True, "model_kind": "chat"}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["success"] is answers, r.json()
+    assert [c["name"] for c in r.json()["checks"]] == ["text", "tools", "decision"]
+    assert fake_decisions.requests[0]["json"]["model"] == "decider"
+
+
+@pytest.mark.e2e
+def test_a_deleted_providers_name_can_be_used_again(test_client, bootstrap_admin):
+    admin = bootstrap_admin("reuse-name")
+    t, org = admin["token"], admin["org_id"]
+
+    def create(name):
+        return test_client.post("/api/llm/providers", headers=_h(t, org), json={
+            "name": name, "provider_type": "typesafe", "credentials": {"api_key": "dummy"}, "models": []})
+
+    # Twice: every deleted provider gives its name up, not only the first.
+    for _ in range(2):
+        first = create("TypeSafe")
+        assert first.status_code == 200, first.text
+        assert create("TypeSafe").status_code == 409, "a live provider keeps its name"
+        gone = test_client.delete(f"/api/llm/providers/{first.json()['id']}", headers=_h(t, org))
+        assert gone.status_code == 200, gone.text
+
+    other = create("Other").json()
+    renamed = test_client.put(f"/api/llm/providers/{other['id']}", json={"name": "TypeSafe"}, headers=_h(t, org))
+    assert renamed.status_code == 200, renamed.text
+
+
+@pytest.mark.e2e
+def test_a_custom_server_without_a_key_can_be_tested(test_client, bootstrap_admin, fake_decisions):
+    admin = bootstrap_admin("keyless")
+    t, org = admin["token"], admin["org_id"]
+    r = test_client.post("/api/llm/test_connection", headers=_h(t, org), json={
+        "name": "local", "provider_type": "custom",
+        "credentials": {"base_url": "https://models.example.com/v1"},
+        "models": [{"model_id": "decider", "is_custom": True, "is_enabled": True, "model_kind": "decision"}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["success"] is True, r.json()
+    assert "authorization" not in fake_decisions.requests[0]["headers"]
 
 
 @pytest.mark.e2e

@@ -293,6 +293,19 @@ def render_notes(notes: Dict[str, dict]) -> Optional[str]:
     return "\n".join(lines)
 
 
+# Why a chat model answered instead of the decision model the check asked for.
+FALLBACK_NO_DECISION_MODEL = "no_decision_model"  # none is named, and the organization has no default
+FALLBACK_UNAVAILABLE = "model_unavailable"        # the model is gone, off, or not open to this user
+
+
+@dataclass(frozen=True)
+class Answerer:
+    """The model that answered a check, as the trace shows it."""
+    name: str
+    kind: str                       # "decision" | "chat"
+    fallback: Optional[str] = None  # set when it stood in for another model
+
+
 def summary(results: Sequence[Outcome]) -> str:
     yes = [o for o in results if o.yes]
     if not yes:
@@ -301,13 +314,27 @@ def summary(results: Sequence[Outcome]) -> str:
 
 
 def to_json(results: Sequence[Outcome], blocked: Optional[Outcome],
-            effects: Optional[Dict[str, dict]] = None, answered_by: Optional[Dict[str, str]] = None) -> dict:
+            effects: Optional[Dict[str, dict]] = None, answered_by: Optional[Dict[str, Answerer]] = None) -> dict:
     """The decision step's record. ``effects``: decision id → what its action
     did (``{"applied": bool, "target": name, "reason": why not}``).
-    ``answered_by``: decision id → the name of the model that answered."""
+    ``answered_by``: decision id → the model that answered. A check whose call
+    failed has none."""
     effects = effects or {}
     answered_by = answered_by or {}
+    answerers = list(dict.fromkeys(answered_by[o.decision.id] for o in results if o.decision.id in answered_by))
+
+    def who(decision_id: str) -> dict:
+        a = answered_by.get(decision_id)
+        if a is None:
+            return {"answered_by": None}
+        return {"answered_by": a.name, "answered_by_kind": a.kind,
+                **({"answered_by_fallback": a.fallback} if a.fallback else {})}
+
     return {
+        # Different checks can be answered by different models, so the step
+        # lists them all; decision_model keeps the one-name form.
+        "decision_model": ", ".join(dict.fromkeys(a.name for a in answerers)) or None,
+        "answerers": [{"name": a.name, "kind": a.kind, "fallback": a.fallback} for a in answerers],
         "changed": any(o.yes and o.decision.action != ACTION_RECORD for o in results),
         "stopped": blocked is not None,
         "checks": [
@@ -315,7 +342,7 @@ def to_json(results: Sequence[Outcome], blocked: Optional[Outcome],
                 "id": o.decision.id, "question": o.decision.question, "probability": o.probability,
                 "yes": o.yes, "yes_at": o.decision.yes_at, "action": o.decision.action,
                 "source": o.decision.source, "when": o.decision.when, "show": bool(o.decision.show),
-                "answered_by": answered_by.get(o.decision.id),
+                **who(o.decision.id),
                 **(effects.get(o.decision.id) or {}),
                 "reads": ["prompt"] + (["result"] if o.decision.reads_result else [])
                          + (["instructions"] if o.decision.reads_instructions else []),

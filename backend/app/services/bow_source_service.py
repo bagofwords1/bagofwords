@@ -2,9 +2,11 @@
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
-from sqlalchemy import case, func, select, cast, String, Integer
+from sqlalchemy import and_, case, func, select, cast, String, Integer
 
+from app.ai.custom_decisions import DECISION_CUSTOM
 from app.core.console_access import resolve_console_scope
+from app.core.decision_visibility import may_see_decision_detail, public_result
 from app.models.agent_execution import AgentExecution as AE
 from app.models.tool_execution import ToolExecution as TE
 from app.models.step import Step
@@ -14,7 +16,7 @@ from app.models.data_source import DataSource
 from app.models.completion import Completion
 from app.services.folder_monitoring import execution_links, readable_reports
 from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
-from app.services.diagnosis.compiler import compile_query, tool_match_conditions, stale_clause
+from app.services.diagnosis.compiler import compile_query, not_a_decision, stale_clause, tool_match_conditions
 from app.services.diagnosis.grammar import top_level_terms
 from app.services.memory_privacy import MEMORY_TOOL_NAMES
 
@@ -244,7 +246,8 @@ async def _search_full_results(db, base, ast, ctx):
     for node, siblings in terms:
         stmt = (diagnosis_service._from(select(TE.id, TE.result_json)).join(TE, TE.agent_execution_id == AE.id)
                 .where(*base, TE.result_json.isnot(None), TE.created_step_id.is_(None),
-                       TE.tool_name.notin_(MEMORY_TOOL_NAMES), *[_tool_condition(c, ctx) for c in siblings])
+                       TE.tool_name.notin_(MEMORY_TOOL_NAMES),
+                       *([] if ctx.decision_detail else [not_a_decision()]), *[_tool_condition(c, ctx) for c in siblings])
                 .limit(MAX_RESULT_SCAN + 1))
         rows = (await db.execute(stmt)).all()
         if len(rows) > MAX_RESULT_SCAN:
@@ -451,11 +454,12 @@ async def _fill_derived(db, dataset, derived, records):
             row["instructions_loaded"] = loaded.get(rid, [])
 
 
-async def _fill_output(db, organization, user, records):
+async def _fill_output(db, organization, user, records, decision_detail):
     """Fill ``output``: each call's full result, shaped as the Trace shows it
     (serializers.completion_v2): rows bounded to the preview, the display
     redactor applied, memory calls reduced to their status. Withheld where the
-    call's step is withheld from this reader, as ``code`` is (_redact_code)."""
+    call's step is withheld from this reader, as ``code`` is (_redact_code). A
+    decision step is its public side unless ``decision_detail``."""
     import json
     from app.ai.llm.pii.loader import load_redactor_for_org
     from app.serializers.completion_v2 import project_tool_result_for_ui
@@ -463,8 +467,8 @@ async def _fill_output(db, organization, user, records):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     ids = [r["_call_id"] for r in records if r.get("_call_id")]
-    results = {str(i): (name, res) for i, name, res in (await db.execute(
-        select(TE.id, TE.tool_name, TE.result_json).where(TE.id.in_(ids)))).all()} if ids else {}
+    results = {str(i): (name, kind, res) for i, name, kind, res in (await db.execute(
+        select(TE.id, TE.tool_name, TE.kind, TE.result_json).where(TE.id.in_(ids)))).all()} if ids else {}
     try:
         redactor = await load_redactor_for_org(str(organization.id), async_sessionmaker(db.bind, expire_on_commit=False))
     except Exception:
@@ -472,7 +476,7 @@ async def _fill_output(db, organization, user, records):
     withheld = {}
     for row in records:
         step_id, report_id = row.pop("_out_step_id", None), row.pop("_out_report_id", None)
-        name, result = results.get(str(row.get("_call_id")), (None, None))
+        name, kind, result = results.get(str(row.get("_call_id")), (None, None, None))
         if result is None:
             row["output"] = None
             continue
@@ -488,6 +492,8 @@ async def _fill_output(db, organization, user, records):
                 continue
         if name in MEMORY_TOOL_NAMES:
             result = {"success": result.get("success")} if isinstance(result, dict) and "success" in result else {}
+        if kind == "decision" and not decision_detail:
+            result = public_result(result)
         shaped = project_tool_result_for_ui(result)
         if redactor is not None:
             shaped = redactor.redact_deep(shaped)
@@ -576,6 +582,7 @@ class BowSourceService:
             if detail.get("code") == "bad_query":
                 raise ValueError(f"Query error: {detail.get('message') or exc}.{hint} Fix the query and run it again.") from exc
             raise
+        p.decision_detail = await may_see_decision_detail(db, user, organization)
         ctx = diagnosis_service._ctx(p)
         ctx.chat_source = True
         # A plain list: monitoring rows follow the agent scope alone (the
@@ -607,6 +614,10 @@ class BowSourceService:
         if len(source_reports) > MAX_ROWS:
             raise ValueError("Query spans too many reports; narrow the time window")
         fields = dict(RUN_FIELDS if q.dataset == "runs" else TOOL_FIELDS)
+        if "output_preview" in fields and not ctx.decision_detail:
+            # An organization's own checks: the summary quotes the questions.
+            fields["output_preview"] = case(
+                (and_(TE.kind == "decision", TE.tool_action == DECISION_CUSTOM), None), else_=fields["output_preview"])
         raw_status = AE.status if q.dataset == "runs" else TE.status
         status = case((raw_status == "completed", "success"), else_=raw_status)
         if q.dataset == "runs":
@@ -711,7 +722,7 @@ class BowSourceService:
         if derived:
             await _fill_derived(db, q.dataset, derived, records)
         if "output" in derived:
-            await _fill_output(db, organization, user, records)
+            await _fill_output(db, organization, user, records, ctx.decision_detail)
         if (list_fields - derived).intersection(requested):
             run_ids = {r.get("run_id", r.get("_run_id")) for r in records}
             agents = {}

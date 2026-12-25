@@ -52,6 +52,10 @@ class CompileContext:
     # bow_source_service._search_full_results): term position -> call ids.
     # None (the console): tool.output searches the result summary only.
     output_matches: Optional[Dict[int, List[str]]] = None
+    # Whether this reader may see the detail of a decision step
+    # (app/core/decision_visibility.py). Without it tool.output never matches
+    # one: a hit would tell what the hidden text says.
+    decision_detail: bool = False
 
 
 def _escape_like(s: str) -> str:
@@ -381,7 +385,18 @@ def _table_name_clause(op: str, values: List[dict]):
     return parts[0] if len(parts) == 1 else or_(*parts)
 
 
+def not_a_decision():
+    """Calls that are not decision steps (``kind`` is null on older rows)."""
+    return or_(TE.kind.is_(None), TE.kind != "decision")
+
+
 def _tool_condition(node: dict, ctx: CompileContext):
+    if node["field"] == "tool.output" and not ctx.decision_detail:
+        return and_(not_a_decision(), _tool_term(node, ctx))
+    return _tool_term(node, ctx)
+
+
+def _tool_term(node: dict, ctx: CompileContext):
     field, op, values = node["field"], node["op"], node["values"]
     col, kind = _TOOL_COLUMNS[field]
     if ctx.chat_source and field in ("tool.args", "tool.output") and op != "has":

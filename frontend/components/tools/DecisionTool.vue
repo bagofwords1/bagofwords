@@ -5,12 +5,19 @@
     <ToolCallHeader :tool-execution="toolExecution" :icon="icon" :expanded="expanded" @toggle="expanded = !expanded">
       <template #label>{{ label }}<template v-if="subject">{{ ' ' }}<span class="font-medium">{{ subject }}</span></template></template>
     </ToolCallHeader>
-    <div v-show="expanded" class="tool-call-details w-full min-w-0 mt-2 ms-1 space-y-1 text-chat-3 text-ink-muted">
+    <!-- The trace says who answered without a click. In the conversation it
+         stays with the rest of the detail. -->
+    <div v-if="showUnchanged && answeredBy" class="ms-1 mt-0.5 text-chat-3 text-ink-muted" data-testid="decision-answered-by">
+      {{ answeredBy }}
+      <div v-for="note in fallbackNotes" :key="note" class="text-amber-700 dark:text-amber-400" data-testid="decision-fallback">{{ note }}</div>
+    </div>
+    <div v-show="expanded" class="tool-call-details min-w-0 mt-2 ms-1 space-y-1 text-chat-3 text-ink-muted">
       <ul v-if="rows.length" class="space-y-0.5">
         <li v-for="(row, i) in rows" :key="i" class="flex items-baseline gap-2 min-w-0">
           <span v-if="hasScores" class="w-10 flex-shrink-0 text-end font-mono tabular-nums">{{ row.pct }}</span>
           <span class="truncate" :class="{ 'text-ink-2': row.strong }">{{ row.text }}</span>
           <span v-if="row.tag" class="flex-shrink-0 px-1 rounded-sm bg-surface-muted">{{ row.tag }}</span>
+          <span v-if="row.model" class="ms-auto flex-shrink-0" dir="ltr" data-testid="decision-row-model">{{ row.model }}</span>
         </li>
       </ul>
       <div v-if="meta" data-testid="decision-meta">{{ meta }}</div>
@@ -117,7 +124,37 @@ const guardRow = computed<Row[]>(() => (
     : []
 ))
 
-interface Row { pct: string; text: string; strong?: boolean; tag?: string }
+// Who answered (full record only). Built-in decisions run on one decision
+// model. An organization's own checks may each name a model, and fall back to
+// the run's chat model; `answerers` lists them. Older records have only a name
+// per check: `decision_model` on those is the run's, which may have answered
+// none of them.
+interface Answerer { name: string; kind?: string; fallback?: string }
+const answerers = computed<Answerer[]>(() => {
+  const r = rj.value
+  if (Array.isArray(r.answerers)) return r.answerers
+  if (decision.value === 'custom') {
+    const names: string[] = (r.checks || []).map((c: any) => c.answered_by).filter(Boolean)
+    return [...new Set(names)].map(name => ({ name }))
+  }
+  return r.decision_model ? [{ name: String(r.decision_model), kind: 'decision' }] : []
+})
+const answeredBy = computed<string>(() => {
+  if (running.value || !answerers.value.length) return ''
+  const models = answerers.value.map((a) => {
+    const kind = a.kind === 'chat' ? t('tools.decision.chatModel') : a.kind === 'decision' ? t('tools.decision.decisionModel') : ''
+    return kind ? `${a.name} (${kind})` : a.name
+  })
+  const latency = rj.value.latency_ms
+  return [
+    t('tools.decision.answeredBy', { models: models.join(', ') }),
+    typeof latency === 'number' && latency > 0 ? durationMs(latency) : '',
+  ].filter(Boolean).join(' · ')
+})
+const fallbackNotes = computed<string[]>(() => [...new Set(answerers.value.filter(a => a.fallback).map(a =>
+  t(a.fallback === 'model_unavailable' ? 'tools.decision.fallbackUnavailable' : 'tools.decision.fallbackNoDecisionModel', { model: a.name })))])
+
+interface Row { pct: string; text: string; strong?: boolean; tag?: string; model?: string }
 
 const rows = computed<Row[]>(() => {
   const r = rj.value
@@ -130,6 +167,8 @@ const rows = computed<Row[]>(() => {
       tag: c.yes === false ? undefined
         : [t(`tools.decision.customAction.${c.action}`), c.target, c.applied === false ? t('tools.decision.customSkipped') : '']
             .filter(Boolean).join(' · '),
+      // One model for all of them is already named above.
+      model: answerers.value.length > 1 ? c.answered_by : undefined,
     }))
   }
   if (decision.value === 'trim_context') {
@@ -163,8 +202,7 @@ const meta = computed<string>(() => {
   if (typeof r.threshold === 'number') parts.push(t('tools.decision.needs', { pct: Math.round(r.threshold * 100) }))
   if (typeof r.check === 'number') parts.push(t('tools.decision.check', { pct: Math.round(r.check * 100) }))
   if (r.tokens_saved) parts.push(t('tools.decision.tokensSaved', { count: Number(r.tokens_saved).toLocaleString() }))
-  if (r.decision_model) parts.push(t('tools.decision.decidedBy', { model: r.decision_model }))
-  if (typeof r.latency_ms === 'number' && r.latency_ms > 0) parts.push(durationMs(r.latency_ms))
+  if (!props.showUnchanged && answeredBy.value) parts.push(answeredBy.value)
   return parts.join(' · ')
 })
 </script>
