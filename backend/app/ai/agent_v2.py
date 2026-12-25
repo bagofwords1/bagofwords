@@ -5337,6 +5337,10 @@ class AgentV2:
         )
         if outcome.model is None:
             logger.info("[routing] upfront decision kept small model (%s)", outcome.reason)
+            if outcome.probabilities:
+                await self._record_routing_decision(
+                    self.model, None, outcome.confidence, outcome.probabilities,
+                    getattr(outcome.decision_model, "name", None), outcome.latency_ms, switched=False)
             return
         prev_name = getattr(self.model, "name", None)
         target = outcome.model
@@ -5351,8 +5355,10 @@ class AgentV2:
         )
 
     async def _record_routing_decision(self, target, prev_name, confidence, probabilities,
-                                       decision_name, latency_ms, loop_index: int = 0) -> None:
-        """The ``route_model`` step a decision-made model switch is shown as."""
+                                       decision_name, latency_ms, loop_index: int = 0,
+                                       switched: bool = True) -> None:
+        """The ``route_model`` step a decision about the model is shown as:
+        a switch to ``target``, or (``switched=False``) staying on it."""
         try:
             te = await self.project_manager.start_tool_execution(
                 self.db,
@@ -5370,9 +5376,10 @@ class AgentV2:
                 tool_execution=te,
                 status="success",
                 success=True,
-                result_summary=f"Routed to {target.name} ({round(confidence * 100)}% match)",
+                result_summary=(f"Routed to {target.name} ({round(confidence * 100)}% match)" if switched
+                                else f"Kept {target.name}"),
                 result_json={
-                    "routed": True,
+                    "routed": switched,
                     "cause": "decision",
                     "model": target.model_id,
                     "model_name": target.name,
@@ -5520,6 +5527,8 @@ class AgentV2:
             history = self.transcript.turns[k:-1] if current_turn else self.transcript.turns[:k]
         except Exception:
             return []
+        from app.ai.code_execution.loadables import load_step_settings
+        can_load = load_step_settings(self.organization_settings)[0]
         for turn in history:
             for part in getattr(turn, "parts", None) or []:
                 if isinstance(part, ToolCallPart):
@@ -5529,6 +5538,8 @@ class AgentV2:
                     continue
                 if current_turn and prehook.is_reread(part.tool_name):
                     continue  # the planner asked for this again: leave it
+                if current_turn and not part.digest:
+                    continue  # nothing shorter to show: no choice to make
                 tokens = int(part.tokens or estimate_tokens(part.content or ""))
                 if tokens < prehook.MIN_RESULT_TOKENS:
                     continue
@@ -5543,7 +5554,8 @@ class AgentV2:
                 body = (part.digest or part.content or "").strip()
                 title = f"{label}. {body[:240]}" if label else body[:300]
                 out.append(prehook.ResultCandidate(
-                    key=str(part.call_id), tool_name=str(part.tool_name), title=title, tokens=tokens, part=part))
+                    key=str(part.call_id), tool_name=str(part.tool_name), title=title, tokens=tokens, part=part,
+                    loadable=can_load and "step_id: " in (part.digest or "")))
         return out[-prehook.MAX_CONTEXT_RESULTS:]
 
     async def _run_prehook_context_decisions(self, prompt_text: str) -> None:
@@ -5849,14 +5861,12 @@ class AgentV2:
                     await self.db.rollback()
                 except Exception:
                     pass
-        if not changed:
-            return  # nothing added: not worth a step in the conversation
         await self._record_prehook_decision(
             prehook.DECISION_AGENTS,
-            "Added " + ", ".join(c.name for c, _ in added),
+            "Added " + ", ".join(c.name for c, _ in added) if changed else "No further agents needed",
             {
-                "changed": True, "added": True,
-                "picked": [{"id": c.id, "name": c.name, "probability": p} for c, p in added],
+                "changed": changed, "added": changed,
+                "picked": [{"id": c.id, "name": c.name, "probability": p} for c, p in added] if changed else [],
                 "options": sorted(({"value": c.name, "probability": p} for c, p in scored if p is not None),
                                   key=lambda o: o["probability"], reverse=True),
                 "asked": len(scored), "threshold": prehook.AGENT_KEEP_AT,
@@ -5884,19 +5894,22 @@ class AgentV2:
         picked, confidence = top_choice(answer)
         controller = self._routing_controller
         target = next((m for m in controller.candidates if m.model_id == picked), None)
-        if target is None or str(target.id) == str(getattr(self.model, "id", "")):
-            return
-        if confidence < routing_decision_settings(self.organization_settings)["min_confidence"]:
+        if target is None:
             return
         prev_name = getattr(self.model, "name", None)
-        self._apply_routed_model(target)
+        switch = (str(target.id) != str(getattr(self.model, "id", ""))
+                  and confidence >= routing_decision_settings(self.organization_settings)["min_confidence"])
+        if switch:
+            self._apply_routed_model(target)
+        else:
+            target = self.model
         probabilities = sorted(
             ({"value": str(p.get("value")), "probability": float(p.get("probability") or 0.0)}
              for p in answer.get("probabilities") or []),
             key=lambda p: -p["probability"])
         await self._record_routing_decision(
             target, prev_name, confidence, probabilities,
-            getattr(self, "_prehook_model_name", None), latency_ms, loop_index=loop_index)
+            getattr(self, "_prehook_model_name", None), latency_ms, loop_index=loop_index, switched=switch)
 
     async def _prehook_rescope_instructions(self) -> None:
         """Rebuild the standing instructions for the agents the pre-hook just
@@ -6007,8 +6020,6 @@ class AgentV2:
         except Exception as exc:
             logger.warning("[prehook] instructions decision failed: %s", exc)
             return
-        if loop_index and not loaded:
-            return  # a later step that loads nothing is not worth showing
         titles = {c.id: c.title for c in candidates}
         names = [titles.get(str(i.id)) or (i.title or "") for i in loaded]
         options = sorted(
@@ -6087,9 +6098,7 @@ class AgentV2:
                 summarized += level == prehook.LEVEL_SUMMARY
             items.append({"tool": cand.tool_name, "title": cand.title[:160], "probability": prob, "level": level})
         changed = bool(hidden or summarized)
-        if loop_index and not changed:
-            return  # a later step that keeps everything is not worth showing
-        if loop_index:
+        if loop_index and changed:
             self._prestep_cleaned_at = len(self.transcript.turns)
         if changed:
             bits = []
@@ -6452,8 +6461,6 @@ class AgentV2:
                 fresh = custom.starts_fresh(results)
                 if fresh is not None:
                     effects[fresh.decision.id] = self._custom_start_fresh()
-            if loop_index and not any(o.yes for o in results):
-                return  # a later step where nothing matched is not worth showing
             await self._record_prehook_decision(
                 custom.DECISION_CUSTOM, custom.summary(results),
                 custom.to_json(results, blocked, effects, answered_by), latency_ms, loop_index=loop_index)

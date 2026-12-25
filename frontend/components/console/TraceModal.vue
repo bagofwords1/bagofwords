@@ -1308,6 +1308,13 @@ const platformBadge = computed(() => {
     }
 })
 
+// A tool's name with its action. "tool_call" is what the planner records when
+// the tool has no action of its own, so it says nothing.
+const toolCallName = (te: any): string => {
+    if (!te?.tool_name) return ''
+    return te.tool_action && te.tool_action !== 'tool_call' ? `${te.tool_name}.${te.tool_action}` : te.tool_name
+}
+
 const harnessCollapsed = ref(true)
 const toggleHarnessCollapsed = () => { harnessCollapsed.value = !harnessCollapsed.value }
 const harnessCount = computed(() => blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness').length)
@@ -1330,14 +1337,14 @@ const leftItems = computed(() => {
     const harnessBlocks = blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness')
     const pushBlock = (b: any, phase?: string) => {
         const te = (b as any).tool_execution
-        const action = te?.tool_action ? te.tool_action : undefined
-        const tool_call_name = action ? `${te.tool_name}.${action}` : te?.tool_name
         const data_sources = te?.data_sources || (b as any).tool_execution?.data_sources || []
         // A decision model's choice carries its own name ("Agents", "Saved
         // query"); "decision.pick_agents" would read as an internal id.
+        // Only those are labelled a decision: a tool call or a planning step is
+        // the agent's work, not a decision model's answer.
         const title = (te?.kind === 'decision' && b.title)
             ? t('traceModal.decision', { name: b.title })
-            : tool_call_name ? t('traceModal.decision', { name: tool_call_name }) : (b.title || t('traceModal.decision', { name: '' }).replace(/:\s*$/, ''))
+            : toolCallName(te) || b.title || 'Step'
         items.push({ id: b.id, kind: 'decision', title, subtitle: undefined, ref: b, data_sources, phase })
     }
     if (prehookBlocks.length) {
@@ -1359,7 +1366,7 @@ const leftItems = computed(() => {
     // 3) Analysis completed marker (if any block has analysis_complete)
     const hasFinal = blocks.value.some((b: any) => b?.plan_decision?.analysis_complete)
     if (hasFinal) {
-        items.push({ id: 'analysis_completed', kind: 'final', title: t('traceModal.decisionAnalysisCompleted') })
+        items.push({ id: 'analysis_completed', kind: 'final', title: t('traceModal.analysisCompleted') })
     }
     return items
 })
@@ -1432,7 +1439,7 @@ const chatBlockTitle = (block: any) => {
         const te = block.tool_execution
         // A decision model's choice is named by its block ("Agents", "Saved query").
         if (te.kind === 'decision' && block.title) return t('traceModal.decision', { name: block.title })
-        return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
+        return toolCallName(te)
     }
     return block.title || 'Step'
 }

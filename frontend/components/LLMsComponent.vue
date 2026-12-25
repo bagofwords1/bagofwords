@@ -247,6 +247,9 @@
                                         <UTooltip v-if="model.model_kind === 'decision'" :text="$t('settings.llms.decision.badgeTooltip')">
                                             <UBadge size="xs" color="purple" variant="subtle" data-testid="llm-decision-badge">{{ $t('settings.llms.decision.badge') }}</UBadge>
                                         </UTooltip>
+                                        <UTooltip v-if="defaultDecisionModelId === model.id" :text="$t('settings.llms.decision.defaultTooltip')">
+                                            <UBadge size="xs" color="blue" variant="subtle" data-testid="llm-default-decision-badge">{{ $t('settings.llms.badgeDefault') }}</UBadge>
+                                        </UTooltip>
                                         <UTooltip v-if="model.model_kind === 'transcription'" :text="$t('settings.llms.transcription.badgeTooltip')">
                                             <UBadge size="xs" color="teal" variant="subtle" data-testid="llm-transcription-badge">{{ $t('settings.llms.transcription.badge') }}</UBadge>
                                         </UTooltip>
@@ -535,10 +538,28 @@ const decisionModels = computed<Model[]>(() => models.value.filter((m) => m.mode
 const routingDecisionModel = computed<Model | undefined>(() =>
     decisionModels.value.find((m) => m.id === routingDecision.value.decision_model_id && m.is_enabled));
 
+// The organization's default decision model (also in AI settings). Optional:
+// with none, the built-in decisions of a run are not asked.
+const defaultDecisionModelId = ref('');
+const setDefaultDecisionModel = async (modelId: string) => {
+    const response = await useMyFetch('/organization/settings', {
+        method: 'PUT',
+        body: { config: { default_decision_model_id: { value: modelId } } },
+    });
+    if (response.status.value !== 'success') {
+        toast.add({ title: 'Error', description: updateErrorDetail(response), color: 'red' });
+        return;
+    }
+    defaultDecisionModelId.value = modelId;
+    toast.add({ title: t(modelId ? 'settings.llms.decision.defaultSet' : 'settings.llms.decision.defaultRemoved'), color: 'green' });
+};
+
 const loadAutoRouter = async () => {
     const response = await useMyFetch<any>('/organization/settings', { method: 'GET' });
     const cfg = (response.data.value as any)?.config;
     autoRouterOn.value = !!cfg?.model_routing?.value;
+    const decisionDefault = cfg?.default_decision_model_id?.value;
+    defaultDecisionModelId.value = typeof decisionDefault === 'string' ? decisionDefault : '';
     const rd = cfg?.model_routing_decision?.value;
     if (rd && typeof rd === 'object') {
         routingDecision.value = {
@@ -1027,6 +1048,10 @@ const buildDropdownItems = (model: Model) => {
                 setDefaultModel(model.id, true);
             }
         }]),
+        ...(model.model_kind !== 'decision' || !useCan('manage_settings') ? [] : [
+        defaultDecisionModelId.value === model.id
+            ? { label: t('settings.llms.decision.removeDefault'), click: () => { setDefaultDecisionModel(''); } }
+            : { label: t('settings.llms.makeDefault'), disabled: !model.is_enabled, click: () => { setDefaultDecisionModel(model.id); } }]),
         {
             label: t('settings.llms.manageProvider'),
             click: () => {

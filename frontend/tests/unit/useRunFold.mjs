@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { ref } from 'vue'
 import { computeRunActivity } from '../../composables/useRunActivity.ts'
+import { isDecisionShown } from '../../utils/decisionStep.ts'
 
 const source = readFileSync(new URL('../../composables/useRunFold.ts', import.meta.url), 'utf8')
 const compiled = ts.transpile(source.replace(/^import .*$/gm, ''), { module: ts.ModuleKind.CommonJS })
 const exports = {}
-new Function('exports', 'ref', 'computeRunActivity', compiled)(exports, ref, computeRunActivity)
+new Function('exports', 'ref', 'computeRunActivity', 'isDecisionShown', compiled)(exports, ref, computeRunActivity, isDecisionShown)
 const blocks = [
   { id: 'tool', tool_execution: { tool_name: 'create_data', status: 'success' } },
   { id: 'answer', content: 'Done', plan_decision: { analysis_complete: true } },
@@ -77,4 +78,24 @@ console.log('useRunFold: grouped tool disclosure passed')
   done.toggleRun({})
   assert.deepEqual(done.runDeliverables({}).map((b) => b.id), ['instr', 'dash'])
   console.log('useRunFold: live deliverables are not repeated below the chain passed')
+}
+
+{
+  // Every built-in decision is a step of the run, "kept" included. What the
+  // organization wrote itself shows only when it matched.
+  const decision = (id, name, changed) => ({ id, tool_execution: {
+    tool_name: 'decision', tool_action: name, status: 'success', result_json: { decision: name, changed } } })
+  const run = [
+    decision('kept', 'trim_context', false), decision('trimmed', 'trim_context', true),
+    decision('agents', 'pick_agents', false),
+    decision('unmatched', 'custom', false), decision('matched', 'custom', true),
+    decision('guard', 'guard', false),
+    { id: 'answer', content: 'Done', plan_decision: { analysis_complete: true } },
+  ]
+  const activity = computeRunActivity(run, { runStatus: 'success' })
+  const fold = exports.useRunFold({ foldFor: () => activity, blocksFor: () => run, keyFor: () => 'decisions' })
+  fold.toggleRun({})
+  assert.deepEqual(run.slice(0, -1).filter((b) => fold.isRunToolShown({}, b)).map((b) => b.id),
+    ['kept', 'trimmed', 'agents', 'matched'])
+  console.log('useRunFold: decisions that changed nothing are shown passed')
 }

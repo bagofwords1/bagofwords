@@ -54,7 +54,8 @@ async function load() {
 }
 onMounted(load)
 
-const current = computed(() => props.feature?.value || '')
+// Anything but a model id means no default was chosen.
+const current = computed(() => (typeof props.feature?.value === 'string' ? props.feature.value : ''))
 const options = computed(() => {
     const out = [
         { value: '', label: t('settings.aiSettingsPage.defaultDecisionModel.none') },

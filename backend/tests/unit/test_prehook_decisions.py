@@ -4,6 +4,8 @@ the planner's first step, and how its answers become choices.
 The promise under test: a choice is made only when the model is sure enough,
 and anything unreadable, refused or borderline leaves the run as it was.
 """
+from types import SimpleNamespace
+
 import pytest
 
 from app.ai import prehook
@@ -345,12 +347,14 @@ def test_the_condition_is_read_trimmed_and_bounded():
 
 # ── before a later step ──────────────────────────────────────────────────
 
-def test_step_questions_ask_about_the_remaining_work():
-    qs = prehook.step_context_questions(_results(3))
-    assert [q["name"] for q in qs] == ["ctx_0", "ctx_1", "ctx_2"]
+def test_step_questions_name_each_result_and_mention_loading_only_when_it_is_possible():
+    results = _results(2)
+    results[1].loadable = True
+    qs = prehook.step_context_questions(results)
     # Same names as the opening questions, so one classifier reads both.
-    assert [q["name"] for q in prehook.context_questions(_results(3))] == [q["name"] for q in qs]
-    assert all("rest of the work" in q["instructions"] for q in qs)
+    assert [q["name"] for q in prehook.context_questions(results)] == [q["name"] for q in qs]
+    assert "result 0" in qs[0]["instructions"] and "result 1" in qs[1]["instructions"]
+    assert ["load the saved data" in q["instructions"] for q in qs] == [False, True]
 
 
 def test_step_state_holds_the_request_the_steps_and_the_note():
@@ -367,19 +371,87 @@ def test_step_state_keeps_only_the_latest_steps_and_is_bounded():
     assert len(state) <= prehook._MAX_STATE_CHARS
 
 
-def test_during_a_turn_a_result_is_shortened_only_when_clearly_done_with_and_never_hidden():
+def test_during_a_turn_a_result_is_shortened_but_never_hidden():
     results = _results(4)
-    answers = {"ctx_0": _yes("ctx_0", 0.0), "ctx_1": _yes("ctx_1", prehook.STEP_CONTEXT_KEEP_AT - 0.01),
-               "ctx_2": _yes("ctx_2", prehook.STEP_CONTEXT_KEEP_AT), "ctx_3": _yes("ctx_3", 0.3)}
+    keep_at = prehook.STEP_CONTEXT_KEEP_AT
+    answers = {"ctx_0": _yes("ctx_0", 0.0), "ctx_1": _yes("ctx_1", keep_at - 0.01), "ctx_2": _yes("ctx_2", keep_at)}
     levels = [level for _, _, level in prehook.classify_results(results, answers, during_turn=True)]
+    # The last one was not answered: it stays.
     assert levels == [prehook.LEVEL_SUMMARY, prehook.LEVEL_SUMMARY, prehook.LEVEL_FULL, prehook.LEVEL_FULL]
-    # The same answers between turns: the first two are hidden, the last is shortened.
-    between = [level for _, _, level in prehook.classify_results(results, answers)]
-    assert between == [prehook.LEVEL_HIDDEN, prehook.LEVEL_HIDDEN, prehook.LEVEL_HIDDEN, prehook.LEVEL_SUMMARY]
-    assert prehook.STEP_CONTEXT_KEEP_AT < prehook.CONTEXT_HIDE_AT, "mid-turn must be the more careful of the two"
 
 
 @pytest.mark.parametrize("tool,reread", [("read_query", True), ("read_file", True), ("create_data", False),
                                          ("describe_entity", False), ("", False), (None, False)])
 def test_rereads_are_recognized(tool, reread):
     assert prehook.is_reread(tool) is reread
+
+
+def _agent_mid_turn(probability, *, load_step):
+    """An agent about to take its third step: two large results it has read,
+    one small one, and the newest batch it has not read yet."""
+    from app.ai.agent_v2 import AgentV2
+    from app.ai.context.parts import ToolCallPart
+    from app.ai.context.result_parts import build_result_part
+    from app.ai.context.transcript import Transcript
+
+    def result(cid, rows, **ids):
+        return build_result_part(call_id=cid, tool_name="create_data", observation={
+            "success": True, "summary": f"{rows} rows from {cid}", "rows": "x" * rows * 20, **ids})
+
+    transcript = Transcript()
+    transcript.add_user_text("load both, join them")
+    transcript.history_turn_count = 0
+    for batch in ([result("saved", 1000, step_id="s1"), result("unsaved", 1000), result("tiny", 1)],
+                  [result("newest", 1000, step_id="s2")]):
+        transcript.add_assistant_step(calls=[
+            ToolCallPart(id=r.call_id, tool_name=r.tool_name, args={"title": r.call_id}) for r in batch])
+        transcript.add_tool_results(batch)
+
+    class Model:
+        asked = []
+
+        async def decide(self, state, questions, **_):
+            self.asked = questions
+            return SimpleNamespace(latency_ms=5, by_name=lambda: {q["name"]: _yes(q["name"], probability) for q in questions})
+
+    agent, model, recorded = AgentV2.__new__(AgentV2), Model(), []
+
+    async def llm():
+        return model
+
+    async def record(action, summary, result_json, latency_ms, loop_index=0):
+        recorded.append((action, result_json, loop_index))
+
+    agent.transcript, agent.report = transcript, None
+    agent.organization_settings = _ByKey(
+        decision_clean_context="step", decision_pick_agents="off", decision_load_instructions="off",
+        decision_pick_model="off", enable_load_step=load_step)
+    agent._prehook_decision_llm, agent._record_prehook_decision = llm, record
+    return agent, model, recorded
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("probability,level", [(0.1, prehook.LEVEL_SUMMARY), (0.9, prehook.LEVEL_FULL)])
+async def test_every_mid_turn_context_decision_is_recorded_and_applied(probability, level):
+    """Keeping everything is an answer too: with nothing recorded there is no
+    telling a check that kept the results from one that never ran."""
+    agent, model, recorded = _agent_mid_turn(probability, load_step=True)
+    await agent._run_prestep_decisions(2, "load both, join them")
+
+    [(action, result, loop_index)] = recorded
+    assert (action, loop_index) == (prehook.DECISION_CONTEXT, 2)
+    assert [i["level"] for i in result["items"]] == [level, level]  # not the tiny one, not the unread one
+    assert result["changed"] is (level == prehook.LEVEL_SUMMARY)
+    # Only the saved result can be loaded again.
+    assert ["load the saved data" in q["instructions"] for q in model.asked] == [True, False]
+    shown = {p.call_id: len(p.model_text()) for t in agent.transcript.turns for p in t.parts if hasattr(p, "outcome")}
+    assert (shown["saved"] < 1000) is (level == prehook.LEVEL_SUMMARY)
+    assert shown["newest"] > 1000
+
+
+@pytest.mark.asyncio
+async def test_loading_is_not_offered_when_the_organization_has_it_off():
+    agent, model, _ = _agent_mid_turn(0.5, load_step=False)
+    await agent._run_prestep_decisions(2, "load both, join them")
+    assert len(model.asked) == 2
+    assert not any("load the saved data" in q["instructions"] for q in model.asked)

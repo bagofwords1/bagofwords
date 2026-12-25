@@ -110,10 +110,11 @@ MAX_AGENT_CANDIDATES = 24
 CONTEXT_KEEP_AT = 0.5
 CONTEXT_HIDE_AT = 0.2
 MAX_CONTEXT_RESULTS = 24
-# During a turn the bar to shorten is much higher than between turns (keep
-# unless the model is this sure the result is no longer needed), and nothing
-# is hidden outright.
-STEP_CONTEXT_KEEP_AT = 0.1
+# During a turn a result is shortened below this and never hidden outright: its
+# digest (columns, row count, id) always stays. The bar belongs to the wording
+# of step_context_questions: on it, results only code still uses score up to
+# about 0.35 and results the agent has to read or quote score about 0.7 and up.
+STEP_CONTEXT_KEEP_AT = 0.4
 # Results shorter than this are not worth a question: hiding them saves nothing.
 MIN_RESULT_TOKENS = 150
 
@@ -160,6 +161,9 @@ class ResultCandidate:
     title: str
     tokens: int = 0
     part: Any = field(default=None, repr=False)
+    # Generated code can load the saved rows again (load_step), so they need
+    # not stay in the agent's context for a later step to use them.
+    loadable: bool = False
 
 
 @dataclass
@@ -270,9 +274,8 @@ def classify_results(
     candidates: List[ResultCandidate], answers: Dict[str, dict], *, during_turn: bool = False,
 ) -> List[Tuple[ResultCandidate, Optional[float], str]]:
     """``during_turn``: results of the turn in progress. They are never hidden,
-    and shortened only when the model is very sure the rest of the work does
-    not need them: the planner usually still needs a result's rows to write
-    its answer, and a wrong guess costs a re-read step."""
+    only shortened to their digest, since a later step may still refer to them
+    by id and a wrong guess costs a re-read step."""
     out = []
     for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
         p = _probability(answers.get(f"ctx_{i}"))
@@ -423,16 +426,27 @@ def guard_stops(answer: Optional[dict], *, below: float = GUARD_STOP_BELOW) -> T
 
 
 def step_context_questions(candidates: List["ResultCandidate"]) -> List[dict]:
-    """As context_questions, for results of the turn in progress: the question
-    is whether the *remaining* work needs them, not the request as a whole."""
+    """As context_questions, for results of the turn in progress.
+
+    Asks whether the agent has to *read the rows* again, not whether the work
+    needs the result: a join needs both of its inputs, but only the code does.
+    Asked the second way, a decision model answers about 50% for everything.
+    The user's own wish ("don't keep them in context") is part of the question,
+    because a decision model weighs only what it is asked, and the agent's own
+    note ("I haven't kept the rows, now I'll join them") reads as still in use."""
     out = []
     for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
         out.append({
             "type": "predicate",
             "name": f"ctx_{i}",
             "instructions": (
-                "The agent already read this result earlier in this run. Will the rest of "
-                "the work on the user request need its full content again? "
+                "Does this result's full row data have to stay in the agent's context to finish "
+                "the user request? A short summary with its columns, row count and id always stays"
+                f"{', and code can load the saved data from that id' if c.loadable else ''}. "
+                "Answer yes if the agent itself still has to read, quote, explain, summarize or "
+                "compare the rows in its answer, or the user asked to keep them. Answer no if only "
+                "code or a new query will use the data, or if the user asked not to keep it in "
+                "context, even when they also want it joined or used later. "
                 f"Result of {c.tool_name}: {_clip(c.title, 300)}"
             ),
         })

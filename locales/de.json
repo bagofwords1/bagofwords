@@ -1866,7 +1866,6 @@
     "feedbackLabel": "Feedback: {label}",
     "analysisCompleted": "Analyse abgeschlossen",
     "analysisMarkedComplete": "Analyse als abgeschlossen markiert.",
-    "decisionAnalysisCompleted": "Entscheidung: analysis_completed",
     "block": "Block",
     "tokensCount": "{count} Token",
     "llmUsageTooltip": "LLM-Nutzung für diese Konversation",
@@ -2739,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "Geroutet an",
+      "kept": "{model} beibehalten",
       "choosing": "Modell wird gewählt…",
       "routing": "Modell-Routing",
       "fallbackReason": "{from} war nicht verfügbar",
@@ -3070,10 +3070,11 @@
       "deciding": "Entscheidung läuft…",
       "focusedOn": "Fokus auf",
       "keptAgents": "Alle Agenten bleiben im Umfang",
+      "noMoreAgents": "Keine weiteren Agenten nötig",
       "hidAndSummarized": "{hidden} ausgeblendet und {summarized} zusammengefasst von {total} früheren Ergebnissen",
       "hid": "{hidden} von {total} früheren Ergebnissen ausgeblendet",
       "summarized": "{summarized} von {total} früheren Ergebnissen zusammengefasst",
-      "keptResults": "Alle {total} früheren Ergebnisse behalten",
+      "keptResults": "Vollständig behaltene frühere Ergebnisse: {total}",
       "matchedSavedQuery": "Gespeicherte Abfrage gefunden",
       "noSavedQuery": "Keine gespeicherte Abfrage passt",
       "loadedInstructions": "Anweisungen geladen",
@@ -5120,6 +5121,10 @@
       },
       "decision": {
         "kindChat": "Chat",
+        "defaultTooltip": "Wird für Entscheidungen verwendet, sofern eine Einstellung kein anderes Modell nennt",
+        "removeDefault": "Standard entfernen",
+        "defaultSet": "Standard-Entscheidungsmodell aktualisiert",
+        "defaultRemoved": "Standard-Entscheidungsmodell entfernt",
         "kindDecision": "Entscheidung"
       }
     },

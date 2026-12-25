@@ -137,6 +137,13 @@ class OrganizationSettingsService:
              elif self._repair_partial_feature(current_config, key, feature_or_value):
                  config_modified = True
 
+        # "No default decision model" used to be stored as None, which
+        # FeatureConfig turns into True. It is an empty model id.
+        stored = current_config.get('default_decision_model_id')
+        if self._is_feature_dict(stored) and not isinstance(stored.get('value'), str):
+            current_config['default_decision_model_id'] = {**stored, 'value': ''}
+            config_modified = True
+
         # Drop stored feature entries (never plain values or nested blocks like
         # signup_policy/onboarding) whose schema field no longer exists, so
         # removed settings stop rendering for orgs that snapshotted them.
@@ -399,7 +406,7 @@ class OrganizationSettingsService:
                         from app.ai.model_router import _load_decision_model
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
                         if new_value in (None, ''):
-                            value_update = {'value': None}
+                            value_update = {'value': ''}  # None would be read as a switch that is on
                         elif not isinstance(new_value, str) or await _load_decision_model(db, organization, new_value) is None:
                             raise HTTPException(status_code=400,
                                                 detail="Choose an enabled decision model of this organization.")

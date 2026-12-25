@@ -1,5 +1,5 @@
 <template>
-  <!-- A choice a decision model made before the agent's first step
+  <!-- A choice a decision model made before one of the agent's steps
        (backend app/ai/prehook.py). Same one-line shape as every tool step. -->
   <div v-if="shown" class="min-w-0" :data-testid="`decision-${decision}`">
     <ToolCallHeader :tool-execution="toolExecution" :icon="icon" :expanded="expanded" @toggle="expanded = !expanded">
@@ -28,6 +28,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
+import { isDecisionShown } from '~/utils/decisionStep'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 
 const { t, locale: responseLocale } = useResponseI18n()
@@ -42,8 +43,9 @@ const props = defineProps<{
     result_summary?: string
     result_json?: any
   }
-  // The report hides a decision that changed nothing; the trace shows it,
-  // because "why didn't it match?" is what a trace is for.
+  // The trace: the full record, with who answered and every check asked. The
+  // conversation shows every built-in decision, including one that changed
+  // nothing, but of what the organization wrote only what matched.
   showUnchanged?: boolean
 }>()
 
@@ -52,7 +54,7 @@ const rj = computed<any>(() => props.toolExecution?.result_json || {})
 const decision = computed<string>(() => rj.value.decision || props.toolExecution?.tool_action || '')
 const running = computed(() => ['running', 'in_progress', 'pending', 'queued'].includes(props.toolExecution?.status || ''))
 const changed = computed<boolean>(() => !!rj.value.changed)
-const shown = computed(() => changed.value || running.value || !!props.showUnchanged)
+const shown = computed(() => running.value || !!props.showUnchanged || isDecisionShown({ ...props.toolExecution, tool_name: 'decision' }))
 
 const icon = computed(() => {
   if (decision.value === 'pick_agents') return 'heroicons-user-group'
@@ -71,7 +73,8 @@ const label = computed<string>(() => {
   const r = rj.value
   if (decision.value === 'pick_agents') {
     if (changed.value && r.added) return t('tools.decision.addedAgents')
-    return changed.value ? t('tools.decision.focusedOn') : t('tools.decision.keptAgents')
+    if (changed.value) return t('tools.decision.focusedOn')
+    return r.hook === 'step' ? t('tools.decision.noMoreAgents') : t('tools.decision.keptAgents')
   }
   if (decision.value === 'guard') {
     return r.stopped ? t('tools.decision.guardStopped') : t('tools.decision.guardContinues')

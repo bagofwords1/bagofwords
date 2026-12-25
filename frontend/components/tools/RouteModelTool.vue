@@ -57,6 +57,7 @@ const modelName = computed<string>(() => rj.value.model_name || rj.value.model |
 
 const label = computed<string>(() => {
   if (status.value === 'running') return t('tools.routeModel.choosing')
+  if (isDecision.value) return t('tools.routeModel.kept', { model: modelName.value })
   // Not routed (kept current model, or invalid target) — fall back to the summary.
   return props.toolExecution?.result_summary || t('tools.routeModel.routing')
 })

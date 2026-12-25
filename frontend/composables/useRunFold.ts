@@ -7,6 +7,7 @@
  * memo so a streamed token does not recompute every run in the conversation.
  */
 import { ref } from 'vue'
+import { isDecisionShown } from '../utils/decisionStep'
 import { computeRunActivity, type RunActivity } from './useRunActivity'
 
 type FoldOptions = Parameters<typeof computeRunActivity>[1]
@@ -109,9 +110,7 @@ export function useRunFold<M>(opts: {
     return isRunExpanded(m) && (!group || isToolGroupExpanded(group.id))
   }
   function isRunToolShown(m: M, block: any): boolean {
-    // A pre-hook decision that changed nothing stays in the trace only.
-    const te = block?.tool_execution
-    if (te?.tool_name === 'decision' && te?.status === 'success' && !te?.result_json?.changed) return false
+    if (!isDecisionShown(block?.tool_execution)) return false
     const group = toolGroupFor(m, block)
     return !runFold(m) || isRunOpenBlock(m, block) || (isRunExpanded(m) && (!group || group.blockIds.length === 1 || isToolGroupExpanded(group.id)))
   }
