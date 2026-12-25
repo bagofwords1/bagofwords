@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Il router sceglie il modello migliore",
     "modelAutoDefaultHint": "Usa il tuo modello predefinito",
+    "modelDefaultNamed": "Predefinito · {name}",
     "autoAgentsHint": "Qualsiasi agente a cui hai accesso",
     "loadingDataSources": "Caricamento delle origini dati…",
     "noDataSources": "Nessuna origine dati trovata",
@@ -2011,7 +2012,11 @@
         "data": "{count} query eseguita | {count} query eseguite",
         "create": "Creazione e aggiornamento dei risultati",
         "tools": "Utilizzo degli strumenti",
-        "results": "{count} query eseguita | {count} query eseguite"
+        "results": "{count} query eseguita | {count} query eseguite",
+        "bowDocs": "Documentazione di BOW consultata"
+      },
+      "steps": {
+        "bowDocs": "Ha consultato la documentazione di BOW"
       }
     },
     "tabChat": "Chat",
@@ -2269,7 +2274,14 @@
       "acceptedToast": "Modifica accettata",
       "acceptFailed": "Impossibile accettare",
       "rejectedToast": "Modifica rifiutata",
-      "rejectFailed": "Impossibile rifiutare"
+      "rejectFailed": "Impossibile rifiutare",
+      "needsReview": "L’istruzione richiede la tua revisione",
+      "acceptAnyway": "Accetta comunque",
+      "dismiss": "Ignora",
+      "dismissed": "Ignorata",
+      "dismissFailed": "Impossibile ignorare",
+      "overfitHint": "Sembra un dato su record specifici, non una regola riutilizzabile.",
+      "sentForApproval": "Inviata per l’approvazione"
     },
     "editInstruction": {
       "rejected": "Modifica rifiutata",
@@ -3087,6 +3099,16 @@
         "start_fresh": "ricominciato da capo"
       },
       "customSkipped": "non applicato"
+    },
+    "bowHelp": {
+      "searching": "Ricerca di “{query}” nella documentazione di BOW…",
+      "searched": "Ricerca di “{query}” nella documentazione di BOW completata",
+      "reading": "Lettura della documentazione di BOW…",
+      "read": "Documentazione di BOW consultata · {titles}",
+      "empty": "Nessun risultato per “{query}” nella documentazione di BOW",
+      "notFound": "Questa pagina non è nella documentazione di BOW.",
+      "open": "Apri nella documentazione",
+      "overview": "Panoramica"
     }
   },
   "entityCreate": {
@@ -3212,7 +3234,8 @@
       "send_broadcasts": "Inviare comunicazioni",
       "manage_broadcasts": "Gestire comunicazioni",
       "create_harnesses": "Crea harness",
-      "manage_harnesses": "Gestione degli harness"
+      "manage_harnesses": "Gestione degli harness",
+      "share_to_organization": "Condividi con tutta l'organizzazione"
     },
     "delete": "Elimina",
     "duplicate": "Duplica",
@@ -3225,7 +3248,8 @@
     "moreActions": "Altre azioni",
     "tabs": {
       "permissions": "Permessi",
-      "access": "Accesso"
+      "access": "Accesso",
+      "assigned": "Assegnato a"
     },
     "groups": {
       "agents": "Agenti e dati",
@@ -3235,7 +3259,8 @@
       "other": "Altro",
       "workspace": "Area di lavoro",
       "broadcasts": "Comunicazioni",
-      "harnesses": "Harness"
+      "harnesses": "Harness",
+      "dashboards": "Dashboard"
     },
     "permissionHints": {
       "create_data_source": "Creare agenti sulle connessioni utilizzabili",
@@ -3258,7 +3283,8 @@
       "send_broadcasts": "Approvare e inviare le comunicazioni che possono modificare",
       "manage_broadcasts": "Vedere, modificare, approvare e mettere in pausa tutte le comunicazioni",
       "create_harnesses": "Creare harness e gestire quelli che hanno creato",
-      "manage_harnesses": "Modificare, condividere ed eliminare qualsiasi harness e impostare il predefinito dell'organizzazione"
+      "manage_harnesses": "Modificare, condividere ed eliminare qualsiasi harness e impostare il predefinito dell'organizzazione",
+      "share_to_organization": "Condividere dashboard con tutta l'organizzazione o tramite link pubblico. Senza questo permesso, solo con persone e gruppi scelti."
     },
     "fullAdminHint": "Può fare tutto nell'organizzazione",
     "fullAdminAccessTab": "L'accesso amministrativo completo include tutti gli agenti, le connessioni e i modelli.",
@@ -3292,7 +3318,13 @@
       "modelsMany": "{n} modelli",
       "everything": "Tutti i permessi",
       "foldersOne": "1 Cartella",
-      "foldersMany": "{n} cartelle"
+      "foldersMany": "{n} cartelle",
+      "groupsOne": "1 gruppo",
+      "groupsMany": "{n} gruppi",
+      "peopleOne": "1 persona",
+      "peopleMany": "{n} persone",
+      "serviceAccountsOne": "1 account di servizio",
+      "serviceAccountsMany": "{n} account di servizio"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3307,6 +3339,24 @@
         "create_data_sources": "Creare agenti su di essa",
         "manage_data_sources": "Gestire tutti i suoi agenti"
       }
+    },
+    "assigned": {
+      "hint": "Le modifiche qui si applicano subito.",
+      "addPlaceholder": "Scegli una persona o un gruppo...",
+      "search": "Cerca persone e gruppi...",
+      "empty": "Nessuno ha ancora questo ruolo.",
+      "groups": "Gruppi",
+      "people": "Persone",
+      "serviceAccounts": "Account di servizio",
+      "via": "tramite {name}",
+      "manageGroup": "Gestisci gruppo",
+      "removeFrom": "Rimuovi il ruolo da {name}",
+      "showMore": "Mostra altro",
+      "none": "Non assegnato",
+      "builtinLocked": "Questo ruolo integrato non è modificabile. Puoi cambiare chi lo ha.",
+      "loadFailed": "Impossibile caricare chi ha ciascun ruolo.",
+      "confirmDelete": "Eliminare il ruolo \"{name}\"? È ancora assegnato: {usage}.",
+      "direct": "Diretto"
     }
   },
   "groupsManager": {
@@ -3326,8 +3376,6 @@
     "noGroupsFound": "Nessun gruppo trovato",
     "noGroupsHint": "Crea un gruppo per organizzare i membri.",
     "createGroup": "Crea gruppo",
-    "editGroup": "Modifica gruppo",
-    "updateGroupDetails": "Aggiorna i dettagli del gruppo",
     "createNewGroupHint": "Crea un nuovo gruppo per organizzare i membri",
     "nameLabel": "Nome",
     "descriptionLabel": "Descrizione",
@@ -3336,7 +3384,6 @@
     "cancel": "Annulla",
     "save": "Salva",
     "create": "Crea",
-    "membersSuffix": "— Membri",
     "manageMembersHint": "Gestisci chi appartiene a questo gruppo",
     "managedByScimHint": "Gestito dal tuo provider di identità (SCIM). Modifica i membri lì.",
     "addMemberPlaceholder": "Aggiungi un membro...",
@@ -3353,7 +3400,6 @@
     "failedToCreate": "Impossibile creare il gruppo",
     "failedToUpdate": "Impossibile aggiornare il gruppo",
     "failedToDelete": "Impossibile eliminare il gruppo",
-    "failedToSave": "Impossibile salvare il gruppo",
     "failedToAddMember": "Impossibile aggiungere il membro",
     "failedToRemoveMember": "Impossibile rimuovere il membro",
     "failedToUpdateRoles": "Impossibile aggiornare i ruoli del gruppo",
@@ -3368,6 +3414,14 @@
     "toastManagerAdded": "Il membro ora è gestore del gruppo",
     "toastManagerRemoved": "Ruolo di gestore rimosso",
     "failedToUpdateManager": "Impossibile aggiornare il gestore del gruppo",
+    "addRole": "Aggiungi ruolo",
+    "addRolePlaceholder": "Scegli un ruolo...",
+    "noRoles": "Questo gruppo non ha ancora ruoli.",
+    "rolesHint": "Tutti i membri di questo gruppo ricevono questi ruoli, oltre ai propri.",
+    "viewRole": "Vedi ruolo",
+    "removeRole": "Rimuovi il ruolo {role}",
+    "confirmRemoveRole": "Rimuovere \"{role}\" da {group}? Membri che lo perderanno: {n}.",
+    "details": "Dettagli",
     "models": {
       "title": "Modelli predefiniti",
       "hint": "Il modello con cui partono i membri del gruppo. Sono elencati solo i modelli che il gruppo può già usare.",
@@ -4713,6 +4767,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "Attesa WhatsApp (giorni)",
           "description": "Quanto un messaggio broadcast attende che la persona scriva su WhatsApp prima di partire con il canale successivo (da 1 a 30 giorni)."
+        },
+        "enable_bow_help": {
+          "name": "Guida di BOW",
+          "description": "Consente all'agente di rispondere a domande su BOW stesso (come fare qualcosa, cosa significa un'impostazione o un'autorizzazione) in base alla documentazione inclusa in questa versione. Solo nell'app web, in chat e addestramento; mai in Slack, Teams, WhatsApp, e-mail o app incorporate."
         }
       },
       "retention": {
@@ -5528,6 +5586,15 @@
     "kvValue": "Valore",
     "kvRemove": "Rimuovi parametro",
     "kvAdd": "+ Aggiungi parametro",
+    "kvHeaderName": "Nome dell’intestazione",
+    "kvSecretValue": "Valore",
+    "kvSecretSaved": "Salvato. Lascia vuoto per mantenerlo",
+    "kvRemoveHeader": "Rimuovi intestazione",
+    "kvAddHeader": "+ Aggiungi intestazione",
+    "gatewayHeaders": {
+      "title": "Intestazioni del gateway",
+      "description": "Intestazioni che un gateway API davanti al server richiede a ogni richiesta, ad esempio una chiave API. I valori sono salvati cifrati e non vengono più mostrati."
+    },
     "invalidJson": "JSON non valido — correggi per continuare.",
     "indexing": "Indicizzazione",
     "indexingFailed": "Indicizzazione non riuscita",
@@ -6541,6 +6608,7 @@
     "dailyAt": "Ogni giorno alle {time}",
     "daysAt": "{days} alle {time}",
     "monthlyOn": "Ogni mese il giorno {day} alle {time}",
+    "monthlyOnDays": "Ogni mese nei giorni {days} alle {time}",
     "onceAt": "Una volta · {date}",
     "onceSpent": "Già eseguita — modificala per scegliere un nuovo orario",
     "daySun": "Dom",
@@ -7326,13 +7394,21 @@
     "cost": {
       "title": "Costo",
       "subtitle": "Consumo di token e costo degli LLM nel tempo",
-      "groupBy": "Raggruppa per",
-      "groupByModel": "Modello",
-      "groupByProvider": "Provider",
-      "groupByUser": "Utente",
-      "groupByDataSource": "Agente (origine dati)",
-      "groupByGroup": "Gruppo",
-      "groupByScope": "Funzionalità (ambito)",
+      "tabUsers": "Utenti",
+      "tabGroups": "Gruppi",
+      "tabModels": "Modelli",
+      "tabAgents": "Agenti",
+      "tabProviders": "Provider",
+      "tabFeatures": "Funzionalità",
+      "searchPlaceholder": "Cerca per nome...",
+      "topNote": "Primi {n} di {total} per costo",
+      "legendOther": "Altri",
+      "legendTotal": "Totale",
+      "noGroup": "Nessun gruppo",
+      "noMatches": "Nessun risultato",
+      "loadFailed": "Impossibile caricare i dati di costo. Riprova.",
+      "pageRange": "{from}–{to} di {total}",
+      "groupNote": "Un utente in più gruppi conta per intero in ciascuno, quindi la somma dei gruppi può superare il totale complessivo. I gruppi si basano sull'appartenenza attuale.",
       "metricCost": "Costo",
       "metricTokens": "Token",
       "exportCsv": "Esporta CSV",
@@ -7804,6 +7880,14 @@
       "defaultModelSaved": "Modello predefinito aggiornato",
       "defaultModelFailed": "Impossibile aggiornare il modello predefinito",
       "directorySubtitle": "Informazioni professionali sincronizzate dal provider di identità della tua organizzazione. Visibili all'AI come contesto.",
+      "accessTitle": "Ruoli e gruppi",
+      "accessSubtitle": "Il tuo accesso in questa organizzazione. È gestito per te e non può essere modificato qui.",
+      "roles": "Ruoli",
+      "groups": "Gruppi",
+      "viaGroup": "tramite {group}",
+      "groupSourceLocal": "Creato nell'app",
+      "noRoles": "Nessun ruolo assegnato.",
+      "noGroups": "Non fai parte di alcun gruppo.",
       "directoryTitle": "Profilo della directory",
       "checkinsTitle": "Follow-up dell'agente",
       "checkinsSubtitle": "Consente all'agente di ricontrollare in autonomia dopo una conversazione quando vale la pena (ad esempio dopo un aggiornamento dei dati). Ti notifica solo quando qualcosa di significativo è cambiato.",
@@ -8148,6 +8232,12 @@
     "authHintUrlToken": "L'URL stesso è il segreto. Ideale per servizi in cui puoi solo incollare un link.",
     "authHintToken": "Il mittente deve includere il segreto in un'intestazione.",
     "authHintHmac": "Il mittente deve firmare il corpo della richiesta con il segreto.",
+    "authHintProviderKey": "{service} firma ogni evento con una propria chiave. Copia la chiave di firma dalle impostazioni del suo webhook.",
+    "source": "Origine",
+    "providerKeyPlaceholder": "Incolla la chiave di firma di {service}",
+    "providerKeySaved": "Chiave salvata. Incollane una nuova per sostituirla",
+    "providerKeyTooShort": "Questa chiave è troppo corta. Copia la chiave completa.",
+    "saveForSecret": "Prima salva. Poi modifica di nuovo questo trigger per creare la sua chiave.",
     "rotateUrl": "Rigenera URL",
     "rotateUrlConfirm": "Generare un nuovo URL di consegna? Quello attuale smette di funzionare subito e dovrai aggiornare il servizio mittente.",
     "rotateConfirm": "Generare una nuova chiave di firma? Le consegne firmate con quella vecchia verranno rifiutate.",
@@ -10095,7 +10185,8 @@
     "droppedAgents": "Rimossi agenti che non puoi usare: {names}",
     "droppedFolders": "Rimosse {n} cartelle che non puoi vedere",
     "droppedProject": "Tolto dal progetto {name}, che non puoi vedere",
-    "droppedModel": "Il suo modello non è disponibile per te, quindi ora usa il tuo predefinito"
+    "droppedModel": "Il suo modello non è disponibile per te, quindi ora usa il tuo predefinito",
+    "droppedSigningKey": "La chiave di firma è stata rimossa ed è in pausa: incolla una nuova chiave dal servizio mittente e attivalo"
   },
   "broadcasts": {
     "channels": {
@@ -10149,6 +10240,10 @@
       "detailInline": "Tabella per persona",
       "channels": "Canali",
       "emailNoSmtp": "L’email è selezionata, ma non è configurato alcun server SMTP (Impostazioni → SMTP), quindi nessuno la riceverà via email.",
+      "approvals": "Approvazioni",
+      "emailApprovers": "Invia un'email agli approvatori quando un'esecuzione li attende",
+      "emailApproversHint": "La notifica nell'app parte sempre. Disattiva se gli approvatori non vogliono email.",
+      "emailApproversNoSmtp": "Nessuna email in uscita configurata (Impostazioni → SMTP): parte solo la notifica nell'app.",
       "runAsRecipient": "I dati vengono interrogati come ciascun destinatario (sicurezza a livello di riga)",
       "data": "Dati",
       "message": "Messaggio",
@@ -10220,7 +10315,8 @@
       "modeAgentHint": "l’agente rifà l’analisi e ricostruisce l’elenco",
       "saveScheduleAs": "Salva: {schedule}",
       "removeSchedule": "Rimuovi pianificazione",
-      "scheduleRemoved": "Pianificazione rimossa."
+      "scheduleRemoved": "Pianificazione rimossa.",
+      "onDates": "nei giorni"
     },
     "chip": {
       "from": "da {name}",

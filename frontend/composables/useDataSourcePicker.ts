@@ -48,6 +48,8 @@ const SEARCH_ALIASES: Record<string, string[]> = {
   ms_fabric: ['microsoft', 'onelake'],
   analysis_services: ['ssas', 'microsoft', 'olap'],
   powerbi: ['microsoft', 'pbi'],
+  loki: ['grafana', 'logs', 'logql'],
+  tempo: ['grafana', 'traces', 'tracing', 'traceql'],
   cognos: ['ibm', 'cognos analytics', 'framework manager', 'data module'],
   powerbi_report_server: ['microsoft', 'pbi'],
   pbix: ['powerbi', 'microsoft'],

@@ -1164,3 +1164,157 @@ def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monk
         "title": "Too often", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
         "template": "Hi", "schedule": {"cron": "*/10 * * * *"}}, c)
     assert out["status"] == "invalid" and "hourly" in summary
+
+
+# ── approvers hear by email too ─────────────────────────────────────────
+
+@pytest.fixture
+def mailed(monkeypatch):
+    """Record approver emails instead of sending them; SMTP counts as set up."""
+    from app.services.broadcast_service import broadcast_service
+    sent = []
+    monkeypatch.setattr(broadcast_service, "_queue_notice_email",
+                        lambda org, to, subject, text: sent.append({"to": list(to), "subject": subject, "text": text}))
+
+    async def smtp_on(*a, **kw):
+        return True
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_on)
+    return sent
+
+
+def _sender_role(c, create_role, assign_role, user):
+    r = create_role(name=f"B sender {uuid.uuid4().hex[:5]}", permissions=["send_broadcasts"],
+                    user_token=c["admin"]["token"], org_id=c["org"])
+    assert r.status_code == 200, r.text
+    assign_role(role_id=r.json()["id"], principal_type="user", principal_id=user["user_id"],
+                user_token=c["admin"]["token"], org_id=c["org"])
+
+
+@pytest.mark.e2e
+def test_a_scheduled_run_waiting_for_approval_emails_each_approver(cast, test_client, launched, mailed, monkeypatch):
+    """Approvers only heard in the app's bell: someone who was not in the app
+    never saw the run, and it expired after 48 hours without a word."""
+    from app.services.broadcast_service import broadcast_service
+    real_gather = broadcast_service.gather
+    monkeypatch.setattr(broadcast_service, "gather", lambda db, b, fresh=False: real_gather(db, b, fresh=False))
+    c = cast()
+    h = _h(c["admin"]["token"], c["org"])
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    assert test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=h).status_code == 200
+    launched()
+    # An editor without the send permission is not an approver and gets no email.
+    assert test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "edit"},
+                            headers=h).status_code == 200
+    mailed.clear()
+
+    rid = asyncio.run(broadcast_service.fire_scheduled(bid))
+    run = test_client.get(f"/api/broadcasts/runs/{rid}", headers=h).json()["run"]
+    assert run["status"] == "waiting_approval"
+    assert [m["to"] for m in mailed] == [[c["admin"]["email"]]]
+    mail = mailed[0]
+    assert "Quota update" in mail["subject"] and "ready to send" in mail["subject"]
+    assert f"/reports/{c['report']['id']}?broadcast={bid}" in mail["text"]
+    assert "about 48 hours" in mail["text"]
+
+
+@pytest.mark.e2e
+def test_a_second_approver_is_asked_by_email_but_not_the_first(cast, test_client, launched, mailed,
+                                                                enterprise_license, create_role, assign_role):
+    c = cast({"broadcast_second_approver_above": 1})
+    _sender_role(c, create_role, assign_role, c["plain"])
+    created = _personal(test_client, c)
+    bid, run_id = created["broadcast"]["id"], created["run"]["id"]
+    h = _h(c["admin"]["token"], c["org"])
+    assert test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["plain"]["user_id"], "role": "edit"},
+                            headers=h).status_code == 200
+    mailed.clear()
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=h)
+    assert r.status_code == 200 and r.json()["run"]["status"] == "waiting_approval"
+    assert [m["to"] for m in mailed] == [[c["plain"]["email"]]]
+    assert "needs a second approver" in mailed[0]["subject"]
+
+
+@pytest.mark.e2e
+def test_the_owner_is_emailed_when_unapproved_runs_pause_the_broadcast(cast, test_client, mailed):
+    from datetime import datetime, timedelta
+    from app.models.broadcast import Broadcast, BroadcastRun
+    from app.services.broadcast_service import broadcast_service, MAX_CONSECUTIVE_EXPIRED
+    c = cast()
+    created = _personal(test_client, c)
+    bid, run_id = created["broadcast"]["id"], created["run"]["id"]
+
+    async def overdue():
+        async with async_session_maker() as db:
+            (await db.get(Broadcast, bid)).consecutive_expired = MAX_CONSECUTIVE_EXPIRED - 1
+            run = await db.get(BroadcastRun, run_id)
+            run.status, run.expires_at = "waiting_approval", datetime.utcnow() - timedelta(minutes=1)
+            await db.commit()
+    asyncio.run(overdue())
+    mailed.clear()
+    asyncio.run(broadcast_service.tick())
+    assert [m["to"] for m in mailed] == [[c["admin"]["email"]]]
+    assert "was paused" in mailed[0]["subject"] and f"broadcast={bid}" in mailed[0]["text"]
+
+
+@pytest.mark.e2e
+def test_no_approver_email_without_outgoing_email(cast, test_client, monkeypatch, enterprise_license,
+                                                 create_role, assign_role):
+    from app.services.broadcast_service import broadcast_service
+    sent = []
+    monkeypatch.setattr(broadcast_service, "_queue_notice_email", lambda *a: sent.append(a))
+
+    async def smtp_off(*a, **kw):
+        return False
+    monkeypatch.setattr(broadcast_service, "email_available", smtp_off)
+    c = cast({"broadcast_second_approver_above": 1})
+    _sender_role(c, create_role, assign_role, c["plain"])
+    created = _personal(test_client, c)
+    h = _h(c["admin"]["token"], c["org"])
+    assert test_client.post(f"/api/broadcasts/{created['broadcast']['id']}/shares",
+                            json={"user_id": c["plain"]["user_id"], "role": "edit"}, headers=h).status_code == 200
+    r = test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=h)
+    assert r.status_code == 200 and r.json()["run"]["status"] == "waiting_approval"
+    assert sent == []
+
+
+@pytest.mark.e2e
+def test_approver_emails_go_one_per_person_through_the_orgs_email(cast, monkeypatch):
+    """Approvers don't see each other's address; the org's own outgoing email is used."""
+    from types import SimpleNamespace
+    from app.services.broadcast_service import broadcast_service
+    from app.services.notification_service import NotificationService
+    calls = []
+
+    async def fake_send(self, **kw):
+        calls.append(kw)
+        return SimpleNamespace(status="sent")
+    monkeypatch.setattr(NotificationService, "send_custom_email", fake_send)
+    c = cast()
+    asyncio.run(broadcast_service._send_notice_email(c["org"], ["a@example.test", "b@example.test"], "S", "T"))
+    assert [k["recipients"] for k in calls] == [["a@example.test"], ["b@example.test"]]
+    assert all(k["organization_id"] == c["org"] and k["purpose"] == "system" and k["body"] == "T" for k in calls)
+
+
+@pytest.mark.e2e
+def test_a_broadcast_can_turn_off_its_approver_emails_without_losing_its_approval(
+        cast, test_client, launched, mailed, enterprise_license, create_role, assign_role):
+    c = cast({"broadcast_second_approver_above": 1})
+    _sender_role(c, create_role, assign_role, c["plain"])
+    created = _personal(test_client, c)
+    bid, run_id = created["broadcast"]["id"], created["run"]["id"]
+    h = _h(c["admin"]["token"], c["org"])
+    assert created["broadcast"]["email_approvers"] is True
+    assert test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["plain"]["user_id"], "role": "edit"},
+                            headers=h).status_code == 200
+    v = test_client.get(f"/api/broadcasts/{bid}", headers=h).json()["broadcast"]["version"]
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"email_approvers": False}, headers=h)
+    assert r.status_code == 200 and r.json()["broadcast"]["email_approvers"] is False
+    assert r.json()["broadcast"]["version"] == v, "a notice setting is not a change to what is sent"
+    mailed.clear()
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=h)
+    assert r.status_code == 200 and r.json()["run"]["status"] == "waiting_approval"
+    assert mailed == []
+    notes = test_client.get("/api/notifications", headers=_h(c["plain"]["token"], c["org"])).json()
+    items = notes.get("items", notes) if isinstance(notes, dict) else notes
+    assert any("second approver" in (n.get("title") or "") for n in items), "the bell still goes"

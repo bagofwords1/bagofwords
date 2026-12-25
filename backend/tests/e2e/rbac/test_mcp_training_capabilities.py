@@ -5,7 +5,7 @@ from tests.e2e.rbac.test_diagnosis_explorer_scope import world  # noqa: F401 - p
 from tests.e2e.rbac.test_rbac_eval_tools_scope import tool_world  # noqa: F401 - pytest fixture
 from tests.mocks.bow_mcp_client import BowMCPClient
 
-EVAL_TOOLS = {'search_evals', 'create_eval', 'edit_eval', 'run_eval',
+EVAL_TOOLS = {'search_evals', 'list_eval_suites', 'create_eval', 'edit_eval', 'run_eval',
               'stop_eval_run', 'get_eval_runs', 'get_eval_run'}
 
 
@@ -99,6 +99,38 @@ def test_mcp_eval_authoring_preserves_all_target_authority(tool_world, test_clie
         assert run.refused, run.summary()
     history = c.call('get_eval_runs', {})
     assert history.ok, history.summary()
+
+
+def test_mcp_lists_eval_suites_with_only_the_cases_the_caller_may_see(tool_world, test_client):
+    w = tool_world
+    cases = {}
+    for actor in ('admin', 'mgr_a'):
+        listed = client(test_client, w, actor).call('list_eval_suites', {})
+        assert listed.ok, listed.summary()
+        cases[actor] = sum(s['case_count'] for s in listed.payload['items'])
+    assert cases['admin'] == 4  # case_a, case_b, case_ab, case_global
+    assert cases['mgr_a'] == 1  # case_a
+
+
+def test_mcp_eval_schemas_accept_what_they_advertise(tool_world, test_client):
+    """The schemas are written for MCP; the in-app models validate the call."""
+    w = tool_world
+    c = client(test_client, w, 'mgr_a')
+    expectations = {'rules': [
+        {'type': 'tool.calls', 'tool': 'create_data', 'min_calls': 1, 'max_calls': 3},
+        {'type': 'judge', 'prompt': 'One number: the count of orders. Reject a list.'},
+        {'type': 'ordering', 'sequence': [{'tool_or_bind': 'create_data'}, {'tool_or_bind': 'create_artifact'}]},
+    ]}
+    offered = {t['name']: t['inputSchema']['properties'] for t in c.list_tools()}
+    create = {'name': 'Orders', 'prompt': {'content': 'How many orders?', 'mode': 'chat'}, 'tags': ['smoke'],
+              'expectations': expectations, 'data_source_ids': [w['ds_a']['id']], 'status': 'draft'}
+    assert set(create) <= set(offered['create_eval'])
+    made = c.call('create_eval', create)
+    assert made.ok and made.payload['status'] == 'draft', made.summary()
+    edit = {'case_id': made.payload['case_id'], 'status': 'active', 'expectations': expectations, 'tags': []}
+    assert set(edit) <= set(offered['edit_eval'])
+    edited = c.call('edit_eval', edit)
+    assert edited.ok and edited.payload['status'] == 'active', edited.summary()
 
 
 def test_mcp_eval_runs_preserve_read_stop_and_dedup_authority(

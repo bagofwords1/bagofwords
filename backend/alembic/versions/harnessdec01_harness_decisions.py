@@ -6,7 +6,7 @@ a yes does; `harness_id` NULL = the organization's) and
 decisions). Nothing existing changes: with no rows a run asks nothing new.
 
 Revision ID: harnessdec01
-Revises: convdata01
+Revises: shareorg01
 Create Date: 2026-12-24
 """
 from collections.abc import Sequence
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "harnessdec01"
-down_revision: str | None = "convdata01"
+down_revision: str | None = "shareorg01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -33,10 +33,7 @@ def upgrade() -> None:
             sa.Column("yes_when", sa.Text(), nullable=True),
             sa.Column("when", sa.String(length=8), nullable=False, server_default="turn"),
             sa.Column("sensitivity", sa.String(length=8), nullable=False, server_default="medium"),
-            sa.Column("action", sa.String(length=16), nullable=False, server_default="record"),
-            sa.Column("action_target_id", sa.String(length=36), nullable=True),
-            sa.Column("answered_by_model_id", sa.String(length=36), nullable=True),
-            sa.Column("show_in_conversation", sa.Boolean(), nullable=True),
+            sa.Column("action", sa.String(length=8), nullable=False, server_default="record"),
             sa.Column("note", sa.Text(), nullable=True),
             sa.Column("reads_result", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("reads_instructions", sa.Boolean(), nullable=False, server_default=sa.false()),

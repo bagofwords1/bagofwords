@@ -36,6 +36,13 @@ def test_fathom_preset():
     ]
 
 
+def test_linear_preset_is_per_user_oauth_with_token_fallback():
+    p = mcp_preset("linear")
+    assert p.server_url == "https://mcp.linear.app/mcp"
+    assert p.auth == "oauth"
+    assert p.allowed_auth == ["dcr", "bearer"]
+
+
 def test_microsoft_learn_preset_is_public():
     m = mcp_preset("microsoft_learn")
     assert m.server_url == "https://learn.microsoft.com/api/mcp"
@@ -109,8 +116,11 @@ def test_preset_allowed_auth_gating():
     # DCR presets offer only the zero-setup sign-in path.
     assert mcp_preset("monday").allowed_auth == ["dcr"]
     # oauth_app-only presets.
-    assert mcp_preset("github").allowed_auth == ["oauth_app"]
     assert mcp_preset("hubspot").allowed_auth == ["oauth_app"]
+    # GitHub also takes a personal access token; the OAuth app stays the default.
+    assert mcp_preset("github").allowed_auth == ["oauth_app", "bearer"]
+    assert mcp_preset("github").auth == "oauth_app"
+    assert any(s.code == "{oauth_redirect_uri}" for s in mcp_preset("github").setup_guide)
 
 
 # ── HubSpot ────────────────────────────────────────────────────────────────
@@ -399,3 +409,76 @@ async def test_oauth_app_verify_does_not_run_discovery(monkeypatch):
     assert res["success"] is True
     assert called == []
     assert "detected" not in res
+
+
+# ── 2026-12 catalog expansion ──────────────────────────────────────────────
+
+NEW_DCR = (
+    "stripe", "airtable", "clickup", "miro", "attio", "pylon", "granola", "zapier",
+    "tavily", "datadog", "grafana", "cloudflare", "supabase", "postman",
+)
+NEW_PUBLIC = ("exa", "parallel_search", "context7", "deepwiki", "aws_knowledge", "hugging_face")
+NEW_OAUTH_APP = (
+    "google_calendar", "google_sheets", "google_docs", "google_slides",
+    "asana", "box", "dropbox", "zoom", "docusign", "azure_devops",
+)
+
+
+def test_catalog_keys_and_urls_are_unique():
+    # Edit mode and agent icons resolve a connection to its tile by exact
+    # server_url, so two presets sharing one would swap brands.
+    presets = mcp_presets()
+    assert len({p["key"] for p in presets}) == len(presets)
+    assert len({p["server_url"] for p in presets}) == len(presets)
+
+
+@pytest.mark.parametrize("key", NEW_DCR)
+def test_new_dcr_presets(key):
+    p = mcp_preset(key)
+    assert (p.auth, p.allowed_auth, p.oauth_defaults) == ("oauth", ["dcr"], None)
+
+
+@pytest.mark.parametrize("key", NEW_PUBLIC)
+def test_new_public_presets(key):
+    p = mcp_preset(key)
+    assert (p.auth, p.allowed_auth, p.oauth_defaults) == ("none", ["none"], None)
+    assert p.sample_tools
+
+
+@pytest.mark.parametrize("key", NEW_OAUTH_APP)
+def test_new_oauth_app_presets(key):
+    p = mcp_preset(key)
+    assert (p.auth, p.allowed_auth) == ("oauth_app", ["oauth_app"])
+    assert p.oauth_defaults.authorize_url.startswith("https://")
+    assert p.oauth_defaults.token_url.startswith("https://")
+    # The admin has to register an app, so the form must show the redirect URL.
+    assert any(s.code == "{oauth_redirect_uri}" for s in p.setup_guide)
+
+
+@pytest.mark.parametrize("key", ["google_calendar", "google_sheets", "google_docs", "google_slides"])
+def test_google_workspace_presets_are_read_only_and_audience_bound(key):
+    p = mcp_preset(key)
+    assert p.oauth_defaults.audience == p.server_url
+    google_scopes = [s for s in p.oauth_defaults.scopes.split(", ") if s.startswith("https://")]
+    assert google_scopes
+    assert all(s.endswith((".readonly", ".freebusy")) for s in google_scopes)
+
+
+def test_vendor_specific_oauth_quirks():
+    # Asana fails sign-in with "Invalid scope(s) requested" on any scope.
+    assert not mcp_preset("asana").oauth_defaults.scopes
+    # Zoom's token endpoint takes HTTP Basic only.
+    assert mcp_preset("zoom").oauth_defaults.token_endpoint_auth_method == "client_secret_basic"
+    # Dropbox advertises DCR but refuses clients it does not know.
+    assert "dcr" not in mcp_preset("dropbox").allowed_auth
+
+
+@pytest.mark.parametrize("preset", mcp_presets(), ids=lambda p: p["key"])
+def test_every_preset_has_an_icon(preset):
+    from pathlib import Path
+    import re
+    frontend = Path(__file__).resolve().parents[3] / "frontend"
+    vue = (frontend / "components/DataSourceIcon.vue").read_text()
+    block = vue[vue.index("const CONNECTOR_ICON_FILE"):]
+    files = dict(re.findall(r"^\s+(\w+): '([^']+)'", block[:block.index("};")], re.M))
+    assert (frontend / "public/data_sources_icons" / files[preset["key"]]).is_file()

@@ -102,6 +102,22 @@ class RoleSummarySchema(BaseModel):
         from_attributes = True
 
 
+class MyGroupSchema(BaseModel):
+    id: str
+    name: str
+    # Where the group is managed: "oidc", "ldap", "scim"; None = created in the app.
+    external_provider: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class MyAccessSchema(BaseModel):
+    """A user's own roles and groups in one organization (read-only)."""
+    roles: List[RoleSummarySchema] = []
+    groups: List[MyGroupSchema] = []
+
+
 class MembershipSchema(MembershipCreate):
     id: str
     user: Optional[UserSchema] = None

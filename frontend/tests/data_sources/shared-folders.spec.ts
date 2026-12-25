@@ -319,5 +319,54 @@ test('upload a file from the folder tree Files +', async ({page}) => {
   // Lands in the folder's Files panel, and the tree's Files count follows.
   const panel = page.getByTestId('folder-knowledge')
   await expect(panel.getByText('tree-notes.txt', {exact:true})).toBeVisible()
-  await expect(agentsTree(page).getByRole('button', {name:/^Files\s*1$/})).toBeVisible()
+  await expect(agentsTree(page).getByTestId('folder-tree-count-files')).toHaveText('1')
+})
+
+test('a folder Evals row works like an agent Evals group', async ({page}) => {
+  await page.goto('/agents')
+  const name = 'Tree evals ' + Date.now()
+  await createFolder(page, name)
+  await expandFolder(page, name)
+  const tree = agentsTree(page)
+  // Counts sit last on every row, so they line up whether or not a row has
+  // hover actions (Evals used to draw its count 16px off Instructions/Files).
+  const counts = ['instructions', 'files', 'evals'].map(kind => tree.getByTestId('folder-tree-count-' + kind))
+  await expect(counts[2]).toHaveText('0')
+  const edges = await Promise.all(counts.map(async c => {
+    const box = (await c.boundingBox())!
+    return Math.round(box.x + box.width)
+  }))
+  expect(new Set(edges).size).toBe(1)
+
+  // "+" with no suite yet: name one first, then a new test opens in it,
+  // scoped to the folder.
+  const add = tree.getByTestId('folder-tree-add-test')
+  await add.locator('xpath=..').hover()
+  await add.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', {name:'Suite name'}).fill('Tree suite')
+  await dialog.getByRole('button', {name:'Create', exact:true}).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('New test case', {exact:true})).toBeVisible()
+  await expect(page.getByText(name, {exact:true}).last()).toBeVisible()
+  await expect(tree.getByText('Tree suite', {exact:true})).toBeVisible()
+
+  // A test in the suite: the row counts tests, as an agent's Evals group does,
+  // and the suite opens like a folder with the test inside.
+  const headers = await apiHeaders(page)
+  const folders = await (await page.request.get('/api/folders', {headers})).json()
+  const folderId = folders.folders.find((f: any) => f.name === name).id
+  const suites = await (await page.request.get(`/api/folders/${folderId}/knowledge/evals`, {headers})).json()
+  const created = await page.request.post(`/api/folders/${folderId}/knowledge/evals/${suites[0].id}/cases`, {
+    headers, data: {name: 'Monthly admissions', prompt_json: {content: 'How many admissions this month?'}, expectations_json: {spec_version: 1, rules: []}},
+  })
+  expect(created.ok()).toBeTruthy()
+  await page.reload()
+  await expandFolder(page, name)
+  await expect(tree.getByTestId('folder-tree-count-evals')).toHaveText('1')
+  await tree.getByRole('button', {name:'Evals', exact:true, expanded:false}).click()
+  await expect(tree.getByText('Tree suite', {exact:true})).toBeVisible()
+  await tree.getByText('Tree suite', {exact:true}).click()
+  await tree.getByText('How many admissions this month?', {exact:true}).click()
+  await expect(page.getByText('Edit test case', {exact:true})).toBeVisible()
 })

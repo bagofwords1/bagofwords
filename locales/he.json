@@ -1524,6 +1524,7 @@
     "modelAuto": "אוטומטי",
     "modelAutoHint": "הנתב בוחר את המודל המתאים",
     "modelAutoDefaultHint": "משתמש במודל ברירת המחדל שלך",
+    "modelDefaultNamed": "ברירת מחדל · {name}",
     "autoAgentsHint": "כל סוכן שיש לך גישה אליו",
     "searchAgents": "חיפוש סוכנים…",
     "noAgentsMatch": "אין סוכנים תואמים",
@@ -2221,7 +2222,8 @@
         "data": "בוצעה שאילתה אחת | בוצעו {count} שאילתות",
         "create": "יצירה ועדכון תוצאות",
         "tools": "שימוש בכלים",
-        "results": "בוצעה שאילתה אחת | בוצעו {count} שאילתות"
+        "results": "בוצעה שאילתה אחת | בוצעו {count} שאילתות",
+        "bowDocs": "קרא בתיעוד של BOW"
       },
       "workedFor": "עבד במשך {duration}",
       "worked": "עבד",
@@ -2259,7 +2261,8 @@
         "browsed": "גלש בדף",
         "created": "יצר פריט",
         "updated": "ביצע עדכון",
-        "ran": "הריץ את {tool}"
+        "ran": "הריץ את {tool}",
+        "bowDocs": "בדק בתיעוד של BOW"
       }
     },
     "citations": {
@@ -2475,7 +2478,14 @@
       "acceptedToast": "השינוי אושר",
       "acceptFailed": "האישור נכשל",
       "rejectedToast": "השינוי נדחה",
-      "rejectFailed": "הדחייה נכשלה"
+      "rejectFailed": "הדחייה נכשלה",
+      "needsReview": "ההנחיה ממתינה לבדיקתך",
+      "acceptAnyway": "אשר בכל זאת",
+      "dismiss": "התעלם",
+      "dismissed": "ההצעה נסגרה",
+      "dismissFailed": "הסגירה נכשלה",
+      "overfitHint": "זה נראה כמו עובדה על רשומות מסוימות, ולא כלל שאפשר לעשות בו שימוש חוזר.",
+      "sentForApproval": "נשלחה לאישור"
     },
     "editInstruction": {
       "rejected": "העריכה נדחתה",
@@ -3593,6 +3603,16 @@
         "start_fresh": "התחיל מחדש"
       },
       "customSkipped": "לא הוחל"
+    },
+    "bowHelp": {
+      "searching": "מחפש “{query}” בתיעוד של BOW…",
+      "searched": "חיפש “{query}” בתיעוד של BOW",
+      "reading": "קורא את התיעוד של BOW…",
+      "read": "קרא בתיעוד של BOW · {titles}",
+      "empty": "אין בתיעוד של BOW מידע על “{query}”",
+      "notFound": "העמוד הזה לא נמצא בתיעוד של BOW.",
+      "open": "פתיחה בתיעוד",
+      "overview": "סקירה"
     }
   },
   "entityCreate": {
@@ -3722,7 +3742,8 @@
       "send_broadcasts": "שליחת שידורים",
       "manage_broadcasts": "ניהול שידורים",
       "create_harnesses": "יצירת Harness",
-      "manage_harnesses": "ניהול Harness"
+      "manage_harnesses": "ניהול Harness",
+      "share_to_organization": "שיתוף עם כל הארגון"
     },
     "delete": "מחיקה",
     "duplicate": "שכפול",
@@ -3735,7 +3756,8 @@
     "moreActions": "פעולות נוספות",
     "tabs": {
       "permissions": "הרשאות",
-      "access": "גישה"
+      "access": "גישה",
+      "assigned": "משויך אל"
     },
     "groups": {
       "agents": "סוכנים ונתונים",
@@ -3745,7 +3767,8 @@
       "other": "אחר",
       "workspace": "סביבת עבודה",
       "broadcasts": "שידורים",
-      "harnesses": "Harness"
+      "harnesses": "Harness",
+      "dashboards": "דשבורדים"
     },
     "permissionHints": {
       "create_data_source": "ליצור סוכנים על חיבורים שיש להם גישה אליהם",
@@ -3768,7 +3791,8 @@
       "send_broadcasts": "אישור ושליחה של שידורים שהם יכולים לערוך",
       "manage_broadcasts": "צפייה, עריכה, אישור והשהיה של כל שידור",
       "create_harnesses": "ליצור Harness ולנהל את אלה שיצרו",
-      "manage_harnesses": "לערוך, לשתף ולמחוק כל Harness, ולקבוע את ברירת המחדל של הארגון"
+      "manage_harnesses": "לערוך, לשתף ולמחוק כל Harness, ולקבוע את ברירת המחדל של הארגון",
+      "share_to_organization": "לשתף דשבורדים עם כל הארגון או בקישור ציבורי. בלי ההרשאה, רק עם אנשים וקבוצות שנבחרו."
     },
     "fullAdminHint": "יכול לעשות הכול בארגון",
     "fullAdminAccessTab": "גישת אדמין מלאה כוללת את כל הסוכנים, החיבורים והמודלים.",
@@ -3802,7 +3826,13 @@
       "modelsMany": "{n} מודלים",
       "everything": "כל ההרשאות",
       "foldersOne": "1 תיקייה",
-      "foldersMany": "{n} תיקיות"
+      "foldersMany": "{n} תיקיות",
+      "groupsOne": "קבוצה אחת",
+      "groupsMany": "{n} קבוצות",
+      "peopleOne": "אדם אחד",
+      "peopleMany": "{n} אנשים",
+      "serviceAccountsOne": "חשבון שירות אחד",
+      "serviceAccountsMany": "{n} חשבונות שירות"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3817,6 +3847,24 @@
         "create_data_sources": "בניית סוכנים עליו",
         "manage_data_sources": "ניהול כל הסוכנים שלו"
       }
+    },
+    "assigned": {
+      "hint": "שינויים כאן חלים מיד.",
+      "addPlaceholder": "בחירת אדם או קבוצה...",
+      "search": "חיפוש אנשים וקבוצות...",
+      "empty": "לאף אחד אין עדיין את התפקיד הזה.",
+      "groups": "קבוצות",
+      "people": "אנשים",
+      "serviceAccounts": "חשבונות שירות",
+      "via": "דרך {name}",
+      "manageGroup": "ניהול הקבוצה",
+      "removeFrom": "הסרת התפקיד מ-{name}",
+      "showMore": "הצגת עוד",
+      "none": "לא משויך",
+      "builtinLocked": "אי אפשר לערוך את התפקיד המובנה הזה. אפשר לשנות למי הוא משויך.",
+      "loadFailed": "לא ניתן לטעון למי משויך כל תפקיד.",
+      "confirmDelete": "למחוק את התפקיד \"{name}\"? הוא עדיין משויך: {usage}.",
+      "direct": "ישיר"
     }
   },
   "groupsManager": {
@@ -3836,8 +3884,6 @@
     "noGroupsFound": "לא נמצאו קבוצות",
     "noGroupsHint": "צור קבוצה כדי לארגן חברים.",
     "createGroup": "יצירת קבוצה",
-    "editGroup": "עריכת קבוצה",
-    "updateGroupDetails": "עדכון פרטי הקבוצה",
     "createNewGroupHint": "צור קבוצה חדשה כדי לארגן חברים",
     "nameLabel": "שם",
     "descriptionLabel": "תיאור",
@@ -3846,7 +3892,6 @@
     "cancel": "ביטול",
     "save": "שמירה",
     "create": "יצירה",
-    "membersSuffix": "— חברים",
     "manageMembersHint": "נהל מי שייך לקבוצה זו",
     "managedByScimHint": "מנוהלת על ידי ספק הזהויות שלך (SCIM). יש לשנות את החברים שם.",
     "addMemberPlaceholder": "הוסף חבר...",
@@ -3863,7 +3908,6 @@
     "failedToCreate": "יצירת הקבוצה נכשלה",
     "failedToUpdate": "עדכון הקבוצה נכשל",
     "failedToDelete": "מחיקת הקבוצה נכשלה",
-    "failedToSave": "שמירת הקבוצה נכשלה",
     "failedToAddMember": "הוספת החבר נכשלה",
     "failedToRemoveMember": "הסרת החבר נכשלה",
     "failedToUpdateRoles": "עדכון תפקידי הקבוצה נכשל",
@@ -3878,6 +3922,14 @@
     "toastManagerAdded": "החבר/ה מנהל/ת כעת את הקבוצה",
     "toastManagerRemoved": "תפקיד המנהל הוסר",
     "failedToUpdateManager": "עדכון מנהל הקבוצה נכשל",
+    "addRole": "הוספת תפקיד",
+    "addRolePlaceholder": "בחירת תפקיד...",
+    "noRoles": "לקבוצה הזו עדיין אין תפקידים.",
+    "rolesHint": "כל חברי הקבוצה מקבלים את התפקידים האלה, בנוסף לתפקידים שלהם.",
+    "viewRole": "הצגת התפקיד",
+    "removeRole": "הסרת התפקיד {role}",
+    "confirmRemoveRole": "להסיר את \"{role}\" מ-{group}? חברים שיאבדו אותו: {n}.",
+    "details": "פרטים",
     "models": {
       "title": "מודלים ברירת מחדל",
       "hint": "במה מתחילים חברי הקבוצה. מוצגים רק מודלים שהקבוצה כבר יכולה להשתמש בהם.",
@@ -5529,6 +5581,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "ימי המתנה לוואטסאפ",
           "description": "כמה ימים הודעת שידור ממתינה שהאדם יכתוב בוואטסאפ, לפני שהיא נשלחת בערוץ הבא של השידור (1 עד 30 ימים)."
+        },
+        "enable_bow_help": {
+          "name": "עזרה על BOW",
+          "description": "מאפשר לסוכן לענות על שאלות על BOW עצמו — איך לעשות משהו, מה המשמעות של הגדרה או הרשאה — מתוך התיעוד שמגיע עם הגרסה הזו. רק באפליקציית הרשת, בצ'אט ובאימון; לעולם לא ב-Slack, ב-Teams, ב-WhatsApp, בדוא״ל או באפליקציות מוטמעות."
         }
       },
       "retention": {
@@ -7233,6 +7289,15 @@
     "kvValue": "ערך",
     "kvRemove": "הסרת פרמטר",
     "kvAdd": "+ הוספת פרמטר",
+    "kvHeaderName": "שם הכותרת",
+    "kvSecretValue": "ערך",
+    "kvSecretSaved": "נשמר. השאירו ריק כדי לשמור",
+    "kvRemoveHeader": "הסרת כותרת",
+    "kvAddHeader": "+ הוספת כותרת",
+    "gatewayHeaders": {
+      "title": "כותרות שער",
+      "description": "כותרות ששער API שלפני השרת דורש בכל בקשה, למשל מפתח API. הערכים נשמרים מוצפנים ואינם מוצגים שוב."
+    },
     "invalidJson": "JSON לא תקין — יש לתקן כדי להמשיך.",
     "indexing": "אינדוקס",
     "indexingFailed": "האינדוקס נכשל",
@@ -7742,6 +7807,7 @@
     "visibilityPublic": "כל מי שיש לו קישור",
     "visibilityPublicDesc": "כל אחד יכול לצפות",
     "visibilityPublicDisabledDesc": "כובה על ידי מנהל הארגון",
+    "visibilityOrgWideRoleDesc": "התפקיד שלך מאפשר לשתף רק עם אנשים וקבוצות ספציפיים",
     "runOnBehalf": "הרצה בשמי",
     "runOnBehalfDesc": "לוח מחוונים זה משתמש בחיבורי נתונים אישיים לכל משתמש. כברירת מחדל צופים מריצים אותו עם החיבור שלהם; הפעל כדי שההרצות שלהם ישתמשו בחיבור שלך. כל צופה עדיין רואה רק את התוצאות של עצמו.",
     "runOnBehalfDescDoc": "מסמך זה משתמש בחיבורי נתונים אישיים לכל משתמש. כברירת מחדל צופים מריצים אותו עם החיבור שלהם; הפעל כדי שההרצות שלהם ישתמשו בחיבור שלך. כל צופה עדיין רואה רק את התוצאות של עצמו.",
@@ -8023,6 +8089,7 @@
     "dashboard.published_since": "{by} פרסם/ה את הגלריה מאז שהטיוטה שלך התחילה.",
     "dashboard.draft_name_taken": "כבר קיימת טיוטה בשם הזה.",
     "sharing.public_disabled": "שיתוף בקישור ציבורי כבוי בארגון זה.",
+    "sharing.org_wide_not_allowed": "אפשר לשתף את זה רק עם אנשים וקבוצות ספציפיים. שיתוף עם כל הארגון או בקישור ציבורי כבוי עבור התפקיד שלך.",
     "host_app.not_found": "האפליקציה המארחת הזו לא קיימת.",
     "host_app.disabled": "הגישה של האפליקציה הזו ל־BOW כבויה.",
     "host_app.config_invalid": "הגדרת ההתחברות הזו לא יכולה לעבוד: {field}.",
@@ -8304,6 +8371,7 @@
     "dailyAt": "כל יום בשעה {time}",
     "daysAt": "{days} בשעה {time}",
     "monthlyOn": "חודשי ביום {day} בשעה {time}",
+    "monthlyOnDays": "חודשי בימים {days} בשעה {time}",
     "onceAt": "פעם אחת · {date}",
     "onceSpent": "כבר רצה — יש לערוך כדי לבחור זמן חדש",
     "daySun": "א׳",
@@ -9155,13 +9223,21 @@
     "cost": {
       "title": "עלות",
       "subtitle": "צריכת טוקנים ועלות של מודלי שפה לאורך זמן",
-      "groupBy": "קבץ לפי",
-      "groupByModel": "מודל",
-      "groupByProvider": "ספק",
-      "groupByUser": "משתמש",
-      "groupByDataSource": "סוכן (מקור נתונים)",
-      "groupByGroup": "קבוצה",
-      "groupByScope": "תכונה (היקף)",
+      "tabUsers": "משתמשים",
+      "tabGroups": "קבוצות",
+      "tabModels": "מודלים",
+      "tabAgents": "סוכנים",
+      "tabProviders": "ספקים",
+      "tabFeatures": "תכונות",
+      "searchPlaceholder": "חיפוש לפי שם...",
+      "topNote": "{n} המובילים מתוך {total} לפי עלות",
+      "legendOther": "אחר",
+      "legendTotal": "סה״כ",
+      "noGroup": "ללא קבוצה",
+      "noMatches": "אין תוצאות",
+      "loadFailed": "טעינת נתוני העלות נכשלה. נסו שוב.",
+      "pageRange": "{from}–{to} מתוך {total}",
+      "groupNote": "משתמש ששייך לכמה קבוצות נספר במלואו בכל אחת מהן, ולכן סכום הקבוצות עשוי לחרוג מהסכום הכולל. הקבוצות מוצגות לפי השיוך הנוכחי.",
       "metricCost": "עלות",
       "metricTokens": "טוקנים",
       "exportCsv": "ייצוא CSV",
@@ -9653,6 +9729,14 @@
       "defaultModelSaved": "מודל ברירת המחדל עודכן",
       "defaultModelFailed": "עדכון מודל ברירת המחדל נכשל",
       "directorySubtitle": "פרטי התפקיד מסונכרנים מספק הזהויות של הארגון. גלויים ל-AI כהקשר.",
+      "accessTitle": "תפקידים וקבוצות",
+      "accessSubtitle": "הגישה שלך בארגון הזה. היא מנוהלת עבורך ואי אפשר לשנות אותה כאן.",
+      "roles": "תפקידים",
+      "groups": "קבוצות",
+      "viaGroup": "דרך {group}",
+      "groupSourceLocal": "נוצרה באפליקציה",
+      "noRoles": "לא הוקצו תפקידים.",
+      "noGroups": "אינך בקבוצות כלשהן.",
       "directoryTitle": "פרופיל מהספרייה הארגונית",
       "checkinsTitle": "מעקב יזום של הסוכן",
       "checkinsSubtitle": "מאפשר לסוכן לחזור לשיחה ביוזמתו כשיש משהו ששווה לבדוק שוב (למשל אחרי רענון נתונים). הוא ישלח לך התראה רק כשמשהו השתנה באופן משמעותי.",
@@ -10000,6 +10084,12 @@
     "authHintUrlToken": "הכתובת עצמה היא הסוד. מתאים לשירותים שמאפשרים רק להדביק קישור.",
     "authHintToken": "השולח חייב לכלול את הסוד בכותרת הבקשה.",
     "authHintHmac": "השולח חייב לחתום על גוף הבקשה עם הסוד.",
+    "authHintProviderKey": "{service} חותם על כל אירוע במפתח משלו. העתיקו את מפתח החתימה מהגדרות ה-webhook שלו.",
+    "source": "מקור",
+    "providerKeyPlaceholder": "הדביקו את מפתח החתימה מ-{service}",
+    "providerKeySaved": "המפתח נשמר. הדביקו מפתח חדש כדי להחליף אותו",
+    "providerKeyTooShort": "המפתח קצר מדי. העתיקו את המפתח המלא.",
+    "saveForSecret": "שמרו קודם. אחר כך ערכו שוב את הטריגר כדי ליצור את המפתח שלו.",
     "rotateUrl": "החלפת כתובת",
     "rotateUrlConfirm": "ליצור כתובת מסירה חדשה? הכתובת הנוכחית תפסיק לעבוד מיד ויהיה צורך לעדכן את השירות השולח.",
     "rotateConfirm": "ליצור מפתח חתימה חדש? מסירות שנחתמו עם המפתח הישן יידחו.",
@@ -12164,7 +12254,8 @@
     "droppedAgents": "הוסרו סוכנים שאין לך גישה אליהם: {names}",
     "droppedFolders": "הוסרו {n} תיקיות שאינך רואה",
     "droppedProject": "הוצא מהפרויקט {name}, שאינך רואה",
-    "droppedModel": "המודל שלו אינו זמין לך, ולכן הוא משתמש כעת במודל ברירת המחדל שלך"
+    "droppedModel": "המודל שלו אינו זמין לך, ולכן הוא משתמש כעת במודל ברירת המחדל שלך",
+    "droppedSigningKey": "מפתח החתימה הוסר והטריגר מושהה: הדביקו מפתח חדש מהשירות השולח והפעילו אותו"
   },
   "chartRuns": {
     "updating": "מעדכן {done} מתוך {total} תרשימים",
@@ -12286,6 +12377,10 @@
       "detailInline": "טבלה לכל אדם",
       "channels": "ערוצים",
       "emailNoSmtp": "אימייל מסומן, אבל לא מוגדר שרת SMTP (הגדרות ← SMTP), ולכן אף אחד לא יקבל את ההודעה במייל.",
+      "approvals": "אישורים",
+      "emailApprovers": "לשלוח מייל למאשרים כשריצה מחכה לאישור",
+      "emailApproversHint": "ההתראה בפעמון נשלחת תמיד. אפשר לכבות את זה אם המאשרים לא רוצים מיילים.",
+      "emailApproversNoSmtp": "לא מוגדרת שליחת מייל (הגדרות ← SMTP), ולכן תישלח רק ההתראה בפעמון.",
       "runAsRecipient": "הנתונים נשאלים בהרשאות של כל נמען (אבטחה ברמת שורה)",
       "data": "נתונים",
       "message": "הודעה",
@@ -12357,7 +12452,8 @@
       "modeAgentHint": "הסוכן מבצע את הניתוח מחדש ובונה את הרשימה מחדש",
       "saveScheduleAs": "שמירה: {schedule}",
       "removeSchedule": "הסרת התזמון",
-      "scheduleRemoved": "התזמון הוסר."
+      "scheduleRemoved": "התזמון הוסר.",
+      "onDates": "בתאריכים"
     },
     "chip": {
       "from": "מאת {name}",

@@ -34,7 +34,6 @@ _REPO = Path(__file__).resolve().parents[3]
 _PANEL = _REPO / "frontend" / "components" / "datasources" / "KmsDiagnosticsPanel.vue"
 _PAGE = _REPO / "frontend" / "pages" / "integrations" / "[id]" / "connection.vue"
 _GUIDE = _REPO / "docs" / "kms-lighthouse.md"
-_LOOP = _REPO / "docs" / "feedback-loops" / "kms-lighthouse-connector.md"
 _LOCALES = sorted((_REPO / "locales").glob("*.json"))
 
 
@@ -2941,10 +2940,9 @@ def test_the_guide_lists_the_timed_out_panel_state_as_not_yet_proven():
     assert re.search(r"timed-out\s+state.*(render|browser)", guide[guide.index("## Verification boundary"):], re.S)
 
 
-def test_the_feedback_loop_maps_every_checklist_item_to_a_check():
-    loop = _LOOP.read_text(encoding="utf-8")
-    assert "| P12 |" in loop
-    table = loop[loop.index("## Checklist items and diagnostics checks"):]
+def test_the_guide_maps_every_checklist_item_to_a_check():
+    guide = _GUIDE.read_text(encoding="utf-8")
+    table = guide[guide.index("## Checklist items and diagnostics checks"):]
     for check_id, checklist, *_ in kd._CHECKS:
         assert f"`{check_id}`" in table, check_id
         for item in checklist:

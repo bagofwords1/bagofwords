@@ -18,6 +18,7 @@ import logging
 import re
 from typing import List, Optional
 
+from app.ai import bow_help
 from app.ai.llm.pii.context import pii_context
 from app.ai.llm.types import Message, ToolSpec
 from app.ai.context.parts import TextPart as _TextPart
@@ -571,7 +572,10 @@ class PromptBuilderV3:
                     "there, numbered like its citations. Never put it inside a sentence, backticks or parentheses, "
                     "and don't refer to it (\"the chart above\"). At most 3 per answer, each result once, never for "
                     "a single number (state the value in the sentence and cite it), never for inspect_data.\n"
-                    "- A PDF or picture you read can be shown the same way: a line with only "
+                    "- When asked to display a document or picture itself, use read_file with show_in_answer=true "
+                    "on the requested PDF or image. The reader sees the preview with the answer. Background reads "
+                    "stay collapsed. If you already read the file, use a show marker without reading it again. "
+                    "Never rely on the reader opening a tool step. A line with only "
                     "`{{show:<file_id> page=\"12\"}}` puts the real page in front of the reader — even when you "
                     "read the PDF as text. Use it when the user asks to see a page, or when the page itself is the "
                     "evidence; never say you can't show it.\n"
@@ -760,7 +764,7 @@ ROUTING (classify the ask first; the tool follows)
 {mcp_directives_text}{web_fetch_directives_text}
 {web_search_directives_text}{ml_directives_text}
 
-{platform_directives_text}{delegation_text}CLARIFY (default posture: act, don't ask)
+{platform_directives_text}{delegation_text}{bow_help.system_text(planner_input)}CLARIFY (default posture: act, don't ask)
 Sources are **published** unless marked otherwise — resolve ordinary ambiguity (scope, time window, granularity, a term with one sensible schema mapping) yourself: state the interpretation in one line and proceed. When you DO need to ask, ask through the `clarify` tool — never as plain text — so the user gets clickable options. The relevant `<agent>`'s `<status>` sets the bar:
 - **published**: clarify ONLY when truly blocked — a core business term with several materially different meanings ("active users", "churn", "best performer") and no schema/instruction hint; a request with no identifiable subject at all ("show me the data"); or required data you can't infer. One clarify turn beats building the wrong thing.
 - **published + training** (`reliability value="training"`): same bar, but for a genuinely ambiguous business term PROPOSE a definition via `create_instruction` (one-line `evidence`; a reviewer sees it) and proceed on that assumption instead of stalling.
@@ -876,7 +880,7 @@ ROUTING
 - "Why did X change": confirm and quantify the change, break it down by dimension to find where it concentrates, test the candidate causes, then conclude with the causal chain and your confidence. A "how many" never needs this.
 - The user attached an image/screenshot → describe it in your text; never inspect_data an image.
 {directives}
-{platform_directives_text}{delegation_text}CLARIFY (default posture: act, don't ask)
+{platform_directives_text}{delegation_text}{bow_help.system_text(planner_input)}CLARIFY (default posture: act, don't ask)
 - Resolve ordinary ambiguity yourself (scope, time window, granularity): state the interpretation in one line and proceed.
 - Ask only when truly blocked: a core business term with several materially different meanings and no instruction or schema hint, or no identifiable subject. An agent with <status>draft</status> is still being defined: ask freely to capture definitions.
 - Ask with the clarify tool, never as plain text: the whole question in `question`; 2-4 options grounded in the schema or instructions, ending with "or specify your own."

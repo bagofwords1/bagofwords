@@ -35,7 +35,7 @@ MOUNTS = re.compile(r"createRoot|hydrateRoot|\brender\s*\(")
 def _pages_already_in_the_repo():
     """Every page-shaped script the repo already ships: test fixtures, the
     skills library and the authoring references."""
-    roots = [BACKEND_ROOT / "tests", BACKEND_ROOT / "app" / "ai", REPO_ROOT / "docs" / "feedback-loops"]
+    roots = [BACKEND_ROOT / "tests", BACKEND_ROOT / "app" / "ai"]
     pages = {}
     for root in roots:
         for path in root.rglob("*"):

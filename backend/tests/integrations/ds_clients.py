@@ -71,6 +71,8 @@ DATA_SOURCES = [
     "qvd",
     "teradata",
     "opensearch",
+    "loki",
+    "tempo",
     # Container mode: {"neo4j": {"enabled": true, "container": true}} in
     # integrations.json (neo4j:5.26, a small movies graph). The deeper live
     # checks are in tests/integrations/test_neo4j_live.py.
@@ -353,6 +355,122 @@ try:
             "port": c.get_exposed_port(9200),
         },
         "seed_fn": _seed_opensearch,
+    }
+except ImportError:
+    pass
+
+try:
+    from testcontainers.core.container import DockerContainer
+
+    class _LokiContainer(DockerContainer):
+        def __init__(self, image: str = "grafana/loki:3.5.0"):
+            super().__init__(image)
+            self.with_exposed_ports(3100)
+
+        def base_url(self) -> str:
+            return f"http://{self.get_container_host_ip()}:{self.get_exposed_port(3100)}"
+
+    def _seed_loki(container: "_LokiContainer") -> None:
+        import time
+        import requests
+
+        base = container.base_url()
+        deadline = time.time() + 120
+        while True:
+            try:
+                if requests.get(f"{base}/ready", timeout=2).status_code == 200:
+                    break
+            except requests.exceptions.RequestException:
+                pass
+            if time.time() > deadline:
+                raise TimeoutError("Loki container did not become ready in 120s")
+            time.sleep(1)
+
+        now = time.time_ns()
+        requests.post(
+            f"{base}/loki/api/v1/push",
+            json={"streams": [
+                {"stream": {"service_name": "checkout", "env": "test"}, "values": [
+                    [str(now - 2_000_000_000), '{"level":"ERROR","message":"payment timeout"}'],
+                    [str(now - 1_000_000_000), '{"level":"INFO","message":"paid"}'],
+                ]},
+            ]},
+            timeout=10,
+        ).raise_for_status()
+
+    CONTAINER_REGISTRY["loki"] = {
+        "container_cls": _LokiContainer,
+        "image": "grafana/loki:3.5.0",
+        "get_kwargs": lambda c: {"base_url": c.base_url()},
+        "seed_fn": _seed_loki,
+    }
+except ImportError:
+    pass
+
+try:
+    import tempfile
+
+    from testcontainers.core.container import DockerContainer
+
+    _TEMPO_CONFIG = """
+server: {http_listen_port: 3200}
+distributor: {receivers: {otlp: {protocols: {http: {endpoint: "0.0.0.0:4318"}}}}}
+storage: {trace: {backend: local, wal: {path: /tmp/tempo/wal}, local: {path: /tmp/tempo/blocks}}}
+"""
+
+    class _TempoContainer(DockerContainer):
+        def __init__(self, image: str = "grafana/tempo:2.10.3"):
+            super().__init__(image)
+            config_dir = tempfile.mkdtemp(prefix="bow-tempo-")
+            os.chmod(config_dir, 0o755)
+            with open(os.path.join(config_dir, "tempo.yaml"), "w") as f:
+                f.write(_TEMPO_CONFIG)
+            self.with_exposed_ports(3200, 4318)
+            self.with_volume_mapping(config_dir, "/etc/tempo", "ro")
+            self.with_command("-config.file=/etc/tempo/tempo.yaml")
+
+        def url(self, port: int) -> str:
+            return f"http://{self.get_container_host_ip()}:{self.get_exposed_port(port)}"
+
+    def _seed_tempo(container: "_TempoContainer") -> None:
+        import time
+        import requests
+
+        base = container.url(3200)
+
+        def wait_until(what, check):
+            deadline = time.time() + 120
+            while True:
+                try:
+                    if check():
+                        return
+                except requests.exceptions.RequestException:
+                    pass
+                if time.time() > deadline:
+                    raise TimeoutError(f"Tempo: {what} did not happen in 120s")
+                time.sleep(1)
+
+        wait_until("ready", lambda: requests.get(f"{base}/ready", timeout=2).status_code == 200)
+        now = time.time_ns()
+        requests.post(
+            f"{container.url(4318)}/v1/traces",
+            json={"resourceSpans": [{
+                "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "checkout"}}]},
+                "scopeSpans": [{"spans": [{
+                    "traceId": "0" * 31 + "1", "spanId": "0" * 15 + "1", "name": "GET /cart", "kind": 2,
+                    "startTimeUnixNano": str(now - 2_000_000_000), "endTimeUnixNano": str(now - 1_000_000_000),
+                }]}],
+            }]},
+            timeout=10,
+        ).raise_for_status()
+        services = f"{base}/api/v2/search/tag/resource.service.name/values"
+        wait_until("the seeded trace", lambda: requests.get(services, timeout=5).json().get("tagValues"))
+
+    CONTAINER_REGISTRY["tempo"] = {
+        "container_cls": _TempoContainer,
+        "image": "grafana/tempo:2.10.3",
+        "get_kwargs": lambda c: {"base_url": c.url(3200)},
+        "seed_fn": _seed_tempo,
     }
 except ImportError:
     pass

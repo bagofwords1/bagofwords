@@ -16,6 +16,7 @@ from sqlalchemy.orm import lazyload, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 from app.models.report import report_folder_ids
 from app.services.conversation_surface import is_app_conversation, is_dashboard_chat
+from app.ai import bow_help
 
 from app.data_sources.clients.base import Capability
 
@@ -997,7 +998,7 @@ ARTIFACT_CHAT_TOOL_ALLOWLIST = {
 # context rebuild. Anything not listed keeps it.
 _CONTEXT_FREE_TOOLS = frozenset({
     "execute_mcp", "read_mcp_resource", "list_mcp_resources", "search_tools", "call_tool",
-    "read_file", "grep_files", "list_files", "search_files", "web_fetch",
+    "read_file", "grep_files", "list_files", "search_files", "web_fetch", "bow_help",
 })
 
 
@@ -1620,6 +1621,15 @@ class AgentV2:
         # tools — out of the catalog, refused if called — without the
         # "switched off for this conversation" line in the prompt.
         self._context_off_tools = self._context_shaping([t['name'] for t in all_catalog_dicts]).off
+        # Help about BOW itself: a person in the web app only (app.ai.bow_help).
+        # Off elsewhere the same way — not in the catalog, refused if called.
+        # The prompt text about BOW follows the catalog.
+        if not bow_help.offered(
+            organization_settings=self.organization_settings, mode=self.mode, platform=self.platform,
+            platform_context=self.platform_context, report=self.report,
+            head_completion=self.head_completion, is_sub_agent=self._is_sub_agent,
+        ):
+            self._context_off_tools = self._context_off_tools | {bow_help.TOOL_NAME}
         self._report_opt_outs = {
             key: getattr(self.report, key, None) for key in ("follow_ups", "suggest_instructions")
         }

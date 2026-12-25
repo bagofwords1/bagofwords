@@ -261,6 +261,18 @@ def _system(**overrides):
     )).system
 
 
+def test_web_report_can_request_a_preview_without_promoting_every_read():
+    from app.ai.tools.implementations.read_file import ReadFileTool
+    from app.ai.tools.implementations.note_tools import ReadNoteTool
+
+    reader = ReadFileTool()
+    assert "show_in_answer" in _system()
+    assert "show_in_answer" in reader.metadata.input_schema["properties"]
+    assert reader.input_model(file_id="guide.pdf").show_in_answer is False
+    assert reader.input_model(file_id="guide.pdf", show_in_answer=True).show_in_answer is True
+    assert "show_in_answer" not in ReadNoteTool().metadata.input_schema["properties"]
+
+
 def test_the_web_report_is_told_the_figure_grammar_and_its_limits():
     rule = next(line for line in _system().splitlines() if "{{show:" in line)
     assert "single number" in rule and "At most 3" in rule
@@ -281,7 +293,9 @@ def test_the_web_report_is_told_the_figure_grammar_and_its_limits():
     {"platform_context": {"surface": "app"}},
 ])
 def test_surfaces_without_figures_are_not_asked_for_one(overrides):
-    assert "{{show:" not in _system(**overrides)
+    system = _system(**overrides)
+    assert "{{show:" not in system
+    assert "show_in_answer" not in system
 
 
 @pytest.mark.parametrize("marker", ["{{show:3f9a1c2e}}", "`{{show:3f9a1c2e}}`", "(`{{show:3f9a1c2e}}`)", "({{show:3f9a1c2e}})"])

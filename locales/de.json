@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Router wählt das beste Modell",
     "modelAutoDefaultHint": "Verwendet dein Standardmodell",
+    "modelDefaultNamed": "Standard · {name}",
     "autoAgentsHint": "Jeder Agent, auf den Sie Zugriff haben",
     "loadingDataSources": "Datenquellen werden geladen…",
     "noDataSources": "Keine Datenquellen gefunden",
@@ -2011,7 +2012,11 @@
         "data": "{count} Abfrage ausgeführt | {count} Abfragen ausgeführt",
         "create": "Ergebnisse erstellt und aktualisiert",
         "tools": "Werkzeuge verwendet",
-        "results": "{count} Abfrage ausgeführt | {count} Abfragen ausgeführt"
+        "results": "{count} Abfrage ausgeführt | {count} Abfragen ausgeführt",
+        "bowDocs": "BOW-Dokumentation gelesen"
+      },
+      "steps": {
+        "bowDocs": "In der BOW-Dokumentation nachgeschlagen"
       }
     },
     "tabChat": "Chat",
@@ -2269,7 +2274,14 @@
       "acceptedToast": "Änderung akzeptiert",
       "acceptFailed": "Akzeptieren fehlgeschlagen",
       "rejectedToast": "Änderung abgelehnt",
-      "rejectFailed": "Ablehnen fehlgeschlagen"
+      "rejectFailed": "Ablehnen fehlgeschlagen",
+      "needsReview": "Anweisung muss geprüft werden",
+      "acceptAnyway": "Trotzdem annehmen",
+      "dismiss": "Verwerfen",
+      "dismissed": "Verworfen",
+      "dismissFailed": "Verwerfen fehlgeschlagen",
+      "overfitHint": "Das wirkt wie eine Aussage über einzelne Datensätze, nicht wie eine wiederverwendbare Regel.",
+      "sentForApproval": "Zur Genehmigung gesendet"
     },
     "editInstruction": {
       "rejected": "Bearbeitung abgelehnt",
@@ -3087,6 +3099,16 @@
         "start_fresh": "neu begonnen"
       },
       "customSkipped": "nicht angewendet"
+    },
+    "bowHelp": {
+      "searching": "BOW-Dokumentation wird nach „{query}“ durchsucht…",
+      "searched": "BOW-Dokumentation nach „{query}“ durchsucht",
+      "reading": "BOW-Dokumentation wird gelesen…",
+      "read": "BOW-Dokumentation gelesen · {titles}",
+      "empty": "Nichts zu „{query}“ in der BOW-Dokumentation",
+      "notFound": "Diese Seite gibt es in der BOW-Dokumentation nicht.",
+      "open": "In der Dokumentation öffnen",
+      "overview": "Übersicht"
     }
   },
   "entityCreate": {
@@ -3212,7 +3234,8 @@
       "send_broadcasts": "Rundsendungen senden",
       "manage_broadcasts": "Rundsendungen verwalten",
       "create_harnesses": "Harnesses erstellen",
-      "manage_harnesses": "Harnesses verwalten"
+      "manage_harnesses": "Harnesses verwalten",
+      "share_to_organization": "Mit der ganzen Organisation teilen"
     },
     "delete": "Löschen",
     "duplicate": "Duplizieren",
@@ -3225,7 +3248,8 @@
     "moreActions": "Weitere Aktionen",
     "tabs": {
       "permissions": "Berechtigungen",
-      "access": "Zugriff"
+      "access": "Zugriff",
+      "assigned": "Zugewiesen an"
     },
     "groups": {
       "agents": "Agenten & Daten",
@@ -3235,7 +3259,8 @@
       "other": "Sonstiges",
       "workspace": "Arbeitsbereich",
       "broadcasts": "Rundsendungen",
-      "harnesses": "Harnesses"
+      "harnesses": "Harnesses",
+      "dashboards": "Dashboards"
     },
     "permissionHints": {
       "create_data_source": "Agenten auf nutzbaren Verbindungen erstellen",
@@ -3258,7 +3283,8 @@
       "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
       "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren",
       "create_harnesses": "Harnesses erstellen und die selbst erstellten verwalten",
-      "manage_harnesses": "Jedes Harness bearbeiten, teilen und löschen und den Standard der Organisation festlegen"
+      "manage_harnesses": "Jedes Harness bearbeiten, teilen und löschen und den Standard der Organisation festlegen",
+      "share_to_organization": "Dashboards mit der ganzen Organisation oder per öffentlichem Link teilen. Ohne diese Berechtigung nur mit ausgewählten Personen und Gruppen."
     },
     "fullAdminHint": "Darf alles in der Organisation",
     "fullAdminAccessTab": "Voller Admin-Zugriff umfasst alle Agenten, Verbindungen und Modelle.",
@@ -3292,7 +3318,13 @@
       "modelsMany": "{n} Modelle",
       "everything": "Alle Berechtigungen",
       "foldersOne": "1 Ordner",
-      "foldersMany": "{n} Ordner"
+      "foldersMany": "{n} Ordner",
+      "groupsOne": "1 Gruppe",
+      "groupsMany": "{n} Gruppen",
+      "peopleOne": "1 Person",
+      "peopleMany": "{n} Personen",
+      "serviceAccountsOne": "1 Dienstkonto",
+      "serviceAccountsMany": "{n} Dienstkonten"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3307,6 +3339,24 @@
         "create_data_sources": "Agenten darauf erstellen",
         "manage_data_sources": "Alle ihre Agenten verwalten"
       }
+    },
+    "assigned": {
+      "hint": "Änderungen hier gelten sofort.",
+      "addPlaceholder": "Person oder Gruppe auswählen...",
+      "search": "Personen und Gruppen suchen...",
+      "empty": "Noch niemand hat diese Rolle.",
+      "groups": "Gruppen",
+      "people": "Personen",
+      "serviceAccounts": "Dienstkonten",
+      "via": "über {name}",
+      "manageGroup": "Gruppe verwalten",
+      "removeFrom": "Rolle von {name} entfernen",
+      "showMore": "Mehr anzeigen",
+      "none": "Nicht zugewiesen",
+      "builtinLocked": "Diese integrierte Rolle kann nicht bearbeitet werden. Sie können ändern, wer sie hat.",
+      "loadFailed": "Es konnte nicht geladen werden, wer welche Rolle hat.",
+      "confirmDelete": "Rolle „{name}“ löschen? Sie ist noch zugewiesen: {usage}.",
+      "direct": "Direkt"
     }
   },
   "groupsManager": {
@@ -3326,8 +3376,6 @@
     "noGroupsFound": "Keine Gruppen gefunden",
     "noGroupsHint": "Erstellen Sie eine Gruppe, um Mitglieder zu organisieren.",
     "createGroup": "Gruppe erstellen",
-    "editGroup": "Gruppe bearbeiten",
-    "updateGroupDetails": "Gruppendetails aktualisieren",
     "createNewGroupHint": "Erstellen Sie eine neue Gruppe, um Mitglieder zu organisieren",
     "nameLabel": "Name",
     "descriptionLabel": "Beschreibung",
@@ -3336,7 +3384,6 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "create": "Erstellen",
-    "membersSuffix": "— Mitglieder",
     "manageMembersHint": "Verwalten, wer zu dieser Gruppe gehört",
     "managedByScimHint": "Wird von Ihrem Identitätsanbieter (SCIM) verwaltet. Ändern Sie die Mitglieder dort.",
     "addMemberPlaceholder": "Mitglied hinzufügen ...",
@@ -3353,7 +3400,6 @@
     "failedToCreate": "Gruppe konnte nicht erstellt werden",
     "failedToUpdate": "Gruppe konnte nicht aktualisiert werden",
     "failedToDelete": "Gruppe konnte nicht gelöscht werden",
-    "failedToSave": "Gruppe konnte nicht gespeichert werden",
     "failedToAddMember": "Mitglied konnte nicht hinzugefügt werden",
     "failedToRemoveMember": "Mitglied konnte nicht entfernt werden",
     "failedToUpdateRoles": "Gruppenrollen konnten nicht aktualisiert werden",
@@ -3368,6 +3414,14 @@
     "toastManagerAdded": "Mitglied ist jetzt Gruppenmanager",
     "toastManagerRemoved": "Managerrolle entfernt",
     "failedToUpdateManager": "Gruppenmanager konnte nicht aktualisiert werden",
+    "addRole": "Rolle hinzufügen",
+    "addRolePlaceholder": "Rolle auswählen...",
+    "noRoles": "Diese Gruppe hat noch keine Rollen.",
+    "rolesHint": "Alle in dieser Gruppe erhalten diese Rollen zusätzlich zu ihren eigenen.",
+    "viewRole": "Rolle anzeigen",
+    "removeRole": "Rolle {role} entfernen",
+    "confirmRemoveRole": "„{role}“ von {group} entfernen? Mitglieder, die sie verlieren: {n}.",
+    "details": "Details",
     "models": {
       "title": "Standardmodelle",
       "hint": "Womit die Mitglieder dieser Gruppe starten. Es werden nur Modelle angezeigt, die die Gruppe bereits verwenden darf.",
@@ -4713,6 +4767,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp-Wartezeit (Tage)",
           "description": "Wie lange eine Broadcast-Nachricht wartet, bis die Person auf WhatsApp schreibt, bevor sie über den nächsten Kanal geht (1 bis 30 Tage)."
+        },
+        "enable_bow_help": {
+          "name": "BOW-Hilfe",
+          "description": "Der Agent darf Fragen zu BOW selbst beantworten – wie etwas geht, was eine Einstellung oder Berechtigung bedeutet – anhand der mit dieser Version gelieferten Dokumentation. Nur in der Web-App, in Chat und Training; nie in Slack, Teams, WhatsApp, E-Mail oder eingebetteten Apps."
         }
       },
       "retention": {
@@ -5528,6 +5586,15 @@
     "kvValue": "Wert",
     "kvRemove": "Parameter entfernen",
     "kvAdd": "+ Parameter hinzufügen",
+    "kvHeaderName": "Header-Name",
+    "kvSecretValue": "Wert",
+    "kvSecretSaved": "Gespeichert. Leer lassen, um ihn zu behalten",
+    "kvRemoveHeader": "Header entfernen",
+    "kvAddHeader": "+ Header hinzufügen",
+    "gatewayHeaders": {
+      "title": "Gateway-Header",
+      "description": "Header, die ein API-Gateway vor dem Server bei jeder Anfrage verlangt, etwa ein API-Schlüssel. Die Werte werden verschlüsselt gespeichert und nicht wieder angezeigt."
+    },
     "invalidJson": "Ungültiges JSON — zum Fortfahren korrigieren.",
     "indexing": "Indizierung",
     "indexingFailed": "Indizierung fehlgeschlagen",
@@ -6541,6 +6608,7 @@
     "dailyAt": "Täglich um {time}",
     "daysAt": "{days} um {time}",
     "monthlyOn": "Monatlich am {day}. um {time}",
+    "monthlyOnDays": "Monatlich am {days}. um {time}",
     "onceAt": "Einmalig · {date}",
     "onceSpent": "Bereits ausgeführt – bearbeiten, um eine neue Zeit zu wählen",
     "daySun": "So",
@@ -7326,13 +7394,21 @@
     "cost": {
       "title": "Kosten",
       "subtitle": "LLM-Token- und Kostenverbrauch im Zeitverlauf",
-      "groupBy": "Gruppieren nach",
-      "groupByModel": "Modell",
-      "groupByProvider": "Anbieter",
-      "groupByUser": "Benutzer",
-      "groupByDataSource": "Agent (Datenquelle)",
-      "groupByGroup": "Gruppe",
-      "groupByScope": "Funktion (Bereich)",
+      "tabUsers": "Benutzer",
+      "tabGroups": "Gruppen",
+      "tabModels": "Modelle",
+      "tabAgents": "Agenten",
+      "tabProviders": "Anbieter",
+      "tabFeatures": "Funktionen",
+      "searchPlaceholder": "Nach Name suchen...",
+      "topNote": "Top {n} von {total} nach Kosten",
+      "legendOther": "Sonstige",
+      "legendTotal": "Gesamt",
+      "noGroup": "Keine Gruppe",
+      "noMatches": "Keine Treffer",
+      "loadFailed": "Kostendaten konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "pageRange": "{from}–{to} von {total}",
+      "groupNote": "Benutzer in mehreren Gruppen zählen in jeder davon voll, daher kann die Summe der Gruppen die Gesamtsumme übersteigen. Es gilt die aktuelle Gruppenzugehörigkeit.",
       "metricCost": "Kosten",
       "metricTokens": "Tokens",
       "exportCsv": "CSV exportieren",
@@ -7804,6 +7880,14 @@
       "defaultModelSaved": "Standardmodell aktualisiert",
       "defaultModelFailed": "Standardmodell konnte nicht aktualisiert werden",
       "directorySubtitle": "Berufliche Angaben, synchronisiert vom Identitätsanbieter deiner Organisation. Für die KI als Kontext sichtbar.",
+      "accessTitle": "Rollen und Gruppen",
+      "accessSubtitle": "Dein Zugriff in dieser Organisation. Er wird für dich verwaltet und kann hier nicht geändert werden.",
+      "roles": "Rollen",
+      "groups": "Gruppen",
+      "viaGroup": "über {group}",
+      "groupSourceLocal": "In der App erstellt",
+      "noRoles": "Keine Rollen zugewiesen.",
+      "noGroups": "Du bist in keiner Gruppe.",
       "directoryTitle": "Verzeichnisprofil",
       "checkinsTitle": "Nachfassen des Agenten",
       "checkinsSubtitle": "Lässt den Agenten nach einem Gespräch selbstständig nachsehen, wenn sich ein erneuter Blick lohnt (zum Beispiel nach einer Datenaktualisierung). Er benachrichtigt dich nur, wenn sich etwas Wesentliches geändert hat.",
@@ -8148,6 +8232,12 @@
     "authHintUrlToken": "Die URL selbst ist das Geheimnis. Ideal für Dienste, bei denen nur ein Link eingefügt werden kann.",
     "authHintToken": "Der Absender muss das Geheimnis in einem Header mitsenden.",
     "authHintHmac": "Der Absender muss den Request-Body mit dem Geheimnis signieren.",
+    "authHintProviderKey": "{service} signiert jedes Ereignis mit einem eigenen Schlüssel. Kopieren Sie den Signaturschlüssel aus den dortigen Webhook-Einstellungen.",
+    "source": "Quelle",
+    "providerKeyPlaceholder": "Signaturschlüssel von {service} einfügen",
+    "providerKeySaved": "Schlüssel gespeichert. Zum Ersetzen einen neuen einfügen",
+    "providerKeyTooShort": "Dieser Schlüssel ist zu kurz. Kopieren Sie den ganzen Schlüssel.",
+    "saveForSecret": "Speichern Sie zuerst. Bearbeiten Sie den Trigger dann erneut, um seinen Schlüssel zu erstellen.",
     "rotateUrl": "URL erneuern",
     "rotateUrlConfirm": "Neue Zustell-URL erzeugen? Die aktuelle funktioniert sofort nicht mehr und der sendende Dienst muss aktualisiert werden.",
     "rotateConfirm": "Neuen Signaturschlüssel erzeugen? Mit dem alten Schlüssel signierte Zustellungen werden abgelehnt.",
@@ -10095,7 +10185,8 @@
     "droppedAgents": "Agenten entfernt, die du nicht nutzen kannst: {names}",
     "droppedFolders": "{n} Ordner entfernt, die du nicht sehen kannst",
     "droppedProject": "Aus dem Projekt {name} genommen, das du nicht sehen kannst",
-    "droppedModel": "Sein Modell steht dir nicht zur Verfügung, daher wird jetzt dein Standardmodell verwendet"
+    "droppedModel": "Sein Modell steht dir nicht zur Verfügung, daher wird jetzt dein Standardmodell verwendet",
+    "droppedSigningKey": "Der Signaturschlüssel wurde entfernt und der Trigger ist pausiert: Füge einen neuen Schlüssel vom sendenden Dienst ein und schalte ihn ein"
   },
   "broadcasts": {
     "channels": {
@@ -10149,6 +10240,10 @@
       "detailInline": "Tabelle pro Person",
       "channels": "Kanäle",
       "emailNoSmtp": "E-Mail ist ausgewählt, aber kein SMTP-Server ist eingerichtet (Einstellungen → SMTP), daher erhält niemand die Nachricht per E-Mail.",
+      "approvals": "Freigaben",
+      "emailApprovers": "Freigebende per E-Mail informieren, wenn ein Lauf auf sie wartet",
+      "emailApproversHint": "Die Benachrichtigung in der App kommt immer. Ausschalten, wenn die Freigebenden keine E-Mails möchten.",
+      "emailApproversNoSmtp": "Kein ausgehender E-Mail-Versand eingerichtet (Einstellungen → SMTP), daher nur die Benachrichtigung in der App.",
       "runAsRecipient": "Daten werden als jeweiliger Empfänger abgefragt (Sicherheit auf Zeilenebene)",
       "data": "Daten",
       "message": "Nachricht",
@@ -10220,7 +10315,8 @@
       "modeAgentHint": "der Agent wiederholt die Analyse und erstellt die Liste neu",
       "saveScheduleAs": "Speichern: {schedule}",
       "removeSchedule": "Zeitplan entfernen",
-      "scheduleRemoved": "Zeitplan entfernt."
+      "scheduleRemoved": "Zeitplan entfernt.",
+      "onDates": "an den Tagen"
     },
     "chip": {
       "from": "von {name}",

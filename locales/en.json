@@ -1556,6 +1556,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Router picks the best model",
     "modelAutoDefaultHint": "Uses your default model",
+    "modelDefaultNamed": "Default · {name}",
     "autoAgentsHint": "Any agent you can access",
     "searchAgents": "Search agents…",
     "noAgentsMatch": "No agents match",
@@ -2262,7 +2263,8 @@
         "data": "Ran {count} query | Ran {count} queries",
         "create": "Created and updated results",
         "tools": "Used tools",
-        "results": "Ran {count} query | Ran {count} queries"
+        "results": "Ran {count} query | Ran {count} queries",
+        "bowDocs": "Read BOW docs"
       },
       "workedFor": "Worked for {duration}",
       "worked": "Worked",
@@ -2300,7 +2302,8 @@
         "browsed": "Browsed a page",
         "created": "Created an item",
         "updated": "Made an update",
-        "ran": "Ran {tool}"
+        "ran": "Ran {tool}",
+        "bowDocs": "Looked it up in the BOW docs"
       }
     },
     "citations": {
@@ -2568,7 +2571,14 @@
       "acceptedToast": "Change accepted",
       "acceptFailed": "Failed to accept",
       "rejectedToast": "Change rejected",
-      "rejectFailed": "Failed to reject"
+      "rejectFailed": "Failed to reject",
+      "needsReview": "Instruction needs your review",
+      "acceptAnyway": "Accept anyway",
+      "dismiss": "Dismiss",
+      "dismissed": "Dismissed",
+      "dismissFailed": "Failed to dismiss",
+      "overfitHint": "This looks like a fact about specific records, not a reusable rule.",
+      "sentForApproval": "Sent for approval"
     },
     "listAgentExecutions": {
       "title": "List agent executions",
@@ -3634,6 +3644,16 @@
         "start_fresh": "started fresh"
       },
       "customSkipped": "not applied"
+    },
+    "bowHelp": {
+      "searching": "Searching BOW docs for “{query}”…",
+      "searched": "Searched BOW docs for “{query}”",
+      "reading": "Reading BOW docs…",
+      "read": "Read BOW docs · {titles}",
+      "empty": "Nothing in BOW docs for “{query}”",
+      "notFound": "This page isn't in the BOW docs.",
+      "open": "Open in docs",
+      "overview": "Overview"
     }
   },
   "entityCreate": {
@@ -3763,7 +3783,8 @@
       "send_broadcasts": "Send broadcasts",
       "manage_broadcasts": "Manage broadcasts",
       "create_harnesses": "Create harnesses",
-      "manage_harnesses": "Manage harnesses"
+      "manage_harnesses": "Manage harnesses",
+      "share_to_organization": "Share with the whole organization"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3776,7 +3797,8 @@
     "moreActions": "More actions",
     "tabs": {
       "permissions": "Permissions",
-      "access": "Access"
+      "access": "Access",
+      "assigned": "Assigned to"
     },
     "groups": {
       "agents": "Agents & data",
@@ -3786,7 +3808,8 @@
       "other": "Other",
       "workspace": "Workspace",
       "broadcasts": "Broadcasts",
-      "harnesses": "Harnesses"
+      "harnesses": "Harnesses",
+      "dashboards": "Dashboards"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3809,7 +3832,8 @@
       "send_broadcasts": "Approve and send broadcasts they can edit",
       "manage_broadcasts": "See, edit, approve and pause every broadcast",
       "create_harnesses": "Create harnesses and manage the ones they created",
-      "manage_harnesses": "Edit, share and delete any harness, and set the organization default"
+      "manage_harnesses": "Edit, share and delete any harness, and set the organization default",
+      "share_to_organization": "Share dashboards with everyone in the organization or by public link. Without it, only with chosen people and groups."
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -3843,7 +3867,13 @@
       "modelsMany": "{n} models",
       "everything": "All permissions",
       "foldersOne": "1 Folder",
-      "foldersMany": "{n} Folders"
+      "foldersMany": "{n} Folders",
+      "groupsOne": "1 group",
+      "groupsMany": "{n} groups",
+      "peopleOne": "1 person",
+      "peopleMany": "{n} people",
+      "serviceAccountsOne": "1 service account",
+      "serviceAccountsMany": "{n} service accounts"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3858,6 +3888,24 @@
         "create_data_sources": "Build agents on it",
         "manage_data_sources": "Manage all its agents"
       }
+    },
+    "assigned": {
+      "hint": "Changes here apply right away.",
+      "addPlaceholder": "Choose a person or group...",
+      "search": "Search people and groups...",
+      "empty": "No one has this role yet.",
+      "groups": "Groups",
+      "people": "People",
+      "serviceAccounts": "Service accounts",
+      "via": "via {name}",
+      "manageGroup": "Manage group",
+      "removeFrom": "Remove role from {name}",
+      "showMore": "Show more",
+      "none": "Not assigned",
+      "builtinLocked": "This built-in role can't be edited. You can change who has it.",
+      "loadFailed": "Couldn't load who has each role.",
+      "confirmDelete": "Delete role \"{name}\"? It is still assigned: {usage}.",
+      "direct": "Direct"
     }
   },
   "serviceAccounts": {
@@ -3913,8 +3961,6 @@
     "noGroupsFound": "No groups found",
     "noGroupsHint": "Create a group to organize members.",
     "createGroup": "Create Group",
-    "editGroup": "Edit Group",
-    "updateGroupDetails": "Update group details",
     "createNewGroupHint": "Create a new group to organize members",
     "nameLabel": "Name",
     "descriptionLabel": "Description",
@@ -3923,7 +3969,6 @@
     "cancel": "Cancel",
     "save": "Save",
     "create": "Create",
-    "membersSuffix": "— Members",
     "manageMembersHint": "Manage who belongs to this group",
     "managedByScimHint": "Managed by your identity provider (SCIM). Change members there.",
     "addMemberPlaceholder": "Add a member...",
@@ -3940,7 +3985,6 @@
     "failedToCreate": "Failed to create group",
     "failedToUpdate": "Failed to update group",
     "failedToDelete": "Failed to delete group",
-    "failedToSave": "Failed to save group",
     "failedToAddMember": "Failed to add member",
     "failedToRemoveMember": "Failed to remove member",
     "failedToUpdateRoles": "Failed to update group roles",
@@ -3955,6 +3999,14 @@
     "toastManagerAdded": "Member is now a group manager",
     "toastManagerRemoved": "Manager role removed",
     "failedToUpdateManager": "Failed to update group manager",
+    "addRole": "Add role",
+    "addRolePlaceholder": "Choose a role...",
+    "noRoles": "No roles on this group yet.",
+    "rolesHint": "Everyone in this group gets these roles, on top of their own.",
+    "viewRole": "View role",
+    "removeRole": "Remove role {role}",
+    "confirmRemoveRole": "Remove \"{role}\" from {group}? Members who will lose it: {n}.",
+    "details": "Details",
     "models": {
       "title": "Default models",
       "hint": "What this group's members start on. Only models the group can already use are listed.",
@@ -5668,6 +5720,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp wait (days)",
           "description": "How long a broadcast message waits for someone to write on WhatsApp before it goes by the broadcast's next channel (1 to 30 days)."
+        },
+        "enable_bow_help": {
+          "name": "BOW Help",
+          "description": "Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps."
         }
       },
       "retention": {
@@ -7329,6 +7385,15 @@
     "kvValue": "Value",
     "kvRemove": "Remove parameter",
     "kvAdd": "+ Add parameter",
+    "kvHeaderName": "Header name",
+    "kvSecretValue": "Value",
+    "kvSecretSaved": "Saved. Leave empty to keep",
+    "kvRemoveHeader": "Remove header",
+    "kvAddHeader": "+ Add header",
+    "gatewayHeaders": {
+      "title": "Gateway headers",
+      "description": "Headers an API gateway in front of the server requires on every request, such as an API key. Values are stored encrypted and never shown again."
+    },
     "invalidJson": "Invalid JSON — fix to continue.",
     "indexing": "Indexing",
     "indexingFailed": "Indexing failed",
@@ -7819,6 +7884,7 @@
     "visibilityPublic": "Anyone with link",
     "visibilityPublicDesc": "Anyone can view",
     "visibilityPublicDisabledDesc": "Turned off by your organization's admin",
+    "visibilityOrgWideRoleDesc": "Your role can share only with specific people and groups",
     "runOnBehalf": "Run on my behalf",
     "runOnBehalfDesc": "This dashboard uses per-user data connections. By default viewers run it with their own connection; turn this on to let their runs use yours. Each viewer still sees only their own results.",
     "runOnBehalfDescDoc": "This document uses per-user data connections. By default viewers run it with their own connection; turn this on to let their runs use yours. Each viewer still sees only their own results.",
@@ -8098,6 +8164,7 @@
     "dashboard.published_since": "{by} published this dashboard since your draft started.",
     "dashboard.draft_name_taken": "A draft with this name already exists.",
     "sharing.public_disabled": "Public link sharing is turned off for this organization.",
+    "sharing.org_wide_not_allowed": "You can share this only with specific people and groups. Sharing with the whole organization or by public link is turned off for your role.",
     "host_app.not_found": "That host application doesn't exist.",
     "host_app.disabled": "This application's access to BOW is turned off.",
     "host_app.config_invalid": "This sign-in setup can't work: {field}.",
@@ -8379,6 +8446,7 @@
     "dailyAt": "Daily at {time}",
     "daysAt": "{days} at {time}",
     "monthlyOn": "Monthly on day {day} at {time}",
+    "monthlyOnDays": "Monthly on days {days} at {time}",
     "onceAt": "Once · {date}",
     "onceSpent": "Already ran — edit it to pick a new time",
     "daySun": "Sun",
@@ -9241,13 +9309,21 @@
     "cost": {
       "title": "Cost",
       "subtitle": "LLM token and cost spend over time",
-      "groupBy": "Group by",
-      "groupByModel": "Model",
-      "groupByProvider": "Provider",
-      "groupByUser": "User",
-      "groupByDataSource": "Agent (data source)",
-      "groupByGroup": "Group",
-      "groupByScope": "Feature (scope)",
+      "tabUsers": "Users",
+      "tabGroups": "Groups",
+      "tabModels": "Models",
+      "tabAgents": "Agents",
+      "tabProviders": "Providers",
+      "tabFeatures": "Features",
+      "searchPlaceholder": "Search by name...",
+      "topNote": "Top {n} of {total} by cost",
+      "legendOther": "Other",
+      "legendTotal": "Total",
+      "noGroup": "No group",
+      "noMatches": "No matches",
+      "loadFailed": "Could not load cost data. Try again.",
+      "pageRange": "{from}–{to} of {total}",
+      "groupNote": "A user in several groups counts in full in each of them, so group totals can add up to more than the overall total. Groups use current membership.",
       "metricCost": "Cost",
       "metricTokens": "Tokens",
       "exportCsv": "Export CSV",
@@ -9718,6 +9794,14 @@
       "connected": "Connected",
       "pending": "Pending",
       "noPlatforms": "No external platforms connected yet.",
+      "accessTitle": "Roles and groups",
+      "accessSubtitle": "Your access in this organization. It's managed for you and can't be changed here.",
+      "roles": "Roles",
+      "groups": "Groups",
+      "viaGroup": "via {group}",
+      "groupSourceLocal": "Created in app",
+      "noRoles": "No roles assigned.",
+      "noGroups": "You're not in any groups.",
       "directoryTitle": "Directory profile",
       "directorySubtitle": "Job info synced from your organization's identity provider. Visible to the AI as context.",
       "defaultModel": "Default model",
@@ -10054,6 +10138,12 @@
     "authHintUrlToken": "The URL itself is the secret. Best for services that only let you paste a link.",
     "authHintToken": "The sender must include the secret in a request header.",
     "authHintHmac": "The sender must sign the request body with the secret.",
+    "authHintProviderKey": "{service} signs each event with its own key. Copy the signing key from its webhook settings.",
+    "source": "Source",
+    "providerKeyPlaceholder": "Paste the signing key from {service}",
+    "providerKeySaved": "Key saved. Paste a new one to replace it",
+    "providerKeyTooShort": "This key is too short. Copy the whole key.",
+    "saveForSecret": "Save first. Then edit this trigger again to create its key.",
     "rotateUrl": "Rotate URL",
     "rotateUrlConfirm": "Generate a new delivery URL? The current one stops working immediately and you'll need to update the sending service.",
     "rotateConfirm": "Generate a new signing key? Deliveries signed with the old key will be rejected.",
@@ -12173,7 +12263,8 @@
     "droppedAgents": "Removed agents you can't use: {names}",
     "droppedFolders": "Removed {n} folder(s) you can't see",
     "droppedProject": "Moved out of the project {name}, which you can't see",
-    "droppedModel": "Its model is one you can't use, so it now uses your default"
+    "droppedModel": "Its model is one you can't use, so it now uses your default",
+    "droppedSigningKey": "Its signing key was removed and it is paused: paste a new key from the sending service, then turn it on"
   },
   "chartRuns": {
     "updating": "Updating {done} of {total} charts",
@@ -12295,6 +12386,10 @@
       "detailInline": "Table per person",
       "channels": "Channels",
       "emailNoSmtp": "Email is selected, but no SMTP server is configured (Settings → SMTP), so nobody will get it by email.",
+      "approvals": "Approvals",
+      "emailApprovers": "Email approvers when a run waits for them",
+      "emailApproversHint": "The bell notice always goes. Turn this off if approvers don't want the emails.",
+      "emailApproversNoSmtp": "No outgoing email is set up (Settings → SMTP), so only the bell notice goes.",
       "runAsRecipient": "Data is queried as each recipient (row-level security)",
       "data": "Data",
       "message": "Message",
@@ -12366,7 +12461,8 @@
       "modeAgentHint": "the agent redoes the analysis and builds the list again",
       "saveScheduleAs": "Save: {schedule}",
       "removeSchedule": "Remove schedule",
-      "scheduleRemoved": "Schedule removed."
+      "scheduleRemoved": "Schedule removed.",
+      "onDates": "on days"
     },
     "chip": {
       "from": "from {name}",

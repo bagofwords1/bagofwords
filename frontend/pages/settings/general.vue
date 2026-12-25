@@ -168,6 +168,7 @@ const supportedTimezones = ref<string[]>([])
 // What the AI actually uses when week start is on auto.
 const effectiveWeekStart = ref<string>('monday')
 const fileInput = ref<HTMLInputElement | null>(null)
+const { $applyOrgLocale } = useNuxtApp() as any
 const toast = useToast()
 const { organization } = useOrganization()
 const { getSession } = useAuth()
@@ -357,10 +358,9 @@ const saveGeneral = (field: GeneralField) => {
 
 const saveLocale = () => persist('locale', async (value) => {
     const data = await send('/api/organization/locale', 'PUT', { locale: value || null }, t('settings.language.saveError'))
-    // Switch the admin's own view right away.
-    const resolved = data?.effective_locale as string | undefined
-    const setLocale = (useNuxtApp() as any).$setLocale as ((c: string) => Promise<void>) | undefined
-    if (resolved && typeof setLocale === 'function') await setLocale(resolved)
+    // Switch the admin's own view right away, as a follower of the org like
+    // everyone else: not as a personal pick.
+    await $applyOrgLocale(data, { reset: true })
     // On auto, the week start follows the locale.
     const week = await useMyFetch('/api/organization/week_start')
     const effective = (week.data.value as { effective_week_start?: string } | null)?.effective_week_start

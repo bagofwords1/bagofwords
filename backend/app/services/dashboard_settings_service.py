@@ -226,6 +226,11 @@ async def set_sharing(db, artifact, *, visibility: str, user_ids: list[str] | No
     release = await published_release(db, artifact)
     if visibility != "none" and release is None and not before_publish:
         raise AppError.conflict(ErrorCode.DASHBOARD_SHARE_REQUIRES_PUBLISH)
+    # Organization-wide or public needs `share_to_organization`; an
+    # unchanged org-wide visibility re-sent with other edits widens nothing.
+    from app.services.org_sharing_policy import assert_may_widen
+    await assert_may_widen(db, current_user, artifact.organization_id,
+                           previous=artifact.visibility, visibility=visibility)
     if visibility == "public" and artifact.visibility != "public":
         # No new public links while the organization has them off. An
         # unchanged 'public' re-sent with other edits opens nothing new.

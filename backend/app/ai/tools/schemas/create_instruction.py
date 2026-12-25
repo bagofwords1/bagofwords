@@ -1,4 +1,4 @@
-from typing import Optional, List, Literal
+from typing import Any, Dict, Optional, List, Literal
 from pydantic import BaseModel, Field
 
 
@@ -135,4 +135,17 @@ class CreateInstructionOutput(BaseModel):
     rejected_reason: Optional[str] = Field(
         None,
         description="Reason if instruction was rejected (e.g., duplicate, low confidence)"
+    )
+
+    rejected_detail: Optional[str] = Field(
+        None,
+        description="The critic's own one-line reason for an overfit rejection, for the card."
+    )
+
+    proposal: Optional[Dict[str, Any]] = Field(
+        None,
+        description=(
+            "Set on an overfit rejection the user may overrule: the instruction as it would have "
+            "been created, with its scope already resolved."
+        )
     )

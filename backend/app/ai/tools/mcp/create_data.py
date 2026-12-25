@@ -83,6 +83,8 @@ class CreateDataMCPTool(MCPTool):
     """
     
     name = "create_data"
+    read_only_hint = False
+    destructive_hint = False
     counts_as_prompt = True
     description = (
         "Create a tracked, reproducible data query with visualization (chart or table). "

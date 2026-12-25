@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Routern väljer den bästa modellen",
     "modelAutoDefaultHint": "Använder din standardmodell",
+    "modelDefaultNamed": "Standard · {name}",
     "autoAgentsHint": "Alla agenter du har tillgång till",
     "loadingDataSources": "Läser in datakällor…",
     "noDataSources": "Inga datakällor hittades",
@@ -2011,7 +2012,11 @@
         "data": "Körde {count} fråga | Körde {count} frågor",
         "create": "Skapade och uppdaterade resultat",
         "tools": "Använde verktyg",
-        "results": "Körde {count} fråga | Körde {count} frågor"
+        "results": "Körde {count} fråga | Körde {count} frågor",
+        "bowDocs": "Läste BOW-dokumentationen"
+      },
+      "steps": {
+        "bowDocs": "Slog upp det i BOW-dokumentationen"
       }
     },
     "tabChat": "Chatt",
@@ -2269,7 +2274,14 @@
       "acceptedToast": "Ändring godkänd",
       "acceptFailed": "Kunde inte godkänna",
       "rejectedToast": "Ändring avvisad",
-      "rejectFailed": "Kunde inte avvisa"
+      "rejectFailed": "Kunde inte avvisa",
+      "needsReview": "Instruktionen behöver din granskning",
+      "acceptAnyway": "Godkänn ändå",
+      "dismiss": "Avfärda",
+      "dismissed": "Avfärdad",
+      "dismissFailed": "Kunde inte avfärda",
+      "overfitHint": "Det här ser ut som ett faktum om enskilda poster, inte en återanvändbar regel.",
+      "sentForApproval": "Skickad för godkännande"
     },
     "editInstruction": {
       "rejected": "Redigering avvisad",
@@ -3087,6 +3099,16 @@
         "start_fresh": "började om"
       },
       "customSkipped": "inte tillämpat"
+    },
+    "bowHelp": {
+      "searching": "Söker efter ”{query}” i BOW-dokumentationen…",
+      "searched": "Sökte efter ”{query}” i BOW-dokumentationen",
+      "reading": "Läser BOW-dokumentationen…",
+      "read": "Läste BOW-dokumentationen · {titles}",
+      "empty": "BOW-dokumentationen har inget om ”{query}”",
+      "notFound": "Sidan finns inte i BOW-dokumentationen.",
+      "open": "Öppna i dokumentationen",
+      "overview": "Översikt"
     }
   },
   "entityCreate": {
@@ -3212,7 +3234,8 @@
       "send_broadcasts": "Skicka utskick",
       "manage_broadcasts": "Hantera utskick",
       "create_harnesses": "Skapa selar",
-      "manage_harnesses": "Hantera selar"
+      "manage_harnesses": "Hantera selar",
+      "share_to_organization": "Dela med hela organisationen"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -3225,7 +3248,8 @@
     "moreActions": "Fler åtgärder",
     "tabs": {
       "permissions": "Behörigheter",
-      "access": "Åtkomst"
+      "access": "Åtkomst",
+      "assigned": "Tilldelad till"
     },
     "groups": {
       "agents": "Agenter och data",
@@ -3235,7 +3259,8 @@
       "other": "Övrigt",
       "workspace": "Arbetsyta",
       "broadcasts": "Utskick",
-      "harnesses": "Selar"
+      "harnesses": "Selar",
+      "dashboards": "Instrumentpaneler"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -3258,7 +3283,8 @@
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
       "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick",
       "create_harnesses": "Skapa selar och hantera dem de själva har skapat",
-      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard"
+      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard",
+      "share_to_organization": "Dela instrumentpaneler med hela organisationen eller via offentlig länk. Utan behörigheten bara med valda personer och grupper."
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -3292,7 +3318,13 @@
       "modelsMany": "{n} modeller",
       "everything": "Alla behörigheter",
       "foldersOne": "1 Mapp",
-      "foldersMany": "{n} mappar"
+      "foldersMany": "{n} mappar",
+      "groupsOne": "1 grupp",
+      "groupsMany": "{n} grupper",
+      "peopleOne": "1 person",
+      "peopleMany": "{n} personer",
+      "serviceAccountsOne": "1 tjänstkonto",
+      "serviceAccountsMany": "{n} tjänstkonton"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3307,6 +3339,24 @@
         "create_data_sources": "Skapa agenter på den",
         "manage_data_sources": "Hantera alla dess agenter"
       }
+    },
+    "assigned": {
+      "hint": "Ändringar här gäller direkt.",
+      "addPlaceholder": "Välj en person eller grupp...",
+      "search": "Sök personer och grupper...",
+      "empty": "Ingen har den här rollen ännu.",
+      "groups": "Grupper",
+      "people": "Personer",
+      "serviceAccounts": "Tjänstkonton",
+      "via": "via {name}",
+      "manageGroup": "Hantera grupp",
+      "removeFrom": "Ta bort rollen från {name}",
+      "showMore": "Visa fler",
+      "none": "Inte tilldelad",
+      "builtinLocked": "Den inbyggda rollen kan inte redigeras. Du kan ändra vem som har den.",
+      "loadFailed": "Det gick inte att läsa in vem som har varje roll.",
+      "confirmDelete": "Radera rollen ”{name}”? Den är fortfarande tilldelad: {usage}.",
+      "direct": "Direkt"
     }
   },
   "groupsManager": {
@@ -3326,8 +3376,6 @@
     "noGroupsFound": "Inga grupper hittades",
     "noGroupsHint": "Skapa en grupp för att organisera medlemmar.",
     "createGroup": "Skapa grupp",
-    "editGroup": "Redigera grupp",
-    "updateGroupDetails": "Uppdatera gruppdetaljer",
     "createNewGroupHint": "Skapa en ny grupp för att organisera medlemmar",
     "nameLabel": "Namn",
     "descriptionLabel": "Beskrivning",
@@ -3336,7 +3384,6 @@
     "cancel": "Avbryt",
     "save": "Spara",
     "create": "Skapa",
-    "membersSuffix": "— Medlemmar",
     "manageMembersHint": "Hantera vilka som tillhör den här gruppen",
     "managedByScimHint": "Hanteras av din identitetsleverantör (SCIM). Ändra medlemmarna där.",
     "addMemberPlaceholder": "Lägg till en medlem...",
@@ -3353,7 +3400,6 @@
     "failedToCreate": "Det gick inte att skapa gruppen",
     "failedToUpdate": "Det gick inte att uppdatera gruppen",
     "failedToDelete": "Det gick inte att radera gruppen",
-    "failedToSave": "Det gick inte att spara gruppen",
     "failedToAddMember": "Det gick inte att lägga till medlemmen",
     "failedToRemoveMember": "Det gick inte att ta bort medlemmen",
     "failedToUpdateRoles": "Det gick inte att uppdatera grupprollerna",
@@ -3368,6 +3414,14 @@
     "toastManagerAdded": "Medlemmen är nu gruppansvarig",
     "toastManagerRemoved": "Ansvarig-rollen borttagen",
     "failedToUpdateManager": "Det gick inte att uppdatera gruppansvarig",
+    "addRole": "Lägg till roll",
+    "addRolePlaceholder": "Välj en roll...",
+    "noRoles": "Gruppen har inga roller ännu.",
+    "rolesHint": "Alla i gruppen får de här rollerna, utöver sina egna.",
+    "viewRole": "Visa roll",
+    "removeRole": "Ta bort rollen {role}",
+    "confirmRemoveRole": "Ta bort ”{role}” från {group}? Medlemmar som förlorar den: {n}.",
+    "details": "Detaljer",
     "models": {
       "title": "Standardmodeller",
       "hint": "Vad gruppens medlemmar börjar med. Bara modeller som gruppen redan får använda visas.",
@@ -4713,6 +4767,10 @@
         "broadcast_whatsapp_wait_days": {
           "name": "WhatsApp-väntetid (dagar)",
           "description": "Hur länge ett utskick väntar på att personen skriver på WhatsApp innan det går via nästa kanal (1 till 30 dagar)."
+        },
+        "enable_bow_help": {
+          "name": "BOW-hjälp",
+          "description": "Låt agenten svara på frågor om själva BOW – hur man gör något, vad en inställning eller behörighet betyder – utifrån dokumentationen som följer med den här versionen. Endast i webbappen, i chatt och träning; aldrig i Slack, Teams, WhatsApp, e-post eller inbäddade appar."
         }
       },
       "retention": {
@@ -5528,6 +5586,15 @@
     "kvValue": "Värde",
     "kvRemove": "Ta bort parameter",
     "kvAdd": "+ Lägg till parameter",
+    "kvHeaderName": "Rubriknamn",
+    "kvSecretValue": "Värde",
+    "kvSecretSaved": "Sparat. Lämna tomt för att behålla",
+    "kvRemoveHeader": "Ta bort rubrik",
+    "kvAddHeader": "+ Lägg till rubrik",
+    "gatewayHeaders": {
+      "title": "Gateway-rubriker",
+      "description": "Rubriker som en API-gateway framför servern kräver i varje begäran, till exempel en API-nyckel. Värdena lagras krypterade och visas aldrig igen."
+    },
     "invalidJson": "Ogiltig JSON — åtgärda för att fortsätta.",
     "indexing": "Indexerar",
     "indexingFailed": "Indexeringen misslyckades",
@@ -6541,6 +6608,7 @@
     "dailyAt": "Dagligen kl. {time}",
     "daysAt": "{days} kl. {time}",
     "monthlyOn": "Månadsvis den {day} kl. {time}",
+    "monthlyOnDays": "Månadsvis den {days} kl. {time}",
     "onceAt": "En gång · {date}",
     "onceSpent": "Har redan körts – redigera för att välja en ny tid",
     "daySun": "Sön",
@@ -7326,13 +7394,21 @@
     "cost": {
       "title": "Kostnad",
       "subtitle": "LLM-tokens och kostnad över tid",
-      "groupBy": "Gruppera efter",
-      "groupByModel": "Modell",
-      "groupByProvider": "Leverantör",
-      "groupByUser": "Användare",
-      "groupByDataSource": "Agent (datakälla)",
-      "groupByGroup": "Grupp",
-      "groupByScope": "Funktion (omfattning)",
+      "tabUsers": "Användare",
+      "tabGroups": "Grupper",
+      "tabModels": "Modeller",
+      "tabAgents": "Agenter",
+      "tabProviders": "Leverantörer",
+      "tabFeatures": "Funktioner",
+      "searchPlaceholder": "Sök på namn...",
+      "topNote": "Topp {n} av {total} efter kostnad",
+      "legendOther": "Övriga",
+      "legendTotal": "Totalt",
+      "noGroup": "Ingen grupp",
+      "noMatches": "Inga träffar",
+      "loadFailed": "Kostnadsdata kunde inte laddas. Försök igen.",
+      "pageRange": "{from}–{to} av {total}",
+      "groupNote": "En användare i flera grupper räknas fullt ut i var och en, så gruppernas summa kan överstiga den totala summan. Grupperna visar nuvarande medlemskap.",
       "metricCost": "Kostnad",
       "metricTokens": "Tokens",
       "exportCsv": "Exportera CSV",
@@ -7804,6 +7880,14 @@
       "defaultModelSaved": "Standardmodellen har uppdaterats",
       "defaultModelFailed": "Det gick inte att uppdatera standardmodellen",
       "directorySubtitle": "Jobbinformation synkad från organisationens identitetsleverantör. Synlig för AI:n som kontext.",
+      "accessTitle": "Roller och grupper",
+      "accessSubtitle": "Din åtkomst i den här organisationen. Den hanteras åt dig och kan inte ändras här.",
+      "roles": "Roller",
+      "groups": "Grupper",
+      "viaGroup": "via {group}",
+      "groupSourceLocal": "Skapad i appen",
+      "noRoles": "Inga roller tilldelade.",
+      "noGroups": "Du är inte med i några grupper.",
       "directoryTitle": "Katalogprofil",
       "checkinsTitle": "Agentens uppföljningar",
       "checkinsSubtitle": "Låter agenten återkomma på egen hand efter en konversation när något är värt att titta på igen (till exempel efter en datauppdatering). Den aviserar dig bara när något väsentligt har ändrats.",
@@ -8148,6 +8232,12 @@
     "authHintUrlToken": "URL:en i sig är hemligheten. Bäst för tjänster där du bara kan klistra in en länk.",
     "authHintToken": "Avsändaren måste skicka hemligheten i en header.",
     "authHintHmac": "Avsändaren måste signera anropets innehåll med hemligheten.",
+    "authHintProviderKey": "{service} signerar varje händelse med sin egen nyckel. Kopiera signeringsnyckeln från dess webhook-inställningar.",
+    "source": "Källa",
+    "providerKeyPlaceholder": "Klistra in signeringsnyckeln från {service}",
+    "providerKeySaved": "Nyckeln är sparad. Klistra in en ny för att ersätta den",
+    "providerKeyTooShort": "Nyckeln är för kort. Kopiera hela nyckeln.",
+    "saveForSecret": "Spara först. Redigera sedan utlösaren igen för att skapa dess nyckel.",
     "rotateUrl": "Byt URL",
     "rotateUrlConfirm": "Generera en ny leverans-URL? Den nuvarande slutar fungera direkt och du behöver uppdatera den sändande tjänsten.",
     "rotateConfirm": "Generera en ny signeringsnyckel? Leveranser signerade med den gamla avvisas.",
@@ -10095,7 +10185,8 @@
     "droppedAgents": "Tog bort agenter du inte kan använda: {names}",
     "droppedFolders": "Tog bort {n} mapp(ar) du inte kan se",
     "droppedProject": "Flyttad ut ur projektet {name}, som du inte kan se",
-    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell"
+    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell",
+    "droppedSigningKey": "Dess signeringsnyckel togs bort och den är pausad: klistra in en ny nyckel från den sändande tjänsten och slå på den"
   },
   "broadcasts": {
     "channels": {
@@ -10149,6 +10240,10 @@
       "detailInline": "Tabell per person",
       "channels": "Kanaler",
       "emailNoSmtp": "E-post är vald, men ingen SMTP-server är konfigurerad (Inställningar → SMTP), så ingen får det via e-post.",
+      "approvals": "Godkännanden",
+      "emailApprovers": "Mejla godkännare när en körning väntar på dem",
+      "emailApproversHint": "Aviseringen i appen skickas alltid. Stäng av om godkännarna inte vill ha mejl.",
+      "emailApproversNoSmtp": "Ingen utgående e-post är inställd (Inställningar → SMTP), så bara aviseringen i appen skickas.",
       "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
       "data": "Data",
       "message": "Meddelande",
@@ -10220,7 +10315,8 @@
       "modeAgentHint": "agenten gör om analysen och bygger listan på nytt",
       "saveScheduleAs": "Spara: {schedule}",
       "removeSchedule": "Ta bort schema",
-      "scheduleRemoved": "Schemat har tagits bort."
+      "scheduleRemoved": "Schemat har tagits bort.",
+      "onDates": "dagarna"
     },
     "chip": {
       "from": "från {name}",

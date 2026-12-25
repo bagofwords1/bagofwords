@@ -18,6 +18,7 @@ import uuid
 
 import pytest
 
+from tests.e2e.test_trigger_provider_signing_key import _send
 from tests.e2e.test_triggers import _deliver, _stub_agent_run
 from tests.fixtures.http import auth_headers as _headers
 
@@ -341,6 +342,29 @@ def test_accept_drops_what_the_new_owner_cannot_use_and_can_issue_a_new_url(
     assert mine["data_sources"] == []
     assert mine["token"] != trig["token"]
     assert test_client.post(f"/webhooks/{trig['token']}", json={"a": 1}).status_code == 404
+
+
+@pytest.mark.e2e
+def test_new_owner_is_told_to_paste_a_new_key_when_the_provider_issues_it(
+    test_client, create_user, login_user, whoami,
+):
+    ctx = _org(test_client, create_user, login_user, whoami)
+    org = ctx["org_id"]
+    old_key, new_key = f"lin_wh_{uuid.uuid4().hex}", f"lin_wh_{uuid.uuid4().hex}"
+    trig = _trigger(test_client, ctx["admin_token"], org, source="linear", auth_mode="hmac", secret=old_key)
+    req = _transfer(test_client, ctx["admin_token"], org, trig["id"], ctx["member_id"], rotate_secret=True).json()
+
+    r = _decide(test_client, ctx["member_token"], org, req["id"], "accept")
+    assert r.status_code == 200, r.json()
+    assert r.json()["dropped"]["signing_key"] is True
+    assert not r.json().get("secret")
+
+    url, headers = f"/api/triggers/{trig['id']}", _headers(ctx["member_token"], org)
+    mine = test_client.get(url, headers=headers).json()
+    assert (mine["is_active"], mine["needs_signing_key"]) == (False, True)
+    assert _send(test_client, trig, old_key).status_code == 401
+    assert test_client.put(url, json={"is_active": True, "secret": new_key}, headers=headers).status_code == 200
+    assert _send(test_client, trig, new_key).status_code == 200
 
 
 @pytest.mark.e2e

@@ -36,8 +36,7 @@ Usage (unit tests):
     site.install(monkeypatch, client)   # QRS + websockets now hit the fake
     client.get_schemas()
 
-Usage (sandbox): see `docs/feedback-loops/2026-11-16-qlik-onprem-sheet-objects.py`,
-which serves the same site over real TLS with `serve_qrs()` / `serve_engine()`.
+Usage (sandbox): serve the same site over real TLS with `serve_qrs()` / `serve_engine()`.
 """
 
 from __future__ import annotations

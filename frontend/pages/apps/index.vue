@@ -160,7 +160,8 @@
         </template>
       </div>
     </main>
-    <UserProfileModal v-if="showApiKeys" v-model="showApiKeys" only="apiKeys" />
+    <UserProfileModal v-if="profileTab" v-model="profileOpen" :app-user="!workspaceAccess" :api-keys="apiAccess"
+                      :tab="profileTab" />
   </div>
 </template>
 
@@ -190,8 +191,6 @@ interface AppCard {
 const SEARCH_FROM = 8
 
 const { t, locale } = useI18n()
-const { locale: globalLocale } = useI18n({ useScope: 'global' })
-const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 const { data: session, signOut } = useAuth()
 const { organization, ensureOrganization, setOrganization } = useOrganization()
 const toast = useToast()
@@ -374,18 +373,8 @@ async function applyOrganizationLocale() {
     const { data } = await useMyFetch('/organization/locale')
     const body = data.value as any
     enabledLocales.value = body?.enabled_locales || []
-    let stored: string | null = null
-    try { stored = localStorage.getItem('bow.locale') } catch {}
     // A personal choice wins; otherwise follow the organization.
-    // Not through $setLocale: that would store the organization's default
-    // as this person's own choice.
-    const effective = body?.effective_locale
-    if (!stored && effective && effective !== locale.value
-        && typeof nuxtApp.$loadLocaleMessages === 'function' && await nuxtApp.$loadLocaleMessages(effective)) {
-      ;(globalLocale as any).value = effective
-      document.documentElement.setAttribute('lang', effective)
-      document.documentElement.setAttribute('dir', RTL_LOCALES.has(effective) ? 'rtl' : 'ltr')
-    }
+    await nuxtApp.$applyOrgLocale(body)
   } catch {
     // non-fatal: the page stays in the current language
   }
@@ -406,13 +395,21 @@ const accountItems = computed(() => [
     icon: org.id === organization.value?.id ? 'i-heroicons-check' : 'i-heroicons-building-office',
     click: () => { if (org.id !== organization.value?.id) setOrganization(org.id) },
   }))] : []),
-  ...(apiAccess.value ? [[{ label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key', click: () => { showApiKeys.value = true } }]] : []),
+  [
+    { label: t('profile.menuItem'), icon: 'i-heroicons-user-circle', click: () => { profileTab.value = 'general' } },
+    ...(apiAccess.value ? [{ label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key', click: () => { profileTab.value = 'apiKeys' } }] : []),
+  ],
   [{ label: t('apps.signOut'), icon: 'i-heroicons-arrow-right-on-rectangle', click: signOff }],
 ])
 
-// An app user whose roles carry `access_api` uses BOW from their own
-// application with a personal API key: they manage those keys from here.
-const showApiKeys = ref(false)
+// The profile, open on `profileTab`: an app user edits their name and photo
+// here, and one whose roles carry `access_api` (they use BOW from their own
+// application with a personal API key) manages those keys too.
+const profileTab = ref<'general' | 'apiKeys' | null>(null)
+const profileOpen = computed({
+  get: () => profileTab.value !== null,
+  set: (open: boolean) => { if (!open) profileTab.value = null },
+})
 const apiAccess = computed(() => {
   const org = organizations.value.find((o: any) => o.id === organization.value?.id)
   return Array.isArray(org?.permissions) && org.permissions.includes('access_api')

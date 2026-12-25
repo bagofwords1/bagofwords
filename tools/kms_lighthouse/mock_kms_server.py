@@ -430,8 +430,12 @@ _SWITCHES = {
 # The odd 200 answers STATE["ai_status"] can name besides an HTTP status.
 _AI_ANSWERS = ("empty", "not_json", "error")
 # Counters and sizes: non-negative integers (bool is not an int here).
-_COUNTERS = ("login_count", "accepted_logins", "hold_stale_401s", "stale_401s", "search_count")
+_COUNTERS = ("login_count", "accepted_logins", "hold_stale_401s", "stale_401s", "search_count",
+             "gateway_refused")
 _DEFAULTS = {
+    "required_headers": {},          # header name -> value: a gateway in front of KMS; a request without
+                                     # every one of them gets 403 and never reaches KMS (not in REQUEST_LOG)
+    "gateway_refused": 0,            # requests that gateway turned away
     "login_mode": "cookie",          # cookie | token | both | none (SUCCESS, no session)
     "expired_response": "401",       # 401 | 302
     "session_expiry": "never",       # never | immediate (login sessions are dead on arrival)
@@ -537,6 +541,9 @@ class _State(dict):
                 _is_digits(k) and (_is_status(v) or v in _STEP_ANSWERS) for k, v in value.items())):
             raise ValueError(f"STATE[{key!r}] must map step ids (digit strings) to HTTP statuses (ints 200-599) "
                              f"or one of {_STEP_ANSWERS!r}, not {value!r}")
+        if key == "required_headers" and not (type(value) is dict and all(
+                type(k) is str and type(v) is str and k and v for k, v in value.items())):
+            raise ValueError(f"STATE[{key!r}] must map header names to values (non-empty strings), not {value!r}")
         if key == "hold_stale_401s":
             old = _STALE["barrier"]
             if old is not None:
@@ -686,8 +693,21 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send_empty(401)
 
+    def _gateway_refuses(self) -> bool:
+        """The API gateway in front of KMS (STATE["required_headers"]): a request
+        that lacks one of its headers is answered 403 here and KMS never sees it."""
+        required = STATE["required_headers"]
+        if all(self.headers.get(name) == value for name, value in required.items()):
+            return False
+        with _LOCK:
+            STATE["gateway_refused"] += 1
+        self._send_empty(403)
+        return True
+
     # ------------------------------------------------------------ routes
     def do_POST(self):
+        if self._gateway_refuses():
+            return None
         parts = urlsplit(self.path)
         query = parse_qs(parts.query)
         if parts.path != PREFIX + "/login":
@@ -730,6 +750,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_json(200, {"status": "SUCCESS", "data": data}, headers)
 
     def do_GET(self):
+        if self._gateway_refuses():
+            return None
         parts = urlsplit(self.path)
         query = parse_qs(parts.query)
         expire_at = STATE["expire_sessions_at"]
@@ -967,7 +989,14 @@ def main():
     parser = argparse.ArgumentParser(description="Mock KMS Lighthouse public API")
     parser.add_argument("--port", type=int, default=8096)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--require-header", action="append", default=[], metavar="NAME=VALUE",
+                        help="act as a gateway: answer 403 unless the request carries this header (repeatable)")
     args = parser.parse_args()
+    required = dict(item.split("=", 1) for item in args.require_header)
+    if required:
+        # reset() restores _DEFAULTS, so the gateway survives a reset between runs.
+        _DEFAULTS["required_headers"] = required
+        STATE["required_headers"] = dict(required)
     server = make_server(args.port, args.host)
     print(f"Mock KMS Lighthouse listening on http://{args.host}:{args.port}{PREFIX}", flush=True)
     try:

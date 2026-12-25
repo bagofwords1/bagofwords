@@ -55,7 +55,7 @@ from app.services.folder_monitoring import agent_links, detail_condition, report
 from app.models.data_source import DataSource
 from app.models.group import Group
 from app.models.group_membership import GroupMembership
-from app.schemas.console_schema import CostMetrics, CostBreakdownItem, CostTimeSeriesPoint
+from app.schemas.console_schema import CostMetrics, CostBreakdownItem, CostBreakdownPage, CostTimeSeriesPoint
 
 logger = get_logger(__name__)
 
@@ -194,6 +194,12 @@ def _row_total_tokens_expr():
 # view has always stopped near 400 days; month buckets never get close).
 COST_GRANULARITIES = ("day", "month")
 COST_SERIES_MAX_POINTS = 400
+# granularity=auto: longest range (in days) still shown per day.
+COST_AUTO_DAILY_MAX_DAYS = 120
+COST_DIMENSIONS = ("model", "provider", "user", "data_source", "group", "scope")
+# Breakdown keys for spend that belongs to no row of the chosen dimension.
+COST_UNATTRIBUTED = "__unattributed__"  # no user / report recorded on the call
+COST_NO_GROUP = "__no_group__"          # known user who is in no group
 
 
 from app.models.completion import sees_rewound_completions
@@ -1255,6 +1261,60 @@ class ConsoleService:
             ))
         return out
 
+    @staticmethod
+    def _cost_granularity(granularity: str, start_date: datetime, end_date: datetime) -> str:
+        """Resolve ``auto`` to day or month from the length of the range."""
+        if granularity == "auto":
+            return "day" if (end_date - start_date).days <= COST_AUTO_DAILY_MAX_DAYS else "month"
+        return granularity if granularity in COST_GRANULARITIES else "day"
+
+    def _cost_filter(self, organization: Organization, params: MetricsQueryParams):
+        """(start, end, where, scoped report ids) shared by every cost query."""
+        start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
+        # All of the org's usage records in range. We scope via the model's org
+        # (a join) so pre-attribution rows — whose organization_id column is
+        # NULL — are still counted.
+        where = [
+            LLMModel.organization_id == organization.id,
+            LLMUsageRecord.created_at >= start_date,
+            LLMUsageRecord.created_at <= end_date,
+        ]
+        ds_report_ids = self._reports_in_scope(params)
+        if ds_report_ids is not None:
+            where.append(LLMUsageRecord.report_id.in_(ds_report_ids))
+        return start_date, end_date, where, ds_report_ids
+
+    async def get_cost_breakdown(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        params: MetricsQueryParams,
+        group_by: str = "user",
+        granularity: str = "day",
+        item_series: bool = False,
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> CostBreakdownPage:
+        """One page of the cost breakdown, highest spend first.
+
+        Ranking, search and paging run in the database, so an org with
+        thousands of users or groups only ever loads the page being shown.
+        ``limit=None`` returns every matching row (CSV export).
+        """
+        start_date, end_date, where, _ = self._cost_filter(organization, params)
+        granularity = self._cost_granularity(granularity, start_date, end_date)
+        items, total_items = await self._cost_breakdown(
+            db, organization, group_by, where, granularity=granularity,
+            periods=self._cost_period_keys(start_date, end_date, granularity) if item_series else None,
+            search=search, limit=limit, offset=offset,
+        )
+        return CostBreakdownPage(
+            group_by=group_by, granularity=granularity, items=items,
+            total_items=total_items, limit=limit, offset=offset,
+            date_range=DateRange(start=start_date.isoformat(), end=end_date.isoformat()),
+        )
+
     async def get_cost_metrics(
         self,
         db: AsyncSession,
@@ -1263,12 +1323,13 @@ class ConsoleService:
         group_by: str = "model",
         granularity: str = "day",
         item_series: bool = False,
+        include_items: bool = True,
     ) -> CostMetrics:
         """LLM token/cost spend for the org, broken down by a chosen dimension
         and bucketed by day or month (UTC) over the selected range.
 
         group_by ∈ {model, provider, user, data_source, group, scope}.
-        granularity ∈ {day, month}: the bucket of ``timeseries`` (and of each
+        granularity ∈ {day, month, auto}: the bucket of ``timeseries`` (and of each
         item's ``series``). Buckets are dense — every period in the range is
         present, empty ones at zero — and the first/last month of a range that
         starts or ends mid-month hold only the days inside the range.
@@ -1277,66 +1338,64 @@ class ConsoleService:
         model cost table. Per period, item series sum to ``timeseries`` (except
         for the fan-out groupings described below).
 
+        include_items: False skips the breakdown (``items`` is empty); pages
+        read it from ``get_cost_breakdown`` instead, one page at a time.
+
         KPI totals and the timeseries are computed from the un-expanded records
         so they're always exact. The breakdown for ``data_source`` and ``group``
         expands each record across every data source of its report / every group
         of its user, so a record tied to a multi-source report (or a user in
         several groups) contributes its full cost to each — the per-row sums can
         therefore exceed the headline total by design. Records with no
-        report/data-source/user/group resolve to an "Unattributed" bucket.
+        report/data-source/user resolve to an "Unattributed" bucket; by group,
+        a known user who is in no group resolves to "No group".
         """
-        start_date, end_date = self._normalize_date_range(params.start_date, params.end_date, organization)
+        start_date, end_date, base_where, ds_report_ids = self._cost_filter(organization, params)
         group_by = (group_by or "model").lower()
-        if group_by not in ("model", "provider", "user", "data_source", "group", "scope"):
+        if group_by not in COST_DIMENSIONS:
             group_by = "model"
-        granularity = granularity if granularity in COST_GRANULARITIES else "day"
+        granularity = self._cost_granularity(granularity, start_date, end_date)
         periods = self._cost_period_keys(start_date, end_date, granularity)
 
-        # Base filter: all of the org's usage records in range. We scope via the
-        # model's org (a join) so pre-attribution rows — whose organization_id
-        # column is NULL — are still counted.
-        base_where = [
-            LLMModel.organization_id == organization.id,
-            LLMUsageRecord.created_at >= start_date,
-            LLMUsageRecord.created_at <= end_date,
-        ]
-        ds_report_ids = self._reports_in_scope(params)
-        if ds_report_ids is not None:
-            base_where.append(LLMUsageRecord.report_id.in_(ds_report_ids))
-
         # --- KPI totals + timeseries (from un-expanded records) ---
+        # Summed per day, provider and model in the database: a busy org has far
+        # too many usage records to load one by one. The model family, not the
+        # host, decides whether cache tokens are additive (see
+        # _row_total_tokens), hence model_id in the grouping.
+        day_col = func.date(LLMUsageRecord.created_at)
         rows_query = (
             select(
-                LLMUsageRecord.created_at.label("created_at"),
+                day_col.label("day"),
                 LLMUsageRecord.provider_type.label("provider_type"),
-                # Needed to decide cache-token accounting per row: the model
-                # family, not the host, determines whether cache tokens are
-                # additive (see _row_total_tokens).
                 LLMUsageRecord.model_id.label("model_id"),
-                LLMUsageRecord.prompt_tokens.label("prompt_tokens"),
-                LLMUsageRecord.completion_tokens.label("completion_tokens"),
-                LLMUsageRecord.cache_read_tokens.label("cache_read_tokens"),
-                LLMUsageRecord.cache_creation_tokens.label("cache_creation_tokens"),
-                LLMUsageRecord.total_cost_usd.label("total_cost"),
+                func.count(LLMUsageRecord.id).label("calls"),
+                func.sum(LLMUsageRecord.prompt_tokens).label("prompt_tokens"),
+                func.sum(LLMUsageRecord.completion_tokens).label("completion_tokens"),
+                func.sum(LLMUsageRecord.cache_read_tokens).label("cache_read_tokens"),
+                func.sum(LLMUsageRecord.cache_creation_tokens).label("cache_creation_tokens"),
+                func.sum(LLMUsageRecord.total_cost_usd).label("total_cost"),
             )
             .join(LLMModel, LLMModel.id == LLMUsageRecord.llm_model_id)
             .where(*base_where)
+            .group_by(day_col, LLMUsageRecord.provider_type, LLMUsageRecord.model_id)
         )
         rows = (await db.execute(rows_query)).all()
 
-        total_calls = len(rows)
+        total_calls = 0
         total_prompt = total_completion = total_cache_read = total_cache_creation = 0
         total_tokens = 0
         total_cost_usd = 0.0
         has_estimated = False
         buckets: Dict[str, Dict[str, float]] = defaultdict(lambda: {"cost": 0.0, "tokens": 0, "calls": 0})
         for r in rows:
+            calls = int(r.calls or 0)
             p = int(r.prompt_tokens or 0)
             c = int(r.completion_tokens or 0)
             cr = int(r.cache_read_tokens or 0)
             cc = int(r.cache_creation_tokens or 0)
             rt = self._row_total_tokens(r.provider_type, p, c, cr, cc, model_id=r.model_id)
             cost = float(r.total_cost or 0)
+            total_calls += calls
             total_prompt += p
             total_completion += c
             total_cache_read += cr
@@ -1345,19 +1404,20 @@ class ConsoleService:
             total_cost_usd += cost
             if self._is_estimated_provider(r.provider_type):
                 has_estimated = True
-            day = r.created_at.date().isoformat() if r.created_at else end_date.date().isoformat()
-            period = self._cost_period_of(day, granularity)
+            period = self._cost_period_of(str(r.day), granularity)
             buckets[period]["cost"] += cost
             buckets[period]["tokens"] += rt
-            buckets[period]["calls"] += 1
+            buckets[period]["calls"] += calls
 
         # Dense series so the chart has no gaps.
         timeseries = self._dense_cost_series(periods, buckets)
 
-        items = await self._cost_breakdown(
-            db, organization, group_by, base_where,
-            granularity=granularity, periods=periods if item_series else None,
-        )
+        items: List[CostBreakdownItem] = []
+        if include_items:
+            items, _ = await self._cost_breakdown(
+                db, organization, group_by, base_where,
+                granularity=granularity, periods=periods if item_series else None,
+            )
 
         return CostMetrics(
             group_by=group_by,
@@ -1386,14 +1446,21 @@ class ConsoleService:
         base_where: list,
         granularity: str = "day",
         periods: Optional[List[str]] = None,
-    ) -> List[CostBreakdownItem]:
-        """Build the per-dimension breakdown rows for the cost console.
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> tuple[List[CostBreakdownItem], int]:
+        """Build the per-dimension breakdown rows for the cost console, highest
+        spend first, and count every row matching ``search``.
+
+        With ``limit``, the page's keys are ranked and cut in the database
+        first, and only those keys are then aggregated in full.
 
         With ``periods`` set, each item also gets a dense ``series`` over them:
         the query is additionally grouped by UTC day, and days are folded into
         the requested granularity here.
         """
-        UNATTRIBUTED = "__unattributed__"
+        UNATTRIBUTED = COST_UNATTRIBUTED
         with_series = periods is not None
 
         sum_calls = func.count(LLMUsageRecord.id)
@@ -1421,28 +1488,35 @@ class ConsoleService:
                 sum_total.label("total_cost"),
                 LLMUsageRecord.provider_type.label("provider_type"),
             )
+            .select_from(LLMUsageRecord)
             .join(LLMModel, LLMModel.id == LLMUsageRecord.llm_model_id)
             .where(*base_where)
         )
         prov = LLMUsageRecord.provider_type
 
+        # Each branch sets the row key and the columns ``search`` looks in.
         if group_by == "model":
+            key_col = LLMUsageRecord.llm_model_id
+            search_cols = (LLMModel.name, LLMUsageRecord.model_id)
             query = base.add_columns(
-                LLMUsageRecord.llm_model_id.label("key"),
+                key_col.label("key"),
                 LLMModel.name.label("label"),
                 LLMUsageRecord.model_id.label("sublabel"),
             ).group_by(LLMUsageRecord.llm_model_id, LLMModel.name, LLMUsageRecord.model_id, prov)
 
         elif group_by == "provider":
             key_col = func.coalesce(prov, "unknown")
+            search_cols = (key_col,)
             query = base.add_columns(key_col.label("key")).group_by(key_col, prov)
 
         elif group_by == "scope":
             key_col = func.coalesce(LLMUsageRecord.scope, "unscoped")
+            search_cols = (key_col,)
             query = base.add_columns(key_col.label("key")).group_by(key_col, prov)
 
         elif group_by == "user":
             key_col = func.coalesce(LLMUsageRecord.user_id, UNATTRIBUTED)
+            search_cols = (User.name, User.email)
             query = (
                 base.add_columns(key_col.label("key"), User.name.label("user_name"), User.email.label("user_email"))
                 .outerjoin(User, User.id == LLMUsageRecord.user_id)
@@ -1453,6 +1527,7 @@ class ConsoleService:
             # Expand each record across the data sources of its report.
             assoc = agent_links()
             key_col = func.coalesce(assoc.c.data_source_id, UNATTRIBUTED)
+            search_cols = (DataSource.name,)
             query = (
                 base.add_columns(key_col.label("key"), DataSource.name.label("ds_name"))
                 .outerjoin(assoc, assoc.c.report_id == LLMUsageRecord.report_id)
@@ -1461,13 +1536,49 @@ class ConsoleService:
             )
 
         else:  # group — expand each record across the groups of its user
-            key_col = func.coalesce(Group.id, UNATTRIBUTED)
-            query = (
-                base.add_columns(key_col.label("key"), Group.name.label("group_name"))
-                .outerjoin(GroupMembership, GroupMembership.user_id == LLMUsageRecord.user_id)
-                .outerjoin(Group, Group.id == GroupMembership.group_id)
-                .group_by(key_col, Group.name, prov)
+            # Only this org's groups: a user can belong to another org too, and
+            # its groups must neither show here nor count the spend again.
+            member_of = (
+                select(GroupMembership.user_id, Group.id.label("group_id"), Group.name.label("group_name"))
+                .join(Group, Group.id == GroupMembership.group_id)
+                .where(
+                    Group.organization_id == organization.id,
+                    Group.deleted_at.is_(None),
+                    GroupMembership.deleted_at.is_(None),
+                    GroupMembership.user_id.isnot(None),
+                )
+                .subquery()
             )
+            key_col = case(
+                (LLMUsageRecord.user_id.is_(None), UNATTRIBUTED),
+                else_=func.coalesce(member_of.c.group_id, COST_NO_GROUP),
+            )
+            search_cols = (member_of.c.group_name,)
+            query = (
+                base.add_columns(key_col.label("key"), member_of.c.group_name.label("group_name"))
+                .outerjoin(member_of, member_of.c.user_id == LLMUsageRecord.user_id)
+                .group_by(key_col, member_of.c.group_name, prov)
+            )
+
+        term = (search or "").strip()
+        if term:
+            query = query.where(or_(*[col.icontains(term, autoescape=True) for col in search_cols]))
+
+        total_items = None
+        if limit is not None:
+            ranked = query.with_only_columns(key_col.label("key")).group_by(None).group_by(key_col)
+            # The window counts every group, so one pass both ranks and counts.
+            page = (await db.execute(
+                ranked.add_columns(func.count().over().label("total"))
+                .order_by(sum_total.desc(), key_col).limit(limit).offset(offset)
+            )).all()
+            if not page:
+                # Past the last page (or nothing matches): no row carries the count.
+                total = await db.scalar(select(func.count()).select_from(ranked.subquery())) if offset else 0
+                return [], int(total or 0)
+            total_items = int(page[0].total)
+            page_keys = [row.key for row in page]
+            query = query.where(key_col.in_(page_keys))
 
         if with_series:
             # date() exists on both SQLite (returns 'YYYY-MM-DD') and Postgres
@@ -1503,7 +1614,7 @@ class ConsoleService:
                 label = row.ds_name or "Unattributed"
                 sublabel = None
             else:  # group
-                label = row.group_name or "Unattributed"
+                label = row.group_name or ("No group" if key == COST_NO_GROUP else "Unattributed")
                 sublabel = None
 
             prompt = int(row.prompt_tokens or 0)
@@ -1565,8 +1676,9 @@ class ConsoleService:
             it.input_cost_usd = round(it.input_cost_usd, 6)
             it.output_cost_usd = round(it.output_cost_usd, 6)
 
-        items.sort(key=lambda i: i.total_cost_usd, reverse=True)
-        return items
+        # Ties break on the key, as in the ranking query, so pages stay stable.
+        items.sort(key=lambda i: (-i.total_cost_usd, i.key))
+        return items, len(items) if total_items is None else total_items
 
     async def get_top_users_metrics(
         self,

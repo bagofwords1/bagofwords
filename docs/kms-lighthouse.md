@@ -25,6 +25,7 @@ Create a connection of type **KMS Lighthouse** and fill in:
 | Include offline content | `include_offline` | off | Also show content that is not Online (drafts, offline). |
 | Max results | `max_results` | 200 | 1 to 1000. Upper bound on articles and scenarios returned by one search or one listing. Folders do not count. |
 | Allow HTTP (test labs only) | `allow_http` | off | Allows plain HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments. |
+| Gateway headers (under Advanced settings) | `gateway_headers` | none | Fixed HTTP headers sent on every request, for a tenant that is reached through an API gateway. See [Behind an API gateway](#behind-an-api-gateway). |
 
 A hidden `index_mode` field accepts only `none` (live only). The base URL goes
 through the platform egress check like every other connector's destination.
@@ -64,6 +65,35 @@ more per test when a layout is set.
 
 **Indexing.** The registry declares `catalog_ownership="none"`, so a new KMS
 connection skips the indexing step and the file count shown for it is always 0.
+
+## Behind an API gateway
+
+Some tenants are reachable only through an API gateway that wants a header of
+its own on every request (an API key, a subscription key, a routing tag), on
+top of the KMS sign-in. Set the KMS Lighthouse URL to the gateway address, set
+the API path prefix to the path the gateway serves the KMS API under, and add
+the headers under **Advanced settings → Gateway headers**.
+
+- The headers are sent on every request of the connection: the login, the
+  test, every search, listing and read, and the on-site diagnostics.
+- They belong to the connection, not to a person. On a per-user connection each
+  member still signs in with their own KMS login or token, and the same gateway
+  headers go with their requests.
+- **Values are secrets.** They are stored encrypted, and the API returns the
+  header names only. The edit form shows each saved header with an empty value
+  box: leave it empty to keep the saved value, type to replace it, or remove
+  the row to delete the header. Test connection follows the same rule, so an
+  unsaved change can be tested first.
+- `Authorization` and `Cookie` carry the KMS sign-in and cannot be gateway
+  headers, nor can `Host`, `Content-Length`, `Transfer-Encoding` or
+  `Connection`. A gateway that wants its own token in `Authorization` has to
+  take it in another header. A connection has at most 20 headers; a value is
+  plain printable text of up to 4096 characters.
+- A gateway usually refuses a request with 401 or 403, the statuses KMS uses
+  for a wrong login or token, so the two cannot be told apart. On a connection
+  with gateway headers a refused sign-in therefore also says to check the
+  header names and values. A connection that needs headers and has none gets
+  the plain sign-in message.
 
 ## Authentication
 
@@ -214,7 +244,7 @@ cancel keeps the entries found so far.
 
 Every tool call builds a new client, so a username/password connection would
 log in on every call. Instead, each server process keeps an in-memory session
-per identity (base URL, prefix, username, password):
+per identity (base URL, prefix, username, password, gateway headers):
 
 - A session is reused for up to 600 seconds. Nothing is written to disk or the
   database; the pool key is an HMAC with a per-process random secret, not the
@@ -230,7 +260,8 @@ per identity (base URL, prefix, username, password):
   with the login message plus "New login attempts with this account are paused
   for a few minutes." This keeps a wrong password from locking the KMS account
   through retries or the status sweep. Saving a corrected password is a new
-  identity and logs in at once.
+  identity and logs in at once. So is a corrected gateway header: a login the
+  gateway turned away for a wrong header is not held against the account.
 - **Test connection always logs in fresh**, but it honours the hold. So a
   password changed on the KMS side keeps working for tool calls for up to 600
   seconds in a process that holds a session, while the test reports the real
@@ -602,7 +633,86 @@ repository; no real tenant was contacted. The mock is
 boundary every unit and e2e test mocks. Everything the PDF leaves open (the
 prefix per endpoint, cookie or token sessions, the expiry answer, the type
 names of scenarios, date order, the query length limit, session limits, AI-text
-permissions) is handled defensively and listed as a live-probe item in
-`docs/feedback-loops/kms-lighthouse-connector.md`. The UI has not yet had its
-live pass on a running stack (P11). In particular, the diagnostics panel's timed-out
+permissions) is handled defensively and listed in the
+[live-probe checklist](#live-probe-checklist). The UI has not yet had its
+live pass on a running stack. In particular, the diagnostics panel's timed-out
 state (`calls_unknown` true, `calls_made` null) needs a render in a browser.
+
+## Live-probe checklist
+
+There is no tenant. When one exists, probe each item and record the answer
+here; each answer either confirms a default or changes one constant or setting.
+
+1. Which prefix serves each endpoint (`/kms/lh/api/...` or `/api/...`),
+   especially `ai_answers_item`.
+2. Whether `/login` sets a cookie, returns `data.token`, or both, and the
+   session lifetime.
+3. The expiry answer (401 or a redirect).
+4. Whether a tree call without `parentId` returns the top level (or `SUCCESS`
+   with `[]`).
+5. The `type` and `subType` of scenarios in search and in the tree.
+6. Whether item and scenario ids share one space.
+7. The day/month order of `dd/mm/yyyy` dates.
+8. Whether `/search/full` needs `layoutId`.
+9. The longest query `/search/full` accepts.
+10. The concurrent-session limit per account and the failed-login lockout
+    threshold.
+11. The actual types of `tabId` and `tabs[].id`.
+12. Whether `ai_answers_item` filters elements by the caller's permissions the
+    way `/public/item` does, and whether its `element_name` values match the
+    `/public/item` `elements` keys.
+13. Whether KMS has a logout endpoint that ends a `/login` session, and, with
+    item 10, whether the status-sweep probe churn (a new session about every
+    300 s per system-only connection) hits the concurrent-session limit. If it
+    does, `test_connection` gains a logout after the probe.
+14. Whether `ai_answers_item` `element_text` is plain text on a real tenant, and
+    what a tenant without the AI module answers (a 403, a 404, or an empty
+    answer).
+15. Whether scenario requests with `plainText=true` really return plain text
+    (no tags or entities in step text, labels and names).
+16. Whether a 406 comes only from step fetches (the mock answers 406 without
+    the v2 Accept header); a step that answers 406 renders
+    `(step not available)` and the not-loaded note.
+17. The real zero-hit `/search/full` answer and the name of its total field (the
+    client accepts `total`, `totalResults` or `numFound` equal to 0).
+18. Whether `/search/full` caps rows per page on the server side (a short page
+    ends paging).
+19. Whether `/login` accepts the credentials in the request body (`data=`)
+    instead of the query string (`params=`). If it does, the password can leave
+    the URL with a one-line change.
+20. The real path of `ai_answers_item`: the API doc's endpoint section gives
+    `/api/ai_answers_item`, its overview table lists it under the shared prefix.
+    Item 1's `prefix` check covers it as far as one call can.
+
+## Checklist items and diagnostics checks
+
+The on-site diagnostics answer the checklist above as far as one account
+and one safe read-only call can. Each `id` is a row of the report's `checks`.
+Run it at the install, then record the answers here.
+
+| Item | Check | What it reports |
+|---|---|---|
+| 1 | `prefix` | One authenticated GET per other known prefix; status and whether it served (`ai_answers_item` when an item was read, else the tree) |
+| 2 | `login` | Login status, cookie count and plain names, whether `data.token` exists, top-level key names. One run cannot measure the session lifetime |
+| 3 | `expiry` | The status of a request with no session, and whether it redirected |
+| 4 | `top_level` | Records at the top level, and at the root folder when one is set |
+| 5 | `types` | Counts of `type` and `subType` in the tree and in search |
+| 6 | `id_overlap` | Item ids, scenario ids and shared ids in the sample |
+| 7 | `dates` | Whether any first or second date field goes over 12 |
+| 8 | `search_layout` | Status and rows with and without `layoutId` when one is set |
+| 9 | `query_length` | The longest accepted of three sizes, up or down from the connector's limit |
+| 10 | `concurrent_sessions` | Always skipped: ask the KMS admin. Failed logins are never sent on purpose |
+| 11 | `field_types` | Python type names of `tabs[].id` and `elements.*.tabId` |
+| 12 | `ai_elements` | Element names only in the AI text or only in the item, and the common count. Always `warn`: repeat as a restricted user |
+| 13 | `logout` | Always skipped: ask the KMS admin |
+| 14 | `ai_text` | Plain, ambiguous and blank counts; the status codes when the module is absent |
+| 15 | `scenario_text` | Scenario strings with a tag or an entity |
+| 16 | `scenario_steps` | Status codes seen on step fetches |
+| 17 | `zero_hit` | Status, top-level and search-block key names, whether the connector can read it |
+| 18 | `page_rows` | Rows returned against rows requested, and the next page: a call the connector makes after a full page when `max_results` is above 50, otherwise an observation |
+| - | `network` | Whether this server reached KMS; else `dns`, `refused`, `timeout`, `blocked_route` or `connection_failed` (`egress_blocked` when the check runs before any call, `run_timed_out` when the route gave up on the run) |
+| - | `tls` | Whether the certificate is trusted; else `untrusted_certificate` (with the integer `verify_code`), `tls_failed` or `ca_bundle_unreadable` |
+| - | `session` | One read after the login, or with the API token, at the root when one is set: a refused session (`session_refused`) or token (`rejected`) ends the run at stage `login` |
+| - | `connector_browse` | `list_files` itself: entries listed, entries that are not folders, tree calls, and `capped` when 10 articles and scenarios or 10 tree calls cut the listing (folders do not count toward the 10). A proof row: `overall` `pass` needs all three |
+| - | `connector_search` | `search_files` itself: entries found and queries tried |
+| - | `connector_read` | `read_file` itself on a search hit, a listed entry, and more up to 2 items and 1 scenario: reads, usable, header-only, characters of body, `failed_reads`, and the kinds of error |

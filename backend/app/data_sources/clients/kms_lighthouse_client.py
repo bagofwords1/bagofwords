@@ -39,6 +39,7 @@ from urllib.parse import unquote, urlsplit
 import requests
 import urllib3
 from app.core.egress import pinned_session
+from app.data_sources.gateway_headers import GatewayHeaderError, open_gateway_headers
 
 from app.data_sources.clients.base import Capability, DataSourceClient, SearchStopped
 from app.data_sources.clients._file_source_common import DocumentText, FileTooLargeError, GlobScopeError
@@ -111,6 +112,17 @@ _NO_SESSION = (
     "Ask the KMS administrator whether this account may use the KMS API."
 )
 _HELD_AUTH = _USERPASS_AUTH + " New login attempts with this account are paused for a few minutes."
+# Added to a failed connection test whose refusal may be a gateway's, which
+# answers with the same statuses as KMS: a 403 on a connection that sends no
+# gateway headers, and any refused sign-in on one that does.
+_NO_GATEWAY_HINT = (
+    " If KMS is reached through an API gateway, add the headers it requires under "
+    "Advanced settings, Gateway headers."
+)
+_GATEWAY_HINT = (
+    " This connection sends gateway headers: if a gateway in front of KMS refused the request, "
+    "check their names and values."
+)
 _SESSION_REFUSED = (
     "KMS Lighthouse accepted the login but refused the session it returned. "
     "Ask the KMS administrator whether this account may use the KMS API."
@@ -209,9 +221,11 @@ _POOL: OrderedDict = OrderedDict()
 _POOL_LOCK = threading.Lock()
 
 
-def _pool_key(base: str, prefix: str, username: str, password: str) -> str:
+def _pool_key(base: str, prefix: str, username: str, password: str, gateway: str = "") -> str:
     # Length-prefixed fields, so no two identities join to the same text (a field may hold "\0" or ":").
-    message = "".join(f"{len(field)}:{field}" for field in (base, prefix, username, password))
+    # ``gateway`` is the connection's gateway headers: a login a gateway turned away for a wrong
+    # header is not held against the same account once the header is corrected.
+    message = "".join(f"{len(field)}:{field}" for field in (base, prefix, username, password, gateway))
     # surrogatepass: a lone surrogate from a JSON credential must not raise (with the password in .object).
     return hmac.new(_POOL_SECRET, message.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
@@ -1831,7 +1845,7 @@ class KmsLighthouseClient(DataSourceClient):
                  root_folder_id: int | None = None, include_offline: bool = False, allow_http: bool = False,
                  max_results: int = _DEFAULT_MAX_RESULTS, index_mode: str = "none",
                  username: str | None = None, password: str | None = None, api_token: str | None = None,
-                 auth_type: str | None = None, **kwargs):
+                 auth_type: str | None = None, gateway_headers: dict | None = None, **kwargs):
         prefix = (api_prefix or _DEFAULT_PREFIX).strip().rstrip("/") or _DEFAULT_PREFIX
         if not _PREFIX_RE.match(prefix) or any(seg in (".", "..") for seg in prefix.split("/")):
             raise KmsError("API path prefix must be a plain path such as /kms/lh/api.")
@@ -1886,11 +1900,25 @@ class KmsLighthouseClient(DataSourceClient):
         self._username = username if self.auth_method == "userpass" else None
         self._password = password if self.auth_method == "userpass" else None
         self._api_token = api_token if self.auth_method == "token" else None
+        # Headers an API gateway in front of KMS requires (an API key, say),
+        # sent on every request beside the KMS sign-in. The message of a
+        # refused header names it and never holds its value.
+        try:
+            self._gateway_headers = open_gateway_headers(gateway_headers)
+        except GatewayHeaderError as refused:
+            message = str(refused)
+        else:
+            message = None
+        # Raised outside the except block so no exception chain carries a value.
+        if message is not None:
+            raise KmsError(message)
 
         # Login state lives in the process pool entry for this identity (ADR-6),
         # shared with every other instance built for it. Each thread-local
         # session re-applies it whenever the entry's generation moves ahead.
-        self._entry = (_pool_entry(_pool_key(self._base, prefix, username, password))
+        gateway = "".join(f"{len(name)}:{name.lower()}{len(value)}:{value}"
+                          for name, value in sorted(self._gateway_headers.items(), key=lambda kv: kv[0].lower()))
+        self._entry = (_pool_entry(_pool_key(self._base, prefix, username, password, gateway))
                        if self.auth_method == "userpass" else None)
         self._local = threading.local()
         # Tree levels seen by this instance (one tool call): parent id (None: top level) -> records.
@@ -1922,6 +1950,8 @@ class KmsLighthouseClient(DataSourceClient):
         session = pinned_session()
         session.trust_env = False
         session.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
+        # First, so nothing the connector sets itself can be replaced by one.
+        session.headers.update(self._gateway_headers)
         session.headers["Accept"] = "application/json"
         return session
 
@@ -2262,6 +2292,12 @@ class KmsLighthouseClient(DataSourceClient):
                 result["login_refused"] = "session_refused"
             elif getattr(exc, "kind", None) == "auth":
                 result["login_refused"] = "held" if str(exc) == _HELD_AUTH else "rejected"
+            if getattr(exc, "kind", None) in ("auth", "forbidden") and self._gateway_headers:
+                result["message"] += _GATEWAY_HINT
+            elif getattr(exc, "kind", None) == "forbidden":
+                # KMS answers a bad sign-in with 401; a 403 on the first read may
+                # be a gateway that wants a header this connection does not send.
+                result["message"] += _NO_GATEWAY_HINT
             return result
         except Exception as exc:
             # The class name only: the exception text may hold a URL or a secret.

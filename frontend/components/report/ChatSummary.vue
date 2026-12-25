@@ -336,6 +336,7 @@ function webhookIcon(source: string): string {
   switch ((source || '').toLowerCase()) {
     case 'github': return 'heroicons-code-bracket-square'
     case 'jira': return 'heroicons-bug-ant'
+    case 'linear': return 'heroicons-view-columns'
     default: return 'heroicons-bolt'
   }
 }

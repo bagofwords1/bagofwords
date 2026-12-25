@@ -25,6 +25,7 @@ from app.models.connection_table import ConnectionTable, KIND_BOW, KIND_TABLE
 from app.models.connection_tool import ConnectionTool
 from app.models.data_source import DataSource
 from app.dependencies import get_current_organization
+from app.data_sources.gateway_headers import mask_config
 from app.services.connection_service import ConnectionService, connectors_deleted_with
 from app.services.ssh_host_keys import SSHHostKeyRequest, discover_host_keys
 from app.core.permissions_decorator import (
@@ -583,7 +584,7 @@ async def get_connection(
         auth_policy=connection.auth_policy,
         allowed_user_auth_modes=allowed_user_auth_modes,
         member_bindings=(connection.member_bindings or None) if can_manage else None,
-        config=config or {},
+        config=mask_config(config or {}),
         last_synced_at=_iso_utc(connection.last_synced_at),
         organization_id=str(connection.organization_id),
         table_count=0 if connection.type in _TOOL_PROVIDER_TYPES else _catalog_tables,
@@ -799,6 +800,7 @@ async def test_connection_params(
         config=data.config,
         credentials=data.credentials,
         shared_credentials=getattr(data, "auth_policy", None) != "user_required",
+        form_config=True,
     )
     return result
 

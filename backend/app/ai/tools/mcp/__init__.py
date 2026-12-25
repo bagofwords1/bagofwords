@@ -27,16 +27,20 @@ from .entities import DescribeEntityMCPTool, ListEntitiesMCPTool
 from .schema_tools import DescribeTablesMCPTool, EditSchemaMCPTool
 from .app_tools import GetVisualizationMCPTool, GetArtifactDataMCPTool
 from .get_artifact import GetArtifactMCPTool
+from .artifact_sharing import ArtifactSettingsMCPTool, ListArtifactsMCPTool
+from .read_query import ReadQueryMCPTool
+from .file_upload import CreateFileUploadMCPTool
 from .run_completion import RunCompletionTool, GetCompletionTool, StopCompletionTool
 from .discovery import ListModelsTool, ListReportsTool, GetReportTool
 
 from .evals import (
     SearchEvalsMCPTool, CreateEvalMCPTool, EditEvalMCPTool, RunEvalMCPTool,
-    StopEvalRunMCPTool, GetEvalRunsMCPTool, GetEvalRunMCPTool,
+    StopEvalRunMCPTool, GetEvalRunsMCPTool, GetEvalRunMCPTool, ListEvalSuitesMCPTool,
 )
 
 MCP_TOOLS = {
     "search_evals": SearchEvalsMCPTool,
+    "list_eval_suites": ListEvalSuitesMCPTool,
     "create_eval": CreateEvalMCPTool,
     "edit_eval": EditEvalMCPTool,
     "run_eval": RunEvalMCPTool,
@@ -52,12 +56,16 @@ MCP_TOOLS = {
     "list_reports": ListReportsTool,
     "get_report": GetReportTool,
     "create_report": CreateReportTool,
+    "create_file_upload": CreateFileUploadMCPTool,
     "get_context": GetContextTool,
     "inspect_data": InspectDataMCPTool,
     "create_data": CreateDataMCPTool,
+    "read_query": ReadQueryMCPTool,
     "create_artifact": CreateArtifactMCPTool,
     "edit_artifact": EditArtifactMCPTool,
     "get_artifact": GetArtifactMCPTool,
+    "list_artifacts": ListArtifactsMCPTool,
+    "artifact_settings": ArtifactSettingsMCPTool,
     "manage_artifact_resources": ManageArtifactResourcesMCPTool,
     "send_email": SendEmailMCPTool,
     # Which BOW release this server runs

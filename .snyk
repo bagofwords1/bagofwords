@@ -492,6 +492,48 @@ ignore:
           which is unaffected. Re-review on expiry; drop and bump once a fixed
           pdfminer.six ships.
         expires: 2027-03-21T00:00:00.000Z
+  # CVE-2026-156183 (GHSA-rvrg-hgq3-7xhv) — Allocation of Resources Without
+  # Limits or Throttling in pypdf (High, CVSS 3.1 8.7, CWE-770), disclosed
+  # 2026-12-20. pypdf through 7.4.2 caches decoded object streams, /ToUnicode
+  # CMaps and embedded Type1 font programs in `decoded_self` for the lifetime of
+  # the reader, so a SMALL crafted PDF with many highly compressed streams can
+  # exhaust memory during parsing or text extraction (worker OOM / DoS). NO
+  # INSTALLABLE FIX EXISTS: every released version incl. the latest 7.4.2 is
+  # affected (Snyk semver '[0,]', fixedIn []; not upgradable, not patchable); the
+  # upstream fix is the still-unreleased commit
+  # 2550097432a05e044155ddc3be1266c6b3e181a3 (py-pdf/pypdf PR #4676), which swaps
+  # three internal get_data() reads for _get_data_without_caching(). Impact is
+  # availability-only (C:N/I:N/A:H): memory exhaustion recoverable on restart, no
+  # data exposure or integrity impact. REACHABLE from uploads but memory-BOUNDED:
+  # every live pypdf parse now runs in a short-lived child process capped by
+  # RLIMIT_AS (512 MiB) + RLIMIT_CPU (8s) + a 12s wall timeout — artifact PDF
+  # (app/services/artifact_pdf.py) and upload preview
+  # (app/services/file_preview.py:_preview_pdf, hardened in this change) — so a
+  # crafted PDF can at most kill a recoverable child, never the API worker.
+  # Data-source text extraction (app/data_sources/clients/_document_text.py) uses
+  # pypdfium2 / PDFium, a different engine unaffected by this CVE. The page/char
+  # caps in file_preview bound only the OUTPUT, not decode memory, so the
+  # subprocess isolation is the actual control. Time-boxed with the Dec cohort;
+  # re-review on expiry — drop and bump the moment a fixed pypdf ships, and
+  # re-check reachability if a new in-process pypdf caller is added. Mirrored in
+  # backend/.snyk (the backend pip scan reads that file, not this one).
+  SNYK-PYTHON-PYPDF-24636147:
+    - '*':
+        reason: >-
+          Allocation of Resources (CVE-2026-156183, CWE-770) in pypdf <= 7.4.2:
+          decoded object streams / ToUnicode CMaps / Type1 fonts are cached in
+          decoded_self, so a small crafted PDF with many highly compressed
+          streams exhausts memory during parse / text extraction (worker OOM).
+          No installable fix (every version incl. the latest 7.4.2 affected,
+          semver '[0,]', fixedIn []; upstream fix is unreleased commit 2550097 /
+          PR #4676). Availability-only (C:N/I:N/A:H), recoverable on restart.
+          Every live pypdf parse now runs in a short-lived child capped by
+          RLIMIT_AS (512 MiB) + RLIMIT_CPU + wall timeout (artifact_pdf.py and
+          file_preview.py _preview_pdf, which also rejects files over 10 MB), so a crafted PDF can at most kill a
+          recoverable child, never the API worker; data-source text extraction
+          uses pypdfium2 / PDFium, a different engine unaffected. Re-review on
+          expiry; drop and bump once a fixed pypdf ships.
+        expires: 2027-03-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'

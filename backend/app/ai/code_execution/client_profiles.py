@@ -221,6 +221,8 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2636"),
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
+    _refused("loki_client", "LokiClient", "LogQL with no declared renderer, loki_client.py:206"),
+    _refused("tempo_client", "TempoClient", "TraceQL with no declared renderer, tempo_client.py:208"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
              "Metrics / Logs Insights spec with no declared renderer, aws_cloudwatch_client.py:685"),
     _refused("cognos_client", "CognosClient",
@@ -255,7 +257,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("dynamodb_client", "DynamodbClient", "PartiQL with no declared renderer, dynamodb_client.py:212"),
     _refused("documentum_client", "DocumentumClient", f"{_FILE}, documentum_client.py:629"),
     _refused("sharepoint_onprem_client", "SharepointOnpremClient", f"{_FILE}, sharepoint_onprem_client.py:360"),
-    _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2657"),
+    _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2693"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:588"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
     _refused("teamcenter_client", "TeamcenterClient", f"{_JSON}, teamcenter_client.py:1347"),
@@ -343,6 +345,12 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_LANGUAGE}: Cosmos DB NoSQL query text through query_items, cosmosdb_client.py:209"),
     _exempt("prometheus_client", "PrometheusClient",
             f"{_LANGUAGE}: PromQL to /api/v1/query and /api/v1/query_range only, prometheus_client.py:453"),
+    _exempt("loki_client", "LokiClient",
+            f"{_LANGUAGE}: LogQL to /loki/api/v1/query and /loki/api/v1/query_range only, every request a GET, "
+            "loki_client.py:243"),
+    _exempt("tempo_client", "TempoClient",
+            f"{_LANGUAGE}: TraceQL to the search and metrics endpoints, or a hex trace ID, every request a GET, "
+            "tempo_client.py:238"),
     _exempt("aws_cloudwatch_client", "AwsCloudWatchClient",
             f"{_LANGUAGE}: Logs Insights start_query and metric reads only, aws_cloudwatch_client.py:456"),
     _exempt("elasticsearch_client", "ElasticsearchClient",
@@ -425,7 +433,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("documentum_client", "DocumentumClient", f"{_SPEC}: document id read by GET, documentum_client.py:296"),
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
             f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:156"),
-    _exempt("kms_lighthouse_client", "KmsLighthouseClient", f"{_SPEC}: item id read by GET, kms_lighthouse_client.py:2174"),
+    _exempt("kms_lighthouse_client", "KmsLighthouseClient", f"{_SPEC}: item id read by GET, kms_lighthouse_client.py:2204"),
     # Confluence and Jira Data Center: every request is one GET (_atlassian_dc_http.py:234).
     _exempt("confluence_dc_client", "ConfluenceDcClient",
             f"{_SPEC}: page id read by GET (confluence_dc_client.py:588), "

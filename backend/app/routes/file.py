@@ -1,10 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
 from fastapi.responses import Response
 from sqlalchemy import select
+from starlette.datastructures import Headers
 from typing import Optional
 import asyncio
+import mimetypes
 import os
 import re
+import tempfile
 from urllib.parse import quote
 
 from app.services.file_service import FileService
@@ -55,6 +58,12 @@ async def upload_file(request: Request, file: UploadFile = File(...), report_id:
             'data_source', [str(data_source_id)], 'manage',
         )
     result = await file_service.upload_file(db, file, current_user, organization, report_id, data_source_id)
+    await _record_upload(db, request, file, result, current_user, organization, report_id, data_source_id)
+    return result
+
+
+async def _record_upload(db, request, file, result, current_user, organization, report_id, data_source_id=None,
+                         **details) -> None:
     try:
         await audit_service.log(
             db=db,
@@ -63,7 +72,8 @@ async def upload_file(request: Request, file: UploadFile = File(...), report_id:
             user_id=current_user.id,
             resource_type="file",
             resource_id=result.id,
-            details={"filename": file.filename, "content_type": file.content_type, "data_source_id": data_source_id},
+            details={"filename": file.filename, "content_type": file.content_type, "data_source_id": data_source_id,
+                     **details},
             request=request,
         )
     except Exception:
@@ -81,7 +91,85 @@ async def upload_file(request: Request, file: UploadFile = File(...), report_id:
                   "content_type": file.content_type},
             target_type="file", target_id=str(result.id),
         )
+
+
+@router.put("/files/uploads/{file_id}", response_model=FileSchema)
+async def upload_with_link(
+    file_id: str,
+    token: str,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Store the request body as the file an upload link was made for.
+
+    No session: the link (MCP create_file_upload) is the capability. It names
+    the person, the report and the file, and everything they need to upload it
+    in the web app is checked again here, so removing them from the
+    organization, taking the permission away or turning MCP off ends the links
+    they hold."""
+    from app.core.file_tokens import UPLOAD_MAX_BYTES, decode_upload_token
+
+    claims = decode_upload_token(token, file_id)
+    if claims is None:
+        raise HTTPException(status_code=403, detail="Invalid or expired upload link")
+    too_large = HTTPException(
+        status_code=413, detail=f"The file is larger than {UPLOAD_MAX_BYTES // (1024 * 1024)} MB.")
+    declared = request.headers.get("content-length") or ""
+    if declared.isdigit() and int(declared) > UPLOAD_MAX_BYTES:
+        raise too_large
+    with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as body:
+        # Read before the first query, so a slow upload holds no database
+        # connection. Counted as it arrives: a chunked body declares no length.
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > UPLOAD_MAX_BYTES:
+                raise too_large
+            body.write(chunk)
+        if not size:
+            raise HTTPException(status_code=400, detail="The upload is empty: send the file as the request body.")
+        body.seek(0)
+        user, organization = await _authorize_upload_link(db, file_id, claims)
+        content_type = mimetypes.guess_type(claims["name"])[0] or "application/octet-stream"
+        file = UploadFile(body, size=size, filename=claims["name"], headers=Headers({"content-type": content_type}))
+        result = await file_service.upload_file(db, file, user, organization, claims["rid"], file_id=file_id)
+    await _record_upload(db, request, file, result, user, organization, claims["rid"], channel="mcp")
     return result
+
+
+async def _authorize_upload_link(db: AsyncSession, file_id: str, claims: dict) -> tuple[User, Organization]:
+    """The person and organization of an upload link, if the upload is still theirs to make."""
+    from sqlalchemy.orm import lazyload
+    from app.core.permission_resolver import assert_principal_belongs_to_org
+    from app.core.permissions_decorator import require_org_permission
+    from app.core.request_org import set_request_organization_id
+    from app.core.request_origin import mark_programmatic_request
+    from app.core.workspace_access import assert_workspace_access
+
+    user = await db.get(User, claims["uid"])
+    organization = await db.get(Organization, claims["org"])
+    if user is None or not user.is_active or organization is None:
+        raise HTTPException(status_code=403, detail="Invalid or expired upload link")
+    settings = await organization.get_settings(db)
+    if not getattr(settings.get_config("mcp_enabled"), "value", False):
+        raise HTTPException(status_code=403, detail="MCP integration is not enabled for this organization")
+    # As the MCP call that made the link (routes/mcp.py, mcp_auth).
+    mark_programmatic_request()
+    await assert_principal_belongs_to_org(db, user, organization.id)
+    await assert_workspace_access(db, user, str(organization.id))
+    set_request_organization_id(str(organization.id))
+    await require_org_permission(db, str(user.id), str(organization.id), "manage_files")
+    report = (await db.execute(
+        select(Report).options(lazyload("*")).where(
+            Report.id == claims["rid"], Report.organization_id == organization.id, Report.deleted_at.is_(None),
+        )
+    )).scalar_one_or_none()
+    if not file_access.user_owns_report(user, report) or report.status == "archived":
+        raise HTTPException(status_code=404, detail="Report not found")
+    if await db.scalar(select(FileModel.id).where(FileModel.id == file_id)):
+        raise HTTPException(status_code=409, detail="This upload link was already used.")
+    return user, organization
+
 
 @router.post("/data_sources/{data_source_id}/files", response_model=FileSchema)
 @requires_resource_permission('data_source', 'manage')

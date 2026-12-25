@@ -27,6 +27,8 @@ async def scoped_service(db, user, organization, data, manage=False):
 
 class ManageArtifactResourcesMCPTool(MCPTool):
     name = "manage_artifact_resources"
+    read_only_hint = False
+    destructive_hint = True
     description = "Read, create, update or delete artifact collection schemas, file resources and AI operation configuration. Never edits user records. Read first for revisions; mutations require a stable idempotency key. Permissions reuse existing identities/groups and do not change sharing."
 
     @property

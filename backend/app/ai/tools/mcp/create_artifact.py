@@ -40,12 +40,15 @@ class CreateArtifactMCPTool(MCPTool):
     """
 
     name = "create_artifact"
+    read_only_hint = False
+    destructive_hint = False
     counts_as_prompt = True
     description = (
-        "Create a dashboard or slide presentation from existing visualizations. "
-        "Automatically uses all successful visualizations in the report (up to 10). "
+        "Create a dashboard, slide presentation or written document. "
+        "Dashboards and slides use all successful visualizations in the report (up to 10). "
         "Supports 'page' mode for interactive dashboards or 'slides' mode for presentations. "
         "Call create_data first to generate visualizations, then use this to compose them. "
+        "For a document (report, memo, analysis) pass mode 'doc' and write it yourself in markdown. "
         "Each call makes a NEW artifact: to change an existing one, use edit_artifact with its "
         "artifact_id. The result's artifact_id stays the same across edits; version counts them."
     )
@@ -70,11 +73,25 @@ class CreateArtifactMCPTool(MCPTool):
         input_data = MCPCreateArtifactInput(**args)
 
         # Validate mode
-        if input_data.mode not in ("page", "slides"):
+        if input_data.mode not in ("page", "slides", "doc"):
             return MCPCreateArtifactOutput(
                 report_id=input_data.report_id,
                 success=False,
-                error_message=f"Invalid mode '{input_data.mode}'. Must be 'page' or 'slides'.",
+                error_message=f"Invalid mode '{input_data.mode}'. Must be 'page', 'slides' or 'doc'.",
+            ).model_dump()
+        problem = None
+        if input_data.mode == "doc":
+            if not (input_data.markdown or "").strip():
+                problem = "A document needs its text in markdown."
+            elif input_data.code is not None or input_data.resources is not None:
+                problem = "code and resources are for dashboards; a document takes markdown."
+        elif input_data.markdown is not None:
+            problem = "markdown is for documents: pass mode 'doc' with it."
+        elif not input_data.prompt.strip():
+            problem = "prompt is required: describe the dashboard or presentation."
+        if problem:
+            return MCPCreateArtifactOutput(
+                report_id=input_data.report_id, success=False, mode=input_data.mode, error_message=problem,
             ).model_dump()
 
         # Load report as ORM model (preserves Connection.get_credentials())
@@ -93,6 +110,9 @@ class CreateArtifactMCPTool(MCPTool):
         tracking = await self._create_tracking_context(
             db, user, organization, report, self.name, args
         )
+
+        if input_data.mode == "doc":
+            return await self._create_doc(input_data, db, user, organization, report, tracking)
 
         # Build rich context
         rich_ctx = await build_rich_context(
@@ -280,6 +300,44 @@ class CreateArtifactMCPTool(MCPTool):
             visualization_ids=included_viz_ids,
             mode=input_data.mode,
             url=url,
+        ).model_dump()
+
+    async def _create_doc(self, input_data, db, user, organization, report, tracking) -> Dict[str, Any]:
+        """A document the caller wrote, saved by the in-app create_doc tool."""
+        from app.ai.tools.implementations._doc_markdown import heading_outline
+        from app.ai.tools.implementations.create_doc import CreateDocTool
+        from app.settings.config import settings
+
+        report_id = str(report.id)
+        headings = heading_outline(input_data.markdown)
+        title = input_data.title or (headings[0].lstrip("# ").strip() if headings else "") or "Document"
+        output: Dict[str, Any] = {}
+        async for event in CreateDocTool().run_stream(
+            {"title": title, "markdown": input_data.markdown},
+            {"db": db, "user": user, "organization": organization, "report": report},
+        ):
+            if event.type == "tool.end":
+                output = event.payload.get("output") or {}
+        saved = await resolve_artifact(
+            db, output.get("doc_id"), organization_id=str(organization.id), report_id=report_id,
+        ) if output.get("success") is not False else None
+        if saved is None:
+            error = str(output.get("error") or "The document could not be saved.")
+            await self._finish_tracking(db, tracking, success=False, summary=error)
+            return MCPCreateArtifactOutput(
+                report_id=report_id, success=False, mode="doc", error_message=error,
+            ).model_dump()
+        # Read before tracking commits and expires the row.
+        ref = artifact_ref(saved.requested)
+        viz_ids = [str(v) for v in output.get("visualization_ids") or []]
+        await self._finish_tracking(
+            db, tracking, success=True, summary=f"Created document '{title}'",
+            result_json={"artifact_id": ref["version_id"]}, created_visualization_ids=viz_ids,
+        )
+        return MCPCreateArtifactOutput(
+            report_id=report_id, success=True, **ref, resource_artifact_id=ref["artifact_id"], mode="doc",
+            visualization_count=len(viz_ids), visualization_ids=viz_ids,
+            url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={ref['version_id']}",
         ).model_dump()
 
     async def _fetch_successful_visualizations(

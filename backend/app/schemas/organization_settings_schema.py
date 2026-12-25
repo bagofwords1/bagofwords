@@ -537,6 +537,7 @@ class OrganizationSettingsConfig(BaseModel):
     # stored as 30 so that env var keeps working for organizations that never
     # chose a value. Range in app/data_sources/fast/limits.py.
     custom_table_max_minutes: FeatureConfig = FeatureConfig(value=0, name="Cache refresh timeout (minutes)", description="How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440.", is_lab=False, editable=True)
+    enable_bow_help: FeatureConfig = FeatureConfig(value=True, name="BOW Help", description="Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps.", is_lab=False, editable=True)
     enable_agent_notes: FeatureConfig = FeatureConfig(value=True, name="Agent Notes", description="Let the agent keep per-report working notes (a scratchpad) it writes and reads while answering — plans, findings, and todos. Notes are shown in the report but are not shared knowledge. When off, the note tools are hidden and notes are not injected into context.", is_lab=True, editable=True)
     # Agent check-ins (lab): after a chat turn, the agent may quietly plan ONE
     # follow-up in the same report; a judge decides at fire time whether to run
