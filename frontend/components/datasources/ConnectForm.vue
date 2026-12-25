@@ -49,6 +49,24 @@
               </div>
               <button type="button" @click="kvAdd(field.field_name)" class="text-xs text-blue-600 hover:text-blue-700 font-medium">{{ $t('data.kvAdd') }}</button>
             </div>
+            <!-- Secret key/values (gateway headers): the server never sends a saved
+                 value back, so a saved row shows its name and an empty value box;
+                 leaving the box empty keeps what is saved. -->
+            <div v-else-if="uiType(field) === 'secret_keyvalue'" class="space-y-1.5" :data-test="`secret-kv-${field.field_name}`">
+              <div v-for="(row, idx) in (kvRowsMap[field.field_name] || [])" :key="idx" class="flex items-center gap-2">
+                <UInput v-model="row.k" class="w-1/2" size="sm" autocomplete="off" spellcheck="false"
+                  :placeholder="$t('data.kvHeaderName')" :aria-label="$t('data.kvHeaderName')"
+                  @update:model-value="kvSync(field.field_name)" />
+                <UInput v-model="row.v" class="w-1/2" size="sm" type="password" autocomplete="new-password"
+                  :placeholder="kvRowSaved(row) ? $t('data.kvSecretSaved') : $t('data.kvSecretValue')"
+                  :aria-label="$t('data.kvSecretValue')"
+                  @update:model-value="kvSync(field.field_name)" />
+                <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-x-mark"
+                  :aria-label="$t('data.kvRemoveHeader')" :title="$t('data.kvRemoveHeader')"
+                  @click="kvRemove(field.field_name, idx)" />
+              </div>
+              <UButton color="blue" variant="link" size="xs" :padded="false" @click="kvAdd(field.field_name)">{{ $t('data.kvAddHeader') }}</UButton>
+            </div>
             <!-- Object/array config (e.g. custom headers, endpoint definitions): edit the
                  actual JSON instead of rendering "[object Object]" into a text input. -->
             <div v-else-if="isJsonField(field)">
@@ -259,13 +277,40 @@ const formData = reactive<{ config: Record<string, any>; credentials: Record<str
 // Editable rows backing any `ui:type: keyvalue` config field, keyed by field name.
 // The flat object in formData.config stays the source of truth that gets submitted;
 // these rows are just the UI representation we sync back on every edit.
-const kvRowsMap = reactive<Record<string, Array<{ k: string; v: string }>>>({})
+// `savedName` marks a row of a `secret_keyvalue` field that is saved on the
+// server: its value never comes back, and an empty value box keeps it.
+const kvRowsMap = reactive<Record<string, Array<{ k: string; v: string; savedName?: string }>>>({})
 
-function kvInit(fieldName: string) {
+// Names saved on the server per `secret_keyvalue` field, taken from the
+// connection as loaded (the API returns each saved name with an empty value).
+const savedSecretNames = reactive<Record<string, string[]>>({})
+
+function captureSavedSecretNames(savedConfig: Record<string, any>) {
+  const configProps = fields.value?.config?.properties || {}
+  for (const [fieldName, schema] of Object.entries<any>(configProps)) {
+    if (schema?.['ui:type'] !== 'secret_keyvalue') continue
+    const saved = savedConfig?.[fieldName]
+    savedSecretNames[fieldName] = saved && typeof saved === 'object' && !Array.isArray(saved) ? Object.keys(saved) : []
+  }
+}
+
+function isKeyValueType(t: any): boolean {
+  return t === 'keyvalue' || t === 'secret_keyvalue'
+}
+
+function kvRowSaved(row: { k: string; v: string; savedName?: string }): boolean {
+  return !!row.savedName && row.savedName === String(row.k || '').trim()
+}
+
+function kvInit(fieldName: string, secret: boolean = false) {
   const cur = (formData.config as any)[fieldName]
-  const rows: Array<{ k: string; v: string }> = []
+  const rows: Array<{ k: string; v: string; savedName?: string }> = []
   if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
-    for (const [k, v] of Object.entries(cur)) rows.push({ k, v: v == null ? '' : String(v) })
+    for (const [k, v] of Object.entries(cur)) {
+      const value = v == null ? '' : String(v)
+      const saved = secret && value === '' && (savedSecretNames[fieldName] || []).includes(k)
+      rows.push(saved ? { k, v: '', savedName: k } : { k, v: value })
+    }
   }
   // Start collapsed (just the "+ Add parameter" button) when there's nothing to show.
   kvRowsMap[fieldName] = rows
@@ -297,7 +342,7 @@ function kvRemove(fieldName: string, idx: number) {
 function initKeyValueFields() {
   const configProps = fields.value?.config?.properties || {}
   for (const [fieldName, schema] of Object.entries<any>(configProps)) {
-    if ((schema?.['ui:type']) === 'keyvalue') kvInit(fieldName)
+    if (isKeyValueType(schema?.['ui:type'])) kvInit(fieldName, schema?.['ui:type'] === 'secret_keyvalue')
   }
 }
 
@@ -309,7 +354,7 @@ const jsonErrorMap = reactive<Record<string, boolean>>({})
 
 function isJsonField(field: any): boolean {
   const t = field?.type
-  return ((t === 'object' || t === 'array') || uiType(field) === 'json') && uiType(field) !== 'keyvalue'
+  return ((t === 'object' || t === 'array') || uiType(field) === 'json') && !isKeyValueType(uiType(field))
 }
 
 function jsonInit(field: any) {
@@ -634,6 +679,7 @@ async function fetchFields() {
         // Exclude auth_type from hydrated config to avoid sending it during tests
         const { auth_type: _ignoredAuthType, ...restConfig } = (iv.config || {})
         formData.config = { ...formData.config, ...restConfig }
+        captureSavedSecretNames(restConfig)
         initKeyValueFields()
         initJsonFields()
         formData.credentials = { ...formData.credentials, ...(iv.credentials_meta || {}), ...(iv.credentials || {}) }
@@ -661,7 +707,7 @@ function initFormDefaults(preserveExisting: boolean = false) {
   const configProps = fields.value?.config?.properties || null
   if (configProps) {
     Object.entries(configProps).forEach(([k, v]: any) => {
-      if (v?.['ui:type'] === 'keyvalue') nextConfig[k] = (v?.default && typeof v.default === 'object') ? { ...v.default } : {}
+      if (isKeyValueType(v?.['ui:type'])) nextConfig[k] = (v?.default && typeof v.default === 'object') ? { ...v.default } : {}
       else if (v?.type === 'object' || v?.type === 'array' || v?.['ui:type'] === 'json') nextConfig[k] = (v?.default != null) ? v.default : (v?.type === 'object' ? {} : [])
       else nextConfig[k] = v?.default ?? ''
     })

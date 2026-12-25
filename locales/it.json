@@ -5586,6 +5586,15 @@
     "kvValue": "Valore",
     "kvRemove": "Rimuovi parametro",
     "kvAdd": "+ Aggiungi parametro",
+    "kvHeaderName": "Nome dell’intestazione",
+    "kvSecretValue": "Valore",
+    "kvSecretSaved": "Salvato. Lascia vuoto per mantenerlo",
+    "kvRemoveHeader": "Rimuovi intestazione",
+    "kvAddHeader": "+ Aggiungi intestazione",
+    "gatewayHeaders": {
+      "title": "Intestazioni del gateway",
+      "description": "Intestazioni che un gateway API davanti al server richiede a ogni richiesta, ad esempio una chiave API. I valori sono salvati cifrati e non vengono più mostrati."
+    },
     "invalidJson": "JSON non valido — correggi per continuare.",
     "indexing": "Indicizzazione",
     "indexingFailed": "Indicizzazione non riuscita",

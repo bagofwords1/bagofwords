@@ -25,6 +25,7 @@ Create a connection of type **KMS Lighthouse** and fill in:
 | Include offline content | `include_offline` | off | Also show content that is not Online (drafts, offline). |
 | Max results | `max_results` | 200 | 1 to 1000. Upper bound on articles and scenarios returned by one search or one listing. Folders do not count. |
 | Allow HTTP (test labs only) | `allow_http` | off | Allows plain HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments. |
+| Gateway headers (under Advanced settings) | `gateway_headers` | none | Fixed HTTP headers sent on every request, for a tenant that is reached through an API gateway. See [Behind an API gateway](#behind-an-api-gateway). |
 
 A hidden `index_mode` field accepts only `none` (live only). The base URL goes
 through the platform egress check like every other connector's destination.
@@ -64,6 +65,35 @@ more per test when a layout is set.
 
 **Indexing.** The registry declares `catalog_ownership="none"`, so a new KMS
 connection skips the indexing step and the file count shown for it is always 0.
+
+## Behind an API gateway
+
+Some tenants are reachable only through an API gateway that wants a header of
+its own on every request (an API key, a subscription key, a routing tag), on
+top of the KMS sign-in. Set the KMS Lighthouse URL to the gateway address, set
+the API path prefix to the path the gateway serves the KMS API under, and add
+the headers under **Advanced settings → Gateway headers**.
+
+- The headers are sent on every request of the connection: the login, the
+  test, every search, listing and read, and the on-site diagnostics.
+- They belong to the connection, not to a person. On a per-user connection each
+  member still signs in with their own KMS login or token, and the same gateway
+  headers go with their requests.
+- **Values are secrets.** They are stored encrypted, and the API returns the
+  header names only. The edit form shows each saved header with an empty value
+  box: leave it empty to keep the saved value, type to replace it, or remove
+  the row to delete the header. Test connection follows the same rule, so an
+  unsaved change can be tested first.
+- `Authorization` and `Cookie` carry the KMS sign-in and cannot be gateway
+  headers, nor can `Host`, `Content-Length`, `Transfer-Encoding` or
+  `Connection`. A gateway that wants its own token in `Authorization` has to
+  take it in another header. A connection has at most 20 headers; a value is
+  plain printable text of up to 4096 characters.
+- A gateway usually refuses a request with 401 or 403, the statuses KMS uses
+  for a wrong login or token, so the two cannot be told apart. On a connection
+  with gateway headers a refused sign-in therefore also says to check the
+  header names and values. A connection that needs headers and has none gets
+  the plain sign-in message.
 
 ## Authentication
 
@@ -214,7 +244,7 @@ cancel keeps the entries found so far.
 
 Every tool call builds a new client, so a username/password connection would
 log in on every call. Instead, each server process keeps an in-memory session
-per identity (base URL, prefix, username, password):
+per identity (base URL, prefix, username, password, gateway headers):
 
 - A session is reused for up to 600 seconds. Nothing is written to disk or the
   database; the pool key is an HMAC with a per-process random secret, not the
@@ -230,7 +260,8 @@ per identity (base URL, prefix, username, password):
   with the login message plus "New login attempts with this account are paused
   for a few minutes." This keeps a wrong password from locking the KMS account
   through retries or the status sweep. Saving a corrected password is a new
-  identity and logs in at once.
+  identity and logs in at once. So is a corrected gateway header: a login the
+  gateway turned away for a wrong header is not held against the account.
 - **Test connection always logs in fresh**, but it honours the hold. So a
   password changed on the KMS side keeps working for tool calls for up to 600
   seconds in a process that holds a session, while the test reports the real

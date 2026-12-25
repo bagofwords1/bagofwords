@@ -5586,6 +5586,15 @@
     "kvValue": "Wert",
     "kvRemove": "Parameter entfernen",
     "kvAdd": "+ Parameter hinzufügen",
+    "kvHeaderName": "Header-Name",
+    "kvSecretValue": "Wert",
+    "kvSecretSaved": "Gespeichert. Leer lassen, um ihn zu behalten",
+    "kvRemoveHeader": "Header entfernen",
+    "kvAddHeader": "+ Header hinzufügen",
+    "gatewayHeaders": {
+      "title": "Gateway-Header",
+      "description": "Header, die ein API-Gateway vor dem Server bei jeder Anfrage verlangt, etwa ein API-Schlüssel. Die Werte werden verschlüsselt gespeichert und nicht wieder angezeigt."
+    },
     "invalidJson": "Ungültiges JSON — zum Fortfahren korrigieren.",
     "indexing": "Indizierung",
     "indexingFailed": "Indizierung fehlgeschlagen",

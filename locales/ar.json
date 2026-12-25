@@ -5586,6 +5586,15 @@
     "kvValue": "قيمة",
     "kvRemove": "إزالة المعامل",
     "kvAdd": "+ إضافة معامل",
+    "kvHeaderName": "اسم الترويسة",
+    "kvSecretValue": "القيمة",
+    "kvSecretSaved": "محفوظ. اتركه فارغًا للإبقاء عليه",
+    "kvRemoveHeader": "إزالة الترويسة",
+    "kvAddHeader": "+ إضافة ترويسة",
+    "gatewayHeaders": {
+      "title": "ترويسات البوابة",
+      "description": "ترويسات تطلبها بوابة API الموجودة أمام الخادم في كل طلب، مثل مفتاح API. تُحفظ القيم مشفّرة ولا تُعرض مرة أخرى."
+    },
     "invalidJson": "JSON غير صالح — صحّحه للمتابعة.",
     "indexing": "الفهرسة",
     "indexingFailed": "فشلت الفهرسة",

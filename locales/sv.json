@@ -5586,6 +5586,15 @@
     "kvValue": "Värde",
     "kvRemove": "Ta bort parameter",
     "kvAdd": "+ Lägg till parameter",
+    "kvHeaderName": "Rubriknamn",
+    "kvSecretValue": "Värde",
+    "kvSecretSaved": "Sparat. Lämna tomt för att behålla",
+    "kvRemoveHeader": "Ta bort rubrik",
+    "kvAddHeader": "+ Lägg till rubrik",
+    "gatewayHeaders": {
+      "title": "Gateway-rubriker",
+      "description": "Rubriker som en API-gateway framför servern kräver i varje begäran, till exempel en API-nyckel. Värdena lagras krypterade och visas aldrig igen."
+    },
     "invalidJson": "Ogiltig JSON — åtgärda för att fortsätta.",
     "indexing": "Indexerar",
     "indexingFailed": "Indexeringen misslyckades",

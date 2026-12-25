@@ -7289,6 +7289,15 @@
     "kvValue": "Valor",
     "kvRemove": "Eliminar parámetro",
     "kvAdd": "+ Añadir parámetro",
+    "kvHeaderName": "Nombre del encabezado",
+    "kvSecretValue": "Valor",
+    "kvSecretSaved": "Guardado. Déjelo vacío para conservarlo",
+    "kvRemoveHeader": "Quitar encabezado",
+    "kvAddHeader": "+ Añadir encabezado",
+    "gatewayHeaders": {
+      "title": "Encabezados de la pasarela",
+      "description": "Encabezados que una pasarela de API situada delante del servidor exige en cada solicitud, como una clave de API. Los valores se guardan cifrados y no se vuelven a mostrar."
+    },
     "invalidJson": "JSON no válido — corrígelo para continuar.",
     "indexing": "Indexando",
     "indexingFailed": "La indexación falló",

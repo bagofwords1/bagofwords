@@ -5586,6 +5586,15 @@
     "kvValue": "Valor",
     "kvRemove": "Remover parâmetro",
     "kvAdd": "+ Adicionar parâmetro",
+    "kvHeaderName": "Nome do cabeçalho",
+    "kvSecretValue": "Valor",
+    "kvSecretSaved": "Guardado. Deixe vazio para manter",
+    "kvRemoveHeader": "Remover cabeçalho",
+    "kvAddHeader": "+ Adicionar cabeçalho",
+    "gatewayHeaders": {
+      "title": "Cabeçalhos do gateway",
+      "description": "Cabeçalhos que um gateway de API à frente do servidor exige em cada pedido, como uma chave de API. Os valores são guardados cifrados e não voltam a ser mostrados."
+    },
     "invalidJson": "JSON inválido — corrija para continuar.",
     "indexing": "Indexando",
     "indexingFailed": "Falha na indexação",
