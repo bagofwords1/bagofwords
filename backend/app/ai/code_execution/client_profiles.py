@@ -255,7 +255,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("dynamodb_client", "DynamodbClient", "PartiQL with no declared renderer, dynamodb_client.py:212"),
     _refused("documentum_client", "DocumentumClient", f"{_FILE}, documentum_client.py:629"),
     _refused("sharepoint_onprem_client", "SharepointOnpremClient", f"{_FILE}, sharepoint_onprem_client.py:360"),
-    _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2657"),
+    _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2693"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:588"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
     _refused("teamcenter_client", "TeamcenterClient", f"{_JSON}, teamcenter_client.py:1347"),
@@ -425,7 +425,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("documentum_client", "DocumentumClient", f"{_SPEC}: document id read by GET, documentum_client.py:296"),
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
             f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:156"),
-    _exempt("kms_lighthouse_client", "KmsLighthouseClient", f"{_SPEC}: item id read by GET, kms_lighthouse_client.py:2174"),
+    _exempt("kms_lighthouse_client", "KmsLighthouseClient", f"{_SPEC}: item id read by GET, kms_lighthouse_client.py:2204"),
     # Confluence and Jira Data Center: every request is one GET (_atlassian_dc_http.py:234).
     _exempt("confluence_dc_client", "ConfluenceDcClient",
             f"{_SPEC}: page id read by GET (confluence_dc_client.py:588), "
