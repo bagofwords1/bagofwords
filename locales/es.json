@@ -1524,6 +1524,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "El enrutador elige el mejor modelo",
     "modelAutoDefaultHint": "Usa tu modelo predeterminado",
+    "modelDefaultNamed": "Predeterminado · {name}",
     "autoAgentsHint": "Cualquier agente al que tengas acceso",
     "searchAgents": "Buscar agentes…",
     "noAgentsMatch": "Ningún agente coincide",

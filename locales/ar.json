@@ -1432,6 +1432,7 @@
     "modelAuto": "تلقائي",
     "modelAutoHint": "يختار الموجّه أفضل نموذج",
     "modelAutoDefaultHint": "يستخدم نموذجك الافتراضي",
+    "modelDefaultNamed": "الافتراضي · {name}",
     "autoAgentsHint": "أي وكيل يمكنك الوصول إليه",
     "loadingDataSources": "جارٍ تحميل مصادر البيانات…",
     "noDataSources": "لم يتم العثور على مصادر بيانات",

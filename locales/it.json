@@ -1432,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Il router sceglie il modello migliore",
     "modelAutoDefaultHint": "Usa il tuo modello predefinito",
+    "modelDefaultNamed": "Predefinito · {name}",
     "autoAgentsHint": "Qualsiasi agente a cui hai accesso",
     "loadingDataSources": "Caricamento delle origini dati…",
     "noDataSources": "Nessuna origine dati trovata",
