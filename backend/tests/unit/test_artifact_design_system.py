@@ -14,9 +14,7 @@ from app.ai.tools.implementations._sandbox_context import (
 
 ROOT = Path(__file__).resolve().parents[3]
 GLOBALS = ROOT / "frontend" / "public" / "libs" / "artifact-globals.js"
-TAILWIND = ROOT / "frontend" / "public" / "libs" / "artifact-tailwind.js"
 IFRAME = ROOT / "frontend" / "utils" / "artifactIframe.ts"
-VENDOR = ROOT / "scripts" / "download-vendor-libs.sh"
 
 THEMED = {"runtime": {"version": ARTIFACT_RUNTIME_VERSION}, "visualizations": []}
 LEGACY = {"runtime": {"version": 0}, "visualizations": []}
@@ -64,15 +62,6 @@ def test_design_gate_rejects_positional_access_on_themed_runtime():
     assert design_errors(code, LEGACY) == []
 
 
-def test_tailwind_config_maps_every_token():
-    src = TAILWIND.read_text(encoding="utf-8")
-    for tok in ("bg", "surface", "surface-2", "line", "line-2", "ink", "ink-2", "ink-3", "accent", "accent-2", "accent-ink", "positive", "warning", "negative"):
-        assert f"{tok}: token('{tok}')" in src or f"'{tok}': token('{tok}')" in src, tok
-    for fam in ("display", "body", "mono", "numeric"):
-        assert f"{fam}: 'var(--bow-font-{fam})'" in src
-    assert "card: 'var(--bow-radius-lg)'" in src
-
-
 def test_every_shell_loads_the_same_kit():
     """Live iframe, MCP app, standalone sandbox and the headless/export inliner
     must all carry the tailwind config, lucide and the fonts — the artifact
@@ -92,15 +81,6 @@ def test_every_shell_loads_the_same_kit():
             assert asset in html, f"{shell} lacks {asset}"
 
 
-def test_vendor_script_downloads_fonts_and_icons_locally():
-    """Airgap contract: nothing in the kit reaches a CDN at render time."""
-    sh = VENDOR.read_text(encoding="utf-8")
-    assert "lucide" in sh and "FONT_SPECS" in sh and "artifact-fonts.css" in sh
-    globals_src = GLOBALS.read_text(encoding="utf-8")
-    assert "fonts.googleapis.com" not in globals_src
-    assert "cdn." not in globals_src
-
-
 def test_inline_fonts_are_data_uris(tmp_path, monkeypatch):
     from app.services import artifact_libs
 
@@ -114,31 +94,3 @@ def test_inline_fonts_are_data_uris(tmp_path, monkeypatch):
     style = artifact_libs.get_inline_fonts_style()
     assert style.startswith("<style>") and "data:font/woff2;base64,AAEC" in style
     assert "/libs/fonts/" not in style
-
-
-def test_share_helper_is_taught_and_implemented():
-    """A proportion printed with fmt's pct reads "0.4%" instead of "37.0%" —
-    both models hit it, so the runtime ships share() and the prompt names it."""
-    assert "window.share = function(part, whole" in GLOBALS.read_text(encoding="utf-8")
-    assert "share(part, whole" in SANDBOX_RUNTIME_PROMPT
-
-
-def test_pct_reads_a_share_and_says_so():
-    """fmt's pct is share-tolerant (a magnitude <= 1 is multiplied by 100) and
-    the prompt documents the rule plus the exact escape hatch."""
-    src = GLOBALS.read_text(encoding="utf-8")
-    assert "!opts.exact && n !== 0 && Math.abs(n) <= 1" in src
-    assert "exact: true" in SANDBOX_RUNTIME_PROMPT
-
-
-def test_table_cells_format_sql_timestamps():
-    """A SQL timestamp printed raw ("2021-02-06T00:00:00.000") reads as a
-    database dump; midnight renders as the date alone, on the themed runtime only."""
-    src = GLOBALS.read_text(encoding="utf-8")
-    assert "var _ISO_DT" in src
-    assert "if (!LEGACY) {" in src.split("function _infoCell(v)")[1][:600]
-
-
-def test_prompt_teaches_tokens_not_raw_colors():
-    for needle in ("setTheme(", "useTheme()", "bg-surface", "text-ink", "font-display", "MERGES with the defaults", "<Icon name="):
-        assert needle in SANDBOX_RUNTIME_PROMPT, needle

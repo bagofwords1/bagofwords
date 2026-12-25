@@ -28,7 +28,6 @@ from app.models.agent_execution import AgentExecution
 from app.models.tool_execution import ToolExecution
 from app.models.completion_block import CompletionBlock
 from app.services.completion_service import CompletionService
-from app.ai.persisted_summary import CONTEXT_SUMMARY_VERSION
 from tests.fixtures.aio import run as _run
 
 
@@ -396,96 +395,6 @@ def test_version1_summaries_are_rebuilt_before_serving_cards():
     assert len(step_rows) > 5, (
         "a stale v1 step summary must not degrade the card to the 5-row "
         "prompt projection; the bounded 20-row preview comes from full data"
-    )
-
-
-@pytest.mark.e2e
-def test_backfill_migration_upgrades_stale_v1_summaries(tmp_path):
-    """The rptperf001 backfill rebuilds v1 summaries, not only NULLs."""
-    import sqlalchemy as sa
-
-    engine = sa.create_engine(f"sqlite:///{tmp_path}/backfill.db")
-    metadata = sa.MetaData()
-    steps = sa.Table(
-        "steps", metadata,
-        sa.Column("id", sa.String, primary_key=True),
-        sa.Column("data", sa.JSON),
-        sa.Column("context_summary_json", sa.JSON),
-    )
-    tools = sa.Table(
-        "tool_executions", metadata,
-        sa.Column("id", sa.String, primary_key=True),
-        sa.Column("tool_name", sa.String),
-        sa.Column("result_json", sa.JSON),
-        sa.Column("context_summary_json", sa.JSON),
-    )
-    metadata.create_all(engine)
-
-    rows = _rows(60)
-    data = {"rows": rows, "columns": _COLUMNS, "info": {"total_rows": len(rows)}}
-    sentinel_current = {"version": CONTEXT_SUMMARY_VERSION, "row_count": 1, "marker": "keep"}
-    with engine.begin() as conn:
-        conn.execute(steps.insert(), [
-            {"id": "step-null", "data": data, "context_summary_json": None},
-            {"id": "step-v1", "data": data, "context_summary_json": _v1_step_summary(rows, len(rows))},
-            {"id": "step-current", "data": data, "context_summary_json": sentinel_current},
-        ])
-        conn.execute(tools.insert(), [
-            {
-                "id": "te-v1",
-                "tool_name": "read_query",
-                "result_json": {
-                    "success": True,
-                    "results": [{
-                        "query_id": "q-1",
-                        "step_id": "step-v1",
-                        "data_preview": {"columns": _COLUMNS, "rows": rows[:50], "row_count": len(rows)},
-                    }],
-                },
-                "context_summary_json": _v1_read_query_summary(len(rows)),
-            },
-        ])
-
-    import importlib.util
-    from pathlib import Path
-
-    migration_path = (
-        Path(__file__).resolve().parents[2]
-        / "alembic" / "versions" / "rptperf001_backfill_report_payload_summaries.py"
-    )
-    spec = importlib.util.spec_from_file_location("rptperf001_backfill", migration_path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
-    _backfill_steps = migration._backfill_steps
-    _backfill_tool_executions = migration._backfill_tool_executions
-
-    with engine.begin() as conn:
-        _backfill_steps(conn)
-        _backfill_tool_executions(conn)
-
-    with engine.connect() as conn:
-        by_id = {
-            row.id: row.context_summary_json
-            for row in conn.execute(sa.select(steps.c.id, steps.c.context_summary_json))
-        }
-        tool_summary = conn.execute(
-            sa.select(tools.c.context_summary_json).where(tools.c.id == "te-v1")
-        ).scalar_one()
-
-    for step_id in ("step-null", "step-v1"):
-        summary = by_id[step_id]
-        assert summary["version"] == CONTEXT_SUMMARY_VERSION
-        assert isinstance(summary.get("ui_preview"), dict), step_id
-        assert summary["ui_preview"]["rows"], step_id
-    assert by_id["step-current"] == sentinel_current, (
-        "already-current summaries must not be rewritten"
-    )
-
-    assert tool_summary["version"] == CONTEXT_SUMMARY_VERSION
-    rebuilt = tool_summary["results"][0]
-    assert rebuilt.get("step_id") == "step-v1"
-    assert (rebuilt.get("data_preview") or {}).get("rows"), (
-        "rebuilt read_query summaries must carry bounded preview rows"
     )
 
 

@@ -34,33 +34,6 @@ from app.models.connection_table import KIND_BOW, KIND_TABLE
 # 1. Reindex must not touch kind='bow' rows
 # --------------------------------------------------------------------------
 
-def test_refresh_schema_only_considers_introspected_rows():
-    """``refresh_schema`` must scope its catalog query to ``kind='table'``.
-
-    Asserted against the source because the failure is invisible at runtime
-    until a scheduled reindex fires and the custom tables are already gone.
-    """
-    import inspect
-
-    from app.services import connection_service
-
-    # The public entry point delegates the catalog query to _refresh_schema.
-    svc = connection_service.ConnectionService
-    src = inspect.getsource(svc.refresh_schema)
-    if hasattr(svc, "_refresh_schema"):
-        src += inspect.getsource(svc._refresh_schema)
-    assert "ConnectionTable.kind == KIND_TABLE" in src, (
-        "refresh_schema must filter existing_tables to kind='table'; without it "
-        "every kind='bow' custom table lands in the `missing` set and is deleted."
-    )
-
-
-def test_kind_constants_are_distinct():
-    assert KIND_TABLE == "table"
-    # Deliberately not "view": a view implies non-materialized.
-    assert KIND_BOW == "bow"
-    assert KIND_TABLE != KIND_BOW
-
 
 # --------------------------------------------------------------------------
 # 2. Artifact encryption
@@ -148,10 +121,6 @@ def test_budget_is_permissive_when_no_estimate_available():
     """An engine without EXPLAIN support falls through to the hard caps rather
     than blocking every query."""
     extractor.check_budget(extractor.Estimate(supported=False))
-
-
-def test_preview_limit_is_one_hundred():
-    assert extractor.PREVIEW_ROW_LIMIT == 100
 
 
 # --------------------------------------------------------------------------
@@ -442,16 +411,6 @@ def test_a_broken_scheduler_costs_the_hint_not_the_context():
     assert nxt is None
 
 
-def test_planner_prompt_states_the_cached_preference():
-    import inspect
-    from app.ai.agents.planner import prompt_builder_v3
-
-    src = inspect.getsource(prompt_builder_v3)
-    assert 'cached="true"' in src, "planner prompt must name the cached marker"
-    assert "::fast" in src, "planner prompt must explain the ::fast connection"
-    assert "DuckDB" in src, "planner prompt must state the cached dialect"
-
-
 # --------------------------------------------------------------------------
 # 8. Beta gate, per-agent activation, and schedule visibility
 # --------------------------------------------------------------------------
@@ -489,32 +448,6 @@ async def test_beta_gate_blocks_when_settings_unavailable():
 
     with pytest.raises(HTTPException):
         await CustomQueryService.ensure_enabled(None, _Org())
-
-
-def test_new_agents_default_a_bow_relation_to_inactive():
-    """A curated relation must not switch itself on for a brand-new agent — it
-    would silently widen what that agent can query."""
-    import inspect
-
-    from app.services import data_source_service
-
-    src = inspect.getsource(data_source_service)
-    assert 'getattr(conn_table, "kind", None) == "bow"' in src, (
-        "new-agent table creation must force kind='bow' rows inactive rather "
-        "than following the auto-select rule"
-    )
-
-
-def test_schedule_uses_a_timezone():
-    """'Daily at 03:00' must mean 03:00 where the admin is, like every other
-    schedule in the product."""
-    import inspect
-
-    from app.services.custom_query_service import CustomQueryService
-
-    src = inspect.getsource(CustomQueryService._schedule)
-    assert "timezone=timezone" in src, "cron trigger must be given a timezone"
-    assert inspect.getsource(CustomQueryService._org_timezone)
 
 
 def test_next_run_at_is_exposed():

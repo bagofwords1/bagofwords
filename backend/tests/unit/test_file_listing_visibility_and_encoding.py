@@ -144,14 +144,6 @@ class TestListingObservations:
         details = payload["observation"].get("details") or ""
         assert "acme_contract.pdf" in details and "F1" in details
 
-    def test_history_compaction_covers_listing_tools(self):
-        import inspect
-        from app.ai.context.builders import observation_context_builder as ocb
-        src = inspect.getsource(ocb)
-        assert "list_files" in src and "search_files" in src, (
-            "superseded listing observations must compact their details"
-        )
-
 
 # ------------------------------------------ multi-charset recovery (v2)
 

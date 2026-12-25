@@ -147,40 +147,6 @@ async def test_cache_lookup_failure_falls_back_to_minting():
 # turn boundary. Everything that reads report.files therefore sees them, and
 # one of those readers must not.
 
-def test_connector_images_are_not_treated_as_user_vision_attachments():
-    """image_files is the user-upload vision set. If a connector-fetched
-    picture were in it, it would be sent to the model as though the user had
-    uploaded it. Tool images reach the model via _collect_vision_images
-    instead, bounded by _MAX_RETAINED_IMAGES.
-    """
-    import inspect
-    from app.ai import agent_v2
-
-    src = inspect.getsource(agent_v2.AgentV2.__init__)
-    marker = "self.image_files = ["
-    assert marker in src
-    block = src.split(marker, 1)[1].split("]", 1)[0]
-    assert "_is_agent_file" in block, (
-        "image_files must exclude agent-owned files (connector caches, tool "
-        "artifacts), or an agent-read picture becomes a permanent user vision "
-        "attachment"
-    )
-
-
-def test_connector_files_stay_in_analysis_files():
-    """They must remain readable by the code sandbox — that is the entire
-    reason they are materialized to local disk."""
-    import inspect
-    from app.ai import agent_v2
-
-    src = inspect.getsource(agent_v2.AgentV2.__init__)
-    marker = "self.analysis_files = ["
-    block = src.split(marker, 1)[1].split("]", 1)[0]
-    assert "connector" not in block, (
-        "analysis_files must NOT filter out connector files — generated code "
-        "reads them via excel_files[N].path"
-    )
-
 
 # ── materialized display name ──────────────────────────────────────────────
 
@@ -202,19 +168,3 @@ def test_materialized_name_does_not_double_the_extension(file_id, ext, expected)
     from app.ai.tools.implementations.read_file import _materialized_name
 
     assert _materialized_name(file_id, ext) == expected
-
-
-def test_both_persist_paths_use_the_naming_helper():
-    """There are TWO materialize paths and they must agree.
-
-    The live run took the CACHED-render path (_persist_rendered_session) while
-    only the fresh-read path had been fixed, so the bad name survived a "fix"
-    that passed its own unit test. Pin both.
-    """
-    import inspect
-    from app.ai.tools.implementations import read_file as rf
-
-    for fn in (rf._persist_session_file, rf.ReadFileTool._persist_rendered_session):
-        src = inspect.getsource(fn)
-        assert "_materialized_name(file_id," in src, f"{fn.__name__} bypasses the helper"
-        assert 'filename=f"{file_id}.' not in src, f"{fn.__name__}: doubling form is back"

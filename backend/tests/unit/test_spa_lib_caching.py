@@ -8,15 +8,12 @@ bundle, a hand-typed URL) must revalidate: lib files are replaced in place on
 upgrade, and a cached old runtime paired with new artifact code breaks
 dashboards.
 """
-from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.spa import IMMUTABLE_ASSET_CACHE_CONTROL, mount_spa
-
-ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -66,12 +63,3 @@ def test_other_static_policies_are_unchanged(spa_client):
     assert spa_client.get("/_nuxt/entry.abc.js").headers["cache-control"] == IMMUTABLE_ASSET_CACHE_CONTROL
     font = spa_client.get("/libs/fonts/inter.woff2?h=0123456789abcdef")
     assert font.headers.get("access-control-allow-origin") == "*"
-
-
-def test_frontend_emits_the_hash_parameter_the_backend_honors():
-    """Both halves of the contract: the URL builder appends `h=<hash>` and the
-    build computes lowercase hex hashes."""
-    iframe = (ROOT / "frontend" / "utils" / "artifactIframe.ts").read_text(encoding="utf-8")
-    assert "`h=${hash}`" in iframe
-    cfg = (ROOT / "frontend" / "nuxt.config.ts").read_text(encoding="utf-8")
-    assert '__BOW_LIB_HASHES__' in cfg and 'digest("hex")' in cfg

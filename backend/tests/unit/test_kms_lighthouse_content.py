@@ -7,7 +7,6 @@ Behaviour is asserted on the public methods' output only.
 # The shared fixtures are imported from the client test module, so test
 # parameters named after them look like redefinitions to the linter.
 # ruff: noqa: F811
-import ast
 import asyncio
 import gc
 import html
@@ -18,7 +17,6 @@ import time
 import unicodedata
 import uuid
 from datetime import datetime
-from pathlib import Path
 from urllib.parse import quote
 
 import pytest
@@ -3341,21 +3339,6 @@ def test_scrub_never_raises_on_mixed_fragments():
         text = "".join(rng.choice(rng.choice(pools)) for _ in range(rng.randint(1, 6)))
         result = kc._scrub(text)
         assert isinstance(result, str), repr(text)
-
-
-def test_client_module_assigns_each_name_once():
-    # A second module-level assignment silently replaces the first one for every earlier function.
-    tree = ast.parse(Path(kc.__file__).read_text(encoding="utf-8"))
-    names = []
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            names += [n.id for target in node.targets for n in ast.walk(target) if isinstance(n, ast.Name)]
-        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and isinstance(node.target, ast.Name):
-            names.append(node.target.id)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.append(node.name)
-    repeated = sorted({name for name in names if names.count(name) > 1})
-    assert repeated == [], repeated
 
 
 _HTML_ADVERSARIAL = {

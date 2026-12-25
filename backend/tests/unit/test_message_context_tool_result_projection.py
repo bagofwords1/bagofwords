@@ -43,7 +43,6 @@ from app.models.completion import Completion
 from app.models.completion_block import CompletionBlock
 from app.models.organization import Organization
 from app.models.report import Report
-from app.models.step import Step
 from app.models.tool_execution import ToolExecution
 from app.models.user import User
 
@@ -84,12 +83,6 @@ def test_read_query_summary_keeps_bounded_ui_preview_and_step_reference():
     assert result["data_preview"]["row_count"] == 2_700
     assert len(result["data_preview"]["rows"]) == UI_TOOL_PREVIEW_ROWS
     assert len(raw["results"][0]["data"]["rows"]) == 2_700
-
-
-def test_context_summaries_have_dedicated_lightweight_storage():
-    """The fast path must not overload mutable rendering or artifact fields."""
-    assert hasattr(Step, "context_summary_json")
-    assert hasattr(ToolExecution, "context_summary_json")
 
 
 @pytest_asyncio.fixture

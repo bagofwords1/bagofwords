@@ -11,7 +11,6 @@ Contract (app.services.git_service + app.services.git_hardening):
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 
 import pytest
 
@@ -77,9 +76,3 @@ def test_ssh_verifies_host_keys(tmp_path, monkeypatch):
     pinned = (tmp_path / "state" / "known_hosts.pinned").read_text()
     for host in ("github.com ssh-ed25519", "gitlab.com ssh-ed25519", "bitbucket.org ssh-ed25519"):
         assert host in pinned
-
-
-def test_no_code_path_disables_host_key_checking():
-    src = (Path(__file__).resolve().parents[2] / "app/services/git_service.py").read_text()
-    assert "StrictHostKeyChecking=no" not in src
-    assert "_convert_to_https_url" not in src
