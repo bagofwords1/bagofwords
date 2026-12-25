@@ -1866,7 +1866,6 @@
     "feedbackLabel": "Feedback: {label}",
     "analysisCompleted": "Analys slutförd",
     "analysisMarkedComplete": "Analysen är markerad som slutförd.",
-    "decisionAnalysisCompleted": "Beslut: analysis_completed",
     "block": "Block",
     "tokensCount": "{count} tokens",
     "llmUsageTooltip": "LLM-användning för denna konversation",
@@ -2739,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "Routad till",
+      "kept": "Behöll {model}",
       "choosing": "Väljer modell…",
       "routing": "Modellroutning",
       "fallbackReason": "{from} var inte tillgänglig",
@@ -3070,10 +3070,11 @@
       "deciding": "Avgör…",
       "focusedOn": "Fokuserar på",
       "keptAgents": "Alla agenter behölls",
+      "noMoreAgents": "Inga fler agenter behövs",
       "hidAndSummarized": "Dolde {hidden} och sammanfattade {summarized} av {total} tidigare resultat",
       "hid": "Dolde {hidden} av {total} tidigare resultat",
       "summarized": "Sammanfattade {summarized} av {total} tidigare resultat",
-      "keptResults": "Behöll alla {total} tidigare resultat",
+      "keptResults": "Tidigare resultat behållna i sin helhet: {total}",
       "matchedSavedQuery": "Sparad fråga hittad",
       "noSavedQuery": "Ingen sparad fråga matchade",
       "loadedInstructions": "Instruktioner laddade",
@@ -5120,6 +5121,10 @@
       },
       "decision": {
         "kindChat": "Chatt",
+        "defaultTooltip": "Används för beslut om inte en inställning anger en annan modell",
+        "removeDefault": "Ta bort som standard",
+        "defaultSet": "Standardmodellen för beslut har uppdaterats",
+        "defaultRemoved": "Standardmodellen för beslut har tagits bort",
         "kindDecision": "Beslut"
       }
     },

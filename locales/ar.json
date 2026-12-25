@@ -1866,7 +1866,6 @@
     "feedbackLabel": "التقييم: {label}",
     "analysisCompleted": "اكتمل التحليل",
     "analysisMarkedComplete": "تم تعليم التحليل كمكتمل.",
-    "decisionAnalysisCompleted": "القرار: analysis_completed",
     "block": "كتلة",
     "tokensCount": "{count} رمز",
     "llmUsageTooltip": "استخدام LLM في هذه المحادثة",
@@ -2739,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "تم التوجيه إلى",
+      "kept": "تم الإبقاء على {model}",
       "choosing": "اختيار النموذج…",
       "routing": "توجيه النموذج",
       "fallbackReason": "{from} لم يكن متاحًا",
@@ -3070,10 +3070,11 @@
       "deciding": "جارٍ اتخاذ القرار…",
       "focusedOn": "التركيز على",
       "keptAgents": "تم الإبقاء على جميع الوكلاء",
+      "noMoreAgents": "لا حاجة إلى وكلاء إضافيين",
       "hidAndSummarized": "تم إخفاء {hidden} وتلخيص {summarized} من أصل {total} نتائج سابقة",
       "hid": "تم إخفاء {hidden} من أصل {total} نتائج سابقة",
       "summarized": "تم تلخيص {summarized} من أصل {total} نتائج سابقة",
-      "keptResults": "تم الإبقاء على جميع النتائج السابقة ({total})",
+      "keptResults": "النتائج السابقة المحتفظ بها كاملة: {total}",
       "matchedSavedQuery": "تم العثور على استعلام محفوظ",
       "noSavedQuery": "لا يوجد استعلام محفوظ مطابق",
       "loadedInstructions": "تم تحميل التعليمات",
@@ -5120,6 +5121,10 @@
       },
       "decision": {
         "kindChat": "دردشة",
+        "defaultTooltip": "يُستخدم للقرارات ما لم يحدد إعداد نموذجًا آخر",
+        "removeDefault": "إزالة الافتراضي",
+        "defaultSet": "تم تحديث نموذج القرار الافتراضي",
+        "defaultRemoved": "تمت إزالة نموذج القرار الافتراضي",
         "kindDecision": "قرار"
       }
     },

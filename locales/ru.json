@@ -1866,7 +1866,6 @@
     "feedbackLabel": "Отзыв: {label}",
     "analysisCompleted": "Анализ завершён",
     "analysisMarkedComplete": "Анализ отмечен как завершённый.",
-    "decisionAnalysisCompleted": "Решение: analysis_completed",
     "block": "Блок",
     "tokensCount": "{count} токенов",
     "llmUsageTooltip": "Использование LLM в этом диалоге",
@@ -2739,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "Направлено на",
+      "kept": "Оставлена {model}",
       "choosing": "Выбор модели…",
       "routing": "Маршрутизация модели",
       "fallbackReason": "{from} была недоступна",
@@ -3070,10 +3070,11 @@
       "deciding": "Принимается решение…",
       "focusedOn": "Фокус на",
       "keptAgents": "Все агенты оставлены",
+      "noMoreAgents": "Дополнительные агенты не нужны",
       "hidAndSummarized": "Скрыто {hidden} и сокращено {summarized} из {total} предыдущих результатов",
       "hid": "Скрыто {hidden} из {total} предыдущих результатов",
       "summarized": "Сокращено {summarized} из {total} предыдущих результатов",
-      "keptResults": "Все предыдущие результаты ({total}) сохранены",
+      "keptResults": "Предыдущие результаты оставлены полностью: {total}",
       "matchedSavedQuery": "Найден сохранённый запрос",
       "noSavedQuery": "Подходящий сохранённый запрос не найден",
       "loadedInstructions": "Загружены инструкции",
@@ -5120,6 +5121,10 @@
       },
       "decision": {
         "kindChat": "Чат",
+        "defaultTooltip": "Используется для решений, если в настройке не указана другая модель",
+        "removeDefault": "Убрать по умолчанию",
+        "defaultSet": "Модель решений по умолчанию обновлена",
+        "defaultRemoved": "Модель решений по умолчанию убрана",
         "kindDecision": "Решение"
       }
     },

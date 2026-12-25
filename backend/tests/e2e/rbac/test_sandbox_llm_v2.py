@@ -416,9 +416,16 @@ def test_the_default_decision_model_is_validated_and_used(world, fake_chat, fake
                                 json={"config": {"default_decision_model_id": {"value": v}}},
                                 headers=_h(world.t, world.org))
 
+    def served():
+        r = world.client.get("/api/organization/settings", headers=_h(world.t, world.org))
+        assert r.status_code == 200
+        return r.json()["config"]["default_decision_model_id"]["value"]
+
+    assert served() == ""  # a default is optional, and none is not "on"
     assert put("no-such-model").status_code == 400
     assert put(world.small["id"]).status_code == 400  # a chat model
     assert put(other["id"]).status_code == 200
+    assert served() == other["id"]
     fake_decisions.answer_with(_answer)
     res, _, _ = ask(world, "decide", ["refund now"], {"questions": QUESTIONS})
     assert res["model"]["record_id"] == other["id"]
@@ -427,7 +434,34 @@ def test_the_default_decision_model_is_validated_and_used(world, fake_chat, fake
                          json={"config": {"default_decision_model_id": {"value": None}}},
                          headers=_h(world.mark["token"], world.org))
     assert r.status_code == 403
-    assert put(None).status_code == 200
+    for nothing in (None, ""):
+        assert put(other["id"]).status_code == 200
+        assert put(nothing).status_code == 200
+        assert served() == ""
+
+
+def test_a_default_decision_model_stored_as_a_switch_reads_as_none(world):
+    """Older builds stored "no default" as None, which became True. The API can
+    no longer write that, so it is put in the database directly."""
+    from sqlalchemy import select
+    from app.dependencies import async_session_maker
+    from app.models.organization_settings import OrganizationSettings
+
+    def served():
+        r = world.client.get("/api/organization/settings", headers=_h(world.t, world.org))
+        return r.json()["config"]["default_decision_model_id"]["value"]
+
+    async def store(value):
+        async with async_session_maker() as db:
+            row = (await db.execute(select(OrganizationSettings).where(
+                OrganizationSettings.organization_id == str(world.org)))).scalar_one()
+            stored = row.config["default_decision_model_id"]
+            row.config = {**row.config, "default_decision_model_id": {**stored, "value": value}}
+            await db.commit()
+
+    served()  # the settings row exists after the first read
+    asyncio.run(store(True))
+    assert served() == ""
 
 
 def test_decide_on_a_chat_model_answers_every_question_in_one_prompt(world, fake_chat):

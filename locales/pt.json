@@ -1866,7 +1866,6 @@
     "feedbackLabel": "Feedback: {label}",
     "analysisCompleted": "Análise concluída",
     "analysisMarkedComplete": "Análise marcada como concluída.",
-    "decisionAnalysisCompleted": "Decisão: analysis_completed",
     "block": "Bloco",
     "tokensCount": "{count} tokens",
     "llmUsageTooltip": "Uso de LLM nesta conversa",
@@ -2739,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "Roteado para",
+      "kept": "{model} mantido",
       "choosing": "Escolhendo modelo…",
       "routing": "Roteamento de modelo",
       "fallbackReason": "{from} estava indisponível",
@@ -3070,10 +3070,11 @@
       "deciding": "Decidindo…",
       "focusedOn": "Focado em",
       "keptAgents": "Todos os agentes foram mantidos",
+      "noMoreAgents": "Não são necessários mais agentes",
       "hidAndSummarized": "{hidden} ocultados e {summarized} resumidos de {total} resultados anteriores",
       "hid": "{hidden} ocultados de {total} resultados anteriores",
       "summarized": "{summarized} resumidos de {total} resultados anteriores",
-      "keptResults": "Todos os {total} resultados anteriores mantidos",
+      "keptResults": "Resultados anteriores mantidos por inteiro: {total}",
       "matchedSavedQuery": "Consulta salva encontrada",
       "noSavedQuery": "Nenhuma consulta salva corresponde",
       "loadedInstructions": "Instruções carregadas",
@@ -5120,6 +5121,10 @@
       },
       "decision": {
         "kindChat": "Chat",
+        "defaultTooltip": "Usado nas decisões, exceto se uma configuração indicar outro modelo",
+        "removeDefault": "Remover padrão",
+        "defaultSet": "Modelo de decisão padrão atualizado",
+        "defaultRemoved": "Modelo de decisão padrão removido",
         "kindDecision": "Decisão"
       }
     },
