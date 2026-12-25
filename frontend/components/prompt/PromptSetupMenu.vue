@@ -208,12 +208,13 @@ const others = computed(() => options.value.filter(o => o.id !== automatic.value
 const onDefault = computed(() => !props.modelValue || props.modelValue === automatic.value?.id)
 // What the Harness row shows: the harness in use.
 const currentLabel = computed(() => (onDefault.value ? defaultName.value : selected.value?.name || defaultName.value))
-// The row is there only when there is a choice to make: a harness other than
-// the one that already applies on its own (someone whose only harness is the
-// default has nothing to pick), or a pick to undo. Building and editing
-// harnesses is Admin > Harnesses; the cog here is for the ones listed.
+// The row is there when there is something to do in it: a harness other than
+// the one that already applies on its own to pick, a pick to undo, or, for
+// someone who may create harnesses, "New harness" (otherwise their first one
+// could only be made in Admin > Harnesses). Someone whose only harness is the
+// default and who cannot create one has nothing to do here, so no row.
 const showHarness = computed(() =>
-    !!props.modelValue || options.value.some(o => o.id !== automatic.value?.id))
+    !!props.modelValue || canCreate.value || options.value.some(o => o.id !== automatic.value?.id))
 const harnessOpen = ref(false)
 const tooltip = computed(() =>
     selected.value && !onDefault.value ? t('harnesses.picker.tooltip', { name: selected.value.name }) : t('harnesses.picker.menuTitle'))
