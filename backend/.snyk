@@ -185,3 +185,41 @@ ignore:
           which is unaffected. Re-review on expiry; drop and bump once a fixed
           pdfminer.six ships.
         expires: 2027-03-21T00:00:00.000Z
+  # CVE-2026-156183 — Allocation of Resources Without Limits/Throttling in pypdf
+  # (High, CVSS 3.1 8.7, CWE-770), disclosed Dec 2026. pypdf's get_data()
+  # (pypdf/_cmap.py, pypdf/_reader.py) caches decoded object streams, /ToUnicode
+  # CMaps and Type1 font programs in `decoded_self` for the reader's lifetime, so
+  # a small PDF packed with many highly compressed streams exhausts memory during
+  # parsing or text extraction (worker OOM / DoS). NO FIX EXISTS: pypdf 7.4.2 is
+  # the latest release and every version is affected (Snyk semver '[0,]', fixedIn
+  # []; not upgradable, not patchable); the upstream fix is merged to master
+  # (py-pdf/pypdf PRs #4635/#4637/#4676) but unreleased, so no version bump
+  # remediates it (pinned pypdf>=7.4.1,<7.5). Availability-only (C:N/I:N/A:H): no
+  # confidentiality or integrity impact, recoverable on restart. REACHABLE on the
+  # live upload paths — pypdf's PdfReader is the reader for upload preview
+  # (app/services/file_preview.py) and artifact PDF text
+  # (app/services/artifact_pdf.py), both of which accept untrusted user PDFs.
+  # MITIGATED in-app: both now run the pypdf parse in a short-lived subprocess
+  # with a hard 512 MiB address-space cap plus CPU and wall-clock limits
+  # (artifact_pdf.py:extract_pdf; file_preview.py:_preview_pdf), so a crafted PDF
+  # blows the subprocess rlimit and dies there, never exhausting the API worker —
+  # the worker degrades to a graceful "unreadable PDF" result. (The heavy
+  # rasterization / data-source text paths use pypdfium2, a different engine not
+  # affected by this CVE.) Residual risk is one dead preview subprocess, no worker
+  # impact. Accepted and time-boxed with the Dec cohort; re-review on expiry —
+  # drop and bump the moment a fixed pypdf ships. Mirrored in the repo-root .snyk.
+  SNYK-PYTHON-PYPDF-24636147:
+    - '*':
+        reason: >-
+          Allocation of Resources (CVE-2026-156183, CWE-770) in pypdf's get_data():
+          caching of decoded object streams / ToUnicode CMaps / Type1 fonts lets a
+          small PDF with many highly compressed streams exhaust memory during
+          parse/extraction (worker OOM / DoS). No fix exists (pypdf 7.4.2 latest,
+          all versions affected, fixedIn []; upstream fix on master, unreleased).
+          Availability-only (C:N/I:N/A:H), recoverable on restart. Reachable via
+          untrusted PDF upload (file_preview.py, artifact_pdf.py) but mitigated:
+          both run the pypdf parse in a subprocess with a 512 MiB address-space +
+          CPU/wall-clock cap, so a bomb dies in the subprocess and the worker
+          returns a graceful unreadable-PDF result. Re-review on expiry; bump pypdf
+          and drop once a fixed release ships. Mirrors the repo-root .snyk entry.
+        expires: 2027-03-21T00:00:00.000Z

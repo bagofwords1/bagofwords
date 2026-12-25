@@ -5,7 +5,10 @@ Generates raw previews for uploaded files (CSV, Excel, PDF) without LLM.
 Used to provide context for the coder to generate appropriate data extraction code.
 """
 
+import json
 import logging
+import subprocess
+import sys
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -29,6 +32,52 @@ MAX_PREVIEW_COLS = 50
 MAX_PDF_PAGES = 5
 MAX_PDF_TEXT_CHARS = 5000
 MAX_PDF_PAGE_CHARS = 2000
+
+# pypdf parses untrusted uploaded PDFs, and a crafted PDF with many highly
+# compressed streams can exhaust memory during parsing/extraction
+# (SNYK-PYTHON-PYPDF-24636147 / CVE-2026-156183, availability-only, no upstream
+# fix as of pypdf 7.4.2). So the parse runs in a short-lived subprocess with a
+# hard address-space and CPU cap — a bomb hits the limit and dies there, never
+# touching the API worker — exactly as app/services/artifact_pdf.py does for the
+# full-text extraction path. Preview is best-effort: on any failure the caller
+# still returns a (reduced) preview dict rather than propagating the error.
+MAX_PDF_PREVIEW_BYTES = 100 * 1024 * 1024   # read cap; the rlimit below is the real bound
+MAX_PDF_PREVIEW_SECONDS = 15                 # wall-clock kill (CPU rlimit of 8s is the inner bound)
+_PDF_PREVIEW_AS_BYTES = 536870912            # 512 MiB address space, matching artifact_pdf.py
+_PDF_PREVIEW_SCRIPT = """
+import io, sys, json, resource
+resource.setrlimit(resource.RLIMIT_CPU, (8, 8))
+if sys.platform == 'linux':
+    resource.setrlimit(resource.RLIMIT_AS, (%d, %d))
+path = sys.argv[1]
+max_pages = int(sys.argv[2]); max_page_chars = int(sys.argv[3])
+max_text_chars = int(sys.argv[4]); max_bytes = int(sys.argv[5])
+with open(path, 'rb') as fh:
+    raw = fh.read(max_bytes + 1)
+if len(raw) > max_bytes:
+    sys.stderr.write('oversize'); raise SystemExit(2)
+from pypdf import PdfReader
+reader = PdfReader(io.BytesIO(raw))
+total_pages = len(reader.pages)
+pages_preview = []
+text_parts = []
+for i, page in enumerate(reader.pages[:max_pages]):
+    try:
+        text = page.extract_text() or ''
+        pages_preview.append({'page': i + 1, 'text': text[:max_page_chars],
+                              'truncated': len(text) > max_page_chars})
+        text_parts.append(text)
+    except Exception as e:
+        pages_preview.append({'page': i + 1, 'text': '', 'error': str(e)[:500]})
+combined = '\\n\\n'.join(text_parts)
+sys.stdout.write(json.dumps({
+    'pages': total_pages,
+    'text_preview': combined[:max_text_chars],
+    'text_truncated': len(combined) > max_text_chars,
+    'pages_preview': pages_preview,
+    'preview_pages': len(pages_preview),
+}))
+""" % (_PDF_PREVIEW_AS_BYTES, _PDF_PREVIEW_AS_BYTES)
 
 # Text/JSON head shown in the planner's <files> index — enough to identify
 # the file and decide to read_file it, deliberately small.
@@ -199,68 +248,63 @@ def _preview_csv(path: str, filename: str) -> Dict[str, Any]:
 
 
 def _preview_pdf(path: str, filename: str) -> Dict[str, Any]:
-    """Generate preview for PDF files."""
+    """Generate preview for PDF files.
+
+    The pypdf parse runs in a short-lived, memory- and CPU-bounded subprocess
+    (see the ``_PDF_PREVIEW_*`` constants), never in the API worker: a crafted
+    PDF that would exhaust memory during parsing/extraction
+    (SNYK-PYTHON-PYPDF-24636147, no upstream fix) hits the subprocess rlimit and
+    dies there, and the worker returns a reduced preview instead. Output shape is
+    unchanged. Mirrors ``app/services/artifact_pdf.py``.
+    """
+    def _unreadable(reason: str) -> Dict[str, Any]:
+        return {
+            "type": "pdf",
+            "filename": filename,
+            "error": reason,
+            "pages": 0,
+            "text_preview": "",
+        }
+
     try:
-        from pypdf import PdfReader
-        
-        reader = PdfReader(path)
-        total_pages = len(reader.pages)
-        
-        pages_preview = []
-        text_parts = []
-        
-        # Extract text from first N pages
-        for i, page in enumerate(reader.pages[:MAX_PDF_PAGES]):
-            try:
-                text = page.extract_text() or ""
-                # Truncate page text
-                truncated_text = text[:MAX_PDF_PAGE_CHARS]
-                pages_preview.append({
-                    "page": i + 1,
-                    "text": truncated_text,
-                    "truncated": len(text) > MAX_PDF_PAGE_CHARS
-                })
-                text_parts.append(text)
-            except Exception as e:
-                logger.warning(f"Error extracting text from page {i+1} of {filename}: {e}")
-                pages_preview.append({
-                    "page": i + 1,
-                    "text": "",
-                    "error": str(e)
-                })
-        
-        # Combined text preview
-        combined_text = "\n\n".join(text_parts)
-        text_preview = combined_text[:MAX_PDF_TEXT_CHARS]
-        
-        return {
-            "type": "pdf",
-            "filename": filename,
-            "pages": total_pages,
-            "text_preview": text_preview,
-            "text_truncated": len(combined_text) > MAX_PDF_TEXT_CHARS,
-            "pages_preview": pages_preview,
-            "preview_pages": len(pages_preview)
-        }
-        
-    except ImportError:
-        logger.error("pypdf not installed, cannot preview PDF")
-        return {
-            "type": "pdf",
-            "filename": filename,
-            "error": "PDF library not available",
-            "pages": 0,
-            "text_preview": ""
-        }
-    except Exception as e:
-        logger.error(f"Error reading PDF file {filename}: {e}")
-        return {
-            "type": "pdf",
-            "filename": filename,
-            "error": str(e),
-            "pages": 0,
-            "text_preview": ""
-        }
+        proc = subprocess.run(
+            [
+                sys.executable, "-c", _PDF_PREVIEW_SCRIPT, path,
+                str(MAX_PDF_PAGES), str(MAX_PDF_PAGE_CHARS),
+                str(MAX_PDF_TEXT_CHARS), str(MAX_PDF_PREVIEW_BYTES),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=MAX_PDF_PREVIEW_SECONDS,
+            env={"PATH": "/usr/bin:/bin"},
+        )
+    except subprocess.TimeoutExpired:
+        logger.warning(f"PDF preview timed out for {filename}")
+        return _unreadable("PDF preview timed out")
+    except OSError as e:
+        logger.error(f"Could not start PDF preview subprocess for {filename}: {e}")
+        return _unreadable("PDF preview unavailable")
+
+    if proc.returncode != 0 or not proc.stdout:
+        logger.warning(f"Unreadable PDF {filename} (preview exit {proc.returncode})")
+        return _unreadable("Unsupported or unreadable PDF")
+
+    try:
+        data = json.loads(proc.stdout)
+    except (ValueError, TypeError) as e:
+        logger.warning(f"Malformed PDF preview output for {filename}: {e}")
+        return _unreadable("Unsupported or unreadable PDF")
+
+    return {
+        "type": "pdf",
+        "filename": filename,
+        "pages": data.get("pages", 0),
+        "text_preview": data.get("text_preview", ""),
+        "text_truncated": data.get("text_truncated", False),
+        "pages_preview": data.get("pages_preview", []),
+        "preview_pages": data.get("preview_pages", 0),
+    }
 
 
 def _dataframe_to_raw_cells(df: pd.DataFrame) -> List[List[Any]]:
