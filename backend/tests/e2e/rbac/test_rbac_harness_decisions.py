@@ -349,3 +349,98 @@ def test_decision_routes_need_a_signed_in_member(world, test_client):
                         ("delete", f"/api/harnesses/decisions/{uuid.uuid4()}")]:
         r = getattr(test_client, method)(url, **({"json": {}} if method in ("post", "put") else {}))
         assert r.status_code in (401, 403), (method, url, r.status_code)
+
+
+# ── actions that name a model or an agent, and who answers ───────────────
+
+@pytest.fixture
+def models(world):
+    """A chat model and a decision model in the organization (never called)."""
+    api, admin = world["api"], world["admin"]
+    r = api.client.post("/api/llm/providers", headers=_hdr(admin, api.org_id), json={
+        "name": _name("provider"), "provider_type": "openai",
+        "credentials": {"api_key": "sk-not-a-real-key", "base_url": "http://127.0.0.1:9/v1"},
+        "models": [
+            {"model_id": _name("chat"), "name": "Chat model", "is_custom": True},
+            {"model_id": _name("dec"), "name": "Decision model", "is_custom": True,
+             "model_kind": "decision", "config": {"decision_format": "openai"}},
+        ],
+    })
+    assert r.status_code == 200, r.text
+    by_name = {}
+    for kind in ("chat", "decision"):
+        listed = api.client.get("/api/llm/models", params={"kind": kind}, headers=_hdr(admin, api.org_id)).json()
+        by_name.update({m["name"]: m["id"] for m in listed})
+    return {"chat": by_name["Chat model"], "decision": by_name["Decision model"]}
+
+
+@pytest.mark.e2e
+def test_use_model_names_a_chat_model_of_this_organization(world, models):
+    api = world["api"]
+    made = api.created(world["admin"], action="use_model", target_id=models["chat"])
+    assert (made["target_id"], made["target_name"]) == (models["chat"], "Chat model")
+    for bad in (None, str(uuid.uuid4()), models["decision"]):
+        r = api.create(world["admin"], action="use_model", target_id=bad)
+        assert r.status_code == 422 and r.json()["error_code"] == "harness.decision_target_invalid", bad
+
+
+@pytest.mark.e2e
+def test_add_agent_names_an_agent_of_this_organization(world, sqlite_data_source, bootstrap_admin):
+    api, admin = world["api"], world["admin"]
+    agent = sqlite_data_source(name=_name("agent"), user_token=admin["token"], org_id=world["org_id"], is_public=True)
+    made = api.created(admin, action="add_agent", target_id=agent["id"])
+    assert made["target_id"] == agent["id"] and made["target_name"]
+    assert api.create(admin, action="add_agent").status_code == 422
+    other = bootstrap_admin("other")
+    theirs = Api(api.client, other["org_id"])
+    assert theirs.create(other, action="add_agent", target_id=agent["id"]).status_code == 422
+
+
+@pytest.mark.e2e
+def test_an_action_that_names_nothing_stores_no_target(world, models):
+    api = world["api"]
+    made = api.created(world["admin"], action="use_model", target_id=models["chat"])
+    changed = api.update(world["admin"], made["id"], action="tell")
+    assert changed.status_code == 200 and changed.json()["target_id"] is None
+    fresh = api.created(world["admin"], action="start_fresh", target_id=models["chat"])
+    assert fresh["target_id"] is None
+
+
+@pytest.mark.e2e
+def test_a_decision_may_name_the_model_that_answers_it(world, models):
+    api = world["api"]
+    for kind in ("decision", "chat"):
+        made = api.created(world["admin"], answered_by=models[kind])
+        assert made["answered_by"] == models[kind] and made["answered_by_name"]
+    assert api.create(world["admin"], answered_by=str(uuid.uuid4())).status_code == 422
+    cleared = api.update(world["admin"], made["id"], answered_by=None)
+    assert cleared.status_code == 200 and cleared.json()["answered_by"] is None
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("action,shown", [("block", False), ("record", False), ("tell", True), ("start_fresh", True)])
+def test_what_shows_in_the_conversation_follows_the_action_unless_set(world, action, shown):
+    api = world["api"]
+    made = api.created(world["admin"], action=action)
+    assert made["show_in_conversation"] is shown
+    flipped = api.update(world["admin"], made["id"], show_in_conversation=not shown)
+    assert flipped.json()["show_in_conversation"] is (not shown)
+
+
+@pytest.mark.e2e
+def test_a_harness_cannot_switch_an_organization_decision_to_an_action_with_a_target(world):
+    api = world["api"]
+    org = api.created(world["admin"], action="record")
+    harness = api.harness(world["admin"])
+    for action in ("use_model", "add_agent", "start_fresh"):
+        assert api.override(world["admin"], harness["id"], org["id"], action).status_code == 422, action
+
+
+@pytest.mark.e2e
+def test_a_harness_may_name_its_decision_model(world, models):
+    api = world["api"]
+    catalog = api.client.get("/api/harnesses/catalog", headers=_hdr(world["admin"], api.org_id)).json()
+    setting = next(s for s in catalog["settings"] if s["key"] == "default_decision_model_id")
+    assert setting["picker"] == "decision_model" and setting["group"] == "decisions"
+    made = api.harness(world["admin"], config={"default_decision_model_id": models["decision"]})
+    assert made["config"] == {"default_decision_model_id": models["decision"]}

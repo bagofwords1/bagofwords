@@ -45,7 +45,7 @@
                         <div class="mt-0.5 text-xs text-ink-muted truncate">{{ rowDetail(d) }}</div>
                     </div>
                     <UBadge :color="actionColor(shown(d))" variant="subtle" size="xs" class="shrink-0" :data-testid="`harness-decision-action-${d.id}`">
-                        {{ $t(`harnesses.decisions.actions.${shown(d)}`) }}
+                        {{ $t(`harnesses.decisions.actions.${shown(d)}`) }}<template v-if="d.target_name && shown(d) === d.action">: {{ d.target_name }}</template>
                     </UBadge>
                     <div class="shrink-0 w-28 flex justify-end">
                         <!-- The organization's, seen from a harness: change what it does here, unless locked. -->
@@ -119,20 +119,36 @@
                             <UCheckbox v-model="form.reads_instructions" :label="$t('harnesses.decisions.reads.instructions')" :help="$t('harnesses.decisions.reads.instructionsHint')" data-testid="harness-decision-reads-instructions" />
                         </div>
                     </div>
-                    <div>
-                        <span class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.onYes') }}</span>
-                        <div class="flex rounded-md border border-line overflow-hidden" role="radiogroup" :aria-label="$t('harnesses.decisions.form.onYes')">
-                            <button
-                                v-for="a in actions" :key="a" type="button" role="radio" :aria-checked="form.action === a"
-                                class="flex-1 px-3 py-1.5 text-xs border-s border-line first:border-s-0"
-                                :class="form.action === a ? 'bg-primary-50 text-primary-700 font-medium dark:bg-primary-950 dark:text-primary-300' : 'text-ink-muted hover:bg-surface-subtle'"
-                                :data-testid="`harness-decision-action-${a}`"
-                                @click="pickAction(a)"
-                            >{{ $t(`harnesses.decisions.actionChoices.${a}`) }}</button>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <span class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.onYes') }}</span>
+                            <USelectMenu
+                                :model-value="form.action" :options="actionOptions" value-attribute="value" option-attribute="label"
+                                size="sm" :aria-label="$t('harnesses.decisions.form.onYes')" data-testid="harness-decision-action"
+                                @update:model-value="pickAction"
+                            />
                         </div>
-                        <p class="mt-1 text-xs text-ink-muted">{{ $t(`harnesses.decisions.actionHints.${form.action}`) }}</p>
+                        <div v-if="form.action === 'use_model'">
+                            <span class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.model') }}</span>
+                            <USelectMenu
+                                v-model="form.target_id" :options="chatModels.map(m => ({ value: m.id, label: m.name }))"
+                                value-attribute="value" option-attribute="label" size="sm"
+                                :placeholder="$t('harnesses.decisions.form.choose')"
+                                :aria-label="$t('harnesses.decisions.form.model')" data-testid="harness-decision-target"
+                            />
+                        </div>
+                        <div v-else-if="form.action === 'add_agent'">
+                            <span class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.agent') }}</span>
+                            <USelectMenu
+                                v-model="form.target_id" :options="agents.map(m => ({ value: m.id, label: m.name }))"
+                                value-attribute="value" option-attribute="label" size="sm"
+                                :placeholder="$t('harnesses.decisions.form.choose')"
+                                :aria-label="$t('harnesses.decisions.form.agent')" data-testid="harness-decision-target"
+                            />
+                        </div>
                     </div>
-                    <div v-if="form.action !== 'record'">
+                    <p class="!mt-1 text-xs text-ink-muted">{{ $t(`harnesses.decisions.actionHints.${form.action}`) }}</p>
+                    <div v-if="form.action === 'tell' || form.action === 'block'">
                         <label for="decision-note" class="block text-xs font-medium text-ink mb-1">
                             {{ $t(form.action === 'block' ? 'harnesses.decisions.form.blockMessage' : 'harnesses.decisions.form.note') }}
                             <span class="font-normal text-ink-muted">{{ $t('harnesses.decisions.form.optional') }}</span>
@@ -141,6 +157,21 @@
                             id="decision-note" v-model="form.note" :rows="2" maxlength="500"
                             :placeholder="$t(form.action === 'block' ? 'harnesses.decisions.form.blockMessagePlaceholder' : 'harnesses.decisions.form.notePlaceholder')"
                             data-testid="harness-decision-note"
+                        />
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                        <div>
+                            <span class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.answeredBy') }}</span>
+                            <USelect
+                                v-model="form.answered_by" :options="answererOptions" value-attribute="value" option-attribute="label"
+                                size="sm" :aria-label="$t('harnesses.decisions.form.answeredBy')" data-testid="harness-decision-answered-by"
+                            />
+                            <p v-if="answeredByChat" class="mt-1 text-xs text-ink-muted">{{ $t('harnesses.decisions.form.answeredByChatHint') }}</p>
+                        </div>
+                        <UCheckbox
+                            v-model="form.show_in_conversation" class="sm:mt-6"
+                            :label="$t('harnesses.decisions.form.show')" :help="$t('harnesses.decisions.form.showHint')"
+                            data-testid="harness-decision-show"
                         />
                     </div>
                     <UCheckbox v-if="isOrg" v-model="form.is_locked" :label="$t('harnesses.decisions.form.lock')" :help="$t('harnesses.decisions.form.lockHint')" data-testid="harness-decision-lock" />
@@ -152,7 +183,7 @@
                     <span v-else />
                     <div class="flex items-center gap-2">
                         <UButton color="gray" variant="ghost" size="sm" :disabled="!!saving" @click="showForm = false">{{ $t('common.cancel') }}</UButton>
-                        <UButton type="submit" size="sm" :loading="saving === 'save'" :disabled="!!saving || form.question.trim().length < 3" data-testid="harness-decision-save">
+                        <UButton type="submit" size="sm" :loading="saving === 'save'" :disabled="!!saving || form.question.trim().length < 3 || (needsTarget && !form.target_id)" data-testid="harness-decision-save">
                             {{ $t(editing ? 'common.save' : 'harnesses.decisions.add') }}
                         </UButton>
                     </div>
@@ -163,7 +194,7 @@
 </template>
 
 <script setup lang="ts">
-type Action = 'tell' | 'block' | 'record'
+type Action = 'tell' | 'block' | 'record' | 'use_model' | 'add_agent' | 'start_fresh'
 type Shown = Action | 'off'
 interface Decision {
     id: string
@@ -179,6 +210,10 @@ interface Decision {
     is_locked: boolean
     override: Shown | null
     effective_action: Shown | null
+    target_id: string | null
+    target_name: string | null
+    answered_by: string | null
+    show_in_conversation: boolean
 }
 
 // 'default' is the organization's own decisions; anything else is a harness.
@@ -196,7 +231,13 @@ const canEdit = ref(false)
 const limit = ref(20)
 
 const whens = ['turn', 'step'] as const
-const actions: Action[] = ['tell', 'block', 'record']
+const actions: Action[] = ['tell', 'block', 'record', 'use_model', 'add_agent', 'start_fresh']
+// A block is only its message and a record is for the trace: neither shows
+// in the conversation unless someone asks for it.
+const showsByDefault = (a: Action) => a !== 'block' && a !== 'record'
+
+const { decisionModels, chatModels, agents, load: loadModels } = useHarnessModels()
+onMounted(loadModels)
 
 // A harness shows its own first, then the organization's. The organization
 // default has one unlabelled list.
@@ -208,7 +249,8 @@ const sections = computed(() => {
 })
 
 const shown = (d: Decision): Shown => (d.source === 'organization' && !isOrg.value ? (d.effective_action || d.action) : d.action)
-const actionColor = (a: Shown) => ({ block: 'red', tell: 'blue', record: 'amber', off: 'gray' } as const)[a]
+const actionColor = (a: Shown) =>
+    ({ block: 'red', tell: 'blue', record: 'amber', off: 'gray', use_model: 'violet', add_agent: 'violet', start_fresh: 'violet' } as const)[a]
 
 function rowDetail(d: Decision): string {
     const reads = [t('harnesses.decisions.reads.prompt')]
@@ -221,6 +263,15 @@ function rowDetail(d: Decision): string {
 
 const overrideOptions = computed(() =>
     (['block', 'tell', 'record', 'off'] as Shown[]).map(value => ({ value, label: t(`harnesses.decisions.actions.${value}`) })))
+const actionOptions = computed(() => actions.map(value => ({ value, label: t(`harnesses.decisions.actionChoices.${value}`) })))
+// "" = whatever answers this harness's decisions (its decision model, else the conversation's model).
+const answererOptions = computed(() => [
+    { value: '', label: t('harnesses.decisions.form.answeredByDefault') },
+    ...decisionModels.value.map(m => ({ value: m.id, label: m.name })),
+    ...chatModels.value.map(m => ({ value: m.id, label: m.name })),
+])
+const answeredByChat = computed(() => chatModels.value.some(m => m.id === form.answered_by))
+const needsTarget = computed(() => form.action === 'use_model' || form.action === 'add_agent')
 const sensitivityOptions = computed(() =>
     (['low', 'medium', 'high'] as const).map(value => ({ value, label: t(`harnesses.decisions.sensitivity.${value}`) })))
 
@@ -245,6 +296,7 @@ async function load() {
 const blank = () => ({
     question: '', yes_when: '', when: 'turn' as 'turn' | 'step', sensitivity: 'medium' as 'low' | 'medium' | 'high',
     action: 'tell' as Action, note: '', reads_result: false, reads_instructions: true, is_locked: false,
+    target_id: '', answered_by: '', show_in_conversation: true,
 })
 const form = reactive(blank())
 const editing = ref<Decision | null>(null)
@@ -256,6 +308,7 @@ function openForm(d?: Decision) {
     Object.assign(form, blank(), d ? {
         question: d.question, yes_when: d.yes_when || '', when: d.when, sensitivity: d.sensitivity, action: d.action,
         note: d.note || '', reads_result: d.reads_result, reads_instructions: d.reads_instructions, is_locked: d.is_locked,
+        target_id: d.target_id || '', answered_by: d.answered_by || '', show_in_conversation: d.show_in_conversation,
     } : {})
     showForm.value = true
 }
@@ -263,7 +316,12 @@ function openForm(d?: Decision) {
 // A safety rule should not move when someone edits an instruction, so a new
 // blocking decision starts without reading them. Editing keeps what was set.
 function pickAction(a: Action) {
-    if (!editing.value && a === 'block' && form.action !== 'block') form.reads_instructions = false
+    if (a === form.action) return
+    if (!editing.value && a === 'block') form.reads_instructions = false
+    // What shows follows the action until someone sets it; the target
+    // belongs to the action it was picked for.
+    form.show_in_conversation = showsByDefault(a)
+    form.target_id = ''
     form.action = a
 }
 
@@ -273,7 +331,12 @@ watch(() => form.when, (w) => { if (w !== 'step') form.reads_result = false })
 async function save() {
     saving.value = 'save'
     try {
-        const body = { ...form, question: form.question.trim(), note: form.action === 'record' ? '' : form.note }
+        const body = {
+            ...form, question: form.question.trim(),
+            note: form.action === 'tell' || form.action === 'block' ? form.note : '',
+            target_id: needsTarget.value ? form.target_id : null,
+            answered_by: form.answered_by || null,
+        }
         const { error } = editing.value
             ? await useMyFetch(`/harnesses/decisions/${editing.value.id}`, { method: 'PUT', body })
             : await useMyFetch(`/harnesses/${props.harnessId}/decisions`, { method: 'POST', body })

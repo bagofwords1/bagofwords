@@ -3093,8 +3093,12 @@
       "customAction": {
         "tell": "Agent informiert",
         "block": "blockiert",
-        "record": "aufgezeichnet"
-      }
+        "record": "aufgezeichnet",
+        "use_model": "Modell gewechselt",
+        "add_agent": "Agent hinzugefügt",
+        "start_fresh": "neu begonnen"
+      },
+      "customSkipped": "nicht angewendet"
     },
     "bowHelp": {
       "searching": "BOW-Dokumentation wird nach „{query}“ durchsucht…",
@@ -6483,7 +6487,8 @@
     "data_source.new_tables_patterns_invalid": "Höchstens {max} Muster mit jeweils bis zu {length} Zeichen.",
     "harness.decision_not_found": "Entscheidung nicht gefunden",
     "harness.decision_locked": "Ihre Organisation hat diese Entscheidung gesperrt; ein Harness kann sie nicht ändern",
-    "harness.decision_limit": "Hier können höchstens {limit} Entscheidungen festgelegt werden"
+    "harness.decision_limit": "Hier können höchstens {limit} Entscheidungen festgelegt werden",
+    "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation"
   },
   "email": {
     "dashboardShare": {
@@ -10711,7 +10716,12 @@
       "hint": "Ändern Sie nur, was abweichen soll. Alles andere folgt der Organisation.",
       "find": "Einstellung finden",
       "findPlaceholder": "Einstellungen durchsuchen",
-      "noMatch": "Keine Einstellung passt."
+      "noMatch": "Keine Einstellung passt.",
+      "tabs": {
+        "settings": "Einstellungen",
+        "decisions": "Entscheidungen"
+      },
+      "decisionsAfterCreate": "Erstellen Sie zuerst das Harness und fügen Sie dann seine Entscheidungen hinzu."
     },
     "decisions": {
       "title": "Eigene Entscheidungen",
@@ -10734,17 +10744,26 @@
         "tell": "Agent informieren",
         "block": "Blockieren",
         "record": "Aufzeichnen",
-        "off": "Aus"
+        "off": "Aus",
+        "use_model": "Modell verwenden",
+        "add_agent": "Agent hinzufügen",
+        "start_fresh": "Neu beginnen"
       },
       "actionChoices": {
         "tell": "Agent informieren",
         "block": "Blockieren",
-        "record": "Nur aufzeichnen"
+        "record": "Nur aufzeichnen",
+        "use_model": "Modell verwenden",
+        "add_agent": "Agent hinzufügen",
+        "start_fresh": "Neu beginnen"
       },
       "actionHints": {
         "tell": "Bei Ja erfährt der Agent, dass die Prüfung zutraf, mit Ihrer Notiz.",
         "block": "Bei Ja stoppt der Lauf und die Person sieht Ihre Nachricht.",
-        "record": "Bei Ja ändert sich nichts. Die Antwort erscheint im Trace."
+        "record": "Bei Ja ändert sich nichts. Die Antwort erscheint im Trace.",
+        "use_model": "Bei Ja läuft die Unterhaltung mit dem gewählten Modell. Ein von der Person selbst gewähltes Modell bleibt.",
+        "add_agent": "Bei Ja rückt der gewählte Agent in den Fokus, sofern die Unterhaltung ihn nutzen darf.",
+        "start_fresh": "Bei Ja werden Ergebnisse früherer Züge aus dem Kontext entfernt."
       },
       "when": {
         "turn": "Einmal pro Zug",
@@ -10779,7 +10798,15 @@
         "blockMessage": "Nachricht beim Blockieren",
         "blockMessagePlaceholder": "Zum Beispiel: Dabei kann ich hier nicht helfen.",
         "lock": "Sperren",
-        "lockHint": "Harnesses können sie weder ausschalten noch ändern, was sie tut."
+        "lockHint": "Harnesses können sie weder ausschalten noch ändern, was sie tut.",
+        "model": "Modell",
+        "agent": "Agent",
+        "choose": "Auswählen…",
+        "answeredBy": "Beantwortet von",
+        "answeredByDefault": "Das Entscheidungsmodell dieses Harness",
+        "answeredByChatHint": "Ein normales Modell braucht etwa eine Sekunde und verbraucht bei jeder Prüfung Tokens.",
+        "show": "In der Unterhaltung anzeigen",
+        "showHint": "Bei Ja sieht die Person die Prüfung. Werte und der Name des Modells werden nie angezeigt."
       }
     }
   }

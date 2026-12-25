@@ -337,6 +337,14 @@ def _tool_execution_schema_data(tool_execution: ToolExecution) -> Dict[str, Any]
     )
     if _tool in MEMORY_TOOL_NAMES:
         data = redact_memory_tool_payload(data)
+    # A decision step's questions, scores and model are for the people who
+    # write the rules; the conversation gets the public projection.
+    if getattr(tool_execution, "kind", None) == "decision":
+        from app.core.decision_visibility import decision_detail_visible, public_result
+        if not decision_detail_visible():
+            if (data.get("result_json") or {}).get("decision") == "custom":
+                data["result_summary"] = None
+            data["result_json"] = public_result(data.get("result_json"))
     return data
 
 

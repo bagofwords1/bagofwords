@@ -65,7 +65,13 @@ class HarnessDecision(BaseSchema):
     yes_when = Column(Text, nullable=True)
     when = Column(String(8), nullable=False, default="turn")
     sensitivity = Column(String(8), nullable=False, default="medium")
-    action = Column(String(8), nullable=False, default="record")
+    action = Column(String(16), nullable=False, default="record")
+    # use_model: an LLM model id. add_agent: a data source (agent) id.
+    action_target_id = Column(String(36), nullable=True)
+    # The model that answers this decision; NULL = the run's decision model.
+    answered_by_model_id = Column(String(36), nullable=True)
+    # Whether a yes shows in the conversation; NULL = the action's default.
+    show_in_conversation = Column(Boolean, nullable=True)
     note = Column(Text, nullable=True)
     reads_result = Column(Boolean, nullable=False, default=False)
     reads_instructions = Column(Boolean, nullable=False, default=False)

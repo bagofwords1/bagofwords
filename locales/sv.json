@@ -3093,8 +3093,12 @@
       "customAction": {
         "tell": "agenten meddelad",
         "block": "blockerat",
-        "record": "registrerat"
-      }
+        "record": "registrerat",
+        "use_model": "bytte modell",
+        "add_agent": "lade till agent",
+        "start_fresh": "började om"
+      },
+      "customSkipped": "inte tillämpat"
     },
     "bowHelp": {
       "searching": "Söker efter ”{query}” i BOW-dokumentationen…",
@@ -6483,7 +6487,8 @@
     "data_source.new_tables_patterns_invalid": "Använd högst {max} mönster på upp till {length} tecken vardera.",
     "harness.decision_not_found": "Beslutet hittades inte",
     "harness.decision_locked": "Din organisation har låst det här beslutet; en harness kan inte ändra det",
-    "harness.decision_limit": "Högst {limit} beslut kan anges här"
+    "harness.decision_limit": "Högst {limit} beslut kan anges här",
+    "harness.decision_target_invalid": "Välj {what} från den här organisationen"
   },
   "email": {
     "dashboardShare": {
@@ -10711,7 +10716,12 @@
       "hint": "Ändra bara det som ska skilja sig. Allt annat följer organisationen.",
       "find": "Hitta en inställning",
       "findPlaceholder": "Sök inställningar",
-      "noMatch": "Ingen inställning matchar."
+      "noMatch": "Ingen inställning matchar.",
+      "tabs": {
+        "settings": "Inställningar",
+        "decisions": "Beslut"
+      },
+      "decisionsAfterCreate": "Skapa harnessen först och lägg sedan till dess beslut."
     },
     "decisions": {
       "title": "Egna beslut",
@@ -10734,17 +10744,26 @@
         "tell": "Meddela agenten",
         "block": "Blockera",
         "record": "Registrera",
-        "off": "Av"
+        "off": "Av",
+        "use_model": "Använd modell",
+        "add_agent": "Lägg till agent",
+        "start_fresh": "Börja om"
       },
       "actionChoices": {
         "tell": "Meddela agenten",
         "block": "Blockera",
-        "record": "Endast registrera"
+        "record": "Endast registrera",
+        "use_model": "Använd modell",
+        "add_agent": "Lägg till agent",
+        "start_fresh": "Börja om"
       },
       "actionHints": {
         "tell": "Vid ja får agenten veta att kontrollen slog till, med din anteckning.",
         "block": "Vid ja stoppas körningen och personen ser ditt meddelande.",
-        "record": "Vid ja ändras inget. Svaret syns i spårningen."
+        "record": "Vid ja ändras inget. Svaret syns i spårningen.",
+        "use_model": "Vid ja körs konversationen på modellen du väljer. En modell som personen själv valt behålls.",
+        "add_agent": "Vid ja sätts agenten du väljer i fokus, om konversationen får använda den.",
+        "start_fresh": "Vid ja tas resultat från tidigare turer bort ur kontexten."
       },
       "when": {
         "turn": "En gång per tur",
@@ -10779,7 +10798,15 @@
         "blockMessage": "Meddelande som visas vid blockering",
         "blockMessagePlaceholder": "Till exempel: Det kan jag inte hjälpa till med här.",
         "lock": "Lås",
-        "lockHint": "Harnessar kan inte stänga av det eller ändra vad det gör."
+        "lockHint": "Harnessar kan inte stänga av det eller ändra vad det gör.",
+        "model": "Modell",
+        "agent": "Agent",
+        "choose": "Välj…",
+        "answeredBy": "Besvaras av",
+        "answeredByDefault": "Den här harnessens beslutsmodell",
+        "answeredByChatHint": "En vanlig modell tar ungefär en sekund och kostar tokens vid varje kontroll.",
+        "show": "Visa i konversationen",
+        "showHint": "När svaret är ja ser personen kontrollen. Poäng och modellens namn visas aldrig."
       }
     }
   }
