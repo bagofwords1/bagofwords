@@ -5582,6 +5582,15 @@
     "kvValue": "Valeur",
     "kvRemove": "Supprimer le paramètre",
     "kvAdd": "+ Ajouter un paramètre",
+    "kvHeaderName": "Nom de l’en-tête",
+    "kvSecretValue": "Valeur",
+    "kvSecretSaved": "Enregistré. Laissez vide pour le conserver",
+    "kvRemoveHeader": "Supprimer l’en-tête",
+    "kvAddHeader": "+ Ajouter un en-tête",
+    "gatewayHeaders": {
+      "title": "En-têtes de passerelle",
+      "description": "En-têtes qu’une passerelle d’API placée devant le serveur exige à chaque requête, par exemple une clé d’API. Les valeurs sont stockées chiffrées et ne sont plus jamais affichées."
+    },
     "invalidJson": "JSON invalide — corrigez pour continuer.",
     "indexing": "Indexation",
     "indexingFailed": "Échec de l'indexation",
