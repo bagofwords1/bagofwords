@@ -1364,6 +1364,7 @@ def test_refusal_under_a_reading_of_an_invisible_character_names_it(splunk_http,
 
 _MB = 1 << 20
 _PLAIN_READ_TIMES = 100
+_SMALL_READ_TIMES = 10  # the slowest shape takes about 4
 
 
 def _shape(piece: str, head: str = "index=web | ", tail: str = "") -> tuple[str, str, str]:
@@ -1491,17 +1492,19 @@ def _cpu_seconds(spl: str) -> float:
 def test_check_spl_is_linear_on_large_input(shape):
     # CPU time of this process, so other work on the machine barely moves it.
     # 64 KB first: a shape that grows quadratically fails in seconds there.
-    # The growth ratio is what proves the check linear; the 1 MB cap is set
-    # against a plain 1 MB read measured in the same test, so a loaded machine
-    # (which slows both) does not fail it. Each size is measured up to three
-    # times, keeping the fastest, before failing.
+    # The growth ratio is what proves the check linear; both caps are set
+    # against a plain 1 MB read measured in the same test, so a slow or loaded
+    # machine (which slows both) does not fail it. Each size is measured up to
+    # three times, keeping the fastest, before failing.
+    plain = min(_cpu_seconds(_sized(_PLAIN_READ, _MB)) for _ in range(3))
     small = float("inf")
     for _ in range(3):
         small = min(small, _cpu_seconds(_sized(shape, _MB // 16)))
-        if small < 0.5:
+        if small < _SMALL_READ_TIMES * plain:
             break
-    assert small < 0.5, f"64 KB took {small:.3f}s of CPU"
-    plain = min(_cpu_seconds(_sized(_PLAIN_READ, _MB)) for _ in range(3))
+    assert small < _SMALL_READ_TIMES * plain, (
+        f"64 KB took {small:.3f}s of CPU, {small / plain:.0f} times a plain 1 MB read ({plain:.3f}s)"
+    )
     quarter, one = float("inf"), float("inf")
     for _ in range(3):
         quarter = min(quarter, _cpu_seconds(_sized(shape, _MB // 4)))
