@@ -14,6 +14,7 @@
 - Changed "Clean context" to cover every tool's results and instructions that do not apply, not only tables (#2318)
 - Changed decision steps in a conversation to hide scores and model names; people who manage settings or harnesses still see them (#2305)
 - Changed onboarding to require a passing model test and at least one chat model (#2316)
+- Fixed an agent's harness, with its checks and limits, not applying to chats sent from the web app (#2322)
 - Fixed long results staying in the agent's context during a run after it had read them, or when asked not to keep them (#2317, #2319)
 - Fixed the default decision model not being clearable (#2317)
 - Fixed "New harness" missing from the prompt box when no harness exists (#2314)
