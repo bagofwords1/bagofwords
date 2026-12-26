@@ -873,7 +873,7 @@ const getModels = async () => {
       query: { kind: 'all', manage: true },
   });
 
-  models.value = (response.data.value as unknown as Model[]) || [];
+  models.value = ((response.data.value as unknown as Model[]) || []).filter(m => !['tinker', 'sagemaker'].includes(m.provider?.provider_type));
   // Enabling, disabling, adding or deleting a model can change the voice model.
   if (models.value.some((m) => m.model_kind === 'transcription') || voiceModelId.value) await loadVoice();
 }
@@ -883,7 +883,7 @@ const getProviders = async () => {
         method: 'GET',
     });
 
-    providers.value = (response.data.value as unknown as Provider[]) || [];
+    providers.value = ((response.data.value as unknown as Provider[]) || []).filter(p => !['tinker', 'sagemaker'].includes(p.provider_type));
 }
 
 // PII protection: which policy each provider gets (read-only here; changed

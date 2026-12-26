@@ -38,6 +38,8 @@ def get_routing_hint(model: Any) -> Optional[str]:
     if not isinstance(cfg, dict):
         return None
     hint = cfg.get("routing_hint")
+    if getattr(model, "model_kind", None) == "agent":
+        return f"Agent specialist ({model.name}). Prefer for tasks that use this agent’s tools and workflows. {hint or ''}".strip()
     if isinstance(hint, str) and hint.strip():
         return hint.strip()
     return None
@@ -73,6 +75,7 @@ async def resolve_routing_candidates(
     user: Any,
     *,
     cap: int = MAX_ROUTING_CANDIDATES,
+    report: Any = None,
 ) -> List[LLMModel]:
     """Models the router may escalate to for this org+user.
 
@@ -117,7 +120,26 @@ async def resolve_routing_candidates(
         return (small, default, cost or 0.0)
 
     eligible.sort(key=_rank)
+    if report is not None and getattr(report, "mode", None) != "training":
+        specialist = await assigned_agent_model(db, organization, user, report)
+        if specialist:
+            # Always give a decision a general alternative, even when the
+            # organization has no manually guided models.
+            from app.services.llm_service import LLMService
+            default = await LLMService().get_default_model_for_report(db, organization, user, report)
+            options = [specialist]
+            if default and default.id != specialist.id and await user_may_use_model(db, organization, user, default):
+                options.append(default)
+            seen = {m.model_id for m in options}
+            eligible = options + [m for m in eligible if m.model_id not in seen]
     return eligible[:cap]
+
+
+def _routing_ref(model: LLMModel) -> str:
+    """Keep opaque checkpoint URIs out of prompts. Only one specialist is eligible per report."""
+    if getattr(model, "model_kind", None) == "agent":
+        return f"agent-{str(model.id)[:8]}"
+    return model.model_id
 
 
 def build_route_model_schema(
@@ -126,7 +148,7 @@ def build_route_model_schema(
 ) -> Dict[str, Any]:
     """JSON schema for the route_model tool with a per-request model enum.
 
-    The enum values are provider model_ids; each option's guidance and cost are
+    The enum values are scoped model references; each option's guidance and cost are
     folded into the property description so the planner picks on the admin's
     intent. Constraining to an enum makes it impossible for the planner to name
     a model that isn't an eligible target.
@@ -134,7 +156,7 @@ def build_route_model_schema(
     values: List[str] = []
     lines: List[str] = []
     for m in candidates:
-        mid = m.model_id
+        mid = _routing_ref(m)
         values.append(mid)
         hint = get_routing_hint(m) or ""
         try:
@@ -187,8 +209,13 @@ class RoutingController:
         self._agent = agent
         self.candidates = candidates
         self._by_model_id: Dict[str, LLMModel] = {m.model_id: m for m in candidates}
+        self._by_model_id.update({_routing_ref(m): m for m in candidates})
         self._by_db_id: Dict[str, LLMModel] = {str(m.id): m for m in candidates}
         self.escalated = False
+
+    @property
+    def specialist_ref(self) -> Optional[str]:
+        return next((_routing_ref(m) for m in self.candidates if getattr(m, "model_kind", None) == "agent"), None)
 
     def has_candidates(self) -> bool:
         return bool(self.candidates)
@@ -272,6 +299,8 @@ def compute_routing_savings_usd(
         # A dedicated SageMaker endpoint is billed by host uptime. Its zero
         # per-token rate cannot be counted as realized savings on this call.
         if not getattr(r, "routed", False) or getattr(r, "provider_type", None) == "sagemaker":
+            continue
+        if getattr(r, "provider_type", None) == "tinker" and not getattr(r, "total_cost_usd", None):
             continue
         baseline_id = getattr(r, "baseline_model_id", None)
         rates = baseline_rates_by_model_id.get(str(baseline_id)) if baseline_id else None
@@ -416,7 +445,7 @@ def build_routing_question(candidates: List[LLMModel]) -> Dict[str, Any]:
             tags.append("default")
         hint = get_routing_hint(m) or ""
         desc = (f"[{', '.join(tags)}] " if tags else "") + hint
-        choices.append({"value": m.model_id, "description": desc.strip() or None})
+        choices.append({"value": _routing_ref(m), "description": desc.strip() or None})
     return {
         "type": "choice",
         "name": "starting_model",
@@ -504,7 +533,7 @@ async def decide_starting_model(
     )
     base = dict(confidence=confidence, probabilities=probabilities,
                 decision_model=decision_model, latency_ms=latency_ms)
-    target = next((m for m in candidates if m.model_id == picked), None)
+    target = next((m for m in candidates if _routing_ref(m) == picked), None)
     if target is None:
         return DecisionOutcome(reason="picked_unknown_model", **base)
     if confidence < cfg["min_confidence"]:
@@ -596,4 +625,4 @@ async def assigned_agent_model(db, organization, user, report):
         return None
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
     visible = {source.id for source in await accessible_agents(db, organization, user)}
-    return model if ids.issubset(visible) else None
+    return model if ids.issubset(visible) and await user_may_use_model(db, organization, user, model) else None

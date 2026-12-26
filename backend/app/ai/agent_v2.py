@@ -5240,7 +5240,6 @@ class AgentV2:
         """
         from app.ai.model_router import (
             RoutingController,
-            assigned_agent_model,
             build_route_model_schema,
             resolve_routing_candidates,
         )
@@ -5265,16 +5264,7 @@ class AgentV2:
         if routing_on and self.db and self.organization and getattr(self.report, "mode", None) != "training":
             user = getattr(self.head_completion, "user", None)
             try:
-                candidates = await resolve_routing_candidates(self.db, self.organization, user)
-                specialist = await assigned_agent_model(self.db, self.organization, user, self.report)
-                if specialist:
-                    candidates = [specialist, *[candidate for candidate in candidates if candidate.id != specialist.id]]
-                    from app.services.llm_service import LLMService
-                    generalist = await LLMService().get_default_model_for_report(
-                        self.db, self.organization, user, self.report
-                    )
-                    if generalist and all(candidate.id != generalist.id for candidate in candidates):
-                        candidates.append(generalist)
+                candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report)
             except Exception:
                 logger.warning("[routing] candidate resolution failed", exc_info=True)
                 candidates = []
@@ -5299,6 +5289,12 @@ class AgentV2:
             for t in catalog:
                 if t.name == "route_model":
                     t.schema = schema
+                    if self._routing_controller.specialist_ref:
+                        t.description = (
+                            "Choose the model for this request. Prefer the focused agent’s specialist for "
+                            "its own data and workflow. General questions and work across agents can stay "
+                            "on a general model. Switch before research, at most once for the same task."
+                        )
             logger.info(
                 "[routing] active: %d candidate(s), starting model=%s",
                 len(candidates), getattr(self.model, "name", None),
@@ -5306,7 +5302,7 @@ class AgentV2:
             # Upfront pick with a decision model (org setting
             # model_routing_decision.method == "decision"). Only when the run
             # actually started small under the router; never raises.
-            if (getattr(self, "_routing_meta", None) or {}).get("routed") and getattr(self.model, "model_kind", None) != "agent":
+            if (getattr(self, "_routing_meta", None) or {}).get("routed"):
                 try:
                     await self._apply_upfront_routing_decision(candidates)
                 except Exception:
@@ -5370,6 +5366,11 @@ class AgentV2:
             return
         prev_name = getattr(self.model, "name", None)
         target = outcome.model
+        if getattr(target, "model_kind", None) == "agent":
+            from app.ai.model_router import assigned_agent_model
+            current = await assigned_agent_model(self.db, self.organization, user, self.report)
+            if not current or current.id != target.id:
+                return
         self._apply_routed_model(target)
         logger.info(
             "[routing] decision model picked %s over %s (confidence=%.2f)",
@@ -5857,7 +5858,7 @@ class AgentV2:
             if routing_decision_settings(self.organization_settings)["method"] == "decision":
                 return None
             user = getattr(self.head_completion, "user", None)
-            candidates = await resolve_routing_candidates(self.db, self.organization, user)
+            candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report)
             return build_routing_question(candidates) if candidates else None
         except Exception:
             logger.warning("[prehook] could not prepare the model question", exc_info=True)
@@ -6917,7 +6918,9 @@ class AgentV2:
         label = getattr(self.model, "name", None) or getattr(self.model, "model_id", None)
         if self._routing_controller is None:
             return label, None
-        return label, ("routed" if self._routing_escalated else "small")
+        if self._routing_escalated:
+            return label, "routed"
+        return label, "small"
 
     def _apply_effective_model(self, model, cause: str = "routing") -> None:
         """Swap the model used by the planner and all subsequent tool calls.
@@ -9487,6 +9490,7 @@ class AgentV2:
                             parallel_tools_enabled=self._tool_concurrency() > 1,
                             current_model=self._routing_prompt_state()[0],
                             routing_state=self._routing_prompt_state()[1],
+                            routing_specialist=getattr(self._routing_controller, "specialist_ref", None),
                             model_id=self._planner_capability_model_id(),
                         )
                         await self._apply_sub_agent_planner_input(planner_input, loop_index=loop_index, step_limit=step_limit)

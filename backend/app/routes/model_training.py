@@ -11,8 +11,8 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.organization import Organization
 from app.models.user import User
-from app.services.model_training import comparisons, service
-from app.services.model_training.schema import TrainingConnection
+from app.services.model_training import comparisons, service, tinker
+from app.services.model_training.schema import TinkerConnection, TrainingConnection
 
 router = APIRouter(prefix="/model-training", tags=["model training"])
 
@@ -191,3 +191,117 @@ async def disagreements(
         for row, student, other in zip(comparisons.test_rows(run), preds["student"], preds[model_id], strict=True)
         if other is not None and other != student
     ][:20]
+
+
+@router.get("/tinker")
+@requires_permission("manage_llm")
+async def tinker_status(
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    provider = await tinker.connection(db, organization)
+    if not provider or not provider.api_key or not provider.is_enabled:
+        return {"configured": False, "models": []}
+    return {"configured": True, "models": (provider.additional_config or {}).get("models", [])}
+
+
+@router.put("/tinker")
+@requires_permission("manage_llm")
+async def configure_tinker(
+    body: TinkerConnection,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    provider = await tinker.connection(db, organization)
+    key = body.api_key.get_secret_value().strip() if body.api_key else None
+    if not key and provider and provider.api_key:
+        key, _ = provider.decrypt_credentials()
+    if not key:
+        raise HTTPException(422, "Provide a Tinker key")
+    models = await tinker.discover(key)
+    if not models:
+        raise HTTPException(422, "No compatible trainable chat models")
+    if not provider:
+        provider = LLMProvider(
+            organization_id=organization.id, name="Tinker", provider_type="tinker", use_preset_credentials=False
+        )
+        db.add(provider)
+    provider.encrypt_credentials(key, None)
+    provider.is_enabled = True
+    provider.additional_config = {"models": models}
+    await db.commit()
+    return {"configured": True, "models": models}
+
+
+@router.get("/runs/{run_id}/adapter")
+async def download_adapter(
+    run_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    from fastapi.responses import FileResponse
+    from app.services import storage
+
+    run = await service.get_run(db, organization, current_user, run_id)
+    path = tinker.archive(organization.id, run.id)
+    if not run.metrics.get("exported") or not await storage.aensure_local(path, fresh=False):
+        raise HTTPException(404, "Adapter unavailable")
+    return FileResponse(path, filename=f"adapter-{run.id}.zip", media_type="application/zip")
+
+
+@router.get("/assignments")
+async def assignments(
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    from app.models.data_source import DataSource
+    from app.services.connected_application_service import agent_ceiling
+
+    ceiling = await agent_ceiling(db, organization.id)
+    perms = await resolve_permissions(db, current_user.id, organization.id)
+    rows = await db.execute(
+        select(DataSource.id, ModelTrainingRun.id, ModelTrainingRun.name, ModelTrainingRun.metrics)
+        .join(ModelTrainingRun, DataSource.active_llm_model_id == ModelTrainingRun.output_model_id)
+        .where(
+            DataSource.organization_id == organization.id,
+            DataSource.deleted_at.is_(None),
+            ModelTrainingRun.organization_id == organization.id,
+            ModelTrainingRun.deleted_at.is_(None),
+        )
+    )
+    return [
+        {"agent_id": agent, "id": rid, "name": name, "health": metrics.get("health")}
+        for agent, rid, name, metrics in rows
+        if (ceiling is None or agent in ceiling) and perms.has_resource_permission("data_source", agent, "manage")
+    ]
+
+
+@router.delete("/assignments/{agent_id}/{run_id}")
+async def unassign(
+    agent_id: str,
+    run_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    from app.models.data_source import DataSource
+    from sqlalchemy import update
+
+    await service.authorize(db, organization, current_user, [agent_id])
+    changed = await db.execute(
+        update(DataSource)
+        .where(
+            DataSource.organization_id == organization.id,
+            DataSource.id == agent_id,
+            DataSource.active_llm_model_id == run_id,
+        )
+        .values(active_llm_model_id=None)
+    )
+    if not changed.rowcount:
+        raise HTTPException(409, "The agent assignment changed")
+    await db.commit()
+    return {"removed": True}

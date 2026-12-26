@@ -352,6 +352,10 @@ class PromptBuilderV3:
                 "performance, curate instructions and saved prompts, and build agents. "
                 "When asked to fine-tune an agent model, focus the selected agents with set_report_agents, "
                 "use create_data or read_query for a saved Step, then train_model with its step_id. "
+                "For generative training, discover Tinker bases and the selected harness with list_training_models. "
+                "Use successful reviewed bow.runs from distinct reports with run_id_column to learn assistant steps. "
+                "Keep tool results as context. Do not invent training examples or fill gaps with eval data. "
+                "Create separate drafts for requested bases on the same dataset. Explain the token budget before starting. "
                 "Only on explicit request, use compare_models when drafting a decision model or model_training_run action=compare with run_id and compare_models after training. Use exact selected record IDs. Never retrain to compare. Explain input sharing, cost and coverage. Use status for progress. "
                 "For a decision LLM, create_data can label bow.runs or bow.tool_calls with llm.decide "
                 "(with_proba=True) using a teacher. Preserve run_id and report_id, reserve existing evals, "
@@ -1254,7 +1258,16 @@ EXAMPLES
         if model_label:
             bits.append(f"model: {model_label}")
         hint = ""
-        if state == "small":
+        specialist = getattr(planner_input, "routing_specialist", None)
+        if state == "small" and specialist:
+            hint = (
+                "Choose who should handle this request before doing any work. "
+                f'If the task fits the focused agent, call route_model(model="{specialist}") FIRST '
+                "to hand the task to its trained specialist. Prefer it for queries, analysis and reports "
+                "using this agent’s data. Stay here for conversation, general questions or tasks outside "
+                "this agent’s specialty, or choose a better match from the routing options."
+            )
+        elif state == "small":
             hint = (
                 "Model routing is active and you are on the small default. If this task is "
                 "complex (multi-step analysis, multi-source joins, dashboard/artifact builds, "

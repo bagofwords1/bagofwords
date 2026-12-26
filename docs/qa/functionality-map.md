@@ -17,6 +17,7 @@ step only — the settings page itself has no Playwright spec).
 
 | Area | Flow | Route(s) | API | Automated coverage | Last QA | Status |
 |------|------|----------|-----|--------------------|---------|--------|
+| Model training | Connect Tinker, choose a harness in chat, review tool examples, train, compare, download and remove the agent assignment | /settings/models?tab=training, /reports/{id}, /agents/chart | /api/model-training | test_step_models.py, test_chat_model_training.py | 2026-12-26 | PASS |
 | LLM | Add a provider (Add Provider → New Provider step → test connection → save) and its models appear | /settings/models | POST /api/llm/providers, POST /api/llm/test_connection | none (UI) | 2026-08-04 | PASS |
 | LLM | Provider chip filters the model list; gear opens provider settings (key/URL/models/danger zone) | /settings/models | GET /api/llm/providers, PUT /api/llm/providers/{id} | none | 2026-08-04 | PASS |
 | LLM | Add a model to an existing provider (Add Model: provider icon select, model id, vision/image-gen/context/cost) and it appears in the list | /settings/models | POST /api/llm/models | none | 2026-08-04 | PASS |

@@ -28,6 +28,8 @@
 
     <!-- Too small for words: the icon alone still tells public from private. -->
     <UIcon v-if="far && audience" :name="audience.icon" class="size-5 shrink-0 text-ink-muted" :title="audience.title" />
+    <UIcon v-if="node.kind === 'agent' && node.agent && assignedModels?.[node.agent.id]" name="i-heroicons-cpu-chip"
+      class="size-4 shrink-0 text-teal-600" :title="assignedModels[node.agent.id].name" data-testid="chart-agent-model" />
     <span v-if="trouble" class="size-1.5 shrink-0 rounded-full" :class="trouble" aria-hidden="true" />
     <button v-else-if="node.kind !== 'root' && hasChildren && !top" type="button" tabindex="-1" data-testid="chart-toggle"
       class="-me-1.5 flex h-7 shrink-0 items-center gap-0.5 rounded-md pe-1 ps-1.5 text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink dark:hover:bg-gray-700"
@@ -43,6 +45,7 @@ import type { ChartNode } from '~/utils/agentChart'
 import { audienceLabel, type Audience } from '~/utils/accessShare'
 import { agentStatusDot } from '~/composables/useConnectionStatus'
 
+const assignedModels = inject<Ref<Record<string, { name: string }>>>('agentModels')
 const props = defineProps<{ node: ChartNode; open: boolean; top: boolean; selected: boolean; matched: boolean; far: boolean; rootIcon?: string | null; access?: Audience }>()
 defineEmits<{ toggle: [] }>()
 const { t } = useI18n()

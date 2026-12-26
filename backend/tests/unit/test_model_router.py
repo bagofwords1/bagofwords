@@ -279,3 +279,32 @@ async def test_no_pick_keeps_route_model_tool_wired(monkeypatch):
 
     assert "route_model" in names
     assert fake_self._routing_controller is not None
+
+
+@pytest.mark.asyncio
+async def test_decision_and_planner_offer_same_specialist_without_forcing_a_switch(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.ai import model_router
+    from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
+
+    general = _model("general", "General", small=True)
+    specialist = _model("private-checkpoint", "Analyst", db_id="12345678-1234")
+    specialist.model_kind = "agent"
+    candidates = [general, specialist]
+    agent = _FakeAgent(general)
+    controller = RoutingController(agent, candidates)
+    ref = controller.specialist_ref
+    assert ref and agent.model is general
+    runtime = types.SimpleNamespace(current_model=general.name, routing_state="small", routing_specialist=ref)
+    message = PromptBuilderV3._format_runtime(runtime)
+    assert ref in message and "private-checkpoint" not in message
+    monkeypatch.setattr(model_router, "_load_decision_model", AsyncMock(return_value=object()))
+    for value, probability, expected in [(ref, 0.95, specialist), (ref, 0.4, None), ("general", 0.99, None)]:
+        outcome = await model_router.decide_starting_model(
+            None, None, None, candidates=candidates, small_model=general, prompt_text="Monthly revenue",
+            force=True, answer={
+                "type": "choice", "choice": value, "probabilities": [{"value": value, "probability": probability}]
+            },
+        )
+        assert outcome.model is expected

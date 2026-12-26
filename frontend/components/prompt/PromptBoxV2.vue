@@ -401,6 +401,7 @@
                         v-if="!foldRare"
                         v-model="selectedHarness"
                         :data-source-ids="harnessAgentIds"
+                        :training="mode === 'training'"
                         :compact="isCompactPrompt"
                         @pick="persistHarness"
                     />

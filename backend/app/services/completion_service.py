@@ -574,6 +574,25 @@ class CompletionService:
                 raise HTTPException(status_code=400, detail="Transcription models cannot run a chat completion.")
             return model, (small_model or model), {}
 
+        # Internal eval reports pin a candidate without granting general chat access.
+        if getattr(report, "report_type", None) == "test" and getattr(report, "model_id", None):
+            from app.models.llm_model import LLMModel
+            from app.services.model_training import service as training, tinker
+            candidate = await db.get(LLMModel, report.model_id)
+            if candidate and candidate.model_kind == "agent":
+                run = await training.get_run(db, organization, current_user, candidate.id)
+                targets = set(report.eval_target_ids or [])
+                if (not targets or not targets.issubset(run.agent_ids) or run.status != "ready"
+                    or not candidate.is_enabled or candidate.deleted_at or not candidate.provider.is_enabled
+                    or candidate.provider.deleted_at or report.harness_id != run.recipe.get("harness_id")):
+                    raise HTTPException(409, "Eval model unavailable")
+                await tinker.check_harness(db, organization, current_user, run)
+            else:
+                candidate = await self.llm_service.get_model_by_id(db, organization, current_user, report.model_id)
+                if not candidate or not candidate.is_enabled or candidate.deleted_at:
+                    raise HTTPException(409, "Eval baseline unavailable")
+            return candidate, (small_model or candidate), {}
+
         # Baseline: what runs today without routing (report/user/org default).
         baseline = await self.llm_service.get_default_model_for_report(db, organization, current_user, report)
         if not baseline:
@@ -596,19 +615,16 @@ class CompletionService:
             except Exception:
                 routing_on = False
             if routing_on:
-                from app.ai.model_router import assigned_agent_model
-                specialist = await assigned_agent_model(db, organization, current_user, report)
-                if specialist:
-                    return specialist, (small_model or baseline), {"routed": True, "baseline_model_id": str(baseline.id)}
-            if routing_on and can_route:
                 try:
                     from app.ai.model_router import resolve_routing_candidates
-                    candidates = await resolve_routing_candidates(db, organization, current_user)
+                    candidates = await resolve_routing_candidates(db, organization, current_user, report=report)
                 except Exception:
                     candidates = []
-                if candidates:
-                    # Start small; baseline is the model that would otherwise run.
-                    return small_model, small_model, {"routed": True, "baseline_model_id": str(baseline.id)}
+                if candidates and (can_route or any(m.model_kind == "agent" for m in candidates)):
+                    # Assignment makes a specialist eligible. Only the decision
+                    # or route_model may switch the planner to it.
+                    start = small_model or baseline
+                    return start, start, {"routed": True, "baseline_model_id": str(baseline.id)}
 
         return baseline, (small_model or baseline), {}
 

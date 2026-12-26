@@ -3,6 +3,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
+class TinkerConnection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: SecretStr | None = None
+
+
 class TrainingConnection(BaseModel):
     region: str = Field(pattern=r"^[a-z]{2}-[a-z]+-\d+$", default="us-east-1")
     bucket: str = Field(pattern=r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
@@ -29,6 +34,8 @@ class TrainingConnection(BaseModel):
 
 class Recipe(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    batch_size: int = Field(4, ge=1, le=32)
+    budget_usd: float = Field(5, gt=0, le=150, allow_inf_nan=False, description="Training token budget per Tinker run")
     epochs: int = Field(default=2, ge=1, le=5)
     rank: Literal[4, 8, 16] = 8
     learning_rate: float = Field(default=0.0001, ge=0.00001, le=0.001)
@@ -42,6 +49,11 @@ class Example(BaseModel):
 
 class PrepareDataset(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    provider_id: str | None = None
+    base_model: str | None = None
+    harness_id: str | None = Field(
+        None, description="Defaults to the conversation pick, then the agents' effective harness"
+    )
     compare_models: list[str] = Field(
         default_factory=list,
         max_length=8,

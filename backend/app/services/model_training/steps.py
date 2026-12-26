@@ -10,6 +10,7 @@ from app.models.query import Query
 from app.models.step import Step
 from app.models.tool_execution import ToolExecution
 from app.services.bow_source_access import assert_read, step_access
+from app.services.memory_privacy import MEMORY_TOOL_NAMES
 from app.services.viewer_data_policy import resolve_step_data, step_run_data_source_ids
 
 
@@ -201,12 +202,34 @@ async def trajectories(db, rows, column, eligible):
     selected = {eid: (report, prompt, answer) for report, prompt, answer, eid in eligible if eid in ids}
     if not ids or ids != selected.keys():
         raise ValueError("Select only authorized, reviewed, successful non-eval runs")
+    dataset = split(
+        [
+            {
+                "source_execution_id": eid,
+                "group": report,
+                "messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}],
+            }
+            for eid, (report, prompt, answer) in selected.items()
+        ]
+    )
+    await attach_actions(db, dataset)
+    return dataset
+
+
+async def attach_actions(db, dataset):
+    """Rehydrate successful and failed actions without copying private memory or runtime prompts."""
+    history = {r["source_execution_id"]: [] for r in dataset if r.get("source_execution_id")}
+    if not history:
+        return
     calls = await db.scalars(
         select(ToolExecution)
-        .where(ToolExecution.agent_execution_id.in_(ids))
+        .where(
+            ToolExecution.agent_execution_id.in_(history.keys()),
+            ToolExecution.deleted_at.is_(None),
+            ToolExecution.tool_name.not_in(MEMORY_TOOL_NAMES | {"route_model"}),
+        )
         .order_by(ToolExecution.created_at, ToolExecution.action_index, ToolExecution.id)
     )
-    history = {eid: [{"role": "user", "content": prompt}] for eid, (_, prompt, _) in selected.items()}
     for call in calls:
         call_id = call.provider_call_id or call.id
         history[call.agent_execution_id].extend(
@@ -219,7 +242,7 @@ async def trajectories(db, rows, column, eligible):
                         {
                             "type": "function",
                             "id": call_id,
-                            "function": {"name": call.tool_name, "arguments": call.arguments_json},
+                            "function": {"name": call.tool_name, "arguments": call.arguments_json or {}},
                         }
                     ],
                 },
@@ -233,13 +256,5 @@ async def trajectories(db, rows, column, eligible):
                 },
             ]
         )
-    return split(
-        [
-            {
-                "source_execution_id": eid,
-                "group": report,
-                "messages": history[eid] + [{"role": "assistant", "content": answer}],
-            }
-            for eid, (report, _, answer) in selected.items()
-        ]
-    )
+    for row in dataset:
+        row["messages"][1:1] = history.get(row.get("source_execution_id"), [])

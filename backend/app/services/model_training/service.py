@@ -15,15 +15,15 @@ from sqlalchemy.orm import aliased, defer
 from app.core.permission_resolver import resolve_permissions
 from app.models.agent_execution import AgentExecution, execution_exposed_agents
 from app.models.completion import Completion
-from app.models.context_snapshot import ContextSnapshot
 from app.models.data_source import DataSource
 from app.models.eval import TestCase, TestSuite
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.plan_decision import PlanDecision
+from app.models.report import Report
 from app.services.connected_application_service import agent_ceiling
-from app.services.model_training import aws, comparisons, decision, jobs, registry, steps
+from app.services.model_training import aws, benchmarks, comparisons, decision, jobs, registry, steps, tinker
 
 
 async def authorize(db, org, user, ids, permission="manage"):
@@ -67,7 +67,7 @@ async def provider_for(db, org):
         .first()
     )
     if provider is None:
-        raise HTTPException(409, "Configure SageMaker on the Models page first")
+        raise HTTPException(409, "Connect Tinker on the Models page first")
     return provider
 
 
@@ -95,16 +95,18 @@ async def reviewed_examples(db, org, user, agents, *, execution_ids=None):
             head.prompt,
             head.judge_json,
             func.coalesce(func.nullif(PlanDecision.final_answer, ""), PlanDecision.assistant),
-            ContextSnapshot.prompt_text,
         )
         .join(Completion, Completion.id == AgentExecution.completion_id)
         .join(head, head.id == Completion.parent_id)
         .join(PlanDecision, PlanDecision.agent_execution_id == AgentExecution.id)
-        .outerjoin(ContextSnapshot, ContextSnapshot.id == PlanDecision.context_snapshot_id)
+        .join(Report, Report.id == AgentExecution.report_id)
         .where(
             AgentExecution.organization_id == org.id,
             AgentExecution.user_id == user.id,
             AgentExecution.is_eval_run.is_(False),
+            Report.organization_id == org.id,
+            Report.deleted_at.is_(None),
+            Report.mode.is_distinct_from("training"),
             AgentExecution.report_id.not_in(held_back),
             AgentExecution.report_id.not_in(held_back_completions),
             AgentExecution.feedback_direction.is_distinct_from(-1),
@@ -123,15 +125,13 @@ async def reviewed_examples(db, org, user, agents, *, execution_ids=None):
     )
     query = query.where(AgentExecution.id.in_(execution_ids)) if execution_ids is not None else query.limit(500)
     rows = []
-    for execution_id, report_id, prompt, judgment, answer, context in (await db.execute(query)).all():
+    for execution_id, report_id, prompt, judgment, answer in (await db.execute(query)).all():
         score = ((judgment or {}).get("response") or {}).get("score")
         question = prompt.get("content") if isinstance(prompt, dict) else None
         if not isinstance(score, (int, float)) or score < 4 or not isinstance(question, str):
             continue
         if " ".join(question.casefold().split()) in held_back_prompts:
             continue
-        if execution_ids is None and context and context.strip() != question.strip():
-            question += "\n" + context
         rows.append((str(report_id), question, answer, str(execution_id)))
     return rows
 
@@ -170,8 +170,21 @@ async def prepare(db, org, user, report, spec):
     if not set(agents).issubset(set(report.focused_data_source_ids or [])):
         raise HTTPException(422, "Focus the training conversation on the selected agents first")
     local = spec.model_type == "decision"
-    provider = None if local else await provider_for(db, org)
-    cfg = {} if local else provider.additional_config
+    provider = None if local else await tinker.connection(db, org)
+    if spec.provider_id and (not provider or spec.provider_id != provider.id):
+        raise HTTPException(422, "Select a configured training provider")
+    if local and (spec.harness_id or spec.base_model):
+        raise ValueError("Harnesses and base selection apply to generative training")
+    remote = bool(provider)
+    if remote:
+        cfg = tinker.configuration(provider, spec.base_model)
+    elif not local:
+        if spec.base_model or spec.harness_id:
+            raise HTTPException(409, "Connect Tinker first")
+        provider = await provider_for(db, org)
+        cfg = provider.additional_config
+    else:
+        cfg = {}
     recipe = (
         {
             **spec.recipe.model_dump(exclude={"rank"}),
@@ -191,6 +204,13 @@ async def prepare(db, org, user, report, spec):
         }
     )
     recipe["model_type"] = spec.model_type
+    if remote:
+        recipe.update(
+            cfg,
+            provider="tinker",
+            method="sft",
+            **await tinker.harness(db, org, user, agents, spec.harness_id or getattr(report, "harness_id", None)),
+        )
     quality = {}
     if spec.step_id:
         rows, access = await steps.read_rows(db, org, user, report, spec.step_id, agents)
@@ -253,11 +273,28 @@ async def prepare(db, org, user, report, spec):
         for sample in spec.examples:
             pairs.append((hashlib.sha256(sample.question.encode()).hexdigest(), sample.question, sample.answer, None))
         dataset = split_examples(pairs)
+        if remote:
+            await steps.attach_actions(db, dataset)
+    if remote:
+        execution_ids = [r["source_execution_id"] for r in dataset if r.get("source_execution_id")]
+        if execution_ids:
+            sources = await db.scalars(
+                select(Completion.harness_id)
+                .join(AgentExecution, AgentExecution.completion_id == Completion.id)
+                .where(AgentExecution.id.in_(execution_ids))
+            )
+            quality["other_harness"] = sum(h != recipe["harness_id"] for h in sources)
+        quality["supervised_actions"] = sum(
+            m["role"] == "assistant" and m.get("train", True)
+            for r in dataset
+            if r["split"] == "train"
+            for m in r["messages"]
+        )
     recipe["dataset_version"] = hashlib.sha256(
         json.dumps(dataset, ensure_ascii=False, sort_keys=True).encode()
     ).hexdigest()[:12]
     sensitive = re.compile(
-        r"(?i)\b(?:AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{20,}|[\w.+-]+@[\w.-]+\.\w+|bearer\s+[a-z0-9._-]{12,})"
+        r"(?i)\b(?:AKIA[A-Z0-9]{16}|(?:sk|tml)-[a-z0-9_-]{20,}|[\w.+-]+@[\w.-]+\.\w+|bearer\s+[a-z0-9._-]{12,})"
     )
     quality["flagged"] = sum(bool(sensitive.search(json.dumps(r, ensure_ascii=False))) for r in dataset)
     run = ModelTrainingRun(
@@ -277,6 +314,8 @@ async def prepare(db, org, user, report, spec):
                 spec.compute_hourly_usd * recipe["max_seconds"] / 3600 if spec.compute_hourly_usd else None
             )
             if local
+            else recipe["budget_usd"]
+            if remote
             else cfg["training_hourly_usd"] * recipe["max_seconds"] / 3600,
             "monthly_cases": spec.monthly_cases,
             "baseline_cost_per_case_usd": spec.baseline_cost_per_case_usd,
@@ -337,6 +376,8 @@ def view(run):
 
 
 async def submit(db, run):
+    if run.recipe.get("provider") == "tinker":
+        return await tinker.start(db, run)
     if run.recipe.get("model_type") == "decision":
         if run.status != "draft":
             return run
@@ -387,7 +428,7 @@ async def cancel(db, run):
         await db.commit()
         await db.refresh(run)
     if run.status == "training":
-        if run.recipe.get("model_type") == "decision":
+        if run.recipe.get("model_type") == "decision" or run.recipe.get("provider") == "tinker":
             return await jobs.status(db, run, stop=True)
         provider = await db.get(LLMProvider, run.provider_id)
         await asyncio.to_thread(aws.stop, provider, run)
@@ -398,9 +439,11 @@ async def cancel(db, run):
 
 
 async def refresh(db, run):
+    if run.metrics.get("benchmarks"):
+        return await benchmarks.scores(db, run)
     if run.status != "training":
         return run
-    if run.recipe.get("model_type") == "decision":
+    if run.recipe.get("model_type") == "decision" or run.recipe.get("provider") == "tinker":
         return await jobs.status(db, run)
     provider = await db.get(LLMProvider, run.provider_id)
     result, points, evaluation = await asyncio.to_thread(aws.progress, provider, run)
@@ -453,8 +496,21 @@ async def deploy(db, org, user, run):
     if run.status not in {"trained", "retired", "deploying", "ready"}:
         raise HTTPException(409, "Training must finish before deployment")
     provider = await db.get(LLMProvider, run.provider_id)
+    remote = run.recipe.get("provider") == "tinker"
+    if remote:
+        await tinker.check_harness(db, org, user, run)
+        health = await tinker.probe(provider, run)
+        run.metrics = {**run.metrics, **health}
+        if health["health"] != "healthy":
+            run.failure = "Tinker could not serve this adapter. Check access and retry deployment."
+            if run.output_model_id:
+                await db.execute(update(LLMModel).where(LLMModel.id == run.output_model_id).values(is_enabled=False))
+            run.status = "trained"
+            await db.commit()
+            return run
+        await db.commit()
     if run.status != "ready":
-        state = await asyncio.to_thread(aws.attach, provider, run, run.metrics["artifact"])
+        state = "InService" if remote else await asyncio.to_thread(aws.attach, provider, run, run.metrics["artifact"])
         if state == "Failed":
             run.status = "deployment_failed"
             run.failure = "SageMaker could not load this adapter. Undeploy it before retrying."
@@ -473,7 +529,11 @@ async def deploy(db, org, user, run):
             existing = await db.get(LLMModel, run.id)
             if existing is None:
                 try:
-                    serving_window = await asyncio.to_thread(aws.serving_context_window, provider)
+                    serving_window = (
+                        run.recipe["context_window"]
+                        if remote
+                        else await asyncio.to_thread(aws.serving_context_window, provider)
+                    )
                 except ClientError:
                     serving_window = None
                 existing = LLMModel(
@@ -481,13 +541,17 @@ async def deploy(db, org, user, run):
                     organization_id=org.id,
                     provider_id=provider.id,
                     name=run.name,
-                    model_id=aws.job_name(run),
+                    model_id=run.metrics["artifact"] if remote else aws.job_name(run),
+                    input_cost_per_million_tokens_usd=run.recipe.get("input_rate"),
+                    output_cost_per_million_tokens_usd=run.recipe.get("output_rate"),
                     is_custom=True,
                     is_enabled=True,
                     model_kind="agent",
                     is_restricted=True,
                     config={
                         "training_agent_ids": run.agent_ids,
+                        "training_harness_id": run.recipe.get("harness_id"),
+                        "base_model": run.recipe["base_model"],
                         "routing_hint": "Preferred specialist for the selected agent.",
                     },
                     context_window_tokens=serving_window or run.recipe["context_window"],
@@ -512,6 +576,8 @@ async def enable(db, org, user, run, agent_ids):
     await authorize(db, org, user, run.agent_ids)
     if run.status != "ready" or not agent_ids or not set(agent_ids).issubset(run.agent_ids):
         raise HTTPException(409, "Choose a ready model and an agent from its training scope")
+    if run.recipe.get("provider") == "tinker":
+        await tinker.check_harness(db, org, user, run)
     assignment = {"active_llm_model_id": run.output_model_id}
     if run.recipe.get("model_type") == "decision":
         if len(run.agent_ids) != 1 or run.recipe["input_columns"] != ["prompt"]:
@@ -536,7 +602,9 @@ async def enable(db, org, user, run, agent_ids):
 async def undeploy(db, run):
     if run.status == "retired":
         return run
-    if run.status not in {"ready", "retiring", "deploying", "deployment_failed"}:
+    if run.status not in {"ready", "retiring", "deploying", "deployment_failed"} and not (
+        run.output_model_id and run.metrics.get("health") == "unavailable"
+    ):
         raise HTTPException(409, "This run has no deployed adapter")
     if run.recipe.get("model_type") == "decision":
         await db.execute(
@@ -563,7 +631,7 @@ async def undeploy(db, run):
         await db.execute(update(LLMModel).where(LLMModel.id == run.output_model_id).values(is_enabled=False))
     await db.commit()
     provider = await db.get(LLMProvider, run.provider_id)
-    if await asyncio.to_thread(aws.detach, provider, run):
+    if run.recipe.get("provider") == "tinker" or await asyncio.to_thread(aws.detach, provider, run):
         run.status = "retired"
         run.failure = None
         await db.commit()

@@ -96,10 +96,10 @@ def test_train_deploy_and_route(
             assert specialist.id == draft["id"]
             assert specialist.context_window_tokens == 32768
             completions = CompletionService()
-            baseline = SimpleNamespace(id="org-default")
+            baseline = SimpleNamespace(id="org-default", model_id="general", model_kind="chat")
             monkeypatch.setattr(completions.llm_service, "get_default_model", AsyncMock(return_value=baseline))
             monkeypatch.setattr(
-                completions.llm_service, "get_default_model_for_report", AsyncMock(return_value=baseline)
+                type(completions.llm_service), "get_default_model_for_report", AsyncMock(return_value=baseline)
             )
             monkeypatch.setattr("app.ee.license.has_feature", lambda _: True)
             monkeypatch.setattr(
@@ -108,7 +108,18 @@ def test_train_deploy_and_route(
                 AsyncMock(return_value=SimpleNamespace(get_config=lambda _: SimpleNamespace(value=True))),
             )
             resolved, _, metadata = await completions._resolve_completion_models(db, org, user, conversation, None)
-            assert resolved.id == specialist.id and metadata["baseline_model_id"] == baseline.id
+            assert resolved.id == baseline.id and metadata["baseline_model_id"] == baseline.id
+            from app.ai.model_router import build_routing_question, build_route_model_schema, resolve_routing_candidates
+            choices = await resolve_routing_candidates(db, org, user, report=conversation)
+            ids = {option["value"] for option in build_routing_question(choices)["choices"]}
+            ref = f"agent-{str(specialist.id)[:8]}"
+            assert {ref, baseline.model_id}.issubset(ids)
+            from app.ai.context_profiles import shorten_schema
+            schema = build_route_model_schema(choices)
+            for profile in ("compact", "slim"):
+                description = shorten_schema(schema, profile, "route_model")["properties"]["model"]["description"]
+                assert "specialist" in description and ref in description
+            assert set(build_route_model_schema(choices)["properties"]["model"]["enum"]) == ids
             conversation.model_id = "explicit-pin"
             resolved, _, metadata = await completions._resolve_completion_models(db, org, user, conversation, None)
             assert resolved.id == baseline.id and not metadata
@@ -122,7 +133,7 @@ def test_train_deploy_and_route(
                 _apply_routed_model=Mock(),
             )
             controller = RoutingController(agent, [specialist])
-            assert (await controller.apply(specialist.model_id, "Agent specialist"))["routed"]
+            assert (await controller.apply(ref, "Agent specialist"))["routed"]
             conversation.focused_data_source_ids = []
             assert not (await controller.apply(specialist.model_id, "Scope changed"))["routed"]
             conversation.focused_data_source_ids = [source["id"]]

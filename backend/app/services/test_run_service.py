@@ -861,6 +861,8 @@ class TestRunService:
         origin_report_id: Optional[str] = None,
         origin_user_id: Optional[str] = None,
         wake_on_finish: bool = False,
+        benchmark_model_id: Optional[str] = None,
+        benchmark_harness_id: Optional[str] = None,
     ) -> tuple[TestRun, List[TestResult]]:
         await self._require_org_build(db, organization, build_id)
         # Resolve cases from inputs
@@ -888,6 +890,8 @@ class TestRunService:
         # Dedupe: an identical run (same build, same case set) already executing
         # is returned instead of duplicated — this also absorbs tool retries.
         for existing in in_progress_runs:
+            if (benchmark_model_id or (existing.trigger_reason or "").startswith("training-")) and existing.trigger_reason != trigger_reason:
+                continue
             if existing.requested_by_user_id != str(current_user.id):
                 continue
             if str(existing.build_id or "") != str(resolved_build_id or ""):
@@ -972,6 +976,11 @@ class TestRunService:
             report_title = f"Test Run · {case.name}"
             report = await self._create_stub_report(db, str(organization.id), str(current_user.id), report_title, ds_ids=getattr(case, "data_source_ids_json", None))
 
+            if benchmark_model_id:
+                report.model_id = benchmark_model_id
+                report.harness_id = benchmark_harness_id
+                await db.flush()
+
             # Build prompt schema for turn 1
             p = case.prompt_json or {}
             prompt = PromptSchema(
@@ -980,12 +989,16 @@ class TestRunService:
                 step_id=None,
                 mentions=p.get("mentions"),
                 mode=p.get("mode"),
-                model_id=p.get("model_id"),
+                model_id=None if benchmark_model_id else p.get("model_id"),
                 reasoning_effort=p.get("reasoning_effort"),
             )
             completion_data = CompletionCreate(prompt=prompt)
 
             additional_turns = list(getattr(case, "additional_turns_json", None) or [])
+
+            if benchmark_model_id:
+                additional_turns = [{**turn, "prompt": {**turn.get("prompt", {}), "model_id": None}}
+                                    for turn in additional_turns]
 
             # Create head+system and run agent in background using existing service
             # Pass resolved_build_id so agent uses correct instruction build

@@ -161,3 +161,88 @@ def test_step_decision_lifecycle(
             assert await model_router.trained_router_pick(db, org, user, report, options, "lookup", 0.6) is None
 
     asyncio.run(exercise())
+
+
+def test_tinker_drafts_pin_harness_and_only_expose_authorized_choices(
+    test_client, create_user, login_user, whoami, create_report, create_data_source, invite_member, monkeypatch
+):
+    import httpx
+
+    from app.ai.tools.implementations.model_training import TrainingModelsTool
+    from app.services.model_training import tinker
+
+    identity = create_user()
+    token = login_user(identity["email"], identity["password"])
+    me = whoami(token)
+    org_id = me["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+    member = invite_member(org_id=org_id, admin_token=token)
+    limited = {**headers, "Authorization": "Bearer " + member["token"]}
+    agents = [
+        create_data_source(name=n, type="sqlite", user_token=token, org_id=org_id)["id"]
+        for n in ("Billing", "Contracts")
+    ]
+    report_id = create_report(user_token=token, org_id=org_id, data_sources=agents[:1])["id"]
+    ids = []
+    for name, scope in [("General", []), ("Billing", agents[:1]), ("Contracts", agents[1:])]:
+        response = test_client.post("/api/harnesses", headers=headers, json={"name": name, "data_source_ids": scope})
+        assert response.status_code == 200, response.text
+        ids.append(response.json()["id"])
+
+    async def inventory(self, url, **kwargs):
+        models = [
+            {"model_name": name, "max_context_length": 32768, "trainable": True, "sampleable": True}
+            for name in tinker.BASES
+        ]
+        models.append(dict(models[0], model_name="unsupported", trainable=False))
+        return httpx.Response(200, json={"supported_models": models}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", inventory)
+    connection = "/api/model-training/tinker"
+    assert test_client.get(connection, headers=limited).status_code == 403
+    response = test_client.put(connection, headers=headers, json={"api_key": "sensitive-fixture"})
+    assert response.status_code == 200, response.text
+    assert "sensitive-fixture" not in response.text
+    assert "sensitive-fixture" not in test_client.get(connection, headers=headers).text
+    assert {m["base_model"] for m in response.json()["models"]} == set(tinker.BASES)
+
+    async def exercise():
+        async with async_session_maker() as db:
+            org = await db.get(Organization, org_id)
+            admin = await db.get(User, me["id"])
+            report = await db.get(Report, report_id)
+            report.focused_data_source_ids = agents[:1]
+            await db.commit()
+            ctx = dict(db=db, user=admin, organization=org, report=report, mode="training")
+
+            async def invoke(tool, **kwargs):
+                events = [event async for event in tool.run_stream(kwargs, ctx)]
+                return events[-1]
+
+            choices = (await invoke(TrainingModelsTool())).payload["output"]
+            assert choices["selected"]["harness_id"] == ids[1]
+            assert ids[2] not in [h["id"] for h in choices["harnesses"]]
+            draft = dict(
+                name="Billing assistant", examples=[{"question": str(uuid.uuid4()), "answer": "Paid"} for _ in range(5)]
+            )
+            assert (await invoke(DatasetTool(), **draft, harness_id=ids[2])).type == "tool.error"
+            assert (await invoke(DatasetTool(), **draft, base_model="unsupported")).type == "tool.error"
+            runs = []
+            for model in choices["providers"][0]["models"]:
+                event = await invoke(DatasetTool(), **draft, harness_id=ids[0], base_model=model["base_model"])
+                assert event.type == "tool.end", event.payload
+                result = event.payload["output"]
+                assert result["harness_id"] == ids[0] and result["base_model"] == model["base_model"]
+                runs.append(result)
+            assert len({r["id"] for r in runs}) == len(tinker.BASES)
+            assert len({r["dataset_version"] for r in runs}) == 1
+            ctx["user"] = await db.get(User, member["user_id"])
+            assert (await invoke(TrainingModelsTool())).type == "tool.error"
+            assert (await invoke(TrainingRunTool(), action="train", run_id=runs[0]["id"])).type == "tool.error"
+            return runs[0]["id"]
+
+    rid = asyncio.run(exercise())
+    assert test_client.get(f"/api/model-training/runs/{rid}", headers=limited).status_code == 403
+    assert test_client.get(f"/api/model-training/runs/{rid}/adapter", headers=limited).status_code == 403
+    assert test_client.delete(f"/api/model-training/assignments/{agents[0]}/{rid}", headers=limited).status_code == 403
+    assert test_client.get(f"/api/model-training/runs/{rid}", headers=headers).json()["status"] == "draft"

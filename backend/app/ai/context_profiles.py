@@ -63,6 +63,7 @@ AUTO_COMPACT_BELOW = 100_000
 # Core: sent in full in every profile. The tools a data question needs, the
 # way to read the org's instructions and skills, and the dashboard builder.
 CORE_TOOLS = frozenset({
+    "route_model",  # The parameter description holds per-candidate routing guidance.
     "create_data",
     "describe_entity",
     "describe_tables",

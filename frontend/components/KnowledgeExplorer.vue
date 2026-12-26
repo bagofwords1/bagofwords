@@ -533,6 +533,27 @@
                     <p v-else dir="auto" class="text-sm leading-5 text-gray-500 dark:text-gray-400">{{ agentDetail.description }}</p>
                   </div>
                   <div class="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-2xs text-gray-500 dark:text-gray-400">
+                    <UPopover v-if="modelAssignments[agentView.agentId]" :popper="{ placement: 'bottom-start' }">
+                      <button type="button" data-testid="agent-model" class="inline-flex max-w-64 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:bg-surface-subtle">
+                        <UIcon name="i-heroicons-cpu-chip" class="size-4 shrink-0" :class="modelAssignments[agentView.agentId].health === 'unavailable' ? 'text-amber-600' : 'text-blue-600'" />
+                        <bdi class="truncate">{{ modelAssignments[agentView.agentId].name }}</bdi>
+                        <UIcon name="i-heroicons-chevron-down" class="shrink-0" />
+                      </button>
+                      <template #panel="{ close }">
+                        <div class="w-64 p-1.5 text-start text-xs">
+                          <div class="border-b border-line px-2 pb-2 pt-1">
+                            <bdi class="block break-words font-medium text-ink">{{ modelAssignments[agentView.agentId].name }}</bdi>
+                            <p v-if="modelAssignments[agentView.agentId].health === 'unavailable'" class="mt-1 text-amber-600">{{ $t('modelTraining.trainingUnavailable') }}</p>
+                          </div>
+                          <NuxtLink :to="{path:'/settings/models',query:{tab:'training',run:modelAssignments[agentView.agentId].id}}" class="mt-1 flex items-center gap-2 rounded px-2 py-2 text-ink-2 hover:bg-surface-muted">
+                            <UIcon name="i-heroicons-chart-bar" />{{ $t('modelTraining.title') }}
+                          </NuxtLink>
+                          <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-2 text-start text-red-600 hover:bg-surface-muted" @click="removeAssignment(agentView.agentId, close)">
+                            <UIcon name="i-heroicons-link-slash" />{{ $t('modelTraining.unassign') }}
+                          </button>
+                        </div>
+                      </template>
+                    </UPopover>
                     <PublishStatusControl v-if="agentDetail" :key="agentView.agentId" :data-source-id="agentView.agentId" :status="agentDetail.publish_status || 'published'" :reliability-status="agentDetail.reliability_status" subtle @updated="onAgentPublishUpdated" />
                     <UPopover v-if="!isChart && agentCanUpdate" :popper="{ placement: 'bottom-start' }" :ui="{ ring: '', shadow: 'shadow-md' }">
                       <button type="button" class="inline-flex items-center gap-1.5 rounded py-1 hover:text-gray-800 dark:hover:text-gray-200"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}<UIcon name="i-heroicons-chevron-down" class="h-2.5 w-2.5 opacity-50" /></button>
@@ -2540,6 +2561,21 @@ const onPanelRowClick = (kind: 'tables' | 'tools' | 'files' | 'instructions', ag
 }
 
 // ── Agent overview ──────────────────────────────────────
+type ModelAssignment = { agent_id: string; id: string; name: string; health?: string }
+const modelAssignments = ref<Record<string, ModelAssignment>>({})
+provide('agentModels', modelAssignments)
+onMounted(async () => {
+  const { data } = await useMyFetch<ModelAssignment[]>('/model-training/assignments')
+  modelAssignments.value = Object.fromEntries((data.value || []).map(item => [item.agent_id, item]))
+})
+async function removeAssignment(agent: string, close: () => void) {
+  const current = modelAssignments.value[agent]
+  if (!current) return
+  const result = await useMyFetch('/model-training/assignments/' + agent + '/' + current.id, { method: 'DELETE' })
+  if (!result.error.value) delete modelAssignments.value[agent]
+  close()
+  useToast().add({ title: t(result.error.value ? 'modelTraining.refreshError' : 'modelTraining.removed') })
+}
 const agentView = ref<null | { agentId: string }>(null)
 const agentDetail = ref<any | null>(null)
 // The lightweight list entry for the open agent — carries list-only fields
