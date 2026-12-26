@@ -4,7 +4,7 @@ import json
 import random
 import re
 from collections import Counter
-from datetime import UTC
+from datetime import UTC, datetime
 
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
@@ -23,10 +23,13 @@ from app.models.model_training import ModelTrainingRun
 from app.models.plan_decision import PlanDecision
 from app.models.report import Report
 from app.services.connected_application_service import agent_ceiling
-from app.services.model_training import aws, benchmarks, comparisons, decision, jobs, registry, steps, tinker
+from app.models.folder import Folder
+from app.services.model_training import scope, aws, benchmarks, comparisons, decision, jobs, registry, steps, tinker
 
 
-async def authorize(db, org, user, ids, permission="manage"):
+async def authorize(db, org, user, ids, permission=scope.MANAGE):
+    from app.services.model_training import access
+    access.require(org)
     ids = set(map(str, ids))
     valid = set(
         (
@@ -43,7 +46,10 @@ async def authorize(db, org, user, ids, permission="manage"):
         not ids
         or (ceiling is not None and not ids.issubset(ceiling))
         or valid != ids
-        or not all(permissions.has_resource_permission("data_source", i, permission) for i in ids)
+        or not any(
+            scope.permits(permissions, ids, grant)
+            for grant in ([permission] if permission else [scope.TRAIN, scope.MANAGE])
+        )
     ):
         raise HTTPException(403, "Access required for every selected agent")
 
@@ -165,10 +171,7 @@ def split_examples(rows):
 
 
 async def prepare(db, org, user, report, spec):
-    agents = sorted(set(spec.agent_ids or report.focused_data_source_ids or []))
-    await authorize(db, org, user, agents)
-    if not set(agents).issubset(set(report.focused_data_source_ids or [])):
-        raise HTTPException(422, "Focus the training conversation on the selected agents first")
+    agents, folders = await scope.sources(db, org, user, report, spec)
     local = spec.model_type == "decision"
     provider = None if local else await tinker.connection(db, org)
     if spec.provider_id and (not provider or spec.provider_id != provider.id):
@@ -203,7 +206,7 @@ async def prepare(db, org, user, report, spec):
             "context_window": cfg.get("context_window", 2048),
         }
     )
-    recipe["model_type"] = spec.model_type
+    recipe.update(model_type=spec.model_type, folder_ids=folders, selected_agent_ids=sorted(set(spec.agent_ids)))
     if remote:
         recipe.update(
             cfg,
@@ -278,6 +281,16 @@ async def prepare(db, org, user, report, spec):
     if remote:
         execution_ids = [r["source_execution_id"] for r in dataset if r.get("source_execution_id")]
         if execution_ids:
+            contributions = await db.execute(
+                select(execution_exposed_agents.c.agent_id, func.count())
+                .where(
+                    execution_exposed_agents.c.execution_id.in_(execution_ids),
+                    execution_exposed_agents.c.agent_id.in_(agents),
+                )
+                .group_by(execution_exposed_agents.c.agent_id)
+            )
+            counts = dict(contributions.all())
+            quality["source_counts"] = {a: counts.get(a, 0) for a in agents}
             sources = await db.scalars(
                 select(Completion.harness_id)
                 .join(AgentExecution, AgentExecution.completion_id == Completion.id)
@@ -340,7 +353,7 @@ async def prepare(db, org, user, report, spec):
     return run
 
 
-async def get_run(db, org, user, run_id, *, with_dataset=False):
+async def get_run(db, org, user, run_id, *, with_dataset=False, permission=None):
     run = await db.scalar(
         select(ModelTrainingRun)
         .options(*([] if with_dataset else [defer(ModelTrainingRun.dataset)]))
@@ -352,7 +365,7 @@ async def get_run(db, org, user, run_id, *, with_dataset=False):
     )
     if run is None:
         raise HTTPException(404, "Training run unavailable")
-    await authorize(db, org, user, run.agent_ids)
+    await authorize(db, org, user, run.agent_ids, permission)
     return run
 
 
@@ -369,6 +382,7 @@ def view(run):
             "metrics",
             "failure",
             "output_model_id",
+            "trained_at",
             "created_at",
             "updated_at",
         )
@@ -411,7 +425,7 @@ async def submit(db, run):
             await db.execute(
                 update(ModelTrainingRun)
                 .where(ModelTrainingRun.id == run.id, ModelTrainingRun.status == "submitting")
-                .values(status="training", failure=None)
+                .values(status="training", failure=None, started_at=datetime.utcnow())
             )
             await db.commit()
             await db.refresh(run)
@@ -477,13 +491,16 @@ async def refresh(db, run):
         projected = 730 * metrics["endpoint_hourly_usd"] + metrics.get("estimated_training_usd", 0)
         metrics["projected_monthly_savings_usd"] = current - projected
         metrics["projected_roi_pct"] = (current - projected) / projected * 100
-    await db.execute(
+    claim = await db.execute(
         update(ModelTrainingRun)
         .where(ModelTrainingRun.id == run.id, ModelTrainingRun.status == "training")
-        .values(status=status, metrics=metrics, failure=result.get("FailureReason") if status == "failed" else None)
+        .values(status=status, metrics=metrics, trained_at=datetime.utcnow() if status == "trained" else None, failure=result.get("FailureReason") if status == "failed" else None)
     )
     await db.commit()
     await db.refresh(run)
+    if claim.rowcount:
+        from app.services.model_training import notify
+        await notify.finished(db, run.id, status, run.trained_at)
     return run
 
 
@@ -547,7 +564,7 @@ async def deploy(db, org, user, run):
                     is_custom=True,
                     is_enabled=True,
                     model_kind="agent",
-                    is_restricted=True,
+                    is_restricted=False,
                     config={
                         "training_agent_ids": run.agent_ids,
                         "training_harness_id": run.recipe.get("harness_id"),
@@ -565,6 +582,7 @@ async def deploy(db, org, user, run):
                     if existing is None:
                         raise
             existing.is_enabled = True
+            run.metrics = {**run.metrics, "deployed_at": datetime.now(UTC).isoformat()}
             run.output_model_id = existing.id
             run.status = "ready"
         await db.commit()
@@ -572,11 +590,17 @@ async def deploy(db, org, user, run):
     return run
 
 
-async def enable(db, org, user, run, agent_ids):
+async def enable(db, org, user, run, agent_ids, folder_ids=()):
     await authorize(db, org, user, run.agent_ids)
-    if run.status != "ready" or not agent_ids or not set(agent_ids).issubset(run.agent_ids):
+    members = await scope.expand(db, org, user, folder_ids, scope.MANAGE)
+    if folder_ids and run.recipe.get("model_type") == "decision":
+        raise HTTPException(422, "Decision routers require an agent")
+    if run.status != "ready" or not (agent_ids or folder_ids) or not (members | set(agent_ids)) <= set(run.agent_ids):
         raise HTTPException(409, "Choose a ready model and an agent from its training scope")
     if run.recipe.get("provider") == "tinker":
+        model = await db.get(LLMModel, run.output_model_id) if run.output_model_id else None
+        if not model or not model.is_enabled or model.deleted_at or run.metrics.get("health") == "unavailable":
+            raise HTTPException(409, "Enable a healthy deployment before assignment")
         await tinker.check_harness(db, org, user, run)
     assignment = {"active_llm_model_id": run.output_model_id}
     if run.recipe.get("model_type") == "decision":
@@ -590,6 +614,10 @@ async def enable(db, org, user, run, agent_ids):
         assignment = {"active_router_run_id": run.id}
     elif not run.output_model_id:
         raise HTTPException(409, "Deploy the adapter before enabling it")
+    if folder_ids:
+        await db.execute(
+            update(Folder).where(Folder.organization_id == org.id, Folder.id.in_(folder_ids)).values(**assignment)
+        )
     await db.execute(
         update(DataSource)
         .where(DataSource.organization_id == org.id, DataSource.id.in_(agent_ids))
@@ -599,7 +627,29 @@ async def enable(db, org, user, run, agent_ids):
     return run
 
 
+async def check_defaults(db, model_id):
+    from app.models.group import Group
+
+    model = await db.get(LLMModel, model_id)
+    if model and (
+        model.is_default
+        or model.is_small_default
+        or await db.scalar(
+            select(Group.id)
+            .where(
+                Group.organization_id == model.organization_id,
+                Group.deleted_at.is_(None),
+                (Group.default_llm_model_id == model_id) | (Group.small_default_llm_model_id == model_id),
+            )
+            .limit(1)
+        )
+    ):
+        raise HTTPException(409, "Choose another organization or group default first")
+
+
 async def undeploy(db, run):
+    if run.output_model_id:
+        await check_defaults(db, run.output_model_id)
     if run.status == "retired":
         return run
     if run.status not in {"ready", "retiring", "deploying", "deployment_failed"} and not (
@@ -621,6 +671,11 @@ async def undeploy(db, run):
     # belongs to another model and survives this version's retirement.
     run.status = "retiring"
     if run.output_model_id:
+        await db.execute(
+            update(Folder)
+            .where(Folder.organization_id == run.organization_id, Folder.active_llm_model_id == run.output_model_id)
+            .values(active_llm_model_id=None)
+        )
         await db.execute(
             update(DataSource)
             .where(

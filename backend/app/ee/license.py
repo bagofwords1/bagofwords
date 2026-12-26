@@ -31,6 +31,7 @@ TIER_FEATURES = {
         "cost_dashboard",
         "llm_access_control",
         "connection_rate_limit",
+        "model_training",
         "model_routing",
         "llm_fallback",
         "pii_protection",

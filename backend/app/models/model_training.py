@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Column, ForeignKey, String
+from sqlalchemy import DateTime, JSON, Column, ForeignKey, String
 
 from app.ee.encryption import EncryptedJSON
 from app.models.base import BaseSchema
@@ -17,6 +17,8 @@ class ModelTrainingRun(BaseSchema):
     recipe = Column(JSON, nullable=False)
     decision_head = Column(EncryptedJSON(none_as_null=True), nullable=True)
     dataset = Column(EncryptedJSON, nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    trained_at = Column(DateTime, nullable=True)
     status = Column(String, nullable=False, default="draft")
     metrics = Column(JSON, nullable=False, default=dict)
     failure = Column(String)

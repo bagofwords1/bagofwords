@@ -3728,6 +3728,8 @@
     "failedToSave": "No se pudo guardar el rol",
     "failedToDelete": "No se pudo eliminar el rol",
     "permissions": {
+      "train_models": "Entrenar modelos",
+      "manage_models": "Gestionar modelos",
       "manage_files": "Gestionar archivos",
       "create_data_source": "Crear agente",
       "create_connections": "Crear conexiones",
@@ -3851,6 +3853,8 @@
     },
     "resourcePermissions": {
       "data_source": {
+        "train_models": "Entrenar modelos",
+        "manage_models": "Gestionar modelos",
         "manage": "Gestionar (incluye todo)",
         "manage_instructions": "Editar instrucciones",
         "create_entities": "Editar entidades",
@@ -5112,6 +5116,10 @@
         "enable_artifact_verification": {
           "name": "Verificar aplicaciones de datos",
           "description": "Permite que el agente compruebe páginas interactivas con herramientas de navegador. Requiere Permitir que el LLM vea los datos."
+        },
+        "model_training": {
+          "name": "Entrenamiento de modelos (versión preliminar)",
+          "description": "Entrena modelos con conversaciones revisadas, compara resultados y asigna modelos a agentes o carpetas."
         },
         "enable_training_mode": {
           "name": "Modo de entrenamiento",
@@ -12672,6 +12680,18 @@
     "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
   },
   "modelTraining": {
+    "scoped": "Modelo del agente",
+    "tuned": "Ajustado",
+    "lastTrain": "Último entrenamiento",
+    "inherited": "Heredado de",
+    "deploy": "Desplegar",
+    "retire": "Retirar",
+    "promote": "Permitir uso general",
+    "limit": "Limitar a agentes",
+    "assign": "Asignar modelo",
+    "remove": "Quitar asignación",
+    "promotionNote": "Quienes tengan acceso a todos los agentes de entrenamiento podrán seleccionar el modelo. Puedes elegirlo como predeterminado en Administración.",
+    "replaceNote": "Se sustituirá la asignación actual. Las asignaciones de agentes tienen prioridad sobre las de carpetas.",
     "connecting": "Conectando",
     "saving": "Guardando el punto de control",
     "exporting": "Exportando adaptador",

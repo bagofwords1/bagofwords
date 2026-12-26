@@ -19,6 +19,11 @@ def test_train_deploy_and_route(
     token = login_user(identity["email"], identity["password"])
     me = whoami(token)
     org_id = me["organizations"][0]["id"]
+    assert test_client.put(
+        "/api/organization/settings",
+        headers={"Authorization": f"Bearer {token}", "X-Organization-Id": org_id},
+        json={"config": {"model_training": {"value": True}}},
+    ).status_code == 200
     headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
     source = create_data_source(name="Triage", type="sqlite", user_token=token, org_id=org_id)
     report = create_report(user_token=token, org_id=org_id, data_sources=[source["id"]])
@@ -120,6 +125,15 @@ def test_train_deploy_and_route(
                 description = shorten_schema(schema, profile, "route_model")["properties"]["model"]["description"]
                 assert "specialist" in description and ref in description
             assert set(build_route_model_schema(choices)["properties"]["model"]["enum"]) == ids
+            monkeypatch.setattr(
+                Organization,
+                "get_settings",
+                AsyncMock(return_value=SimpleNamespace(get_config=lambda _: SimpleNamespace(value=False))),
+            )
+            start, _, scoped = await completions._resolve_completion_models(db, org, user, conversation, None)
+            assert start.id == baseline.id and scoped["specialist_only"]
+            eligible = await resolve_routing_candidates(db, org, user, report=conversation, specialist_only=True)
+            assert {m.id for m in eligible} == {specialist.id, baseline.id}
             conversation.model_id = "explicit-pin"
             resolved, _, metadata = await completions._resolve_completion_models(db, org, user, conversation, None)
             assert resolved.id == baseline.id and not metadata
@@ -163,7 +177,7 @@ def test_train_deploy_and_route(
     assert res.status_code == 200 and res.json()["status"] == "retired"
 
 
-def test_reviewed_trace_lineage(create_user, login_user, whoami, create_report, create_data_source):
+def test_reviewed_trace_lineage(test_client, create_user, login_user, whoami, create_report, create_data_source):
     """A reviewed user prompt and terminal assistant decision form a pair only in authorized scope."""
     from sqlalchemy import insert
 
@@ -176,6 +190,11 @@ def test_reviewed_trace_lineage(create_user, login_user, whoami, create_report, 
     token = login_user(identity["email"], identity["password"])
     me = whoami(token)
     org_id = me["organizations"][0]["id"]
+    assert test_client.put(
+        "/api/organization/settings",
+        headers={"Authorization": f"Bearer {token}", "X-Organization-Id": org_id},
+        json={"config": {"model_training": {"value": True}}},
+    ).status_code == 200
     ds = create_data_source(name="Investigations", type="sqlite", user_token=token, org_id=org_id)
     report = create_report(user_token=token, org_id=org_id, data_sources=[ds["id"]])
 

@@ -1162,7 +1162,7 @@ class SchemaContextBuilder:
 
         # Built-in history is available in training and authenticated MCP contexts.
         if (self.mode == "training" or self.include_bow_history) and self.user is not None and not connection_ids:
-            from app.core.console_access import resolve_console_scope
+            from app.core.console_access import training_history_scope as resolve_console_scope
             from app.services.bow_source_service import catalog, column_type
             from app.schemas.bow_source_schema import SOURCE_ID
             from app.data_sources.clients.bow_client import BowClient

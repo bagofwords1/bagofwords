@@ -555,13 +555,9 @@ class CompletionService:
         """Resolve (model, small_model, routing_meta) for a completion run.
 
         Precedence: prompt.model_id > report.model_id > user default > org
-        default. The Auto model router only engages when the user picked nothing
-        (no per-message and no report-pinned model), the org's ``model_routing``
-        setting is on, a small model exists and differs from the baseline
-        default, and at least one guided candidate exists to escalate to. In that
-        case the run STARTS on the small model and routing_meta carries the
-        baseline (default) model id so usage records can be credited with
-        savings. Explicit picks always bypass routing.
+        default. Explicit picks and training bypass routing. With Auto off, only
+        the focused agent's specialist and the baseline may compete. With Auto
+        on, guided workspace candidates are also eligible.
         """
         small_model = await self.llm_service.get_default_model(db, organization, current_user, is_small=True)
 
@@ -579,7 +575,7 @@ class CompletionService:
             from app.models.llm_model import LLMModel
             from app.services.model_training import service as training, tinker
             candidate = await db.get(LLMModel, report.model_id)
-            if candidate and candidate.model_kind == "agent":
+            if candidate and (candidate.model_kind == "agent" or (candidate.config or {}).get("training_agent_ids")):
                 run = await training.get_run(db, organization, current_user, candidate.id)
                 targets = set(report.eval_target_ids or [])
                 if (not targets or not targets.issubset(run.agent_ids) or run.status != "ready"
@@ -604,27 +600,27 @@ class CompletionService:
             and small_model is not None
             and str(small_model.id) != str(baseline.id)
         )
-        # Auto model routing is an Enterprise feature. Without the license it is
-        # a hard no-op regardless of the org setting, so community installs (or a
-        # lapsed license) always run the resolved default — never a routed model.
+        # The general router and scoped agent specialists are independent.
         from app.ee.license import has_feature
-        if not report_pinned and getattr(report, "mode", None) != "training" and has_feature("model_routing"):
+        if not report_pinned and getattr(report, "mode", None) != "training":
             try:
                 settings = await organization.get_settings(db)
                 routing_on = bool(getattr(settings.get_config("model_routing"), "value", False))
             except Exception:
                 routing_on = False
-            if routing_on:
-                try:
-                    from app.ai.model_router import resolve_routing_candidates
-                    candidates = await resolve_routing_candidates(db, organization, current_user, report=report)
-                except Exception:
-                    candidates = []
-                if candidates and (can_route or any(m.model_kind == "agent" for m in candidates)):
-                    # Assignment makes a specialist eligible. Only the decision
-                    # or route_model may switch the planner to it.
-                    start = small_model or baseline
-                    return start, start, {"routed": True, "baseline_model_id": str(baseline.id)}
+            routing_on = routing_on and has_feature("model_routing")
+            try:
+                from app.ai.model_router import resolve_routing_candidates, is_specialist
+                candidates = await resolve_routing_candidates(
+                    db, organization, current_user, report=report, specialist_only=not routing_on
+                )
+            except Exception:
+                candidates = []
+            if candidates and ((routing_on and can_route) or any(is_specialist(m) for m in candidates)):
+                start = (small_model or baseline) if routing_on else baseline
+                return start, (small_model or baseline), {
+                    "routed": True, "baseline_model_id": str(baseline.id), "specialist_only": not routing_on,
+                }
 
         return baseline, (small_model or baseline), {}
 

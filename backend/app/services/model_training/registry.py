@@ -88,6 +88,9 @@ async def authorized(db, org, user, report_id, model_id, *, load=False):
 
     if org is None or user is None or not report_id:
         return None
+    from app.services.model_training import access
+    if not access.enabled(org.settings):
+        return None
     report = await db.get(Report, report_id)
     if not report or report.organization_id != org.id:
         return None
@@ -114,10 +117,17 @@ async def authorized(db, org, user, report_id, model_id, *, load=False):
     if not load:
         query = query.options(defer(ModelTrainingRun.decision_head))
     run = await db.scalar(query)
-    if not run or not set(run.agent_ids).issubset(report.focused_data_source_ids or []):
+    if not run:
         return None
     try:
-        await authorize(db, org, user, run.agent_ids)
+        from app.core.permission_resolver import resolve_permissions
+        from app.services.model_training import scope
+
+        await authorize(db, org, user, run.agent_ids, permission=None)
+        rights = await resolve_permissions(db, user.id, org.id)
+        grant = scope.TRAIN if scope.permits(rights, run.agent_ids, scope.TRAIN) else scope.MANAGE
+        if not await scope.includes(db, org, user, report, run.agent_ids, grant):
+            return None
     except HTTPException:
         return None
     return run

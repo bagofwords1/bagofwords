@@ -3,6 +3,7 @@
         <!-- Primary actions live in the page header (settings shell); before
              any provider exists, the empty state below offers the first one. -->
         <Teleport to="#settings-page-actions" defer>
+            <TinkerSettings v-if="isLlmAdmin && isModelTrainingEnabled" />
             <template v-if="models.length > 0 && isLlmAdmin">
                 <UButton
                     color="gray"
@@ -250,6 +251,9 @@
                                         <UTooltip v-if="defaultDecisionModelId === model.id" :text="$t('settings.llms.decision.defaultTooltip')">
                                             <UBadge size="xs" color="blue" variant="subtle" data-testid="llm-default-decision-badge">{{ $t('settings.llms.badgeDefault') }}</UBadge>
                                         </UTooltip>
+                                        <NuxtLink v-if="model.provider?.provider_type === 'tinker'" :to="'/agents/models/' + model.id" @click.stop>
+                                            <UBadge size="xs" color="violet" variant="subtle">{{ $t(model.model_kind === 'agent' ? 'modelTraining.scoped' : 'modelTraining.tuned') }}</UBadge>
+                                        </NuxtLink>
                                         <UTooltip v-if="model.model_kind === 'transcription'" :text="$t('settings.llms.transcription.badgeTooltip')">
                                             <UBadge size="xs" color="teal" variant="subtle" data-testid="llm-transcription-badge">{{ $t('settings.llms.transcription.badge') }}</UBadge>
                                         </UTooltip>
@@ -263,7 +267,8 @@
                                             data-testid="llm-group-default-badge"
                                         >{{ $t('settings.llms.groupDefaults.badge', { group: g }) }}</span>
                                     </div>
-                                    <div v-if="model.model_id !== model.name" class="bow-cell-secondary">
+                                    <div v-if="model.provider?.provider_type === 'tinker'" class="bow-cell-secondary">{{ model.config?.base_model }}</div>
+                                    <div v-else-if="model.model_id !== model.name" class="bow-cell-secondary">
                                         <span class="font-mono">{{ model.model_id }}</span>
                                     </div>
                                 </div>
@@ -280,7 +285,7 @@
                                 <span v-if="model.model_kind === 'decision'" class="text-xs text-ink-muted" data-testid="llm-routing-decision-cell">
                                     {{ routingDecision.method === 'decision' && routingDecision.decision_model_id === model.id ? $t('settings.llms.decision.routerInUse') : $t('settings.llms.decision.notRoutingTarget') }}
                                 </span>
-                                <span v-else-if="model.model_kind === 'transcription'" class="text-xs text-gray-300 dark:text-gray-600">—</span>
+                                <span v-else-if="isNonChat(model)" class="text-xs text-gray-300 dark:text-gray-600">—</span>
                                 <span v-else-if="!model.is_enabled" class="text-xs text-ink-muted">{{ $t('settings.llms.routingNotAvailable') }}</span>
                                 <!-- Routing guidance (only editable target when enabled) -->
                                 <div v-else>
@@ -477,6 +482,8 @@
 </template>
 
 <script setup lang="ts">
+import TinkerSettings from './training/TinkerSettings.vue'
+const { isModelTrainingEnabled } = useOrgSettings()
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 defineProps({
     organization: {
@@ -515,7 +522,7 @@ type Model = {
   input_cost_per_million_tokens_usd?: number | null;
   output_cost_per_million_tokens_usd?: number | null;
   config?: Record<string, any> | null;
-  model_kind?: 'chat' | 'decision' | 'transcription';
+  model_kind?: 'agent' | 'chat' | 'decision' | 'transcription';
   decision?: Record<string, any> | null;
   provider: Provider;
 };
@@ -532,7 +539,7 @@ const autoRouterModalOpen = ref(false);
 const savingRouter = ref(false);
 
 // Decision and transcription models never run a chat.
-const isNonChat = (m: Model) => m.model_kind === 'decision' || m.model_kind === 'transcription';
+const isNonChat = (m: Model) => m.model_kind === 'agent' || m.model_kind === 'decision' || m.model_kind === 'transcription';
 const chatModels = computed<Model[]>(() => models.value.filter((m) => !isNonChat(m)));
 const decisionModels = computed<Model[]>(() => models.value.filter((m) => m.model_kind === 'decision'));
 const routingDecisionModel = computed<Model | undefined>(() =>
@@ -874,6 +881,10 @@ const getModels = async () => {
   });
 
   models.value = ((response.data.value as unknown as Model[]) || []).filter(m => !['tinker', 'sagemaker'].includes(m.provider?.provider_type));
+  if (isModelTrainingEnabled.value) {
+    const trained = ((response.data.value as unknown as Model[]) || []).filter(m => m.provider?.provider_type === 'tinker')
+    models.value.push(...trained)
+  }
   // Enabling, disabling, adding or deleting a model can change the voice model.
   if (models.value.some((m) => m.model_kind === 'transcription') || voiceModelId.value) await loadVoice();
 }
@@ -1020,11 +1031,15 @@ const confirmDeleteModel = async () => {
 };
 
 const buildDropdownItems = (model: Model) => {
+    const trained = model.provider?.provider_type === 'tinker'
+    const management = trained
+        ? { label: t('modelTraining.title'), icon: 'i-heroicons-cpu-chip', click: () => navigateTo('/agents/models/' + model.id) }
+        : { label: t('settings.llms.manageProvider'), click: () => openManageProvider(model.provider.id) }
     if (!isLlmAdmin.value) {
         // A provider manager: their model's settings and its provider only.
         return [[
             { label: t('settings.llms.modelSettings'), icon: 'i-heroicons-adjustments-horizontal', click: () => openModelCard(model) },
-            { label: t('settings.llms.manageProvider'), click: () => openManageProvider(model.provider.id) },
+            management,
         ]];
     }
     const items: any[][] = [[
@@ -1052,13 +1067,9 @@ const buildDropdownItems = (model: Model) => {
         defaultDecisionModelId.value === model.id
             ? { label: t('settings.llms.decision.removeDefault'), click: () => { setDefaultDecisionModel(''); } }
             : { label: t('settings.llms.makeDefault'), disabled: !model.is_enabled, click: () => { setDefaultDecisionModel(model.id); } }]),
-        {
-            label: t('settings.llms.manageProvider'),
-            click: () => {
-                openManageProvider(model.provider.id);
-            }
-        }
+        management,
     ]];
+    if (trained) return items
     items.push([
         {
             label: t('settings.llms.deleteModel'),

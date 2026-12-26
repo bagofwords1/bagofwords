@@ -19,13 +19,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.services.model_training.access import training_grants
+
 logger = logging.getLogger(__name__)
-
-
-# The capability that means "manages this agent" — mirrors report_service's
-# training-mode gate. A per-agent `manage` grant implies it; org-level holders
-# manage every agent.
-MANAGE_PERMISSION = "manage_instructions"
 
 
 async def accessible_agents(db, organization: Any, user: Any) -> List[Any]:
@@ -565,16 +561,21 @@ async def resolve_candidate_agents(
         if mode == "training":
             from app.core.permission_resolver import resolve_permissions
             rights = await resolve_permissions(db, str(user.id), str(organization.id))
-            agents = [a for a in agents if rights.has_resource_permission("data_source", str(a.id), MANAGE_PERMISSION)]
+            agents = [a for a in agents if any(rights.has_resource_permission("data_source", str(a.id), perm) for perm in training_grants(getattr(organization, "settings", None)))]
         return agents, "folder", {str(ds.id) for ds in agents}
     if mode == "training":
         from app.core.permission_resolver import get_ds_ids_with_permission
         from app.models.data_source import DataSource
 
         attached_ids = {str(ds.id) for ds in (getattr(report, "data_sources", None) or [])}
-        is_admin, ds_ids = await get_ds_ids_with_permission(
-            db, str(user.id) if user else "", str(organization.id), MANAGE_PERMISSION
-        )
+        ds_ids = set()
+        for perm in training_grants(getattr(organization, "settings", None)):
+            is_admin, allowed = await get_ds_ids_with_permission(
+                db, str(user.id) if user else "", str(organization.id), perm
+            )
+            if is_admin:
+                break
+            ds_ids.update(allowed)
         stmt = (
             select(DataSource)
             .options(selectinload(DataSource.connections))
@@ -678,9 +679,7 @@ async def user_can_focus_agent(
         resolved = await resolve_permissions(
             db, str(user.id) if user else "", str(organization.id)
         )
-        return resolved.has_org_permission(MANAGE_PERMISSION) or resolved.has_resource_permission(
-            "data_source", str(ds_id), MANAGE_PERMISSION
-        )
+        return any(resolved.has_resource_permission("data_source", str(ds_id), perm) for perm in training_grants(getattr(organization, "settings", None)))
 
     from app.core.permission_resolver import user_can_access_data_source, resolve_permissions
     from app.models.data_source import DataSource

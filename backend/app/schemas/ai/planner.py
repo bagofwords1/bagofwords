@@ -137,6 +137,8 @@ class PlannerInput(BaseModel):
     # One line for a regular chat whose user could read run history in
     # Training mode, saying that is where it is (bow_client.monitoring_hint).
     monitoring_context: Optional[str] = None
+    model_training_enabled: bool = False
+    training_runs_context: Optional[str] = None
     # Rendered <steering_updates> block: user instructions injected into the
     # RUNNING completion (Codex-style steer). Placed at the end of the prompt,
     # next to last_observation — the position the planner actually drives from —

@@ -199,7 +199,7 @@ async def resolve_fallback_chain(
         select(LLMModel)
         .join(LLMModel.provider)
         .filter(LLMModel.organization_id == organization.id)
-        .filter(LLMModel.id.in_(order))
+        .filter(LLMModel.id.in_(order), LLMModel.model_kind == "chat")
         .filter(LLMModel.deleted_at == None)  # noqa: E711
         .filter(LLMModel.is_enabled == True)  # noqa: E712
         .filter(LLMProvider.deleted_at == None)  # noqa: E711
@@ -227,7 +227,9 @@ async def filter_chain_by_access(
     ``user is None`` (system/eval runs with no requesting user) keeps the full
     chain — the org-level config is the only authority in that case.
     """
-    if user is None or not chain:
+    if user is None:
+        return [m for m in chain if not (getattr(m, "config", None) or {}).get("training_agent_ids")]
+    if not chain:
         return chain
     from app.core.permission_resolver import user_can_use_model
 
@@ -242,7 +244,7 @@ async def filter_chain_by_access(
                     getattr(m, "name", m.id), getattr(user, "id", None),
                 )
         except Exception:
-            if not getattr(m, "is_restricted", False):
+            if not getattr(m, "is_restricted", False) and not (getattr(m, "config", None) or {}).get("training_agent_ids"):
                 allowed.append(m)
             else:
                 logger.warning(

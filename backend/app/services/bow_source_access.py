@@ -2,7 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import lazyload
 
-from app.core.console_access import resolve_console_scope
+from app.core.console_access import training_history_scope as resolve_console_scope
 from app.errors import AppError, ErrorCode
 from app.models.organization import Organization
 from app.models.report import Report

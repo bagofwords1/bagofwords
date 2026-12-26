@@ -20,6 +20,11 @@ def test_step_decision_lifecycle(
     token = login_user(identity["email"], identity["password"])
     me = whoami(token)
     org_id = me["organizations"][0]["id"]
+    assert test_client.put(
+        "/api/organization/settings",
+        headers={"Authorization": f"Bearer {token}", "X-Organization-Id": org_id},
+        json={"config": {"model_training": {"value": True}}},
+    ).status_code == 200
     agent = create_data_source(name="Orders", type="sqlite", user_token=token, org_id=org_id)["id"]
     report_id = create_report(user_token=token, org_id=org_id, data_sources=[agent])["id"]
 
@@ -175,6 +180,11 @@ def test_tinker_drafts_pin_harness_and_only_expose_authorized_choices(
     token = login_user(identity["email"], identity["password"])
     me = whoami(token)
     org_id = me["organizations"][0]["id"]
+    assert test_client.put(
+        "/api/organization/settings",
+        headers={"Authorization": f"Bearer {token}", "X-Organization-Id": org_id},
+        json={"config": {"model_training": {"value": True}}},
+    ).status_code == 200
     headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
     member = invite_member(org_id=org_id, admin_token=token)
     limited = {**headers, "Authorization": "Bearer " + member["token"]}

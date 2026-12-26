@@ -8,6 +8,7 @@ from app.models.base import BaseSchema
 # A notification is the *per-user delivery* of something that happened. Unlike a
 # ReviewItem (org/agent-scoped, shared team state), each row here belongs to one
 # recipient and carries that recipient's own read/dismiss state.
+SOURCE_MODEL_TRAINING = "model_training"
 SOURCE_REVIEW = "review"            # fanned out from a ReviewItem (low_confidence, schema_changed, …)
 SOURCE_SHARE = "share"             # someone shared a dashboard/conversation with this user
 SOURCE_REPORT_TOOL = "report_tool"  # emitted by a tool from inside a report run
@@ -16,7 +17,7 @@ SOURCE_CHECKIN = "checkin"          # the agent's own follow-up (agent check-ins
 SOURCE_CONNECTION = "connection"    # a shared connection's health changed (down / restored)
 SOURCE_DASHBOARD = "dashboard"      # a published dashboard of this user is affected (schema change)
 SOURCE_BROADCAST = "broadcast"      # a broadcast message, or a broadcast run waiting for approval
-SOURCES = {SOURCE_REVIEW, SOURCE_SHARE, SOURCE_REPORT_TOOL, SOURCE_SCHEDULE,
+SOURCES = {SOURCE_MODEL_TRAINING, SOURCE_REVIEW, SOURCE_SHARE, SOURCE_REPORT_TOOL, SOURCE_SCHEDULE,
            SOURCE_CHECKIN, SOURCE_CONNECTION, SOURCE_DASHBOARD, SOURCE_BROADCAST}
 
 # ── Severity (drives sort + accent; mirrors review_item) ────────────────────────

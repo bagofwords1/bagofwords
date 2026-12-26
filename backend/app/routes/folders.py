@@ -96,7 +96,7 @@ def folder_item(folder, rights, shown=None, reach=None):
         "can_query": rights.has_resource_permission("folder", folder.id, "view"),
         "capabilities": [
             p
-            for p in ("manage_instructions", "manage_files", "manage_evals")
+            for p in ("manage_instructions", "manage_files", "manage_evals", "train_models", "manage_models")
             if rights.has_resource_permission("folder", folder.id, p)
         ],
         "can_manage": rights.has_resource_permission("folder", folder.id, "manage"),

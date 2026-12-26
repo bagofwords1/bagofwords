@@ -48,6 +48,7 @@ class Example(BaseModel):
 
 
 class PrepareDataset(BaseModel):
+    title: str | None = Field(default=None, max_length=160, description="Short progress label for this action")
     model_config = ConfigDict(extra="forbid")
     provider_id: str | None = None
     base_model: str | None = None
@@ -75,7 +76,8 @@ class PrepareDataset(BaseModel):
     monthly_cases: int | None = Field(default=None, gt=0, le=1000000000)
     baseline_cost_per_case_usd: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     name: str = Field(min_length=1, max_length=100)
-    agent_ids: list[str] = Field(default_factory=list, max_length=10)
+    agent_ids: list[str] = Field(default_factory=list, max_length=100)
+    folder_ids: list[str] = Field(default_factory=list, max_length=50)
     examples: list[Example] = Field(default_factory=list, max_length=500)
     include_reviewed_traces: bool | None = None
     recipe: Recipe = Field(default_factory=Recipe)

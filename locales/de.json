@@ -3220,6 +3220,8 @@
     "failedToSave": "Rolle konnte nicht gespeichert werden",
     "failedToDelete": "Rolle konnte nicht gelöscht werden",
     "permissions": {
+      "train_models": "Modelle trainieren",
+      "manage_models": "Modelle verwalten",
       "manage_files": "Dateien verwalten",
       "create_data_source": "Agent erstellen",
       "create_connections": "Verbindungen erstellen",
@@ -3343,6 +3345,8 @@
     },
     "resourcePermissions": {
       "data_source": {
+        "train_models": "Modelle trainieren",
+        "manage_models": "Modelle verwalten",
         "manage": "Verwalten (umfasst alles)",
         "manage_instructions": "Anweisungen bearbeiten",
         "create_entities": "Entitäten bearbeiten",
@@ -4454,6 +4458,10 @@
         "enable_artifact_verification": {
           "name": "Daten-Apps überprüfen",
           "description": "Der Agent kann interaktive Seiten mit Browserwerkzeugen prüfen. Erfordert, dass das LLM Daten sehen darf."
+        },
+        "model_training": {
+          "name": "Modelltraining (Vorschau)",
+          "description": "Trainieren Sie Modelle mit geprüften Gesprächen, vergleichen Sie Ergebnisse und weisen Sie Modelle Agenten oder Ordnern zu."
         },
         "enable_training_mode": {
           "name": "Trainingsmodus",
@@ -10523,6 +10531,18 @@
     "instructionGone": "Diese Anweisung existiert nicht mehr oder Sie können sie nicht anzeigen."
   },
   "modelTraining": {
+    "scoped": "Agentenmodell",
+    "tuned": "Feinabgestimmt",
+    "lastTrain": "Zuletzt trainiert",
+    "inherited": "Geerbt von",
+    "deploy": "Bereitstellen",
+    "retire": "Bereitstellung beenden",
+    "promote": "Allgemeine Nutzung erlauben",
+    "limit": "Auf Agenten beschränken",
+    "assign": "Modell zuweisen",
+    "remove": "Zuweisung entfernen",
+    "promotionNote": "Wer Zugriff auf alle Trainingsagenten hat, kann dieses Modell auswählen. In der Verwaltung kann es als Standard festgelegt werden.",
+    "replaceNote": "Dies ersetzt die aktuelle Zuweisung. Direkte Zuweisungen zu Agenten haben Vorrang vor Ordnern.",
     "connecting": "Verbinden",
     "saving": "Prüfpunkt speichern",
     "exporting": "Adapter exportieren",

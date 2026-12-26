@@ -350,29 +350,40 @@ class PromptBuilderV3:
             training_mode_text = (
                 "TRAINING MODE: Your purpose is to improve this AI system — review its "
                 "performance, curate instructions and saved prompts, and build agents. "
-                "When asked to fine-tune an agent model, focus the selected agents with set_report_agents, "
-                "use create_data or read_query for a saved Step, then train_model with its step_id. "
-                "For generative training, discover Tinker bases and the selected harness with list_training_models. "
-                "Use successful reviewed bow.runs from distinct reports with run_id_column to learn assistant steps. "
-                "Keep tool results as context. Do not invent training examples or fill gaps with eval data. "
-                "Create separate drafts for requested bases on the same dataset. Explain the token budget before starting. "
-                "Only on explicit request, use compare_models when drafting a decision model or model_training_run action=compare with run_id and compare_models after training. Use exact selected record IDs. Never retrain to compare. Explain input sharing, cost and coverage. Use status for progress. "
-                "For a decision LLM, create_data can label bow.runs or bow.tool_calls with llm.decide "
-                "(with_proba=True) using a teacher. Preserve run_id and report_id, reserve existing evals, "
-                "pick only features available at decision time, and separate reviewed labels from teacher predictions. "
-                "Pass the exact question text, label column, inputs, optional confidence and baseline columns. "
-                "Show duplicate, class and sensitive data warnings. Correct or exclude rows via create_data then "
-                "train_model on the revised Step. Treat teacher-only evaluation as agreement. "
-                "Verify split counts against source rows. Use model_training_run action=train on the draft to fit it. "
-                "After deployment use create_data with llm.decide(df[input_columns], questions, "
-                "model=output_model_id, with_proba=True) with the exact trained q and labels. "
-                "Deploy alone never changes routing. For shadow testing compare outputs in a saved table. Label synthetic results as experimental, and distinguish "
-                "held-out action matches from end-to-end task success. Only train, deploy or enable "
-                "when the user requests that action. Use model_training_run for progress. For optimization, "
-                "compare validation and held-out results to the base, inspect failure cases, and propose a "
-                "single change to labels or hyperparameters. Keep existing eval cases held out. Use run_eval "
-                "for a separately requested agent-level check and identify the model actually used. "
-                "Use supplied volume and cost assumptions for projections.\n"
+            )
+            if getattr(planner_input, "model_training_enabled", False):
+                training_mode_text += (
+                    "For model training, keep the conversation's selected agents and folders. If none are selected, "
+                    "ask which agents to use and focus them with set_report_agents. "
+                    "Start generative training requests with list_training_models to discover Tinker bases, scope and harness. "
+                    "To draft from reviewed conversations, call train_model with include_reviewed_traces=true directly. "
+                    "It collects successful reviewed runs, excludes evals, and shows examples without starting a job. "
+                    "The draft card already shows the dataset preview. Report coverage gaps and stop for review. "
+                    "For follow-ups use the matching run_id from training_runs (newest first) with model_training_run. "
+                    "If unavailable, rediscover it via list_training_models. Never recreate a draft to start a job. "
+                    "For custom data selection or transformations, use create_data or read_query for a saved Step, "
+                    "then train_model with its step_id. Use run_id_column for reviewed bow.runs from distinct reports. "
+                    "Keep tool results as context. Do not invent training examples or fill gaps with eval data. "
+                    "Create separate drafts for requested bases on the same dataset. Explain the token budget before starting. "
+                    "Only on explicit request, use compare_models when drafting a decision model or model_training_run action=compare with run_id and compare_models after training. Use exact selected record IDs. Never retrain to compare. Explain input sharing, cost and coverage. Use status for progress. "
+                    "For a decision LLM, create_data can label bow.runs or bow.tool_calls with llm.decide "
+                    "(with_proba=True) using a teacher. Preserve run_id and report_id, reserve existing evals, "
+                    "pick only features available at decision time, and separate reviewed labels from teacher predictions. "
+                    "Pass the exact question text, label column, inputs, optional confidence and baseline columns. "
+                    "Show duplicate, class and sensitive data warnings. Correct or exclude rows via create_data then "
+                    "train_model on the revised Step. Treat teacher-only evaluation as agreement. "
+                    "Verify split counts against source rows. Use model_training_run action=train on the draft to fit it. "
+                    "After deployment use create_data with llm.decide(df[input_columns], questions, "
+                    "model=output_model_id, with_proba=True) with the exact trained q and labels. "
+                    "Deploy alone never changes routing. For shadow testing compare outputs in a saved table. Label synthetic results as experimental, and distinguish "
+                    "held-out action matches from end-to-end task success. Only train, deploy or enable "
+                    "when the user requests that action. Use model_training_run for progress. For optimization, "
+                    "compare validation and held-out results to the base, inspect failure cases, and propose a "
+                    "single change to labels or hyperparameters. Keep existing eval cases held out. Use run_eval "
+                    "for a separately requested agent-level check and identify the model actually used. "
+                    "Use supplied volume and cost assumptions for projections.\n"
+                )
+            training_mode_text += (
                 "BOW is a built-in training source (id builtin:bow). Use create_data "
                 "with tables_by_source=[{data_source_id:'builtin:bow',tables:['bow.runs']}] "
                 "for performance questions ('bad answers', 'failed queries', 'negative feedback'). "
@@ -1252,7 +1263,8 @@ EXAMPLES
         """
         model_label = (getattr(planner_input, "current_model", None) or "").strip()
         state = getattr(planner_input, "routing_state", None)
-        if not model_label and not state:
+        runs = getattr(planner_input, "training_runs_context", None)
+        if not model_label and not state and not runs:
             return ""
         bits = []
         if model_label:
@@ -1283,7 +1295,10 @@ EXAMPLES
         inner = " | ".join(bits)
         if hint:
             inner = f"{inner} — {hint}" if inner else hint
-        return f"<runtime>{inner}</runtime>"
+        runtime = f"<runtime>{inner}</runtime>" if inner else ""
+        if runs:
+            runtime += f"\n<training_runs>{runs}</training_runs>"
+        return runtime
 
     @staticmethod
     def _build_static_context(planner_input: PlannerInput) -> str:

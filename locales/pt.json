@@ -3220,6 +3220,8 @@
     "failedToSave": "Falha ao salvar função",
     "failedToDelete": "Falha ao excluir função",
     "permissions": {
+      "train_models": "Treinar modelos",
+      "manage_models": "Gerenciar modelos",
       "manage_files": "Gerenciar arquivos",
       "create_data_source": "Criar agente",
       "create_connections": "Criar conexões",
@@ -3343,6 +3345,8 @@
     },
     "resourcePermissions": {
       "data_source": {
+        "train_models": "Treinar modelos",
+        "manage_models": "Gerenciar modelos",
         "manage": "Gerenciar (inclui tudo)",
         "manage_instructions": "Editar instruções",
         "create_entities": "Editar entidades",
@@ -4454,6 +4458,10 @@
         "enable_artifact_verification": {
           "name": "Verificar aplicações de dados",
           "description": "Permite que o agente verifique páginas interativas com ferramentas do navegador. Requer permissão para o LLM ver os dados."
+        },
+        "model_training": {
+          "name": "Treinamento de modelos (prévia)",
+          "description": "Treine modelos com conversas revisadas, compare resultados e atribua modelos a agentes ou pastas."
         },
         "enable_training_mode": {
           "name": "Modo de treinamento",
@@ -10523,6 +10531,18 @@
     "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
   },
   "modelTraining": {
+    "scoped": "Modelo do agente",
+    "tuned": "Ajustado",
+    "lastTrain": "Último treinamento",
+    "inherited": "Herdado de",
+    "deploy": "Implantar",
+    "retire": "Retirar",
+    "promote": "Permitir uso geral",
+    "limit": "Limitar aos agentes",
+    "assign": "Atribuir modelo",
+    "remove": "Remover atribuição",
+    "promotionNote": "Quem tiver acesso a todos os agentes de treinamento poderá escolher este modelo. É possível defini-lo como padrão na administração.",
+    "replaceNote": "Substitui a atribuição atual. As atribuições diretas aos agentes têm prioridade sobre as pastas.",
     "connecting": "Conectando",
     "saving": "Salvando checkpoint",
     "exporting": "Exportando adaptador",

@@ -80,6 +80,8 @@ RESOURCE_PERM_IMPLIES: dict[str, dict[str, set[str]]] = {
             "manage_instructions",
             "create_entities",
             "manage_evals",
+            "train_models",
+            "manage_models",
             "manage_members",
             "view",
             "view_schema",
@@ -1564,6 +1566,9 @@ async def user_can_use_model(
     grant (direct, group, role, or one of the user's group defaults).
     A restricted org default is restricted like any other model.
     """
+    from app.services.model_training.scope import can_use_sources
+    if not await can_use_sources(db, org_id, user_id, model):
+        return False
     if not llm_access_control_active():
         return True
     if model_open_to_all(model):
@@ -1584,7 +1589,9 @@ def model_open_to_all(model) -> bool:
 
 async def filter_models_user_can_use(db: AsyncSession, user_id: str, org_id: str, models) -> list:
     """`user_can_use_model` over many models, resolving permissions once."""
-    models = list(models)
+    from app.services.model_training.scope import can_use_sources
+    cache = {}
+    models = [model for model in models if await can_use_sources(db, org_id, user_id, model, cache=cache)]
     if not llm_access_control_active() or all(model_open_to_all(m) for m in models):
         return models
     is_admin, granted = await get_accessible_model_ids(db, user_id, org_id)

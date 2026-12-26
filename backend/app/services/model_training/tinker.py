@@ -1,6 +1,7 @@
 """Tinker adapter registry, isolated training process and checkpoint inference."""
 
 import asyncio
+from datetime import datetime
 import contextlib
 import hashlib
 import json
@@ -119,7 +120,7 @@ async def start(db, run):
     if not any(m["base_model"] == run.recipe["base_model"] for m in available):
         raise HTTPException(409, "The selected base is no longer available. Refresh training models.")
     claim = await db.execute(
-        update(Run).where(Run.id == run.id, Run.status == "draft").values(status="training", failure=None)
+        update(Run).where(Run.id == run.id, Run.status == "draft").values(status="training", failure=None, started_at=datetime.utcnow())
     )
     await db.commit()
     await db.refresh(run)
@@ -146,6 +147,8 @@ async def work(run_id, org_id, key, interpreter, recipe, metrics):
             await db.commit()
             if not result.rowcount:
                 raise jobs.Stopped
+            from app.services.model_training import notify
+            await notify.finished(db, run_id, values.get("status"), values.get("trained_at"))
 
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -193,7 +196,7 @@ async def work(run_id, org_id, key, interpreter, recipe, metrics):
             if metrics.get("exported"):
                 partial.replace(path)
                 await storage.apersist(path)
-            await save(status="trained")
+            await save(trained_at=datetime.utcnow(), status="trained")
     except jobs.Stopped:
         return
     except asyncio.CancelledError:

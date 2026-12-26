@@ -24,7 +24,7 @@ async def start(db, run):
     if run.recipe.get("revision") != decision.REVISION:
         raise ValueError("Create a fresh Qwen training draft")
     claim = await db.execute(
-        update(Run).where(Run.id == run.id, Run.status == "draft").values(status="training", failure=None)
+        update(Run).where(Run.id == run.id, Run.status == "draft").values(status="training", failure=None, started_at=datetime.utcnow())
     )
     await db.commit()
     await db.refresh(run)
@@ -50,6 +50,8 @@ async def _work(run_id, recipe, metrics):
             await db.commit()
             if not result.rowcount:
                 raise Stopped
+            from app.services.model_training import notify
+            await notify.finished(db, run_id, changes.get("status"), changes.get("trained_at"))
 
     def progress(update_metrics):
         nonlocal last
@@ -83,7 +85,7 @@ async def _work(run_id, recipe, metrics):
                     break_even_cases=math.ceil(cost / gain) if gain > 0 else None,
                 )
         metrics, pending = comparisons.queue(metrics, recipe.get("compare_models", []))
-        await save(status="trained", decision_head=head)
+        await save(trained_at=datetime.utcnow(), status="trained", decision_head=head)
         comparisons.launch(run_id, pending)
     except Stopped:
         return
@@ -101,11 +103,14 @@ async def _work(run_id, recipe, metrics):
 async def status(db, run, *, stop=False):
     # A worker exit must not strand a job as running forever.
     if stop or run.updated_at < datetime.utcnow() - timedelta(seconds=run.recipe["max_seconds"] + 60):
-        await db.execute(
+        claim = await db.execute(
             update(Run)
             .where(Run.id == run.id, Run.status == "training", True if stop else Run.updated_at == run.updated_at)
             .values(status="stopped" if stop else "failed", failure=None if stop else "Worker interrupted")
         )
         await db.commit()
+        if claim.rowcount and not stop:
+            from app.services.model_training import notify
+            await notify.finished(db, run.id, "failed")
     await db.refresh(run)
     return run

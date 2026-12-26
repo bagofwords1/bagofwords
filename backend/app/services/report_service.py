@@ -1096,19 +1096,19 @@ class ReportService:
         resolved = await resolve_permissions(
             db, str(current_user.id), str(organization.id)
         )
-        can_train = resolved.has_org_permission('manage_instructions') or (
-            bool(training_ds_ids)
-            and all(
-                resolved.has_resource_permission('data_source', ds, 'manage_instructions')
-                for ds in training_ds_ids
-            )
+        from app.services.model_training import access
+        grants = access.training_grants(org_settings)
+
+        def allowed(kind, resource):
+            return any(resolved.has_resource_permission(kind, resource, perm) for perm in grants)
+
+        folders = ([folder_id] if isinstance(folder_id, str) else folder_id) or []
+        can_train = all(allowed("folder", fid) for fid in folders) and all(
+            allowed("data_source", ds) for ds in training_ds_ids
         )
-        if folder_id:
-            folders = [folder_id] if isinstance(folder_id, str) else folder_id
-            can_train = all(resolved.has_resource_permission("folder", fid, "manage_instructions") for fid in folders) and (
-                not training_ds_ids or can_train
-            )
-        if not can_train and not training_ds_ids and not folder_id:
+        if not training_ds_ids and not folders:
+            can_train = resolved.has_org_permission("manage_instructions") or any(resolved.has_any_resource_permission(perm, "data_source") for perm in grants)
+        if not can_train and not training_ds_ids and not folders:
             # Agent managers can train against BOW history without attaching
             # a business source. The source applies their manage scope.
             from app.core.console_access import resolve_console_scope

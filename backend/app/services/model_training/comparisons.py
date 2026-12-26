@@ -47,14 +47,16 @@ async def catalog(db, org, user, run):
         or run.recipe.get("revision") != decision.REVISION
     ):
         raise ValueError("Only the decision training author can request a comparison")
-    await authorize(db, org, user, run.agent_ids)
+    await authorize(db, org, user, run.agent_ids, "train_models")
+    from app.services.model_training import scope
+
     report = await db.get(Report, run.report_id)
     if (
         not report
         or report.deleted_at
         or report.organization_id != org.id
         or report.mode != "training"
-        or not set(run.agent_ids).issubset(report.focused_data_source_ids or [])
+        or not await scope.includes(db, org, user, report, run.agent_ids, scope.TRAIN)
     ):
         raise ValueError("Focus the original Train report on the training agents")
     settings = sandbox_settings(await org.get_settings(db))

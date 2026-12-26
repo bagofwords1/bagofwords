@@ -1,5 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
+from app.models.data_source import DataSource
+from app.models.folder import Folder
+from app.models.llm_model import LLMModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
@@ -11,10 +15,17 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.organization import Organization
 from app.models.user import User
-from app.services.model_training import comparisons, service, tinker
+from app.services.model_training import comparisons, scope, service, tinker
 from app.services.model_training.schema import TinkerConnection, TrainingConnection
 
-router = APIRouter(prefix="/model-training", tags=["model training"])
+from app.services.model_training import access
+
+
+def require_training(organization: Organization = Depends(get_current_organization)):
+    access.require(organization)
+
+
+router = APIRouter(prefix="/model-training", tags=["model training"], dependencies=[Depends(require_training)])
 
 
 @router.get("/connection")
@@ -104,12 +115,68 @@ async def runs(
             .order_by(ModelTrainingRun.created_at.desc())
         )
     ).all()
+    agents = {
+        a.id: a
+        for a in await db.scalars(
+            select(DataSource).where(DataSource.organization_id == organization.id, DataSource.deleted_at.is_(None))
+        )
+    }
+    folders = await scope.tree(db, organization)
+    parents = {
+        a.id: [
+            f.id
+            for f in scope.ancestors(folders, a.folder_id)
+            if any(perms.has_resource_permission("folder", f.id, key) for key in (scope.TRAIN, scope.MANAGE))
+        ]
+        for a in agents.values()
+        if a.inherits_folder_access
+    }
+    general = set(
+        await db.scalars(
+            select(LLMModel.id).where(
+                LLMModel.organization_id == organization.id,
+                LLMModel.model_kind == "chat",
+                LLMModel.deleted_at.is_(None),
+            )
+        )
+    )
     return [
-        service.view(r)
+        {
+            **_describe(r, perms, current_user),
+            "agent_names": [agents[a].name for a in r.agent_ids],
+            "folder_ids": sorted({fid for a in r.agent_ids for fid in parents.get(a, [])}),
+            "active_agents": [
+                a for a in r.agent_ids if r.output_model_id and agents[a].active_llm_model_id == r.output_model_id
+            ],
+            "folders": [
+                {
+                    "id": fid,
+                    "name": folders[fid].name,
+                    "active": bool(r.output_model_id and folders[fid].active_llm_model_id == r.output_model_id),
+                    "can_manage": perms.has_resource_permission("folder", fid, scope.MANAGE),
+                }
+                for fid in r.recipe.get("folder_ids", [])
+                if fid in folders
+                and any(
+                    perms.has_resource_permission("folder", fid, key) for key in ("view", scope.TRAIN, scope.MANAGE)
+                )
+            ],
+            "general": r.output_model_id in general,
+        }
         for r in items
-        if (ceiling is None or set(r.agent_ids).issubset(ceiling))
-        and all(perms.has_resource_permission("data_source", i, "manage") for i in r.agent_ids)
+        if set(r.agent_ids) <= agents.keys()
+        and (ceiling is None or set(r.agent_ids).issubset(ceiling))
+        and any(scope.permits(perms, r.agent_ids, grant) for grant in (scope.TRAIN, scope.MANAGE))
     ]
+
+
+def _describe(run, rights, user):
+    return {
+        **service.view(run),
+        "is_author": run.created_by == user.id,
+        "can_train": scope.permits(rights, run.agent_ids, scope.TRAIN),
+        "can_manage": scope.permits(rights, run.agent_ids, scope.MANAGE),
+    }
 
 
 @router.get("/runs/{run_id}")
@@ -120,13 +187,16 @@ async def status(
     current_user: User = Depends(current_user),
 ):
     run = await service.get_run(db, organization, current_user, run_id)
+    rights = await resolve_permissions(db, current_user.id, organization.id)
+    if run.status in ("deploying", "retiring") and not scope.permits(rights, run.agent_ids, scope.MANAGE):
+        return _describe(run, rights, current_user)
     if run.status == "deploying":
         run = await service.deploy(db, organization, current_user, run)
     elif run.status == "retiring":
         run = await service.undeploy(db, run)
     else:
         run = await service.refresh(db, run)
-    return {**service.view(run), "is_author": run.created_by == current_user.id}
+    return _describe(run, rights, current_user)
 
 
 @router.get("/runs/{run_id}/examples")
@@ -136,7 +206,7 @@ async def examples(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
 ):
-    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True, permission=scope.TRAIN)
     if run.recipe.get("step_id") and run.created_by != current_user.id:
         raise HTTPException(403, "Only the training author may review Step examples")
     if run.recipe.get("model_type") == "decision":
@@ -161,7 +231,7 @@ async def comparison_models(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
 ):
-    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True, permission=scope.TRAIN)
     if run.created_by != current_user.id or run.status not in ("trained", "ready", "retired"):
         return []
     try:
@@ -180,7 +250,7 @@ async def disagreements(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
 ):
-    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True, permission=scope.TRAIN)
     if run.created_by != current_user.id:
         return []
     preds = run.metrics.get("_predictions", {})
@@ -245,7 +315,7 @@ async def download_adapter(
     from fastapi.responses import FileResponse
     from app.services import storage
 
-    run = await service.get_run(db, organization, current_user, run_id)
+    run = await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
     path = tinker.archive(organization.id, run.id)
     if not run.metrics.get("exported") or not await storage.aensure_local(path, fresh=False):
         raise HTTPException(404, "Adapter unavailable")
@@ -258,26 +328,155 @@ async def assignments(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
 ):
-    from app.models.data_source import DataSource
     from app.services.connected_application_service import agent_ceiling
 
+    rights = await resolve_permissions(db, current_user.id, organization.id)
+    if not any(rights.has_any_resource_permission(key, "data_source") for key in (scope.TRAIN, scope.MANAGE)):
+        return []
     ceiling = await agent_ceiling(db, organization.id)
-    perms = await resolve_permissions(db, current_user.id, organization.id)
-    rows = await db.execute(
-        select(DataSource.id, ModelTrainingRun.id, ModelTrainingRun.name, ModelTrainingRun.metrics)
-        .join(ModelTrainingRun, DataSource.active_llm_model_id == ModelTrainingRun.output_model_id)
+    folders = await scope.tree(db, organization)
+    agents = (
+        await db.scalars(
+            select(DataSource).where(DataSource.organization_id == organization.id, DataSource.deleted_at.is_(None))
+        )
+    ).all()
+    live = {agent.id for agent in agents}
+    if ceiling is not None:
+        live.intersection_update(ceiling)
+    assigned = {obj.active_llm_model_id for obj in [*agents, *folders.values()] if obj.active_llm_model_id}
+    if not assigned:
+        return []
+    candidates = await db.scalars(
+        select(ModelTrainingRun)
+        .options(defer(ModelTrainingRun.dataset), defer(ModelTrainingRun.decision_head))
         .where(
-            DataSource.organization_id == organization.id,
-            DataSource.deleted_at.is_(None),
             ModelTrainingRun.organization_id == organization.id,
             ModelTrainingRun.deleted_at.is_(None),
+            ModelTrainingRun.output_model_id.in_(assigned),
+            ModelTrainingRun.status.in_(("ready", "trained")),
         )
     )
-    return [
-        {"agent_id": agent, "id": rid, "name": name, "health": metrics.get("health")}
-        for agent, rid, name, metrics in rows
-        if (ceiling is None or agent in ceiling) and perms.has_resource_permission("data_source", agent, "manage")
-    ]
+    enabled = set(
+        await db.scalars(
+            select(LLMModel.id).where(
+                LLMModel.organization_id == organization.id,
+                LLMModel.id.in_(assigned),
+                LLMModel.deleted_at.is_(None),
+                LLMModel.is_enabled.is_(True),
+            )
+        )
+    )
+    visible = {
+        run.output_model_id: run
+        for run in candidates
+        if set(run.agent_ids) <= live
+        and any(scope.permits(rights, run.agent_ids, key) for key in (scope.TRAIN, scope.MANAGE))
+    }
+    result = []
+    for agent in agents:
+        mid, folder = scope.assignment(agent, folders)
+        run = visible.get(mid)
+        if not run or agent.id not in run.agent_ids:
+            continue
+        show_folder = folder and any(
+            rights.has_resource_permission("folder", folder.id, key) for key in ("view", scope.TRAIN, scope.MANAGE)
+        )
+        scores = (run.metrics.get("benchmarks") or [None])[0]
+        result.append(
+            {
+                "agent_id": agent.id,
+                "agent_name": agent.name,
+                "id": run.id,
+                "name": run.name,
+                "health": run.metrics.get("health") if mid in enabled and run.status == "ready" else "unavailable",
+                "trained_at": run.trained_at,
+                "base_model": run.recipe.get("base_model"),
+                "inherited": bool(folder),
+                "folder_id": folder.id if show_folder else None,
+                "folder_name": folder.name if show_folder else None,
+                "can_manage": scope.permits(rights, run.agent_ids, scope.MANAGE)
+                and (not folder or rights.has_resource_permission("folder", folder.id, scope.MANAGE)),
+                "benchmark": {k: scores[k] for k in ("passed", "total")}
+                if scores and scores.get("verified") and "passed" in scores
+                else None,
+            }
+        )
+    return result
+
+
+class Targets(BaseModel):
+    agent_ids: list[str] = Field(default_factory=list)
+    folder_ids: list[str] = Field(default_factory=list)
+
+
+@router.post("/runs/{run_id}/assignments")
+async def assign(
+    run_id: str,
+    body: Targets,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    run = await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
+    return service.view(await service.enable(db, organization, current_user, run, body.agent_ids, body.folder_ids))
+
+
+@router.delete("/folder-assignments/{folder_id}/{run_id}")
+async def unassign_folder(
+    folder_id: str,
+    run_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
+    rights = await resolve_permissions(db, current_user.id, organization.id)
+    if not rights.has_resource_permission("folder", folder_id, scope.MANAGE):
+        raise HTTPException(403, "Folder unavailable")
+    changed = await db.execute(
+        update(Folder)
+        .where(Folder.id == folder_id, Folder.organization_id == organization.id, Folder.active_llm_model_id == run_id)
+        .values(active_llm_model_id=None)
+    )
+    if not changed.rowcount:
+        raise HTTPException(409, "The folder assignment changed")
+    await db.commit()
+    return {"removed": True}
+
+
+class Promotion(BaseModel):
+    general: bool
+
+
+@router.post("/runs/{run_id}/promotion")
+@requires_permission("manage_llm")
+async def promote(
+    run_id: str,
+    body: Promotion,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    run = await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
+    model = await db.get(LLMModel, run.output_model_id) if run.output_model_id else None
+    if (
+        run.status != "ready"
+        or run.recipe.get("provider") != "tinker"
+        or not model
+        or model.organization_id != organization.id
+        or model.deleted_at
+        or not model.is_enabled
+        or set((model.config or {}).get("training_agent_ids", [])) != set(run.agent_ids)
+        or (body.general and run.metrics.get("health") == "unavailable")
+    ):
+        raise HTTPException(409, "A deployed, available chat model is required")
+    if not body.general:
+        await service.check_defaults(db, model.id)
+    model.model_kind = "chat" if body.general else "agent"
+    # A scoped hint is only meaningful when the agent is in focus.
+    model.config = {key: value for key, value in model.config.items() if key != "routing_hint"}
+    await db.commit()
+    return {"general": body.general}
 
 
 @router.delete("/assignments/{agent_id}/{run_id}")
@@ -288,9 +487,7 @@ async def unassign(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
 ):
-    from app.models.data_source import DataSource
-    from sqlalchemy import update
-
+    await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
     await service.authorize(db, organization, current_user, [agent_id])
     changed = await db.execute(
         update(DataSource)
@@ -305,3 +502,27 @@ async def unassign(
         raise HTTPException(409, "The agent assignment changed")
     await db.commit()
     return {"removed": True}
+
+
+@router.post("/runs/{run_id}/deploy")
+async def deploy(
+    run_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    run = await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
+    if run.recipe.get("provider") != "tinker" or run.status not in {"trained", "retired"}:
+        raise HTTPException(409, "Choose a trained adapter")
+    return service.view(await service.deploy(db, organization, current_user, run))
+
+
+@router.post("/runs/{run_id}/undeploy")
+async def undeploy(
+    run_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    run = await service.get_run(db, organization, current_user, run_id, permission=scope.MANAGE)
+    return service.view(await service.undeploy(db, run))

@@ -1,7 +1,7 @@
 <template>
   <section
     v-if="run"
-    class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface text-sm shadow-sm"
+    class="training-card min-w-0 overflow-hidden rounded-xl border border-line bg-surface text-sm shadow-sm"
     :class="{ 'my-3': !initial }"
     data-testid="model-training-card"
   >
@@ -81,7 +81,7 @@
         </div>
         <progress class="h-1.5 w-full accent-teal-600" :value="m.encoded || 0" :max="total" />
       </div>
-      <details v-if="m.samples" class="group rounded-lg border border-line" @toggle="loadExamples">
+      <details v-if="m.samples && run.can_train !== false && (!run.recipe?.step_id || run.is_author !== false)" class="group rounded-lg border border-line" @toggle="loadExamples">
         <summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2.5 text-xs text-ink-2 [&::-webkit-details-marker]:hidden">
           <UIcon name="i-heroicons-chevron-right" class="size-3.5 shrink-0 text-ink-muted transition-transform group-open:rotate-90 rtl:-scale-x-100" />
           <span class="font-medium text-ink">{{ t('modelTraining.version') }}</span>
@@ -125,7 +125,7 @@
         </div>
       </details>
       <dl class="grid grid-cols-2 gap-y-3 rounded-lg bg-surface-subtle py-3"
-        :class="metrics.length > 2 ? 'sm:grid-cols-4' : ''">
+        :class="metrics.length > 2 ? 'training-metrics' : ''">
         <div v-for="item in metrics" :key="item.key" class="min-w-0 px-3 sm:px-4">
           <dt class="text-xs text-ink-muted">{{ item.key === 'F1' ? 'Macro F1' : t('modelTraining.' + item.key) }}</dt>
           <dd class="mt-1.5 text-xl font-semibold leading-tight tabular-nums tracking-tight text-ink">{{ item.value }}</dd>
@@ -140,7 +140,9 @@
       </p>
       <div v-if="m.projected_roi_pct != null" class="border-t border-line pt-3 text-xs text-ink-muted">
         {{ t('modelTraining.roi') }} <strong class="text-ink">{{ num(m.projected_roi_pct) }}%</strong> ·
-        {{ num(m.monthly_cases) }} {{ t('modelTraining.monthly') }}<template v-if="m.endpoint_hourly_usd"> · 730 h × {{ money(m.endpoint_hourly_usd) }}</template>
+        {{ num(m.monthly_cases) }} {{ t('modelTraining.monthly') }}
+        <template v-if="m.baseline_cost_per_case_usd"> · {{ t('modelTraining.baseline') }} <bdi>{{ money(m.baseline_cost_per_case_usd) }}</bdi></template>
+        <template v-if="m.endpoint_hourly_usd"> · 730 h × {{ money(m.endpoint_hourly_usd) }}</template>
         <template v-if="m.projected_monthly_savings_usd != null"> · {{ t('modelTraining.savings') }} {{ money(m.projected_monthly_savings_usd) }}</template>
         <template v-if="m.break_even_cases"> · {{ t('modelTraining.breakeven') }} {{ num(m.break_even_cases) }}</template>
       </div>
@@ -185,11 +187,14 @@
       />
       <p v-if="run.failure || error" class="text-xs text-red-600" role="status">{{ run.failure || error }}</p>
     </div>
-    <footer v-if="initial || m.exported" class="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3 text-xs">
-      <NuxtLink v-if="initial && run.report_id" :to="'/reports/' + run.report_id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
+    <footer v-if="run.can_train || run.can_manage" class="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3 text-xs">
+      <NuxtLink v-if="!initial" :to="'/agents/models/' + run.id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
+        <UIcon name="i-heroicons-cpu-chip" class="size-4" />{{ t('monitoring.cost.tabModels') }}
+      </NuxtLink>
+      <NuxtLink v-if="initial && run.report_id && run.is_author !== false" :to="'/reports/' + run.report_id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
         <UIcon name="i-heroicons-chat-bubble-left" class="size-4" />{{ t('modelTraining.open') }}
       </NuxtLink>
-      <UButton v-if="m.exported" class="ms-auto" color="gray" size="xs" icon="i-heroicons-arrow-down-tray" :loading="downloading" @click="download">
+      <UButton v-if="m.exported && run.can_manage !== false" class="ms-auto" color="gray" size="xs" icon="i-heroicons-arrow-down-tray" :loading="downloading" @click="download">
         {{ t('modelTraining.download') }}
       </UButton>
     </footer>
@@ -201,7 +206,8 @@ import TrainingLoss from './TrainingLoss.vue'
 import ModelComparisons from './ModelComparisons.vue'
 const props = defineProps<{ toolExecution?: any; initial?: any }>()
 const { t, locale } = useI18n()
-const snapshot = computed(() => props.initial || props.toolExecution?.result_json)
+const { isModelTrainingEnabled } = useOrgSettings()
+const snapshot = computed(() => isModelTrainingEnabled.value ? props.initial || props.toolExecution?.result_json : null)
 const live = ref<any>(null)
 const run = computed(() => (live.value?.id === snapshot.value?.id ? live.value : null))
 const m = computed(() => run.value?.metrics || {})
@@ -340,7 +346,7 @@ async function poll(id: string, token: number) {
     error.value = ''
   } catch (failure: any) {
     if (token !== version) return
-    if ([401, 403, 404].includes(failure?.statusCode || failure?.status)) {
+    if ([401, 402, 403, 404].includes(failure?.statusCode || failure?.status)) {
       live.value = null
       examples.value = []
       return
@@ -374,3 +380,10 @@ onBeforeUnmount(() => {
   clearTimeout(timer)
 })
 </script>
+
+<style scoped>
+.training-card { container-type: inline-size; }
+@container (min-width: 460px) {
+  .training-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+</style>

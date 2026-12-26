@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 MAX_ROUTING_CANDIDATES = 10
 
 
+def is_specialist(model):
+    return getattr(model, "model_kind", None) == "agent" or getattr(model, "_specialist", False) is True
+
+
 def get_routing_hint(model: Any) -> Optional[str]:
     """The admin-written routing guidance for a model, or None.
 
@@ -38,7 +42,7 @@ def get_routing_hint(model: Any) -> Optional[str]:
     if not isinstance(cfg, dict):
         return None
     hint = cfg.get("routing_hint")
-    if getattr(model, "model_kind", None) == "agent":
+    if is_specialist(model):
         return f"Agent specialist ({model.name}). Prefer for tasks that use this agent’s tools and workflows. {hint or ''}".strip()
     if isinstance(hint, str) and hint.strip():
         return hint.strip()
@@ -55,12 +59,12 @@ async def user_may_use_model(db: AsyncSession, organization: Any, user: Any, mod
     as before.
     """
     if user is None or not getattr(user, "id", None):
-        return True
+        return not (getattr(model, "config", None) or {}).get("training_agent_ids")
     from app.core.permission_resolver import user_can_use_model
     try:
         return bool(await user_can_use_model(db, str(user.id), str(organization.id), model))
     except Exception:
-        restricted = bool(getattr(model, "is_restricted", False))
+        restricted = bool(getattr(model, "is_restricted", False) or (getattr(model, "config", None) or {}).get("training_agent_ids"))
         logger.warning(
             "[routing] access check failed for model %s (restricted=%s); %s",
             getattr(model, "id", None), restricted, "skipping it" if restricted else "keeping it",
@@ -76,6 +80,7 @@ async def resolve_routing_candidates(
     *,
     cap: int = MAX_ROUTING_CANDIDATES,
     report: Any = None,
+    specialist_only: bool = False,
 ) -> List[LLMModel]:
     """Models the router may escalate to for this org+user.
 
@@ -85,6 +90,15 @@ async def resolve_routing_candidates(
     on the admin's intent, not on a bare model list. Ordered small-default →
     default → cheapest, then capped.
     """
+    if specialist_only:
+        specialist = await assigned_agent_model(db, organization, user, report)
+        if not specialist:
+            return []
+        from app.services.llm_service import LLMService
+        default = await LLMService().get_default_model_for_report(db, organization, user, report)
+        if not default or default.id == specialist.id:
+            return []
+        return [specialist, default]
     result = await db.execute(
         select(LLMModel)
         .join(LLMModel.provider)
@@ -137,8 +151,10 @@ async def resolve_routing_candidates(
 
 def _routing_ref(model: LLMModel) -> str:
     """Keep opaque checkpoint URIs out of prompts. Only one specialist is eligible per report."""
-    if getattr(model, "model_kind", None) == "agent":
+    if is_specialist(model):
         return f"agent-{str(model.id)[:8]}"
+    if (getattr(model, "config", None) or {}).get("training_agent_ids"):
+        return f"model-{str(model.id)[:8]}"
     return model.model_id
 
 
@@ -215,7 +231,7 @@ class RoutingController:
 
     @property
     def specialist_ref(self) -> Optional[str]:
-        return next((_routing_ref(m) for m in self.candidates if getattr(m, "model_kind", None) == "agent"), None)
+        return next((_routing_ref(m) for m in self.candidates if is_specialist(m)), None)
 
     def has_candidates(self) -> bool:
         return bool(self.candidates)
@@ -243,7 +259,7 @@ class RoutingController:
         observation and leaves the current model in place.
         """
         target = self._match(str(model_ref or ""))
-        if target is not None and getattr(target, "model_kind", None) == "agent":
+        if target is not None and is_specialist(target):
             agent = self._agent
             eligible = await assigned_agent_model(
                 agent.db, agent.organization, getattr(agent.head_completion, "user", None), agent.report
@@ -570,6 +586,9 @@ async def trained_router_pick(db, organization, user, report, candidates, prompt
     import asyncio
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
 
+    from app.services.model_training import access
+    if not access.enabled(getattr(organization, "settings", None)):
+        return None
     agent = await _single_routing_agent(db, organization, user, report)
     if not agent or not agent.active_router_run_id:
         return None
@@ -609,20 +628,48 @@ async def trained_router_pick(db, organization, user, report, candidates, prompt
 
 
 async def assigned_agent_model(db, organization, user, report):
-    """Use an adapter only in its focused agent scope, including all training sources."""
-    source = await _single_routing_agent(db, organization, user, report)
-    if not source or not source.active_llm_model_id:
+    """Use the common specialist for a focused agent, or a set sharing the same model."""
+    from copy import copy
+    from app.models.data_source import DataSource
+    from app.models.report_data_source_association import report_data_source_association as attached
+    from app.services.model_training.scope import assignment, tree
+    from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
+
+    if not report or not user or not getattr(report, "id", None) or getattr(report, "mode", None) == "training":
+        return None
+    from app.services.model_training import access
+    if not access.enabled(getattr(organization, "settings", None)):
+        return None
+    focus = getattr(report, "focused_data_source_ids", None)
+    if focus == []:
+        return None
+    if getattr(report, "agent_folder_id", None):
+        sources = await resolve_run_agents(db, organization, user, report)
+    else:
+        sources = (await db.scalars(select(DataSource).join(attached, attached.c.data_source_id == DataSource.id).where(
+            attached.c.report_id == report.id, DataSource.organization_id == organization.id,
+            DataSource.deleted_at.is_(None)))).all()
+    if focus:
+        sources = [s for s in sources if s.id in focus]
+        if len(sources) != len(set(focus)):
+            return None
+    if not sources:
+        return None
+    folders = await tree(db, organization) if any(s.folder_id and not s.active_llm_model_id for s in sources) else {}
+    choices = {assignment(s, folders)[0] for s in sources}
+    if len(choices) != 1 or None in choices:
         return None
     model = await db.scalar(select(LLMModel).join(LLMModel.provider).where(
-        LLMModel.id == source.active_llm_model_id, LLMModel.organization_id == organization.id,
+        LLMModel.id == choices.pop(), LLMModel.organization_id == organization.id,
         LLMProvider.organization_id == organization.id, LLMProvider.is_enabled.is_(True),
         LLMProvider.deleted_at.is_(None), LLMModel.is_enabled.is_(True), LLMModel.deleted_at.is_(None),
-        LLMModel.model_kind == "agent"))
-    if not model:
+        LLMModel.model_kind.in_(["agent", "chat"])))
+    if not model or not {s.id for s in sources} <= set((model.config or {}).get("training_agent_ids", [])):
         return None
-    ids = set((model.config or {}).get("training_agent_ids", []))
-    if source.id not in ids:
+    if not await user_may_use_model(db, organization, user, model):
         return None
-    from app.ai.tools.implementations.agent_focus_common import accessible_agents
-    visible = {source.id for source in await accessible_agents(db, organization, user)}
-    return model if ids.issubset(visible) and await user_may_use_model(db, organization, user, model) else None
+    # A promoted model can be both a general model and a scoped candidate.
+    # Keep the routing tag local to this decision, outside the session identity map.
+    candidate = copy(model)
+    candidate._specialist = True
+    return candidate

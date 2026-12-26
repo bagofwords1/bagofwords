@@ -1626,7 +1626,10 @@ class AgentV2:
         # suggest_instructions / tools), read once so a PUT mid-run cannot
         # leave one turn on a mix of old and new settings. Every turn on the
         # report (sub-agents, fan-in, wakes, steers) reads the same report.
+        from app.services.model_training import access as training_access
         self._disabled_tools = report_disabled_tools(self.report)
+        if not training_access.enabled(self.organization_settings):
+            self._disabled_tools = self._disabled_tools.union({"train_model", "list_training_models", "model_training_run"})
         # Tools the organization turned Off, or the context profile leaves out
         # (slim: extended tools). Same treatment as a conversation's disabled
         # tools — out of the catalog, refused if called — without the
@@ -1763,6 +1766,20 @@ class AgentV2:
         from app.data_sources.clients.tool_provider_base import codegen_clients
 
         return codegen_clients(self.clients)
+
+    async def _training_runs_context(self) -> Optional[str]:
+        if "train_model" in self._disabled_tools or self.mode != "training" or self._is_sub_agent or not self.report:
+            return None
+        from app.services.model_training.scope import recent_runs
+
+        try:
+            runs = await recent_runs(self.db, self.organization, getattr(self.head_completion, "user", None), self.report)
+            if runs:
+                import json
+                return json.dumps(runs, ensure_ascii=False).replace("<", "\\u003c")
+        except Exception:
+            logger.warning("Unable to refresh training run context", exc_info=True)
+        return None
 
     async def _build_project_context(self) -> Optional[str]:
         """Rendered <project> block for the planner: the folder this report
@@ -5261,10 +5278,12 @@ class AgentV2:
                 routing_on = False
 
         candidates = []
+        specialist_only = bool((getattr(self, "_routing_meta", None) or {}).get("specialist_only"))
+        routing_on = (routing_on or specialist_only) and not self._user_picked_model()
         if routing_on and self.db and self.organization and getattr(self.report, "mode", None) != "training":
             user = getattr(self.head_completion, "user", None)
             try:
-                candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report)
+                candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report, specialist_only=specialist_only)
             except Exception:
                 logger.warning("[routing] candidate resolution failed", exc_info=True)
                 candidates = []
@@ -5366,7 +5385,8 @@ class AgentV2:
             return
         prev_name = getattr(self.model, "name", None)
         target = outcome.model
-        if getattr(target, "model_kind", None) == "agent":
+        from app.ai.model_router import is_specialist
+        if is_specialist(target):
             from app.ai.model_router import assigned_agent_model
             current = await assigned_agent_model(self.db, self.organization, user, self.report)
             if not current or current.id != target.id:
@@ -5850,7 +5870,8 @@ class AgentV2:
             if self._user_picked_model() or not (getattr(self, "_routing_meta", None) or {}).get("routed"):
                 return None
             cfg = self.organization_settings.get_config("model_routing") if self.organization_settings else None
-            if not bool(getattr(cfg, "value", False)):
+            specialist_only = bool(self._routing_meta.get("specialist_only"))
+            if not bool(getattr(cfg, "value", False)) and not specialist_only:
                 return None
             from app.ai.model_router import (
                 build_routing_question, resolve_routing_candidates, routing_decision_settings,
@@ -5858,7 +5879,7 @@ class AgentV2:
             if routing_decision_settings(self.organization_settings)["method"] == "decision":
                 return None
             user = getattr(self.head_completion, "user", None)
-            candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report)
+            candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report, specialist_only=specialist_only)
             return build_routing_question(candidates) if candidates else None
         except Exception:
             logger.warning("[prehook] could not prepare the model question", exc_info=True)
@@ -9474,6 +9495,8 @@ class AgentV2:
                             notes_context=(await build_notes_context(self.db, str(self.report_id)) if getattr(self, "_notes_enabled", False) and self.report else None),
                             project_context=(await self._build_project_context()),
                             monitoring_context=getattr(self, "_monitoring_hint", None),
+                            model_training_enabled="train_model" not in self._disabled_tools,
+                            training_runs_context=await self._training_runs_context(),
                             web_search_enabled=self._web_search_enabled(),
                             web_search_domains=self._web_search_domains(),
                             scheduled_context=await self._build_scheduled_context(),
@@ -12655,6 +12678,8 @@ class AgentV2:
             notes_context=(await build_notes_context(self.db, str(self.report_id)) if _notes_on and self.report else None),
             project_context=(await self._build_project_context()),
             monitoring_context=getattr(self, "_monitoring_hint", None),
+            model_training_enabled="train_model" not in self._disabled_tools,
+            training_runs_context=await self._training_runs_context(),
             web_search_enabled=self._web_search_enabled(),
             web_search_domains=self._web_search_domains(),
             scheduled_context=await self._build_scheduled_context(),

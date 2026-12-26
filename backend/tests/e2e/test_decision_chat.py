@@ -68,7 +68,7 @@ def test_chat_can_draft_from_bow_history(
 
     monkeypatch.setattr(LLM, "inference_stream_v2", emit)
     settings = client.put(
-        "/api/organization/settings", headers=h, json={"config": {"enable_sandbox_llm": {"value": True}}}
+        "/api/organization/settings", headers=h, json={"config": {"enable_sandbox_llm": {"value": True}, "model_training": {"value": True}}}
     )
     assert settings.status_code == 200, settings.text
 

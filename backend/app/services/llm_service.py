@@ -498,6 +498,8 @@ class LLMService:
         )).unique().scalar_one_or_none()
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider not found")
+        if provider.provider_type == "tinker":
+            raise HTTPException(400, "Deploy a trained model through Models")
         _prepare_model_kind(provider.provider_type, model)
         is_transcription = (getattr(model, "model_kind", None) or "chat") == TRANSCRIPTION_KIND
         if is_transcription:
@@ -662,6 +664,8 @@ class LLMService:
         model = await self._get_owned_model(db, organization, model_id)
 
         data = model_data.dict(exclude_unset=True)
+        if set(data.get("config") or {}) & {"training_agent_ids", "training_harness_id", "base_model"}:
+            raise HTTPException(400, "Training provenance is immutable")
         new_model_id = None
         if "model_id" in data:
             new_model_id = await self._validated_new_model_id(db, organization, model, data["model_id"])
@@ -729,6 +733,8 @@ class LLMService:
         if model.deleted_at is not None:
             raise HTTPException(status_code=404, detail="Model not found")
 
+        if (model.config or {}).get("training_agent_ids"):
+            raise HTTPException(409, "Retire the model in Agents first")
         if model.is_default or model.is_small_default:
             raise HTTPException(
                 status_code=400,
@@ -775,6 +781,10 @@ class LLMService:
             select(LLMModel).filter(LLMModel.id == model_id).filter(LLMModel.organization_id == organization.id)
         )
         model = model.scalar_one_or_none()
+        if model is not None and (model.config or {}).get("training_agent_ids") and (
+            not current_user or model.deleted_at or not model.is_enabled or model.provider.deleted_at or not model.provider.is_enabled
+        ):
+            raise HTTPException(403, "Trained model unavailable")
         if model is not None and current_user is not None:
             from app.core.permission_resolver import user_can_use_model
             if not await user_can_use_model(db, current_user.id, organization.id, model):
@@ -1661,6 +1671,10 @@ class LLMService:
         result = await db.execute(query)
         models = result.unique().scalars().all()
 
+        from app.services.model_training import access
+        if not access.enabled(organization.settings):
+            models = [m for m in models if not (m.config or {}).get("training_agent_ids")]
+
         # Per-model access control: hide restricted models the user can't use
         # (a restricted org default included; group defaults count as grants).
         # No-op when the feature is unlicensed (fail open) or nothing is restricted.
@@ -1876,6 +1890,11 @@ class LLMService:
         if not model:
             raise HTTPException(status_code=404, detail="Model not found")
 
+        if enabled and (model.config or {}).get("training_agent_ids"):
+            from app.models.model_training import ModelTrainingRun
+            run = await db.get(ModelTrainingRun, model.id)
+            if not run or run.deleted_at or run.status != "ready" or run.metrics.get("health") == "unavailable":
+                raise HTTPException(409, "Deploy this model through Models first")
         if model.is_default or model.is_small_default:
             raise HTTPException(status_code=400, detail="Cannot disable models that are set as default or small default")
         if not enabled:
@@ -3499,6 +3518,12 @@ class LLMService:
         if not default_model:
             raise HTTPException(status_code=404, detail="Model not found")
         
+        if default_model.model_kind == "agent":
+            raise HTTPException(400, "Promote the trained model before setting a workspace default")
+        if (default_model.config or {}).get("training_agent_ids"):
+            from app.core.permission_resolver import user_can_use_model
+            if not await user_can_use_model(db, current_user.id, organization.id, default_model):
+                raise HTTPException(403, "Model access required")
         if not default_model.is_enabled:
             raise HTTPException(status_code=400, detail="Model is not enabled")
 
@@ -3636,6 +3661,8 @@ class LLMService:
         async def _usable(m) -> bool:
             if m is None:
                 return False
+            if (getattr(m, "config", None) or {}).get("training_agent_ids"):
+                return bool(user) and await user_can_use_model(db, user.id, organization.id, m)
             if user is None or not enforce or not getattr(m, "is_restricted", False):
                 return True
             return await user_can_use_model(db, user.id, organization.id, m)
@@ -3700,9 +3727,9 @@ class LLMService:
             .order_by(LLMModel.is_restricted.asc(), LLMModel.created_at.asc(), LLMModel.id.asc())
         )
         for model in candidates.unique().scalars().all():
-            if not enforce or not model.is_restricted:
-                return _out(model, "fallback")
-            if user is not None and await user_can_use_model(db, user.id, organization.id, model):
+            if user is None and enforce and model.is_restricted:
+                continue
+            if await _usable(model):
                 return _out(model, "fallback")
         return _out(None, None)
 
@@ -3846,6 +3873,8 @@ class LLMService:
                 # No user (system/scheduled path) → honor the report model as-is;
                 # with a user, gate on their access like the user-default path.
                 if user is None:
+                    if (model.config or {}).get("training_agent_ids"):
+                        return await self.get_default_model_for_user(db, organization, user)
                     return model
                 from app.core.permission_resolver import user_can_use_model
                 if await user_can_use_model(db, user.id, organization.id, model):

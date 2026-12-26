@@ -3220,6 +3220,8 @@
     "failedToSave": "Det gick inte att spara rollen",
     "failedToDelete": "Det gick inte att radera rollen",
     "permissions": {
+      "train_models": "Träna modeller",
+      "manage_models": "Hantera modeller",
       "manage_files": "Hantera filer",
       "create_data_source": "Skapa agent",
       "create_connections": "Skapa anslutningar",
@@ -3343,6 +3345,8 @@
     },
     "resourcePermissions": {
       "data_source": {
+        "train_models": "Träna modeller",
+        "manage_models": "Hantera modeller",
         "manage": "Hantera (omfattar allt)",
         "manage_instructions": "Redigera instruktioner",
         "create_entities": "Redigera entiteter",
@@ -4454,6 +4458,10 @@
         "enable_artifact_verification": {
           "name": "Verifiera dataappar",
           "description": "Låt agenten kontrollera interaktiva sidor med webbläsarverktyg. Kräver att språkmodellen får se data."
+        },
+        "model_training": {
+          "name": "Modellträning (förhandsversion)",
+          "description": "Träna modeller med granskade konversationer, jämför resultat och tilldela modeller till agenter eller mappar."
         },
         "enable_training_mode": {
           "name": "Träningsläge",
@@ -10523,6 +10531,18 @@
     "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
   },
   "modelTraining": {
+    "scoped": "Agentmodell",
+    "tuned": "Finjusterad",
+    "lastTrain": "Senast tränad",
+    "inherited": "Ärvd från",
+    "deploy": "Driftsätt",
+    "retire": "Ta ur drift",
+    "promote": "Tillåt allmän användning",
+    "limit": "Begränsa till agenter",
+    "assign": "Tilldela modell",
+    "remove": "Ta bort tilldelning",
+    "promotionNote": "Den som har åtkomst till alla träningsagenter kan välja modellen. Du kan ange den som standard i administrationen.",
+    "replaceNote": "Detta ersätter den aktuella tilldelningen. Direkta agenttilldelningar har företräde framför mappar.",
     "connecting": "Ansluter",
     "saving": "Sparar kontrollpunkt",
     "exporting": "Exporterar adapter",

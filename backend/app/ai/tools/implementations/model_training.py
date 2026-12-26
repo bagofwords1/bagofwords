@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.events import ToolEndEvent, ToolErrorEvent, ToolStartEvent
-from app.services.model_training import benchmarks, comparisons, service, tinker
+from app.services.model_training import benchmarks, comparisons, scope, service, tinker
 from app.services.model_training.schema import PrepareDataset
 
 
@@ -21,6 +21,7 @@ class RunAction(BaseModel):
         description="Benchmark takes chat model record IDs. Decision comparisons also accept unique names.",
     )
 
+    folder_ids: list[str] = Field(default_factory=list, max_length=50)
     agent_ids: list[str] = Field(default_factory=list, description="Agents to enable the ready version on")
 
     @model_validator(mode="after")
@@ -36,7 +37,8 @@ class RunAction(BaseModel):
 
 class TrainingOptions(BaseModel):
     provider_ids: list[str] = Field(default_factory=list, max_length=10)
-    agent_ids: list[str] = Field(default_factory=list, max_length=10)
+    agent_ids: list[str] = Field(default_factory=list, max_length=100)
+    folder_ids: list[str] = Field(default_factory=list, max_length=50)
 
 
 class TrainingModelsTool(Tool):
@@ -50,7 +52,7 @@ class TrainingModelsTool(Tool):
             name="list_training_models",
             category="research",
             allowed_modes=["training"],
-            description="List available Tinker base models, token rates, provider IDs and pickable harnesses for focused agents before drafting generative SFT. Optional provider_ids filter.",
+            description="Find recent training runs and draft run_ids for this report. List available Tinker base models, token rates, provider IDs and pickable harnesses before drafting generative SFT. Omit IDs to use the current agents and folders. Optional provider_ids filter.",
             input_schema=TrainingOptions.model_json_schema(),
             required_permissions=[],
             max_retries=0,
@@ -66,10 +68,9 @@ class TrainingModelsTool(Tool):
                 raise HTTPException(403, "Requires a training conversation")
             args = TrainingOptions.model_validate(tool_input)
             db, org, user, report = (ctx[k] for k in ("db", "organization", "user", "report"))
-            ids = args.agent_ids or report.focused_data_source_ids or []
-            await service.authorize(db, org, user, ids)
-            if not set(ids).issubset(report.focused_data_source_ids or []):
-                raise HTTPException(403, "Focus on the selected agents first")
+            from app.services.model_training import access
+            access.require(org)
+            ids, folders = await scope.sources(db, org, user, report, args)
             yield ToolStartEvent(type="tool.start", payload={})
             provider = await tinker.connection(db, org)
             providers = []
@@ -82,7 +83,10 @@ class TrainingModelsTool(Tool):
             options = await harness_service.available(db, org, user, ids)
             baselines = await LLMService().get_models(db, org, user, is_enabled=True)
             result = {
+                "recent_runs": await scope.recent_runs(db, org, user, report),
                 "providers": providers,
+                "agent_ids": ids,
+                "folder_ids": folders,
                 "benchmark_models": [{"id": m.id, "name": m.name} for m in baselines if m.model_kind == "chat"],
                 "harnesses": [{"id": i.id, "name": i.name} for i in options.items],
                 "selected": await tinker.harness(db, org, user, ids, report.harness_id),
@@ -104,9 +108,12 @@ class DatasetTool(Tool):
         return ToolMetadata(
             name="train_model",
             description=(
+                "Prepare a draft without starting training. Omit scope IDs to use the whole selected scope. "
+                "For a folder use folder_ids, optionally alongside agent_ids. Nested inheriting agents are frozen at draft time. "
+                "Use include_reviewed_traces=true without step_id for automatic collection of reviewed tool trajectories. "
                 "For SFT call list_training_models first. Use provider_id and base_model from the result. "
                 "Use one draft per requested base on the same Step. Inherit the selected harness unless the user asks to change it. "
-                "Create a versioned training draft from step_id (the saved result of create_data or read_query). "
+                "For custom datasets supply step_id (the saved result of create_data or read_query) instead. "
                 "Only on request, compare_models schedules baselines on frozen test inputs after decision training. "
                 "For decision classification set model_type=decision, input_columns, target_column and question (exact llm.decide q). "
                 "Set label_source=teacher for model-generated targets, reviewed for human-reviewed targets, outcome for objective ground truth. "
@@ -144,12 +151,13 @@ class TrainingRunTool(Tool):
         return ToolMetadata(
             name="model_training_run",
             description=(
+                "Pass run_id from the selected draft or the recent_runs returned by list_training_models. "
                 "Use action=benchmark on a ready generative candidate with case_ids of existing evals and optional compare_models (chat model record IDs). Runs all on the selected harness and instruction build. "
                 "Use action=compare with compare_models on a completed decision run only when requested. "
                 "Sends held-out inputs to selected providers. No retraining. Use status for comparison progress. "
                 "Manage a focused decision model or LoRA run. Use cancel to stop a draft or GPU job. For decision models enable assigns a prompt classifier with model-ID labels as the agent router. train submits a reviewed draft and incurs compute charges; "
                 "status reads progress, loss and measurements. The card updates automatically, so return after submission and avoid repeated status calls. Deploy tests adapter health and publishes it. Score decisions with create_data llm.decide on the input DataFrame and exact trained question using model=output_model_id; "
-                "enable selects a ready adapter for Auto; undeploy removes its assignments and releases its adapter component. Start or enable only when requested. Reuse the run_id on retries. "
+                "enable assigns a ready specialist to agent_ids or folder_ids for request-level routing; undeploy removes its assignments and releases its adapter component. Start or enable only when requested. Reuse the run_id on retries. "
                 "Report measured metrics separately from projections; never infer accuracy from loss."
             ),
             digest_keys=["run_id", "output_model_id", "status", "dataset_version"],
@@ -178,13 +186,24 @@ async def training_events(args, ctx, prepare):
         return
     db, org, user, report = (ctx[k] for k in ("db", "organization", "user", "report"))
     try:
+        from app.services.model_training import access
+        access.require(org)
         yield ToolStartEvent(type="tool.start", payload={})
         if prepare:
             run = await service.prepare(db, org, user, report, PrepareDataset.model_validate(args))
         else:
             action = RunAction.model_validate(args)
-            run = await service.get_run(db, org, user, action.run_id)
-            if not set(run.agent_ids).issubset(set(report.focused_data_source_ids or [])):
+            grant = scope.MANAGE if action.action in ("enable", "deploy", "undeploy") else scope.TRAIN
+            run = await service.get_run(
+                db, org, user, action.run_id, permission=None if action.action == "status" else grant
+            )
+            if action.action == "status":
+                from app.core.permission_resolver import resolve_permissions
+
+                rights = await resolve_permissions(db, user.id, org.id)
+                if scope.permits(rights, run.agent_ids, scope.MANAGE):
+                    grant = scope.MANAGE
+            if not await scope.includes(db, org, user, report, run.agent_ids, grant):
                 raise HTTPException(403, "Focus the report on every training source")
             if action.action == "train":
                 if run.recipe.get("compare_models") and run.created_by != user.id:
@@ -200,17 +219,24 @@ async def training_events(args, ctx, prepare):
                 run = await comparisons.request(db, org, user, run, action.compare_models)
             elif action.action == "cancel":
                 run = await service.cancel(db, run)
-            elif action.action == "deploy" or (action.action == "status" and run.status == "deploying"):
+            elif action.action == "deploy" or (
+                action.action == "status" and grant == scope.MANAGE and run.status == "deploying"
+            ):
                 run = await service.deploy(db, org, user, run)
-            elif action.action == "undeploy" or (action.action == "status" and run.status == "retiring"):
+            elif action.action == "undeploy" or (
+                action.action == "status" and grant == scope.MANAGE and run.status == "retiring"
+            ):
                 run = await service.undeploy(db, run)
             elif action.action == "enable":
-                run = await service.enable(db, org, user, run, action.agent_ids)
+                run = await service.enable(db, org, user, run, action.agent_ids, action.folder_ids)
             else:
                 run = await service.refresh(db, run)
         output = {
             "id": run.id,
+            "run_id": run.id,
             "name": run.name,
+            "agent_ids": run.agent_ids,
+            "folder_ids": run.recipe.get("folder_ids", []),
             "base_model": run.recipe.get("base_model"),
             "harness": run.recipe.get("harness_name"),
             "harness_id": run.recipe.get("harness_id"),

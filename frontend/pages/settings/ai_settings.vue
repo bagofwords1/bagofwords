@@ -356,7 +356,7 @@ const FEATURE_PARENT: Record<string, string> = {
 // A backend setting not listed here lands in "other" so it never disappears.
 const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'data', keys: ['allow_llm_see_data', 'enable_web_fetch'] },
-    { id: 'capabilities', keys: ['enable_training_mode', 'enable_bow_help', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
+    { id: 'capabilities', keys: ['enable_training_mode', 'model_training', 'enable_bow_help', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
     // What generated code (create_data) may do beyond querying. All off by default.
     { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training', 'landlock'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
@@ -427,7 +427,7 @@ const MANAGED_ELSEWHERE = new Set(['model_routing', 'model_routing_decision', 'l
 // Settings with no UI for now. enable_file_upload is not enforced yet (the
 // upload routes and the attach button ignore it), so a switch here would
 // promise a control it does not provide.
-const HIDDEN = new Set(['enable_file_upload'])
+const HIDDEN = new Set(['enable_file_upload', 'model_training'])
 
 // Settings rendered inside another setting's control (ContextProfileSetting
 // shows the per-tool overrides under the profile).
@@ -441,7 +441,7 @@ interface Section { id: string, keys: string[], total: number, on: number, boole
 const visibleSections = computed<Section[]>(() => {
     const cfg = configFeatures.value
     const placed = new Set<string>([...MANAGED_ELSEWHERE, ...HIDDEN, ...RENDERED_WITH, ...Object.keys(FEATURE_PARENT)])
-    const groups = SECTIONS.map(s => ({ id: s.id, keys: s.keys.filter(k => cfg[k]) }))
+    const groups = SECTIONS.map(s => ({ id: s.id, keys: s.keys.filter(k => cfg[k] && (k !== 'model_training' || hasFeature('model_training'))) }))
     for (const g of groups) g.keys.forEach(k => placed.add(k))
     const other = Object.keys(cfg).filter(k => !placed.has(k))
     if (other.length) groups.push({ id: 'other', keys: other })

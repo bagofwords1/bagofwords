@@ -1417,25 +1417,12 @@ const modeIcon = computed(() => {
     }
 })
 
-// Training mode is the per-agent admin capability: authoring instructions for
-// the selected agent(s). Require manage_instructions on EVERY selected agent (a
-// per-data_source `manage` grant implies it, and full_admin bypasses) — mirrors
-// the backend gate in report_service.update_report. A plain member (view only)
-// on the agent is denied even if they manage a different agent.
-const { isTrainingModeEnabled, isDemoDataEnabled, isVoiceInputEnabled } = useOrgSettings()
+const { isModelTrainingEnabled, isTrainingModeEnabled, isDemoDataEnabled, isVoiceInputEnabled } = useOrgSettings()
 const folderScope = ref<string[]>(props.initialFolderIds || (props.initialFolderId ? [props.initialFolderId] : []))
 watch(() => JSON.stringify(props.initialFolderIds ?? []), () => { folderScope.value = [...(props.initialFolderIds || [])] })
 watch(folderScope, ids => emit('update:folderIds', ids), {immediate:true})
-const canManageInstructionsForSelectedAgents = computed(() => {
-    if (folderScope.value.length) return folderScope.value.every(id => useCan('manage_instructions', {type: 'folder', id})) && selectedDataSources.value.every(ds => useCan('manage_instructions', {type:'data_source', id:ds.id}))
-    const dss = selectedDataSources.value || []
-    if (dss.length === 0) {
-        // No agent picked yet — offer training to anyone who manages some agent.
-        return useCanAny('manage_instructions', 'data_source')
-    }
-    return dss.every((ds: any) => useCan('manage_instructions', { type: 'data_source', id: ds.id }))
-})
-const canUseTrainingMode = computed(() => isTrainingModeEnabled.value && canManageInstructionsForSelectedAgents.value)
+const canTrainSelection = computed(() => canEnterTraining(selectedDataSources.value.map(ds => ds.id), folderScope.value, isModelTrainingEnabled.value))
+const canUseTrainingMode = computed(() => isTrainingModeEnabled.value && canTrainSelection.value)
 
 // Model selector state - fetch from backend
 const models = ref<any[]>([])
