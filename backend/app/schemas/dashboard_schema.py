@@ -119,11 +119,19 @@ class DashboardSharingFolder(BaseModel):
     people_count: int
 
 
+class DashboardUsageHistory(BaseModel):
+    """The dashboard shows an agent's run history (usage_sharing)."""
+    agents: list[str]
+    # The charts people who do not manage those agents see.
+    viewers_see: Literal["all", "some", "none"]
+
+
 class DashboardSharingSchema(BaseModel):
     # str, not Visibility: reports the stored value even if it is not one
     # the API writes, rather than failing the owner's read.
     visibility: str
     published: bool
+    usage_history: DashboardUsageHistory | None = None
     user_ids: list[str]
     group_ids: list[str]
     # Editors (collab01): granted 'edit', whatever the visibility.

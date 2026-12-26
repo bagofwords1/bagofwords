@@ -129,6 +129,9 @@ class PublicStepSchema(BaseModel):
     # True when the shared snapshot was hidden from this viewer (viewer-identity
     # mode on user-scoped connections) — `data` is empty until they run.
     snapshot_withheld: bool = False
+    # The chart is not theirs to see (run history with prompts or answers,
+    # for the agent's managers only): no run of their own fills it.
+    no_access: bool = False
     # Param values the snapshot was materialized with — lets the host's
     # snapshot-fallback options tier skip data a param already filtered.
     applied_params: Optional[dict] = None

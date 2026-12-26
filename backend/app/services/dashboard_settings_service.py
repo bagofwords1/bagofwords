@@ -101,8 +101,11 @@ async def get_sharing(db, artifact, user=None) -> dict:
     grants = await _grants(db, artifact)
     users, groups = grants["view"]
     editor_users, editor_groups = grants["edit"]
+    release = await published_release(db, artifact)
+    from app.services.usage_sharing import sharing_notice
     return {"visibility": artifact.visibility or "none",
-            "published": await published_release(db, artifact) is not None,
+            "published": release is not None,
+            "usage_history": await sharing_notice(db, release) if release is not None else None,
             "user_ids": users, "group_ids": groups,
             "editor_user_ids": editor_users, "editor_group_ids": editor_groups,
             "owner_id": str(artifact.owner_id) if artifact.owner_id else None,
@@ -272,6 +275,8 @@ async def set_sharing(db, artifact, *, visibility: str, user_ids: list[str] | No
     new_groups = set(now["view"][1]) | set(now["edit"][1])
     reached = await _reached(db, artifact, sorted(new_users - old_users), sorted(new_groups - old_groups),
                              current_user)
+    if release is not None and release.bow_source_access:
+        reached = await _who_can_open(db, release, reached)
     await _notify(db, artifact, reached, current_user)
     if reached and release is not None:
         # A per-reader dashboard prepares the newly reached readers' charts
@@ -306,6 +311,19 @@ async def _reached(db, artifact, user_ids, group_ids, actor) -> list[str]:
         logger.warning("dashboard share: group members not read", exc_info=True)
     skip = {str(actor.id), str(artifact.owner_id)}
     return [u for u in dict.fromkeys(recipients) if u not in skip]
+
+
+async def _who_can_open(db, release, user_ids: list[str]) -> list[str]:
+    """Those the release's run history lets in: nobody is told about a
+    dashboard that then refuses them."""
+    from app.services.usage_sharing import can_open
+
+    out = []
+    for user_id in user_ids:
+        user = await db.get(User, user_id)
+        if user is not None and await can_open(db, release, user):
+            out.append(user_id)
+    return out
 
 
 async def _notify(db, artifact, recipients, actor) -> None:

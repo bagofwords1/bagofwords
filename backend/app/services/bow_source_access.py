@@ -80,6 +80,8 @@ def merge_access(old, new):
     a, b = old.get("scope_ids"), new.get("scope_ids")
     result["scope_ids"] = sorted(set(a) | set(b)) if a is not None and b is not None else None
     result["report_ids"] = sorted(set(old.get("report_ids", [])) | set(new.get("report_ids", [])))
+    # Shareable (usage_sharing) only when every read behind it was.
+    result["shareable"] = bool(old.get("shareable")) and bool(new.get("shareable"))
     return result
 
 
@@ -119,6 +121,8 @@ async def protect_release(db, release, access):
         raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
     if release.status != "publishing" and not getattr(release, "refreshing", False):
         return
+    from app.services.usage_sharing import note_read
+    note_read(release, access)
     release.bow_source_access = merge_access(release.bow_source_access, access)
     await db.execute(update(Query).where(Query.artifact_release_id == str(release.id))
                      .values(source_refs=[{"id": "builtin:bow", "version": 1}]))
