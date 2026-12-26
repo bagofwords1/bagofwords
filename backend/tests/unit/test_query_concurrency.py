@@ -209,7 +209,13 @@ def test_a_burst_waits_its_turn_first_come_first_served(connection_id):
         t.join(30)
 
     assert peak[0] <= limit
-    assert order == sorted(order)  # first come, first served
+    # First come, first served. Two slots that free together may be taken in
+    # either order, as each query left has one: so nobody starts while enough
+    # earlier queries wait to fill every slot.
+    assert sorted(order) == list(range(n))
+    for at, i in enumerate(order):
+        still_waiting = set(range(i)) - set(order[:at])
+        assert len(still_waiting) < limit, f"{i} jumped the queue: {order}"
     rows = _rows(connection_id)
     assert [r["status"] for r in rows] == ["success"] * n
     assert sum(1 for r in rows if (r["queued_ms"] or 0) > 100) >= n - limit  # the rest really queued
