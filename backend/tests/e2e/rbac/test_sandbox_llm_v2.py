@@ -233,7 +233,10 @@ def test_a_run_stopped_half_way_keeps_its_answers_and_the_rerun_sends_only_the_r
         _, helpers = await _build(world.org, _user_id(world.admin))
         task = asyncio.ensure_future(helpers.llm.acall("decide", {"values": values,
                                                                   "spec": {"questions": QUESTIONS}}))
-        await asyncio.sleep(1.0)
+        # Half way by what was answered, not by the clock: a busy machine can
+        # take more than a second to get the first answers.
+        while fake_decisions.status_counts.get(200, 0) <= 20 and not task.done():
+            await asyncio.sleep(0.01)
         task.cancel()  # the user pressed Stop / the sandbox died
         with pytest.raises(asyncio.CancelledError):
             await task
