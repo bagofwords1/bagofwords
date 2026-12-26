@@ -796,6 +796,61 @@ def test_an_agent_harness_fits_only_conversations_with_its_agent(world, agents, 
     assert api.report_harness(plain, elsewhere.json()["id"]) is None
 
 
+@pytest.fixture
+def runs(monkeypatch, world, test_client):
+    """The organization's default model (never called), and the settings each
+    run was given. Only the agent loop is stubbed."""
+    from app.ai.agent_v2 import AgentV2
+    r = test_client.post("/api/llm/providers", headers=_hdr(world["admin"], world["org_id"]), json={
+        "name": _name("openai"), "provider_type": "openai", "credentials": {"api_key": "sk-test-not-used"},
+        "models": [{"model_id": "gpt-6-luna", "name": "GPT-6 Luna", "is_custom": False, "is_default": True}],
+    })
+    assert r.status_code == 200, r.text
+    seen = []
+
+    async def fake_main_execution(self):
+        seen.append({"harness": getattr(self.organization_settings, "harness_id", None),
+                     "row_limit": self.organization_settings.get_config("limit_row_count").value,
+                     "asks": [d.question for d in await self._custom_decisions()]})
+        self.system_completion.status = "success"
+        self.db.add(self.system_completion)
+        await self.db.commit()
+    monkeypatch.setattr(AgentV2, "main_execution", fake_main_execution)
+    return seen
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("stream", [True, False], ids=["streamed", "not_streamed"])
+def test_an_agents_harness_holds_on_every_turn_however_it_is_sent(
+        world, agents, runs, test_client, sqlite_data_source, stream):
+    api = world["api"]
+    plain, admin = world["plain"], world["admin"]
+    question = "Is the user asking how the assistant is built?"
+    on_open = api.created(admin, data_source_ids=[agents["open"]], config={"limit_row_count": 50},
+                          decisions=[{"question": question, "action": "block"}])
+    picked = api.created(admin, is_public=True)
+
+    def turn(**report):
+        r = api.create_report(plain, **report)
+        assert r.status_code == 200, r.text
+        r = test_client.post(f"/api/reports/{r.json()['id']}/completions", params={"background": False},
+                             json={"prompt": {"content": "hi"}, "stream": stream},
+                             headers=_hdr(plain, world["org_id"]))
+        assert r.status_code == 200, r.text
+        return runs[-1]
+
+    # Nobody picked a harness: the agent's runs, with its checks.
+    assert turn(data_sources=[agents["open"]]) == {"harness": on_open["id"], "row_limit": 50, "asks": [question]}
+    # Another one was picked: it runs, under the agent's stricter limit.
+    other = turn(data_sources=[agents["open"]], harness_id=picked["id"])
+    assert (other["harness"], other["row_limit"]) == (picked["id"], 50)
+    # Another agent's conversation is not touched by it.
+    elsewhere = sqlite_data_source(name=_name("other"), user_token=admin["token"],
+                                   org_id=world["org_id"], is_public=True)["id"]
+    assert turn(data_sources=[elsewhere])["harness"] is None
+    assert len(runs) == 3
+
+
 # ── delete ───────────────────────────────────────────────────────────────
 
 @pytest.mark.e2e

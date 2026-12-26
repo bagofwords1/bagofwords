@@ -341,6 +341,15 @@ def _reaches_others(nodes, with_shares: set[str], folder_id: str) -> bool:
     return False
 
 
+async def reach_by_folder(db, organization_id) -> dict[str, str]:
+    """The folders that reach someone besides their owner: 'organization'
+    (general access) or 'people'."""
+    nodes = await tree(db, organization_id)
+    with_shares = await _folders_with_shares(db, organization_id)
+    return {f: "organization" if org_open(nodes, f) else "people"
+            for f in nodes if _reaches_others(nodes, with_shares, f)}
+
+
 async def describe(db, user, organization_id, folder_ids: list[str], *, roles=None, admin=False,
                    published_only: bool = False) -> list[dict]:
     """The folder cards: name, role, capabilities, counts, shared or not."""

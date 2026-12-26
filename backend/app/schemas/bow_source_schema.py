@@ -43,7 +43,7 @@ class BowSort(StrictModel):
 
 class BowQuery(StrictModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    dataset: Literal["runs", "tool_calls", "list"]
+    dataset: Literal["runs", "tool_calls", "artifacts", "list"]
     # dataset="list" only: which Agent List to read. list_id is rename-safe and
     # preferred; list ("bow.<agent>.lists.<list>") is resolved at execution time.
     list_id: str | None = Field(default=None, max_length=64)

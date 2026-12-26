@@ -9374,6 +9374,7 @@
     "title": "Monitoring",
     "tabExplore": "Explore",
     "tabDiagnosis": "Diagnosis",
+    "tabDashboards": "Dashboards",
     "tabCost": "Cost",
     "cost": {
       "title": "Cost",
@@ -9453,6 +9454,26 @@
       "exactDay": "Exact day",
       "from": "From",
       "to": "To"
+    },
+    "dashboards": {
+      "adminsOnly": "Only organization admins see this tab",
+      "kpiCreated": "Created",
+      "kpiShared": "Shared",
+      "kpiPublic": "Public",
+      "inPeriod": "{period}: {count}",
+      "ofPublished": "Of {count} published",
+      "colName": "Name",
+      "colOwner": "Owner",
+      "colSharedWith": "Shared with",
+      "colLastViewed": "Last viewed",
+      "never": "Never",
+      "untitled": "Untitled",
+      "notShared": "Not shared",
+      "people": "{count} person | {count} people",
+      "groups": "{count} group | {count} groups",
+      "sortViews": "Most viewed",
+      "sortLastViewed": "Recently viewed",
+      "draftsNote": "{count} unpublished draft is counted but not listed | {count} unpublished drafts are counted but not listed"
     }
   },
   "mcp": {
@@ -10752,7 +10773,13 @@
     "days": "Last {count} days",
     "failed": "Unable to load artifact data",
     "newest": "Newest first",
-    "oldest": "Oldest first"
+    "oldest": "Oldest first",
+    "whoViewed": "Who viewed it",
+    "person": "Person",
+    "visits": "Visits",
+    "noViewers": "No signed-in person has opened it yet",
+    "moreViewers": "Show more ({count})",
+    "viewersNote": "Signed-in people only, including the owner and editors. Visits within 10 minutes count once, so they differ from views. People who have not opened it for 90 days are removed. Only organization admins see this list."
   },
   "trackedChanges": {
     "noChanges": "No changes"

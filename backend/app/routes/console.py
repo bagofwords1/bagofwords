@@ -7,8 +7,10 @@ from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, console_scope
 from app.core.decision_visibility import may_see_decision_detail
+from app.core.permissions_decorator import requires_permission
 from app.ee.license import require_enterprise
 from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics, CostBreakdownPage
+from app.schemas.dashboard_monitoring_schema import DashboardMonitoringPage, DashboardReach, DashboardSort
 from typing import Literal, Optional
 from datetime import datetime
 import logging
@@ -373,3 +375,33 @@ async def diagnosis_fields(
 ):
     """The field registry: powers the filter builder, suggestions and syntax help."""
     return diagnosis_service.fields()
+
+
+@router.get("/console/dashboards", response_model=DashboardMonitoringPage)
+@requires_permission("full_admin_access")
+async def get_dashboards_overview(
+    start_date: Optional[datetime] = Query(None, description="First day (UTC) of the period; omit for all time."),
+    end_date: Optional[datetime] = Query(None, description="Last day (UTC) of the period, included."),
+    data_source_ids: Optional[str] = Query(None, description="Comma-separated: only dashboards using any of these agents."),
+    reach: DashboardReach = "all",
+    search: Optional[str] = Query(None, max_length=200, description="Matches the title or the owner."),
+    sort: DashboardSort = "views",
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
+    offset: int = Query(0, ge=0),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """The organization's dashboards: how many were created, shared and made
+    public, and how often each is viewed. Unlike the rest of the console this
+    is for full admins only, not for agent managers: it names every
+    dashboard, whichever agents it uses."""
+    from app.services.dashboard_monitoring import dashboards_page
+
+    _result = await dashboards_page(
+        db, current_user, organization, start=start_date, end=end_date,
+        agent_ids=tuple(i for i in (data_source_ids or "").split(",") if i),
+        reach=reach, search=search, sort=sort, limit=limit, offset=offset,
+    )
+    await release_request_db(db)
+    return _result
