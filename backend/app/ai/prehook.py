@@ -121,6 +121,9 @@ STEP_CONTEXT_KEEP_AT = 0.4
 STEP_CONTEXT_KEEP_AT_ONLY_COPY = 0.3
 # Results shorter than this are not worth a question: hiding them saves nothing.
 MIN_RESULT_TOKENS = 150
+# During a turn the bar is higher: a short table is often needed again for the
+# final answer, and opening it again costs a whole step.
+MIN_STEP_RESULT_TOKENS = 600
 
 # Instructions: an advertised smart instruction is loaded in full when the
 # model is at least this sure it applies. Loading only adds context, so the

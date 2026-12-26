@@ -621,6 +621,16 @@ def _await_chain(task: "asyncio.Task", limit: int = 40) -> list:
 _INVOCATION_RESET_TOOLS = frozenset({"create_widget", "create_data", "describe_entity", "write_csv"})
 
 
+def _name_query(tool_name: str, observation, step_id, query) -> None:
+    """Give a data tool's result the id of the query it saved. The short form
+    of a result keeps its ids, and ``read_query`` opens it by this one: with
+    only the step's id there, the agent tried that one first and got nothing."""
+    if tool_name not in _INVOCATION_RESET_TOOLS or not step_id or query is None:
+        return
+    if isinstance(observation, dict) and not observation.get("query_id"):
+        observation["query_id"] = str(query.id)
+
+
 def resolve_created_step_id(tool_name: str, observation, current_step_id) -> Optional[str]:
     """The Step a finished tool created, for its tool_executions row.
 
@@ -5555,7 +5565,7 @@ class AgentV2:
                 if current_turn and not part.digest:
                     continue  # nothing shorter to show: no choice to make
                 tokens = int(part.tokens or estimate_tokens(part.content or ""))
-                if tokens < prehook.MIN_RESULT_TOKENS:
+                if tokens < (prehook.MIN_STEP_RESULT_TOKENS if current_turn else prehook.MIN_RESULT_TOKENS):
                     continue
                 call = calls.get(part.call_id)
                 args = getattr(call, "args", None) or {}
@@ -7229,6 +7239,7 @@ class AgentV2:
             success = status == "success"
             created_step_id = resolve_created_step_id(tool_name, observation, inv.current_step_id) if success else None
             created_viz_ids = (observation.get("created_visualization_ids") if success else None)
+            _name_query(tool_name, observation, created_step_id, inv.current_query)
             if success and not created_viz_ids and getattr(inv, "current_visualization", None):
                 created_viz_ids = [str(inv.current_visualization.id)]
             created_widget_id = observation.get("widget_id") if success else None
@@ -11002,6 +11013,8 @@ class AgentV2:
                                     # meter and the post-tool snapshot, and a batch of N tools
                                     # did N of them under _tool_db_lock. Both now come from the
                                     # one post-batch refresh ("post_tool_next_iteration").
+
+                                    _name_query(tool_name, observation, created_step_id, _inv.current_query)
 
                                     # Build created_visualization_ids with fallback to orchestrator state
                                     created_visualization_ids = (observation.get("created_visualization_ids") if observation else None)

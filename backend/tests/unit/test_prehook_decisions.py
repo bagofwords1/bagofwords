@@ -687,3 +687,27 @@ async def test_what_the_agent_said_after_seeing_a_result_is_part_of_the_question
     first, second = (q["instructions"] for q in model.asked)
     assert "Opening the first file" in first and "after seeing it: Not this one" in first and "Found it" not in first
     assert "after seeing it: Found it" in second
+
+
+@pytest.mark.asyncio
+async def test_a_short_result_stays_during_a_turn_but_not_on_the_next_message():
+    from app.ai.context.parts import ToolResultPart
+    agent, _, recorded = _agent_mid_turn(0.01, load_step=True)
+    results = [p for t in agent.transcript.turns for p in t.parts if isinstance(p, ToolResultPart)]
+    for part in results:
+        part.tokens = prehook.MIN_STEP_RESULT_TOKENS - 1
+    assert agent._prehook_result_candidates(current_turn=True) == []
+    agent.transcript.history_turn_count = len(agent.transcript.turns)
+    assert agent._prehook_result_candidates()
+
+
+def test_the_short_form_of_a_table_names_the_query_that_reopens_it():
+    from app.ai.agent_v2 import _name_query
+    from app.ai.context.result_parts import digest_of
+    observation = {"summary": "Created data", "step_id": "step-1"}
+    _name_query("create_data", observation, "step-1", SimpleNamespace(id="query-1"))
+    assert "query_id: query-1" in digest_of("create_data", observation)
+    # Another tool that reports a step did not create the invocation's query.
+    loaded = {"step_id": "step-9"}
+    _name_query("load_step", loaded, "step-9", SimpleNamespace(id="query-1"))
+    assert "query_id" not in loaded
