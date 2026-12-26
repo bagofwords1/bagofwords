@@ -1397,6 +1397,7 @@ class MessageContextBuilder:
             ToolExecution.id,
             ToolExecution.tool_name,
             ToolExecution.tool_action,
+            ToolExecution.kind,
             ToolExecution.arguments_json,
             ToolExecution.agent_execution_id,
             ToolExecution.plan_decision_id,
@@ -1439,6 +1440,9 @@ class MessageContextBuilder:
                 id=row.id,
                 tool_name=row.tool_name,
                 tool_action=row.tool_action,
+                # Decision steps are not tool calls: build_durable_transcript
+                # leaves them out by it.
+                kind=row.kind,
                 arguments_json=_json_value(row.arguments_json) or {},
                 agent_execution_id=row.agent_execution_id,
                 plan_decision_id=row.plan_decision_id,

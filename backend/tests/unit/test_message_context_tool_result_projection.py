@@ -976,3 +976,36 @@ async def test_terminal_projection_cache_only_loads_new_visible_execution(
     assert len(summary_calls) == 1
     assert summary_calls[0][1] == (str(second_tool_execution.id),)
     assert scenario.tool_execution_id not in summary_calls[0][1]
+
+
+@pytest.mark.asyncio
+async def test_native_history_leaves_out_decision_steps(db_and_hydrations):
+    """Read back from the database, a decision model's step is still not a call:
+    replaying it shows the planner a tool named "decision" that does not exist."""
+    db, _ = db_and_hydrations
+    scenario = await _seed_nested_read_query_result(db)
+    call = (await db.execute(select(ToolExecution).where(ToolExecution.id == scenario.tool_execution_id))).scalar_one()
+    block = (await db.execute(select(CompletionBlock))).scalar_one()
+    block.content, block.reasoning = "Opening the saved query", "The totals are needed at the end"
+    decision = ToolExecution(
+        agent_execution_id=call.agent_execution_id, tool_name="decision", tool_action="trim_context",
+        kind="decision", trigger="prestep", arguments_json={}, status="success", success=True,
+        result_summary="Kept all 2 earlier results", result_json={"decision": "trim_context"},
+    )
+    db.add(decision)
+    await db.flush()
+    db.add(CompletionBlock(
+        completion_id=block.completion_id, agent_execution_id=call.agent_execution_id, source_type="tool",
+        tool_execution_id=str(decision.id), block_index=1, title="Earlier results", status="completed"))
+    await db.commit()
+    db.expunge_all()
+    organization = (await db.execute(select(Organization).where(Organization.id == scenario.organization_id))).unique().scalar_one()
+    builder = MessageContextBuilder(db, organization, SimpleNamespace(id=scenario.report_id))
+    builder.use_durable_transcript = True
+
+    rendered = (await builder.build(max_messages=20)).render()
+
+    calls = [p for turn in builder.get_durable_transcript().turns for p in turn.parts if isinstance(p, ToolCallPart)]
+    assert [c.tool_name for c in calls] == ["read_query"]
+    assert calls[0].why == "Opening the saved query The totals are needed at the end"
+    assert "Kept all 2 earlier results" not in rendered

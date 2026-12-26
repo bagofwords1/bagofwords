@@ -3079,6 +3079,10 @@
       "noSavedQuery": "Keine gespeicherte Abfrage passt",
       "loadedInstructions": "Anweisungen geladen",
       "noInstructions": "Keine weiteren Anweisungen nötig",
+      "clearedInstructions": "Anweisungen entfernt",
+      "instructionsStillApply": "Die verwendeten Anweisungen gelten weiterhin",
+      "levelCleared": "entfernt",
+      "clearsBelow": "wird unter {pct} % entfernt",
       "needs": "benötigt {pct} %",
       "check": "Prüfung {pct} %",
       "tokensSaved": "{count} Token gespart",
@@ -4757,7 +4761,7 @@
         },
         "decision_clean_context": {
           "name": "Kontext bereinigen",
-          "description": "Zeigt frühere Ergebnisse vollständig, gekürzt oder ausgeblendet, je nachdem, wie sehr die Anfrage sie noch braucht. „Einmal pro Runde“ umfasst die Ergebnisse früherer Runden. „Bei jedem Schritt“ umfasst auch die Ergebnisse der laufenden Runde, nachdem der Agent sie einmal gelesen hat. Es wird nichts gelöscht."
+          "description": "Zeigt frühere Ergebnisse vollständig, gekürzt oder ausgeblendet, je nachdem, wie sehr die Anfrage sie noch braucht. „Einmal pro Runde“ umfasst die Ergebnisse früherer Runden. „Bei jedem Schritt“ umfasst auch die Ergebnisse der laufenden Runde, nachdem der Agent sie einmal gelesen hat. Es wird nichts gelöscht. Bereits gelesene Anweisungen werden entfernt, wenn sie eindeutig nicht zur Anfrage passen."
         },
         "decision_guard": {
           "name": "Fortfahren oder stoppen",

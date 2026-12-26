@@ -3079,6 +3079,10 @@
       "noSavedQuery": "Aucune requête enregistrée ne correspond",
       "loadedInstructions": "Instructions chargées",
       "noInstructions": "Aucune autre instruction nécessaire",
+      "clearedInstructions": "Instructions retirées",
+      "instructionsStillApply": "Les instructions utilisées s'appliquent toujours",
+      "levelCleared": "retirée",
+      "clearsBelow": "retirée en dessous de {pct} %",
       "needs": "requiert {pct} %",
       "check": "vérification {pct} %",
       "tokensSaved": "{count} jetons économisés",
@@ -4757,7 +4761,7 @@
         },
         "decision_clean_context": {
           "name": "Nettoyer le contexte",
-          "description": "Affiche les résultats précédents en entier, raccourcis ou masqués selon le besoin que la requête en a encore. « Une fois par tour » couvre les résultats des tours précédents. « À chaque étape » couvre aussi les résultats du tour en cours, une fois que l'agent les a lus. Rien n'est supprimé."
+          "description": "Affiche les résultats précédents en entier, raccourcis ou masqués selon le besoin que la requête en a encore. « Une fois par tour » couvre les résultats des tours précédents. « À chaque étape » couvre aussi les résultats du tour en cours, une fois que l'agent les a lus. Rien n'est supprimé. Les instructions déjà lues sont retirées lorsqu'elles ne s'appliquent clairement pas à la requête."
         },
         "decision_guard": {
           "name": "Continuer ou arrêter",

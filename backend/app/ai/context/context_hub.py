@@ -393,6 +393,11 @@ class ContextHub:
         # by id. Handed to tool-less consumers via InstructionsSection.read_items.
         self.read_instruction_items = {}
         self._prior_reads_loaded = False
+        # Instructions a decision found not to apply to this request, by id:
+        # tool-less consumers stop getting them. Reading one again brings it
+        # back for the rest of the run (kept_instruction_ids).
+        self.cleared_instruction_ids = set()
+        self.kept_instruction_ids = set()
         # Whether the org runs smart instructions on demand (set from the built
         # instructions section in prime_static). The read hand-off only runs
         # when it's on; off keeps the previous behavior unchanged.
@@ -1055,7 +1060,7 @@ class ContextHub:
         # A per-hub copy: the built section may be shared through
         # _INSTRUCTIONS_CACHE, and read_items belong to this run's report only.
         self._static_cache["instructions"] = (
-            instructions.model_copy(update={"read_items": []})
+            instructions.model_copy(update={"read_items": [], "cleared_ids": []})
             if instructions is not None and not isinstance(instructions, Exception)
             else None
         )
@@ -1074,6 +1079,11 @@ class ContextHub:
     def record_instruction_read(self, item) -> None:
         """Remember a smart instruction the agent read via read_instruction, so
         tool-less consumers (coder, chart step) get its full text."""
+        if item is not None and str(getattr(item, "id", "") or "") in self.cleared_instruction_ids:
+            # The agent wants it after all.
+            self.cleared_instruction_ids.discard(str(item.id))
+            self.kept_instruction_ids.add(str(item.id))
+            self._attach_read_instructions()
         if not self.smart_on_demand or item is None or not getattr(item, "id", None):
             return
         self.read_instruction_items[str(item.id)] = item
@@ -1093,6 +1103,17 @@ class ContextHub:
         section = self._static_cache.get("instructions")
         if section is not None:
             section.read_items = list(self.read_instruction_items.values())
+            section.cleared_ids = sorted(self.cleared_instruction_ids)
+
+    def set_instructions_cleared(self, ids, cleared: bool = True) -> None:
+        """Stop (or resume) handing these instructions to the tool-less
+        consumers. The items stay known, so resuming needs no reload."""
+        ids = {str(i) for i in ids or []}
+        if cleared:
+            self.cleared_instruction_ids |= ids - self.kept_instruction_ids
+        else:
+            self.cleared_instruction_ids -= ids
+        self._attach_read_instructions()
 
     async def _load_prior_instruction_reads(self) -> None:
         """Seed read_instruction_items with smart instructions read earlier in

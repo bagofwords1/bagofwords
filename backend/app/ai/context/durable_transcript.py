@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from app.ai.context.hidden_data import hide_data_for_replay
+from app.ai.prehook import call_reason
 from app.ai.context.parts import (
     Outcome,
     Tier,
@@ -276,6 +277,7 @@ def build_durable_transcript(
                         args=getattr(tool_execution, "arguments_json", None) or {},
                         signature=getattr(tool_execution, "provider_signature", None),
                         provider_name=getattr(tool_execution, "provider_name", None),
+                        why=call_reason(getattr(_block, "content", None), getattr(_block, "reasoning", None)),
                     )
                 )
                 outcome = _outcome(getattr(tool_execution, "status", None))

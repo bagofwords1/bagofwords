@@ -60,7 +60,7 @@ const icon = computed(() => {
   if (decision.value === 'pick_agents') return 'heroicons-user-group'
   if (decision.value === 'trim_context') return 'heroicons-scissors'
   if (decision.value === 'saved_query') return 'heroicons-bookmark'
-  if (decision.value === 'pick_instructions') return 'heroicons-book-open'
+  if (decision.value === 'pick_instructions' || decision.value === 'clear_instructions') return 'heroicons-book-open'
   if (decision.value === 'guard') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-check-circle'
   if (decision.value === 'custom') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-shield-check'
   return 'heroicons-bolt'
@@ -97,6 +97,9 @@ const label = computed<string>(() => {
   if (decision.value === 'pick_instructions') {
     return changed.value ? t('tools.decision.loadedInstructions') : t('tools.decision.noInstructions')
   }
+  if (decision.value === 'clear_instructions') {
+    return changed.value ? t('tools.decision.clearedInstructions') : t('tools.decision.instructionsStillApply')
+  }
   return props.toolExecution?.result_summary || t('tools.decision.deciding')
 })
 
@@ -106,7 +109,7 @@ const subject = computed<string>(() => {
   if (decision.value === 'custom') return customYes.value.map((c: any) => c.question).join('; ')
   if (!changed.value) return ''
   const r = rj.value
-  if (decision.value === 'pick_agents' || decision.value === 'pick_instructions') {
+  if (['pick_agents', 'pick_instructions', 'clear_instructions'].includes(decision.value)) {
     return (r.picked || []).map((p: any) => p.name).filter(Boolean).join(', ')
   }
   if (decision.value === 'saved_query') return r.picked?.name || ''
@@ -183,6 +186,16 @@ const rows = computed<Row[]>(() => {
         : it.level === 'summary' ? t('tools.decision.levelSummary') : t('tools.decision.levelFull'),
     }))
   }
+  if (decision.value === 'clear_instructions') {
+    // What stayed is the strong row: the opposite of a pick.
+    const cleared = new Set((r.picked || []).map((p: any) => p.name))
+    return (r.options || []).slice(0, 12).map((o: any) => ({
+      pct: pct(o.probability),
+      text: String(o.value ?? ''),
+      strong: !cleared.has(o.value),
+      tag: cleared.has(o.value) ? t('tools.decision.levelCleared') : t('tools.decision.levelFull'),
+    }))
+  }
   const pickedNames = new Set<string>(
     (decision.value === 'pick_agents' || decision.value === 'pick_instructions')
       ? (changed.value ? (r.picked || []).map((p: any) => p.name) : [])
@@ -203,6 +216,7 @@ const meta = computed<string>(() => {
   const parts: string[] = []
   if (typeof r.stop_below === 'number') parts.push(t('tools.decision.stopsBelow', { pct: Math.round(r.stop_below * 100) }))
   if (typeof r.threshold === 'number') parts.push(t('tools.decision.needs', { pct: Math.round(r.threshold * 100) }))
+  if (typeof r.clear_below === 'number') parts.push(t('tools.decision.clearsBelow', { pct: Math.round(r.clear_below * 100) }))
   if (typeof r.check === 'number') parts.push(t('tools.decision.check', { pct: Math.round(r.check * 100) }))
   if (r.tokens_saved) parts.push(t('tools.decision.tokensSaved', { count: Number(r.tokens_saved).toLocaleString() }))
   if (!props.showUnchanged && answeredBy.value) parts.push(answeredBy.value)

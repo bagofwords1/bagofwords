@@ -3079,6 +3079,10 @@
       "noSavedQuery": "Nessuna query salvata corrisponde",
       "loadedInstructions": "Istruzioni caricate",
       "noInstructions": "Nessun'altra istruzione necessaria",
+      "clearedInstructions": "Istruzioni rimosse",
+      "instructionsStillApply": "Le istruzioni in uso sono ancora valide",
+      "levelCleared": "rimossa",
+      "clearsBelow": "rimossa sotto {pct}%",
       "needs": "richiede {pct}%",
       "check": "verifica {pct}%",
       "tokensSaved": "{count} token risparmiati",
@@ -4757,7 +4761,7 @@
         },
         "decision_clean_context": {
           "name": "Pulisci il contesto",
-          "description": "Mostra i risultati precedenti per intero, abbreviati o nascosti in base a quanto servono ancora alla richiesta. «Una volta per turno» riguarda i risultati dei turni precedenti. «A ogni passo» riguarda anche i risultati del turno in corso, dopo che l'agente li ha letti una volta. Non viene eliminato nulla."
+          "description": "Mostra i risultati precedenti per intero, abbreviati o nascosti in base a quanto servono ancora alla richiesta. «Una volta per turno» riguarda i risultati dei turni precedenti. «A ogni passo» riguarda anche i risultati del turno in corso, dopo che l'agente li ha letti una volta. Non viene eliminato nulla. Le istruzioni già lette vengono rimosse quando chiaramente non riguardano la richiesta."
         },
         "decision_guard": {
           "name": "Continua o interrompi",

@@ -52,3 +52,15 @@ def test_a_decision_with_no_display_block_is_not_replayed_either():
         completions=[completion], blocks_by_completion={"c-1": []}, tool_exec_by_id={"d-2": decision},
     )
     assert transcript.turns == []
+
+
+def test_a_replayed_call_keeps_why_it_was_made_and_does_not_send_it():
+    call = _execution("t-1", "read_file")
+    block = SimpleNamespace(tool_execution_id="t-1", plan_decision_id=None, agent_execution_id="ae-1", block_index=0,
+                            content="Reading the contract", reasoning="I will quote it later")
+    transcript, _ = build_durable_transcript(
+        completions=[SimpleNamespace(id="c-1", role="system")],
+        blocks_by_completion={"c-1": [block]}, tool_exec_by_id={"t-1": call})
+    [part] = [p for turn in transcript.turns for p in turn.parts if isinstance(p, ToolCallPart)]
+    assert part.why == "Reading the contract I will quote it later"
+    assert "quote it later" not in str(transcript.to_model_messages())

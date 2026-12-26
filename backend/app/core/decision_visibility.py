@@ -21,7 +21,7 @@ _detail_visible: ContextVar[bool] = ContextVar("decision_detail_visible", defaul
 # Never sent with the public projection, at any depth.
 _HIDDEN_KEYS = frozenset({
     "probability", "probabilities", "confidence", "decision_model", "latency_ms", "yes_at",
-    "stop_below", "threshold", "options", "asked", "min_confidence", "answered_by", "answered_by_kind",
+    "stop_below", "clear_below", "threshold", "options", "asked", "min_confidence", "answered_by", "answered_by_kind",
     "answered_by_fallback", "answerers",
 })
 

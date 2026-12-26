@@ -1363,6 +1363,7 @@ class AgentV2:
         # turn on flush so the transcript carries what the agent SAID as well
         # as what it called.
         self._last_assistant_text: str = ""
+        self._last_reasoning: str = ""
         # Uploaded images for this run, resolved once (base64 of every attached
         # picture) and reused each iteration.
         self._user_images_cache: Optional[list] = None
@@ -5529,6 +5530,15 @@ class AgentV2:
             return []
         from app.ai.code_execution.loadables import load_step_settings
         can_load = load_step_settings(self.organization_settings)[0]
+        reopened = self._reopened_call_ids() if current_turn else set()
+        # What the agent said in the step after each result.
+        said_next: dict = {}
+        if current_turn:
+            unanswered: list = []
+            for turn in self.transcript.turns[k:]:
+                said = next((p.why for p in turn.parts if isinstance(p, ToolCallPart)), None)
+                said_next.update({cid: said for cid in unanswered if any(isinstance(p, ToolCallPart) for p in turn.parts)})
+                unanswered = [str(p.call_id) for p in turn.parts if isinstance(p, ToolResultPart)]
         for turn in history:
             for part in getattr(turn, "parts", None) or []:
                 if isinstance(part, ToolCallPart):
@@ -5536,8 +5546,12 @@ class AgentV2:
                     continue
                 if not isinstance(part, ToolResultPart) or part.tier is not Tier.FULL or part.is_error:
                     continue
-                if current_turn and prehook.is_reread(part.tool_name):
-                    continue  # the planner asked for this again: leave it
+                if current_turn and str(part.call_id) in reopened:
+                    continue  # the planner opened this a second time: leave it
+                if self._read_instruction_ref(part) is not None:
+                    continue  # asked about as an instruction: _read_instructions_to_check
+                if current_turn and part.tool_name == "read_instruction":
+                    continue  # a skill in use
                 if current_turn and not part.digest:
                     continue  # nothing shorter to show: no choice to make
                 tokens = int(part.tokens or estimate_tokens(part.content or ""))
@@ -5555,8 +5569,157 @@ class AgentV2:
                 title = f"{label}. {body[:240]}" if label else body[:300]
                 out.append(prehook.ResultCandidate(
                     key=str(part.call_id), tool_name=str(part.tool_name), title=title, tokens=tokens, part=part,
-                    loadable=can_load and "step_id: " in (part.digest or "")))
+                    loadable=can_load and "step_id: " in (part.digest or ""),
+                    # A saved result or file can be read back by its id.
+                    recoverable=str(part.tool_name).startswith(("read_", "describe_", "search_", "list_", "grep_", "web_"))
+                    or any(k in (part.digest or "") for k in ("step_id: ", "query_id: ", "file_id: ")),
+                    why=getattr(call, "why", None) if current_turn else None,
+                    then=said_next.get(str(part.call_id))))
         return out[-prehook.MAX_CONTEXT_RESULTS:]
+
+    def _reopened_call_ids(self) -> set:
+        """Calls of this turn that open something a second time: the same call
+        as an earlier one, or a read of a result that had been shortened.
+        ``_shortened`` maps a call id to the number of turns the transcript had
+        when its result was shortened."""
+        from app.ai import prehook
+        from app.ai.context.parts import ToolCallPart, ToolResultPart
+        shortened = self.__dict__.setdefault("_shortened", {})
+        k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
+        args_of: dict = {}
+        short_forms: list = []  # (turns when shortened, short form + arguments)
+        for turn in self.transcript.turns:
+            for part in getattr(turn, "parts", None) or []:
+                if isinstance(part, ToolCallPart):
+                    args_of[str(part.id)] = part.args
+                elif isinstance(part, ToolResultPart) and str(part.call_id) in shortened:
+                    short_forms.append((shortened[str(part.call_id)],
+                                        f"{part.digest or ''} {args_of.get(str(part.call_id))}"))
+        seen: set = set()
+        out: set = set()
+        for index, turn in enumerate(self.transcript.turns):
+            for part in getattr(turn, "parts", None) or []:
+                if not isinstance(part, ToolCallPart):
+                    continue
+                key = prehook.call_key(part.tool_name, part.args)
+                if index >= k and (key in seen or any(
+                        index >= at and prehook.reopens(part.tool_name, part.args, text) for at, text in short_forms)):
+                    out.add(str(part.id))
+                seen.add(key)
+        return out
+
+    @staticmethod
+    def _read_instruction_ref(part) -> Optional[dict]:
+        """``{id, title, text}`` of the instruction a ``read_instruction`` result
+        returned, or None: another tool, a failed read, or a skill (a procedure
+        the agent follows, not a rule about data)."""
+        if getattr(part, "tool_name", None) != "read_instruction" or part.is_error:
+            return None
+        try:
+            body = json.loads((part.content or "")[(part.content or "").index("{"):])
+            ref = next(a for a in body.get("artifacts") or [] if a.get("type") == "instruction_read_result")
+        except Exception:
+            return None
+        if not ref.get("id") or ref.get("kind") == "skill":
+            return None
+        return {"id": str(ref["id"]), "title": str(ref.get("title") or ""), "text": str(body.get("text") or "")}
+
+    def _read_instructions_to_check(self, current_turn: bool = False) -> list:
+        """Instructions in use that may not apply to this request.
+
+        Default (a new message): what was read earlier in this conversation.
+        ``current_turn``: what was read or loaded during this turn. Each is
+        asked about when it appears, before any code is written with it, and
+        once more when the agent has read it and its own copy is long enough to
+        be worth shortening. Never asked about: always-on instructions, skills,
+        and anything the agent opened again after it was cleared."""
+        from app.ai import prehook
+        from app.ai.context.parts import Tier, ToolCallPart, ToolResultPart, estimate_tokens
+        hub = getattr(self, "context_hub", None)
+        asked = self.__dict__.setdefault("_instruction_asks", {})
+        reads: dict = {}
+        section = (getattr(hub, "_static_cache", None) or {}).get("instructions")
+        standing = {str(i.id) for i in getattr(section, "items", None) or []
+                    if not str(getattr(i, "load_reason", "") or "").startswith("decision:")}
+        kept = set(getattr(hub, "kept_instruction_ids", None) or ())
+        k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
+        turns = self.transcript.turns
+        last = len(turns) - 1
+        calls: dict = {}
+        for index in (range(k, len(turns)) if current_turn else range(k)):
+            for part in getattr(turns[index], "parts", None) or []:
+                if isinstance(part, ToolCallPart):
+                    calls[str(part.id)] = part
+                    continue
+                if not isinstance(part, ToolResultPart) or part.tier is not Tier.FULL:
+                    continue
+                ref = self._read_instruction_ref(part)
+                if ref is None:
+                    continue
+                read = reads.setdefault(ref["id"], prehook.ReadInstruction(
+                    id=ref["id"], title=ref["title"], text=ref["text"],
+                    why=getattr(calls.get(str(part.call_id)), "why", None) if current_turn else None))
+                # The newest batch has not been read by the agent yet.
+                if not (current_turn and index == last) and int(
+                        part.tokens or estimate_tokens(part.content or "")) >= prehook.MIN_RESULT_TOKENS:
+                    read.parts.append(part)
+        given = dict(getattr(hub, "read_instruction_items", None) or {})
+        if current_turn:
+            given = {i: item for i, item in given.items() if i in reads}
+            given.update({str(i.id): i for i in getattr(section, "items", None) or []
+                          if str(getattr(i, "load_reason", "") or "").startswith("decision:")})
+        for iid, item in given.items():
+            read = reads.setdefault(str(iid), prehook.ReadInstruction(id=str(iid), title=str(item.title or "")))
+            read.text = str(item.text or read.text)
+        out = []
+        for iid, read in reads.items():
+            if iid in standing or iid in kept:
+                continue
+            times = asked.get(iid, 0)
+            if current_turn and times and not (read.parts and times < 2):
+                continue
+            out.append(read)
+        return out[: prehook.MAX_READ_INSTRUCTIONS]
+
+    async def _apply_read_instructions(self, reads: list, answers: dict, latency_ms: int, loop_index: int = 0) -> None:
+        """Clear the instructions that do not apply: the code writer stops
+        getting them, and the agent's own copy becomes one line it can reopen."""
+        from app.ai import prehook
+        from app.ai.context.parts import Tier, estimate_tokens
+        asked = self.__dict__.setdefault("_instruction_asks", {})
+        shortened = self.__dict__.setdefault("_shortened", {})
+        cleared, saved = [], 0
+        scored = prehook.classify_read_instructions(reads, answers)
+        for read, prob, clear in scored:
+            asked[read.id] = asked.get(read.id, 0) + 1
+            if not clear:
+                if prob is not None:
+                    self.context_hub.set_instructions_cleared([read.id], False)
+                continue
+            self.context_hub.set_instructions_cleared([read.id])
+            cleared.append(read)
+            for part in read.parts:
+                before = int(part.tokens or estimate_tokens(part.model_text()))
+                part.digest = (f"read_instruction — \"{read.title}\" (short_id {read.id[:8]}): checked, does not apply "
+                               "to this request, so its text is not shown. If it does apply, read it again.")
+                part.tier = Tier.DIGEST
+                part.tokens = estimate_tokens(part.model_text())
+                saved += max(0, before - int(part.tokens))
+                shortened[str(part.call_id)] = len(self.transcript.turns)
+        names = [r.title for r in cleared]
+        await self._record_prehook_decision(
+            prehook.DECISION_CLEAR_INSTRUCTIONS,
+            f"Cleared {len(cleared)} instruction{'s' if len(cleared) != 1 else ''}: {', '.join(names)}"
+            if cleared else f"Kept all {len(scored)} instruction{'s' if len(scored) != 1 else ''} in use",
+            {
+                "changed": bool(cleared),
+                "picked": [{"id": r.id, "name": r.title} for r in cleared],
+                "options": [{"value": r.title, "probability": p} for r, p, _ in scored if p is not None],
+                "asked": len(scored), "tokens_saved": saved,
+                "clear_below": prehook.INSTRUCTION_CLEAR_BELOW,
+            },
+            latency_ms, loop_index=loop_index,
+        )
 
     async def _run_prehook_context_decisions(self, prompt_text: str) -> None:
         """One decision call, before the run-start context is rendered: which
@@ -5576,11 +5739,14 @@ class AgentV2:
                       if prehook.runs_before_turn(settings, prehook.ACTION_AGENTS) else [])
             results = (self._prehook_result_candidates()
                        if prehook.runs_before_turn(settings, prehook.ACTION_CONTEXT) else [])
+            reads = (self._read_instructions_to_check()
+                     if prehook.runs_before_turn(settings, prehook.ACTION_CONTEXT) else [])
             condition = (prehook.guard_condition(settings)
                          if prehook.runs_before_turn(settings, prehook.ACTION_GUARD) else "")
             routing = (await self._prehook_routing_question()
                        if prehook.runs_before_turn(settings, prehook.ACTION_MODEL) else None)
-            questions = prehook.agent_questions(agents) + prehook.context_questions(results)
+            questions = (prehook.agent_questions(agents) + prehook.context_questions(results)
+                         + prehook.read_instruction_questions(reads))
             if condition:
                 questions.append(prehook.guard_question(condition))
             if routing:
@@ -5621,6 +5787,8 @@ class AgentV2:
             await self._apply_prehook_agents(agents, answers, result.latency_ms)
         if results:
             await self._apply_prehook_context(results, answers, result.latency_ms)
+        if reads:
+            await self._apply_read_instructions(reads, answers, result.latency_ms)
 
     async def _prehook_routing_question(self):
         """The starting-model question for the opening call, or None when the
@@ -5740,7 +5908,8 @@ class AgentV2:
             return []
         return out
 
-    async def _run_prestep_decisions(self, loop_index: int, prompt_text: str, note: str = "") -> None:
+    async def _run_prestep_decisions(self, loop_index: int, prompt_text: str, note: str = "",
+                                     reasoning: str = "") -> None:
         """The decisions set to run before every step, for a step after the
         first: one decision call, skipped when the previous step produced
         nothing new. Never raises; on any failure the step runs unchanged."""
@@ -5764,11 +5933,13 @@ class AgentV2:
         try:
             results = (self._prehook_result_candidates(current_turn=True)
                        if prehook.ACTION_CONTEXT in wanted and not self._prestep_cleaning_backfired() else [])
+            reads = self._read_instructions_to_check(current_turn=True) if prehook.ACTION_CONTEXT in wanted else []
             condition = prehook.guard_condition(settings) if prehook.ACTION_GUARD in wanted else ""
             instructions = self._prehook_instruction_candidates() if prehook.ACTION_INSTRUCTIONS in wanted else None
             agents = await self._prestep_agent_candidates() if prehook.ACTION_AGENTS in wanted else []
             routing = self._prestep_routing_question() if prehook.ACTION_MODEL in wanted else None
-            questions = prehook.step_context_questions(results) + prehook.agent_questions(agents)
+            questions = (prehook.step_context_questions(results) + prehook.read_instruction_questions(reads)
+                         + prehook.agent_questions(agents))
             if condition:
                 questions.append(prehook.guard_question(condition))
             if instructions:
@@ -5777,7 +5948,10 @@ class AgentV2:
                 questions.append(routing)
             if not questions:
                 return
-            state = prehook.build_step_state(prompt_text, self._prestep_done(), note)
+            saved_notes = ""
+            if results and getattr(self, "_notes_enabled", False) and self.report is not None:
+                saved_notes = await build_notes_context(self.db, str(self.report_id))
+            state = prehook.build_step_state(prompt_text, self._prestep_done(), note, reasoning, saved_notes)
             result = await llm.decide(state, questions, usage_scope=prehook.USAGE_SCOPE)
             answers = result.by_name()
             latency_ms = int(result.latency_ms or 0)
@@ -5788,6 +5962,8 @@ class AgentV2:
             return
         if results:
             await self._apply_prehook_context(results, answers, latency_ms, loop_index=loop_index)
+        if reads:
+            await self._apply_read_instructions(reads, answers, latency_ms, loop_index)
         if agents:
             await self._apply_prestep_agents(agents, answers, latency_ms, loop_index)
         if instructions:
@@ -5803,14 +5979,16 @@ class AgentV2:
         since = getattr(self, "_prestep_cleaned_at", None)
         if since is None:
             return False
-        from app.ai import prehook
         from app.ai.context.parts import ToolCallPart
         try:
+            reopened = self._reopened_call_ids()
             for turn in self.transcript.turns[since:]:
                 for part in getattr(turn, "parts", None) or []:
-                    if isinstance(part, ToolCallPart) and prehook.is_reread(part.tool_name):
+                    # A cleared instruction read again only brings that one back.
+                    if (isinstance(part, ToolCallPart) and part.tool_name != "read_instruction"
+                            and str(part.id) in reopened):
                         self._prestep_clean_off = True
-                        logger.info("[prehook] a re-read followed a mid-turn cleaning; no more cleaning this turn")
+                        logger.info("[prehook] a cleaned result was opened again; no more cleaning this turn")
                         return True
         except Exception:
             return False
@@ -6093,6 +6271,7 @@ class AgentV2:
                 level = prehook.LEVEL_FULL
             if level != prehook.LEVEL_FULL:
                 part.tokens = estimate_tokens(part.model_text())
+                self.__dict__.setdefault("_shortened", {})[str(part.call_id)] = len(self.transcript.turns)
                 saved += max(0, before - int(part.tokens))
                 hidden += level == prehook.LEVEL_HIDDEN
                 summarized += level == prehook.LEVEL_SUMMARY
@@ -6242,7 +6421,9 @@ class AgentV2:
         """The always-on instructions and the ones loaded or read so far."""
         try:
             section = self.context_hub.get_view().static.instructions
-            return list(getattr(section, "items", None) or []) + list(getattr(section, "read_items", None) or [])
+            cleared = set(getattr(section, "cleared_ids", None) or [])
+            return [i for i in list(getattr(section, "items", None) or []) + list(getattr(section, "read_items", None) or [])
+                    if str(getattr(i, "id", "")) not in cleared]
         except Exception:
             return []
 
@@ -6483,6 +6664,7 @@ class AgentV2:
             prehook.DECISION_CONTEXT: "Earlier results",
             prehook.DECISION_SAVED_QUERY: "Saved query",
             prehook.DECISION_INSTRUCTIONS: "Instructions",
+            prehook.DECISION_CLEAR_INSTRUCTIONS: "Instructions in use",
             prehook.DECISION_GUARD: "Continue or stop",
             "custom": "Custom decisions",
         }
@@ -7672,7 +7854,7 @@ class AgentV2:
         except Exception:
             logger.exception("transcript part buffer failed")
 
-    def _flush_transcript_batch(self, *, assistant_text: str = None) -> None:
+    def _flush_transcript_batch(self, *, assistant_text: str = None, reasoning: str = None) -> None:
         """Move buffered parts onto the transcript as one turn pair.
 
         Everything buffered since the last flush belongs to one planner step,
@@ -7684,6 +7866,10 @@ class AgentV2:
             if not pending:
                 return
             self._pending_transcript = []
+            from app.ai.prehook import call_reason
+            _why = call_reason(assistant_text, reasoning)
+            for _call, _ in pending:
+                _call.why = _why
             self.transcript.add_assistant_step(
                 text=assistant_text or None, calls=[c for c, _ in pending]
             )
@@ -8887,10 +9073,12 @@ class AgentV2:
                     # iteration, because that is the point at which the batch
                     # is known to be complete.
                     _step_note = getattr(self, '_last_assistant_text', '') or ''
+                    _step_reasoning = getattr(self, '_last_reasoning', '') or ''
                     self._flush_transcript_batch(
-                        assistant_text=_step_note or None
+                        assistant_text=_step_note or None, reasoning=_step_reasoning or None,
                     )
                     self._last_assistant_text = ''
+                    self._last_reasoning = ''
 
                     # Decisions set to run before every step (app.ai.prehook):
                     # after the previous step's results are on the transcript,
@@ -8898,7 +9086,7 @@ class AgentV2:
                     # (The first step's were asked before the loop, with the turn's.)
                     _custom = (await self._start_custom_decisions(loop_index, prompt_text, _step_note)
                                if loop_index > 0 else None)
-                    await self._run_prestep_decisions(loop_index, prompt_text, _step_note)
+                    await self._run_prestep_decisions(loop_index, prompt_text, _step_note, _step_reasoning)
                     await self._finish_custom_decisions(_custom, loop_index)
 
                     # Pick up any steering messages sent while the previous step ran
@@ -9476,6 +9664,8 @@ class AgentV2:
                                 # two turns earlier, it invented a new list.
                                 if new_content:
                                     self._last_assistant_text = new_content
+                                if new_reasoning:
+                                    self._last_reasoning = new_reasoning
                             except Exception:
                                 pass
 

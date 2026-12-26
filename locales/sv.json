@@ -3079,6 +3079,10 @@
       "noSavedQuery": "Ingen sparad fråga matchade",
       "loadedInstructions": "Instruktioner laddade",
       "noInstructions": "Inga fler instruktioner behövs",
+      "clearedInstructions": "Instruktioner borttagna",
+      "instructionsStillApply": "Instruktionerna som används gäller fortfarande",
+      "levelCleared": "borttagen",
+      "clearsBelow": "tas bort under {pct} %",
       "needs": "kräver {pct} %",
       "check": "kontroll {pct} %",
       "tokensSaved": "{count} token sparade",
@@ -4757,7 +4761,7 @@
         },
         "decision_clean_context": {
           "name": "Rensa kontext",
-          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort."
+          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort. Instruktioner som redan har lästs tas bort när de tydligt inte gäller förfrågan."
         },
         "decision_guard": {
           "name": "Fortsätt eller stoppa",
