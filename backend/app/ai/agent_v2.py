@@ -5577,19 +5577,22 @@ class AgentV2:
                         break
                 body = (part.digest or part.content or "").strip()
                 title = f"{label}. {body[:240]}" if label else body[:300]
+                stored = any(k in (part.digest or "") for k in ("step_id: ", "query_id: "))
                 out.append(prehook.ResultCandidate(
                     key=str(part.call_id), tool_name=str(part.tool_name), title=title, tokens=tokens, part=part,
                     loadable=can_load and "step_id: " in (part.digest or ""),
                     # A saved result or file can be read back by its id.
                     recoverable=str(part.tool_name).startswith(("read_", "describe_", "search_", "list_", "grep_", "web_"))
-                    or any(k in (part.digest or "") for k in ("step_id: ", "query_id: ", "file_id: ")),
+                    or stored or "file_id: " in (part.digest or ""),
+                    saved=stored,
                     why=getattr(call, "why", None) if current_turn else None,
                     then=said_next.get(str(part.call_id))))
         return out[-prehook.MAX_CONTEXT_RESULTS:]
 
     def _reopened_call_ids(self) -> set:
         """Calls of this turn that open something a second time: the same call
-        as an earlier one, or a read of a result that had been shortened.
+        as an earlier one, or a read of a result that had been shortened. A
+        call that failed opened nothing, so trying it again is not a second time.
         ``_shortened`` maps a call id to the number of turns the transcript had
         when its result was shortened."""
         from app.ai import prehook
@@ -5597,12 +5600,18 @@ class AgentV2:
         shortened = self.__dict__.setdefault("_shortened", {})
         k = int(getattr(self.transcript, "history_turn_count", 0) or 0)
         args_of: dict = {}
+        failed: set = set()
         short_forms: list = []  # (turns when shortened, short form + arguments)
         for turn in self.transcript.turns:
             for part in getattr(turn, "parts", None) or []:
                 if isinstance(part, ToolCallPart):
                     args_of[str(part.id)] = part.args
-                elif isinstance(part, ToolResultPart) and str(part.call_id) in shortened:
+                    continue
+                if not isinstance(part, ToolResultPart):
+                    continue
+                if part.is_error:
+                    failed.add(str(part.call_id))
+                if str(part.call_id) in shortened:
                     short_forms.append((shortened[str(part.call_id)],
                                         f"{part.digest or ''} {args_of.get(str(part.call_id))}"))
         seen: set = set()
@@ -5615,7 +5624,8 @@ class AgentV2:
                 if index >= k and (key in seen or any(
                         index >= at and prehook.reopens(part.tool_name, part.args, text) for at, text in short_forms)):
                     out.add(str(part.id))
-                seen.add(key)
+                if str(part.id) not in failed:
+                    seen.add(key)
         return out
 
     @staticmethod
@@ -5955,14 +5965,20 @@ class AgentV2:
         if llm is None:
             return
         try:
-            results = (self._prehook_result_candidates(current_turn=True)
-                       if prehook.ACTION_CONTEXT in wanted and not self._prestep_cleaning_backfired() else [])
+            results = self._prehook_result_candidates(current_turn=True) if prehook.ACTION_CONTEXT in wanted else []
+            # After a wrong cleaning only what the user asked to have dropped is
+            # still dropped. Opening such a result again is part of the ask
+            # ("load each, clear it, then bring them back"), not a mistake.
+            only_asked_out = self._prestep_cleaning_backfired()
+            if only_asked_out:
+                results = [c for c in results if c.saved]
             reads = self._read_instructions_to_check(current_turn=True) if prehook.ACTION_CONTEXT in wanted else []
             condition = prehook.guard_condition(settings) if prehook.ACTION_GUARD in wanted else ""
             instructions = self._prehook_instruction_candidates() if prehook.ACTION_INSTRUCTIONS in wanted else None
             agents = await self._prestep_agent_candidates() if prehook.ACTION_AGENTS in wanted else []
             routing = self._prestep_routing_question() if prehook.ACTION_MODEL in wanted else None
-            questions = (prehook.step_context_questions(results) + prehook.read_instruction_questions(reads)
+            questions = (([] if only_asked_out else prehook.step_context_questions(results))
+                         + prehook.asked_out_questions(results) + prehook.read_instruction_questions(reads)
                          + prehook.agent_questions(agents))
             if condition:
                 questions.append(prehook.guard_question(condition))
@@ -5985,7 +6001,8 @@ class AgentV2:
         if condition and await self._apply_prehook_guard(condition, answers, latency_ms, loop_index=loop_index):
             return
         if results:
-            await self._apply_prehook_context(results, answers, latency_ms, loop_index=loop_index)
+            await self._apply_prehook_context(results, answers, latency_ms, loop_index=loop_index,
+                                              only_asked_out=only_asked_out)
         if reads:
             await self._apply_read_instructions(reads, answers, latency_ms, loop_index)
         if agents:
@@ -6278,12 +6295,16 @@ class AgentV2:
         )
 
     async def _apply_prehook_context(self, results: list, answers: dict, latency_ms: int,
-                                     loop_index: int = 0) -> None:
+                                     loop_index: int = 0, only_asked_out: bool = False) -> None:
         from app.ai import prehook
         from app.ai.context.parts import Tier, estimate_tokens
+        asked_out = prehook.asked_out_results(results, answers) if loop_index else set()
+        if only_asked_out and not asked_out:
+            return  # nothing was up for cleaning, so there is no decision to show
         items = []
         hidden = summarized = saved = 0
-        for cand, prob, level in prehook.classify_results(results, answers, during_turn=bool(loop_index)):
+        for cand, prob, level in prehook.classify_results(
+                results, answers, during_turn=bool(loop_index), only_asked_out=only_asked_out):
             part = cand.part
             before = int(part.tokens or cand.tokens)
             if level == prehook.LEVEL_HIDDEN:
@@ -6301,7 +6322,8 @@ class AgentV2:
                 saved += max(0, before - int(part.tokens))
                 hidden += level == prehook.LEVEL_HIDDEN
                 summarized += level == prehook.LEVEL_SUMMARY
-            items.append({"tool": cand.tool_name, "title": cand.title[:160], "probability": prob, "level": level})
+            items.append({"tool": cand.tool_name, "title": cand.title[:160], "probability": prob, "level": level,
+                          **({"user_asked": True} if cand.key in asked_out else {})})
         changed = bool(hidden or summarized)
         if loop_index and changed:
             self._prestep_cleaned_at = len(self.transcript.turns)

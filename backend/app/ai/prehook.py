@@ -120,6 +120,14 @@ MAX_CONTEXT_RESULTS = 24
 STEP_CONTEXT_KEEP_AT = 0.4
 # A result nothing can open or load again takes a surer no.
 STEP_CONTEXT_KEEP_AT_ONLY_COPY = 0.3
+# "Don't keep them in context": two answers, one about the request and one about
+# the result. The request alone reads "drop the columns I don't need" as such an
+# ask (up to 0.77), the result alone is too unsure of itself (0.35 and up when
+# asked, up to 0.39 when not). Together they told ten phrasings apart, "drop the
+# events but keep the organizations" included, on the two largest of five models
+# tried; smaller ones missed one or two.
+ASKED_OUT_AT = 0.6
+ASKED_OUT_RESULT_AT = 0.35
 # Results shorter than this are not worth a question: hiding them saves nothing.
 MIN_RESULT_TOKENS = 150
 # During a turn the bar is higher: a short table is often needed again for the
@@ -193,6 +201,8 @@ class ResultCandidate:
     # Whether anything can bring the full result back (load_step, or reading
     # it again); without that a wrong clearing costs a new query.
     recoverable: bool = True
+    # A table whose rows are stored under a step or query id.
+    saved: bool = False
     # What the agent said and reasoned when it made the call, and right after
     # it saw the result ("not in this file, next one").
     why: Optional[str] = None
@@ -319,22 +329,40 @@ def level_for(probability: Optional[float], *, keep_at: float = CONTEXT_KEEP_AT,
 
 def classify_results(
     candidates: List[ResultCandidate], answers: Dict[str, dict], *, during_turn: bool = False,
+    only_asked_out: bool = False,
 ) -> List[Tuple[ResultCandidate, Optional[float], str]]:
     """``during_turn``: results of the turn in progress. They are never hidden,
     only shortened to their digest, since a later step may still refer to them
-    by id and a wrong guess costs a re-read step."""
+    by id and a wrong guess costs a re-read step. One the user asked not to
+    keep is shortened whatever its score; ``only_asked_out`` shortens nothing
+    else."""
+    asked_out = asked_out_results(candidates, answers) if during_turn else set()
     out = []
     for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
         p = _probability(answers.get(f"ctx_{i}"))
         bar = STEP_CONTEXT_KEEP_AT if c.recoverable else STEP_CONTEXT_KEEP_AT_ONLY_COPY
         level = (level_for(p, keep_at=bar, hide_at=0.0) if during_turn else level_for(p))
+        if c.key in asked_out:
+            level = LEVEL_SUMMARY
+        elif only_asked_out:
+            level = LEVEL_FULL
         out.append((c, p, level))
     return out
 
 
+def asked_out_results(candidates: List[ResultCandidate], answers: Dict[str, dict]) -> set:
+    """Keys of the saved results the user asked not to keep in context."""
+    if (_probability(answers.get("asked_out")) or 0.0) < ASKED_OUT_AT:
+        return set()
+    return {c.key for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS])
+            if c.saved and (_probability(answers.get(f"out_{i}")) or 0.0) >= ASKED_OUT_RESULT_AT}
+
+
 # Arguments that only name or describe a call: the same thing opened under
-# another title is still the same thing.
-_COSMETIC_ARGS = frozenset({"title", "reason", "description", "interpreted_prompt"})
+# another title is still the same thing. ``interpreted_prompt`` is not one: it
+# is all that tells "load the events" from "load the organizations" when both
+# read the same table.
+_COSMETIC_ARGS = frozenset({"title", "reason", "description"})
 _TARGET_ARGS = frozenset({"id", "ids", "name_or_id", "path", "url", "uri"})
 
 
@@ -577,6 +605,32 @@ def step_context_questions(candidates: List["ResultCandidate"]) -> List[dict]:
             ),
         })
     return out
+
+
+def asked_out_questions(candidates: List["ResultCandidate"]) -> List[dict]:
+    """Whether the user asked not to keep results in context. Only about results
+    whose data is saved: those can be loaded again, so the ask can be followed
+    to the letter without losing anything."""
+    per_result = [{
+        "type": "predicate",
+        "name": f"out_{i}",
+        "instructions": (
+            "Did the user ask not to keep this result in the context, or to drop, clear or forget it once "
+            "it is loaded? A request about all the data that is loaded covers this result too. Answer no if "
+            "the user did not mention it, or asked to keep this one. "
+            f"Result: {c.tool_name}: {_clip(c.title, 300)}"
+        ),
+    } for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]) if c.saved]
+    if not per_result:
+        return []
+    return [{
+        "type": "predicate",
+        "name": "asked_out",
+        "instructions": (
+            "Did the user ask not to keep loaded data in the context, or to drop, clear or forget results "
+            "once they are loaded? Answer no if the user did not mention it or asked to keep them."
+        ),
+    }, *per_result]
 
 
 def _without_code(reasoning: Optional[str]) -> str:

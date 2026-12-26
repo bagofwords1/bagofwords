@@ -1,5 +1,8 @@
 import { expect, test } from '../fixtures/feature-test'
 
+/** A full page load fetches the folder tree before it can show anything. */
+const PAGE_LOAD = { timeout: 20_000 }
+
 test('org chart: switch views, open folders, search and follow a card', async ({ page }) => {
   const cookie = (await page.context().cookies()).find(c => ['auth.token', 'auth_token'].includes(c.name))
   const authorization = 'Bearer ' + decodeURIComponent(cookie!.value).replace(/^Bearer /, '')
@@ -23,7 +26,7 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     ruleId = (await made.json()).id
     await page.goto('/agents')
     await page.getByTestId('open-chart').click()
-    await expect(page.getByTestId('open-chart')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('open-chart')).toHaveAttribute('aria-current', 'page', PAGE_LOAD)
 
     // Search opens the folders that hide a match.
     await page.getByPlaceholder('Find an agent or folder…').fill(child)
@@ -74,12 +77,18 @@ test('org chart: switch views, open folders, search and follow a card', async ({
     await expect(card).toBeVisible()
 
     // An open pane follows the level, Back included.
+    // The title, not the whole header: that also names the parent folder, so it
+    // would match before the click has taken effect, and Back would then leave
+    // the page instead of going down a level.
+    const title = pane.getByTestId('pane-header').getByRole('heading')
     await page.goto(`/agents/chart?in=${childId}&pane=folders/${childId}`)
-    await expect(pane.getByTestId('pane-header')).toContainText(child)
+    await expect(title).toHaveText(child, PAGE_LOAD)
     await page.getByTestId('chart-levels').getByRole('button', { name: parent }).click()
-    await expect(pane.getByTestId('pane-header')).toContainText(parent)
+    await expect(title).toHaveText(parent)
+    await expect(page).toHaveURL(new RegExp(`in=${created[1]}`))
     await page.goBack()
-    await expect(pane.getByTestId('pane-header')).toContainText(child)
+    await expect(title).toHaveText(child)
+    await expect(page).toHaveURL(new RegExp(`in=${childId}`))
   } finally {
     if (ruleId) await page.request.delete(`/api/instructions/${ruleId}`, { headers })
     // Innermost first: a folder must be empty to be deleted.
@@ -147,7 +156,7 @@ test('org chart: see who has access, share, and create in a folder', async ({ pa
     await page.mouse.up()
     await expect.poll(width).toBe(normal + 100)
     await page.reload()
-    await expect(page.getByTestId('folder-people')).toBeVisible()
+    await expect(page.getByTestId('folder-people')).toBeVisible(PAGE_LOAD)
     await expect.poll(width).toBe(normal + 100)
 
     // An empty folder offers to fill it; what is created lands in it.

@@ -3088,6 +3088,7 @@
       "tokensSaved": "{count} Token gespart",
       "levelFull": "behalten",
       "levelSummary": "Zusammenfassung",
+      "levelAsked": "Zusammenfassung, wie gewünscht",
       "levelHidden": "ausgeblendet",
       "addedAgents": "Hinzugefügt",
       "guardStopped": "Gestoppt: Die Bedingung ist nicht erfüllt",

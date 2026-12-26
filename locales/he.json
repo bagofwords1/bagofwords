@@ -3592,6 +3592,7 @@
       "tokensSaved": "נחסכו {count} טוקנים",
       "levelFull": "נשמר",
       "levelSummary": "סיכום",
+      "levelAsked": "סיכום, כפי שביקשת",
       "levelHidden": "מוסתר",
       "addedAgents": "נוספו",
       "guardStopped": "נעצר: התנאי אינו מתקיים",
