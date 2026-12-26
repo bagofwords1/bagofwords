@@ -342,6 +342,7 @@ def get_settings(artifact) -> dict:
             "chat_enabled": bool(artifact.chat_enabled),
             "chat_data_source_ids": artifact.chat_data_source_ids,
             "chat_model_id": artifact.chat_model_id,
+            "chat_harness_id": artifact.chat_harness_id,
             "cron_schedule": artifact.cron_schedule,
             "refresh_on_view": bool(artifact.refresh_on_view),
             "prerun_visited_within_days": artifact.prerun_visited_within_days or 7,
@@ -351,6 +352,16 @@ def get_settings(artifact) -> dict:
             "slug": artifact.slug,
             "notes": artifact.notes,
             "description": getattr(artifact, "description", None)}
+
+
+async def read_settings(db, artifact, organization) -> dict:
+    """The settings as the owner's page shows them: also whether the app's
+    harness was deleted, so nobody assumes its rules still hold."""
+    from app.services.harness_service import harness_service
+
+    missing = bool(artifact.chat_harness_id) and await harness_service.get(
+        db, organization, artifact.chat_harness_id) is None
+    return {**get_settings(artifact), "chat_harness_missing": missing}
 
 
 async def _data_source_ids(db, artifact) -> list[str]:
@@ -426,6 +437,14 @@ async def check_settings(db, artifact, changes: dict, *, current_user: User, org
 
         await LLMService().validate_model_for_user(db, organization, current_user, model)
 
+    harness = changes.get("chat_harness_id")
+    if harness and harness != artifact.chat_harness_id:
+        # Whoever chooses it must be allowed to pick it; the app's viewers then
+        # run with it whether or not they could pick it themselves.
+        from app.services.harness_service import harness_service
+
+        await harness_service.require_pickable(db, organization, current_user, harness, [])
+
     cron = changes.get("cron_schedule")
     unschedule = cron is not None and (not cron.strip() or cron.strip().lower() in {"none", "null", "false"})
     if cron is not None and not unschedule:
@@ -470,6 +489,8 @@ async def set_settings(db, artifact, changes: dict, *, current_user: User, organ
         artifact.chat_data_source_ids = None if sources == ["*"] else sources
     if model is not None:
         artifact.chat_model_id = model or None
+    if changes.get("chat_harness_id") is not None:
+        artifact.chat_harness_id = changes["chat_harness_id"] or None
     if cron is not None:
         artifact.cron_schedule = None if unschedule else cron.strip()
     if unschedule:
@@ -525,4 +546,4 @@ async def set_settings(db, artifact, changes: dict, *, current_user: User, organ
         remove_retry_job(str(artifact.id))
     await _audit(db, organization, current_user, artifact, "dashboard.settings_changed",
                  {k: v for k, v in changes.items() if v is not None})
-    return get_settings(artifact)
+    return await read_settings(db, artifact, organization)

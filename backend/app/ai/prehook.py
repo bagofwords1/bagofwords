@@ -31,6 +31,8 @@ exactly as it does without a decision model.
 """
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -47,6 +49,7 @@ DECISION_AGENTS = "pick_agents"
 DECISION_CONTEXT = "trim_context"
 DECISION_SAVED_QUERY = "saved_query"
 DECISION_INSTRUCTIONS = "pick_instructions"
+DECISION_CLEAR_INSTRUCTIONS = "clear_instructions"
 DECISION_GUARD = "guard"
 
 # ── actions: what a decision may do, and when ────────────────────────────
@@ -113,10 +116,18 @@ MAX_CONTEXT_RESULTS = 24
 # During a turn a result is shortened below this and never hidden outright: its
 # digest (columns, row count, id) always stays. The bar belongs to the wording
 # of step_context_questions: on it, results only code still uses score up to
-# about 0.35 and results the agent has to read or quote score about 0.7 and up.
+# about 0.38 and results the agent has to read or edit score about 0.46 and up.
 STEP_CONTEXT_KEEP_AT = 0.4
+# A result nothing can open or load again takes a surer no.
+STEP_CONTEXT_KEEP_AT_ONLY_COPY = 0.3
 # Results shorter than this are not worth a question: hiding them saves nothing.
 MIN_RESULT_TOKENS = 150
+# During a turn the bar is higher: a short table is often needed again for the
+# final answer, and opening it again costs a whole step.
+MIN_STEP_RESULT_TOKENS = 600
+# Ends a result's short form. Without it a model made up the figures of a
+# shortened table in its answer.
+SHORT_FORM_NOTE = "(Shortened: its contents are not shown here. Open it again before you quote values from it.)"
 
 # Instructions: an advertised smart instruction is loaded in full when the
 # model is at least this sure it applies. Loading only adds context, so the
@@ -125,6 +136,15 @@ MIN_RESULT_TOKENS = 150
 INSTRUCTION_KEEP_AT = 0.6
 MAX_LOADED_INSTRUCTIONS = 6
 MAX_INSTRUCTION_CANDIDATES = 30
+# An instruction already read is cleared only below this. Low on purpose: a
+# rule dropped by mistake gives a wrong number nobody notices, while one kept
+# by mistake only costs its tokens. The bar belongs to read_instruction_questions.
+INSTRUCTION_CLEAR_BELOW = 0.15
+# During a run the decision model also sees the steps taken and what the agent
+# said, and rules that apply score higher (0.53 at the lowest, against 0.20 at
+# the start of a message), so more can go without risk to one that applies.
+STEP_INSTRUCTION_CLEAR_BELOW = 0.25
+MAX_READ_INSTRUCTIONS = 16
 
 # Saved query: one yes/no per query ("would its result, unchanged, fully
 # answer the request?"); the best must be at least SAVED_QUERY_ACT_AT.
@@ -140,6 +160,12 @@ MAX_SAVED_QUERIES = 20
 
 _MAX_STATE_CHARS = 6000
 _MAX_DESCRIPTION_CHARS = 400
+_MAX_STEP_STATE_CHARS = 9000
+_MAX_STEP_REASONING_CHARS = 800
+_MAX_SAVED_NOTES_CHARS = 1000
+_MAX_TEXT_IN_REASON = 250
+_MAX_REASONING_IN_REASON = 350
+_MAX_INSTRUCTION_TEXT_CHARS = 3000
 
 LEVEL_FULL = "full"
 LEVEL_SUMMARY = "summary"
@@ -164,6 +190,13 @@ class ResultCandidate:
     # Generated code can load the saved rows again (load_step), so they need
     # not stay in the agent's context for a later step to use them.
     loadable: bool = False
+    # Whether anything can bring the full result back (load_step, or reading
+    # it again); without that a wrong clearing costs a new query.
+    recoverable: bool = True
+    # What the agent said and reasoned when it made the call, and right after
+    # it saw the result ("not in this file, next one").
+    why: Optional[str] = None
+    then: Optional[str] = None
 
 
 @dataclass
@@ -172,6 +205,20 @@ class InstructionCandidate:
     title: str
     description: str = ""
     tables: List[str] = field(default_factory=list)
+
+
+@dataclass
+class ReadInstruction:
+    """An instruction in use that the request may not need: the agent read it,
+    or a decision loaded it. ``parts`` are the agent's own copies that may be
+    shortened (the transcript's ToolResultParts); ``unread`` are those the
+    agent has not seen yet, shortened one step later."""
+    id: str
+    title: str
+    text: str = ""
+    why: Optional[str] = None
+    parts: List[Any] = field(default_factory=list, repr=False)
+    unread: List[Any] = field(default_factory=list, repr=False)
 
 
 @dataclass
@@ -279,16 +326,45 @@ def classify_results(
     out = []
     for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
         p = _probability(answers.get(f"ctx_{i}"))
-        level = (level_for(p, keep_at=STEP_CONTEXT_KEEP_AT, hide_at=0.0) if during_turn else level_for(p))
+        bar = STEP_CONTEXT_KEEP_AT if c.recoverable else STEP_CONTEXT_KEEP_AT_ONLY_COPY
+        level = (level_for(p, keep_at=bar, hide_at=0.0) if during_turn else level_for(p))
         out.append((c, p, level))
     return out
 
 
-def is_reread(tool_name: Optional[str]) -> bool:
-    """A tool whose whole point is to read something again (``read_query``,
-    ``read_file``…). Its result is never cleaned mid-turn, and a re-read right
-    after a cleaning means that cleaning was wrong."""
-    return str(tool_name or "").startswith("read_")
+# Arguments that only name or describe a call: the same thing opened under
+# another title is still the same thing.
+_COSMETIC_ARGS = frozenset({"title", "reason", "description", "interpreted_prompt"})
+_TARGET_ARGS = frozenset({"id", "ids", "name_or_id", "path", "url", "uri"})
+
+
+def call_key(tool_name: Optional[str], args: Any) -> str:
+    """The same key means the same thing was opened the same way."""
+    args = args if isinstance(args, dict) else {}
+    kept = {k: v for k, v in args.items() if k not in _COSMETIC_ARGS and v is not None}
+    # A call that has nothing but a title is told apart by it.
+    return f"{tool_name}:{json.dumps(kept or args, sort_keys=True, default=str)}"
+
+
+def call_targets(args: Any) -> List[str]:
+    """The ids, paths and links a call opens."""
+    out: List[str] = []
+    for key, value in (args.items() if isinstance(args, dict) else ()):
+        if key in _TARGET_ARGS or key.endswith(("_id", "_ids")):
+            for v in value if isinstance(value, list) else [value]:
+                if isinstance(v, str) and len(v) >= 4:
+                    out.append(v)
+    return out
+
+
+def reopens(tool_name: Optional[str], args: Any, shortened: str) -> bool:
+    """Whether a call opens again something whose result was shortened.
+    ``shortened`` is that result's short form and its call's arguments, which
+    hold every id it can be opened by. Only ``read_*`` tools read a result
+    back: a step that loads, joins or edits by id is using it as intended."""
+    if not str(tool_name or "").startswith("read_"):
+        return False
+    return any(target in shortened for target in call_targets(args))
 
 
 # ── instructions ─────────────────────────────────────────────────────────
@@ -322,6 +398,52 @@ def select_instructions(
     picked = sorted(((c, p) for c, p in scored if p is not None and p >= keep_at),
                     key=lambda cp: cp[1], reverse=True)[:max_loaded]
     return picked, scored
+
+
+def _instruction_gist(text: str) -> str:
+    """An instruction's text for the question. A long one keeps its opening and
+    the first words of every later line, so a rule near its end still counts."""
+    text = (text or "").strip()
+    if len(text) <= _MAX_INSTRUCTION_TEXT_CHARS:
+        return text
+    head = text[: _MAX_INSTRUCTION_TEXT_CHARS * 2 // 3]
+    lines = [line.strip() for line in text[len(head):].splitlines() if line.strip()]
+    room = _MAX_INSTRUCTION_TEXT_CHARS - len(head)
+    each = max(20, min(120, room // max(1, len(lines)) - 3))
+    return (head + "\n…\n" + "\n".join(line[:each] for line in lines))[:_MAX_INSTRUCTION_TEXT_CHARS]
+
+
+def read_instruction_questions(reads: List[ReadInstruction]) -> List[dict]:
+    """Does an instruction already read apply to this request? Asked with its
+    text (its title often says little), and about what the request involves
+    rather than whether it is needed: general rules, such as a time zone or a
+    row cap, score far too low when asked as "is this needed"."""
+    out = []
+    for i, r in enumerate(reads[:MAX_READ_INSTRUCTIONS]):
+        why = f" Why the agent read it: {r.why}" if r.why else ""
+        out.append({
+            "type": "predicate",
+            "name": f"rule_{i}",
+            "instructions": (
+                "Does this instruction cover something the user request involves: its data, metrics, "
+                "terms, dates, tools or the way the result is shown? "
+                f"Instruction \"{r.title or '(untitled)'}\": {_instruction_gist(r.text)}{why}"
+            ),
+        })
+    return out
+
+
+def classify_read_instructions(
+    reads: List[ReadInstruction], answers: Dict[str, dict], during_turn: bool = False,
+) -> List[Tuple[ReadInstruction, Optional[float], bool]]:
+    """(instruction, probability it applies, whether to clear it). An
+    unanswered question clears nothing."""
+    below = STEP_INSTRUCTION_CLEAR_BELOW if during_turn else INSTRUCTION_CLEAR_BELOW
+    out = []
+    for i, r in enumerate(reads[:MAX_READ_INSTRUCTIONS]):
+        p = _probability(answers.get(f"rule_{i}"))
+        out.append((r, p, p is not None and p < below))
+    return out
 
 
 # ── saved query ──────────────────────────────────────────────────────────
@@ -428,41 +550,68 @@ def guard_stops(answer: Optional[dict], *, below: float = GUARD_STOP_BELOW) -> T
 def step_context_questions(candidates: List["ResultCandidate"]) -> List[dict]:
     """As context_questions, for results of the turn in progress.
 
-    Asks whether the agent has to *read the rows* again, not whether the work
-    needs the result: a join needs both of its inputs, but only the code does.
-    Asked the second way, a decision model answers about 50% for everything.
-    The user's own wish ("don't keep them in context") is part of the question,
-    because a decision model weighs only what it is asked, and the agent's own
-    note ("I haven't kept the rows, now I'll join them") reads as still in use."""
+    Asks whether the agent has to *read* the result again, not whether the work
+    needs it: a join needs both of its inputs, but only the code does. Asked the
+    second way, a decision model answers about 50% for everything. "Now or
+    later" is spelled out because an agent often reads something several steps
+    before it uses it. What it said when it made the call (``why``) and right
+    after it saw the result (``then``) are attached to the result: by the time
+    of the question they are no longer the latest note."""
     out = []
     for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS]):
+        why = f" Why the agent made this call: {c.why}" if c.why else ""
+        why += f" What the agent said after seeing it: {c.then}" if c.then else ""
         out.append({
             "type": "predicate",
             "name": f"ctx_{i}",
             "instructions": (
-                "Does this result's full row data have to stay in the agent's context to finish "
-                "the user request? A short summary with its columns, row count and id always stays"
+                "Does the agent have to see this result in full again, in this step or a later one, "
+                "to finish the user request? A short summary with its size and id always stays"
                 f"{', and code can load the saved data from that id' if c.loadable else ''}. "
-                "Answer yes if the agent itself still has to read, quote, explain, summarize or "
-                "compare the rows in its answer, or the user asked to keep them. Answer no if only "
-                "code or a new query will use the data, or if the user asked not to keep it in "
-                "context, even when they also want it joined or used later. "
-                f"Result of {c.tool_name}: {_clip(c.title, 300)}"
+                "Answer yes if the agent itself still has to read, quote, explain, summarize, compare "
+                "or edit what is in it, or the user asked to keep it. Answer no if only code or a new "
+                "query will use the data, if what it was read for is already done, if the agent found it "
+                "does not hold what was needed, or if the user "
+                "asked not to keep it in context, even when they also want it joined or used later. "
+                f"Result of {c.tool_name}: {_clip(c.title, 300)}{why}"
             ),
         })
     return out
 
 
-def build_step_state(prompt_text: str, done: Optional[List[str]] = None, note: Optional[str] = None) -> str:
+def _without_code(reasoning: Optional[str]) -> str:
+    """Reasoning without the code drafted in it. ``load_step("…")`` in a draft
+    reads as the agent needing the data, when only that code does."""
+    return re.sub(r"```.*?(?:```|$)", " ", reasoning or "", flags=re.S)
+
+
+def call_reason(text: Optional[str], reasoning: Optional[str]) -> Optional[str]:
+    """What the agent said, and the end of what it reasoned, right before a
+    call. The end: that is where a reasoning model settles on what to do."""
+    text = " ".join((text or "").split())
+    reasoning = " ".join(_without_code(reasoning).split())
+    if len(reasoning) > _MAX_REASONING_IN_REASON:
+        reasoning = "…" + reasoning[-_MAX_REASONING_IN_REASON:]
+    return " ".join(x for x in (_clip(text, _MAX_TEXT_IN_REASON) if text else "", reasoning) if x) or None
+
+
+def build_step_state(prompt_text: str, done: Optional[List[str]] = None, note: Optional[str] = None,
+                     reasoning: Optional[str] = None, saved_notes: Optional[str] = None) -> str:
     """What the decision model reads before a later step: the request, the
-    steps taken so far in this run, and the agent's latest note to itself."""
-    parts = [f"User request:\n{(prompt_text or '').strip()}"]
+    steps taken so far in this run, the agent's latest note to itself, the end
+    of its latest reasoning (when the model returns any), and the notes it saved."""
+    parts = [f"User request:\n{(prompt_text or '').strip()[:_MAX_STATE_CHARS]}"]
     steps = [s for s in (done or []) if s]
     if steps:
         parts.append("Steps taken so far in this run, oldest first:\n" + "\n".join(f"- {_clip(s, 200)}" for s in steps[-12:]))
     if note and note.strip():
         parts.append(f"The agent's latest note:\n{_clip(note, 600)}")
-    return "\n\n".join(parts)[:_MAX_STATE_CHARS]
+    reasoning = _without_code(reasoning).strip()
+    if reasoning:
+        parts.append(f"The agent's latest reasoning:\n{reasoning[-_MAX_STEP_REASONING_CHARS:]}")
+    if saved_notes and saved_notes.strip():
+        parts.append(f"The agent's saved notes:\n{saved_notes.strip()[:_MAX_SAVED_NOTES_CHARS]}")
+    return "\n\n".join(parts)[:_MAX_STEP_STATE_CHARS]
 
 
 # ── settings ─────────────────────────────────────────────────────────────

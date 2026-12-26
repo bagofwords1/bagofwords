@@ -132,7 +132,9 @@ async def get_harness(
 ):
     harness = await harness_service.require(db, organization, harness_id)
     await harness_service.require_manage(db, organization, current_user, harness)
-    return harness_service.to_schema(harness, can_manage=True)
+    out = harness_service.to_schema(harness, can_manage=True)
+    out.app_count = await harness_service.app_count(db, organization, harness.id)
+    return out
 
 
 @router.put("/harnesses/{harness_id}", response_model=HarnessSchema)

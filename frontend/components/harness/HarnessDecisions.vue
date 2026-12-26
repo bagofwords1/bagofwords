@@ -79,6 +79,19 @@
                     <UButton color="gray" variant="ghost" size="xs" icon="i-heroicons-x-mark" :aria-label="$t('common.close')" @click="showForm = false" />
                 </div>
                 <div class="flex-1 min-h-0 overflow-y-auto px-5 pb-4 space-y-4">
+                    <!-- Fills the form; nothing is saved until "Add". -->
+                    <div v-if="!editing" class="rounded-md border border-line-subtle bg-surface-subtle/50 px-3 py-2 space-y-2" data-testid="harness-decision-templates">
+                        <div class="text-xs font-medium text-ink">{{ $t('harnesses.templates.title') }}</div>
+                        <div v-for="key in DECISION_TEMPLATES" :key="key" class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-xs text-ink">{{ $t(`harnesses.templates.${key}.name`) }}</div>
+                                <p class="text-2xs text-ink-muted mt-0.5">{{ $t(`harnesses.templates.${key}.description`) }}</p>
+                            </div>
+                            <UButton size="xs" color="gray" class="shrink-0" :data-testid="`harness-decision-template-${key}`" @click="fillFrom(key)">
+                                {{ $t('harnesses.templates.use') }}
+                            </UButton>
+                        </div>
+                    </div>
                     <div>
                         <label for="decision-question" class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.question') }}</label>
                         <UInput id="decision-question" v-model="form.question" maxlength="300" :placeholder="$t('harnesses.decisions.form.questionPlaceholder')" data-testid="harness-decision-question" />
@@ -194,6 +207,8 @@
 </template>
 
 <script setup lang="ts">
+import { DECISION_TEMPLATES, decisionFromTemplate, type DecisionTemplateKey } from '~/utils/harnessTemplates'
+
 type Action = 'tell' | 'block' | 'record' | 'use_model' | 'add_agent' | 'start_fresh'
 type Shown = Action | 'off'
 interface Decision {
@@ -311,6 +326,10 @@ function openForm(d?: Decision) {
         target_id: d.target_id || '', answered_by: d.answered_by || '', show_in_conversation: d.show_in_conversation,
     } : {})
     showForm.value = true
+}
+
+function fillFrom(key: DecisionTemplateKey) {
+    Object.assign(form, blank(), decisionFromTemplate(key, t))
 }
 
 // A safety rule should not move when someone edits an instruction, so a new

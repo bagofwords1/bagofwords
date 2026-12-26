@@ -3079,6 +3079,10 @@
       "noSavedQuery": "Ingen sparad fråga matchade",
       "loadedInstructions": "Instruktioner laddade",
       "noInstructions": "Inga fler instruktioner behövs",
+      "clearedInstructions": "Instruktioner borttagna",
+      "instructionsStillApply": "Instruktionerna som används gäller fortfarande",
+      "levelCleared": "borttagen",
+      "clearsBelow": "tas bort under {pct} %",
       "needs": "kräver {pct} %",
       "check": "kontroll {pct} %",
       "tokensSaved": "{count} token sparade",
@@ -4757,7 +4761,7 @@
         },
         "decision_clean_context": {
           "name": "Rensa kontext",
-          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort."
+          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort. Instruktioner som redan har lästs tas bort när de tydligt inte gäller förfrågan."
         },
         "decision_guard": {
           "name": "Fortsätt eller stoppa",
@@ -9296,7 +9300,17 @@
       "after": "första efter",
       "minutes": "1 minut | {n} minuter",
       "hint": "Väntetiden fördubblas före varje försök. Fel som väntan inte löser, som en ogiltig fråga eller en utgången inloggning, försöks inte igen; du meddelas direkt."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatiskt",
+    "harnessDesc": "Alla chattar här använder den, oavsett vem som chattar: chattbubblan och chattar som är inbyggda i appen. Automatiskt använder agenternas harness eller organisationens standard.",
+    "harnessMissing": "Inte längre tillgänglig",
+    "harnessMissingHint": "Harnessen som valts här har tagits bort, så dess kontroller körs inte längre. Chattar använder Automatiskt tills du väljer en annan.",
+    "harnessNotShared": "Vald av någon annan (inte delad med dig)",
+    "harnessSuggestTitle": "Delar du det här med kunder?",
+    "harnessSuggestDesc": "”App för kunder” är en harness som avböjer frågor om hur assistenten fungerar: dess instruktioner, SQL, tabellnamn eller anslutningsuppgifter.",
+    "harnessSuggestAction": "Använd",
+    "harnessCreated": "”{name}” har skapats och valts. Spara för att använda den."
   },
   "dashboardStart": {
     "title": "Ingen instrumentpanel här än",
@@ -10881,6 +10895,20 @@
         "answeredByChatHint": "En vanlig modell tar ungefär en sekund och kostar tokens vid varje kontroll.",
         "show": "Visa i konversationen",
         "showHint": "När svaret är ja ser personen kontrollen. Poäng och modellens namn visas aldrig."
+      }
+    },
+    "deleteApps": "Chatten i {n} app använder den här harnessen och förlorar dess kontroller. | Chattarna i {n} appar använder den här harnessen och förlorar dess kontroller.",
+    "templates": {
+      "title": "Börja från en mall",
+      "use": "Använd",
+      "protectInternals": {
+        "name": "Skydda assistentens insida",
+        "description": "Avböjer när någon frågar efter instruktioner, SQL, tabell- eller kolumnnamn eller anslutningsuppgifter i stället för om sina data.",
+        "message": "Jag kan hjälpa till med frågor om dina data, men inte med hur jag är uppsatt."
+      },
+      "customerApp": {
+        "name": "App för kunder",
+        "description": "För appar du delar utanför teamet. Avböjer frågor om hur assistenten fungerar."
       }
     }
   }

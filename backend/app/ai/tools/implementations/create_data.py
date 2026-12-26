@@ -1193,6 +1193,7 @@ class CreateDataTool(Tool):
                 # step can't read the catalog, so it gets what the agent read.
                 # Off: nothing is recorded, so this adds nothing.
                 viz_section.read_items = list(getattr(context_hub, "read_instruction_items", {}).values())
+                viz_section.cleared_ids = list(getattr(context_hub, "cleared_instruction_ids", None) or [])
                 viz_instructions = viz_section.render() or ""
             except Exception:
                 viz_instructions = ""

@@ -14,6 +14,8 @@ Attaching a harness to an agent changes how that agent runs for everyone, so
 it needs ``manage`` on the agent as well.
 
 Which harness a run uses, first match:
+  0. in an app's chat, the harness the app's owner chose: nothing the viewer
+     sends or stores changes it, and it needs no ``use`` from them;
   1. the one named on the message, then the one picked for the conversation,
      when this person may pick it and it fits the conversation's agents;
   2. the harness attached to the conversation's agents;
@@ -299,6 +301,9 @@ class HarnessService:
         harness.data_sources = agents
         db.add(harness)
         await db.flush()
+        from app.services.harness_decision_service import harness_decision_service
+        for position, decision in enumerate(data.decisions):
+            db.add(await harness_decision_service.build(db, organization, harness, decision, position))
         if harness.is_default:
             await self._clear_other_defaults(db, organization, harness.id)
         await self._grant_owner(db, organization, harness, user)
@@ -561,6 +566,32 @@ class HarnessService:
             return agent_harness
         return next((h for h in harnesses if h.is_default and not _agent_ids(h)), None)
 
+    async def _app_harness(self, db: AsyncSession, organization, thread) -> Optional[Harness]:
+        """The harness of the app a viewer's chat thread belongs to; None for
+        Automatic, or when the chosen one was deleted. Read on every turn, so
+        an owner's change applies to the next message."""
+        from app.models.artifact import Artifact
+        from app.models.report import Report
+        app = None
+        if thread.source_artifact_id:
+            app = await db.get(Artifact, str(thread.source_artifact_id))
+        elif thread.forked_from_id:   # the bubble on a conversation's old /r link
+            from app.services.conversation_dashboard import dashboard_of
+            source = await db.get(Report, str(thread.forked_from_id))
+            app = await dashboard_of(db, source) if source is not None else None
+        harness_id = getattr(app, "chat_harness_id", None)
+        harness = await self.get(db, organization, harness_id)
+        if harness_id and harness is None:
+            logger.warning("harness: app %s names a deleted harness; its chat runs with Automatic", app.id)
+        return harness
+
+    async def app_count(self, db: AsyncSession, organization, harness_id: str) -> int:
+        """How many apps' chats run with this harness."""
+        from app.models.artifact import Artifact
+        return int((await db.execute(select(func.count()).select_from(Artifact).where(
+            Artifact.organization_id == str(organization.id), Artifact.chat_harness_id == str(harness_id),
+            Artifact.deleted_at.is_(None)))).scalar() or 0)
+
     async def resolve_for_run(self, db: AsyncSession, organization, user, report,
                               requested_id: Optional[str] = None) -> Optional[Harness]:
         """The harness one turn runs with. Never raises: a harness that was
@@ -568,6 +599,11 @@ class HarnessService:
         model id is."""
         try:
             agent_ids = self._report_agent_ids(report)
+            if getattr(report, "report_type", None) == "artifact_chat":
+                # The app's owner decides. The thread belongs to the viewer, so
+                # neither the message nor the thread's own choice is read.
+                return (await self._app_harness(db, organization, report)
+                        or await self.automatic(db, organization, agent_ids))
             for candidate_id in (requested_id, getattr(report, "harness_id", None)):
                 harness = await self.get(db, organization, candidate_id)
                 if harness is None or not self._fits(harness, agent_ids):

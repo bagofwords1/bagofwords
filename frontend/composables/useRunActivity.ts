@@ -41,6 +41,9 @@
  *   cards…) are returned as `deliverableIds` so the page can keep them
  *   reachable below the final message while the steps are collapsed.
  */
+// The extension lets node's unit tests load it without a bundler too.
+import { isDecisionShown } from '../utils/decisionStep.ts'
+
 // Kept local rather than imported from useBlockGrouping: both modules stay
 // dependency-free so `node tests/unit/*.mjs` can load them without a bundler.
 // The two predicates mirror isBlockFailed / blockHasMessage there.
@@ -661,7 +664,8 @@ const GROUP_ICONS: Record<string, string> = {
     group. A deliverable call (a dashboard, an instruction, a doc… — see
     DELIVERABLE_TOOLS) is always its own one-call group, so its card renders as
     a plain row instead of hiding behind a generic "Created and updated
-    results" header. */
+    results" header. A decision step is its own row too, live as after a
+    reload; one the conversation does not show takes no part in grouping. */
 export function computeRunToolGroups(blocks: any[], breakBefore?: (block: any) => boolean, settled = true): RunToolGroup[] {
   const groups: RunToolGroup[] = []
   let group: RunToolGroup | undefined
@@ -669,8 +673,9 @@ export function computeRunToolGroups(blocks: any[], breakBefore?: (block: any) =
     if (blockHasMessage(block) || breakBefore?.(block)) group = undefined
     const te = block.tool_execution
     if (!te) { group = undefined; continue }
+    if (!isDecisionShown(te)) continue
     const name = String(te.tool_name || '')
-    const standalone = isDeliverableTool(name)
+    const standalone = isDeliverableTool(name) || name === 'decision'
     if (standalone) group = undefined
     const category = toolCategory(name)
     if (!group) {

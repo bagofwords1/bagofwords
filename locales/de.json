@@ -3079,6 +3079,10 @@
       "noSavedQuery": "Keine gespeicherte Abfrage passt",
       "loadedInstructions": "Anweisungen geladen",
       "noInstructions": "Keine weiteren Anweisungen nötig",
+      "clearedInstructions": "Anweisungen entfernt",
+      "instructionsStillApply": "Die verwendeten Anweisungen gelten weiterhin",
+      "levelCleared": "entfernt",
+      "clearsBelow": "wird unter {pct} % entfernt",
       "needs": "benötigt {pct} %",
       "check": "Prüfung {pct} %",
       "tokensSaved": "{count} Token gespart",
@@ -4757,7 +4761,7 @@
         },
         "decision_clean_context": {
           "name": "Kontext bereinigen",
-          "description": "Zeigt frühere Ergebnisse vollständig, gekürzt oder ausgeblendet, je nachdem, wie sehr die Anfrage sie noch braucht. „Einmal pro Runde“ umfasst die Ergebnisse früherer Runden. „Bei jedem Schritt“ umfasst auch die Ergebnisse der laufenden Runde, nachdem der Agent sie einmal gelesen hat. Es wird nichts gelöscht."
+          "description": "Zeigt frühere Ergebnisse vollständig, gekürzt oder ausgeblendet, je nachdem, wie sehr die Anfrage sie noch braucht. „Einmal pro Runde“ umfasst die Ergebnisse früherer Runden. „Bei jedem Schritt“ umfasst auch die Ergebnisse der laufenden Runde, nachdem der Agent sie einmal gelesen hat. Es wird nichts gelöscht. Bereits gelesene Anweisungen werden entfernt, wenn sie eindeutig nicht zur Anfrage passen."
         },
         "decision_guard": {
           "name": "Fortfahren oder stoppen",
@@ -9296,7 +9300,17 @@
       "after": "zuerst nach",
       "minutes": "1 Minute | {n} Minuten",
       "hint": "Die Wartezeit verdoppelt sich vor jedem Versuch. Fehler, die Warten nicht behebt, etwa eine ungültige Abfrage oder eine abgelaufene Anmeldung, werden nicht wiederholt; Sie werden sofort informiert."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatisch",
+    "harnessDesc": "Jeder Chat hier läuft damit, egal wer chattet: die Chat-Blase und in die App eingebaute Chats. „Automatisch“ verwendet das Harness der Agenten oder den Standard Ihrer Organisation.",
+    "harnessMissing": "Nicht mehr verfügbar",
+    "harnessMissingHint": "Das hier gewählte Harness wurde gelöscht, seine Prüfungen laufen nicht mehr. Chats verwenden „Automatisch“, bis Sie ein anderes wählen.",
+    "harnessNotShared": "Von jemand anderem gewählt (nicht mit Ihnen geteilt)",
+    "harnessSuggestTitle": "Teilen Sie dies mit Kunden?",
+    "harnessSuggestDesc": "„App für Kunden“ ist ein Harness, das Fragen zur Funktionsweise des Assistenten ablehnt: Anweisungen, SQL, Tabellennamen oder Verbindungsdaten.",
+    "harnessSuggestAction": "Verwenden",
+    "harnessCreated": "„{name}“ erstellt und ausgewählt. Speichern Sie, um es anzuwenden."
   },
   "dashboardStart": {
     "title": "Hier gibt es noch kein Dashboard",
@@ -10881,6 +10895,20 @@
         "answeredByChatHint": "Ein normales Modell braucht etwa eine Sekunde und verbraucht bei jeder Prüfung Tokens.",
         "show": "In der Unterhaltung anzeigen",
         "showHint": "Bei Ja sieht die Person die Prüfung. Werte und der Name des Modells werden nie angezeigt."
+      }
+    },
+    "deleteApps": "Der Chat von {n} App verwendet dieses Harness und verliert dessen Prüfungen. | Die Chats von {n} Apps verwenden dieses Harness und verlieren dessen Prüfungen.",
+    "templates": {
+      "title": "Mit einer Vorlage beginnen",
+      "use": "Verwenden",
+      "protectInternals": {
+        "name": "Interna des Assistenten schützen",
+        "description": "Lehnt ab, wenn jemand nach Anweisungen, SQL, Tabellen- oder Spaltennamen oder Verbindungsdaten fragt statt nach den eigenen Daten.",
+        "message": "Ich helfe gern bei Fragen zu Ihren Daten, aber nicht dazu, wie ich eingerichtet bin."
+      },
+      "customerApp": {
+        "name": "App für Kunden",
+        "description": "Für Apps, die Sie außerhalb Ihres Teams teilen. Lehnt Fragen zur Funktionsweise des Assistenten ab."
       }
     }
   }

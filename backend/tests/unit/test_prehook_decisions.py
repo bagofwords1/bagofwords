@@ -380,10 +380,59 @@ def test_during_a_turn_a_result_is_shortened_but_never_hidden():
     assert levels == [prehook.LEVEL_SUMMARY, prehook.LEVEL_SUMMARY, prehook.LEVEL_FULL, prehook.LEVEL_FULL]
 
 
-@pytest.mark.parametrize("tool,reread", [("read_query", True), ("read_file", True), ("create_data", False),
-                                         ("describe_entity", False), ("", False), (None, False)])
-def test_rereads_are_recognized(tool, reread):
-    assert prehook.is_reread(tool) is reread
+def test_a_result_nothing_can_bring_back_takes_a_surer_no():
+    between = (prehook.STEP_CONTEXT_KEEP_AT + prehook.STEP_CONTEXT_KEEP_AT_ONLY_COPY) / 2
+    results = [prehook.ResultCandidate(key=str(i), tool_name="create_data", title="t", recoverable=r)
+               for i, r in enumerate((True, False))]
+    answers = {f"ctx_{i}": _yes(f"ctx_{i}", between) for i in range(2)}
+    levels = [level for _, _, level in prehook.classify_results(results, answers, during_turn=True)]
+    assert levels == [prehook.LEVEL_SUMMARY, prehook.LEVEL_FULL]
+
+
+@pytest.mark.parametrize("tool,args,again", [
+    ("read_query", {"query_id": "query-1"}, True),
+    ("read_artifact", {"artifact_id": "other-9"}, False),
+    # Using a result by its id is not opening it again.
+    ("edit_artifact", {"query_id": "query-1"}, False),
+    ("create_data", {"title": "Join", "query_id": "query-1"}, False),
+])
+def test_opening_a_shortened_result_again_is_recognized_by_its_id(tool, args, again):
+    assert prehook.reopens(tool, args, "create_data — 10 rows; query_id: query-1") is again
+
+
+def test_the_same_call_under_another_title_is_the_same_call():
+    assert prehook.call_key("read_file", {"file_id": "f1", "title": "A"}) == prehook.call_key("read_file", {"title": "B", "file_id": "f1"})
+    assert prehook.call_key("read_file", {"file_id": "f1", "page_range": "1-2"}) != prehook.call_key("read_file", {"file_id": "f1"})
+
+
+def test_the_reason_keeps_what_was_said_and_the_end_of_the_reasoning():
+    reason = prehook.call_reason("Reading the contract", "first thoughts " + "x " * 400 + "I will summarize it at the end")
+    assert reason.startswith("Reading the contract") and reason.endswith("I will summarize it at the end")
+    assert "first thoughts" not in reason and len(reason) < 700
+    assert prehook.call_reason("", None) is None
+
+
+def test_step_state_carries_the_latest_reasoning_and_saved_notes():
+    state = prehook.build_step_state("Do it", ["read_file: a"], "note", "old " * 500 + "decided: join by id", "1. load 2. join")
+    assert "decided: join by id" in state and "1. load 2. join" in state
+    assert len(state) < 9001
+
+
+def test_a_long_instruction_is_asked_about_with_every_part_of_it():
+    text = "Intro rule\n" + "\n".join(f"Rule {i}: " + "detail " * 60 for i in range(30))
+    [question] = prehook.read_instruction_questions([prehook.ReadInstruction(id="1", title="Rules", text=text)])
+    assert "Rule 0:" in question["instructions"] and "Rule 29:" in question["instructions"]
+    assert len(question["instructions"]) < 3600
+
+
+def test_an_instruction_is_cleared_only_on_a_clear_no():
+    reads = [prehook.ReadInstruction(id=str(i), title=str(i)) for i in range(3)]
+    answers = {"rule_0": _yes("rule_0", prehook.INSTRUCTION_CLEAR_BELOW - 0.01),
+               "rule_1": _yes("rule_1", prehook.INSTRUCTION_CLEAR_BELOW)}
+    assert [clear for _, _, clear in prehook.classify_read_instructions(reads, answers)] == [True, False, False]
+    # During a run the bar is higher, for the first look and the second.
+    during = prehook.classify_read_instructions(reads, answers, during_turn=True)
+    assert [clear for _, _, clear in during] == [True, True, False]
 
 
 def _agent_mid_turn(probability, *, load_step):
@@ -455,3 +504,248 @@ async def test_loading_is_not_offered_when_the_organization_has_it_off():
     await agent._run_prestep_decisions(2, "load both, join them")
     assert len(model.asked) == 2
     assert not any("load the saved data" in q["instructions"] for q in model.asked)
+
+
+def _reads(agent, *batches):
+    """Put tool calls on the agent's transcript, one batch per step."""
+    from app.ai.context.parts import ToolCallPart
+    from app.ai.context.result_parts import build_result_part
+    for batch in batches:
+        agent.transcript.add_assistant_step(calls=[ToolCallPart(id=c, tool_name=t, args=a, why=w) for c, t, a, w, _ in batch])
+        agent.transcript.add_tool_results([build_result_part(call_id=c, tool_name=t, observation=o) for c, t, _, _, o in batch])
+
+
+def _instruction(call_id, iid, *, kind="instruction", text="rule " * 300, why=None):
+    return (call_id, "read_instruction", {"short_id": iid[:8]}, why, {
+        "summary": f"Read instruction '{iid}'", "text": text,
+        "artifacts": [{"type": "instruction_read_result", "id": iid, "title": iid, "kind": kind}]})
+
+
+def _file(call_id, fid, why=None):
+    return (call_id, "read_file", {"file_id": fid}, why, {"summary": f"Read {fid}", "content": "x" * 9000, "file_id": fid})
+
+
+def _agent(probability, *, history=()):
+    """An agent with an empty turn in progress, after ``history`` batches."""
+    from app.ai.context.context_hub import ContextHub
+    from app.ai.context.sections.instructions_section import InstructionsSection
+    from app.ai.context.transcript import Transcript
+    agent, model, recorded = _agent_mid_turn(probability, load_step=True)
+    hub = ContextHub.__new__(ContextHub)
+    hub._static_cache = {"instructions": InstructionsSection(on_demand=True)}
+    hub.read_instruction_items, hub.smart_on_demand = {}, True
+    hub.cleared_instruction_ids, hub.kept_instruction_ids = set(), set()
+    agent.context_hub, agent.transcript = hub, Transcript()
+    agent.transcript.add_user_text("revenue by country")
+    _reads(agent, *history)
+    agent.transcript.history_turn_count = len(agent.transcript.turns)
+    return agent, model, recorded
+
+
+def _item(iid, **kw):
+    from app.ai.context.sections.instructions_section import InstructionItem
+    return InstructionItem(id=iid, title=iid, text=f"text of {iid}", load_mode="intelligent", **kw)
+
+
+def _shown(agent):
+    return {p.call_id: p.model_text() for t in agent.transcript.turns for p in t.parts if hasattr(p, "outcome")}
+
+
+def _code_writer_gets(agent):
+    return agent.context_hub._static_cache["instructions"].render()
+
+
+@pytest.mark.asyncio
+async def test_what_was_read_once_can_be_shortened_and_the_reason_is_part_of_the_question():
+    agent, model, _ = _agent(0.1)
+    _reads(agent, [_file("a", "file-a", "I will quote it at the end")], [_file("b", "file-b")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    assert len(model.asked) == 1 and "I will quote it at the end" in model.asked[0]["instructions"]
+    assert len(_shown(agent)["a"]) < 500 < len(_shown(agent)["b"])
+
+
+@pytest.mark.asyncio
+async def test_what_the_agent_opens_again_stays_and_ends_the_cleaning():
+    agent, model, _ = _agent(0.1)
+    _reads(agent, [_file("a", "file-a")], [_file("b", "file-b")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    _reads(agent, [_file("a2", "file-a")], [_file("c", "file-c")])
+    model.asked = []
+    await agent._run_prestep_decisions(4, "revenue by country")
+    assert model.asked == []
+    assert len(_shown(agent)["a2"]) > 500
+
+
+@pytest.mark.asyncio
+async def test_opening_something_twice_keeps_the_second_copy():
+    agent, model, _ = _agent(0.1)
+    _reads(agent, [_file("a", "file-a")], [_file("a2", "file-a")], [_file("c", "file-c")])
+    await agent._run_prestep_decisions(3, "revenue by country")
+    shown = _shown(agent)
+    assert len(shown["a"]) < 500 < len(shown["a2"])
+
+
+@pytest.mark.asyncio
+async def test_an_irrelevant_instruction_leaves_the_code_writer_at_once_and_the_agent_a_step_later():
+    agent, model, recorded = _agent(0.05)
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a", "instr-0001", why="maybe it covers revenue")])
+    assert "text of instr-0001" in _code_writer_gets(agent)
+
+    await agent._run_prestep_decisions(1, "revenue by country")
+    assert "text of instr-0001" not in _code_writer_gets(agent)
+    assert "rule rule" in _shown(agent)["a"]  # the agent has not read it yet
+    assert "maybe it covers revenue" in model.asked[0]["instructions"]
+
+    _reads(agent, [_file("b", "file-b")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    assert "rule rule" not in _shown(agent)["a"]
+    assert "instr-0001" in _shown(agent)["a"] and "read it again" in _shown(agent)["a"]
+    [first, *_] = [r for a, r, _ in recorded if a == prehook.DECISION_CLEAR_INSTRUCTIONS]
+    assert first["picked"] == [{"id": "instr-0001", "name": "instr-0001"}]
+
+    # Settled: not asked about a third time.
+    _reads(agent, [_file("c", "file-c")])
+    await agent._run_prestep_decisions(3, "revenue by country")
+    assert not any(q["name"].startswith("rule_") for q in model.asked)
+
+
+@pytest.mark.asyncio
+async def test_an_instruction_read_again_comes_back_for_the_rest_of_the_turn():
+    agent, model, _ = _agent(0.05)
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a", "instr-0001")])
+    await agent._run_prestep_decisions(1, "revenue by country")
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a2", "instr-0001")], [_file("b", "file-b")])
+    await agent._run_prestep_decisions(3, "revenue by country")
+    assert "text of instr-0001" in _code_writer_gets(agent)
+    assert "rule rule" in _shown(agent)["a2"]
+
+
+@pytest.mark.asyncio
+async def test_a_second_look_can_bring_an_instruction_back():
+    agent, model, _ = _agent(0.05)
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a", "instr-0001")])
+    await agent._run_prestep_decisions(1, "revenue by country")
+    agent2, model2, _ = _agent(0.9)
+    agent._prehook_decision_llm = agent2._prehook_decision_llm
+    _reads(agent, [_file("b", "file-b")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    assert "text of instr-0001" in _code_writer_gets(agent)
+    assert "rule rule" in _shown(agent)["a"]
+
+
+@pytest.mark.asyncio
+async def test_skills_and_always_on_instructions_are_never_asked_about():
+    agent, model, _ = _agent(0.0)
+    agent.context_hub._static_cache["instructions"].items = [_item("instr-0002", load_reason="always"),
+                                                             _item("instr-0003", load_reason="decision:0.73")]
+    _reads(agent, [_instruction("a", "skill-001", kind="skill"), _instruction("b", "instr-0002")], [_file("c", "file-c")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    # Only what a decision had loaded by its title is checked with its text.
+    [question] = model.asked
+    assert "text of instr-0003" in question["instructions"]
+    given = _code_writer_gets(agent)
+    assert "text of instr-0002" in given and "text of instr-0003" not in given
+    # The planner's prompt is unchanged, and so is what it cached.
+    assert "text of instr-0003" in agent.context_hub._static_cache["instructions"].render(include_catalog=True)
+    assert "rule rule" in _shown(agent)["a"] and "rule rule" in _shown(agent)["b"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("probability,given", [(0.05, False), (0.6, True)])
+async def test_a_new_message_checks_what_earlier_ones_read(probability, given):
+    agent, model, recorded = _agent(probability, history=[[_instruction("a", "instr-0001")]])
+    agent.organization_settings._values.update(decision_clean_context="turn", decision_saved_query="off")
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    agent.context_hub.record_instruction_read(_item("instr-0009"))  # read in a message no longer in the transcript
+    agent._prehook_state = lambda text: text
+    await agent._run_prehook_context_decisions("list our plans")
+    assert len(model.asked) == 2 and all(q["name"].startswith("rule_") for q in model.asked)
+    assert ("text of instr-0001" in _code_writer_gets(agent)) is given
+    assert ("text of instr-0009" in _code_writer_gets(agent)) is given
+    assert ("rule rule" in _shown(agent)["a"]) is given
+    [(action, _, loop_index)] = recorded
+    assert (action, loop_index) == (prehook.DECISION_CLEAR_INSTRUCTIONS, 0)
+
+
+@pytest.mark.asyncio
+async def test_a_saved_result_can_be_read_back_even_when_code_cannot_load_it():
+    between = (prehook.STEP_CONTEXT_KEEP_AT + prehook.STEP_CONTEXT_KEEP_AT_ONLY_COPY) / 2
+    agent, _, recorded = _agent_mid_turn(between, load_step=False)
+    await agent._run_prestep_decisions(2, "load both, join them")
+    [(_, result, _)] = recorded
+    # "saved" has an id to read it by; "unsaved" exists only in the context.
+    assert [i["level"] for i in result["items"]] == [prehook.LEVEL_SUMMARY, prehook.LEVEL_FULL]
+
+
+@pytest.mark.asyncio
+async def test_what_the_agent_said_after_seeing_a_result_is_part_of_the_question():
+    agent, model, _ = _agent(0.1)
+    _reads(agent, [_file("a", "file-a", "Opening the first file")], [_file("b", "file-b", "Not this one, opening the second")],
+           [_file("c", "file-c", "Found it")])
+    await agent._run_prestep_decisions(3, "find the owners")
+    first, second = (q["instructions"] for q in model.asked)
+    assert "Opening the first file" in first and "after seeing it: Not this one" in first and "Found it" not in first
+    assert "after seeing it: Found it" in second
+
+
+@pytest.mark.asyncio
+async def test_a_short_result_stays_during_a_turn_but_not_on_the_next_message():
+    from app.ai.context.parts import ToolResultPart
+    agent, _, recorded = _agent_mid_turn(0.01, load_step=True)
+    results = [p for t in agent.transcript.turns for p in t.parts if isinstance(p, ToolResultPart)]
+    for part in results:
+        part.tokens = prehook.MIN_STEP_RESULT_TOKENS - 1
+    assert agent._prehook_result_candidates(current_turn=True) == []
+    agent.transcript.history_turn_count = len(agent.transcript.turns)
+    assert agent._prehook_result_candidates()
+
+
+def test_the_short_form_of_a_table_names_the_query_that_reopens_it():
+    from app.ai.agent_v2 import _name_query
+    from app.ai.context.result_parts import digest_of
+    observation = {"summary": "Created data", "step_id": "step-1"}
+    _name_query("create_data", observation, "step-1", SimpleNamespace(id="query-1"))
+    assert "query_id: query-1" in digest_of("create_data", observation)
+    # Another tool that reports a step did not create the invocation's query.
+    loaded = {"step_id": "step-9"}
+    _name_query("load_step", loaded, "step-9", SimpleNamespace(id="query-1"))
+    assert "query_id" not in loaded
+
+
+@pytest.mark.asyncio
+async def test_a_shortened_result_says_its_contents_are_not_shown():
+    agent, _, _ = _agent_mid_turn(0.01, load_step=True)
+    await agent._run_prestep_decisions(2, "load both, join them")
+    shown = [m for m in str(agent.transcript.to_model_messages()).split("rows from") if prehook.SHORT_FORM_NOTE in m]
+    assert shown
+    assert all(m.count(prehook.SHORT_FORM_NOTE) == 1 for m in shown)
+
+
+@pytest.mark.asyncio
+async def test_a_clear_the_second_look_confirms_is_shown_once():
+    agent, _, recorded = _agent(0.05)
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a", "instr-0001")])
+    await agent._run_prestep_decisions(1, "seats per country")
+    _reads(agent, [_file("b", "file-b", "The helpdesk rule does not apply")])
+    await agent._run_prestep_decisions(2, "seats per country")
+    clears = [r for r in recorded if r[0] == prehook.DECISION_CLEAR_INSTRUCTIONS]
+    assert len(clears) == 1
+    assert clears[0][1]["tokens_saved"] > 0
+    assert "rule rule" not in _shown(agent)["a"]
+
+
+def test_code_drafted_in_the_reasoning_is_not_a_reason_to_see_the_data():
+    reasoning = """The user wants them joined.
+```python
+events = load_step("a"); orgs = load_step("b")
+```
+Quote the three rules at the end."""
+    why = prehook.call_reason("Joining now", reasoning)
+    assert "load_step" not in why and "joined" in why and "three rules" in why
+    # Cut off in the middle of a draft.
+    assert "load_step" not in prehook.build_step_state("join them", reasoning='Join.\n```python\nx = load_step("a")')

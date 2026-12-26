@@ -88,6 +88,10 @@ class InstructionsSection(ContextSection):
     # they get these in full via render(). The planner (include_catalog=True)
     # doesn't: it already has the text from its own read.
     read_items: List[InstructionItem] = []
+    # Instructions found not to apply to this request (app.ai.prehook): left out
+    # of what tool-less consumers get. The planner's prompt keeps them, so its
+    # prompt cache survives; its own reads are shortened in the transcript.
+    cleared_ids: List[str] = []
     # Org setting smart_instructions_on_demand, as resolved by the builder.
     # Only changes the catalog's intro text; what is listed vs loaded is
     # decided by the builder.
@@ -106,6 +110,9 @@ class InstructionsSection(ContextSection):
         if not include_catalog and self.read_items:
             seen = {i.id for i in loaded}
             loaded += [i for i in self.read_items if i.id not in seen]
+        if not include_catalog and self.cleared_ids:
+            cleared = set(self.cleared_ids)
+            loaded = [i for i in loaded if i.id not in cleared]
         if not loaded and not self.skills and not (include_catalog and self.available_instructions):
             return ""
         rendered: List[str] = []

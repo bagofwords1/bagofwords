@@ -369,6 +369,8 @@
                                             option-attribute="label" size="sm" :disabled="!canSettings" :ui="{ rounded: 'rounded-lg' }" />
                                         <p class="text-2xs text-ink-muted mt-1">{{ $t('dashboardSettings.modelDesc') }}</p>
                                     </div>
+                                    <ChatHarnessPicker v-if="!loading" v-model="chatHarnessId" :missing="chatHarnessMissing"
+                                        :disabled="!canSettings" :app-name="title || ''" />
                                 </div>
 
                                 <div class="py-3" data-testid="chat-settings">
@@ -476,6 +478,7 @@ import HistoryNotes from './history/HistoryNotes.vue'
 import HistoryRefreshes from './history/HistoryRefreshes.vue'
 import DashboardAccessPanel from './DashboardAccessPanel.vue'
 import DashboardEmbedPanel from './DashboardEmbedPanel.vue'
+import ChatHarnessPicker from './ChatHarnessPicker.vue'
 import HistoryOwner from './history/HistoryOwner.vue'
 import DeleteDashboardModal from '~/components/dashboards/DeleteDashboardModal.vue'
 import ArtifactResourceExplorer from '~/components/ArtifactResourceExplorer.vue'
@@ -703,6 +706,9 @@ const chatModelOptions = computed(() => {
     }
     return options
 })
+// The harness every chat here runs with, whoever is chatting; '' = Automatic.
+const chatHarnessId = ref('')
+const chatHarnessMissing = ref(false)
 const runAsCreator = ref(false)
 const hasRls = ref(false)
 const hasUserScoped = ref(false)
@@ -790,6 +796,7 @@ function current(): Record<string, any> {
         chat_enabled: chatEnabled.value,
         chat_data_source_ids: chatIdsPayload(),
         chat_model_id: chatModelId.value === INHERIT_MODEL ? '' : chatModelId.value,
+        chat_harness_id: chatHarnessId.value,
         shared_run_identity: runAsCreator.value ? 'creator' : 'viewer',
         slug: slugDraft.value.trim(),
         description: descriptionDraft.value.trim(),
@@ -851,6 +858,8 @@ async function load() {
             orgAgents.value = (((data.value as any[]) || [])).map((a: any) => ({ id: String(a.id), name: a.name }))
         }).catch(() => {})
         chatModelId.value = st.chat_model_id || INHERIT_MODEL
+        chatHarnessId.value = st.chat_harness_id || ''
+        chatHarnessMissing.value = st.chat_harness_missing === true
         // Image-generation models can't chat; the server also rejects them.
         chatModels.value = ((modelsRes.data.value as any[]) || []).filter((m: any) => !m?.supports_image_generation).map((m: any) => ({
             id: m.id, name: m.name || m.model_id, provider: m.provider?.name, isDefault: !!m.is_default,

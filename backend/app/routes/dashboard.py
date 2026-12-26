@@ -651,7 +651,7 @@ async def get_dashboard_settings(
     organization: Organization = Depends(get_current_organization),
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
-    return dashboard_settings_service.get_settings(artifact)
+    return await dashboard_settings_service.read_settings(db, artifact, organization)
 
 
 @router.get("/artifacts/{dashboard_id}/prerun-estimate")

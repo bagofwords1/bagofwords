@@ -156,6 +156,23 @@ class HarnessDecisionService:
 
     # ── writing ──────────────────────────────────────────────────────────
 
+    async def build(self, db: AsyncSession, organization, harness: Optional[Harness],
+                    data: HarnessDecisionCreate, position: int) -> HarnessDecision:
+        """The checked row for a new decision. The caller has checked who may
+        add it, and commits."""
+        target = await self._check_refs(db, organization, data.action, data.target_id, data.answered_by)
+        return HarnessDecision(
+            action_target_id=target, answered_by_model_id=data.answered_by or None,
+            show_in_conversation=data.show_in_conversation,
+            organization_id=str(organization.id), harness_id=str(harness.id) if harness else None,
+            question=data.question.strip(), yes_when=_text(data.yes_when), when=data.when,
+            sensitivity=data.sensitivity, action=data.action, note=_text(data.note),
+            reads_result=bool(data.reads_result and data.when == "step"),
+            reads_instructions=bool(data.reads_instructions),
+            is_locked=bool(data.is_locked and harness is None),
+            position=position,
+        )
+
     async def create(self, db: AsyncSession, organization, user, harness_id: str,
                      data: HarnessDecisionCreate) -> HarnessDecisionSchema:
         harness = await self._harness(db, organization, harness_id)
@@ -165,18 +182,8 @@ class HarnessDecisionService:
             raise AppError(ErrorCode.HARNESS_DECISION_LIMIT,
                            f"At most {rules.MAX_DECISIONS} decisions can be set here.", status_code=422,
                            params={"limit": rules.MAX_DECISIONS})
-        target = await self._check_refs(db, organization, data.action, data.target_id, data.answered_by)
-        row = HarnessDecision(
-            action_target_id=target, answered_by_model_id=data.answered_by or None,
-            show_in_conversation=data.show_in_conversation,
-            organization_id=str(organization.id), harness_id=str(harness.id) if harness else None,
-            question=data.question.strip(), yes_when=_text(data.yes_when), when=data.when,
-            sensitivity=data.sensitivity, action=data.action, note=_text(data.note),
-            reads_result=bool(data.reads_result and data.when == "step"),
-            reads_instructions=bool(data.reads_instructions),
-            is_locked=bool(data.is_locked and harness is None),
-            position=(max((r.position or 0) for r in existing) + 1) if existing else 0,
-        )
+        row = await self.build(db, organization, harness, data,
+                               (max((r.position or 0) for r in existing) + 1) if existing else 0)
         db.add(row)
         await db.commit()
         await db.refresh(row)

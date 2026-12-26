@@ -95,6 +95,9 @@ class Artifact(BaseSchema):
     chat_enabled = Column(Boolean, nullable=False, default=False, server_default='0')
     chat_data_source_ids = Column(JSON, nullable=True)
     chat_model_id = Column(String(36), nullable=True)  # llm_models id or 'org_default'; no FK
+    # The harness every chat on this app runs with (harnesses id, no FK); NULL =
+    # Automatic. A deleted harness stays named here so the owner is told.
+    chat_harness_id = Column(String(36), nullable=True)
     cron_schedule = Column(String, nullable=True)
     refresh_on_view = Column(Boolean, nullable=False, default=True, server_default='1')
     # A scheduled per-reader dashboard prepares the charts of the people who

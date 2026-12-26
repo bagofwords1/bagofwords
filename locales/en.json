@@ -3624,6 +3624,10 @@
       "noSavedQuery": "No saved query matched",
       "loadedInstructions": "Loaded instructions",
       "noInstructions": "No further instructions needed",
+      "clearedInstructions": "Cleared instructions",
+      "instructionsStillApply": "Instructions in use still apply",
+      "levelCleared": "cleared",
+      "clearsBelow": "clears below {pct}%",
       "needs": "needs {pct}%",
       "check": "check {pct}%",
       "tokensSaved": "{count} tokens saved",
@@ -5710,7 +5714,7 @@
         },
         "decision_clean_context": {
           "name": "Clean context",
-          "description": "Show earlier results in full, shortened or hidden by how much the request still needs them. Once a turn covers earlier turns' results. Every step also covers results of the turn in progress, after the agent has read them once. Nothing is deleted."
+          "description": "Show earlier results in full, shortened or hidden by how much the request still needs them. Once a turn covers earlier turns' results. Every step also covers results of the turn in progress, after the agent has read them once. Nothing is deleted. Instructions already read are cleared when they clearly do not apply to the request."
         },
         "decision_guard": {
           "name": "Continue or stop",
@@ -11238,7 +11242,17 @@
       "after": "first after",
       "minutes": "1 minute | {n} minutes",
       "hint": "The wait doubles before each try. Failures that waiting won't fix, like an invalid query or an expired sign-in, aren't retried; you're told about them at once."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatic",
+    "harnessDesc": "Every chat here runs with it, whoever is chatting: the chat bubble and chats built into the app. Automatic uses the agents' harness, or your organization's default.",
+    "harnessMissing": "No longer available",
+    "harnessMissingHint": "The harness chosen here was deleted, so its checks no longer run. Chats use Automatic until you choose another.",
+    "harnessNotShared": "Chosen by someone else (not shared with you)",
+    "harnessSuggestTitle": "Sharing this with customers?",
+    "harnessSuggestDesc": "“App for customers” is a harness that declines questions about how the assistant works: its instructions, SQL, table names or connection details.",
+    "harnessSuggestAction": "Use it",
+    "harnessCreated": "“{name}” created and chosen. Save to apply it."
   },
   "dashboardDelete": {
     "action": "Delete",
@@ -13048,6 +13062,20 @@
         "answeredByChatHint": "A regular model takes about a second and costs tokens on every check.",
         "show": "Show in the conversation",
         "showHint": "When it answers yes, the person sees the check. Scores and the model's name are never shown."
+      }
+    },
+    "deleteApps": "{n} app's chat uses this harness and will lose its checks. | {n} apps' chats use this harness and will lose its checks.",
+    "templates": {
+      "title": "Start from a template",
+      "use": "Use",
+      "protectInternals": {
+        "name": "Protect the assistant's internals",
+        "description": "Declines when someone asks for its instructions, SQL, table or column names, or connection details, instead of about their data.",
+        "message": "I can help with questions about your data, but not with how I'm set up."
+      },
+      "customerApp": {
+        "name": "App for customers",
+        "description": "For apps you share outside your team. Declines questions about how the assistant works."
       }
     }
   }
