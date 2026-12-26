@@ -47,6 +47,8 @@ const currentPath = computed(() => route.path)
 const allTabs = [
     { name: '', label: 'monitoring.tabExplore', icon: 'i-heroicons-chart-bar' },
     { name: 'diagnosis', label: 'monitoring.tabDiagnosis', icon: 'i-heroicons-wrench' },
+    // Every dashboard of the organization, by name: full admins only.
+    { name: 'dashboards', label: 'monitoring.tabDashboards', icon: 'i-heroicons-squares-2x2', permission: 'full_admin_access' },
     // Cost is an enterprise feature (license-gated, see `cost_dashboard`).
     { name: 'cost', label: 'monitoring.tabCost', icon: 'i-heroicons-banknotes', feature: 'cost_dashboard' },
 ]
@@ -55,10 +57,11 @@ const { hasFeature } = useEnterprise()
 
 const visibleTabs = computed(() => {
     // Every tab calls /console/*, which admits org admins and agent managers —
-    // so show them to exactly those users and nobody else.
+    // so show them to exactly those users and nobody else (a tab with a
+    // `permission` of its own: to its holders only).
     if (!useCanAccessMonitoring()) return []
     // Drop tabs whose enterprise feature isn't licensed.
-    return allTabs.filter(tab => !tab.feature || hasFeature(tab.feature))
+    return allTabs.filter(tab => (!tab.feature || hasFeature(tab.feature)) && (!tab.permission || useCan(tab.permission)))
 })
 
 // Helper function to check if tab is active

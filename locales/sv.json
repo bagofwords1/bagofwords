@@ -7463,6 +7463,7 @@
     "title": "Övervakning",
     "tabExplore": "Utforska",
     "tabDiagnosis": "Diagnostik",
+    "tabDashboards": "Instrumentpaneler",
     "tabCost": "Kostnad",
     "cost": {
       "title": "Kostnad",
@@ -7541,6 +7542,26 @@
       "exactDay": "Exakt dag",
       "from": "Från",
       "to": "Till"
+    },
+    "dashboards": {
+      "adminsOnly": "Endast organisationens administratörer ser den här fliken",
+      "kpiCreated": "Skapade",
+      "kpiShared": "Delade",
+      "kpiPublic": "Offentliga",
+      "inPeriod": "{period}: {count}",
+      "ofPublished": "Av {count} publicerade",
+      "colName": "Namn",
+      "colOwner": "Ägare",
+      "colSharedWith": "Delad med",
+      "colLastViewed": "Senast visad",
+      "never": "Aldrig",
+      "untitled": "Namnlös",
+      "notShared": "Inte delad",
+      "people": "{count} person | {count} personer",
+      "groups": "{count} grupp | {count} grupper",
+      "sortViews": "Mest visade",
+      "sortLastViewed": "Nyligen visade",
+      "draftsNote": "{count} opublicerat utkast räknas men visas inte i listan | {count} opublicerade utkast räknas men visas inte i listan"
     }
   },
   "mcp": {
@@ -8860,7 +8881,13 @@
     "days": "Senaste {count} dagarna",
     "failed": "Det gick inte att läsa artefaktdata",
     "newest": "Nyast först",
-    "oldest": "Äldst först"
+    "oldest": "Äldst först",
+    "whoViewed": "Vilka som har tittat",
+    "person": "Person",
+    "visits": "Besök",
+    "noViewers": "Ingen inloggad person har öppnat den ännu",
+    "moreViewers": "Visa fler ({count})",
+    "viewersNote": "Endast inloggade personer, inklusive ägaren och redigerare. Besök inom 10 minuter räknas en gång och skiljer sig därför från visningar. Personer som inte har öppnat den på 90 dagar tas bort. Endast organisationens administratörer ser listan."
   },
   "integrationConnection": {
     "noConnection": "Den här agenten har ingen anslutning än.",

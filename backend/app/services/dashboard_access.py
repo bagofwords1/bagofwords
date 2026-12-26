@@ -190,8 +190,8 @@ _OWNER_CAPS = _EDITOR_CAPS | {CAP_MAKE_PUBLIC, CAP_RUN_IDENTITY, CAP_TRANSFER, C
 async def capabilities(db, artifact: Artifact, user) -> set[str]:
     """What `user` may do with this dashboard. The owner: everything. An
     editor: edit, publish (not a dashboard that runs as its creator -- its
-    readers run with the owner's credentials), share, settings, analytics. The organization's admin: read and hand
-    it over. Anyone /d lets in: view. Nobody else: nothing."""
+    readers run with the owner's credentials), share, settings, analytics. The organization's admin: read, hand it
+    over and, once published, see its analytics. Anyone /d lets in: view. Nobody else: nothing."""
     if await counts_as_owner(db, artifact, user):
         return set(_OWNER_CAPS)
     caps: set[str] = set()
@@ -201,6 +201,8 @@ async def capabilities(db, artifact: Artifact, user) -> set[str]:
             caps.discard(CAP_PUBLISH)
     if await is_org_admin(db, artifact, user):
         caps |= {CAP_VIEW, CAP_TRANSFER}
+        if await published_release(db, artifact) is not None:
+            caps.add(CAP_ANALYTICS)
     if CAP_VIEW not in caps:
         try:
             await admit_reader(db, artifact, user)

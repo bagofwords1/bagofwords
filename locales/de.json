@@ -7463,6 +7463,7 @@
     "title": "Überwachung",
     "tabExplore": "Erkunden",
     "tabDiagnosis": "Diagnose",
+    "tabDashboards": "Dashboards",
     "tabCost": "Kosten",
     "cost": {
       "title": "Kosten",
@@ -7541,6 +7542,26 @@
       "exactDay": "Genauer Tag",
       "from": "Von",
       "to": "Bis"
+    },
+    "dashboards": {
+      "adminsOnly": "Nur Administratoren der Organisation sehen diesen Tab",
+      "kpiCreated": "Erstellt",
+      "kpiShared": "Geteilt",
+      "kpiPublic": "Öffentlich",
+      "inPeriod": "{period}: {count}",
+      "ofPublished": "Von {count} veröffentlichten",
+      "colName": "Name",
+      "colOwner": "Eigentümer",
+      "colSharedWith": "Geteilt mit",
+      "colLastViewed": "Zuletzt angesehen",
+      "never": "Nie",
+      "untitled": "Ohne Titel",
+      "notShared": "Nicht geteilt",
+      "people": "{count} Person | {count} Personen",
+      "groups": "{count} Gruppe | {count} Gruppen",
+      "sortViews": "Meist angesehen",
+      "sortLastViewed": "Kürzlich angesehen",
+      "draftsNote": "{count} unveröffentlichter Entwurf wird gezählt, aber nicht aufgelistet | {count} unveröffentlichte Entwürfe werden gezählt, aber nicht aufgelistet"
     }
   },
   "mcp": {
@@ -8860,7 +8881,13 @@
     "days": "Letzte {count} Tage",
     "failed": "Artefaktdaten konnten nicht geladen werden",
     "newest": "Neueste zuerst",
-    "oldest": "Älteste zuerst"
+    "oldest": "Älteste zuerst",
+    "whoViewed": "Wer es angesehen hat",
+    "person": "Person",
+    "visits": "Besuche",
+    "noViewers": "Noch keine angemeldete Person hat es geöffnet",
+    "moreViewers": "Mehr anzeigen ({count})",
+    "viewersNote": "Nur angemeldete Personen, einschließlich Eigentümer und Bearbeiter. Besuche innerhalb von 10 Minuten zählen einmal und weichen daher von den Aufrufen ab. Wer es 90 Tage nicht geöffnet hat, wird entfernt. Nur Administratoren der Organisation sehen diese Liste."
   },
   "integrationConnection": {
     "noConnection": "Dieser Agent hat noch keine Verbindung.",
