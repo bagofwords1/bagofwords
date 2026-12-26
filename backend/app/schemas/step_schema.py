@@ -4,6 +4,7 @@ from pydantic import (
     computed_field,
     field_serializer,
     field_validator,
+    model_serializer,
     model_validator,
 )
 from typing import Optional
@@ -130,7 +131,8 @@ class PublicStepSchema(BaseModel):
     # mode on user-scoped connections) — `data` is empty until they run.
     snapshot_withheld: bool = False
     # The chart is not theirs to see (run history with prompts or answers,
-    # for the agent's managers only): no run of their own fills it.
+    # for the agent's managers only): no run of their own fills it. Sent only
+    # when true.
     no_access: bool = False
     # Param values the snapshot was materialized with — lets the host's
     # snapshot-fallback options tier skip data a param already filtered.
@@ -143,6 +145,13 @@ class PublicStepSchema(BaseModel):
     @classmethod
     def _none_to_dict(cls, v):
         return v if v is not None else {}
+
+    @model_serializer(mode="wrap")
+    def _omit_no_access(self, handler):
+        out = handler(self)
+        if not self.no_access:
+            out.pop("no_access", None)
+        return out
 
     @field_serializer("code")
     def _redact_code_for_display(self, code, _info):
