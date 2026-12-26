@@ -430,6 +430,9 @@ def test_an_instruction_is_cleared_only_on_a_clear_no():
     answers = {"rule_0": _yes("rule_0", prehook.INSTRUCTION_CLEAR_BELOW - 0.01),
                "rule_1": _yes("rule_1", prehook.INSTRUCTION_CLEAR_BELOW)}
     assert [clear for _, _, clear in prehook.classify_read_instructions(reads, answers)] == [True, False, False]
+    # During a run the bar is higher, for the first look and the second.
+    during = prehook.classify_read_instructions(reads, answers, during_turn=True)
+    assert [clear for _, _, clear in during] == [True, True, False]
 
 
 def _agent_mid_turn(probability, *, load_step):

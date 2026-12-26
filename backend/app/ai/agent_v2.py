@@ -5713,7 +5713,7 @@ class AgentV2:
         asked = self.__dict__.setdefault("_instruction_asks", {})
         from app.ai.context.parts import estimate_tokens
         cleared, saved = [], 0
-        scored = prehook.classify_read_instructions(reads, answers)
+        scored = prehook.classify_read_instructions(reads, answers, during_turn=loop_index > 0)
         before = set(getattr(self.context_hub, "cleared_instruction_ids", None) or ())
         for read, prob, clear in scored:
             asked[read.id] = asked.get(read.id, 0) + 1
@@ -5739,7 +5739,8 @@ class AgentV2:
                 "picked": [{"id": r.id, "name": r.title} for r in cleared],
                 "options": [{"value": r.title, "probability": p} for r, p, _ in scored if p is not None],
                 "asked": len(scored), "tokens_saved": saved,
-                "clear_below": prehook.INSTRUCTION_CLEAR_BELOW,
+                "clear_below": (prehook.STEP_INSTRUCTION_CLEAR_BELOW if loop_index > 0
+                                else prehook.INSTRUCTION_CLEAR_BELOW),
             },
             latency_ms, loop_index=loop_index,
         )

@@ -140,6 +140,10 @@ MAX_INSTRUCTION_CANDIDATES = 30
 # rule dropped by mistake gives a wrong number nobody notices, while one kept
 # by mistake only costs its tokens. The bar belongs to read_instruction_questions.
 INSTRUCTION_CLEAR_BELOW = 0.15
+# During a run the decision model also sees the steps taken and what the agent
+# said, and rules that apply score higher (0.53 at the lowest, against 0.20 at
+# the start of a message), so more can go without risk to one that applies.
+STEP_INSTRUCTION_CLEAR_BELOW = 0.25
 MAX_READ_INSTRUCTIONS = 16
 
 # Saved query: one yes/no per query ("would its result, unchanged, fully
@@ -430,14 +434,15 @@ def read_instruction_questions(reads: List[ReadInstruction]) -> List[dict]:
 
 
 def classify_read_instructions(
-    reads: List[ReadInstruction], answers: Dict[str, dict],
+    reads: List[ReadInstruction], answers: Dict[str, dict], during_turn: bool = False,
 ) -> List[Tuple[ReadInstruction, Optional[float], bool]]:
     """(instruction, probability it applies, whether to clear it). An
     unanswered question clears nothing."""
+    below = STEP_INSTRUCTION_CLEAR_BELOW if during_turn else INSTRUCTION_CLEAR_BELOW
     out = []
     for i, r in enumerate(reads[:MAX_READ_INSTRUCTIONS]):
         p = _probability(answers.get(f"rule_{i}"))
-        out.append((r, p, p is not None and p < INSTRUCTION_CLEAR_BELOW))
+        out.append((r, p, p is not None and p < below))
     return out
 
 
