@@ -138,12 +138,12 @@ def test_a_viewer_cannot_change_the_harness_or_skip_its_checks(corpus, corpus_ro
     thread = _thread(test_client, corpus, aid)
     # Saved on their own thread, then posted straight to it.
     test_client.put(f"/api/reports/{thread}", json={"harness_id": lax["id"]}, headers=as_(corpus, "member"))
-    for mode in ("chat", "deep", "training"):
+    for mode in ("chat", "deep", "training", "subagent"):
         r = test_client.post(f"/api/reports/{thread}/completions?stream=true",
                              json={"prompt": {"content": "hi", "harness_id": lax["id"], "mode": mode}, "stream": True},
                              headers=as_(corpus, "member"))
         assert r.status_code == 200, r.text
-    assert len(runs) == 4
+    assert len(runs) == 5
     assert {(r["harness"], r["mode"]) for r in runs} == {(harness["id"], "chat")}
 
 

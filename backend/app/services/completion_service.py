@@ -263,13 +263,15 @@ logger = logging.getLogger(__name__)
 
 
 
-def _clamp_mode(completion_data, report) -> None:
+def _clamp_mode(completion_data, report, trigger_source: str | None = None) -> None:
     """The mode a turn may run in, whatever the payload asks for.
 
     An app's or dashboard's chat always runs in ``chat``: the app's owner
     decides how it answers, and a harness's own checks run in that mode only,
     so another mode would skip them. The thread belongs to the viewer, who can
-    also write to it directly.
+    also write to it directly. A sub-agent the app's chat started keeps its own
+    mode, or it would never report back; ``trigger_source`` comes from the
+    server, never from the payload.
 
     Never run a training turn on a report that isn't in training mode.
 
@@ -281,7 +283,8 @@ def _clamp_mode(completion_data, report) -> None:
     """
     prompt = getattr(completion_data, "prompt", None)
     if prompt is not None and getattr(report, "report_type", None) == "artifact_chat":
-        prompt.mode = "chat"
+        if trigger_source != "sub_agent":
+            prompt.mode = "chat"
     elif prompt is not None and prompt.mode == "training" and getattr(report, "mode", None) != "training":
         prompt.mode = getattr(report, "mode", None) or "chat"
 
@@ -884,7 +887,7 @@ class CompletionService:
             if not report:
                 raise HTTPException(status_code=404, detail="Report not found")
             self._assert_can_write_to_report(report, current_user)
-            _clamp_mode(completion_data, report)
+            _clamp_mode(completion_data, report, trigger_source)
 
             # Validate widget / step if provided (must belong to this report)
             widget, step = await self._prompt_widget_and_step(db, report, completion_data.prompt)
