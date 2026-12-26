@@ -7463,6 +7463,7 @@
     "title": "Supervision",
     "tabExplore": "Explorer",
     "tabDiagnosis": "Diagnostic",
+    "tabDashboards": "Tableaux de bord",
     "tabCost": "Coût",
     "cost": {
       "title": "Coût",
@@ -7541,6 +7542,26 @@
       "exactDay": "Jour exact",
       "from": "Du",
       "to": "Au"
+    },
+    "dashboards": {
+      "adminsOnly": "Seuls les administrateurs de l'organisation voient cet onglet",
+      "kpiCreated": "Créés",
+      "kpiShared": "Partagés",
+      "kpiPublic": "Publics",
+      "inPeriod": "{period}: {count}",
+      "ofPublished": "Sur {count} publiés",
+      "colName": "Nom",
+      "colOwner": "Propriétaire",
+      "colSharedWith": "Partagé avec",
+      "colLastViewed": "Dernière consultation",
+      "never": "Jamais",
+      "untitled": "Sans titre",
+      "notShared": "Non partagé",
+      "people": "{count} personne | {count} personnes",
+      "groups": "{count} groupe | {count} groupes",
+      "sortViews": "Les plus consultés",
+      "sortLastViewed": "Consultés récemment",
+      "draftsNote": "{count} brouillon non publié est compté mais non listé | {count} brouillons non publiés sont comptés mais non listés"
     }
   },
   "mcp": {
@@ -8860,7 +8881,13 @@
     "days": "{count} derniers jours",
     "failed": "Impossible de charger les données de l’artefact",
     "newest": "Plus récents en premier",
-    "oldest": "Plus anciens en premier"
+    "oldest": "Plus anciens en premier",
+    "whoViewed": "Qui l'a consulté",
+    "person": "Personne",
+    "visits": "Visites",
+    "noViewers": "Aucune personne connectée ne l'a encore ouvert",
+    "moreViewers": "Afficher plus ({count})",
+    "viewersNote": "Personnes connectées uniquement, y compris le propriétaire et les éditeurs. Les visites à moins de 10 minutes d'intervalle comptent une fois et diffèrent donc des vues. Les personnes qui ne l'ont pas ouvert depuis 90 jours sont retirées. Seuls les administrateurs de l'organisation voient cette liste."
   },
   "integrationConnection": {
     "noConnection": "Cet agent n'a pas encore de connexion.",

@@ -9279,6 +9279,7 @@
     "title": "Monitoreo",
     "tabExplore": "Explorar",
     "tabDiagnosis": "Diagnóstico",
+    "tabDashboards": "Paneles",
     "tabCost": "Costo",
     "cost": {
       "title": "Costo",
@@ -9358,6 +9359,26 @@
       "exactDay": "Día exacto",
       "from": "Desde",
       "to": "Hasta"
+    },
+    "dashboards": {
+      "adminsOnly": "Solo los administradores de la organización ven esta pestaña",
+      "kpiCreated": "Creados",
+      "kpiShared": "Compartidos",
+      "kpiPublic": "Públicos",
+      "inPeriod": "{period}: {count}",
+      "ofPublished": "De {count} publicados",
+      "colName": "Nombre",
+      "colOwner": "Propietario",
+      "colSharedWith": "Compartido con",
+      "colLastViewed": "Última visualización",
+      "never": "Nunca",
+      "untitled": "Sin título",
+      "notShared": "No compartido",
+      "people": "{count} persona | {count} personas",
+      "groups": "{count} grupo | {count} grupos",
+      "sortViews": "Más vistos",
+      "sortLastViewed": "Vistos recientemente",
+      "draftsNote": "{count} borrador sin publicar se cuenta pero no aparece en la lista | {count} borradores sin publicar se cuentan pero no aparecen en la lista"
     }
   },
   "mcp": {
@@ -10734,7 +10755,13 @@
     "days": "Últimos {count} días",
     "failed": "No se pudieron cargar los datos",
     "newest": "Más recientes primero",
-    "oldest": "Más antiguos primero"
+    "oldest": "Más antiguos primero",
+    "whoViewed": "Quién lo ha visto",
+    "person": "Persona",
+    "visits": "Visitas",
+    "noViewers": "Ninguna persona identificada lo ha abierto todavía",
+    "moreViewers": "Mostrar más ({count})",
+    "viewersNote": "Solo personas identificadas, incluidos el propietario y los editores. Las visitas en un lapso de 10 minutos cuentan una vez, por lo que difieren de las visualizaciones. Se elimina a quienes no lo abren en 90 días. Solo los administradores de la organización ven esta lista."
   },
   "trackedChanges": {
     "noChanges": "Sin cambios"

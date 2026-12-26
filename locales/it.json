@@ -7463,6 +7463,7 @@
     "title": "Monitoraggio",
     "tabExplore": "Esplora",
     "tabDiagnosis": "Diagnosi",
+    "tabDashboards": "Dashboard",
     "tabCost": "Costo",
     "cost": {
       "title": "Costo",
@@ -7541,6 +7542,26 @@
       "exactDay": "Giorno esatto",
       "from": "Dal",
       "to": "Al"
+    },
+    "dashboards": {
+      "adminsOnly": "Solo gli amministratori dell'organizzazione vedono questa scheda",
+      "kpiCreated": "Creati",
+      "kpiShared": "Condivisi",
+      "kpiPublic": "Pubblici",
+      "inPeriod": "{period}: {count}",
+      "ofPublished": "Su {count} pubblicati",
+      "colName": "Nome",
+      "colOwner": "Proprietario",
+      "colSharedWith": "Condiviso con",
+      "colLastViewed": "Ultima visualizzazione",
+      "never": "Mai",
+      "untitled": "Senza titolo",
+      "notShared": "Non condiviso",
+      "people": "{count} persona | {count} persone",
+      "groups": "{count} gruppo | {count} gruppi",
+      "sortViews": "Più visti",
+      "sortLastViewed": "Visti di recente",
+      "draftsNote": "{count} bozza non pubblicata è conteggiata ma non elencata | {count} bozze non pubblicate sono conteggiate ma non elencate"
     }
   },
   "mcp": {
@@ -8860,7 +8881,13 @@
     "days": "Ultimi {count} giorni",
     "failed": "Impossibile caricare i dati dell’artefatto",
     "newest": "Più recenti prima",
-    "oldest": "Meno recenti prima"
+    "oldest": "Meno recenti prima",
+    "whoViewed": "Chi l'ha visto",
+    "person": "Persona",
+    "visits": "Visite",
+    "noViewers": "Nessun utente connesso l'ha ancora aperto",
+    "moreViewers": "Mostra altri ({count})",
+    "viewersNote": "Solo utenti connessi, inclusi proprietario ed editor. Le visite entro 10 minuti contano una volta, quindi differiscono dalle visualizzazioni. Chi non lo apre da 90 giorni viene rimosso. Solo gli amministratori dell'organizzazione vedono questo elenco."
   },
   "integrationConnection": {
     "noConnection": "Questo agente non ha ancora una connessione.",
