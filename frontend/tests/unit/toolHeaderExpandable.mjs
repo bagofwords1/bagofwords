@@ -102,3 +102,21 @@ for (const [card, state, execution, expected] of cases) {
   assert.equal(await offersExpand(card, execution), expected, `${card} (${state}) chevron`)
 }
 console.log(`toolHeaderExpandable: ${cases.length + clarifyStates.length} card states passed`)
+
+// A decision row keeps its own icon in every place it renders: alone (the page
+// offers the generic agent icon) and inside a group (it offers none). Cleaning
+// the context is scissors, whether results or instructions went.
+{
+  const { toolAgentIconKey } = load('~/utils/toolAgentIcon')
+  for (const [decision, icon] of [['trim_context', 'heroicons-scissors'], ['clear_instructions', 'heroicons-scissors'], ['pick_instructions', 'heroicons-book-open']]) {
+    for (const offered of [null, undefined, { id: 'a', type: 'sqlite' }]) {
+      const app = Vue.createSSRApp(load('~/components/tools/DecisionTool.vue').default, {
+        toolExecution: { status: 'success', tool_action: decision, result_json: { decision, changed: true, summarized: 1, items: [{}] } },
+      })
+      app.component('Icon', { props: ['name'], render() { return Vue.h('i', { 'data-icon': this.name }) } })
+      app.provide(toolAgentIconKey, Vue.computed(() => offered))
+      assert.equal((await renderToString(app)).match(/data-icon="([^"]+)"/)?.[1], icon, `${decision}: ${offered}`)
+    }
+  }
+  console.log('Decision rows keep their own icon passed')
+}

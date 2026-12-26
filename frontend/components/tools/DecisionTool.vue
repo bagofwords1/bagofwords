@@ -26,9 +26,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, provide, ref } from 'vue'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { isDecisionShown } from '~/utils/decisionStep'
+import { toolAgentIconKey } from '~/utils/toolAgentIcon'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 
 const { t, locale: responseLocale } = useResponseI18n()
@@ -49,6 +50,10 @@ const props = defineProps<{
   showUnchanged?: boolean
 }>()
 
+// A decision is the run's own, never an agent's: without this the row shows
+// the generic agent icon in place of its own.
+provide(toolAgentIconKey, computed(() => undefined))
+
 const expanded = ref(false)
 const rj = computed<any>(() => props.toolExecution?.result_json || {})
 const decision = computed<string>(() => rj.value.decision || props.toolExecution?.tool_action || '')
@@ -58,9 +63,10 @@ const shown = computed(() => running.value || !!props.showUnchanged || isDecisio
 
 const icon = computed(() => {
   if (decision.value === 'pick_agents') return 'heroicons-user-group'
-  if (decision.value === 'trim_context') return 'heroicons-scissors'
+  // Both ways the context is cleaned: earlier results and instructions.
+  if (decision.value === 'trim_context' || decision.value === 'clear_instructions') return 'heroicons-scissors'
   if (decision.value === 'saved_query') return 'heroicons-bookmark'
-  if (decision.value === 'pick_instructions' || decision.value === 'clear_instructions') return 'heroicons-book-open'
+  if (decision.value === 'pick_instructions') return 'heroicons-book-open'
   if (decision.value === 'guard') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-check-circle'
   if (decision.value === 'custom') return rj.value.stopped ? 'heroicons-hand-raised' : 'heroicons-shield-check'
   return 'heroicons-bolt'
