@@ -3088,6 +3088,7 @@
       "tokensSaved": "{count} jetons économisés",
       "levelFull": "conservé",
       "levelSummary": "résumé",
+      "levelAsked": "résumé, comme demandé",
       "levelHidden": "masqué",
       "addedAgents": "Ajoutés",
       "guardStopped": "Arrêté : la condition n'est pas remplie",

@@ -3633,6 +3633,7 @@
       "tokensSaved": "{count} tokens saved",
       "levelFull": "kept",
       "levelSummary": "summary",
+      "levelAsked": "summary, as asked",
       "levelHidden": "hidden",
       "addedAgents": "Added",
       "guardStopped": "Stopped: the condition does not hold",

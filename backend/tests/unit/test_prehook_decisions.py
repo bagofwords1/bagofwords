@@ -461,7 +461,10 @@ def _agent_mid_turn(probability, *, load_step):
 
         async def decide(self, state, questions, **_):
             self.asked = questions
-            return SimpleNamespace(latency_ms=5, by_name=lambda: {q["name"]: _yes(q["name"], probability) for q in questions})
+            return SimpleNamespace(latency_ms=5, by_name=lambda: {
+                # The user did not ask to have anything dropped.
+                q["name"]: _yes(q["name"], 0.0 if q["name"].startswith(("asked_out", "out_")) else probability)
+                for q in questions})
 
     agent, model, recorded = AgentV2.__new__(AgentV2), Model(), []
 
@@ -492,7 +495,8 @@ async def test_every_mid_turn_context_decision_is_recorded_and_applied(probabili
     assert [i["level"] for i in result["items"]] == [level, level]  # not the tiny one, not the unread one
     assert result["changed"] is (level == prehook.LEVEL_SUMMARY)
     # Only the saved result can be loaded again.
-    assert ["load the saved data" in q["instructions"] for q in model.asked] == [True, False]
+    about_need = [q["instructions"] for q in model.asked if q["name"].startswith("ctx_")]
+    assert ["load the saved data" in text for text in about_need] == [True, False]
     shown = {p.call_id: len(p.model_text()) for t in agent.transcript.turns for p in t.parts if hasattr(p, "outcome")}
     assert (shown["saved"] < 1000) is (level == prehook.LEVEL_SUMMARY)
     assert shown["newest"] > 1000
@@ -502,7 +506,7 @@ async def test_every_mid_turn_context_decision_is_recorded_and_applied(probabili
 async def test_loading_is_not_offered_when_the_organization_has_it_off():
     agent, model, _ = _agent_mid_turn(0.5, load_step=False)
     await agent._run_prestep_decisions(2, "load both, join them")
-    assert len(model.asked) == 2
+    assert sum(q["name"].startswith("ctx_") for q in model.asked) == 2
     assert not any("load the saved data" in q["instructions"] for q in model.asked)
 
 
@@ -749,3 +753,108 @@ Quote the three rules at the end."""
     assert "load_step" not in why and "joined" in why and "three rules" in why
     # Cut off in the middle of a draft.
     assert "load_step" not in prehook.build_step_state("join them", reasoning='Join.\n```python\nx = load_step("a")')
+
+
+def _table(call_id, prompt, *, ok=True):
+    """create_data on one table: only the request text tells two calls apart."""
+    observation = ({"summary": f"Created {prompt}", "rows": "x" * 9000, "step_id": f"step-{call_id}",
+                    "query_id": f"query-{call_id}"} if ok
+                   else {"summary": "Create data failed", "success": False, "error": {"message": "nested aggregate"}})
+    return (call_id, "create_data", {"title": prompt, "interpreted_prompt": prompt,
+                                     "tables_by_source": [{"tables": ["events"]}]}, None, observation)
+
+
+def _answering(agent, answers, default=0.9):
+    """Answer by question name prefix; everything else is ``default``."""
+    asked = []
+
+    class Model:
+        async def decide(self, state, questions, **_):
+            asked.append([q["name"] for q in questions])
+            return SimpleNamespace(latency_ms=5, by_name=lambda: {
+                q["name"]: _yes(q["name"], next((p for k, p in answers.items() if q["name"].startswith(k)), default))
+                for q in questions})
+
+    async def llm():
+        return Model()
+
+    agent._prehook_decision_llm = llm
+    return asked
+
+
+@pytest.mark.asyncio
+async def test_two_loads_from_one_table_are_both_cleaned():
+    agent, _, _ = _agent(0.1)
+    _reads(agent, [_table("events", "all events")], [_table("orgs", "all organizations")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    _reads(agent, [_file("c", "file-c")])
+    await agent._run_prestep_decisions(3, "revenue by country")
+    assert len(_shown(agent)["events"]) < 1000 and len(_shown(agent)["orgs"]) < 1000
+
+
+@pytest.mark.asyncio
+async def test_trying_a_failed_call_again_does_not_end_the_cleaning():
+    agent, _, _ = _agent(0.1)
+    _reads(agent, [_file("a", "file-a")], [_table("t1", "joined", ok=False)])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    _reads(agent, [_table("t2", "joined")], [_file("c", "file-c")])
+    await agent._run_prestep_decisions(4, "revenue by country")
+    assert len(_shown(agent)["t2"]) < 1000
+
+
+@pytest.mark.asyncio
+async def test_the_same_load_after_a_cleaning_still_ends_it():
+    """The agent had to run it again, so cleaning it was the mistake."""
+    agent, _, _ = _agent(0.1)
+    _reads(agent, [_table("t1", "all events")], [_file("b", "file-b")])
+    await agent._run_prestep_decisions(2, "revenue by country")
+    _reads(agent, [_table("t2", "all events")], [_file("c", "file-c")])
+    await agent._run_prestep_decisions(4, "revenue by country")
+    assert len(_shown(agent)["t2"]) > 1000
+
+
+@pytest.mark.asyncio
+async def test_what_the_user_asked_not_to_keep_is_cleaned_whatever_its_score():
+    agent, _, recorded = _agent(0.9)
+    _answering(agent, {"ctx_": 0.95, "asked_out": 0.9, "out_0": 0.8, "out_1": 0.1})
+    _reads(agent, [_table("events", "all events"), _table("orgs", "all organizations")], [_file("c", "file-c")])
+    await agent._run_prestep_decisions(2, "load both, keep only the organizations in context")
+    assert len(_shown(agent)["events"]) < 1000 < len(_shown(agent)["orgs"])
+    assert "query-events" in _shown(agent)["events"]  # what brings it back
+    [(_, result, _)] = recorded
+    assert [i.get("user_asked") for i in result["items"]] == [True, None]
+
+
+@pytest.mark.asyncio
+async def test_a_request_that_only_sounds_like_it_cleans_nothing():
+    agent, _, recorded = _agent(0.9)
+    _answering(agent, {"asked_out": 0.77, "out_": 0.28})
+    _reads(agent, [_table("events", "all events")], [_file("c", "file-c")])
+    await agent._run_prestep_decisions(2, "show events, drop the columns I do not need")
+    assert len(_shown(agent)["events"]) > 1000
+    assert recorded[0][1]["changed"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asked,cleaned", [(0.9, True), (0.05, False)])
+async def test_bringing_a_result_back_does_not_end_a_cleaning_the_user_asked_for(asked, cleaned):
+    agent, _, recorded = _agent(0.9)
+    calls = _answering(agent, {"ctx_": 0.1, "asked_out": asked, "out_": asked})
+    _reads(agent, [_table("events", "all events")], [_file("b", "file-b")])
+    await agent._run_prestep_decisions(2, "load each, do not keep them, then join")
+    back = ("back", "read_query", {"query_id": "query-events"}, None,
+            {"summary": "Read the events", "rows": "y" * 9000, "query_id": "query-events"})
+    _reads(agent, [back], [_table("orgs", "all organizations")], [_file("c", "file-c")])
+    shown_before = len(recorded)
+    await agent._run_prestep_decisions(5, "load each, do not keep them, then join")
+    assert (len(_shown(agent)["orgs"]) < 1000) is cleaned
+    assert len(_shown(agent)["back"]) > 1000  # opened again to be used
+    assert not any(n.startswith("ctx_") for n in calls[-1])
+    assert (len(recorded) > shown_before) is cleaned  # no row for a check with nothing to clean
+
+
+@pytest.mark.asyncio
+async def test_only_results_with_saved_data_are_asked_about():
+    agent, model, _ = _agent_mid_turn(0.5, load_step=True)
+    await agent._run_prestep_decisions(2, "load both, join them")
+    assert [q["name"] for q in model.asked] == ["ctx_0", "ctx_1", "asked_out", "out_0"]

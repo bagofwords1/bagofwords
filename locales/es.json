@@ -3592,6 +3592,7 @@
       "tokensSaved": "{count} tokens ahorrados",
       "levelFull": "conservado",
       "levelSummary": "resumen",
+      "levelAsked": "resumen, como se pidió",
       "levelHidden": "oculto",
       "addedAgents": "Añadidos",
       "guardStopped": "Detenido: la condición no se cumple",

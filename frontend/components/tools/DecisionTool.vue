@@ -185,10 +185,12 @@ const rows = computed<Row[]>(() => {
   }
   if (decision.value === 'trim_context') {
     return (r.items || []).slice(0, 12).map((it: any) => ({
-      pct: pct(it.probability),
+      // Cleaned because the user asked: its score did not decide.
+      pct: it.user_asked ? '' : pct(it.probability),
       text: it.title || it.tool || '',
       strong: it.level === 'full',
-      tag: it.level === 'hidden' ? t('tools.decision.levelHidden')
+      tag: it.user_asked ? t('tools.decision.levelAsked')
+        : it.level === 'hidden' ? t('tools.decision.levelHidden')
         : it.level === 'summary' ? t('tools.decision.levelSummary') : t('tools.decision.levelFull'),
     }))
   }

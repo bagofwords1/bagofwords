@@ -3088,6 +3088,7 @@
       "tokensSaved": "تم توفير {count} رمز",
       "levelFull": "مُبقى",
       "levelSummary": "ملخص",
+      "levelAsked": "ملخص، كما طُلب",
       "levelHidden": "مخفي",
       "addedAgents": "تمت الإضافة",
       "guardStopped": "تم الإيقاف: الشرط غير متحقق",

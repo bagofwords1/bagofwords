@@ -3088,6 +3088,7 @@
       "tokensSaved": "сэкономлено токенов: {count}",
       "levelFull": "оставлен",
       "levelSummary": "кратко",
+      "levelAsked": "кратко, по запросу",
       "levelHidden": "скрыт",
       "addedAgents": "Добавлены",
       "guardStopped": "Остановлено: условие не выполняется",

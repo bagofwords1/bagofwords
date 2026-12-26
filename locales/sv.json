@@ -3088,6 +3088,7 @@
       "tokensSaved": "{count} token sparade",
       "levelFull": "behållen",
       "levelSummary": "sammanfattning",
+      "levelAsked": "sammanfattning, som önskat",
       "levelHidden": "dold",
       "addedAgents": "Tillagda",
       "guardStopped": "Stoppad: villkoret är inte uppfyllt",
