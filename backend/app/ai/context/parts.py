@@ -103,6 +103,8 @@ class ToolCallPart:
     # What the agent wrote and reasoned right before this call. Read by the
     # decision model only (app.ai.prehook); never rendered into a request.
     why: Optional[str] = None
+    # The part of ``why`` the agent said out loud, or all of it when it said nothing.
+    said: Optional[str] = None
     kind: Literal["tool_call"] = "tool_call"
 
 

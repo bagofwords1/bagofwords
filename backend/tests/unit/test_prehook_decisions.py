@@ -711,3 +711,24 @@ def test_the_short_form_of_a_table_names_the_query_that_reopens_it():
     loaded = {"step_id": "step-9"}
     _name_query("load_step", loaded, "step-9", SimpleNamespace(id="query-1"))
     assert "query_id" not in loaded
+
+
+@pytest.mark.asyncio
+async def test_a_shortened_result_says_its_contents_are_not_shown():
+    agent, _, _ = _agent_mid_turn(0.01, load_step=True)
+    await agent._run_prestep_decisions(2, "load both, join them")
+    shown = [m for m in str(agent.transcript.to_model_messages()).split("rows from") if prehook.SHORT_FORM_NOTE in m]
+    assert shown
+    assert all(m.count(prehook.SHORT_FORM_NOTE) == 1 for m in shown)
+
+
+def test_code_drafted_in_the_reasoning_is_not_a_reason_to_see_the_data():
+    reasoning = """The user wants them joined.
+```python
+events = load_step("a"); orgs = load_step("b")
+```
+Quote the three rules at the end."""
+    why = prehook.call_reason("Joining now", reasoning)
+    assert "load_step" not in why and "joined" in why and "three rules" in why
+    # Cut off in the middle of a draft.
+    assert "load_step" not in prehook.build_step_state("join them", reasoning='Join.\n```python\nx = load_step("a")')

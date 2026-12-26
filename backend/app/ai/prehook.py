@@ -32,6 +32,7 @@ exactly as it does without a decision model.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -124,6 +125,9 @@ MIN_RESULT_TOKENS = 150
 # During a turn the bar is higher: a short table is often needed again for the
 # final answer, and opening it again costs a whole step.
 MIN_STEP_RESULT_TOKENS = 600
+# Ends a result's short form. Without it a model made up the figures of a
+# shortened table in its answer.
+SHORT_FORM_NOTE = "(Shortened: its contents are not shown here. Open it again before you quote values from it.)"
 
 # Instructions: an advertised smart instruction is loaded in full when the
 # model is at least this sure it applies. Loading only adds context, so the
@@ -568,11 +572,17 @@ def step_context_questions(candidates: List["ResultCandidate"]) -> List[dict]:
     return out
 
 
+def _without_code(reasoning: Optional[str]) -> str:
+    """Reasoning without the code drafted in it. ``load_step("…")`` in a draft
+    reads as the agent needing the data, when only that code does."""
+    return re.sub(r"```.*?(?:```|$)", " ", reasoning or "", flags=re.S)
+
+
 def call_reason(text: Optional[str], reasoning: Optional[str]) -> Optional[str]:
     """What the agent said, and the end of what it reasoned, right before a
     call. The end: that is where a reasoning model settles on what to do."""
     text = " ".join((text or "").split())
-    reasoning = " ".join((reasoning or "").split())
+    reasoning = " ".join(_without_code(reasoning).split())
     if len(reasoning) > _MAX_REASONING_IN_REASON:
         reasoning = "…" + reasoning[-_MAX_REASONING_IN_REASON:]
     return " ".join(x for x in (_clip(text, _MAX_TEXT_IN_REASON) if text else "", reasoning) if x) or None
@@ -589,8 +599,9 @@ def build_step_state(prompt_text: str, done: Optional[List[str]] = None, note: O
         parts.append("Steps taken so far in this run, oldest first:\n" + "\n".join(f"- {_clip(s, 200)}" for s in steps[-12:]))
     if note and note.strip():
         parts.append(f"The agent's latest note:\n{_clip(note, 600)}")
-    if reasoning and reasoning.strip():
-        parts.append(f"The agent's latest reasoning:\n{reasoning.strip()[-_MAX_STEP_REASONING_CHARS:]}")
+    reasoning = _without_code(reasoning).strip()
+    if reasoning:
+        parts.append(f"The agent's latest reasoning:\n{reasoning[-_MAX_STEP_REASONING_CHARS:]}")
     if saved_notes and saved_notes.strip():
         parts.append(f"The agent's saved notes:\n{saved_notes.strip()[:_MAX_SAVED_NOTES_CHARS]}")
     return "\n\n".join(parts)[:_MAX_STEP_STATE_CHARS]

@@ -5546,7 +5546,7 @@ class AgentV2:
         if current_turn:
             unanswered: list = []
             for turn in self.transcript.turns[k:]:
-                said = next((p.why for p in turn.parts if isinstance(p, ToolCallPart)), None)
+                said = next((p.said or p.why for p in turn.parts if isinstance(p, ToolCallPart)), None)
                 said_next.update({cid: said for cid in unanswered if any(isinstance(p, ToolCallPart) for p in turn.parts)})
                 unanswered = [str(p.call_id) for p in turn.parts if isinstance(p, ToolResultPart)]
         for turn in history:
@@ -6280,6 +6280,8 @@ class AgentV2:
                 # No shorter form to show: a result with no digest stays whole.
                 level = prehook.LEVEL_FULL
             if level != prehook.LEVEL_FULL:
+                if part.digest and not part.digest.endswith(prehook.SHORT_FORM_NOTE):
+                    part.digest = f"{part.digest} {prehook.SHORT_FORM_NOTE}"
                 part.tokens = estimate_tokens(part.model_text())
                 self.__dict__.setdefault("_shortened", {})[str(part.call_id)] = len(self.transcript.turns)
                 saved += max(0, before - int(part.tokens))
@@ -7881,6 +7883,7 @@ class AgentV2:
             _why = call_reason(assistant_text, reasoning)
             for _call, _ in pending:
                 _call.why = _why
+                _call.said = call_reason(assistant_text, None) or _why
             self.transcript.add_assistant_step(
                 text=assistant_text or None, calls=[c for c, _ in pending]
             )
