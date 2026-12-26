@@ -16,4 +16,10 @@ assert.equal(resolveToolAgent([{}, create], agents), null)
 assert.equal(resolveToolAgent([{}], [api]), null)
 assert.equal(resolveToolAgent([mcp], [api, { ...api, id: 'another' }]), null)
 assert.equal(resolveToolAgent([{ ...create, data_sources: [search] }], [api]), search)
+// BOW's own docs show BOW's logo, from the first moment of the call; a group
+// that also used an agent has no single owner.
+for (const call of [{ tool_name: 'bow_help' }, { tool_name: 'bow_help', result_json: { items: [] } }]) {
+  assert.equal(resolveToolAgent([call], agents)?.icon_token, 'type:bow')
+  assert.equal(resolveToolAgent([call, create], agents), null)
+}
 console.log('Tool group agent attribution passed')

@@ -3,8 +3,6 @@ from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
 from cryptography.fernet import Fernet
 from app.settings.config import settings
-import json
-from sqlalchemy.ext.declarative import declared_attr
 
 class GitRepository(BaseSchema):
     __tablename__ = "git_repositories"

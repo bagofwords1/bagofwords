@@ -197,16 +197,8 @@ const rawJson = computed(() => JSON.stringify(props.log?.details ?? {}, null, 2)
 const toDate = (s: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z')
 const localTime = computed(() => (props.log ? _df.format(props.log.created_at, { dateStyle: 'medium', timeStyle: 'medium' }) : ''))
 const utcTime = computed(() => (props.log ? toDate(props.log.created_at).toISOString() : ''))
-const relativeTime = computed(() => {
-  if (!props.log) return ''
-  const diff = (toDate(props.log.created_at).getTime() - Date.now()) / 1000
-  const rtf = new Intl.RelativeTimeFormat(String(locale.value), { numeric: 'auto' })
-  const abs = Math.abs(diff)
-  if (abs < 60) return rtf.format(Math.round(diff), 'second')
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute')
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour')
-  return rtf.format(Math.round(diff / 86400), 'day')
-})
+const { relativeTime: relativeTimeOf } = useRelativeTime()
+const relativeTime = computed(() => (props.log ? relativeTimeOf(props.log.created_at) : ''))
 
 const isObject = (v: any) => v && typeof v === 'object' && !Array.isArray(v)
 const asList = (v: any) => (Array.isArray(v) ? v : [v])

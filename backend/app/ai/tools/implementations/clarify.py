@@ -12,12 +12,15 @@ from app.ai.tools.schemas.events import (
 
 
 def _plain_text_question(q) -> str:
-    """One question as plain text, for channels that cannot render the form."""
+    """One question as plain text, for channels that cannot render the form.
+
+    ``allow_other`` adds no line: the user types the reply, so any answer is
+    possible, and an English line under a question in another language reads as
+    a leftover and can flip a right-to-left list."""
     if not q.options:
         return q.text
-    choices = [*q.options, *(["Other (describe)"] if q.allow_other else [])]
     hint = " (select all that apply)" if q.multi_select else ""
-    return q.text + hint + "\n" + "\n".join(f"- {c}" for c in choices)
+    return q.text + hint + "\n" + "\n".join(f"- {c}" for c in q.options)
 
 
 class ClarifyTool(Tool):

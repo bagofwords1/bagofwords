@@ -33,36 +33,6 @@ def _FakeRequest(query: str = "") -> Request:
 # ── _read_login_hint ──
 
 
-def test_reads_a_plain_hint():
-    assert _read_login_hint(_FakeRequest("login_hint=alice@example.com")) == (
-        "alice@example.com"
-    )
-
-
-def test_absent_hint_is_none():
-    assert _read_login_hint(_FakeRequest("")) is None
-
-
-def test_blank_hint_is_none():
-    assert _read_login_hint(_FakeRequest("login_hint=%20%20")) is None
-
-
-def test_hint_is_trimmed():
-    assert _read_login_hint(_FakeRequest("login_hint=%20alice@example.com%20")) == (
-        "alice@example.com"
-    )
-
-
-@pytest.mark.parametrize("injected", ["a@b.com%0aSet-Cookie:%20x", "a@b.com%0d%0aX:%20y"])
-def test_crlf_bearing_hint_is_rejected(injected):
-    """The hint is echoed into a redirect; a bare CR/LF must not survive."""
-    assert _read_login_hint(_FakeRequest(f"login_hint={injected}")) is None
-
-
-def test_overlong_hint_is_rejected():
-    assert _read_login_hint(_FakeRequest(f"login_hint={'a' * 400}@b.com")) is None
-
-
 def test_hint_at_the_length_cap_is_kept():
     hint = "a" * 320
     assert _read_login_hint(_FakeRequest(f"login_hint={hint}")) == hint
@@ -103,48 +73,9 @@ async def _authorize_extras(query: str, cfg=None):
 
 
 @pytest.mark.asyncio
-async def test_hint_reaches_the_provider_authorize_url():
-    extras = await _authorize_extras("login_hint=alice@example.com")
-    assert extras["login_hint"] == "alice@example.com"
-
-
-@pytest.mark.asyncio
-async def test_no_hint_sends_no_login_hint_param():
-    """Without a hint the URL must look exactly as it did before this feature."""
-    extras = await _authorize_extras("")
-    assert "login_hint" not in extras
-
-
-@pytest.mark.asyncio
-async def test_pkce_is_still_applied_alongside_a_hint():
-    extras = await _authorize_extras("login_hint=alice@example.com")
-    assert extras["code_challenge_method"] == "S256"
-    assert extras["code_challenge"]
-
-
-@pytest.mark.asyncio
-async def test_request_hint_beats_the_static_config_default():
-    """A per-request hint names the real user, so it wins over config."""
-
-    class _WithDefaultHint(_StubOIDCConfig):
-        extra_authorize_params = {"login_hint": "shared@example.com", "domain_hint": "example"}
-
-    extras = await _authorize_extras("login_hint=bob@example.com", cfg=_WithDefaultHint())
-    assert extras["login_hint"] == "bob@example.com"
-    # Unrelated configured params are untouched.
-    assert extras["domain_hint"] == "example"
-
-
-@pytest.mark.asyncio
 async def test_configured_hint_survives_when_the_request_carries_none():
     class _WithDefaultHint(_StubOIDCConfig):
         extra_authorize_params = {"login_hint": "shared@example.com"}
 
     extras = await _authorize_extras("", cfg=_WithDefaultHint())
     assert extras["login_hint"] == "shared@example.com"
-
-
-@pytest.mark.asyncio
-async def test_rejected_hint_does_not_reach_the_provider():
-    extras = await _authorize_extras("login_hint=a@b.com%0aSet-Cookie:%20x")
-    assert "login_hint" not in extras

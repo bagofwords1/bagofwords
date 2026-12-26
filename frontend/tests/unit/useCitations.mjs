@@ -333,3 +333,28 @@ console.log('useCitations: all assertions passed')
   assert.equal(collectSources([{ ...run, tool_execution: { ...run.tool_execution, status: 'error' } }], describeDataOutput).length, 0)
   console.log('useCitations (sandbox files): all assertions passed')
 }
+
+// Requesting the document itself is distinct from using it as evidence.
+{
+  const { requestedFilePreviews } = await import('../../composables/useCitations.ts')
+  const read = (n, kind, show = true, status = 'success') => ({
+    id: 'read-' + n,
+    tool_execution: {
+      tool_name: 'read_file', status,
+      arguments_json: { file_id: uuid(n), show_in_answer: show },
+      result_json: { preview: { file_id: uuid(n), kind, target_page: 4 } },
+    },
+  })
+  const pdf = read(1, 'pdf')
+  const reads = [read(2, 'pdf', false), read(3, 'text'), read(4, 'pdf', true, 'error'), pdf, pdf, read(5, 'image')]
+  const shown = new Set()
+  const sources = collectSources(reads, describeDataOutput)
+  citeText('See the guide. {{cite:11111111}}', sources, [], { figures: true, shownFileIds: shown })
+  const files = requestedFilePreviews(reads, shown)
+  assert.deepEqual(files.map(f => f.fileId), [uuid(1), uuid(5)])
+  assert.equal(files[0].targetPage, 4)
+  citeText('{{show:11111111 page="4"}}', sources, [], { figures: true, shownFileIds: shown })
+  assert.deepEqual(requestedFilePreviews(reads, shown).map(f => f.fileId), [uuid(5)])
+  assert.deepEqual(requestedFilePreviews([read(6, 'pdf')], shown).map(f => f.fileId), [uuid(6)])
+  console.log('useCitations (requested file previews): all assertions passed')
+}

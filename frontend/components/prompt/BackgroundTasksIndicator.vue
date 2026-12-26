@@ -99,12 +99,13 @@ function parseServerTimestamp(v: any): number | null {
   const ts = Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(s) ? s : s + 'Z')
   return Number.isNaN(ts) ? null : ts
 }
+const { durationMs } = useFormatDuration()
 function durationLabel(task: any): string {
   const start = parseServerTimestamp(task.started_at)
   if (!start) return task.status === 'pending' || task.status === 'waiting' ? t('subAgents.queued') : ''
   const end = task.status === 'running' ? now.value : (parseServerTimestamp(task.finished_at) || now.value)
   const s = Math.max(0, Math.floor((end - start) / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  return durationMs(s * 1000)
 }
 function taskIcon(task: any): string {
   switch (task.status) {

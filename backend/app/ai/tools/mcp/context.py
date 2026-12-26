@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.context import ContextHub
 from app.ai.llm import LLM
+from app.ai.tools.mcp.instruction_scope import MCP_INSTRUCTION_CHANNEL, instruction_builder
 from app.models.user import User
 from app.models.organization import Organization
 from app.models.llm_model import LLMModel
@@ -143,6 +144,7 @@ async def build_rich_context(
         report=report,
         data_sources=data_sources,
         user=user,
+        channel=MCP_INSTRUCTION_CHANNEL,
     )
     # Discover history without changing the report mode used to resolve instructions.
     context_hub.schema_builder.include_bow_history = True
@@ -163,8 +165,6 @@ async def build_rich_context(
     # the coder in full, on top of what the hub loaded itself. Scoped to this
     # report's agents and the user's table access, like everything else here.
     if instruction_ids:
-        from app.ai.tools.mcp.instruction_scope import instruction_builder
-
         try:
             picked = await instruction_builder(
                 db, organization, user, report, data_sources, org_settings,

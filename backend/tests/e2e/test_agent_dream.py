@@ -12,7 +12,6 @@ knowledge harness stages them. The one direct write is back-dating a build's
 """
 from __future__ import annotations
 
-import asyncio
 import functools
 import re
 import uuid
@@ -40,6 +39,7 @@ from app.services.build_service import BuildService
 from app.services.dreams.agent_dream import run_agent_dream
 from app.services.dreams.runtime import DreamRuntime
 from app.services.instruction_service import InstructionService
+from tests.fixtures.aio import run as _run
 
 # Tuesday 03:30 UTC — inside the 03:00-05:00 agent window for a UTC org.
 NOW = datetime(2026, 10, 6, 3, 30)
@@ -50,10 +50,6 @@ VAT = [
     "Always report revenue net of VAT (orders.amount_net).",
 ]
 ONE_OFF = "For the Q1 2019 audit, only use the orders_2019 table."
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 # ── seeding ────────────────────────────────────────────────────────────────

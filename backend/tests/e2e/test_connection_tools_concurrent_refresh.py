@@ -28,10 +28,7 @@ from app.models.connection_tool import ConnectionTool
 from app.services.connection_service import ConnectionService
 from tests.fixtures.connection_tool import _skip_network
 from tests.mocks.mock_mcp_server import MockToolProviderClient
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _tools(names):

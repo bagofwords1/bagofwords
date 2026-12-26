@@ -6,12 +6,9 @@ toggled back) and reports which are hidden; agent-facing reads drop them.
 """
 import pytest
 from pathlib import Path
+from tests.fixtures.http import auth_headers as _hdr
 
 CHINOOK = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

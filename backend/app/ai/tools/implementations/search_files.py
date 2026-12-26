@@ -43,7 +43,7 @@ from app.ai.tools.schemas.file_tools import FileEntry, SearchFilesInput, SearchF
 from app.data_sources.clients.base import Capability, SearchStopped
 
 from ._file_catalog import entries_from_tables
-from ._file_tool_common import resolve_file_client, resolve_file_data_source
+from ._file_tool_common import resolve_file_client
 
 # Keys under a catalog row's metadata_json that may carry a keyword index.
 _FILE_METADATA_KEYS = ("network_dir", "graph", "sharepoint_onprem", "documentum", "google_drive", "s3", "gcs", "azure_blob")

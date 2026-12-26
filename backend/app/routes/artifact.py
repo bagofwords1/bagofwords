@@ -3,7 +3,6 @@ import logging
 import re
 from collections import defaultdict as _defaultdict
 from typing import List, Dict, Any, Optional
-from io import BytesIO
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel as PydanticBaseModel
@@ -485,10 +484,8 @@ async def export_artifact_pptx(
 ):
     """Export a slides artifact as PowerPoint (PPTX)."""
     import os as _os
-    from pathlib import Path
     from fastapi.responses import FileResponse
     from app.ee.audit.service import audit_service
-    from app.core.path_safety import UnsafePathError, ensure_within
 
     artifact = await service.get(db, artifact_id)
     if not artifact:

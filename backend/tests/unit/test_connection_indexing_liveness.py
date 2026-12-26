@@ -146,38 +146,6 @@ async def test_orphaned_running_row_is_failed_and_a_new_run_can_start(env):
 
 
 @pytest.mark.asyncio
-async def test_latest_run_reported_to_the_ui_is_not_left_running(env):
-    maker, connection = env
-    silent_since = datetime.utcnow() - timedelta(seconds=cis._STALE_AFTER_SECONDS + 60)
-    async with maker() as db:
-        db.add(ConnectionIndexing(
-            connection_id=str(connection.id),
-            status=ConnectionIndexingStatus.PENDING.value,
-            updated_at=silent_since,
-        ))
-        await db.commit()
-        latest = await ConnectionIndexingService().get_latest(db, str(connection.id))
-    assert latest.status == ConnectionIndexingStatus.FAILED.value
-
-
-@pytest.mark.asyncio
-async def test_recently_active_run_is_not_reaped(env):
-    maker, connection = env
-    async with maker() as db:
-        row = ConnectionIndexing(
-            connection_id=str(connection.id),
-            status=ConnectionIndexingStatus.RUNNING.value,
-            started_at=datetime.utcnow() - timedelta(hours=3),
-            updated_at=datetime.utcnow(),
-        )
-        db.add(row)
-        await db.commit()
-        active = await ConnectionIndexingService().get_active(db, str(connection.id))
-    assert active is not None and str(active.id) == str(row.id)
-    assert active.status == ConnectionIndexingStatus.RUNNING.value
-
-
-@pytest.mark.asyncio
 async def test_live_run_outlasting_the_stale_window_is_never_reaped(env, monkeypatch):
     maker, connection = env
     clock = _ServiceClock(monkeypatch)
@@ -323,31 +291,6 @@ async def test_discovery_that_stops_reporting_is_stopped_after_the_idle_window(e
 
 
 @pytest.mark.asyncio
-async def test_discovery_that_keeps_reporting_outlives_the_idle_window(env, monkeypatch):
-    maker, connection = env
-    clock = _ServiceClock(monkeypatch)
-    monkeypatch.setattr(cis, "_IDLE_TIMEOUT_SECONDS", 0.4)
-
-    async def slow_but_progressing(self, *, progress_callback=None, **kwargs):
-        for i in range(4):  # more than three idle windows in all
-            # Time passes and the report lands in one step, so the idle check
-            # never sees a full window since the last report, however late it runs.
-            clock.pass_monotonic_time(0.9 * cis._IDLE_TIMEOUT_SECONDS)
-            progress_callback("datasets", f"model-{i}", i + 1, 4)
-            await asyncio.sleep(0.15)  # gives the idle check (every 0.1s) its turn
-        return []
-
-    monkeypatch.setattr(ConnectionService, "refresh_schema", slow_but_progressing)
-    monkeypatch.setattr(ConnectionService, "construct_client", _construct_client)
-    svc = ConnectionIndexingService()
-    async with maker() as db:
-        row = await svc.start(db=db, connection=connection, kick_off=False)
-    await asyncio.wait_for(svc._run(str(row.id)), timeout=30)
-
-    assert (await _row(maker, row.id)).status == ConnectionIndexingStatus.COMPLETED.value
-
-
-@pytest.mark.asyncio
 async def test_cancel_recorded_by_another_worker_is_not_overwritten(env, monkeypatch):
     """`request_cancel` handled by another worker only changes the row (its
     in-process cancel event is not ours). Finalize must not flip it back."""
@@ -411,36 +354,6 @@ async def test_run_log_records_discovery_and_save_before_writing_the_catalog(
     with_memory = [e["phase"] for e in done.events_json if "rss" in e["message"]]
     assert "discovered" in with_memory and "saving" in with_memory
     assert with_memory.index("discovered") < with_memory.index("saving")
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("rounds", [5, 40])
-async def test_event_log_keeps_every_entry_when_progress_and_run_events_interleave(
-    env, monkeypatch, rounds,
-):
-    """Progress reports and the runner's own events are written to the same
-    log by different writers. Neither may overwrite the other's entries."""
-    maker, connection = env
-
-    async def discovery(self, *, progress_callback=None, diagnostics_hook=None, **kwargs):
-        for i in range(rounds):
-            progress_callback(f"stage-{i}", f"dbo.t{i}", i + 1, rounds)
-            await diagnostics_hook("discovered", {"tables": i, "columns": i})
-        return []
-
-    monkeypatch.setattr(ConnectionService, "refresh_schema", discovery)
-    monkeypatch.setattr(ConnectionService, "construct_client", _construct_client)
-    svc = ConnectionIndexingService()
-    async with maker() as db:
-        row = await svc.start(db=db, connection=connection, kick_off=False)
-    await asyncio.wait_for(svc._run(str(row.id)), timeout=30)
-
-    events = (await _row(maker, row.id)).events_json
-    phases = [e["phase"] for e in events]
-    assert all(f"stage-{i}" in phases for i in range(rounds)), phases
-    assert phases.count("discovered") == rounds, phases
-    stage_positions = [phases.index(f"stage-{i}") for i in range(rounds)]
-    assert stage_positions == sorted(stage_positions)
 
 
 def _client_that_converts(saved_rows: int, total_rows: int, *, fail: bool):

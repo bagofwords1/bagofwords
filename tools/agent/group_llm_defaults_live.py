@@ -16,7 +16,7 @@ yarn dev`, which proxies /api to :8000).
 `seed` builds the scenario through the real HTTP API:
 
     org default ............ the provider's catalog default (open to all)
-    Finance  (group 1) ..... default Claude Opus 5.5   (restricted)
+    Finance  (group 1) ..... default Claude Opus 5.6   (restricted)
     Marketing (group 2) .... default GPT-6 Sol         (restricted)
     fiona@  → Finance   mark@ → Marketing   bianca@ → both   nate@ → no group
 
@@ -115,7 +115,7 @@ def seed():
             }, headers=h))
     models = ok(c.get("/api/llm/models", headers=h))
     by_name = {m["name"]: m for m in models}
-    keep = {"Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5", "GPT-6 Sol", "GPT-6 Luna"}
+    keep = {"Claude Opus 5.6", "Claude Sonnet 5.5", "Claude Haiku 5.5", "GPT-6 Sol", "GPT-6 Luna"}
     org_default = next(m for m in models if m["is_default"])
     org_small = next((m for m in models if m["is_small_default"]), None)
     keep |= {org_default["name"]} | ({org_small["name"]} if org_small else set())
@@ -123,7 +123,7 @@ def seed():
         want = m["name"] in keep
         if m["is_enabled"] != want and not (m["is_default"] or m["is_small_default"]):
             ok(c.post(f"/api/llm/models/{m['id']}/toggle", params={"enabled": want}, headers=h))
-    opus, sol = by_name["Claude Opus 5.5"]["id"], by_name["GPT-6 Sol"]["id"]
+    opus, sol = by_name["Claude Opus 5.6"]["id"], by_name["GPT-6 Sol"]["id"]
 
     # Users
     users = {}

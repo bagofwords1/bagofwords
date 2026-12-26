@@ -2,7 +2,7 @@
 name: bow-train
 description: Improve how Bag of Words (BOW) answers - diagnose wrong or weak answers, teach BOW the organization's definitions with instructions and skills, and prove the change with evals. Use when the user wants to fix, train, document or test BOW's agents.
 metadata:
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Training BOW
@@ -23,7 +23,8 @@ instructions on the agents involved; the tools refuse otherwise.
 - Reproduce the problem: `run_completion` with the user's original question,
   then read the `answer` and `steps`. Admins can also query run history in the
   `bow.runs` and `bow.tool_calls` tables listed by `get_context`.
-- `search_evals` shows what is already under test.
+- `search_evals` shows what is already under test; `list_eval_suites` shows the
+  groups the cases are filed in.
 
 ## 2. Fix: pick one of two ways
 

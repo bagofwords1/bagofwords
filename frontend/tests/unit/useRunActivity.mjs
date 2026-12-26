@@ -537,3 +537,17 @@ console.log('useRunActivity: shared-link payload assertions passed')
   }
   console.log('useRunActivity: approved and undone actions stay in view passed')
 }
+
+// A decision step (context cleaned, agents picked…) is its own row while the
+// run works, the same as after a reload, and never changes the label or icon
+// of the calls around it. One the conversation does not show is not counted.
+{
+  const decision = (name, changed) => tool('decision', {}, { te: { result_json: { decision: name, changed } } })
+  const a = tool('create_data', { title: 'A' }), b = tool('inspect_data'), cut = decision('trim_context', true)
+  const c = tool('create_data', { title: 'C' }), hidden = decision('custom', false), d = tool('create_data', { title: 'D' })
+  const groups = computeRunToolGroups([a, b, cut, c, hidden, d], undefined, false)
+  assert.deepEqual(groups.map((g) => g.blockIds), [[a.id, b.id], [cut.id], [c.id, d.id]])
+  assert.deepEqual(groups[2].categories, ['data'])
+  assert.equal(groups[2].current.title, 'D')
+  console.log('useRunActivity: decision steps stand alone passed')
+}

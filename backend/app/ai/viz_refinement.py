@@ -39,28 +39,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from app.utils.env import env_float
+
 logger = logging.getLogger(__name__)
-
-
-def _env_float(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, "") or default)
-    except ValueError:
-        return default
 
 
 # Upper bound on one inference pass. The pass is a bounded classification call
 # (a few seconds); past this it is treated as failed and the deterministic
 # spec stands.
-VIZ_REFINE_TIMEOUT_S = _env_float("BOW_VIZ_REFINE_TIMEOUT_S", 45.0)
+VIZ_REFINE_TIMEOUT_S = env_float("BOW_VIZ_REFINE_TIMEOUT_S", 45.0)
 # How long a settle waits for refinements still in flight: before a tool batch
 # that may read visualizations, and before the run reports it has finished.
-VIZ_SETTLE_TIMEOUT_S = _env_float("BOW_VIZ_SETTLE_TIMEOUT_S", 20.0)
+VIZ_SETTLE_TIMEOUT_S = env_float("BOW_VIZ_SETTLE_TIMEOUT_S", 20.0)
 
 # Data-model keys the refinement owns. They are replaced (or removed) as a
 # set, so a breakdown the deterministic pass guessed doesn't survive an

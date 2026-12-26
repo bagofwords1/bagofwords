@@ -1,4 +1,4 @@
-from sqlalchemy import Table, Column, Integer, ForeignKey, String, Index
+from sqlalchemy import Table, Column, ForeignKey, String, Index
 from .base import BaseSchema
 
 report_data_source_association = Table(

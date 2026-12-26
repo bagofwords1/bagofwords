@@ -4,8 +4,7 @@ never the text of a message, which can quote what a client sent."""
 import secrets
 import sqlite3
 
-import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from sqlalchemy import exc as sa_exc
 from starlette.exceptions import HTTPException as StarletteHTTPException
 

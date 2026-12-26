@@ -36,4 +36,12 @@ assert.equal(buildRecurringCron({ ...base, interval: 'hours', everyN: 2, minute:
 assert.equal(parseRecurringCron('*/15 * * * *').minute, undefined)
 assert.equal(parseRecurringCron('0 */2 * * *').minute, undefined)
 
+// Several dates in a month ("the 1st and the 15th") round-trip; a screen
+// that offers one date still reads the first of them.
+assert.equal(buildRecurringCron({ ...base, interval: 'month', daysOfMonth: [15, 1, 15] }), '0 8 1,15 * *')
+assert.deepEqual(parseRecurringCron('0 9 1,15 * *').daysOfMonth, [1, 15])
+assert.equal(parseRecurringCron('0 9 1,15 * *').dayOfMonth, 1)
+assert.equal(buildRecurringCron({ ...base, ...parseRecurringCron('30 9 1,10,20 * *') }), '30 9 1,10,20 * *')
+assert.equal(buildRecurringCron({ ...base, interval: 'month', dayOfMonth: 7, daysOfMonth: [] }), '0 8 7 * *')
+
 console.log('scheduleBuilder: ok')

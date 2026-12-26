@@ -38,6 +38,7 @@ from app.data_sources.clients._file_source_common import (
     NamedBytes,
 )
 from app.data_sources.clients.base import Capability, DataSourceClient
+from app.data_sources.clients._object_store_common import _ext
 
 
 DRIVE_BASE = "https://www.googleapis.com/drive/v3"
@@ -49,12 +50,6 @@ GOOGLE_SHEET_MIME = "application/vnd.google-apps.spreadsheet"
 GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
 
 TEXT_EXTS = {"txt", "md", "json", "html", "htm", "log", "yaml", "yml", "csv", "tsv"}
-
-
-def _ext(name: str) -> str:
-    if not name or "." not in name:
-        return ""
-    return name.rsplit(".", 1)[-1].lower()
 
 
 class GoogleDriveClient(DataSourceClient):

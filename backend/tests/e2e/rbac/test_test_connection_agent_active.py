@@ -20,10 +20,7 @@ from app.dependencies import async_session_maker
 from app.models.connection import Connection
 from app.models.data_source import DataSource
 from tests.e2e.rbac.test_rbac_entity_creation import _run
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 async def _connection_ids(ds_id):

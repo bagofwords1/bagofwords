@@ -1,10 +1,7 @@
-import base64
-import hashlib
-import os
 import time
 import uuid
 
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any
 
 import httpx
 from fastapi import HTTPException, Request
@@ -20,6 +17,7 @@ from app.core.login_history import is_first_login, with_first_login
 
 import logging as _logging
 from app.errors.redact import redact_error
+from app.services.connection_oauth_service import generate_pkce_pair as _generate_pkce_pair
 
 _auth_logger = _logging.getLogger(__name__)
 
@@ -112,15 +110,6 @@ def _read_login_hint(request: Request) -> Optional[str]:
     if not value or len(value) > 320 or any(c in value for c in "\r\n"):
         return None
     return value
-
-
-def _generate_pkce_pair() -> Tuple[str, str]:
-    # verifier (43-128 chars) and S256 challenge
-    verifier_bytes = os.urandom(64)
-    code_verifier = base64.urlsafe_b64encode(verifier_bytes).decode().rstrip("=")
-    challenge = hashlib.sha256(code_verifier.encode()).digest()
-    code_challenge = base64.urlsafe_b64encode(challenge).decode().rstrip("=")
-    return code_verifier, code_challenge
 
 
 def _get_oidc_config(provider_name: str):

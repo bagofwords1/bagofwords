@@ -183,25 +183,25 @@ def module_logs(caplog):
     logger.disabled = disabled
 
 
-def test_an_integer_past_64_bits_falls_back_with_a_log_line_and_a_correct_body(module_logs):
+def test_an_integer_past_64_bits_keeps_its_digits():
     payload = {"rows": [{"total": 2 ** 70, "name": "north"}]}
+    assert json.loads(json_response(payload).body) == payload == _old_body(payload)
+
+
+def test_a_none_key_is_named_null_and_a_column_called_none_keeps_its_name():
+    for payload in ({"rows": [{None: 1, "a": 2}]}, {"rows": [{"None": 1}]}):
+        assert json.loads(json_response(payload).body) == _old_body(payload)
+
+
+def test_a_refused_payload_falls_back_with_one_log_line_that_holds_no_data(module_logs):
+    payload = {"rows": [{None: 4321, "name": "north"}]}
     body = json_response(payload).body
-    assert json.loads(body) == payload == _old_body(payload)
+    assert json.loads(body) == _old_body(payload)
     records = [r for r in module_logs.records if r.name == "app.core.json_response"]
     assert len(records) == 1
     message = records[0].getMessage()
-    assert str(len(body)) in message
-    assert "north" not in message and "1180591620717411303424" not in message
-
-
-def test_the_fallback_log_line_carries_orjsons_reason(module_logs):
-    """orjson's error is always a TypeError; its message says why."""
-    json_response({"rows": [{"total": 2 ** 70, "name": "north"}]})
-    records = [r for r in module_logs.records if r.name == "app.core.json_response"]
-    assert len(records) == 1
-    message = records[0].getMessage()
-    assert "64-bit" in message
-    assert "north" not in message and "1180591620717411303424" not in message
+    assert "key" in message and f"{len(body)} bytes" in message
+    assert "north" not in message and "4321" not in message
 
 
 def test_a_payload_with_an_sa_key_logs_one_line_with_the_size(module_logs):

@@ -185,6 +185,11 @@ def test_every_reader_lists_the_same_conversations(migrated_corpus, corpus_rows,
                 # on existing dashboards too.
                 if field == "show_widget_info" and old is None and new is False:
                     continue
+                # Added to every card after main's record (#2275): whether a
+                # shared conversation carries its code and rows. Must be off
+                # for every conversation that existed before the choice did.
+                if field == "conversation_include_data" and old is None and new is False:
+                    continue
                 # Added to every agent on a card after main's record: the
                 # agent's cap on the run permission mode, null here as no
                 # corpus agent has one. Nothing else about the agents may move.

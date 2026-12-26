@@ -6,21 +6,13 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, console_scope
+from app.core.decision_visibility import may_see_decision_detail
 from app.ee.license import require_enterprise
-from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageData, TableUsageMetrics, TableJoinsHeatmap, TableJoinData, ToolUsageMetrics, LLMUsageMetrics, CostMetrics
-from typing import Literal, Optional, List, Dict
-from datetime import datetime, timedelta
-from app.models.step import Step
-from app.models.widget import Widget
-from app.models.report import Report
-from sqlalchemy import select, func
-from app.schemas.console_schema import DateRange
+from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics, CostBreakdownPage
+from typing import Literal, Optional
+from datetime import datetime
 import logging
-import re
-from collections import Counter, defaultdict
-import json
 from app.schemas.console_schema import TopUsersMetrics, RecentNegativeFeedbackMetrics, TraceData, AgentExecutionSummariesResponse
-from app.schemas.agent_execution_trace_schema import AgentExecutionTraceResponse
 
 logger = logging.getLogger(__name__)
 
@@ -155,11 +147,14 @@ async def get_llm_usage(
 @require_enterprise(feature="cost_dashboard")
 async def get_cost_metrics(
     group_by: str = "model",
-    granularity: Literal["day", "month"] = Query(
-        "day", description="Bucket size of `timeseries` and of each item's `series` (UTC): day → YYYY-MM-DD, month → YYYY-MM."
+    granularity: Literal["day", "month", "auto"] = Query(
+        "day", description="Bucket size of `timeseries` and of each item's `series` (UTC): day → YYYY-MM-DD, month → YYYY-MM, auto → day for ranges up to about four months, else month."
     ),
     item_series: bool = Query(
         False, description="Also return a dense per-period `series` on every breakdown item (e.g. monthly cost per model)."
+    ),
+    include_items: bool = Query(
+        True, description="Set to false for totals and timeseries only; read rows from /console/metrics/cost/breakdown."
     ),
     params: MetricsQueryParams = Depends(),
     organization: Organization = Depends(get_current_organization),
@@ -173,6 +168,35 @@ async def get_cost_metrics(
     _result = await console_service.get_cost_metrics(
         db, organization, scope.scoped_params(params),
         group_by=group_by, granularity=granularity, item_series=item_series,
+        include_items=include_items,
+    )
+    await release_request_db(db)
+    return _result
+
+@router.get("/console/metrics/cost/breakdown", response_model=CostBreakdownPage)
+@require_enterprise(feature="cost_dashboard")
+async def get_cost_breakdown(
+    group_by: Literal["model", "provider", "user", "data_source", "group", "scope"] = "user",
+    granularity: Literal["day", "month", "auto"] = "day",
+    item_series: bool = Query(
+        False, description="Also return a dense per-period `series` on every item. Needs `limit` of at most 50."
+    ),
+    search: Optional[str] = Query(None, max_length=200, description="Case-insensitive match on the row's name (or a user's email)."),
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
+    offset: int = Query(0, ge=0),
+    params: MetricsQueryParams = Depends(),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    scope: ConsoleScope = Depends(console_scope)
+):
+    """One page of LLM spend per user, group, model, etc., highest cost first."""
+    if item_series and (limit is None or limit > 50):
+        raise HTTPException(status_code=422, detail="item_series needs a limit of at most 50")
+    _result = await console_service.get_cost_breakdown(
+        db, organization, scope.scoped_params(params),
+        group_by=group_by, granularity=granularity, item_series=item_series,
+        search=search, limit=limit, offset=offset,
     )
     await release_request_db(db)
     return _result
@@ -296,6 +320,7 @@ async def diagnosis_runs(
     and the per-tool strip (``include=items`` on cursor pages skips those)."""
     try:
         params.folder_report_ids = scope.readable_folders
+        params.decision_detail = await may_see_decision_detail(db, current_user, organization)
         _result = await diagnosis_service.run_query(db, str(organization.id), scope.data_source_ids, params)
     except (BadQuery, BadRequest) as exc:
         raise _diag_error(exc)
@@ -314,7 +339,8 @@ async def diagnosis_tool_calls(
     """Tool calls for the runs on one page, keyed by run id. Runs outside the
     caller's scope are silently absent."""
     ids = [r.strip() for r in run_ids.split(",") if r.strip()]
-    _result = await diagnosis_service.tool_calls(db, str(organization.id), scope.data_source_ids, ids, scope.readable_folders)
+    _result = await diagnosis_service.tool_calls(db, str(organization.id), scope.data_source_ids, ids, scope.readable_folders,
+        decision_detail=await may_see_decision_detail(db, current_user, organization))
     await release_request_db(db)
     return _result
 
@@ -332,6 +358,7 @@ async def diagnosis_facets(
     """Top values for a field within the time range and the rest of the query."""
     try:
         params.folder_report_ids = scope.readable_folders
+        params.decision_detail = await may_see_decision_detail(db, current_user, organization)
         _result = await diagnosis_service.facets(db, str(organization.id), scope.data_source_ids, field_name, params, prefix)
     except (BadQuery, BadRequest) as exc:
         raise _diag_error(exc)

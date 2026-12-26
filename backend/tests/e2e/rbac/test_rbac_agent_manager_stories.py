@@ -20,10 +20,7 @@ new `manage` ⇒ {manage_instructions, create_entities, manage_evals} implicatio
 3/5 are list-scoping (must hold regardless of the implication).
 """
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _instruction_body(text, ds_ids):

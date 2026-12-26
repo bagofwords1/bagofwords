@@ -35,13 +35,10 @@ from app.models.user import User
 from app.ai.tools.implementations.create_scheduled_task import CreateScheduledTaskTool
 from app.ai.tools.implementations.edit_scheduled_task import EditScheduledTaskTool
 from app.ai.tools.implementations.cancel_scheduled_task import CancelScheduledTaskTool
+from tests.fixtures.http import auth_headers as _hdr
 
 
 REPORT_PERMS = ["view_reports", "create_reports", "update_reports"]
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _uniq(p):

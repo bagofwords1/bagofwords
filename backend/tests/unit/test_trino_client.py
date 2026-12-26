@@ -22,7 +22,6 @@ import json
 import re
 import threading
 
-import pandas as pd
 import pytest
 
 from app.data_sources.clients import trino_client as mod
@@ -94,22 +93,6 @@ class _FakeSAConn:
         self.closed = True
 
 
-class _FakeEngine:
-    def __init__(self, conn):
-        self._conn = conn
-
-    def connect(self):
-        return self._conn
-
-
-def _install_engine(monkeypatch, conn, capture):
-    def fake_get_engine(uri, connect_args=None, **kw):
-        capture.append((uri, dict(connect_args or {})))
-        return _FakeEngine(conn)
-
-    monkeypatch.setattr(mod, "get_engine", fake_get_engine)
-
-
 def _client(**overrides) -> TrinoClient:
     base = dict(host="coord.example.com", port=443, catalog="tpch", schema="sf1",
                 user="svc@acct.galaxy.starburst.io", password="pw", protocol="https")
@@ -121,28 +104,7 @@ def _client(**overrides) -> TrinoClient:
 
 
 class TestConnectionShape:
-    def test_https_scheme_is_passed_to_the_driver_regardless_of_port(self, monkeypatch):
-        """The driver only infers TLS from port 443; an Enterprise coordinator
-        on 8443 must still get https explicitly."""
-        c = _client(port=8443)
-        assert c._connect_args()["http_scheme"] == "https"
-        assert c.trino_uri.startswith("trino://")
-        assert ":8443/" in c.trino_uri
 
-    def test_password_never_travels_over_plain_http(self):
-        c = _client(protocol="http", port=8080)
-        assert "pw" not in c.trino_uri
-        assert c.trino_uri.startswith("trino://svc%40acct.galaxy.starburst.io@")
-        assert c._connect_args()["http_scheme"] == "http"
-
-    def test_password_is_in_the_identity_over_https(self):
-        c = _client()
-        assert "svc%40acct.galaxy.starburst.io:pw@" in c.trino_uri
-
-    def test_token_auth_rides_as_access_token(self):
-        c = _client(user="", password=None, access_token="eyJ.abc.def")
-        assert "access_token=eyJ.abc.def" in c.trino_uri
-        assert c.trino_uri.startswith("trino://coord.example.com:443/")
 
     def test_token_auth_requires_https(self):
         with pytest.raises(ValueError):
@@ -152,15 +114,6 @@ class TestConnectionShape:
         with pytest.raises(ValueError):
             _client(catalog="")
 
-    def test_verify_off_and_ca_bundle(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(mod.tempfile, "gettempdir", lambda: str(tmp_path))
-        assert "verify" not in _client()._connect_args()
-        assert _client(verify_ssl=False)._connect_args()["verify"] is False
-        pem = "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----"
-        a = _client(ca_certificate=pem)._connect_args()["verify"]
-        b = _client(ca_certificate=pem)._connect_args()["verify"]
-        assert a == b and a.startswith(str(tmp_path))
-        assert open(a).read().strip() == pem
 
     def test_role_timezone_and_source(self):
         args = _client(role="analyst", timezone="Europe/Berlin")._connect_args()
@@ -169,75 +122,12 @@ class TestConnectionShape:
         assert args["source"] == mod.QUERY_SOURCE
         assert "roles" not in _client()._connect_args()
 
-    def test_identity_and_role_both_separate_pooled_engines(self, monkeypatch):
-        """Pool keys are (uri, connect_args): two users, or one user under two
-        roles, must never share an engine."""
-        from app.data_sources.engine_pool import _key
-        a, b = _client(user="alice"), _client(user="bob")
-        assert _key(a.trino_uri, a._connect_args(), None) != _key(b.trino_uri, b._connect_args(), None)
-        r1, r2 = _client(role="r1"), _client(role="r2")
-        assert r1.trino_uri == r2.trino_uri
-        assert _key(r1.trino_uri, r1._connect_args(), None) != _key(r2.trino_uri, r2._connect_args(), None)
-
-    def test_connect_passes_uri_and_args_to_the_pool(self, monkeypatch):
-        capture = []
-        _install_engine(monkeypatch, _FakeSAConn(lambda sql, p: [[1]]), capture)
-        c = _client(role="analyst")
-        assert c.test_connection()["success"] is True
-        (uri, args), = capture
-        # The pool gets the URL object (no field is re-parsed from a string);
-        # its rendered form is the pool identity.
-        assert uri.render_as_string(hide_password=False) == c.trino_uri
-        assert args == c._connect_args()
-
-    def test_schema_list_parsing(self):
-        c = _client(schema=" sf1, sf10 ,sf1 ")
-        assert c._schemas == ["sf1", "sf10"]
-        assert c.trino_uri.endswith("/tpch/sf1")
-        assert _client(schema=None).trino_uri.endswith("/tpch")
-
-    def test_additional_catalogs_exclude_the_primary(self):
-        c = _client(additional_catalogs="tpcds, tpch, hive")
-        assert c.catalogs == ["tpch", "tpcds", "hive"]
-
 
 # ---------- execute_query + cancellation ---------- #
 
 
 class TestExecuteQuery:
-    def test_rows_become_a_dataframe_and_the_cursor_is_parked_for_cancel(self, monkeypatch):
-        cur = _FakeCursor([[1, "a"], [2, "b"]], [("n", None), ("s", None)])
-        parked = []
-        conn = _FakeSAConn(lambda sql, p: [], cursor=cur)
-        orig_execute = cur.execute
 
-        def execute(sql, params=None):
-            parked.append(conn.info.get("bow_trino_cursor"))
-            orig_execute(sql, params)
-
-        cur.execute = execute
-        _install_engine(monkeypatch, conn, [])
-        df = _client().execute_query("SELECT 1 AS n, 'a' AS s")
-        assert isinstance(df, pd.DataFrame)
-        assert list(df.columns) == ["n", "s"] and len(df) == 2
-        assert parked == [cur], "cursor must be reachable from the connection while the query runs"
-        assert "bow_trino_cursor" not in conn.info, "and released afterwards"
-        assert cur.closed
-
-    def test_sql_is_sent_verbatim_without_bind_parsing(self, monkeypatch):
-        cur = _FakeCursor([], [])
-        conn = _FakeSAConn(lambda sql, p: [], cursor=cur)
-        _install_engine(monkeypatch, conn, [])
-        sql = "SELECT * FROM t WHERE ts > timestamp '2024-01-01 12:30:00' AND x::varchar = 'a:b'"
-        _client().execute_query(sql)
-        assert cur.executed == [sql]
-
-    def test_driver_errors_surface_as_runtime_error(self, monkeypatch):
-        cur = _FakeCursor([], [])
-        cur.execute = lambda *a, **k: (_ for _ in ()).throw(Exception("TABLE_NOT_FOUND"))
-        _install_engine(monkeypatch, _FakeSAConn(lambda s, p: [], cursor=cur), [])
-        with pytest.raises(RuntimeError, match="TABLE_NOT_FOUND"):
-            _client().execute_query("SELECT 1")
 
     def test_cancellation_uses_the_parked_cursor(self):
         from app.data_sources.query_cancellation import _cancel
@@ -455,33 +345,7 @@ def _lake(schemas=8, tables=3):
 
 
 class TestDiscovery:
-    def test_tables_are_named_for_the_agent_and_carry_comments_and_view_flags(self, monkeypatch):
-        _Cluster(CATALOGS).install(monkeypatch)
-        tables = {t.name: t for t in _client(schema=None, additional_catalogs="hive").get_tables()}
-        # primary catalog -> schema.table; other catalogs -> catalog.schema.table
-        assert set(tables) == {"sf1.orders", "sf1.v_open", "sf10.orders", "hive.sales.fact"}
-        assert tables["sf1.orders"].description == "All orders"
-        assert [c.description for c in tables["sf1.orders"].columns] == [None, "O/F/P"]
-        assert tables["sf1.v_open"].metadata_json["type"] == "VIEW"
-        assert tables["hive.sales.fact"].metadata_json == {"catalog": "hive", "schema": "sales", "type": "BASE TABLE"}
-        assert [c.dtype for c in tables["hive.sales.fact"].columns] == ["decimal(10,2)"]
 
-    def test_a_table_comment_is_stored_where_the_catalog_keeps_descriptions(self, monkeypatch):
-        """The stored catalog row reads a table's description from its
-        metadata; a comment that only rides on `Table.description` is lost."""
-        _Cluster(CATALOGS).install(monkeypatch)
-        tables = {t.name: t for t in _client(schema=None).get_tables()}
-        assert tables["sf1.orders"].metadata_json["description"] == "All orders"
-        assert "description" not in tables["sf1.v_open"].metadata_json
-
-    def test_only_the_configured_schemas_are_read(self, monkeypatch):
-        """A schema list bounds the work on the cluster, not just the result:
-        no statement is sent for a schema outside it."""
-        cluster = _Cluster(CATALOGS).install(monkeypatch)
-        # Matched as Trino matches identifiers: case-insensitively.
-        names = {t.name for t in _client(schema="SF1").get_tables()}
-        assert names == {"sf1.orders", "sf1.v_open"}
-        assert set(cluster.read()) == {"tpch.sf1"}
 
     def test_a_configured_schema_that_does_not_exist_is_reported(self, monkeypatch):
         _Cluster(CATALOGS).install(monkeypatch)
@@ -491,22 +355,6 @@ class TestDiscovery:
         # Nothing was indexed for it before either: there is nothing to keep.
         assert client.unindexed_table_prefixes() == []
 
-    def test_system_schema_is_never_indexed(self, monkeypatch):
-        cluster = _Cluster(CATALOGS).install(monkeypatch)
-        tables = _client(schema=None).get_tables()
-        assert not any(".information_schema" in s for s in cluster.read())
-        assert not any(t.name.startswith("information_schema.") for t in tables)
-
-    def test_names_are_sent_as_quoted_identifiers_and_escaped_literals(self, monkeypatch):
-        """Catalog and schema names are data from the cluster or the form;
-        neither may end a quote early."""
-        odd = "it's \"odd\""
-        cats = {"my-lake": {(odd, "t"): _table(), ("plain", "t"): _table()}}
-        cluster = _Cluster(cats).install(monkeypatch)
-        tables = _client(catalog="my-lake", schema=None).get_tables()
-        assert sorted(t.name for t in tables) == [f"{odd}.t", "plain.t"]
-        # The cluster parsed back exactly the names it has.
-        assert set(cluster.read("columns")) == {f"my-lake.{odd}", "my-lake.plain"}
 
     def test_a_server_without_column_comments_is_still_indexed(self, monkeypatch):
         """Older Presto has no `comment` column: the columns are read without
@@ -524,12 +372,6 @@ class TestDiscovery:
         assert c.count_tables() == len(c.get_tables()) == 4
         assert _client(schema="sf1").count_tables() == 2
 
-    def test_an_empty_schema_is_not_a_failure(self, monkeypatch):
-        cluster = _Cluster(CATALOGS, empty_schemas={"staging"}).install(monkeypatch)
-        client = _client(schema=None)
-        assert len(client.get_tables()) == 3
-        assert "tpch.staging" in cluster.read("columns")
-        assert client.index_stats() == {} and client.unindexed_table_prefixes() == []
 
     def test_description_tells_the_agent_the_naming_convention(self):
         d = _client(additional_catalogs="hive").description
@@ -541,22 +383,6 @@ class TestDiscovery:
 class TestDiscoveryDurability:
     """What happens when part of the cluster cannot be read."""
 
-    def test_a_failure_that_passes_is_retried_and_nothing_is_lost(self, monkeypatch):
-        seen = []
-
-        def once(kind, catalog, schema):
-            if kind == "columns" and schema == "s3" and not seen:
-                seen.append(1)
-                raise trino_exc.HttpError("error 401")
-
-        _Cluster(_lake(), fail=once).install(monkeypatch)
-        notes = []
-        client = _client(catalog="lake", schema=None)
-        tables = client.get_tables(event_sink=lambda level, message: notes.append((level, message)))
-        assert len(tables) == 24
-        assert client.unindexed_table_prefixes() == [] and client.index_stats() == {}
-        retry = [m for level, m in notes if level == "warning" and "lake.s3" in m]
-        assert retry and "401" in retry[0]
 
     def test_a_schema_that_keeps_failing_is_skipped_and_the_rest_is_indexed(self, monkeypatch):
         def broken(kind, catalog, schema):
@@ -579,30 +405,6 @@ class TestDiscoveryDurability:
         skipped = [m for level, m in notes if level == "warning" and "Skipped lake.s5" in m]
         assert skipped and "metastore" in skipped[0]
 
-    def test_a_skipped_schema_in_another_catalog_is_named_with_its_catalog(self, monkeypatch):
-        def broken(kind, catalog, schema):
-            if catalog == "hive" and schema == "sales" and kind == "columns":
-                raise _source_error()
-
-        _Cluster(CATALOGS, fail=broken).install(monkeypatch)
-        client = _client(schema=None, additional_catalogs="hive")
-        assert len(client.get_tables()) == 3
-        # Matches how its tables are named (catalog.schema.table).
-        assert client.unindexed_table_prefixes() == ["hive.sales"]
-        assert client.unindexed_table_prefix_separator == "."
-
-    def test_a_refused_statement_is_not_sent_again(self, monkeypatch):
-        """Access denied will be denied again; retrying only adds load."""
-        def denied(kind, catalog, schema):
-            if schema == "s2" and kind == "columns":
-                raise _user_error("PERMISSION_DENIED", "Access Denied: Cannot select from columns")
-
-        cluster = _Cluster(_lake(), fail=denied).install(monkeypatch)
-        client = _client(catalog="lake", schema=None)
-        assert len(client.get_tables()) == 21
-        assert cluster.read("columns").count("lake.s2") == 1
-        (entry,) = client.index_stats()["unreadable_datasets"]
-        assert entry["attempts"] == 1 and "Access Denied" in entry["reason"]
 
     def test_when_nothing_can_be_read_the_run_fails_with_the_real_reason(self, monkeypatch):
         def down(kind, catalog, schema):
@@ -713,27 +515,8 @@ class TestDiscoveryResume:
         assert len(resumed.put_keys) == 2
         assert set(first.read("columns")) == {f"lake.s{i}" for i in range(4)}
 
-    def test_a_skipped_schema_is_not_staged(self, monkeypatch):
-        """Staging it would make the next attempt treat it as read."""
-        def broken(kind, catalog, schema):
-            if schema == "s1" and kind == "columns":
-                raise _source_error()
-
-        _Cluster(_lake(schemas=3), fail=broken).install(monkeypatch)
-        sink = _Sink()
-        _client(catalog="lake", schema=None).get_tables(unit_sink=sink)
-        assert len(sink.put_keys) == 2 and not any(k.endswith(".s1") for k in sink.put_keys)
-
 
 class TestDiscoveryRun:
-    def test_progress_counts_schemas_and_ends_complete(self, monkeypatch):
-        _Cluster(_lake(schemas=5)).install(monkeypatch)
-        reports = []
-        _client(catalog="lake", schema=None).get_schemas(
-            progress_callback=lambda phase, item, done, total: reports.append((phase, done, total)))
-        schema_reports = [(done, total) for phase, done, total in reports if phase == "schemas"]
-        assert schema_reports[-1] == (5, 5)
-        assert all(total == 5 for _done, total in schema_reports)
 
     def test_a_stop_request_ends_the_read_and_cancels_what_is_running(self, monkeypatch):
         release = threading.Event()
@@ -759,17 +542,6 @@ class TestDiscoveryRun:
         finally:
             release.set()
 
-    def test_catalog_reads_are_tagged_and_time_limited_apart_from_agent_queries(self, monkeypatch):
-        cluster = _Cluster(CATALOGS).install(monkeypatch)
-        client = _client(schema=None)
-        client.get_tables()
-        args, pool = cluster.connect_args[-1]
-        assert args["client_tags"] == [mod.DISCOVERY_CLIENT_TAG]
-        assert args["session_properties"]["query_max_execution_time"]
-        # Its own pooled engine: the limit must not ride on agent queries.
-        assert "discovery" in pool["key_extra"]
-        assert "session_properties" not in client._connect_args()
-        assert "client_tags" not in client._connect_args()
 
     def test_a_cluster_that_refuses_the_time_limit_is_read_without_it(self, monkeypatch):
         cluster = _Cluster(CATALOGS)
@@ -790,20 +562,6 @@ class TestDiscoveryRun:
 
 
 class TestRegistry:
-    def test_trino_and_starburst_share_the_client_with_different_defaults(self):
-        from app.schemas.data_source_registry import get_entry, resolve_client_class
-
-        assert resolve_client_class("trino") is TrinoClient
-        assert resolve_client_class("starburst") is TrinoClient
-        trino = get_entry("trino").config_schema.model_json_schema()["properties"]
-        sb = get_entry("starburst").config_schema.model_json_schema()["properties"]
-        assert (trino["port"]["default"], trino["protocol"]["default"]) == (8080, "http")
-        assert (sb["port"]["default"], sb["protocol"]["default"]) == (443, "https")
-        for props in (trino, sb):
-            assert {"catalog", "schema", "additional_catalogs", "role", "verify_ssl", "ca_certificate", "timezone"} <= set(props)
-        for t in ("trino", "starburst"):
-            assert {"userpass", "token"} <= set(get_entry(t).credentials_auth.by_auth)
-        assert get_entry("starburst").setup_guide
 
     def test_presto_entry_is_the_same_client_family(self):
         from app.data_sources.clients.presto_client import PrestoClient

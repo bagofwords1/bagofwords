@@ -20,12 +20,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.ee import license as ee_license
+from tests.fixtures.http import auth_headers as _h
 
 FEATURES = ["audit_logs", "scim", "custom_roles", "ldap", "usage_limits", "domain_signup"]
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

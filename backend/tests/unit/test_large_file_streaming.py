@@ -99,7 +99,9 @@ def test_utf8_and_pattern_cross_transport_chunk_boundary(source):
 
 
 @pytest.mark.parametrize('data,reason', [(b'a\n\x00binary', 'binary'),
-    (b'x' * (1024 * 1024 + 1) + b'HIT\n', 'line_too_long')])
+    (b'x' * (1024 * 1024 + 1) + b'HIT\n', 'line_too_long')],
+    # Named, or pytest puts the whole 1 MB line in the test id.
+    ids=['binary', 'line-too-long'])
 def test_unscannable_content_is_explicit(source, data, reason):
     client, _, transport = source(data)
     result = client.grep_files('HIT', file_ids=['events.log'])

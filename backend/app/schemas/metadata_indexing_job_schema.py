@@ -1,6 +1,5 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
-from datetime import datetime
 from enum import Enum
 from app.schemas.metadata_resource_schema import MetadataResourceSchema
 from app.schemas.base import OptionalUTCDatetime

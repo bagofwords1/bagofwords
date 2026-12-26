@@ -10,7 +10,6 @@ unlicensed demo user's connection test passed while `/me/messages` 404'd.
 Run:
     cd backend && python -m pytest tests/unit/test_graph_mail_test_connection.py -v
 """
-import pytest
 
 from app.data_sources.clients.graph_mail_client import GraphMailClient
 

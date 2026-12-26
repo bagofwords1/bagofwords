@@ -15,6 +15,7 @@ import secrets
 import uuid
 
 import pytest
+from tests.fixtures.http import auth_headers as _h
 
 
 def _capture_app_logs(monkeypatch, caplog):
@@ -240,10 +241,6 @@ def test_failed_create_instruction_logs_neither_title_nor_text(
     assert result.get("success") is False, f"the INSERT was expected to fail: {result}"
     assert any("create_instruction" in r.getMessage() and r.levelno >= logging.ERROR
                for r in caplog.records), "the failed create should still be logged"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _latest_turn(test_client, mcp_owner):

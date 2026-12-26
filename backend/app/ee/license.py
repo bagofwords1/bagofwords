@@ -7,7 +7,6 @@ import logging
 import os
 from datetime import datetime, timezone
 from functools import wraps
-from inspect import signature
 from typing import Optional, List
 from pydantic import BaseModel
 from fastapi import HTTPException

@@ -82,3 +82,33 @@ def test_matched_entities_are_named_next_to_the_ask(monkeypatch, use_transcript)
 def test_no_hint_without_a_matched_entity():
     assert PromptBuilderV3._reuse_hint(_planner_input()) == ""
     assert PromptBuilderV3._reuse_hint(_planner_input(entities_context="<entities>No entities matched</entities>")) == ""
+
+
+INDEX_ONLY = (
+    '<entities count="0">\n<saved_query_index shown="1" total="1">\n'
+    "- Albums by Genre (params: genre)\n</saved_query_index>\n</entities>"
+)
+
+
+@pytest.mark.parametrize("use_transcript", [True, False])
+def test_an_index_without_a_match_comes_with_its_guidance(monkeypatch, use_transcript):
+    """No keyword matched, so the title is all the planner has: it must be told
+    to read it, or it rebuilds the query."""
+    monkeypatch.setenv("BOW_PLANNER_TRANSCRIPT", "1" if use_transcript else "0")
+    body = _flatten(PromptBuilderV3.build(_planner_input(
+        use_transcript=use_transcript, entities_context=INDEX_ONLY)).messages)
+    assert "- Albums by Genre (params: genre)" in body
+    assert "<entities_guidance>" in body and "<saved_queries_hint>" in body
+
+
+def test_a_trimmed_entities_block_keeps_the_match_not_the_index():
+    from app.ai.context.context_hub import _OUTPUT_RESERVE, trim_context_to_budget
+    from app.ai.context.sections.entities_section import EntitiesSection, EntityIndexEntry, EntityItem
+    ctx = EntitiesSection(
+        items=[EntityItem(id="e1", type="model", title="The match")],
+        index=[EntityIndexEntry(title=f"Other query {i}") for i in range(200)], index_total=200,
+    ).render()
+    pi = _planner_input(entities_context=ctx)
+    trim_context_to_budget(pi, model_context_window=_OUTPUT_RESERVE + 1)
+    assert len(pi.entities_context) < len(ctx)
+    assert 'title="The match"' in pi.entities_context

@@ -23,7 +23,6 @@ Run:
     BOW_DATABASE_URL=sqlite:///db/app.db \
       python -m pytest tests/e2e/test_powerbi_user_contributed_query_metadata.py -v
 """
-import asyncio
 import uuid
 
 import pytest
@@ -37,12 +36,9 @@ from app.models.domain_connection import domain_connection
 from app.models.organization import Organization
 from app.models.user import User
 from app.services.data_source_service import DataSourceService
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _pbi_meta(ds_id, ws_id, model, table):

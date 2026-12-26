@@ -19,14 +19,6 @@ export function isFastConnectionName(name?: string | null): boolean {
   return !!name && name.endsWith(FAST_CONNECTION_SUFFIX)
 }
 
-/** Strip the suffix for display — users think in terms of the connection. */
-export function baseConnectionName(name?: string | null): string {
-  if (!name) return ''
-  return name.endsWith(FAST_CONNECTION_SUFFIX)
-    ? name.slice(0, -FAST_CONNECTION_SUFFIX.length)
-    : name
-}
-
 function normalize(name: string): string {
   const t = name.toLowerCase()
   // The model may qualify a name (`public.revenue_summary`) where the catalog

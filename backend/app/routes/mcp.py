@@ -24,8 +24,8 @@ from app.streaming.delivery import NO_BUFFER_HEADERS
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from app.core.auth import current_user, _jwt_current_user, api_key_header
-from app.dependencies import get_async_db, require_mcp_enabled, get_current_organization, resolve_organization
+from app.core.auth import _jwt_current_user, api_key_header
+from app.dependencies import get_async_db, resolve_organization
 from app.models.user import User
 from app.models.organization import Organization
 from app.ai.tools.mcp import get_mcp_tool, list_mcp_tools

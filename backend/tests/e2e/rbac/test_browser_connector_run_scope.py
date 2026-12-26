@@ -11,7 +11,6 @@ browser is launched — the policy decision is the contract.
 """
 from __future__ import annotations
 
-import asyncio
 import uuid
 
 import pytest
@@ -20,12 +19,9 @@ from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _ctx(report_id, user_id, org_id):

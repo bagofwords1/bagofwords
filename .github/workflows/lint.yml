@@ -1,0 +1,63 @@
+name: lint
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # A narrow gate, not a style check: unused imports, redefinitions and
+  # undefined names in backend/app. The rules and the short list of files they
+  # skip are in backend/ruff-gate.toml, with the reason for each.
+  # Run it locally: cd backend && ruff check --config ruff-gate.toml app
+  backend-ruff-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+
+    # Same range as the dev dependency in backend/pyproject.toml.
+    - name: Install ruff
+      run: pip install "ruff>=0.15.18,<0.16"
+
+    - name: Unused imports, redefinitions, undefined names
+      working-directory: ./backend
+      run: ruff check --config ruff-gate.toml --output-format github app
+
+  # One rule: unused imports and variables in .vue and .ts files
+  # (frontend/eslint.config.mjs). A leading underscore marks a name as
+  # intentionally unused.
+  # Run it locally: cd frontend && yarn lint
+  frontend-eslint-unused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'yarn'
+        cache-dependency-path: frontend/yarn.lock
+
+    - name: Install frontend dependencies
+      working-directory: ./frontend
+      run: yarn install --frozen-lockfile
+
+    - name: Unused imports and variables
+      working-directory: ./frontend
+      run: yarn lint

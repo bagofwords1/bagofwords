@@ -23,8 +23,7 @@ arrive between the unstamped apply and the stamped one. On the plain
 `corpus` test fixture the backfill therefore runs unstamped at dashfc07,
 before dashfc08's data migration, and the later stamped run fills NULLs
 only: a test that checks backfilled edited times after the data migration
-must use `migrated_corpus`, or downgrade below this revision first (as
-test_schema_dashlist01 does). Each table and index is checked on its own:
+must use `migrated_corpus`, or downgrade below this revision first. Each table and index is checked on its own:
 SQLite DDL is not transactional, so a run that stopped halfway is finished
 by the next one.
 """

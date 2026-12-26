@@ -7,7 +7,6 @@ Uses mocked token responses — no real Entra/Google accounts needed.
 import pytest
 import jwt as pyjwt
 import uuid
-from unittest.mock import patch, MagicMock, AsyncMock
 from datetime import datetime, timezone, timedelta
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa

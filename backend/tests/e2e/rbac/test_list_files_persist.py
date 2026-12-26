@@ -27,14 +27,11 @@ import uuid
 import pandas as pd
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
 
 CASES = 23  # deliberately not a round number
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _db_url():

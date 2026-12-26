@@ -31,9 +31,9 @@
                 v-else
                 :key="role.id"
                 class="px-5 py-4 flex items-center justify-between gap-4 hover:bg-ink/[0.03] transition-colors"
-                :class="{ 'cursor-pointer': canEdit(role) }"
+                :class="{ 'cursor-pointer': canManageRoles }"
                 :data-testid="`role-row-${role.name}`"
-                @click="canEdit(role) && openEditModal(role)"
+                @click="canManageRoles && openEditModal(role)"
             >
                 <div class="min-w-0">
                     <div class="flex items-center gap-2">
@@ -46,6 +46,19 @@
                     </p>
                 </div>
                 <div class="flex items-center gap-2 shrink-0" @click.stop>
+                    <!-- Who has it; opens the role on "Assigned to". -->
+                    <UButton
+                        v-if="usage[role.id] !== undefined"
+                        variant="ghost"
+                        color="gray"
+                        size="xs"
+                        icon="i-heroicons-users"
+                        :class="{ 'text-ink-muted': !usage[role.id] }"
+                        :data-testid="`role-usage-${role.name}`"
+                        @click="openEditModal(role, 'assigned')"
+                    >
+                        {{ usage[role.id] || $t('rolesManager.assigned.none') }}
+                    </UButton>
                     <USelectMenu
                         v-if="showQuotaColumn"
                         :model-value="getDirectQuotaId('role', role.id)"
@@ -96,7 +109,8 @@
                 <div class="px-6 pt-5">
                     <div class="flex items-center justify-between">
                         <h3 class="text-base font-semibold text-ink">
-                            {{ editingRole ? $t('rolesManager.editRole') : $t('rolesManager.createRole') }}
+                            <span v-if="readOnly" v-text-dir>{{ editingRole?.name }}</span>
+                            <template v-else>{{ editingRole ? $t('rolesManager.editRole') : $t('rolesManager.createRole') }}</template>
                         </h3>
                         <UButton
                             variant="ghost"
@@ -108,9 +122,10 @@
                             @click="showModal = false"
                         />
                     </div>
-                    <p v-if="editingBuiltinRole" class="text-xs text-ink-muted mt-1">{{ $t('rolesManager.defaultRoleHint') }}</p>
+                    <p v-if="readOnly" class="text-xs text-ink-muted mt-1">{{ $t('rolesManager.assigned.builtinLocked') }}</p>
+                    <p v-else-if="editingBuiltinRole" class="text-xs text-ink-muted mt-1">{{ $t('rolesManager.defaultRoleHint') }}</p>
 
-                    <div class="grid sm:grid-cols-2 gap-3 mt-4">
+                    <div v-if="!readOnly" class="grid sm:grid-cols-2 gap-3 mt-4">
                         <div>
                             <label for="role-name" class="block text-xs font-medium text-ink-muted mb-1">{{ $t('rolesManager.nameLabel') }}</label>
                             <UInput id="role-name" v-model="form.name" v-text-dir :placeholder="$t('rolesManager.namePlaceholder')" :disabled="editingBuiltinRole" />
@@ -151,6 +166,19 @@
                         <p class="text-sm text-ink-2">{{ $t('rolesManager.loadFailed') }}</p>
                         <UButton size="xs" color="gray" variant="solid" @click="retryLoad">{{ $t('rolesManager.retry') }}</UButton>
                     </div>
+
+                    <!-- Assigned to -->
+                    <RoleAssignees
+                        v-else-if="activeTab === 'assigned' && editingRole"
+                        :organization-id="organization.id"
+                        :role="editingRole"
+                        :roles="roles"
+                        :assignments="assignments"
+                        :groups="groups"
+                        :members="members"
+                        :service-accounts="roleServiceAccounts(editingRole)"
+                        :reload="loadAssignments"
+                    />
 
                     <!-- Permissions -->
                     <div v-else-if="activeTab === 'permissions'" class="py-4" data-testid="role-permissions">
@@ -258,7 +286,10 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-3 border-t border-line flex justify-end gap-2">
+                <div v-if="readOnly" class="px-6 py-3 border-t border-line flex justify-end">
+                    <UButton variant="ghost" color="gray" @click="showModal = false">{{ $t('common.close') }}</UButton>
+                </div>
+                <div v-else class="px-6 py-3 border-t border-line flex justify-end gap-2">
                     <UButton variant="ghost" color="gray" :disabled="saving" @click="showModal = false">{{ $t('rolesManager.cancel') }}</UButton>
                     <UButton color="blue" :disabled="!canSave" :loading="saving" data-testid="role-save" @click="saveRole">
                         {{ editingRole ? $t('rolesManager.save') : $t('rolesManager.create') }}
@@ -275,8 +306,10 @@ import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import Spinner from '@/components/Spinner.vue'
 import { useCan } from '~/composables/usePermissions'
+import { roleCountLabel, roleSummary } from '~/utils/roleSummary'
 import { useI18n } from 'vue-i18n'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
+import { resolveRoleHolders, useRoleAssignments, type RoleAssignmentRow, type RoleGroup, type RoleMember } from '~/composables/useRoleAssignments'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -332,7 +365,7 @@ interface ResourceOption {
     folderId?: string
     label: string
     value: string
-    type: 'data_source' | 'connection' | 'llm_model' | 'folder'
+    type: 'data_source' | 'connection' | 'llm_model' | 'folder' | 'harness'
     id: string
 }
 
@@ -361,6 +394,8 @@ const isLoading = ref(true)
 const searchQuery = ref('')
 const showModal = ref(false)
 const editingRole = ref<RoleData | null>(null)
+// The built-in admin role: nothing to edit, but who holds it can be managed.
+const readOnly = computed(() => !!editingRole.value && !editingRole.value.is_editable)
 const editingBuiltinRole = computed(() => !!editingRole.value && isBuiltinRole(editingRole.value))
 // The app user role never carries the workspace or full admin (the server
 // refuses both), so the editor doesn't offer them.
@@ -371,7 +406,8 @@ const editingAppUserRole = computed(() => {
     return !!role && (role.overrides_system_role === APP_USER_ROLE || (role.is_system && role.name === APP_USER_ROLE))
 })
 const saving = ref(false)
-const activeTab = ref<'permissions' | 'access'>('permissions')
+type EditorTab = 'permissions' | 'access' | 'assigned'
+const activeTab = ref<EditorTab>('permissions')
 const showQuotaColumn = computed(() => hasFeature('usage_limits') && useCan('manage_settings'))
 
 // The editor is either loading, failed, or ready — never half loaded. (It
@@ -433,9 +469,12 @@ const ensureRegistry = cached(async () => {
 
 const ensureResources = async () => {
     // show_all: org admins see every agent, not only those they're a member of.
-    const [ds, conns, directory] = await Promise.all([
+    const [ds, conns, harnessList, directory] = await Promise.all([
         useMyFetch('/data_sources/active?show_all=true'),
         useMyFetch('/connections'),
+        // The harnesses this editor may share (the ones they manage). Optional:
+        // a role editor without harness permissions just gets none to offer.
+        useMyFetch('/harnesses'),
         useMyFetch<{folders: {id:string, name:string, parent_id:string | null, can_manage:boolean}[]}>('/folders', { query: { show_all: true } }),
     ])
     if (ds.error.value) throw ds.error.value
@@ -450,6 +489,7 @@ const ensureResources = async () => {
         ...folderOptions,
         ...agents.map((a) => ({ label: a.name, folderId: a.folder_id, value: `data_source:${a.id}`, type: 'data_source' as const, id: a.id })),
         ...((conns.data.value || []) as any[]).map((c) => ({ label: c.name, value: `connection:${c.id}`, type: 'connection' as const, id: c.id })),
+        ...((harnessList.error.value ? [] : (harnessList.data.value || [])) as any[]).map((h) => ({ label: h.name, value: `harness:${h.id}`, type: 'harness' as const, id: h.id })),
     ]
 }
 
@@ -471,7 +511,9 @@ const GROUPS: { key: string; perms: string[] }[] = [
     { key: 'workspace', perms: ['access_workspace', 'access_api'] },
     { key: 'agents', perms: ['create_data_source', 'create_connections', 'manage_connections'] },
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
+    { key: 'harnesses', perms: ['create_harnesses', 'manage_harnesses'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
+    { key: 'dashboards', perms: ['share_to_organization'] },
     { key: 'broadcasts', perms: ['create_broadcasts', 'send_broadcasts', 'manage_broadcasts'] },
     { key: 'admin', perms: ['manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs', 'manage_identity_providers'] },
 ]
@@ -494,6 +536,7 @@ const permissionGroups = computed(() => {
 const ORG_IMPLIED_BY: Record<string, string> = {
     view_code: 'run_custom_code',
     create_connections: 'manage_connections',
+    create_harnesses: 'manage_harnesses',
     create_broadcasts: 'send_broadcasts',
     send_broadcasts: 'manage_broadcasts',
 }
@@ -520,6 +563,8 @@ const KNOWN_PERMISSIONS = new Set([
     'manage_identity_providers', 'view', 'view_schema', 'create_entities', 'manage',
     'manage_connection', 'create_data_sources', 'manage_data_sources',
     'create_broadcasts', 'send_broadcasts', 'manage_broadcasts',
+    'create_harnesses', 'manage_harnesses',
+    'share_to_organization',
 ])
 
 function formatPermission(perm: string) {
@@ -536,6 +581,7 @@ const TYPE_ICON: Record<string, string> = {
     folder: 'i-heroicons-folder',
     data_source: 'i-heroicons-cube',
     connection: 'i-heroicons-circle-stack',
+    harness: 'i-heroicons-adjustments-vertical',
     llm_model: 'i-heroicons-cpu-chip',
 }
 
@@ -551,6 +597,11 @@ const LEVELS: Record<string, { key: string; perms: string[] }[]> = {
     connection: [
         { key: 'build', perms: ['create_data_sources'] },
         { key: 'manage', perms: ['manage_connection', 'create_data_sources'] },
+    ],
+    // Use: pick it in the prompt box. Manage: edit it and share it.
+    harness: [
+        { key: 'use', perms: ['use'] },
+        { key: 'manage', perms: ['manage'] },
     ],
 }
 const MODEL_USE = ['use']
@@ -663,10 +714,72 @@ function removeGrant(grant: GrantForm) {
     form.grants = form.grants.filter((g) => g !== grant)
 }
 
-const tabs = computed(() => [
-    { key: 'permissions' as const, label: t('rolesManager.tabs.permissions'), count: 0 },
-    { key: 'access' as const, label: t('rolesManager.tabs.access'), count: isFullAdmin.value ? 0 : visibleGrants.value.length },
-])
+const tabs = computed(() => {
+    const out: { key: EditorTab; label: string; count: number }[] = []
+    if (!readOnly.value) {
+        out.push({ key: 'permissions', label: t('rolesManager.tabs.permissions'), count: 0 })
+        out.push({ key: 'access', label: t('rolesManager.tabs.access'), count: isFullAdmin.value ? 0 : visibleGrants.value.length })
+    }
+    // A role that isn't saved yet has nothing to assign.
+    if (editingRole.value) {
+        const { groups: g, people } = roleHolders(editingRole.value)
+        out.push({ key: 'assigned', label: t('rolesManager.tabs.assigned'), count: g.length + people.length + roleServiceAccounts(editingRole.value).length })
+    }
+    return out
+})
+
+// ── Assigned to ──────────────────────────────────────────────────────────
+
+const { fetchAssignments } = useRoleAssignments(props.organization.id)
+const assignments = ref<RoleAssignmentRow[]>([])
+const groups = ref<RoleGroup[]>([])
+const members = ref<RoleMember[]>([])
+const serviceAccounts = ref<{ id: string; name: string; roles: { id: string }[] }[]>([])
+const holdersLoaded = ref(false)
+
+async function loadAssignments() {
+    try {
+        assignments.value = await fetchAssignments()
+    } catch (e) {
+        toast.add({ title: errorDetail(e, t('rolesManager.assigned.loadFailed')), color: 'red' })
+    }
+}
+
+async function loadHolders() {
+    const base = `/organizations/${props.organization.id}`
+    const [rows, g, m, accounts] = await Promise.all([
+        fetchAssignments(),
+        useMyFetch(`${base}/groups`),
+        useMyFetch(`${base}/members`),
+        useMyFetch('/service_accounts'),
+    ])
+    const failed = g.error.value || m.error.value || accounts.error.value
+    if (failed) throw failed
+    assignments.value = rows
+    groups.value = (g.data.value || []) as RoleGroup[]
+    members.value = (m.data.value || []) as RoleMember[]
+    serviceAccounts.value = (accounts.data.value || []) as typeof serviceAccounts.value
+    holdersLoaded.value = true
+}
+const ensureHolders = async () => { if (!holdersLoaded.value) await loadHolders() }
+
+const roleHolders = (role: RoleData) => resolveRoleHolders(role.id, assignments.value, groups.value, members.value)
+const roleServiceAccounts = (role: RoleData) => serviceAccounts.value.filter((a) => a.roles.some((r) => r.id === role.id))
+
+// "2 groups · 5 people" per role; '' when nobody has it. Empty until loaded,
+// so a failed load never reads as "not assigned".
+const usage = computed<Record<string, string>>(() => {
+    if (!holdersLoaded.value) return {}
+    return Object.fromEntries(roles.value.map((role) => {
+        const { groups: g, people } = roleHolders(role)
+        const accounts = roleServiceAccounts(role)
+        const parts: string[] = []
+        if (g.length) parts.push(countLabel(g.length, 'groups'))
+        if (people.length) parts.push(countLabel(people.length, 'people'))
+        if (accounts.length) parts.push(countLabel(accounts.length, 'serviceAccounts'))
+        return [role.id, parts.join(' · ')]
+    }))
+})
 
 // ── Dirty tracking / save gating ─────────────────────────────────────────
 
@@ -707,11 +820,11 @@ async function runLoad(loader: () => Promise<void>) {
 const retryLoad = () => pendingLoad && runLoad(pendingLoad)
 
 // Mirrors permissions_registry.DEFAULT_ON_PERMISSIONS.
-const DEFAULT_ON_PERMISSIONS = ['access_workspace', 'view_code', 'run_custom_code']
+const DEFAULT_ON_PERMISSIONS = ['access_workspace', 'view_code', 'run_custom_code', 'share_to_organization']
 
-function openModal(role: RoleData | null, source: RoleData | null) {
+function openModal(role: RoleData | null, source: RoleData | null, tab: EditorTab = 'permissions') {
     editingRole.value = role
-    activeTab.value = 'permissions'
+    activeTab.value = role && !role.is_editable ? 'assigned' : tab
     form.name = role ? role.name : source ? t('rolesManager.copyOf', { name: source.name }) : ''
     form.description = role?.description || source?.description || ''
     const from = role || source
@@ -719,13 +832,13 @@ function openModal(role: RoleData | null, source: RoleData | null) {
     form.grants = []
     showModal.value = true
     runLoad(async () => {
-        await ensureEditorData()
+        await Promise.all([readOnly.value ? null : ensureEditorData(), role ? ensureHolders() : null])
         form.grants = toForm(from?.resource_grants)
     })
 }
 
 const openCreateModal = (source?: RoleData) => openModal(null, source || null)
-const openEditModal = (role: RoleData) => openModal(role, null)
+const openEditModal = (role: RoleData, tab?: EditorTab) => openModal(role, null, tab)
 
 // ── Save ─────────────────────────────────────────────────────────────────
 
@@ -757,7 +870,9 @@ async function saveRole() {
         const name = (data.value as RoleData)?.name || body.name
         toast.add({ title: t(editing ? 'rolesManager.toastUpdatedNamed' : 'rolesManager.toastCreatedNamed', { name }), color: 'green' })
         showModal.value = false
-        await loadRoles()
+        // The first edit of a built-in role gives it a new id and moves its
+        // assignments there, so read both again.
+        await Promise.all([loadRoles(), loadHolders().catch(() => {})])
     } catch (e: any) {
         toast.add({ title: errorDetail(e, t('rolesManager.failedToSave')), color: 'red' })
     } finally {
@@ -773,24 +888,9 @@ const filteredRoles = computed(() => {
     return roles.value.filter((r) => r.name.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q))
 })
 
-function countLabel(n: number, key: string) {
-    return t(`rolesManager.meta.${key}${n === 1 ? 'One' : 'Many'}`, { n })
-}
-
-// "2 permissions · 3 agents · 1 model" — counts what the editor shows (hidden
-// baseline permissions such as reports are not counted).
-function roleMeta(role: RoleData): string {
-    if (isFullAdminRole(role)) return t('rolesManager.meta.everything')
-    const known = registeredPerms.value.length ? new Set(registeredPerms.value) : KNOWN_PERMISSIONS
-    const grants = role.resource_grants || []
-    const parts = [countLabel((role.permissions || []).filter((p) => known.has(p)).length, 'permissions')]
-    const byType = (type: string) => grants.filter((g) => g.resource_type === type).length
-    if (byType('data_source')) parts.push(countLabel(byType('data_source'), 'agents'))
-    if (byType('folder')) parts.push(countLabel(byType('folder'), 'folders'))
-    if (byType('connection')) parts.push(countLabel(byType('connection'), 'connections'))
-    if (byType('llm_model')) parts.push(countLabel(byType('llm_model'), 'models'))
-    return parts.join(' · ')
-}
+const countLabel = (n: number, key: string) => roleCountLabel(n, key, t)
+const roleMeta = (role: RoleData) =>
+    roleSummary(role, registeredPerms.value.length ? new Set(registeredPerms.value) : KNOWN_PERMISSIONS, t)
 
 function rowActions(role: RoleData) {
     if (!canManageRoles.value) return []
@@ -813,7 +913,11 @@ async function loadRoles() {
 }
 
 async function deleteRole(role: RoleData) {
-    if (!confirm(t('rolesManager.confirmDelete', { name: role.name }))) return
+    const held = usage.value[role.id]
+    const question = held
+        ? t('rolesManager.assigned.confirmDelete', { name: role.name, usage: held })
+        : t('rolesManager.confirmDelete', { name: role.name })
+    if (!confirm(question)) return
     try {
         const { error } = await useMyFetch(`/organizations/${props.organization.id}/roles/${role.id}`, { method: 'DELETE' })
         if (error.value) {
@@ -887,13 +991,21 @@ watch(showQuotaColumn, (on) => {
     if (on && usagePolicies.value.length === 0) loadUsagePolicies()
 })
 
-onMounted(() => {
-    loadRoles()
+const route = useRoute()
+
+onMounted(async () => {
     loadUsagePolicies()
     loadDefaultMemberRole()
     ensureRegistry().catch(() => {})
     // Prefetch so most editors open already loaded; a failure is retried
     // (and shown) when the editor opens.
-    if (canManageRoles.value) ensureEditorData().catch(() => {})
+    if (canManageRoles.value) {
+        ensureEditorData().catch(() => {})
+        loadHolders().catch(() => {})
+    }
+    await loadRoles()
+    // ?role=<id>: linked from a group's roles.
+    const linked = roles.value.find((r) => r.id === route.query.role)
+    if (linked && canManageRoles.value) openEditModal(linked)
 })
 </script>

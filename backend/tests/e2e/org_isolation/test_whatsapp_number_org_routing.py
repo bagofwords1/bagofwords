@@ -23,12 +23,9 @@ from app.models.external_platform import ExternalPlatform
 from app.routes import whatsapp_webhook
 from app.services.external_platform_service import ExternalPlatformService
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _h
 
 WEBHOOK = "/api/settings/integrations/whatsapp/webhook"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

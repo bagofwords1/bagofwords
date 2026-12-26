@@ -301,7 +301,7 @@ function accessSummary(environment: SandboxEnvironment) {
     return count === 1 ? t('sandbox.environments.accessOne') : t('sandbox.environments.accessMany', { n: count })
 }
 
-const formatNumber = (value: number) => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(value)
+const { formatNumber } = useFormatNumber()
 function formatSize(megabytes: number) {
     const unit = megabytes >= 1024 ? 'gigabyte' : 'megabyte'
     const value = megabytes >= 1024 ? megabytes / 1024 : megabytes

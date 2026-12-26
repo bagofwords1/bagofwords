@@ -7,9 +7,8 @@ from datetime import timedelta
 import pytest
 
 from app.models.sandbox import Sandbox, SandboxEvent
-from app.services.sandbox import errors, jobs
+from app.services.sandbox import jobs
 from app.services.sandbox.drivers import fake as fake_driver
-from app.services.sandbox.errors import SandboxError
 from app.services.sandbox.service import RunRequest
 from app.services.sandbox.testing.sandboxd_stub import get_stub_host
 
@@ -177,5 +176,6 @@ def test_a_run_waits_for_a_pause_in_flight_instead_of_being_refused_as_busy(worl
 
     outcome = run(go())
     assert outcome.stdout == "ran\n" and outcome.sandbox_id == sandbox_id
-    busy = [e for e in world.rows(SandboxEvent, SandboxEvent.sandbox_id == sandbox_id) if e.type == "busy"]
+    events = sorted(world.rows(SandboxEvent, SandboxEvent.sandbox_id == sandbox_id), key=lambda e: (e.created_at, e.id))
+    busy = [e for e in events if e.type == "busy"]
     assert busy[-1].details["from"] == "idle", "the real previous state is recorded"

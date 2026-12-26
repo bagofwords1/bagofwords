@@ -7,7 +7,7 @@ TypeSafe Jev API, through the same route the code editor's Run uses
 (POST /api/queries/{id}/run): real backend, real sandbox child, real network.
 
     cd backend && TYPESAFE_API_KEY=... uv run --no-sync python \
-        ../tools/agent/sandbox_llm_decisions_live.py --rows 30000 --out ../docs/feedback-loops/assets/...json
+        ../tools/agent/sandbox_llm_decisions_live.py --rows 30000 --out /tmp/results.json
 
 Phases (each prints one JSON line; --phases picks a subset):
   setup     enable llm in code, add TypeSafe (key from TYPESAFE_API_KEY, never

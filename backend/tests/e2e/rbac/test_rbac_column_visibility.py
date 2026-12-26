@@ -3,12 +3,9 @@ member without manage rights on the agent is refused, and nothing changes."""
 from pathlib import Path
 
 import pytest
+from tests.fixtures.http import auth_headers as _hdr
 
 CHINOOK = (Path(__file__).resolve().parents[2] / "config" / "chinook.sqlite").resolve()
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.mark.e2e

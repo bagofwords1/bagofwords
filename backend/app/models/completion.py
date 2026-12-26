@@ -1,17 +1,11 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Text, JSON, event, UUID, DateTime
+from sqlalchemy import Column, Integer, String, ForeignKey, JSON, event, DateTime
 from sqlalchemy.orm import relationship, selectinload
 from sqlalchemy import select, inspect
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy import DateTime
-from datetime import datetime
 from .base import BaseSchema
-import asyncio
 from app.core.fire_and_forget import spawn
 from app.streaming.completion_event_bus import websocket_manager
 import json
-from app.models.mention import MentionType
-from sqlalchemy.orm.exc import DetachedInstanceError
+from app.models.mention import MentionType  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (column_stats, data_source, datasource_table, domain_connection …)
 from app.ee.encryption import EncryptedJSON
 
 # Add these imports for the new functionality
@@ -34,6 +28,9 @@ class Completion(BaseSchema):
 
     status = Column(String, nullable=False, default='success')
     model = Column(String, nullable=False, default='gpt4o')
+    # The harness this turn ran with (None = the organization's AI settings
+    # as they are). Recorded at creation and never changed afterwards.
+    harness_id = Column(String(36), nullable=True, index=True)
     turn_index = Column(Integer, nullable=False, default=0)
     feedback_score = Column(Integer, nullable=False, default=0)
     sigkill = Column(DateTime, nullable=False, default=None)

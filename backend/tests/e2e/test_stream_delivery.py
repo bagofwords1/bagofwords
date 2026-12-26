@@ -17,10 +17,7 @@ import uuid
 import pytest
 
 from tests.e2e.test_completion_watch_stream import _seed_terminal_completion
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _owner_report(create_user, login_user, whoami, create_report):

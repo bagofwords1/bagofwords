@@ -8,7 +8,7 @@ Two endpoints:
 """
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import jwt as pyjwt
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -259,9 +259,16 @@ async def oauth_authorize(
     # so once that ~1h access token expires there is nothing to refresh and every
     # call 401s. Forcing the consent screen makes Google mint a refresh token on
     # every authorization, so reconnecting always self-heals.
-    if oauth_params.get("provider_name") == "google":
+    #
+    # MCP presets for Google (Drive, Calendar, …) carry provider_name "mcp", so
+    # the authorize host is checked too. Dropbox has its own spelling of the
+    # same request (`token_access_type`).
+    authorize_host = urlparse(oauth_params.get("authorize_url") or "").hostname
+    if oauth_params.get("provider_name") == "google" or authorize_host == "accounts.google.com":
         params["access_type"] = "offline"
         params["prompt"] = "consent"
+    elif authorize_host == "www.dropbox.com":
+        params["token_access_type"] = "offline"
     # Only send a scope when we actually have one (Notion DCR issues no scopes).
     if oauth_params.get("provider_name") == "slack":
         # Slack's v2 flow takes USER scopes as a comma-separated `user_scope`;

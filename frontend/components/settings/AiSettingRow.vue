@@ -13,8 +13,20 @@
                     <Icon name="heroicons:lock-closed" class="ms-2 w-3.5 h-3.5 text-ink-muted" />
                 </UTooltip>
             </div>
+            <!-- A fixed set of choices (e.g. default / yes / no). -->
+            <USelect
+                v-if="options && options.length"
+                v-model="feature.value"
+                :options="options"
+                option-attribute="label"
+                value-attribute="value"
+                :disabled="!feature.editable || locked"
+                class="w-40 shrink-0"
+                :data-testid="`select-${settingKey}`"
+                @change="emit('change')"
+            />
             <UToggle
-                v-if="typeof feature.value === 'boolean'"
+                v-else-if="typeof feature.value === 'boolean'"
                 v-model="feature.value"
                 :disabled="!feature.editable || locked"
                 @change="emit('change')"
@@ -104,6 +116,8 @@ const props = defineProps<{
     noLimit?: boolean
     // What the empty field means, when not "No limit" (e.g. "Server default").
     emptyLabel?: string
+    // Choices shown as a dropdown instead of a free field.
+    options?: { value: string, label: string }[]
 }>()
 const emit = defineEmits<{ (e: 'change'): void }>()
 

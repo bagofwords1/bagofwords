@@ -5,6 +5,13 @@ from cryptography.fernet import Fernet
 from app.settings.config import settings
 import json
 
+
+def platform_channel(platform_type, platform_id) -> str:
+    """The applicable_channels value for one connection of a channel (say, one
+    of several WhatsApp numbers), next to the plain channel ('whatsapp')."""
+    return f"{platform_type}:{platform_id}"
+
+
 class ExternalPlatform(BaseSchema):
     __tablename__ = "external_platforms"
     

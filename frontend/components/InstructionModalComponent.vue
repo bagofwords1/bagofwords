@@ -120,8 +120,7 @@ import InstructionGlobalCreateComponent from '~/components/InstructionGlobalCrea
 import InstructionPrivateCreateComponent from '~/components/InstructionPrivateCreateComponent.vue'
 import InstructionAnalysisPanel from '~/components/InstructionAnalysisPanel.vue'
 import InstructionLabelsManagerModal from '~/components/InstructionLabelsManagerModal.vue'
-import { usePermissionsLoaded, useCan, useCanAny } from '~/composables/usePermissions'
-import Spinner from '~/components/Spinner.vue'
+import { usePermissionsLoaded, useCanAny } from '~/composables/usePermissions'
 import { onMounted, onUnmounted } from 'vue'
 
 const { t } = useI18n()

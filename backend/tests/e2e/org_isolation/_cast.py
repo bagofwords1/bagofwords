@@ -9,12 +9,9 @@ from pathlib import Path
 import pytest
 
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as h
 
 CHINOOK_PATH = (Path(__file__).resolve().parents[2] / "config" / "chinook.sqlite").resolve()
-
-
-def h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

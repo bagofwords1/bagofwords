@@ -150,3 +150,15 @@ def test_another_organizations_workspace_opens_nothing_here(test_client, org, in
     for path in paths:
         r = test_client.get(path, headers=as_them)
         assert r.status_code in (401, 403, 404), (path, r.status_code, r.text[:200])
+
+
+@pytest.mark.e2e
+def test_an_app_user_can_change_their_own_name(test_client, org, invite_user_to_org, whoami):
+    """The launcher's Profile item saves through PATCH /users/me: the account
+    itself stays open to an app user."""
+    person = invite_user_to_org(org_id=org["id"], admin_token=org["token"], role="app_user")
+    r = test_client.patch("/api/users/me", json={"name": "Renamed App User"},
+                          headers=_h(person["token"], org["id"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "Renamed App User"
+    assert whoami(person["token"])["name"] == "Renamed App User"

@@ -1,7 +1,10 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 
 import pyodbc
+
+logger = logging.getLogger(__name__)
 
 # ODBC driver-manager pooling would hold server sessions open after close();
 # this client opens a connection per query, so each would linger. engine_pool
@@ -125,7 +128,7 @@ class SybaseClient(DataSourceClient):
                 df = pd.read_sql(sql, conn)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     def get_tables(self) -> List[Table]:
@@ -159,7 +162,7 @@ class SybaseClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("sybase catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
     def get_schema(self, table_id: str) -> Table:

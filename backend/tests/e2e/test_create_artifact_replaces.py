@@ -14,7 +14,6 @@ Run:
     cd backend
     TESTING=true uv run pytest tests/e2e/test_create_artifact_replaces.py --db=sqlite
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -28,10 +27,7 @@ from app.models.step import Step
 from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 PAGE_CODE = '<script type="text/babel">function App() { return null }</script>'

@@ -43,6 +43,7 @@ from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.aio import run as _run
 
 
 def _browser_stack_available() -> bool:
@@ -76,10 +77,6 @@ pytestmark = [
 
 CHARTS = ("TrendChart", "RankChart")
 MOUNT = "ReactDOM.createRoot(document.getElementById('root')).render(<App />);\n"
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _script(app: str, mount: str = MOUNT) -> str:

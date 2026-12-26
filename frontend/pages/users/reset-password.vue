@@ -118,7 +118,7 @@ async function submit() {
   error_message.value = ''
 
   try {
-    const response = await $fetch('/api/auth/reset-password', {
+    await $fetch('/api/auth/reset-password', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

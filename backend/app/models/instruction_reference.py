@@ -18,7 +18,7 @@ class InstructionReference(BaseSchema):
     
     # Dynamic relationships to referenced objects
     @property
-    def referenced_object(self) -> Optional[Union["MetadataResource", "DataSourceTable", "Memory", "ConnectionTool"]]:
+    def referenced_object(self) -> Optional[Union["MetadataResource", "DataSourceTable", "Memory", "ConnectionTool"]]:  # noqa: F821 - annotation only; "Memory" names a model that no longer exists
         """Get the actual referenced object based on object_type and object_id."""
         if self.object_type == "metadata_resource":
             return self.metadata_resource

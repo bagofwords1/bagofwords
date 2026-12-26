@@ -20,9 +20,14 @@ export default defineAppConfig({
   ui: {
     // The app uses blue as its accent throughout (buttons, links, active nav).
     // Nuxt UI defaults `primary` to green, which leaked into focus rings on
-    // inputs/textareas that don't set an explicit color. Pin it to blue so all
-    // form controls match the rest of the app.
-    primary: 'blue',
+    // inputs/textareas that don't set an explicit color. Pin it to the accent
+    // so all form controls match the rest of the app.
+    //
+    // `brand` is the accent ramp from tokens.css (`--bow-accent-*`, Tailwind's
+    // blue unless an organization has set its own colour) in the form Nuxt UI
+    // copies into `--color-primary-*`; see tailwind.config.ts. It is the same
+    // blue as before, now replaceable at runtime.
+    primary: 'brand',
 
     button: {
       /*

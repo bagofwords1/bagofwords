@@ -41,10 +41,10 @@
         <!-- Conversation content -->
         <template v-else>
             <!-- Minimal header -->
-            <header class="flex-none border-b border-gray-100 dark:border-gray-800 py-5 px-4 bg-white dark:bg-gray-900 z-10">
+            <header :dir="pageDir" class="flex-none border-b border-gray-100 dark:border-gray-800 py-5 px-4 bg-white dark:bg-gray-900 z-10">
                 <div class="max-w-chat mx-auto flex items-start justify-between">
                     <div>
-                        <h1 v-text-dir class="text-base font-medium text-gray-900 dark:text-white">{{ conversation.title || $t('reportView.untitled') }}</h1>
+                        <h1 v-text-dir :style="pageDir ? { textAlign: 'right' } : undefined" class="text-base font-medium text-gray-900 dark:text-white">{{ conversation.title || $t('reportView.untitled') }}</h1>
                         <p class="text-xs text-ink-muted mt-1">{{ $t('sharedConversation.byAuthor', { name: conversation.user_name }) }} · {{ formatDate(conversation.created_at) }}</p>
                     </div>
                     <!-- Fork button -->
@@ -63,6 +63,7 @@
             <!-- Messages -->
             <div
                 ref="messagesContainer"
+                :dir="pageDir"
                 class="flex-1 overflow-y-auto py-6 px-4"
                 @scroll="handleScroll"
             >
@@ -134,7 +135,7 @@
                                             v-if="runFold(m) && (!runFold(m)!.live || !!runFold(m)?.steps.length || !timelineBlocks(m).some(blockHasMessage))"
                                             :expanded="isRunExpanded(m)"
                                             :duration="runFoldDuration(m)"
-                                            :translate="t"
+                                            :translate="responseT"
                                             :live="runFold(m)!.live"
                                             :has-steps="!!runFold(m)?.steps.length"
                                             @toggle="toggleRun(m)"
@@ -184,7 +185,7 @@
                                                         {{ getThoughtProcessLabel(block, responseT) }}
                                                     </span>
                                                     <span v-else class="ms-1">
-                                                        <div class="dots" />
+                                                        <ThinkingLabel :label="responseT('reportView.thinking')" />
                                                     </span>
                                                 </div>
                                                 <Transition name="fade">
@@ -218,7 +219,7 @@
 
                                             <ToolAgentScope v-if="toolGroupHeaderFor(m, block)" :executions="toolGroupExecutions(m, block)">
                                                 <RunToolGroupRow :group="toolGroupHeaderFor(m, block)!"
-                                                    :expanded="isToolGroupExpanded(toolGroupHeaderFor(m, block)!.id)" :translate="t"
+                                                    :expanded="isToolGroupExpanded(toolGroupHeaderFor(m, block)!.id)" :translate="responseT"
                                                     @toggle="toggleToolGroup(toolGroupHeaderFor(m, block)!.id)" />
                                             </ToolAgentScope>
             <!-- 3. Tool execution -->
@@ -231,6 +232,7 @@
                                                         :tool-execution="block.tool_execution"
                                                         :initially-collapsed="!!runFold(m)"
                                                         :readonly="true"
+                                                        v-bind="toolDataProps(block.tool_execution)"
                                                     />
                                                 </ToolAgentScope>
                                                 <!-- Fallback to generic expandable tool display -->
@@ -313,7 +315,7 @@
                                              the text, plus any table the run made and did not cite. -->
                                         <RunSourcesRow
                                             :items="runSources(m)"
-                                            :translate="t"
+                                            :translate="responseT"
                                             @open="(item, el) => citationChips.pin(item.source, item.number, el)"
                                             @preview="(item, el) => citationChips.preview(item.source, item.number, el)"
                                             @leave="citationChips.hideSoon()"
@@ -390,7 +392,9 @@ import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
 import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
+import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
+import BowHelpTool from '~/components/tools/BowHelpTool.vue'
 import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
 import ReadQueryTool from '~/components/tools/ReadQueryTool.vue'
@@ -434,6 +438,7 @@ import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
 import SubmitListTool from '~/components/tools/SubmitListTool.vue'
 import EditNoteTool from '~/components/tools/EditNoteTool.vue'
 import RouteModelTool from '~/components/tools/RouteModelTool.vue'
+import DecisionTool from '~/components/tools/DecisionTool.vue'
 import CreateInstructionTool from '~/components/tools/CreateInstructionTool.vue'
 // Knowledge / training harness: instruction edits, eval suites and their runs.
 // A training conversation is almost entirely these blocks, and every one of
@@ -458,6 +463,7 @@ import MemoryTool from '~/components/tools/MemoryTool.vue'
 import CreateDashboardTool from '~/components/tools/CreateDashboardTool.vue'
 import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
+import ReactToMessageTool from '~/components/tools/ReactToMessageTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
 import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
@@ -466,11 +472,12 @@ import CancelWaitTool from '~/components/tools/CancelWaitTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
 import EditPromptTool from '~/components/tools/EditPromptTool.vue'
 import SearchPromptsTool from '~/components/tools/SearchPromptsTool.vue'
+import SearchSavedQueriesTool from '~/components/tools/SearchSavedQueriesTool.vue'
 import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
 import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import InstructionText from '~/components/instructions/InstructionText.vue'
-import { dominantTextDir, localeTextDir, type TextDir } from '~/utils/textDirection'
+import { answerBlockTexts, dominantTextDir, localeTextDir, transcriptDir, type TextDir } from '~/utils/textDirection'
 import ResponseLanguageScope from '~/components/report/ResponseLanguageScope.vue'
 import PolishRequestCard from '~/components/report/PolishRequestCard.vue'
 import FixErrorRequestCard from '~/components/report/FixErrorRequestCard.vue'
@@ -523,6 +530,13 @@ const conversation = ref<any>({
     completions: [],
     created_at: null,
 })
+// The server decides whether this viewer may read the generated code: a viewer
+// without a session holds no permissions of their own to ask.
+// Shared without code and data: the result card has nothing to show.
+function toolDataProps(te: any): Record<string, any> {
+    return te?.tool_name === 'create_data' && conversation.value?.include_data === false ? { hidePreview: true } : {}
+}
+provide(CODE_VISIBILITY, computed(() => conversation.value?.can_view_code === true))
 
 // ---------------------------------------------------------------------------
 // What this page can actually render: a user prompt, or an assistant turn with
@@ -597,7 +611,7 @@ function steersAfterLastBlock(m: any): any[] {
 }
 
 // Prompt bubbles take the direction of their own words (a nested
-// `dir="auto"` pair resolves LTR — see docs/design/i18n.md "Content
+// `dir="auto"` pair resolves LTR — see docs/i18n.md "Content
 // direction"); each reply's question direction is the prior its message
 // direction starts from (ResponseLanguageScope).
 function promptDir(text?: string | null): TextDir | 'auto' {
@@ -635,6 +649,23 @@ const replyDirHints = computed(() => {
     }
     return hints
 })
+
+// A right-to-left conversation lays out right-to-left for every viewer: their
+// own language says nothing about the one it was written in. Set once, from
+// the page first loaded, so scrolling to older messages never flips it.
+const pageDir = ref<'rtl' | undefined>()
+function applyConversationDir() {
+    const dir = transcriptDir(visibleCompletions.value
+        .filter((m: any) => m.role !== 'user')
+        .map((m: any) => ({
+            texts: answerBlockTexts(m.completion_blocks),
+            saved: m.prompt?.response_locale ? localeTextDir(m.prompt.response_locale) : null,
+            question: replyDirHints.value.get(String(m.id)) ?? null,
+        })))
+        // Nothing answered yet: the question says it.
+        ?? dominantTextDir(visibleCompletions.value.map((m: any) => m.prompt?.content || '').join(' '))
+    pageDir.value = dir === 'rtl' ? 'rtl' : undefined
+}
 
 // One direction per reply comes from ResponseLanguageScope (the same
 // component the report page wraps each message in): its saved response
@@ -830,13 +861,14 @@ const citationChips = useCitationChips<any>({
 
 // The server's run time when the payload carries it, else the span of the
 // run's own blocks (first activity -> final message).
+const { durationMs: formatWholeSecondsMs } = useFormatDuration()
 function runFoldDuration(m: any): string {
     const ms = (typeof m.total_duration_ms === 'number' && m.total_duration_ms > 0)
         ? m.total_duration_ms
         : runFold(m)?.spanMs
     if (typeof ms !== 'number' || ms < 0) return ''
     const s = Math.max(1, Math.round(ms / 1000))
-    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+    return formatWholeSecondsMs(s * 1000)
 }
 
 // Fork state
@@ -953,6 +985,8 @@ function getToolComponent(toolName: string) {
             return CreateDataTool
         case 'describe_tables':
             return DescribeTablesTool
+        case 'bow_help':
+            return BowHelpTool
         case 'describe_entity':
             return DescribeEntityTool
         case 'read_query':
@@ -1057,6 +1091,8 @@ function getToolComponent(toolName: string) {
             return EditNoteTool
         case 'route_model':
             return RouteModelTool
+        case 'decision':
+            return DecisionTool
         case 'create_instruction':
             return CreateInstructionTool
         case 'edit_instruction':
@@ -1099,6 +1135,8 @@ function getToolComponent(toolName: string) {
             return CreateDashboardTool
         case 'send_email':
             return SendEmailTool
+        case 'react_to_message':
+            return ReactToMessageTool
         case 'notify':
             return NotifyTool
         case 'create_scheduled_task':
@@ -1117,6 +1155,8 @@ function getToolComponent(toolName: string) {
             return EditPromptTool
         case 'search_prompts':
             return SearchPromptsTool
+        case 'search_saved_queries':
+            return SearchSavedQueriesTool
         case 'list_connections':
             return ListConnectionsTool
         case 'get_connection':
@@ -1137,6 +1177,9 @@ function getToolComponent(toolName: string) {
             return ListSchemaTool
         case 'delete_list_rows':
             return DeleteListRowsTool
+        // What changed, from the run's own record; no controls, no settings link.
+        case 'update_branding':
+            return UpdateBrandingTool
         // Deliberately NOT mapped here — these two stay owner-view-only, and
         // not merely for effort. suggest_instructions is a review queue over
         // UNREVIEWED draft instructions, and create_agent builds its body by
@@ -1187,6 +1230,7 @@ async function loadConversation() {
 
         await applySharedLocale((data.value as any).locale)
         conversation.value = data.value
+        applyConversationDir()
         hasMore.value = (data.value as any).has_more || false
         nextBefore.value = (data.value as any).next_before || null
         forkEligibility.value = (data.value as any).fork_eligibility || null
@@ -1439,7 +1483,7 @@ onUnmounted(() => {
     code {
         @apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
         font-size: var(--bow-chat-font-size-2);
-        color: #374151;
+        color: rgb(var(--color-gray-700, 55 65 81));
         unicode-bidi: isolate;
         direction: ltr;
     }
@@ -1474,27 +1518,6 @@ onUnmounted(() => {
 .fade-enter-from,
 .fade-leave-to {
     opacity: 0;
-}
-
-/* Thinking dots animation */
-@keyframes ellipsis {
-    0% { content: 'Thinking.'; }
-    33% { content: 'Thinking..'; }
-    66% { content: 'Thinking...'; }
-}
-
-.dots::after {
-    content: 'Thinking...';
-    display: inline-block;
-    background: linear-gradient(90deg, #888 0%, #999 25%, #ccc 50%, #999 75%, #888 100%);
-    background-size: 200% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: shimmer 2s linear infinite, ellipsis 1s infinite;
-    font-weight: 400;
-    font-size: 12px;
-    opacity: 1;
 }
 
 @keyframes shimmer {

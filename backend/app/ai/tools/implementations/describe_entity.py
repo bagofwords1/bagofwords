@@ -6,11 +6,10 @@ Two orthogonal flags:
 - should_rerun: Re-execute the entity's code instead of using cached data
 """
 
-import json
 from typing import AsyncIterator, Dict, Any, Type, Optional, List
 
 from pydantic import BaseModel
-from sqlalchemy import select, or_
+from sqlalchemy import select
 
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
@@ -138,6 +137,16 @@ class DescribeEntityTool(Tool):
             (Entity.title.ilike(name_or_id),),
         ):
             rows = await matching(*conditions)
+            if rows:
+                return rows
+
+        # A name the saved query used to have: load_entity still reads it by
+        # that name, so describing it by that name finds it too (with the
+        # same visibility rules, through its id).
+        from app.services.entity_former_names import find_by_former_name
+        renamed = await find_by_former_name(db, str(organization_id), name_or_id)
+        if renamed is not None:
+            rows = await matching(Entity.id == str(renamed.id))
             if rows:
                 return rows
 

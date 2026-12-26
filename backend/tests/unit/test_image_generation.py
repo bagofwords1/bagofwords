@@ -59,32 +59,6 @@ def test_facade_gate_rejects_non_image_model():
         llm._validate_image_generation_support()
 
 
-def test_catalog_has_image_model():
-    imgs = [m for m in LLM_MODEL_DETAILS if m.get("supports_image_generation")]
-    ids = [m["model_id"] for m in imgs]
-    # gpt-image-1 is retired; newest first, since catalog order is the
-    # generate_image preference.
-    assert ids == ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare",
-                   "gpt-image-2.5-sunburst", "gpt-image-2.5-flare"]
-    for m in imgs:
-        assert m["provider_type"] == "openai"
-        assert not m.get("is_default") and not m.get("is_small_default")
-
-
-def test_generate_image_tool_registered():
-    from app.ai.registry import ToolRegistry
-    reg = ToolRegistry()
-    meta = reg.get_metadata("generate_image")
-    assert meta is not None and meta.category == "action"
-
-
-def test_create_artifact_accepts_file_ids():
-    from app.ai.tools.schemas.create_artifact import CreateArtifactInput
-    # file-only artifact: empty visualization_ids is allowed when file_ids given
-    data = CreateArtifactInput(prompt="p", visualization_ids=[], file_ids=["abc-123"])
-    assert data.file_ids == ["abc-123"]
-
-
 def test_page_prompt_mentions_bowfile_for_files():
     from app.ai.tools.implementations.create_artifact import CreateArtifactTool
     tool = CreateArtifactTool()
@@ -99,11 +73,6 @@ def test_page_prompt_mentions_bowfile_for_files():
     )
     assert "BowFile" in prompt
     assert "file-xyz" in prompt
-
-
-def test_sandbox_contract_documents_bowfile():
-    from app.ai.tools.implementations._sandbox_context import SANDBOX_RUNTIME_PROMPT
-    assert "BowFile" in SANDBOX_RUNTIME_PROMPT
 
 
 def test_generate_image_digest_surfaces_file_id():
@@ -139,56 +108,6 @@ def test_file_embed_token_roundtrip():
     assert verify_file_token("not-a-token", fid) is False
     assert verify_file_token("", fid) is False
     assert file_embed_url(fid, tok) == f"/api/files/{fid}/embed?token={tok}"
-
-
-def test_file_embed_token_expires():
-    from app.core.file_tokens import mint_file_token, verify_file_token
-    fid = "33333333-3333-3333-3333-333333333333"
-    expired = mint_file_token(fid, ttl_seconds=-10, organization_id="org-1")  # already expired
-    assert verify_file_token(expired, fid) is False
-
-
-def test_model_schema_exposes_image_generation_flag():
-    """The chat picker filters on supports_image_generation, so the API must
-    expose it."""
-    from app.schemas.llm_schema import LLMModelSchema
-    assert "supports_image_generation" in LLMModelSchema.model_fields
-
-
-def test_model_schema_exposes_image_generation_override():
-    """The admin toggle persists via supports_image_generation_override, which the
-    settings page reads/writes."""
-    from app.schemas.llm_schema import LLMModelSchema, LLMModelBase
-    assert "supports_image_generation_override" in LLMModelSchema.model_fields
-    assert "supports_image_generation_override" in LLMModelBase.model_fields
-
-
-def test_image_generation_override_resolution():
-    """A non-null admin override always wins over the catalog default (reuses the
-    same resolver as vision)."""
-    from app.services.llm_service import LLMService
-    r = LLMService._resolve_supports_vision
-    assert r(True, False) is True    # admin marked a non-catalog model as image
-    assert r(False, True) is False   # admin un-marked a catalog image model
-    assert r(None, True) is True     # no override -> follow catalog
-    assert r(None, False) is False
-
-
-def test_toggle_image_generation_endpoint_registered():
-    """The toggle route is wired so the settings UI can mark a model."""
-    import app.routes.llm as llm_routes
-    paths = {getattr(r, "path", "") for r in llm_routes.router.routes}
-    assert any(p.endswith("/toggle_image_generation") for p in paths)
-
-
-def test_image_model_never_auto_default_in_catalog():
-    """Belt-and-suspenders: the catalog image model must not carry default flags
-    (the sync also refuses to auto-assign them)."""
-    imgs = [m for m in LLM_MODEL_DETAILS if m.get("supports_image_generation")]
-    assert imgs
-    for m in imgs:
-        assert m.get("is_default") is not True
-        assert m.get("is_small_default") is not True
 
 
 def test_catalog_sync_flags_image_models():

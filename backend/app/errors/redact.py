@@ -249,6 +249,11 @@ def connection_secrets(config: object = None, credentials: object = None) -> lis
 
     _walk(credentials or {}, False, True)
     _walk(config or {}, False, False)
+    # Gateway header values are secrets whatever the header is called, and
+    # are stored encrypted: mask the plain values, which is what a server
+    # would echo.
+    from app.data_sources.gateway_headers import gateway_header_secrets
+    out.update(gateway_header_secrets(config))
     # Longest first so a value is masked before any shorter value inside it.
     return sorted(out, key=len, reverse=True)
 

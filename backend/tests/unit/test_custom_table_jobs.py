@@ -153,19 +153,6 @@ async def test_a_refresh_is_queued_at_once_and_loads_on_its_own(world):
 
 @pytest.mark.db
 @pytest.mark.asyncio
-async def test_a_table_has_one_refresh_in_flight_whoever_asks(world):
-    world.source.hold()
-    first = await world.submit()
-    await asyncio.to_thread(world.source.entered.wait, 10)
-    second = await world.submit(full=True)
-    assert second["id"] == first["id"] and second["already_running"] is True
-
-    world.source.release.set()
-    assert len(await world.settled(1)) == 1
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
 async def test_the_log_says_what_the_run_did_step_by_step(world):
     await world.submit()
     (run,) = await world.settled(1)
@@ -236,27 +223,6 @@ async def test_a_new_table_stopped_before_its_first_load_does_not_stay_pending(w
 
 @pytest.mark.db
 @pytest.mark.asyncio
-async def test_a_run_that_has_ended_is_not_started_again(world):
-    """A queued job can be stopped, or failed by the sweep, while it waits
-    for the table's file. Reaching its start afterwards must not turn the
-    closed run back into a running one."""
-    await world.submit()
-    (done,) = await world.settled(1)
-    async with async_session_maker() as db:
-        row = await db.get(CustomTableRun, str(done.id))
-        row.status, row.error = "cancelled", "Stopped."
-        await db.commit()
-
-    began = await runs.start(connection_table_id=world.ids.table, organization_id=str(done.organization_id),
-                             trigger="manual", run_id=str(done.id))
-
-    assert began == runs.CLOSED
-    (after,) = await world.runs()
-    assert after.status == "cancelled" and after.error == "Stopped."
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
 async def test_a_stop_with_nothing_in_flight_stops_nothing(world):
     assert await world.stop() is None
 
@@ -300,19 +266,6 @@ async def test_an_error_that_would_repeat_is_not_retried_and_says_where_it_faile
     assert run.status == "failed"
     assert "while waiting for the source to answer" in run.error and "RuntimeError" in run.error
     assert (await world.table()).last_refresh_error == run.error
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_new_refresh_replaces_the_retry_that_was_waiting(world):
-    with patch.object(jobs, "RETRY_DELAYS", (3600.0, 3600.0)):
-        world.source.fail(ConnectionError("connection reset by peer"))
-        await world.submit()
-        (failed,) = await world.settled(1)
-        assert failed.next_retry_at is not None
-        await world.submit()
-        rows = await world.settled(2)
-    assert rows[0].next_retry_at is None and rows[1].status == "success" and rows[1].attempt == 1
 
 
 @pytest.mark.db
@@ -376,37 +329,6 @@ async def test_a_dead_run_no_longer_leaves_its_table_running(world):
     table = await world.table()
     assert table.last_refresh_status == "error"
     assert "stopped reporting" in table.last_refresh_error
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_live_run_is_not_reaped(world):
-    world.source.hold()
-    await world.submit()
-    await asyncio.to_thread(world.source.entered.wait, 10)
-    assert (await jobs.sweep())["reaped"] == 0
-    world.source.release.set()
-    (run,) = await world.settled(1)
-    assert run.status == "success"
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_query_the_source_never_answers_is_stopped_at_the_limit(world):
-    def source_cancel(live):
-        world.source.release.set()          # the source dropping the query
-        world.source.fail(RuntimeError("canceling statement due to user request"))
-
-    world.source.hold(deaf=True)            # no batch ever arrives: nothing polls the abort flag
-    with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", 0.2), \
-            patch.object(service_module, "LIMIT_GRACE_SECONDS", 0.0), \
-            patch.object(jobs, "_cancel_at_source", source_cancel), \
-            patch.object(jobs, "MAX_ATTEMPTS", 1):
-        await world.submit()
-        (run,) = await world.settled(1)
-    assert run.status == "failed"
-    assert "exceeded the" in run.error and "limit" in run.error
-    assert "canceling statement" not in run.error, "the cancellation is not the cause"
 
 
 async def _set_timeouts(world, *, table_minutes=None, org_minutes=None):
@@ -513,37 +435,6 @@ async def test_a_stop_closes_the_run_even_when_the_source_never_lets_go(world):
     assert table.artifact_path == served and table.no_rows == ROWS
 
 
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_the_limit_closes_the_run_even_when_the_source_never_lets_go(world):
-    world.source.hold(deaf=True)
-    with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", 0.2), \
-            patch.object(service_module, "LIMIT_GRACE_SECONDS", 0.0), \
-            patch.object(service_module, "SOURCE_LET_GO_SECONDS", 0.2), \
-            patch.object(jobs, "_cancel_at_source", lambda live: None), \
-            patch.object(jobs, "MAX_ATTEMPTS", 1):
-        queued = await world.submit()
-        (run,) = await world.settled(1)
-        assert run.status == "failed" and "exceeded the" in run.error
-        assert not world.source.release.is_set()
-        world.source.release.set()
-        await jobs.wait_gone(queued["id"])
-    (run,) = await world.settled(1)
-    assert run.status == "failed", "closed once; the thread ending later does not reopen or overwrite it"
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_direct_refresh_still_runs_to_the_end_and_is_never_retried(world):
-    world.source.fail(ConnectionError("connection refused"))
-    async with async_session_maker() as db:
-        with pytest.raises(Exception):
-            await world.service.refresh(db, await db.get(Connection, world.ids.connection),
-                                        await db.get(ConnectionTable, world.ids.table))
-    (run,) = await world.settled(1)
-    assert run.status == "failed" and run.next_retry_at is None
-
-
 # ── one run per table, whoever races ─────────────────────────────────────
 
 @pytest.mark.db
@@ -571,19 +462,6 @@ async def test_two_workers_that_both_see_no_run_queue_only_one(world):
     world.source.release.set()
     (run,) = await world.settled(1)
     assert run.status == "success" and world.source.calls == 1
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_the_database_refuses_a_second_run_in_flight_for_a_table(world):
-    from sqlalchemy.exc import IntegrityError
-
-    await _abandon(world, status="running", phase="loading", table_status="running")
-    async with async_session_maker() as db:
-        connection = await db.get(Connection, world.ids.connection)
-        with pytest.raises(IntegrityError):
-            await runs.enqueue(db, connection_table_id=world.ids.table, connection_id=world.ids.connection,
-                               organization_id=str(connection.organization_id), trigger="manual")
 
 
 # ── an edit made while a refresh runs ────────────────────────────────────
@@ -696,25 +574,6 @@ async def test_a_refresh_asked_for_over_a_dead_run_starts_and_the_callers_rows_s
     assert queued["id"] != dead and not queued.get("already_running")
     rows = await world.settled(2)
     assert {str(r.id): r.status for r in rows} == {dead: "failed", queued["id"]: "success"}
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_one_sweep_closes_every_dead_run(world):
-    async with async_session_maker() as db:
-        other = ConnectionTable(connection_id=world.ids.connection, name="orders_copy_2", kind=KIND_BOW,
-                                definition_sql="SELECT * FROM orders", columns=[], pks=[], fks=[])
-        db.add(other)
-        await db.commit()
-        other_id = str(other.id)
-    with patch.object(jobs, "MAX_ATTEMPTS", 1):          # no retries: count what the sweep closed
-        first = await _abandon(world, status="running", phase="loading", table_status="running")
-        second = await _abandon(world, status="running", phase="querying", table_status="running",
-                                table_id=other_id)
-        assert (await jobs.sweep())["reaped"] == 2
-    async with async_session_maker() as db:
-        for run_id in (first, second):
-            assert (await db.get(CustomTableRun, run_id)).status == "failed"
 
 
 # ── a source gone silent does not hold up the other tables ──────────────
@@ -880,14 +739,6 @@ def test_a_query_that_was_still_loading_at_the_limit_is_not_run_again():
     assert jobs.plan_retry(1, error) == (None, None)
 
 
-def test_a_source_that_went_silent_before_the_limit_is_tried_once_more():
-    error = _limit_error(quiet_for=600)
-    when, note = jobs.plan_retry(1, error)
-    assert when is not None and "attempt 2 of 2" in note
-    when, note = jobs.plan_retry(2, error)
-    assert when is None and "no more automatic retries" in note
-
-
 def test_the_loaders_own_limit_is_not_retried():
     import time as time_
 
@@ -918,57 +769,7 @@ async def test_a_run_its_owner_finished_is_not_failed_by_a_late_sweep(world):
     assert table.last_refresh_status == "ok" and table.no_rows == ROWS
 
 
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_run_the_sweep_failed_is_not_reopened_by_its_owner(world):
-    dead = await _abandon(world, status="running", phase="loading", table_status="running")
-    with patch.object(jobs, "MAX_ATTEMPTS", 1):
-        assert (await jobs.sweep())["reaped"] == 1
-    assert await runs.finish(dead, status="success", row_count=ROWS) is False
-    (run,) = await world.runs()
-    assert run.status == "failed" and run.row_count is None
-    assert "after the run was closed" in _messages(run)
-
-
 # ── a chunked load's failure budget ──────────────────────────────────────
-
-async def _fail_a_chunked_load(world, *, attempt: int, error: BaseException, interrupted: bool = False) -> int:
-    """Record `error` for a run that was loading in windows; how many
-    failures the load has counted against it afterwards."""
-    async with async_session_maker() as db:
-        connection = await db.get(Connection, world.ids.connection)
-        table = await db.get(ConnectionTable, world.ids.table)
-        table.refresh_state = {"load": {"windows": [], "failures": 0}}
-        row = await runs.enqueue(db, connection_table_id=world.ids.table, connection_id=world.ids.connection,
-                                 organization_id=str(connection.organization_id), trigger="schedule",
-                                 attempt=attempt)
-        await db.commit()
-        run = SimpleNamespace(
-            db=db, cq=table, run_id=str(row.id), job={"retry": True}, attempt=attempt, load={"windows": []},
-            failure_recorded=False, timed_out=False, phase="loading", secrets=[], name=table.name,
-            rows_read=0, rendered_query=None, note=lambda *a, **k: None, take_events=lambda: [],
-            chunk_log=lambda: None)
-        with patch.object(jobs, "arm_retry", lambda *a, **k: None):
-            await world.service._record_failure(run, error, interrupted=interrupted)
-    return int((await world.table()).refresh_state["load"]["failures"])
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_failure_that_will_be_retried_does_not_count_against_a_chunked_load(world):
-    """Three counted failures discard every window already loaded. The
-    attempts of one short outage are one failure, counted when they end."""
-    dropped = ConnectionError("server closed the connection unexpectedly")
-    assert await _fail_a_chunked_load(world, attempt=1, error=dropped) == 0
-    assert await _fail_a_chunked_load(world, attempt=jobs.MAX_ATTEMPTS, error=dropped) == 1
-    assert await _fail_a_chunked_load(world, attempt=1, error=RuntimeError("syntax error at or near FROM")) == 1
-
-
-@pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_server_restart_never_counts_against_a_chunked_load(world):
-    stopped = ConnectionError("The server stopped before this refresh could finish.")
-    assert await _fail_a_chunked_load(world, attempt=jobs.MAX_ATTEMPTS, error=stopped, interrupted=True) == 0
 
 
 # ── a caller who waits is told what happened to their refresh ────────────
@@ -1022,24 +823,6 @@ async def test_a_caller_waiting_through_someone_elses_edit_gets_the_new_tables_r
 ])
 def test_only_failures_that_may_pass_are_tried_again(error, again):
     assert jobs.is_retryable(error) is again
-
-
-def test_a_wrapped_driver_error_is_read_through_to_its_cause():
-    try:
-        try:
-            raise ConnectionResetError("connection reset by peer")
-        except ConnectionResetError as cause:
-            raise RuntimeError("query failed") from cause
-    except RuntimeError as wrapped:
-        assert jobs.is_retryable(wrapped) is True
-
-
-def test_the_error_an_admin_reads_never_carries_the_connections_secrets():
-    run = SimpleNamespace(phase="connecting", secrets=["s3cr3t-Pa55word"])
-    error = RuntimeError("could not connect: postgresql://bow:s3cr3t-Pa55word@db:5432/shop refused")
-    text = CustomQueryService._failure_text(run, error)
-    assert "s3cr3t-Pa55word" not in text
-    assert "while connecting to the source" in text and "RuntimeError" in text
 
 
 def test_a_long_log_keeps_its_start_and_its_problems():

@@ -286,6 +286,14 @@ async def write_row(session_maker, tool_execution_id: str, **values: Any) -> boo
     from sqlalchemy import update
     from app.models.tool_execution import ToolExecution
 
+    if "status" in values and "outcome" not in values:
+        # A Core UPDATE skips the model's outcome hook: classify here.
+        from app.services.step_outcome import classify, returned_rows
+        outcome = classify(values.get("status"), values.get("success"),
+                           values.get("result_json"), values.get("error_message"))
+        if outcome is not None:
+            values = {**values, "outcome": outcome, "outcome_source": "live",
+                      "returned_rows": returned_rows(outcome, values.get("result_json"))}
     delay = 0.25
     for attempt in range(5):
         try:

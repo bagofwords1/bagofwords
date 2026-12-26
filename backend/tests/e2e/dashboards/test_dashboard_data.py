@@ -361,7 +361,6 @@ def test_held_share_and_schedule_never_reach_mail(corpus, corpus_rows, test_clie
 def test_protected_agent_schema_excludes_cached_values_and_uncategorized_tables(
         corpus, corpus_rows, test_client):
     import asyncio
-    from sqlalchemy import select
     from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
     from app.dependencies import async_session_maker
     from app.models.data_source import DataSource

@@ -195,6 +195,15 @@ class CostMetrics(BaseModel):
     routing: RoutingSavings = RoutingSavings()
     date_range: DateRange
 
+class CostBreakdownPage(BaseModel):
+    group_by: str
+    granularity: str = "day"
+    items: List[CostBreakdownItem]  # highest spend first
+    total_items: int                # rows matching the search, across all pages
+    limit: Optional[int] = None     # None = every matching row
+    offset: int = 0
+    date_range: DateRange
+
 class TopUserData(BaseModel):
     user_id: str
     name: str

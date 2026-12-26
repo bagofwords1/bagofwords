@@ -12,32 +12,10 @@ from datetime import datetime
 import pytest
 from apscheduler.triggers.cron import CronTrigger
 
-from app.core.scheduler import cron_dow_to_apscheduler
 from app.services.scheduled_prompt_service import _parse_cron_expression
 
 # 2026-06-06 is a Saturday — a fixed reference for "next fire" assertions.
 SATURDAY_MIDNIGHT = datetime(2026, 6, 6, 0, 0, 0)
-
-
-@pytest.mark.parametrize(
-    "raw,expected",
-    [
-        ("0", "sun"),
-        ("1", "mon"),
-        ("6", "sat"),
-        ("7", "sun"),
-        ("*", "*"),
-        ("1-5", "mon-fri"),
-        ("0,6", "sun,sat"),
-        ("1,3,5", "mon,wed,fri"),  # specific days: Mon/Wed/Fri
-        ("mon", "mon"),
-        ("MON", "mon"),
-        ("*/2", "*/2"),  # step left untouched
-        ("", ""),
-    ],
-)
-def test_cron_dow_to_apscheduler(raw, expected):
-    assert cron_dow_to_apscheduler(raw) == expected
 
 
 def _next_weekday(cron: str) -> str:

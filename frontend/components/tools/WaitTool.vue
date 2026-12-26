@@ -1,7 +1,7 @@
 <template>
   <div class="min-w-0" dir="auto">
     <!-- The cancel action stays reachable while the details are collapsed. -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-clock" :expanded="toolHeaderExpanded" :running="!cancelled && !readonly" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-clock" :expanded="toolHeaderExpanded" :expandable="hasDetails" :running="!cancelled && !readonly" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="cancelled">{{ t('tools.wait.cancelled') }}</template>
       <template v-else-if="readonly">{{ waitedMinutes ? t('tools.wait.waitedMinutes', { count: waitedMinutes }) : t('tools.wait.waited') }}</template>
@@ -20,7 +20,7 @@
           class="ms-0.5 w-5 h-5 flex items-center justify-center rounded-full text-sky-400 hover:text-white hover:bg-sky-500 disabled:opacity-40 transition-colors duration-100"
         ><Icon name="heroicons-x-mark" class="w-3.5 h-3.5" /></button></template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
 
     <!-- The instruction that will run on resume (subtle, one line) -->
     <p v-if="reason && !cancelled" class="mt-1.5 ms-1 text-chat-2 text-ink-muted truncate max-w-md" dir="auto">
@@ -81,6 +81,8 @@ const cancelling = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
 const cancelled = computed(() => locallyCancelled.value || rj.value?.status === 'cancelled')
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => !!reason.value && !cancelled.value)
 const remainingMs = computed(() => Math.max(0, wakeAt.value - now.value))
 // `elapsed` means "the wake time just passed, the agent is resuming now" — a
 // live state. In a transcript it is never true: the wait is over, not resuming.

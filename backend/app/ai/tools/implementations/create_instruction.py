@@ -39,6 +39,19 @@ def clamp_evidence(evidence) -> str | None:
         ev = ev[: MAX_EVIDENCE_LENGTH - 1].rstrip() + "…"
     return ev
 
+
+def instruction_title(data: CreateInstructionInput) -> str:
+    """The given title, else the first sentence (or a cut) of the text."""
+    if data.title:
+        return data.title
+    head = data.text[:100]
+    return head.split('.')[0] + "." if '.' in head else head
+
+
+def normalize_load_mode(load_mode: str) -> str:
+    return load_mode if load_mode in {"always", "intelligent"} else "intelligent"
+
+
 # Valid categories
 VALID_CATEGORIES = {"general", "code_gen", "visualization", "dashboard", "system"}
 
@@ -145,6 +158,150 @@ class CreateInstructionTool(Tool):
     def output_model(self) -> Type[BaseModel]:
         return CreateInstructionOutput
 
+    async def _resolve_scope(self, db, organization, user, report, mode, data: CreateInstructionInput) -> Dict[str, Any]:
+        """Where the instruction would land: folder, agents and table references.
+
+        Raises when the user may not author there. Shared by the create path and
+        the overfit rejection, which stores the answer so a person's later
+        "Accept anyway" lands exactly where the agent meant it to.
+        """
+        from sqlalchemy import select
+        from app.models.datasource_table import DataSourceTable
+        from app.schemas.instruction_reference_schema import InstructionReferenceCreate
+        from app.services.folder_knowledge import authoring_targets
+
+        # Both knowledge-harness and training mode must only attach the
+        # instruction to data sources that belong to the agent(s) being curated
+        # — i.e. the data sources on the current report. This keeps a training
+        # session's output scoped to the specific agent(s) and prevents an agent
+        # admin from authoring org-wide (global) or cross-agent instructions.
+        allowed_data_source_ids = None
+        if mode in ("knowledge", "training") and report is not None:
+            try:
+                allowed_data_source_ids = {
+                    str(ds.id) for ds in (report.data_sources or [])
+                }
+            except Exception:
+                allowed_data_source_ids = set()
+
+        targets = await authoring_targets(db, organization, user, report, "manage_instructions",
+                                          data.destination, data.folder_id, data.data_source_ids)
+        folder_id = None
+        if targets is not None:
+            folder_id, agent_ids = targets
+            allowed_data_source_ids = set(agent_ids)
+
+        # Look up tables by name to get data_source_ids and create references
+        data_source_ids = set()
+        references = []
+        matched_table_names = []
+
+        if data.table_names:
+            # Build conditions to match table names (case-insensitive, with optional schema prefix)
+            from sqlalchemy import or_, func
+            from app.models.data_source import DataSource
+
+            conditions = []
+            for name in data.table_names:
+                # Match exact name or schema.name pattern (case-insensitive)
+                name_lower = name.lower()
+                if '.' in name:
+                    # Full qualified name provided - match exactly
+                    conditions.append(func.lower(DataSourceTable.name) == name_lower)
+                else:
+                    # Simple name - match name directly or as suffix after schema prefix
+                    conditions.append(func.lower(DataSourceTable.name) == name_lower)
+                    conditions.append(func.lower(DataSourceTable.name).like(f'%.{name_lower}'))
+
+            if conditions:
+                # Join through DataSource to filter by organization. In
+                # knowledge-harness mode, additionally restrict to data
+                # sources attached to the current report so the instruction
+                # cannot be scoped to an unrelated datasource.
+                where_clauses = [
+                    DataSource.organization_id == str(organization.id),
+                    or_(*conditions),
+                ]
+                if allowed_data_source_ids is not None:
+                    if not allowed_data_source_ids:
+                        # Report has no datasources — skip table resolution entirely
+                        where_clauses.append(DataSource.id.in_([]))
+                    else:
+                        where_clauses.append(
+                            DataSource.id.in_(list(allowed_data_source_ids))
+                        )
+
+                stmt = (
+                    select(DataSourceTable)
+                    .join(DataSource, DataSourceTable.datasource_id == DataSource.id)
+                    .where(*where_clauses)
+                )
+                result = await db.execute(stmt)
+                tables = result.scalars().all()
+
+                for table in tables:
+                    # Collect data source IDs
+                    if table.datasource_id:
+                        data_source_ids.add(table.datasource_id)
+
+                    # Create reference for intelligent loading
+                    references.append(InstructionReferenceCreate(
+                        object_type="datasource_table",
+                        object_id=str(table.id),
+                        relation_type="scope",
+                        display_text=table.name,
+                    ))
+                    matched_table_names.append(table.name)
+
+        # Guarantee agent-scoping: an instruction whose tables didn't resolve
+        # (or that references no tables at all — a common "always-on" rule)
+        # still applies to the agent(s) being trained rather than silently
+        # becoming a global, org-wide instruction. Falls back to the report's
+        # data sources in knowledge/training mode.
+        if targets is not None:
+            data_source_ids = set(agent_ids)
+        elif not data_source_ids and allowed_data_source_ids:
+            data_source_ids = set(allowed_data_source_ids)
+
+        if not folder_id:
+            if not data_source_ids and data.destination != "global":
+                raise ValueError("Choose a folder or agents, or explicitly request an organization-wide instruction.")
+            from app.services.instruction_authority import require_scope_authority
+            await require_scope_authority(db, user, organization, sorted(data_source_ids))
+
+        return {
+            "folder_id": folder_id,
+            "data_source_ids": [str(d) for d in data_source_ids],
+            "references": references,
+            "table_names": matched_table_names,
+        }
+
+    async def _overfit_proposal(self, runtime_ctx: Dict[str, Any], data: CreateInstructionInput) -> Dict[str, Any] | None:
+        """What "Accept anyway" would create, or None when this user could not
+        author it anyway (the rejection then stays final)."""
+        db = runtime_ctx.get("db")
+        organization = runtime_ctx.get("organization")
+        if not db or not organization:
+            return None
+        try:
+            scope = await self._resolve_scope(
+                db, organization, runtime_ctx.get("user"), runtime_ctx.get("report"),
+                runtime_ctx.get("mode"), data,
+            )
+        except Exception as e:
+            logger.info("Overfit rejection is not overridable: %s", e)
+            return None
+        return {
+            "text": data.text,
+            "title": instruction_title(data),
+            "category": data.category,
+            "load_mode": normalize_load_mode(data.load_mode),
+            "evidence": clamp_evidence(data.evidence),
+            "folder_id": scope["folder_id"],
+            "data_source_ids": scope["data_source_ids"],
+            "references": [r.model_dump() for r in scope["references"]],
+        }
+
     async def run_stream(self, tool_input: Dict[str, Any], runtime_ctx: Dict[str, Any]) -> AsyncIterator[ToolEvent]:
         """Execute create_instruction - adds instruction to training session's draft build."""
 
@@ -216,6 +373,10 @@ class CreateInstructionTool(Tool):
         )
         if not gate_ok:
             reason_txt = gate_reason or "the instruction states a record-level fact"
+            # The critic is one small-model verdict, so a person may overrule
+            # it from the card (see instruction_override_service). The agent
+            # can't: the observation says nothing about it.
+            proposal = await self._overfit_proposal(runtime_ctx, data)
             yield ToolEndEvent(
                 type="tool.end",
                 payload={
@@ -229,6 +390,8 @@ class CreateInstructionTool(Tool):
                             "record-specific detail), or skip capturing it."
                         ),
                         rejected_reason="overfit",
+                        rejected_detail=gate_reason,
+                        proposal=proposal,
                     ).model_dump(),
                     "observation": {
                         "summary": f"Instruction rejected as overfit: {reason_txt}",
@@ -246,20 +409,7 @@ class CreateInstructionTool(Tool):
         agent_execution_id = runtime_ctx.get("agent_execution_id")
         report = runtime_ctx.get("report")
 
-        # Both knowledge-harness and training mode must only attach the
-        # instruction to data sources that belong to the agent(s) being curated
-        # — i.e. the data sources on the current report. This keeps a training
-        # session's output scoped to the specific agent(s) and prevents an agent
-        # admin from authoring org-wide (global) or cross-agent instructions.
         mode = runtime_ctx.get("mode")
-        allowed_data_source_ids = None
-        if mode in ("knowledge", "training") and report is not None:
-            try:
-                allowed_data_source_ids = {
-                    str(ds.id) for ds in (report.data_sources or [])
-                }
-            except Exception:
-                allowed_data_source_ids = set()
 
         if not all([db, organization]):
             yield ToolErrorEvent(
@@ -272,20 +422,16 @@ class CreateInstructionTool(Tool):
             return
 
         try:
-            from sqlalchemy import select
             from app.services.instruction_service import InstructionService
             from app.services.build_service import BuildService
             from app.schemas.instruction_schema import InstructionCreate
-            from app.schemas.instruction_reference_schema import InstructionReferenceCreate
-            from app.models.datasource_table import DataSourceTable
 
-            from app.services.folder_knowledge import authoring_targets
-            targets = await authoring_targets(db, organization, user, report, "manage_instructions",
-                                              data.destination, data.folder_id, data.data_source_ids)
-            folder_id = None
-            if targets is not None:
-                folder_id, agent_ids = targets
-                allowed_data_source_ids = set(agent_ids)
+            scope = await self._resolve_scope(db, organization, user, report, mode, data)
+            folder_id = scope["folder_id"]
+            data_source_ids = scope["data_source_ids"]
+            references = scope["references"]
+            matched_table_names = scope["table_names"]
+
             instruction_service = InstructionService()
             build_service = BuildService()
 
@@ -309,93 +455,8 @@ class CreateInstructionTool(Tool):
                 runtime_ctx["training_build_id"] = str(build.id)
                 logger.info(f"Lazy-created draft build {build.id} on first create_instruction (mode={mode}, agent_execution_id={agent_execution_id})")
 
-            # Generate title if not provided
-            title = data.title
-            if not title:
-                # Auto-generate from first sentence or truncated text
-                title = data.text[:100].split('.')[0] + "." if '.' in data.text[:100] else data.text[:100]
-
-            # Validate load_mode
-            valid_load_modes = {"always", "intelligent"}
-            load_mode = data.load_mode if data.load_mode in valid_load_modes else "intelligent"
-
-            # Look up tables by name to get data_source_ids and create references
-            data_source_ids = set()
-            references = []
-            matched_table_names = []
-
-            if data.table_names:
-                # Build conditions to match table names (case-insensitive, with optional schema prefix)
-                from sqlalchemy import or_, func
-                from app.models.data_source import DataSource
-
-                conditions = []
-                for name in data.table_names:
-                    # Match exact name or schema.name pattern (case-insensitive)
-                    name_lower = name.lower()
-                    if '.' in name:
-                        # Full qualified name provided - match exactly
-                        conditions.append(func.lower(DataSourceTable.name) == name_lower)
-                    else:
-                        # Simple name - match name directly or as suffix after schema prefix
-                        conditions.append(func.lower(DataSourceTable.name) == name_lower)
-                        conditions.append(func.lower(DataSourceTable.name).like(f'%.{name_lower}'))
-
-                if conditions:
-                    # Join through DataSource to filter by organization. In
-                    # knowledge-harness mode, additionally restrict to data
-                    # sources attached to the current report so the instruction
-                    # cannot be scoped to an unrelated datasource.
-                    where_clauses = [
-                        DataSource.organization_id == str(organization.id),
-                        or_(*conditions),
-                    ]
-                    if allowed_data_source_ids is not None:
-                        if not allowed_data_source_ids:
-                            # Report has no datasources — skip table resolution entirely
-                            where_clauses.append(DataSource.id.in_([]))
-                        else:
-                            where_clauses.append(
-                                DataSource.id.in_(list(allowed_data_source_ids))
-                            )
-
-                    stmt = (
-                        select(DataSourceTable)
-                        .join(DataSource, DataSourceTable.datasource_id == DataSource.id)
-                        .where(*where_clauses)
-                    )
-                    result = await db.execute(stmt)
-                    tables = result.scalars().all()
-
-                    for table in tables:
-                        # Collect data source IDs
-                        if table.datasource_id:
-                            data_source_ids.add(table.datasource_id)
-
-                        # Create reference for intelligent loading
-                        references.append(InstructionReferenceCreate(
-                            object_type="datasource_table",
-                            object_id=str(table.id),
-                            relation_type="scope",
-                            display_text=table.name,
-                        ))
-                        matched_table_names.append(table.name)
-
-            # Guarantee agent-scoping: an instruction whose tables didn't resolve
-            # (or that references no tables at all — a common "always-on" rule)
-            # still applies to the agent(s) being trained rather than silently
-            # becoming a global, org-wide instruction. Falls back to the report's
-            # data sources in knowledge/training mode.
-            if targets is not None:
-                data_source_ids = set(agent_ids)
-            elif not data_source_ids and allowed_data_source_ids:
-                data_source_ids = set(allowed_data_source_ids)
-
-            if not folder_id:
-                if not data_source_ids and data.destination != "global":
-                    raise ValueError("Choose a folder or agents, or explicitly request an organization-wide instruction.")
-                from app.services.instruction_authority import require_scope_authority
-                await require_scope_authority(db, user, organization, sorted(data_source_ids))
+            title = instruction_title(data)
+            load_mode = normalize_load_mode(data.load_mode)
 
             # Create the instruction as a draft (pending admin approval) but
             # stage the version with status="published" so promote_build flips
@@ -407,7 +468,7 @@ class CreateInstructionTool(Tool):
                 title=title,
                 category=data.category,
                 load_mode=load_mode,
-                data_source_ids=list(data_source_ids) if data_source_ids else [],
+                data_source_ids=data_source_ids,
                 references=references,
                 status="draft",
             )
@@ -448,7 +509,7 @@ class CreateInstructionTool(Tool):
                 text=data.text,
             ).model_dump()
             output_dict["folder_id"] = folder_id
-            output_dict["data_source_ids"] = [str(d) for d in data_source_ids] if data_source_ids else []
+            output_dict["data_source_ids"] = data_source_ids
 
             yield ToolEndEvent(
                 type="tool.end",

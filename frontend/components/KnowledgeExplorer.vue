@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col text-sm ke-viewport" :style="{ '--ke-banner': showTopBanner ? bannerHeight : '0px' }">
+  <div class="flex flex-col text-sm ke-viewport" :class="isChart && 'ke-viewport-chart'" :style="{ '--ke-banner': showTopBanner ? bannerHeight : '0px' }">
     <!-- Header -->
     <!-- flex-wrap + basis-60: on narrow (mobile) widths the actions drop to
          their own row instead of crushing the title/subtitle column. -->
@@ -28,7 +28,7 @@
           <UIcon name="i-heroicons-cloud-arrow-up" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
           {{ $t('agentsPage.pushToGit') }}
         </button>
-        <WorldViewSwitch v-if="isWorldEnabled" active="tree" />
+        <WorldViewSwitch :active="view" :pane="panePath().slice('/agents/'.length)" />
         <button
           class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-xs font-medium whitespace-nowrap text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
           @click="openAllInstructions()"
@@ -62,11 +62,14 @@
     </div>
 
     <!-- Body: tree → detail → versions -->
-    <div class="relative flex-1 min-h-0 flex border-t border-gray-200 dark:border-gray-800">
+    <div class="relative flex-1 min-h-0 flex border-t border-gray-200 dark:border-gray-800" :class="isChart && 'overflow-hidden'">
       <!-- ── Pane 1: Tree ───────────────────────────────── -->
       <!-- Desktop: fixed-width resizable pane. Mobile: full-width, and hidden
            once a detail is open (single-column master → detail). -->
+      <!-- In the org chart it stays mounted but hidden: it holds the folders and
+           their dialogs. It shows for the pending-changes list. -->
       <aside
+        v-show="!isChart || pendingView"
         class="border-e border-gray-200 dark:border-gray-800 flex flex-col relative"
         :class="isMobile ? (detailOpen ? 'hidden' : 'w-full') : 'shrink-0'"
         :style="isMobile ? {} : { width: treeWidth + 'px' }">
@@ -426,12 +429,56 @@
         <div v-if="!isMobile" class="absolute top-0 end-0 h-full w-1 cursor-col-resize hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors z-10" :title="$t('agentsPage.tipDragResize')" @mousedown="startTreeResize"></div>
       </aside>
 
+      <div v-if="isChart" v-show="!(isMobile && pendingView)" ref="chartArea" class="relative min-w-0 flex-1">
+        <AgentChartView v-model:show-all="showAllAgents" :folders="folderExplorer?.folders || []" :agents="agents" :ready="chartReady" :failed="chartFailed"
+          :can-show-all="canViewAllAgents" :active="paneShown ? paneOwner : null" :level="chartLevel" :inset="paneShown && !isMobile ? paneSize : 0"
+          ref="chartView" :access="audiences" :addable="addableIn" @create="createIn"
+          @select="onChartSelect" @level="goToLevel" @retry="fetchAgents(); folderExplorer?.reload()" />
+      </div>
+
       <!-- ── Pane 2: Detail ───────────────────────────── -->
       <!-- Detail pane. Mobile: full-width, hidden until an item is selected. -->
-      <section class="flex-1 min-w-0 flex flex-col" :class="{ hidden: isMobile && !detailOpen }">
+      <!-- Over the org chart it slides in from the side instead. -->
+      <section v-bind="isChart ? { 'data-testid': 'chart-pane' } : {}"
+        :class="isChart ? ['chart-pane absolute inset-y-0 end-0 z-raised flex w-full flex-col border-line bg-white dark:bg-gray-900 md:border-s md:shadow-xl', !paneShown && 'chart-pane-closed', paneResizing && 'chart-pane-dragged', paneTabs.length && 'chart-pane-menu'] : ['flex-1 min-w-0 flex flex-col', { hidden: isMobile && !detailOpen }]"
+        :style="isChart && !isMobile ? { width: chartPaneWidth + 'px' } : {}">
+        <template v-if="isChart">
+          <AgentPaneNav :tabs="paneTabs" :active="paneTab" :expanded="paneExpanded" @expand="paneExpanded = !paneExpanded" @pick="openPaneTab" @close="closeChartPane">
+            <template v-if="paneOwner">
+              <span class="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-surface-subtle">
+                <UIcon v-if="paneOwner.kind === 'folder'" name="i-heroicons-folder" class="size-[18px] text-ink-muted" />
+                <AgentIconPicker v-else-if="agentDetail && agentCanUpdate" :model-value="agentDetail.icon" :icon-token="agentDetail.icon_token" :type="agentDetail.type" :connector-key="agentDetail.connector_key" :connections="agentDetail.connections || []" icon-only icon-class="h-[18px] w-[18px]" @change="setAgentIcon" />
+                <DataSourceIcon v-else :type="paneAgent?.type" :connector-key="paneAgent?.connector_key" :icon-token="paneAgent?.icon_token" :icon="paneAgent?.icon" class="h-[18px] max-w-[18px]" />
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h2 class="truncate text-sm font-semibold leading-5 text-ink" dir="auto">{{ paneOwner.kind === 'folder' ? paneFolder?.name : paneAgent?.name }}</h2>
+                  <span v-if="(panelView?.kind === 'tables' || panelView?.kind === 'tools') && !panelCanUpdate" class="inline-flex h-4 shrink-0 items-center rounded bg-surface-muted px-1.5 text-2xs text-ink-muted">{{ $t('agentsPage.readOnly') }}</span>
+                </div>
+                <div class="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                  <template v-if="paneParents.length">
+                    <button type="button" class="min-w-0 truncate rounded hover:text-ink" :title="paneParents.map(f => f.name).join(' / ')" dir="auto" @click="folderExplorer?.open(paneParents[paneParents.length - 1].id)">{{ paneParents[paneParents.length - 1].name }}</button>
+                    <span v-if="paneAudience" aria-hidden="true">·</span>
+                  </template>
+                  <span v-if="paneAudience" class="flex min-w-0 items-center gap-1" :title="paneAudience.title" data-testid="pane-audience">
+                    <UIcon :name="paneAudience.icon" class="size-3.5 shrink-0" /><span class="truncate" dir="auto">{{ paneAudience.text }}</span>
+                  </span>
+                </div>
+              </div>
+            </template>
+            <template #actions>
+              <UButton v-if="paneShare" size="xs" color="gray" variant="solid" data-testid="pane-share" @click="paneShare">{{ $t('sharedFolders.share') }}</UButton>
+              <div id="chart-pane-actions" class="flex items-center gap-2 empty:hidden"></div>
+              <UDropdown v-if="folderMenu.length" :items="folderMenu" :popper="{ placement: 'bottom-end' }" :ui="{ width: 'w-52', item: { size: 'text-xs', padding: 'px-3 py-2' } }">
+                <button type="button" class="landing-icon-button" :aria-label="$t('agentLanding.actions')" data-testid="pane-menu"><UIcon name="i-heroicons-ellipsis-horizontal" class="h-4 w-4" /></button>
+              </UDropdown>
+            </template>
+          </AgentPaneNav>
+          <div v-if="!isMobile" class="absolute start-0 top-0 z-10 h-full w-1 cursor-col-resize transition-colors hover:bg-gray-300 dark:hover:bg-gray-700" :title="$t('agentsPage.tipDragResize')" @mousedown="startChartPaneResize"></div>
+        </template>
         <!-- Mobile back-to-tree bar -->
         <button
-          v-if="isMobile && detailOpen"
+          v-if="isMobile && detailOpen && !isChart"
           type="button"
           class="flex items-center gap-1.5 h-11 px-3 shrink-0 text-sm text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-800"
           @click="backToTree"
@@ -449,8 +496,10 @@
         <!-- Agent overview -->
         <template v-else-if="agentView">
           <div class="agent-landing flex min-h-0 flex-1 flex-col" data-testid="agent-landing">
-            <div class="flex h-12 shrink-0 items-center justify-end gap-3 px-4 sm:px-6">
-              <UTooltip v-if="totalTasks > 0" :text="$t('agentsPage.tasksTip')">
+            <div class="flex h-12 shrink-0 items-center justify-end gap-3 px-4 sm:px-6" :class="isChart && 'hidden'">
+              <!-- The org chart's pane has its own header for these. -->
+              <Teleport defer to="#chart-pane-actions" :disabled="!isChart">
+              <UTooltip v-if="totalTasks > 0 && !isChart" :text="$t('agentsPage.tasksTip')">
                 <div class="flex items-center gap-2 text-2xs text-gray-500 dark:text-gray-400" data-testid="agent-activity">
                   <svg v-if="sparkPath" width="48" height="16" viewBox="-2 -2 100 30" preserveAspectRatio="none" class="text-emerald-500 rtl-no-flip" aria-hidden="true"><path :d="sparkPath" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>
                   <span>{{ $t('agentLanding.countTasks', { n: formatAgentNumber(totalTasks) }, totalTasks) }}</span>
@@ -459,12 +508,14 @@
               <UDropdown v-if="agentDetail" :items="agentLandingActions" :popper="{ placement: 'bottom-end' }" :ui="{ width: 'w-60', item: { size: 'text-xs', padding: 'px-3 py-2' } }">
                 <button type="button" class="landing-icon-button" :aria-label="$t('agentLanding.actions')"><Spinner v-if="exportingInstructions" class="h-4 w-4" /><UIcon v-else name="i-heroicons-ellipsis-horizontal" class="h-4 w-4" /></button>
               </UDropdown>
-              <button type="button" class="landing-icon-button" :aria-label="$t('common.close')" @click="exitAgentView"><UIcon name="i-heroicons-x-mark" class="h-4 w-4" /></button>
+              </Teleport>
+              <button v-if="!isChart" type="button" class="landing-icon-button" :aria-label="$t('common.close')" @click="exitAgentView"><UIcon name="i-heroicons-x-mark" class="h-4 w-4" /></button>
             </div>
             <div class="min-h-0 flex-1 overflow-y-auto">
               <div v-if="agentDetailLoading" class="flex justify-center py-20 text-ink-muted"><Spinner class="h-5 w-5" /></div>
               <div v-else class="mx-auto w-full max-w-[640px] px-5 pb-12 pt-4 sm:px-8 sm:pt-5">
                 <div class="text-center" data-testid="agent-hero">
+                  <template v-if="!isChart">
                   <div class="mb-2 flex justify-center">
                     <AgentIconPicker v-if="agentDetail && agentCanUpdate" :model-value="agentDetail.icon" :icon-token="agentDetail.icon_token" :type="agentDetail.type" :connector-key="agentDetail.connector_key" :connections="agentDetail.connections || []" icon-only icon-class="h-7 w-7" @change="setAgentIcon" />
                     <DataSourceIcon v-else-if="agentDetail" :type="agentDetail.type" :connector-key="agentDetail.connector_key" :icon-token="agentDetail.icon_token" :icon="agentDetail.icon" class="h-7 w-7" />
@@ -475,6 +526,7 @@
                     :title="$t('sharedFolders.viewFolder')" @click="folderExplorer?.open(agentDetail.folder_id)">
                     <UIcon name="i-heroicons-folder" class="shrink-0" /><span class="truncate">{{ agentDetail.folder_path }}</span>
                   </button>
+                  </template>
                   <div v-if="editingDesc || agentDetail?.description || agentCanUpdate" class="mx-auto mt-1.5 max-w-sm">
                     <input v-text-dir v-if="editingDesc" ref="descInputRef" v-model="descForm" type="text" :aria-label="$t('agentsPage.addDescription')" :placeholder="$t('agentsPage.addDescription')" class="w-full border-b border-blue-400 bg-transparent py-1 text-center text-sm text-gray-600 outline-none dark:text-gray-300" @keydown.enter="saveDesc" @keydown.escape="cancelDesc" @blur="saveDesc" />
                     <button v-else-if="agentCanUpdate" type="button" dir="auto" class="rounded px-1 text-sm leading-5 text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200" @click="startEditDesc">{{ agentDetail?.description || $t('agentsPage.addDescription') }}</button>
@@ -482,14 +534,14 @@
                   </div>
                   <div class="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-2xs text-gray-500 dark:text-gray-400">
                     <PublishStatusControl v-if="agentDetail" :key="agentView.agentId" :data-source-id="agentView.agentId" :status="agentDetail.publish_status || 'published'" :reliability-status="agentDetail.reliability_status" subtle @updated="onAgentPublishUpdated" />
-                    <UPopover v-if="agentCanUpdate" :popper="{ placement: 'bottom-start' }" :ui="{ ring: '', shadow: 'shadow-md' }">
+                    <UPopover v-if="!isChart && agentCanUpdate" :popper="{ placement: 'bottom-start' }" :ui="{ ring: '', shadow: 'shadow-md' }">
                       <button type="button" class="inline-flex items-center gap-1.5 rounded py-1 hover:text-gray-800 dark:hover:text-gray-200"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}<UIcon name="i-heroicons-chevron-down" class="h-2.5 w-2.5 opacity-50" /></button>
                       <template #panel="{ close }"><div class="w-40 p-1">
                         <button class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-xs hover:bg-gray-50 dark:hover:bg-gray-800" @click="setAgentPublic(true); close()"><UIcon name="i-heroicons-globe-alt" class="h-3.5 w-3.5" />{{ $t('agentsPage.public') }}<UIcon v-if="agentDetail?.is_public" name="i-heroicons-check" class="ms-auto h-3 w-3" /></button>
                         <button class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-xs hover:bg-gray-50 dark:hover:bg-gray-800" @click="setAgentPublic(false); close()"><UIcon name="i-heroicons-lock-closed" class="h-3.5 w-3.5" />{{ $t('agentsPage.private') }}<UIcon v-if="!agentDetail?.is_public" name="i-heroicons-check" class="ms-auto h-3 w-3" /></button>
                       </div></template>
                     </UPopover>
-                    <span v-else class="inline-flex items-center gap-1.5"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}</span>
+                    <span v-else-if="!isChart" class="inline-flex items-center gap-1.5"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}</span>
                     <UTooltip v-if="agentDetail && usesServiceAccount(agentDetail)" :text="$t('agentsPage.serviceAccountTip')"><span class="inline-flex items-center gap-1"><UIcon name="i-heroicons-cpu-chip" class="h-3 w-3" />{{ $t('agentsPage.serviceAccount') }}</span></UTooltip>
                     <UTooltip v-if="agentListItem?.admin_only" :text="$t('agentsPage.adminTip')"><span class="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"><UIcon name="i-heroicons-shield-check" class="h-3 w-3" />{{ $t('agentsPage.adminBadge') }}</span></UTooltip>
                   </div>
@@ -507,7 +559,7 @@
                     <span class="inline-flex items-center gap-1"><UIcon name="i-heroicons-link-slash" class="h-3.5 w-3.5" />{{ $t('connectionlessAgent.landingHint') }}</span>
                     <button v-if="agentCanUpdate" type="button" class="text-blue-600 hover:text-blue-700 dark:text-blue-400" data-testid="agent-add-connection" @click="openConnModal(agentView.agentId)">{{ $t('connectionlessAgent.addConnection') }}</button>
                   </div>
-                  <div v-if="agentLandingCounts.length" class="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400" data-testid="agent-resource-counts">
+                  <div v-if="!isChart && agentLandingCounts.length" class="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400" data-testid="agent-resource-counts">
                     <button v-for="count in agentLandingCounts" :key="count.kind" type="button" class="rounded py-0.5 hover:text-gray-900 dark:hover:text-gray-100" @click="openAgentSection(count.kind, agentView.agentId)">{{ $t(count.label, { n: count.value == null ? '–' : formatAgentNumber(count.value) }, statChoice(count.value)) }}</button>
                   </div>
                   <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
@@ -567,7 +619,10 @@
               :key="'evalcase-' + (evalCaseView.caseId || 'new') + '-' + evalCaseView.suiteId"
               :suite-id="evalCaseView.suiteId"
               :case-id="evalCaseView.caseId || undefined"
-              :agent-id="evalCaseView.scope === 'global' ? undefined : evalCaseView.scope"
+              :agent-id="evalCaseView.scope === 'global' || isFolderEvalScope(evalCaseView.scope) ? undefined : evalCaseView.scope"
+              :folder-id="isFolderEvalScope(evalCaseView.scope) ? folderOfScope(evalCaseView.scope) : undefined"
+              :folder-name="isFolderEvalScope(evalCaseView.scope) ? folderExplorer?.folders?.find((f: any) => f.id === folderOfScope(evalCaseView!.scope))?.name : undefined"
+              :folder-suites="isFolderEvalScope(evalCaseView.scope) ? suitesForScope(evalCaseView.scope).filter((su: any) => su.owned) : undefined"
               :closable="false"
               @close="closeEvalCase"
               @created="onEvalCaseSaved"
@@ -612,7 +667,7 @@
         </template>
 
         <template v-else-if="panelView">
-          <div class="h-11 shrink-0 px-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
+          <div v-if="!paneOwner" class="h-11 shrink-0 px-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
             <div class="flex items-center gap-1.5 min-w-0">
               <template v-if="panelView.kind === 'skills'">
                 <UIcon name="i-heroicons-squares-plus" class="w-[18px] h-[18px] shrink-0 text-ink-muted" />
@@ -643,9 +698,9 @@
             <ScopedInstructionsPanel v-if="panelView.kind === 'instructions'" ref="panelSearchInput"
               :key="'instructions-' + panelView.agentId" :search="agentSearch[panelView.agentId] || ''"
               :count="panelInstructions.length" :loading="panelInstructionsLoading" :can-add="canAddInstrFor(panelView.agentId)"
-              @search="onAgentSearch(panelView.agentId, $event)" @add="openCreate({agentId:panelView.agentId})">
+              @search="onAgentSearch(panelView.agentId, $event)" @add="openCreate({agentId:panelView.agentId})" @import="importIntoAgent(panelView.agentId, $event)">
               <InstrLeaf v-for="ins in panelInstructions" :key="ins.id" :ins="ins" :indent="0" snippet />
-              <EmptyHint v-if="!panelInstructions.length" :text="agentSearch[panelView.agentId] ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!agentSearch[panelView.agentId] && canAddInstrFor(panelView.agentId)" @add="openCreate({ agentId: panelView.agentId })" :pad="20" />
+              <EmptyHint v-if="!panelInstructions.length" :text="agentSearch[panelView.agentId] ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :pad="20" :importable="!agentSearch[panelView.agentId] && canAddInstrFor(panelView.agentId)" @import="importIntoAgent(panelView.agentId)" />
             </ScopedInstructionsPanel>
             <AgentQueriesPanel
               v-else-if="panelView.kind === 'queries'"
@@ -680,6 +735,8 @@
                 :show-save="panelCanUpdate"
                 :show-stats="true"
                 max-height="calc(100vh - 240px)"
+                @saved="onAgentTablesChanged(panelView.agentId)"
+                @catalog-changed="onAgentTablesChanged(panelView.agentId)"
               >
                 <template #reload-left>
                   <button type="button" class="h-7 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1" :title="$t('agentsPage.manageConnections')" @click="openConnModal(panelView.agentId)"><UIcon name="i-heroicons-link" class="w-3.5 h-3.5 text-ink-muted" />{{ $t('agentsPage.connections') }}</button>
@@ -917,6 +974,13 @@
             <!-- Scrollable content: title + body -->
             <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 w-full">
               <div class="max-w-3xl">
+                <div v-if="creating && importedFile" class="mb-4 flex items-start gap-2 rounded-md bg-surface-muted px-3 py-2 text-xs text-ink-2" data-testid="instruction-import-note">
+                  <UIcon name="i-heroicons-document-text" class="mt-0.5 w-3.5 h-3.5 shrink-0 text-ink-muted" />
+                  <div class="min-w-0 break-words">
+                    <p>{{ $t('agentsPage.importedFrom', { file: importedFile }) }}</p>
+                    <p v-if="importTitleTaken" class="mt-0.5 text-amber-700 dark:text-amber-400" data-testid="instruction-import-duplicate">{{ $t('agentsPage.importTitleExists') }}</p>
+                  </div>
+                </div>
                 <input v-if="editing" v-model="draft.title" dir="auto" :placeholder="$t('agentsPage.untitledInstruction')" class="w-full text-lg font-semibold text-gray-900 dark:text-white bg-transparent outline-none placeholder:text-gray-300 dark:placeholder:text-gray-600 mb-2" />
                 <h2 v-else dir="auto" class="text-lg font-semibold text-gray-900 dark:text-white mb-2">{{ displayTitle(detail) }}</h2>
                 <!-- Optional description (advertised for skills) -->
@@ -1058,9 +1122,9 @@
           </div>
         </template>
 
-        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
+        <FolderKnowledge :bare="isChart" :subfolders="folderExplorer?.folders.filter((f: any) => f.parent_id === selectedFolder)" @folder="folderExplorer.open($event)" @counts="folderCounts = $event" v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openShare('folder', selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @import-instruction="(folderId, titles, file) => importMarkdown({ folderId }, titles, file)" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
-          <template #empty="{search, canAdd}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" /></template>
+          <template #empty="{search, canAdd, importFile}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :pad="20" :importable="!search && canAdd" @import="importFile()" /></template>
         </FolderKnowledge>
         <div v-else class="flex-1 flex items-center justify-center px-6">
           <div class="relative w-full max-w-lg h-72 overflow-hidden">
@@ -1080,7 +1144,7 @@
 
       <!-- ── Pane 3: version history only (hidden by default; toggle via clock) ── -->
       <!-- Mobile: no room for a third column — overlay the detail pane instead. -->
-      <aside v-if="detail && canEditDetail && !creating && !reviewView && showHistory" class="flex flex-col bg-white dark:bg-gray-900" :class="isMobile ? 'absolute inset-0 z-20' : 'w-72 shrink-0 border-s border-gray-200 dark:border-gray-800'">
+      <aside v-if="detail && canEditDetail && !creating && !reviewView && showHistory" class="flex flex-col bg-white dark:bg-gray-900" :class="isMobile ? 'absolute inset-0 z-20' : isChart ? 'absolute inset-y-0 end-0 z-20 w-72 border-s border-line shadow-xl' : 'w-72 shrink-0 border-s border-gray-200 dark:border-gray-800'">
         <div class="h-11 px-3 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
           <span class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ $t('agentsPage.history') }}</span>
           <button class="h-7 w-7 rounded-md flex items-center justify-center text-gray-300 dark:text-gray-600 hover:text-gray-600 dark:hover:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800/70" :title="$t('agentsPage.tipClose')" @click="showHistory = false"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
@@ -1150,12 +1214,13 @@
       @changed="onConnModalChanged"
     />
     <AddConnectionModal v-model="showAddConnection" @created="onConnCreated" />
-    <NewAgentWizardModal :folder-id="selectedFolder" v-model="showNewAgent" @finished="onNewAgentFinished" />
+    <NewAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showNewAgent" @finished="onNewAgentFinished" />
     <AgentCloneModal v-model="showCloneAgent" :agent="cloneSource" @finished="onCloneFinished" />
-    <ImportAgentWizardModal :folder-id="selectedFolder" v-model="showImportAgent" @finished="onImportAgentFinished" />
+    <ImportAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showImportAgent" @finished="onImportAgentFinished" />
     <AddMCPModal v-model="showAddMCP" :existing-connections="mcpExistingConnections" @created="onConnCreated" />
     <AddCustomAPIModal v-model="showAddCustomAPI" :existing-connections="customApiExistingConnections" @created="onConnCreated" />
     <input ref="fileInputRef" type="file" multiple class="hidden" @change="onUploadInput" />
+    <input ref="markdownInputRef" type="file" accept=".md,.markdown,text/markdown" class="hidden" data-testid="instruction-md-input" @change="onMarkdownPicked" />
 
     <UModal v-model="showEditStarters" :ui="{ width: 'sm:max-w-2xl' }">
       <div class="p-5">
@@ -1235,6 +1300,11 @@
 
 <script setup lang="ts">
 import WorldViewSwitch from "~/components/world/WorldViewSwitch.vue"
+import AgentChartView from "~/components/agents/AgentChartView.vue"
+import AgentPaneNav from "~/components/agents/AgentPaneNav.vue"
+import type { ChartNode } from "~/utils/agentChart"
+import { audienceLabel, type AudienceMap } from "~/utils/accessShare"
+import { useDebounceFn, useElementSize, useLocalStorage } from '@vueuse/core'
 import {treeDragSource, treeDropTarget} from '~/utils/treeDragStyles'
 import { h as createElement } from 'vue'
 import InstructionTrackedChanges from '~/components/instructions/InstructionTrackedChanges.vue'
@@ -1279,20 +1349,24 @@ import ReviewFeed from '~/components/ReviewFeed.vue'
 import AgentAutomationSettings from '~/components/AgentAutomationSettings.vue'
 import AgentInstructionPreview from '~/components/instructions/AgentInstructionPreview.vue'
 import DiffMatchPatch from 'diff-match-patch'
-import { useCan, useCanAny, useCanAll, useCanAccessMonitoring } from '~/composables/usePermissions'
+import { useCan, useCanAny, useCanAccessMonitoring, usePermissionsLoaded } from '~/composables/usePermissions'
 // No useConnectionSignIn here: the landing's sign-in button opens AgentCardModal,
 // which owns the OAuth-only direct-redirect path (see its triggerUserSignIn call).
-import { getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
+import { agentStatusDot, getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
 import { useInstructionHelpers, type Instruction } from '~/composables/useInstructionHelpers'
 import { useOrgSettings } from '~/composables/useOrgSettings'
 
 const h = useInstructionHelpers()
 const toast = useToast()
 const { t, locale } = useI18n()
+// The same page navigated two ways: the tree beside the detail pane, or an org
+// chart that the pane slides over (/agents/chart).
+const props = withDefaults(defineProps<{ view?: 'tree' | 'chart' }>(), { view: 'tree' })
+const isChart = computed(() => props.view === 'chart')
 // Training mode is the per-agent admin capability: gated on the org setting plus
 // manage_instructions on the currently-open agent (a per-DS `manage` grant
 // implies it; full_admin bypasses). Mirrors the backend gate.
-const { isTrainingModeEnabled, isWorldEnabled } = useOrgSettings()
+const { isTrainingModeEnabled } = useOrgSettings()
 const agentCanStartTraining = computed(() => {
   const id = agentView.value?.agentId
   return isTrainingModeEnabled.value && !!id && useCan('manage_instructions', { type: 'data_source', id })
@@ -1319,7 +1393,7 @@ const searchResults = ref<{ agents: any[]; instructions: Instruction[] } | null>
 const searching = ref(false)
 const folderKnowledgeRevision = ref(0)
 const folderSuiteId = ref<string>()
-type FolderSection = 'instructions' | 'files' | 'evals'
+type FolderSection = 'instructions' | 'files' | 'evals' | 'settings'
 const folderSection = ref<FolderSection>()
 function pickFolderKnowledge(folderId: string, kind: FolderSection, item?: {id:string, name:string}) {
   folderExplorer.value?.open(folderId)
@@ -1340,7 +1414,7 @@ const selectedFolder = ref<string | null>(null)
 const agents = ref<any[]>([])
 // Show a spinner in the agents tree until the first load completes. Stays true
 // through later refreshes, which update the list silently.
-const agentsLoaded = ref(false)
+const agentsLoaded = ref(false), agentsFailed = ref(false)
 const folderAgents = computed(() => agents.value.filter(agent => agent.folder_id === selectedFolder.value))
 // "Self Learning" per-agent automation modal (opened from the agent header).
 const showSelfLearning = ref(false)
@@ -1447,7 +1521,6 @@ const agentLoaded = ref<Set<string>>(new Set())
 type Dir = { id: string; name: string; data_source_id: string | null; parent_id: string | null; position: number }
 const dirState = ref<Record<string, { dirs: Dir[]; placement: Record<string, string> }>>({})
 const GLOBAL_SCOPE = 'global'
-const scopeKey = (agentId?: string | null) => agentId || GLOBAL_SCOPE
 const dirsForScope = (scope: string): Dir[] => dirState.value[scope]?.dirs || []
 const placementFor = (scope: string): Record<string, string> => dirState.value[scope]?.placement || {}
 // Child folders of `parentId` (null = top level) within a scope, ordered.
@@ -1532,7 +1605,7 @@ type DirModalMode = 'create' | 'subfolder' | 'rename' | 'delete'
 // interaction — name a container in the tree — and a native prompt next to a
 // styled tree was jarring, unstyleable and gave no way to report a 403.
 type DirModalKind = 'dir' | 'suite' | 'agent-folder'
-const dirModal = ref<{ open: boolean; mode: DirModalMode; kind: DirModalKind; scope: string; parentId: string | null; dir: Dir | null; suite: any | null; name: string; busy: boolean }>(
+const dirModal = ref<{ open: boolean; mode: DirModalMode; kind: DirModalKind; scope: string; parentId: string | null; dir: Dir | null; suite: any | null; name: string; busy: boolean; thenNewCase?: boolean }>(
   { open: false, mode: 'create', kind: 'dir', scope: GLOBAL_SCOPE, parentId: null, dir: null, suite: null, name: '', busy: false }
 )
 const dirModalInput = ref<HTMLInputElement | null>(null)
@@ -1549,7 +1622,7 @@ const dirModalTitle = computed(() => {
 watch(() => dirModal.value.open, (open) => {
   if (open && dirModal.value.mode !== 'delete') nextTick(() => { dirModalInput.value?.focus(); dirModalInput.value?.select() })
 })
-const openDirModal = (mode: DirModalMode, scope: string, opts: { parentId?: string | null; dir?: Dir; kind?: DirModalKind; suite?: any } = {}) => {
+const openDirModal = (mode: DirModalMode, scope: string, opts: { parentId?: string | null; dir?: Dir; kind?: DirModalKind; suite?: any; thenNewCase?: boolean } = {}) => {
   const kind = opts.kind || 'dir'
   dirModal.value = {
     open: true, mode, kind, scope,
@@ -1558,6 +1631,7 @@ const openDirModal = (mode: DirModalMode, scope: string, opts: { parentId?: stri
     suite: opts.suite ?? null,
     name: mode === 'rename' ? (kind === 'suite' ? (opts.suite?.name || '') : (opts.dir?.name || '')) : '',
     busy: false,
+    thenNewCase: !!opts.thenNewCase,
   }
 }
 const closeDirModal = () => { dirModal.value = { ...dirModal.value, open: false, busy: false } }
@@ -1576,6 +1650,7 @@ const submitDirModal = async () => {
       const { error } = await useMyFetch('/folders', {method: 'POST', body: {name, parent_id: m.parentId}})
       if (error.value) throw new Error(error.value.data?.detail || error.value.message)
       await folderExplorer.value?.folderCreated(m.parentId)
+      chartView.value?.expand(m.parentId)
       closeDirModal()
       return
     }
@@ -1804,13 +1879,20 @@ const openList = (listId: string | null) => { listView.value = listId; listRowVi
 // Deliberately FLAT: suites do not nest, so there is no parent_id, no cycle
 // check and no recursion here. Instruction directories nest; test suites have
 // not needed to.
-type EvalSuite = { id: string; name: string; data_source_id?: string | null }
+type EvalSuite = { id: string; name: string; data_source_id?: string | null; owned?: boolean }
 type EvalCase = {
   id: string; suite_id: string; status: string; auto_generated?: boolean
   prompt_json?: any; data_source_ids_json?: string[]
 }
 const evalTree = ref<Record<string, { suites: EvalSuite[]; cases: EvalCase[]; unfiled: EvalCase[]; loaded: boolean; loading: boolean }>>({})
 
+// A folder's Evals group in the tree shares this state under 'folder:<id>', so
+// its suites and tests are drawn by the same SuiteNode / CaseLeaf an agent's are.
+const FOLDER_EVAL_PREFIX = 'folder:'
+const isFolderEvalScope = (scope: string) => scope.startsWith(FOLDER_EVAL_PREFIX)
+const folderOfScope = (scope: string) => scope.slice(FOLDER_EVAL_PREFIX.length)
+const folderGrants = (folderId: string, capability: string) =>
+  !!folderExplorer.value?.folders?.find((f: any) => f.id === folderId)?.capabilities?.includes(capability)
 const evalScopeState = (scope: string) =>
   evalTree.value[scope] || { suites: [], cases: [], unfiled: [], loaded: false, loading: false }
 const suitesForScope = (scope: string) => evalScopeState(scope).suites
@@ -1826,6 +1908,20 @@ async function loadEvalTree(scope: string, opts: { force?: boolean } = {}) {
   if (cur?.loaded && !opts.force) return
   evalTree.value = { ...evalTree.value, [scope]: { suites: cur?.suites || [], cases: cur?.cases || [], unfiled: cur?.unfiled || [], loaded: !!cur?.loaded, loading: true } }
   try {
+    if (isFolderEvalScope(scope)) {
+      // A folder's suites are its own plus ones linked from elsewhere (`owned`
+      // tells them apart), read through the folder's routes; cases come per
+      // suite and carry no suite_id there, so it is stamped on. No unfiled
+      // bucket: a folder case cannot live outside its folder's suites.
+      const fid = folderOfScope(scope)
+      const sRes: any = await useMyFetch(`/folders/${fid}/knowledge/evals`)
+      if (sRes?.error?.value) throw sRes.error.value
+      const suites = (sRes?.data?.value || []) as EvalSuite[]
+      const lists: any[] = await Promise.all(suites.map(su => useMyFetch(`/folders/${fid}/knowledge/evals/${su.id}/cases`)))
+      const cases = lists.flatMap((r, i) => ((r?.data?.value || []) as EvalCase[]).map(c => ({ ...c, suite_id: String(suites[i].id) })))
+      evalTree.value = { ...evalTree.value, [scope]: { suites, cases, unfiled: [], loaded: true, loading: false } }
+      return
+    }
     // Suites are asked for by scope. Cases are asked for twice because the two
     // buckets below are answers to different questions, and asking one org-wide
     // question instead used to lose both once an org had more cases than the
@@ -1892,7 +1988,8 @@ async function moveCaseToSuite(scope: string, caseId: string, suiteId: string) {
 // A suite the caller may not manage still shows (they can read its cases), so
 // creating and dropping are gated on the agent, matching the server.
 const canManageEvalScope = (scope: string) =>
-  scope === 'global' ? useCan('manage_evals') : useCan('manage_evals', { type: 'data_source', id: scope })
+  isFolderEvalScope(scope) ? folderGrants(folderOfScope(scope), 'manage_evals')
+  : scope === 'global' ? useCan('manage_evals') : useCan('manage_evals', { type: 'data_source', id: scope })
 
 // Suites use the same in-app dialog as folders — see dirModal. A native
 // window.prompt could not be styled, sat oddly beside the tree, and had nowhere
@@ -1913,12 +2010,15 @@ async function runSuite(scope: string, suite: any) {
   if (runningSuiteId.value) return
   runningSuiteId.value = String(suite.id)
   try {
-    const res: any = await useMyFetch(`/api/tests/suites/${suite.id}/runs`, { method: 'POST' })
+    const folderId = isFolderEvalScope(scope) ? folderOfScope(scope) : ''
+    const res: any = await useMyFetch(folderId ? `/folders/${folderId}/knowledge/evals/${suite.id}/runs` : `/api/tests/suites/${suite.id}/runs`, { method: 'POST' })
     if (res?.error?.value) throw res.error.value
     const run = res?.data?.value
     if (!run?.id) throw new Error('No run returned')
     pendingRunId.value = String(run.id)
-    if (scope === 'global') openGlobalEvals()
+    // A folder suite's runs are listed in the folder's Evals section.
+    if (folderId) pickFolderKnowledge(folderId, 'evals', { id: String(suite.id), name: suite.name })
+    else if (scope === 'global') openGlobalEvals()
     else openPanel('evals', scope)
   } catch (e: any) {
     toast.add({ title: t('agentsPage.runSuiteFailed'), description: getErrorMessage(e), color: 'red' })
@@ -1932,12 +2032,16 @@ async function submitSuiteModal(m: any, name: string) {
     const detail = e?.data?.detail || e?.response?._data?.detail || e?.message
     throw new Error(typeof detail === 'string' ? detail : 'Request failed')
   }
+  let created = ''
   if (m.mode === 'create') {
-    const res: any = await useMyFetch('/api/tests/suites', {
-      method: 'POST',
-      body: { name, data_source_id: m.scope === 'global' ? null : m.scope },
-    })
+    const res: any = isFolderEvalScope(m.scope)
+      ? await useMyFetch(`/folders/${folderOfScope(m.scope)}/knowledge/evals`, { method: 'POST', body: { name } })
+      : await useMyFetch('/api/tests/suites', {
+        method: 'POST',
+        body: { name, data_source_id: m.scope === 'global' ? null : m.scope },
+      })
     if (res?.error?.value) fail(res.error.value)
+    created = String(res?.data?.value?.id || '')
   } else if (m.mode === 'rename' && m.suite) {
     if (name === m.suite.name) return
     const res: any = await useMyFetch(`/api/tests/suites/${m.suite.id}`, { method: 'PATCH', body: { name } })
@@ -1958,6 +2062,10 @@ async function submitSuiteModal(m: any, name: string) {
     if (evalCaseView.value?.scope === m.scope) closeEvalCase()
   }
   await loadEvalTree(m.scope, { force: true })
+  if (isFolderEvalScope(m.scope)) {
+    folderKnowledgeRevision.value++  // the folder pane's suite list
+  }
+  if (created && m.thenNewCase) openNewEvalCase(m.scope, created)
 }
 
 // Whole-row click expands AND opens the runs panel, matching Tables / Tools /
@@ -1980,10 +2088,19 @@ const evalCaseView = ref<null | { caseId: string | null; suiteId: string; scope:
 const evalEditorRef = ref<any | null>(null)
 const closeEvalCase = () => { evalCaseView.value = null }
 const openEvalCase = (scope: string, c: EvalCase) => {
+  // Select the folder first, as a folder instruction row does: opening it
+  // clears the right pane, so the case must be set after.
+  if (isFolderEvalScope(scope)) folderExplorer.value?.open(folderOfScope(scope))
   clearRightPane()
   evalCaseView.value = { caseId: String(c.id), suiteId: String(c.suite_id), scope }
 }
 const openNewEvalCase = (scope: string, suiteId: string) => {
+  if (isFolderEvalScope(scope)) {
+    // A folder test needs a suite the folder owns (the server refuses one in a
+    // linked suite). None yet: name one first, then the new test opens in it.
+    if (!suiteId) { openDirModal('create', scope, { kind: 'suite', thenNewCase: true }); return }
+    folderExplorer.value?.open(folderOfScope(scope))
+  }
   clearRightPane()
   evalCaseView.value = { caseId: null, suiteId, scope }
 }
@@ -2028,13 +2145,64 @@ const modeScope = computed<string>({
   get: () => (draft.applicable_modes || []).length === 1 ? draft.applicable_modes[0] : '',
   set: (v: string) => { draft.applicable_modes = v ? [v] : [] },
 })
-const baseChannelOpts = computed(() => [{ value: 'app', label: t('agentsPage.optChannelApp') }, { value: 'slack', label: t('agentsPage.optChannelSlack') }, { value: 'teams', label: t('agentsPage.optChannelTeams') }, { value: 'email', label: t('agentsPage.optChannelEmail') }, { value: 'mcp', label: t('agentsPage.optChannelMcp') }])
+// Every channel comes from the server, with the org's connections of each: one
+// channel can have several (WhatsApp numbers), and an instruction can target the
+// channel ('whatsapp') or one connection of it ('whatsapp:<id>'). The labels
+// double as the list for a viewer who may not read the targets.
+interface ChannelTarget { key: string; name: string; instances: { value: string; name: string | null; detail: string | null; enabled: boolean }[] }
+const CHANNEL_LABELS: Record<string, string> = {
+  app: 'optChannelApp', slack: 'optChannelSlack', teams: 'optChannelTeams', whatsapp: 'optChannelWhatsapp',
+  google_chat: 'optChannelGoogleChat', email: 'optChannelEmail', mcp: 'optChannelMcp', excel: 'optChannelExcel',
+}
+const channelTargets = ref<ChannelTarget[] | null>(null)
+async function fetchChannelTargets() {
+  try {
+    const { data } = await useMyFetch<any>('/api/instructions/channel-targets', { method: 'GET' })
+    channelTargets.value = Array.isArray(data.value) ? data.value : null
+  } catch { channelTargets.value = null }
+}
+const channelName = (key: string) =>
+  CHANNEL_LABELS[key] ? t(`agentsPage.${CHANNEL_LABELS[key]}`) : (channelTargets.value?.find(c => c.key === key)?.name || key)
+const instanceLabel = (value: string, short = false) => {
+  const key = value.split(':')[0]
+  // Not loaded (no access to the list): it's one connection, we can't say which.
+  if (!channelTargets.value) return t('agentsPage.optChannelOne', { channel: channelName(key) })
+  const inst = channelTargets.value.find(c => c.key === key)?.instances.find(i => i.value === value)
+  if (!inst) return t('agentsPage.optChannelDisconnected', { channel: channelName(key) })
+  const name = inst.name || value.slice(key.length + 1, key.length + 9)
+  const label = [channelName(key), name, short ? null : inst.detail].filter(Boolean).join(' · ')
+  return inst.enabled ? label : t('agentsPage.optChannelAppDisabled', { name: label })
+}
+// Connections are offered once a channel has more than one; those already
+// selected always stay listed (disconnected ones too) so they can be removed.
+const baseChannelOpts = computed(() => {
+  const selected = (draft.applicable_channels || []) as string[]
+  const targets = channelTargets.value || Object.keys(CHANNEL_LABELS).map(key => ({ key, name: key, instances: [] }) as ChannelTarget)
+  return targets.flatMap((c) => {
+    const many = c.instances.length > 1
+    const values = c.instances.filter(i => many || selected.includes(i.value)).map(i => i.value)
+    for (const v of selected) if (v.startsWith(`${c.key}:`) && !values.includes(v)) values.push(v)
+    const label = channelName(c.key)
+    return [
+      { value: c.key, label: values.length ? t('agentsPage.optChannelAll', { channel: label }) : label },
+      ...values.map(value => ({ value, label: instanceLabel(value), shortLabel: instanceLabel(value, true) })),
+    ]
+  })
+})
 // Connected applications (embeds, OAuth/MCP clients) are channels too: an
 // instruction listing 'connected_app:<id>' loads only in conversations that
 // came through that app.
 const APP_CHANNEL_PREFIX = 'connected_app:'
 const appTargets = ref<{ id: string; name: string; enabled: boolean; agent_ids: string[] | null }[]>([])
 async function fetchAppTargets() {
+  // The endpoint needs manage_instructions (org-wide or on any agent). Without
+  // it the call is refused and leaves an access.denied row in the audit log on
+  // every visit, so don't send it. Permissions not loaded yet: send it anyway,
+  // as before, rather than hide the picker from someone who may hold it.
+  if (usePermissionsLoaded().value && !useCanAny('manage_instructions', 'data_source')) {
+    appTargets.value = []
+    return
+  }
   try {
     const { data } = await useMyFetch<any>('/api/instructions/application-targets', { method: 'GET' })
     appTargets.value = Array.isArray(data.value) ? data.value : []
@@ -2060,13 +2228,11 @@ const channelOpts = computed(() => {
 })
 const modeLabel = (v: string) => modeOpts.value.find(o => o.value === v)?.label || v
 const channelLabel = (v: string) => {
-  const base = baseChannelOpts.value.find(o => o.value === v)
-  if (base) return base.label
   if (v.startsWith(APP_CHANNEL_PREFIX)) {
     const app = appTargets.value.find(a => APP_CHANNEL_PREFIX + a.id === v)
     return app ? appOption(app).label : t('agentsPage.optChannelAppDeleted')
   }
-  return v
+  return v.includes(':') ? instanceLabel(v) : channelName(v)
 }
 // Reference options come from the selected agents' tables and their enabled
 // connection tools (overlay-resolved by /data_sources/{id}/tools).
@@ -2409,8 +2575,8 @@ const agentLandingActions = computed(() => {
     ...(folderExplorer.value?.canDrag(agents.value.find(a => a.id === id)) ? [{
       label: t('sharedFolders.moveAgent'), icon: 'i-heroicons-folder', click: () => folderExplorer.value?.moveAgent(id),
     }] : []),
-    ...(agents.value.find(a => a.id === id)?.folder_id && canManageAgent(id) ? [{
-      label: t('sharedFolders.inherit'), icon: 'i-heroicons-lock-closed', click: () => folderExplorer.value?.openAgentAccess(id),
+    ...(!isChart.value && canManageAgent(id) ? [{
+      label: t('sharedFolders.share'), icon: 'i-heroicons-user-plus', click: () => folderExplorer.value?.openShare('agent', id),
     }] : []),
     { label: t('agentsPage.settings'), icon: 'i-heroicons-cog-6-tooth', click: () => openAgentSection('settings', id) },
     { label: t('agentsPage.manageConnections'), icon: 'i-heroicons-circle-stack', click: () => openConnModal(id) },
@@ -2644,6 +2810,9 @@ const reloadTables = async (id: string) => {
   tablesRefreshKey.value++  // force the open TablesSelector panel to re-fetch
   toast.add({ title: t('agentsPage.toastTablesReloaded'), color: 'green' })
 }
+// The open panel saved a selection or refreshed the catalog: the tree keeps its
+// own copy of the active tables, so bring it along.
+const onAgentTablesChanged = async (id: string) => { agentLoaded.value.delete(id); await loadAgentMeta(id) }
 const reloadTools = async (id: string) => {
   for (const c of (agents.value.find(a => a.id === id)?.connections || [])) { try { await useMyFetch(`/connections/${c.id}/refresh-tools`, { method: 'POST' }) } catch {} }
   agentLoaded.value.delete(id); await loadAgentMeta(id); toast.add({ title: t('agentsPage.toastToolsReloaded'), color: 'green' })
@@ -2761,16 +2930,18 @@ const openInstructionFromReview = async (p: { instructionId: string; buildId?: s
 // tree pane resize
 const treeWidth = ref(300)
 const clampTreeWidth = (w: number) => Math.min(600, Math.max(220, w))
-const startTreeResize = (e: MouseEvent) => {
+const startTreeResize = (e: MouseEvent) => startResize(e, treeWidth, clampTreeWidth, 'end')
+// `edge`: which inline edge of the pane the handle sits on.
+const startResize = (e: MouseEvent, width: Ref<number>, clamp: (w: number) => number, edge: 'start' | 'end') => {
   e.preventDefault()
   const startX = e.clientX
-  const startWidth = treeWidth.value
+  const startWidth = width.value
   // In RTL the tree sits on the right with its resize handle on the inline-end
   // (left) edge, so a rightward drag must shrink the pane (and vice-versa).
-  const dir = (typeof document !== 'undefined' && document.documentElement.getAttribute('dir') === 'rtl') ? -1 : 1
+  const dir = (typeof document !== 'undefined' && document.documentElement.getAttribute('dir') === 'rtl') === (edge === 'end') ? -1 : 1
   document.body.style.userSelect = 'none'
   document.body.style.cursor = 'col-resize'
-  const onMove = (ev: MouseEvent) => { treeWidth.value = clampTreeWidth(startWidth + dir * (ev.clientX - startX)) }
+  const onMove = (ev: MouseEvent) => { width.value = clamp(startWidth + dir * (ev.clientX - startX)) }
   const onUp = () => {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
@@ -2890,13 +3061,11 @@ const pendingSourceIcon = (ins: Instruction) => {
 const pendingDate = (ins: Instruction) => {
   const raw = ins.pending_created_at || ins.updated_at
   if (!raw) return ''
-  try { return new Date(raw).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) } catch { return '' }
+  return _df.formatDate(raw)
 }
 const diff = ref<null | { title: string; label: string; original: string; modified: string; buildId?: string | null; versionId?: string | null }>(null)
 const activeSuggestion = ref<any | null>(null)
 const resolving = ref<any>(null)
-const approving = ref<string | null>(null)
-const discarding = ref<string | null>(null)
 // connection modals
 const showConnectionModal = ref(false)
 const showConnectionsModal = ref(false)
@@ -2935,6 +3104,7 @@ const onNewAgentFinished = async (id: string) => {
   if (!id) return
   await fetchAgents()
   expand('agent:' + id, true)
+  selectedFolder.value = null
   openAgent(id)
 }
 // Import wizard finished: same landing as a new agent (refresh + open it).
@@ -3022,6 +3192,168 @@ const otherPaneVisible = computed(() => !!(
 ))
 const folderPaneVisible = computed(() => !!selectedFolder.value && !otherPaneVisible.value)
 const detailOpen = computed(() => otherPaneVisible.value || folderPaneVisible.value)
+
+// ── Org chart: the pane beside it ───────────────────────
+// The agent or folder the pane belongs to. It outlives the section on screen:
+// an instruction opened from an agent's list still has that agent's tabs above
+// it, and closing it returns to the list.
+const paneOwner = ref<null | { kind: 'agent' | 'folder'; id: string }>(null)
+const paneTab = ref('overview')
+const paneAgent = computed(() => paneOwner.value?.kind === 'agent' ? agents.value.find(a => a.id === paneOwner.value!.id) : null)
+const paneFolder = computed(() => paneOwner.value?.kind === 'folder' ? folderExplorer.value?.folders.find((f: any) => f.id === paneOwner.value!.id) : null)
+// Folders above what the pane shows, outermost first.
+const paneParents = computed(() => {
+  const path: { id: string; name: string }[] = []
+  const up = (id?: string | null) => folderExplorer.value?.folders.find((f: any) => f.id === id)
+  for (let folder = up(paneAgent.value?.folder_id || paneFolder.value?.parent_id); folder; folder = up(folder.parent_id)) path.unshift(folder)
+  return path
+})
+const folderCounts = ref<Record<string, number>>({})
+watch(() => paneOwner.value?.id, () => { folderCounts.value = {} })
+const paneClosing = ref(false)
+const paneShown = computed(() => isChart.value && detailOpen.value && !paneClosing.value)
+watch([agentView, panelView, reviewView, folderPaneVisible, selectedFolder, folderSection, detailOpen], () => {
+  if (!isChart.value) return
+  const agentId = agentView.value?.agentId || panelView.value?.agentId
+  if (detailOpen.value) cancelPaneClose()
+  if (agentId) {
+    paneOwner.value = { kind: 'agent', id: agentId }
+    paneTab.value = panelView.value?.kind || 'overview'
+  } else if (folderPaneVisible.value) {
+    paneOwner.value = { kind: 'folder', id: selectedFolder.value! }
+    paneTab.value = folderSection.value || 'overview'
+  } else if (panelView.value || reviewView.value) paneOwner.value = null
+  else if (!detailOpen.value) {
+    if (paneAgent.value) openPaneTab(paneTab.value)
+    else paneOwner.value = null
+  }
+})
+// Same rules as the rows of an agent or folder in the tree.
+const paneTabs = computed(() => {
+  const owner = paneOwner.value
+  if (!owner) return []
+  const tab = (key: string, show = true, count?: number | null) => show ? [{ key, count: count || undefined, label: key === 'overview' ? t('agentChart.overview') : t('agentsPage.' + key) }] : []
+  if (owner.kind === 'folder') {
+    const folder = paneFolder.value, n = folderCounts.value
+    const can = (kind: string) => !!folder?.capabilities.includes('manage_' + kind)
+    return [...tab('overview'), ...tab('instructions', can('instructions') || folder?.can_query, n.instructions), ...tab('files', can('files') || folder?.can_query, n.files), ...tab('evals', can('evals'), n.evals), ...tab('settings', !!folder?.can_manage)]
+  }
+  const agent = paneAgent.value
+  if (!agent) return []
+  const usable = !agentAccessBlocked(agent), connected = usable && hasConnections(agent)
+  return [
+    ...tab('overview'), ...tab('instructions', usable, agentCount(agent.id)), ...tab('tables', connected, agentTables.value[agent.id] && (agentTableTotals.value[agent.id] ?? activeTables(agent.id).length)),
+    ...tab('tools', connected, agentTools.value[agent.id]?.length), ...tab('files', usable, filesGroupCount(agent.id)),
+    ...tab('queries', usable, queryCounts.value[agent.id]), ...tab('lists', usable, listCounts.value[agent.id]), ...tab('evals', usable && canManageAgentEvals(agent.id)), ...tab('settings', canManageAgent(agent.id)),
+  ]
+})
+const openPaneTab = (key: string) => {
+  const owner = paneOwner.value
+  if (!owner) return
+  if (owner.kind === 'folder') {
+    folderExplorer.value?.open(owner.id)
+    folderSection.value = key === 'overview' ? undefined : key as FolderSection
+  } else if (key === 'overview') openAgent(owner.id)
+  else openPanel(key as Parameters<typeof openPanel>[0], owner.id)
+}
+// Moving from card to card keeps the section, so evals or instructions can be
+// compared across agents.
+const onChartSelect = (node: ChartNode | null) => {
+  if (!node) { if (!(editing.value || creating.value || editingPrimary.value || creatingPrimary.value)) closeChartPane(); return }
+  const keep = paneShown.value ? paneTab.value : 'overview'
+  if (node.agent) selectedFolder.value = null
+  paneOwner.value = node.agent ? { kind: 'agent', id: node.agent.id } : { kind: 'folder', id: node.folder!.id }
+  cancelPaneClose()
+  openPaneTab(paneTabs.value.some(tab => tab.key === keep) ? keep : 'overview')
+}
+// The content stays until the pane has slid away.
+let paneCloseTimer: ReturnType<typeof setTimeout> | undefined
+const cancelPaneClose = () => { clearTimeout(paneCloseTimer); paneClosing.value = false }
+const closeChartPane = () => {
+  if (!detailOpen.value || paneClosing.value) return
+  paneClosing.value = true
+  paneCloseTimer = setTimeout(() => { paneOwner.value = null; backToTree(); nextTick(cancelPaneClose) }, 240)
+}
+onBeforeUnmount(() => clearTimeout(paneCloseTimer))
+
+// ── Org chart: who can use what, and creating in place ──
+const chartView = ref<{ expand: (folderId: string | null) => void }>()
+const audiences = ref<AudienceMap | null>(null)
+let audienceRequest = 0
+const fetchAudiences = useDebounceFn(async () => {
+  const mine = ++audienceRequest
+  const { data } = await useMyFetch<AudienceMap>('/folders/access')
+  if (mine === audienceRequest && data.value) audiences.value = data.value
+}, 50)
+// Folders and agents reload after every change to them, access included.
+watch(() => isChart.value && [folderExplorer.value?.folders, agents.value], shown => { if (shown) fetchAudiences() }, { immediate: true })
+const paneAudience = computed(() => {
+  const owner = paneOwner.value, access = owner && audiences.value?.[owner.kind === 'folder' ? 'folders' : 'agents'][owner.id]
+  return access ? audienceLabel(access, t) : null
+})
+const paneShare = computed(() => {
+  const owner = paneOwner.value
+  if (!owner || !(owner.kind === 'folder' ? paneFolder.value?.can_manage : canManageAgent(owner.id))) return null
+  return () => folderExplorer.value?.openShare(owner.kind, owner.id)
+})
+const addableIn = (folderId: string | null): ('agent' | 'folder')[] => {
+  const folder = folderId && folderExplorer.value?.folders.find((f: any) => f.id === folderId)
+  if (folderId && !folder?.can_manage) return []
+  return [...(canCreateAgent.value ? ['agent' as const] : []), ...(folderId || folderExplorer.value?.canCreate ? ['folder' as const] : [])]
+}
+// Where the wizards put a new agent: the card its "+" was pressed on, or else
+// the folder on screen.
+const pickedFolder = ref<string | null>()
+const newAgentFolder = computed(() => pickedFolder.value !== undefined ? pickedFolder.value : selectedFolder.value || chartLevel.value)
+const newAgentFolderName = computed(() => folderExplorer.value?.folders.find((f: any) => f.id === newAgentFolder.value)?.name)
+watch(showNewAgent, open => { if (!open) pickedFolder.value = undefined })
+const createIn = (kind: 'agent' | 'folder', folderId: string | null) => {
+  if (kind === 'folder') return openDirModal(folderId ? 'subfolder' : 'create', GLOBAL_SCOPE, { kind: 'agent-folder', parentId: folderId })
+  pickedFolder.value = folderId
+  showNewAgent.value = true
+}
+const folderMenu = computed(() => {
+  const folder = paneFolder.value
+  if (!folder) return []
+  const inside = [...folderExplorer.value.folders.filter((f: any) => f.parent_id === folder.id), ...agents.value.filter(a => a.folder_id === folder.id)]
+  return [
+    addableIn(folder.id).map(kind => ({ label: t(kind === 'agent' ? 'agentChart.newAgent' : 'sharedFolders.create'), icon: kind === 'agent' ? 'i-heroicons-cube' : 'i-heroicons-folder-plus', click: () => createIn(kind, folder.id) })),
+    inside.length && chartLevel.value !== folder.id ? [{ label: t('agentChart.focus'), icon: 'i-heroicons-viewfinder-circle', click: () => goToLevel(folder.id) }] : [],
+    folder.capabilities.includes('manage_instructions') && isTrainingModeEnabled.value ? [{ label: t('prompt.training'), icon: 'i-heroicons-academic-cap', to: { path: '/reports/new', query: { mode: 'training', folder: folder.id } } }] : [],
+    folder.can_manage ? [
+      { label: t('sharedFolders.rename'), icon: 'i-heroicons-pencil', click: () => folderExplorer.value.editItem('folder', folder.id, folder.name) },
+      { label: t('sharedFolders.moveFolder'), icon: 'i-heroicons-arrow-right-circle', click: () => folderExplorer.value.moveFolder(folder.id) },
+    ] : [],
+  ].filter(group => group.length)
+})
+
+// Narrow beside the chart; grids and an open document get more room. Each kind
+// remembers the width the reader drags it to, on this browser.
+const chartArea = ref<HTMLElement>()
+const { width: chartRoom } = useElementSize(chartArea)
+const paneSaved = useLocalStorage<{ narrow?: number; wide?: number }>('bow.chart.paneWidth', {})
+const paneKind = computed(() => ['tables', 'evals', 'lists'].includes(paneTab.value) || detail.value || creating.value || queryView.value || previewFile.value || reviewView.value ? 'wide' : 'narrow')
+/** A strip of the chart always stays beside the pane. */
+const paneMax = computed(() => Math.max(420, (chartRoom.value || window.innerWidth) - 64))
+const clampPane = (w: number) => Math.round(Math.min(paneMax.value, Math.max(420, w)))
+const paneSize = computed({
+  get: () => clampPane(paneSaved.value[paneKind.value] || (paneKind.value === 'narrow' ? 480 : Math.min(800, Math.max(560, window.innerWidth * 0.55)))),
+  set: w => { paneSaved.value = { ...paneSaved.value, [paneKind.value]: w } },
+})
+// Expanding is for a moment's reading: it ends when the pane closes.
+const paneExpanded = ref(false)
+watch(paneShown, shown => { if (!shown) paneExpanded.value = false })
+const chartPaneWidth = computed(() => paneExpanded.value ? paneMax.value : paneSize.value)
+const paneResizing = ref(false)
+const startChartPaneResize = (e: MouseEvent) => {
+  // Dragging an expanded pane picks up from where its edge is.
+  if (paneExpanded.value) { paneSize.value = paneMax.value; paneExpanded.value = false }
+  paneResizing.value = true
+  window.addEventListener('mouseup', () => { paneResizing.value = false }, { once: true })
+  startResize(e, paneSize, clampPane, 'start')
+}
+const chartFailed = computed(() => agentsFailed.value || !!folderExplorer.value?.foldersFailed)
+const chartReady = computed(() => agentsLoaded.value && !!folderExplorer.value?.foldersLoaded && !chartFailed.value)
 const backToTree = () => {
   selectedFolder.value = null
   closeEvalCase()
@@ -3282,16 +3614,6 @@ function computeBuildHunks(current: string, modified: string) {
   }
   return { ops, hunks }
 }
-function applyHunks(ops: any[], acceptIdxs: Set<number>) {
-  let out = '', h = -1, inHunk = false
-  for (const op of ops) {
-    if (op.type === 0) { out += op.text; inHunk = false; continue }
-    if (!inHunk) { h++; inHunk = true }
-    const acc = acceptIdxs.has(h)
-    if (op.type === 1) { if (acc) out += op.text } else { if (!acc) out += op.text }
-  }
-  return out
-}
 // True iff `big` equals `small` plus pure insertions (small fully preserved,
 // no deletions). Mirrors the backend `covers()` — used to recognise when one
 // text already contains another so we don't re-derive (and duplicate) it.
@@ -3347,45 +3669,6 @@ const reviewHunks = ref<{ total: number; busy: boolean }>({ total: 0, busy: fals
 const onReviewState = (s: { total: number; busy: boolean }) => { reviewHunks.value = s }
 const resolveAllHunks = (mode: 'accept' | 'reject') => trackedChangesRef.value?.resolveAll?.(mode)
 const reviewMode = computed(() => canReviewDetail.value && !!detail.value && !creating.value && !editing.value && !(diff.value && diff.value.versionId) && pendingBuilds.value.length > 0 && !reviewEmpty.value)
-const mergedReviewCount = computed(() => pendingViews.value.reduce((n: number, v: any) => n + v.hunks.length, 0))
-// Interleave every build's hunks onto the current text, ordered by position.
-const mergedSegments = computed(() => {
-  const cur = detail.value?.text || ''
-  const all: any[] = []
-  const n = pendingViews.value.length
-  pendingViews.value.forEach((v: any, vi: number) => {
-    // Recency rank — a newer suggestion wins when two overlap the same span.
-    // build_number is monotonic; fall back to list order (API returns newest
-    // first, so index 0 is the most recent).
-    const rank = v.build.build_number ?? (n - vi)
-    for (const h of v.hunks) all.push({ ...h, buildId: v.build.build_id, build: v.build, buildOps: v.ops, merged: v.merged, rank })
-  })
-  // Two suggestions touching the same span of current text can't both render
-  // cleanly (e.g. older word-swaps inside a line the newest suggestion deletes
-  // wholesale). Claim spans NEWEST-first so the latest intent wins, dropping the
-  // overlapping older hunks; then render what's kept in document order.
-  const kept: any[] = []
-  const claimed: [number, number][] = []
-  for (const h of [...all].sort((a, b) => (b.rank - a.rank) || (a.start - b.start))) {
-    const s = h.start, e = Math.max(h.end, h.start)
-    const isPoint = e === s
-    const clash = claimed.some(([cs, ce]) => (isPoint ? (s > cs && s < ce) : (s < ce && e > cs)))
-    if (clash) continue
-    claimed.push([s, e]); kept.push(h)
-  }
-  kept.sort((a, b) => a.start - b.start || 0)
-  const segs: any[] = []
-  let cursor = 0
-  for (const h of kept) {
-    if (h.start < cursor) continue
-    if (h.start > cursor) segs.push({ kind: 'context', text: cur.slice(cursor, h.start) })
-    segs.push({ kind: 'hunk', ...h })
-    cursor = Math.max(cursor, h.end)
-  }
-  if (cursor < cur.length) segs.push({ kind: 'context', text: cur.slice(cursor) })
-  return segs
-})
-const highlightBuild = ref<string | null>(null)
 const reloadAfterResolve = async () => {
   if (!detail.value) return
   const id = detail.value.id
@@ -3412,17 +3695,6 @@ const reloadAfterResolve = async () => {
 // Scroll container of the review/diff pane — preserved across resolve reloads so
 // accepting a change doesn't jump the page back to the top.
 const reviewScroll = ref<HTMLElement | null>(null)
-const doResolveFor = async (buildId: string, promoteText: string, remainingText: string, key: string) => {
-  if (!detail.value || resolving.value !== null) return
-  resolving.value = key
-  const prevScroll = reviewScroll.value?.scrollTop ?? 0
-  try {
-    const { error } = await useMyFetch(`/api/instructions/${detail.value.id}/resolve`, { method: 'POST', body: { build_id: buildId, promote_text: promoteText, remaining_text: remainingText } })
-    if (error.value) throw new Error((error.value as any)?.data?.detail || 'Failed')
-    await reloadAfterResolve()
-    restoreScroll(prevScroll)
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastApplyFailed'), description: e?.message, color: 'red' }) } finally { resolving.value = null }
-}
 // Restore the review pane's scroll across re-renders: once after Vue patches,
 // then again on the next frame after layout settles (content height changed).
 const restoreScroll = (top: number) => {
@@ -3431,54 +3703,8 @@ const restoreScroll = (top: number) => {
     requestAnimationFrame(() => { if (reviewScroll.value) reviewScroll.value.scrollTop = top })
   })
 }
-function hunkCountOf(ops: any[]) { let hc = 0, inH = false; for (const o of ops) { if (o.type === 0) inH = false; else { if (!inH) { hc++; inH = true } } } return hc }
-// Set of this build's hunks EXCEPT the one being acted on — what stays pending.
-function keepAllBut(ops: any[], idx: number) { const keep = new Set<number>(); const hc = hunkCountOf(ops); for (let i = 0; i < hc; i++) if (i !== idx) keep.add(i); return keep }
-// Hunks/ops are computed against the rebased ("merged") text.
-// Accept: promote = current + the accepted hunk; remaining = the build's FULL
-//   rebased target (merged). On reload the accepted hunk is already in current,
-//   so the rebase shows only the still-pending hunks (and a single-hunk build
-//   resolves out cleanly). Using "keep all but this hunk" here is WRONG: for a
-//   deletion it reverts the just-accepted removal and re-adds the text.
-// Reject: main is unchanged (promote = current); the build keeps proposing the
-//   OTHER hunks (keepAllBut) and drops the rejected one.
-const acceptMergedHunk = (seg: any) => doResolveFor(seg.buildId, applyHunks(seg.buildOps, new Set([seg.idx])), seg.merged ?? mergedTextFor(seg.build), `${seg.buildId}:${seg.idx}`)
-const rejectMergedHunk = (seg: any) => {
-  doResolveFor(seg.buildId, detail.value?.text || '', applyHunks(seg.buildOps, keepAllBut(seg.buildOps, seg.idx)), `${seg.buildId}:${seg.idx}`)
-}
-// Accept / reject every pending suggestion on this instruction. Resolve one at a
-// time (each reload re-rebases the rest onto the new current), newest first so a
-// later edit that supersedes an earlier one lands last.
-const bulkResolving = ref(false)
-const resolveAll = async (mode: 'accept' | 'reject') => {
-  if (bulkResolving.value || resolving.value !== null) return
-  bulkResolving.value = true
-  try {
-    let guard = 0
-    while (pendingViews.value.length && guard++ < 100) {
-      const v = pendingViews.value[0]
-      const cur = detail.value?.text || ''
-      if (mode === 'accept') await doResolveFor(v.build.build_id, v.merged, v.merged, `src:${v.build.build_id}`)
-      else await doResolveFor(v.build.build_id, cur, cur, `src:${v.build.build_id}`)
-    }
-  } finally { bulkResolving.value = false }
-}
-const acceptSource = (pb: any) => { const m = mergedTextFor(pb); closeDiff(); doResolveFor(pb.build_id, m, m, `src:${pb.build_id}`) }
-const rejectSource = (pb: any) => { closeDiff(); doResolveFor(pb.build_id, detail.value?.text || '', detail.value?.text || '', `src:${pb.build_id}`) }
-const scrollToBuild = (buildId: string) => {
-  highlightBuild.value = buildId
-  nextTick(() => {
-    document.getElementById(`rh-${buildId}-0`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    setTimeout(() => { if (highlightBuild.value === buildId) highlightBuild.value = null }, 1800)
-  })
-}
-// Clicking a suggestion always returns to the merged review (exit any version
-// compare so the inline hunks exist) and scrolls to it — fixes the "clicking a
-// suggestion while on a version does nothing" confusion.
-const locateSuggestion = (pb: any) => { closeDiff(); scrollToBuild(pb.build_id) }
 // Right panel: version history only, toggled via the clock button.
 const toggleHistory = () => { if (canEditDetail.value) showHistory.value = !showHistory.value }
-const sourceLabel = (pb: any) => pb?.source === 'ai' ? 'AI' : 'Proposed'
 
 // Agent trace: open the report/completion that produced this suggestion.
 // A suggestion carries only trace coordinates (report_id/completion_id), not
@@ -3532,32 +3758,6 @@ const viewSuggestion = (pb: any) => {
   // Reset any prior run view and lazily load eval suites for the run strip.
   evalActiveRun.value = null; evalResults.value = []; stopEvalPoll()
   fetchEvalSuites()
-}
-const approveSuggestion = async (pb: any) => {
-  if (!pb?.build_id) return
-  approving.value = pb.build_id
-  try {
-    await useMyFetch(`/api/builds/${pb.build_id}/publish`, { method: 'POST' })
-    toast.add({ title: t('agentsPage.toastApprovedPublished'), color: 'green' })
-    closeDiff()
-    await refreshLists()
-    const fresh = allInstructions.value.find(i => i.id === detail.value?.id)
-    if (fresh) openInstruction(fresh)
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' }) } finally { approving.value = null }
-}
-const discardSuggestion = async (pb: any) => {
-  if (!pb?.build_id || discarding.value) return
-  if (!window.confirm('Discard this suggested change? It will be rejected and removed from the review queue.')) return
-  discarding.value = pb.build_id
-  try {
-    const { error } = await useMyFetch(`/api/builds/${pb.build_id}/reject`, { method: 'POST', body: { reason: 'Discarded from the Agents review queue' } })
-    if (error.value) throw new Error((error.value as any)?.data?.detail || 'Reject failed')
-    toast.add({ title: t('agentsPage.toastSuggestionDiscarded'), color: 'gray' })
-    if (diff.value?.buildId === pb.build_id) closeDiff()
-    await refreshLists()
-    const fresh = allInstructions.value.find(i => i.id === detail.value?.id)
-    if (fresh) openInstruction(fresh)
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastDiscardFailed'), description: e?.message, color: 'red' }) } finally { discarding.value = null }
 }
 
 // ── Suggestion evals: run a test suite against the candidate (pending) build,
@@ -3763,7 +3963,8 @@ const refreshLists = async () => {
 }
 const fetchAgents = async () => {
   try {
-    const { data } = await useMyFetch<any[]>('/data_sources', { method: 'GET', query: {show_all: showAllAgents.value} })
+    const { data, error } = await useMyFetch<any[]>('/data_sources', { method: 'GET', query: {show_all: showAllAgents.value} })
+    agentsFailed.value = !!error.value
     agents.value = (data.value || [])
       // Connectors (each person's own accounts/tools — mail, Teams, MCP apps)
       // are not agents: they live in the prompt box's connectors menu and the
@@ -3775,17 +3976,6 @@ const fetchAgents = async () => {
       // order matches the UI language, and fold case/accents via sensitivity.
       .sort((a: any, b: any) => (a.name || '').localeCompare(b.name || '', locale.value, { sensitivity: 'base' }))
   } catch (e) { console.error(e) } finally { agentsLoaded.value = true }
-}
-// Agent dot in the tree: the same connection health the agent page's chip shows
-// (getEffectiveStatus), worst connection first, so the two never disagree. An
-// agent whose shared connection was taken down is red, not a neutral gray.
-const AGENT_DOT_PRECEDENCE = ['error', 'indexing_failed', 'sign_in_required', 'indexing'] as const
-const agentStatusDot = (a: any) => {
-  if (a?.publish_status === 'disabled') return 'bg-gray-300'
-  if (a?.status !== 'active') return 'bg-red-500'
-  const statuses = (a?.connections || []).map((c: any) => c?.is_active === false ? 'error' : getEffectiveStatus(c))
-  const worst = AGENT_DOT_PRECEDENCE.find(s => statuses.includes(s))
-  return worst ? statusDotClass(worst) : 'bg-green-500'
 }
 // Panel -> tree half of the files sync. Deliberately narrower than
 // loadAgentMeta: an upload or delete in the panel changes only the uploaded
@@ -4094,6 +4284,7 @@ const openCreate = (scope?: { agentId?: string; folderId?: string; tableId?: str
   draft.title = ''; draft.description = ''; draft.text = ''; draft.kind = 'instruction'; draft.load_mode = 'always'; draft.status = 'published'; draft.category = 'general'
   draft.applicable_modes = []; draft.applicable_channels = []
   showAdvanced.value = false
+  importedFile.value = ''
   draftOwnerFolder.value = folderId
   draft.folder_ids = folderId && curatableFolders.value.some(f => f.id === folderId) ? [folderId] : []
   globalDraft.value = !folderId && !agentId && useCan('manage_instructions')
@@ -4101,6 +4292,43 @@ const openCreate = (scope?: { agentId?: string; folderId?: string; tableId?: str
   draft.label_ids = []
   draft.references = scope?.tableId ? [{ object_type: 'datasource_table', object_id: scope.tableId, relation_type: 'scope', display_text: scope.tableName }] : []
   draft.data_source_ids.forEach(id => loadAgentMeta(id))
+}
+// ── Import a Markdown file ──────────────────────────────
+// One .md file, read by the backend and opened as a prefilled new instruction
+// in the agent or folder it was added from. Nothing is stored until Create.
+type ImportScope = { agentId: string } | { folderId: string }
+const MAX_MARKDOWN_BYTES = 1024 * 1024 // the backend's limit; saves sending a huge file to be refused
+const markdownInputRef = ref<HTMLInputElement | null>(null)
+let markdownTarget: { scope: ImportScope; titles: string[] } | null = null
+const importedFile = ref('')
+const importTitles = ref<string[]>([])
+const importTitleTaken = computed(() => {
+  const title = draft.title.trim().toLocaleLowerCase()
+  return !!title && importTitles.value.some(other => other.trim().toLocaleLowerCase() === title)
+})
+const importMarkdown = async (scope: ImportScope, titles: string[], file?: File) => {
+  if (!file) { markdownTarget = { scope, titles }; markdownInputRef.value?.click(); return }
+  const failed = (description: string) => toast.add({ title: t('agentsPage.toastError'), description, color: 'red' })
+  if (file.size > MAX_MARKDOWN_BYTES) return failed(t("errors['instruction_import.too_large']"))
+  const body = new FormData()
+  body.append('file', file)
+  const { data, error } = await useMyFetch<any>('/api/instructions/parse-markdown', { method: 'POST', body })
+  if (error.value || !data.value) return failed(getErrorMessage(error.value, t('agentsPage.toastError')))
+  // Another instruction was opened for editing meanwhile: don't replace it.
+  if (editing.value) return
+  openCreate(scope)
+  const { title, description, text, kind, load_mode, status, category } = data.value
+  Object.assign(draft, { title, description: description || '', text, kind, load_mode, status, category })
+  importTitles.value = titles
+  importedFile.value = file.name
+}
+const importIntoAgent = (agentId: string, file?: File) => importMarkdown({ agentId },
+  allInstructions.value.filter(i => (i.data_sources || []).some(d => d.id === agentId)).map(displayTitle), file)
+const onMarkdownPicked = (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // so picking the same file again fires change
+  if (file && markdownTarget) importMarkdown(markdownTarget.scope, markdownTarget.titles, file)
 }
 // Let any metadata autosave land first: syncing from `detail` while one is
 // pending or in flight would drop that change from the edit draft, and the
@@ -4443,9 +4671,8 @@ const exportAgentInstructions = async (agentId?: string) => {
     exportingInstructions.value = false
   }
 }
-const refLabel = (ref: any) => ref.display_text || ref.object?.name || ref.object_type
 const _df = useFormatDate()
-const fmtDate = (s?: string) => { if (!s) return ''; try { return _df.format(s, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
+const fmtDate = (s?: string) => _df.formatDateTime(s)
 
 // ── Inline tree sub-components ──────────────────────────
 const TreeGroup = defineComponent({
@@ -4650,6 +4877,11 @@ const SuiteNode = defineComponent({
     const active = () => dropTarget.value === key() && drag.value?.kind === 'case' && drag.value?.scope === props.scope
     return () => {
       const cases = casesInSuite(props.scope, props.suite.id)
+      // In a folder, a suite linked from elsewhere is read-only here (the server
+      // authors only into suites the folder owns) but still runs with the
+      // folder's roster; and cases never move between folder suites (409).
+      const inFolder = isFolderEvalScope(props.scope)
+      const canAuthor = props.canManage && !(inFolder && props.suite.owned === false)
       return createElement('div', {
         // The whole subtree is the target, so a drop anywhere in the folder
         // files the case there.
@@ -4678,9 +4910,9 @@ const SuiteNode = defineComponent({
           icon: 'i-heroicons-folder',
           indent: props.indent,
           count: cases.length,
-          addable: props.canManage,
-          renamable: props.canManage,
-          deletable: props.canManage,
+          addable: canAuthor,
+          renamable: canAuthor,
+          deletable: canAuthor,
           // Only offered when there is something to run. A suite run takes
           // active cases only (drafts and archived are skipped server-side),
           // so a folder of drafts gets no play button — it could only 400.
@@ -4697,7 +4929,7 @@ const SuiteNode = defineComponent({
           default: () => [
             ...cases.map((c: any) => createElement(CaseLeaf, {
               key: c.id, case: c, scope: props.scope, indent: props.indent + 1,
-              draggable: props.canManage,
+              draggable: props.canManage && !inFolder,
             })),
             cases.length === 0
               ? createElement(EmptyHint, { text: t('agentsPage.noTestsInSuite'), pad: 20 + (props.indent + 1) * 14 })
@@ -4706,6 +4938,39 @@ const SuiteNode = defineComponent({
         }),
       ])
     }
+  },
+})
+
+// A folder's Evals group, drawn inside the folder tree (AgentFolders →
+// FolderKnowledgeTree, which keeps its own header row): the same suites-as-
+// folders and test rows an agent's Evals group has, over scope 'folder:<id>'.
+const FolderEvalsBranch = defineComponent({
+  props: { folderId: { type: String, required: true } },
+  setup(props) {
+    return () => {
+      const scope = FOLDER_EVAL_PREFIX + props.folderId
+      const st = evalScopeState(scope)
+      if (!st.loaded) return createElement('div', { class: 'flex items-center gap-2 h-8 text-sm text-ink-muted', style: { paddingInlineStart: '6px' } }, [createElement(resolveComponent('Spinner'), { class: 'w-3.5 h-3.5' }), createElement('span', {}, t('agentsPage.loading'))])
+      const manage = canManageEvalScope(scope)
+      return createElement('div', { class: 'space-y-0.5' }, [
+        ...st.suites.map((su: any) => createElement(SuiteNode, { key: su.id, suite: su, scope, indent: 0, canManage: manage })),
+        st.suites.length === 0 ? createElement(EmptyHint, { text: t('agentsPage.noSuites'), add: manage, onAdd: () => createSuiteIn(scope), pad: 6 }) : null,
+      ])
+    }
+  },
+})
+provide('knowledgeFolderEvals', {
+  Branch: FolderEvalsBranch,
+  load: (folderId: string, force?: boolean) => loadEvalTree(FOLDER_EVAL_PREFIX + folderId, { force }),
+  count: (folderId: string) => {
+    const scope = FOLDER_EVAL_PREFIX + folderId
+    return evalTree.value[scope]?.loaded ? evalCount(scope) : undefined
+  },
+  newSuite: (folderId: string) => createSuiteIn(FOLDER_EVAL_PREFIX + folderId),
+  // The first suite the folder owns, as an agent's "+" takes its first suite.
+  newCase: (folderId: string) => {
+    const scope = FOLDER_EVAL_PREFIX + folderId
+    openNewEvalCase(scope, String(suitesForScope(scope).find((su: any) => su.owned)?.id || ''))
   },
 })
 
@@ -4745,12 +5010,13 @@ const CaseLeaf = defineComponent({
 })
 
 const EmptyHint = defineComponent({
-  props: { text: String, add: Boolean, pad: { type: Number, default: 34 } },
-  emits: ['add'],
+  props: { text: String, add: Boolean, importable: Boolean, pad: { type: Number, default: 34 } },
+  emits: ['add', 'import'],
   setup(props, { emit }) {
     return () => createElement('div', { class: 'flex items-center gap-2 py-1', style: { paddingInlineStart: props.pad + 'px' } }, [
       createElement('span', { class: 'text-2xs text-gray-300 dark:text-gray-600 italic' }, props.text),
       props.add ? createElement('button', { class: 'text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium', onClick: (e: Event) => { e.stopPropagation(); emit('add') } }, t('agentsPage.addShort')) : null,
+      props.importable ? createElement('button', { type: 'button', class: 'text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium', 'data-testid': 'instruction-empty-import', onClick: (e: Event) => { e.stopPropagation(); emit('import') } }, t('agentsPage.importShort')) : null,
     ])
   },
 })
@@ -4778,7 +5044,7 @@ const PANEL_KINDS = ['tables', 'tools', 'queries', 'lists', 'evals', 'settings']
 
 // The URL that reflects the current right-pane state. Only one of agent /
 // panel / instruction views is open at a time (each open() clears the others).
-const explorerUrl = (): string => {
+const panePath = (): string => {
   // Global evals has no agentId — filter empty segments so it maps to
   // /agents/global-evals rather than /agents//global-evals.
   // A query open inside the queries panel gets the deeper URL, so the link a
@@ -4791,19 +5057,38 @@ const explorerUrl = (): string => {
   if (selectedId.value && !creating.value) return `/agents/instructions/${selectedId.value}`
   return '/agents'
 }
+// The org chart keeps its own path: ?in= is the folder it is drawn from, a real
+// navigation so that Back goes up a level, and ?pane= is what the pane shows.
+const chartLevel = computed(() => isChart.value && typeof route.query.in === 'string' ? route.query.in : null)
+const goToLevel = (folderId: string | null) => {
+  if (folderId !== chartLevel.value) navigateTo({ path: '/agents/chart', query: folderId ? { in: folderId } : {} })
+}
+// An open pane follows the reader into a folder, and back out of it.
+watch(chartLevel, (level, left) => {
+  const shown = paneShown.value ? paneOwner.value : null
+  if (!level || !shown || editing.value || creating.value) return
+  const goingUp = folderExplorer.value?.folders.find((f: any) => f.id === left)?.parent_id === level
+  if (goingUp ? shown.id === left : shown.id !== level) folderExplorer.value?.open(level)
+})
+const explorerUrl = () => {
+  if (!isChart.value) return panePath()
+  const pane = paneClosing.value ? '' : panePath().slice('/agents/'.length)
+  const query = [chartLevel.value && `in=${chartLevel.value}`, pane && `pane=${pane}`].filter(Boolean).join('&')
+  return '/agents/chart' + (query && '?' + query)
+}
 const syncUrl = () => {
   if (!process.client) return
   const target = explorerUrl()
-  if (location.pathname.replace(/\/$/, '') === target) return
+  if (location.pathname.replace(/\/$/, '') + (isChart.value ? decodeURIComponent(location.search) : '') === target) return
   try { history.replaceState({ ...history.state }, '', target) } catch {}
 }
 // Reflect every right-pane state change (agent / panel / instruction / close)
 // in the URL from one place, so all open and close paths stay in sync.
-watch([panelView, agentView, selectedId, selectedFolder, queryView, listView, listRowView, reviewView, () => creating.value], () => syncUrl())
+watch([panelView, agentView, selectedId, selectedFolder, queryView, listView, listRowView, reviewView, () => creating.value, chartLevel], () => syncUrl())
 
 // Restore the view from the URL on load and on back/forward navigation.
 const restoreFromRoute = () => {
-  const raw = route.params.slug
+  const raw = isChart.value ? new URLSearchParams(location.search).get('pane')?.split('/') : route.params.slug
   const seg = (Array.isArray(raw) ? raw : (raw ? [raw] : [])).filter(Boolean) as string[]
   if (seg.length === 0) return
   if (seg[0] === 'folders' && seg[1]) {
@@ -4877,7 +5162,7 @@ const restoreFromRoute = () => {
     return
   }
   // /agents/<id>/<panel>
-  if (panel && (PANEL_KINDS as readonly string[]).includes(panel)) {
+  if (panel && ((PANEL_KINDS as readonly string[]).includes(panel) || (isChart.value && ['instructions', 'files'].includes(panel)))) {
     if (panel === 'lists') { listView.value = seg[2] || null; listRowView.value = seg[3] || null }
     if (panelView.value?.kind === panel && panelView.value?.agentId === agentId) return
     expand('agent:' + agentId, true)
@@ -4893,7 +5178,7 @@ const restoreFromRoute = () => {
 }
 watch(() => route.params.slug, () => restoreFromRoute())
 watch(() => folderExplorer.value?.folders, () => {
-  if (location.pathname.startsWith('/agents/folders/')) restoreFromRoute()
+  if (location.pathname.startsWith('/agents/folders/') || (isChart.value && decodeURIComponent(location.search).includes('pane=folders/'))) restoreFromRoute()
 })
 
 // ── Activity sparkline + total tasks (org-wide, last 14 days) ───────────
@@ -4928,7 +5213,7 @@ onMounted(async () => {
   // Lazy tree: load agents + aggregate counts only (no instruction rows). Each
   // group's rows load on first expand. fetchCounts also feeds the pending dots
   // and the "N pending" badge, so fetchPendingMap is no longer on the hot path.
-  await Promise.all([fetchAgents(), fetchConnections(), fetchAppTargets(), fetchCounts(), fetchQueryCounts(), fetchListCounts(), fetchLabels(), fetchCategories(), fetchGitStatus(), fetchReviewCount()])
+  await Promise.all([fetchAgents(), fetchConnections(), fetchAppTargets(), fetchChannelTargets(), fetchCounts(), fetchQueryCounts(), fetchListCounts(), fetchLabels(), fetchCategories(), fetchGitStatus(), fetchReviewCount()])
   instrLoading.value = false
   // fetchCounts already populated the per-row "pending" dot set from its own
   // response, so no separate org-wide /pending-changes sweep is needed here.
@@ -4941,6 +5226,22 @@ watch(canManageGit, (v) => { if (v) fetchGitStatus() })
 </script>
 
 <style scoped>
+/* Header and section menu sit over the pane's padding. */
+.chart-pane { padding-top: 60px; }
+.chart-pane-menu { padding-top: 104px; }
+@media (min-width: 768px) { .chart-pane-menu { padding-top: 60px; padding-inline-start: 148px; } }
+/* The overview reads as a page of its own, not a landing card. */
+.chart-pane [data-testid='agent-hero'], .chart-pane [data-testid='agent-hero'] :is(input, button) { text-align: start; }
+.chart-pane [data-testid='agent-instruction-empty'] { justify-content: flex-start; }
+.chart-pane [data-testid='agent-hero'] .justify-center { justify-content: flex-start; }
+.chart-pane [data-testid='agent-hero'] .mx-auto { margin-inline: 0; max-width: none; }
+/* Below sm the layout pins a 3rem top bar over the page. */
+@media (max-width: 639px) { .ke-viewport.ke-viewport-chart { height: calc(100dvh - 3rem - var(--ke-banner, 0px)); } }
+.chart-pane { transition: transform 240ms var(--bow-ease-out), width 240ms var(--bow-ease-out), visibility 240ms; }
+.chart-pane-dragged { transition: none; }
+.chart-pane-closed { visibility: hidden; transform: translateX(100%); box-shadow: none; }
+[dir='rtl'] .chart-pane-closed { transform: translateX(-100%); }
+@media (prefers-reduced-motion: reduce) { .chart-pane { transition: none; } }
 .landing-icon-button { @apply inline-flex h-7 w-7 items-center justify-center rounded text-ink-muted hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300; }
 /* Full-height shell minus the optional top banner. 100dvh (where supported)
    tracks the *visible* viewport on mobile, so the connections footer isn't

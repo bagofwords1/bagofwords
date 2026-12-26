@@ -23,7 +23,7 @@ from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients.progress import ProgressReporter
 from app.data_sources.clients.brocade_catalog import (
-    PRIMARY, EVIDENCE, alias, definitions, resource_catalog,
+    EVIDENCE, alias, definitions, resource_catalog,
 )
 
 

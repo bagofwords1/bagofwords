@@ -21,12 +21,9 @@ import pytest
 from app.ai.code_execution.code_execution import QueryCapturingClientWrapper
 from app.data_sources import query_executions
 from app.data_sources.query_executions import QueryKilledError
+from tests.fixtures.http import auth_headers as _hdr
 
 CHINOOK = (Path(__file__).resolve().parents[2] / "config" / "chinook.sqlite").resolve()
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

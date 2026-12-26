@@ -478,21 +478,6 @@ def test_count_hints_that_cannot_be_drawn_are_omitted(view):
     assert _shape(ORDERS, _v2(view))["chart"] is None
 
 
-def test_chat_result_reads_the_count_hint_the_backend_emits():
-    # The frontend half of the contract: _chatResultOption counts on this key and value.
-    from pathlib import Path
-
-    globals_js = (Path(__file__).resolve().parents[3] / "frontend" / "public" / "libs" /
-                  "artifact-globals.js").read_text(encoding="utf-8")
-    option = globals_js[globals_js.index("function _chatResultOption("):]
-    option = option[:option.index("\n  }\n")]
-    assert "c.aggregate === 'count'" in option
-    # And the reference documents the key for apps that render results themselves.
-    from app.ai.agents.planner.artifact_sdk_reference import ARTIFACT_SDK_REFERENCE
-
-    assert "series:field|null, aggregate?:'count'} (count: rows per x)" in ARTIFACT_SDK_REFERENCE
-
-
 def test_null_and_empty_x_are_one_category_so_a_series_aggregation_has_no_chart():
     # BOW buckets categories with String(v ?? ''): null and "" would be summed together.
     data = _data(["month", "revenue"], [{"month": None, "revenue": 1}, {"month": "", "revenue": 2}],

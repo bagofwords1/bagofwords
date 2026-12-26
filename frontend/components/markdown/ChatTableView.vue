@@ -28,6 +28,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MarkdownRender } from 'markstream-vue'
+import { markdownCellAlign } from '~/utils/markdownTableAlign'
 const props = defineProps<{ node: any; customId?: string; indexKey?: string | number; expanded?: boolean }>()
 const { t } = useI18n()
 const viewport = ref<HTMLElement | null>(null)
@@ -52,7 +53,7 @@ function isScalar(cell: any): boolean {
   return isNumber(cell) || /^\d{4}-\d{2}-\d{2}$/.test(cellText(cell)) || /^(?:[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})$/.test(cellText(cell))
 }
 function alignment(cell: any) {
-  return { textAlign: cell.align || (isNumber(cell) ? 'end' : 'start') } as any
+  return { textAlign: markdownCellAlign(cell.align) }
 }
 const revision = computed(() => props.node.raw || JSON.stringify(props.node.rows || []))
 watch(revision, () => nextTick(updateEdges))
@@ -102,6 +103,10 @@ onBeforeUnmount(() => observer?.disconnect())
   white-space: nowrap;
 }
 .chat-table-view .chat-table td { background: transparent; }
+/* "+12%" in an RTL table is laid out LTR so its sign stays in front
+   (useMarkdownAutoDir marks it), so `start` would put it on the left.
+   !important: the alignment is an inline style. */
+.chat-table-view .chat-table :is(th, td)[data-bidi-num][style*="start"] { text-align: right !important; }
 .chat-table-view .chat-table tbody tr:last-child td { border-bottom: 0 !important; }
 .chat-table-cell { min-width: 6rem; max-width: 22rem; white-space: normal; overflow-wrap: anywhere; }
 .chat-table td.is-scalar .chat-table-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }

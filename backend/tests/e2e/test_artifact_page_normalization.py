@@ -13,7 +13,6 @@ Run:
     cd backend
     TESTING=true uv run pytest tests/e2e/test_artifact_page_normalization.py --db=sqlite
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -32,10 +31,7 @@ from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_viz(report_id: str):

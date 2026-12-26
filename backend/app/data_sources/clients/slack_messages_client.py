@@ -50,6 +50,7 @@ from app.data_sources.clients.mail_common import (
     parse_mail_datetime,
 )
 from app.data_sources.clients.progress import discovery_progress
+from app.utils.one_line import snippet as _snippet
 
 logger = logging.getLogger(__name__)
 
@@ -170,11 +171,6 @@ def _fmt_time(ts: Optional[str]) -> str:
         return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     except (TypeError, ValueError, OverflowError):
         return str(ts or "")
-
-
-def _snippet(text: str, n: int = 60) -> str:
-    one = " ".join((text or "").split())
-    return one if len(one) <= n else one[: n - 1] + "…"
 
 
 def parse_slack_id(value: str) -> Dict[str, Optional[str]]:

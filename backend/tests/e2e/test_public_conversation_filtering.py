@@ -18,7 +18,6 @@ Run:
     BOW_DATABASE_URL=sqlite:///db/test_public_conv.db \
       .venv/bin/python -m pytest tests/e2e/test_public_conversation_filtering.py -v -s
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -34,14 +33,11 @@ from app.models.plan_decision import PlanDecision
 from app.models.tool_execution import ToolExecution
 from app.models.completion_block import CompletionBlock
 from app.services.report_service import ReportService
+from tests.fixtures.aio import run as _run
 
 
 N_TURNS = 6          # 6 user + 6 system = 12 renderable completions
 EVENTS_PER_TURN = 3  # silent noise interleaved between every turn
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed():

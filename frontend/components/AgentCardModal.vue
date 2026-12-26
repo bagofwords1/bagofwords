@@ -66,18 +66,19 @@ import { useConnectionSignIn } from '~/composables/useConnectionSignIn'
 const props = defineProps<{ modelValue: boolean; agent: any; connections: any[]; instructionCount?: number | null; instructionsLoading?: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'changed'): void }>()
 const open = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const toast = useToast()
 const stage = computed(() => deriveStage(props.agent?.publish_status, props.agent?.reliability_status))
 const stageStyle = computed(() => stageMeta(stage.value))
-const formatNumber = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+const { formatNumber } = useFormatNumber()
+const _df = useFormatDate()
 function signedInDate(conn: any) {
   // A last-used/test timestamp does not establish when authentication happened.
   const value = conn.user_status?.signed_in_at
   if (!value) return null
   const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? null : new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric', year: 'numeric' }).format(date)
+  return Number.isNaN(date.valueOf()) ? null : _df.formatDate(date)
 }
 const rows = computed(() => props.connections.map(connection => {
   const needsSignIn = needsConnectionSignIn(connection)

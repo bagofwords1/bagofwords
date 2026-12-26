@@ -45,7 +45,7 @@ from typing import Any, Dict, List, Optional
 
 from .builtin_rules import BUILTIN_PII_RULES
 from .checks import MAX_CONTEXT_WORDS, MAX_TERM_CHARS, MAX_TERMS, VALIDATORS
-from .detectors.catalog import DETECTOR_ENTITIES, DETECTOR_PREFIX, default_min_score, detector_entity
+from .detectors.catalog import DETECTOR_ENTITIES, DETECTOR_PREFIX, default_min_score
 from .redactor import VALID_ACTIONS, VALID_MODES, DetectorRule, PiiRedactor, _resolve_rules, token_label
 
 DEFAULT_POLICY = "default"

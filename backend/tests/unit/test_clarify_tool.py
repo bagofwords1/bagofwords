@@ -125,5 +125,6 @@ async def test_plain_text_fallback_keeps_each_option_and_the_hints():
     lines = final.splitlines()
     assert "- Revenue, net" in lines and "- Orders / gross" in lines
     assert "select all that apply" in final
-    assert "- Other (describe)" in lines
+    # The reply is typed, so "other" needs no line of its own.
+    assert not any("Other" in line for line in lines)
     assert "Chart title?" in lines

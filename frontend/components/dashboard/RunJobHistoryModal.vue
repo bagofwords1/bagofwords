@@ -118,9 +118,9 @@ async function load(reset: boolean) {
 watch(open, (v) => { if (v) load(true); });
 
 function toggle(id: string) { expanded.value = { ...expanded.value, [id]: !expanded.value[id] }; }
+const { durationMs } = useFormatDuration();
 function secs(ms: number | null | undefined) {
-    if (ms == null) return '—';
-    return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
+    return durationMs(ms) || '—';
 }
 function when(iso: string | null) {
     if (!iso) return '—';

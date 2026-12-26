@@ -365,11 +365,5 @@ async function remove() {
 }
 
 const _df = useFormatDate()
-const formatDate = (date: Date) => {
-  return _df.format(date, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
-}
+const formatDate = (date: Date) => _df.formatDate(date)
 </script>

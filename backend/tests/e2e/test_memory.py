@@ -16,12 +16,9 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.ai.agent_v2 import AgentV2
+from tests.fixtures.http import auth_headers as _h
 
 MEMORY_TOOLS = {"create_memory", "edit_memory", "search_memory"}
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

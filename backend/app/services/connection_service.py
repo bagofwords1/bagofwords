@@ -5,14 +5,11 @@ Extracted from DataSourceService for the domain-connection architecture.
 from app.errors import AppError
 import os
 import asyncio
-import importlib
 import logging
 import json
 import uuid
 from datetime import datetime
 from typing import Any, List, Optional
-from uuid import UUID
-import uuid as uuid_module
 
 from sqlalchemy import delete, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,22 +17,22 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload, lazyload
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException
-from app.errors import AppError, ErrorCode
+from app.errors import ErrorCode
 
 from app.data_sources.clients.progress import IndexingCancelled, unreadable_note
 from app.models.connection import Connection, RUNTIME_CONFIG_KEYS
 from app.models.connection_table import ConnectionTable, KIND_TABLE, KIND_BOW
+from app.utils.json_sanitize import sanitize_json_strings, sanitize_utf8
 from app.models.connection_tool import ConnectionTool
 from app.models.user_connection_tool import UserConnectionTool
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.user_connection_credentials import UserConnectionCredentials
-from app.models.user_connection_overlay import UserConnectionTable, UserConnectionColumn
+from app.models.user_connection_overlay import UserConnectionTable
 from app.models.domain_connection import domain_connection
 from app.errors.redact import redact_error
 from app.schemas.data_source_registry import (
     resolve_client_class,
-    list_available_data_sources,
     get_entry,
     catalog_nouns_for,
 )
@@ -517,14 +514,35 @@ def normalize_connection_config(connection_type: str, config):
     return json.dumps(cfg) if isinstance(config, str) else cfg
 
 
+def _gateway_headers_config(connection_type: str, config, stored_config=None, *, seal: bool = True):
+    """The config with its gateway headers ready to store (``seal``) or to
+    test unsaved (not ``seal``); a blank value keeps the saved one. A 400
+    naming the header when one cannot be used. Connectors without the field
+    are untouched. See app/data_sources/gateway_headers.py."""
+    from app.data_sources.gateway_headers import FIELD, GatewayHeaderError, overlay_config, seal_config
+
+    try:
+        return (seal_config if seal else overlay_config)(connection_type, config, stored_config)
+    except GatewayHeaderError as refused:
+        reason = str(refused)
+    # Raised outside the except block: the cause chain is not part of the answer.
+    raise AppError.bad_request(
+        ErrorCode.CONNECTION_CONFIG_INVALID, f"{FIELD}: {reason}", detail=f"{FIELD}: {reason}",
+    )
+
+
 def _validate_connection_config(connection_type: str, config) -> None:
-    if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab", "appdynamics") or not isinstance(config, dict):
+    if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab", "appdynamics", "browser") or not isinstance(config, dict):
         return
     from pydantic import ValidationError
     from app.schemas.data_sources.configs import (
-        AppDynamicsConfig, AWSAthenaConfig, GitLabConfig, PostgreSQLMultiConfig, QVDConfig,
+        AppDynamicsConfig, AWSAthenaConfig, BrowserConfig, GitLabConfig, PostgreSQLMultiConfig, QVDConfig,
     )
     config_class = {
+        # The identity fields go straight to the browser (a user agent becomes
+        # an HTTP header, a time zone a launch option): an unknown time zone
+        # would make every browser session of the connection fail to open.
+        "browser": BrowserConfig,
         # Analytics turned on without its address or account name: say which
         # field, before anything is tested or stored.
         "appdynamics": AppDynamicsConfig,
@@ -946,10 +964,20 @@ def _sign_in_only_policy(conn_type, config, auth_policy, allowed_user_auth_modes
 
 
 def _check_mcp_forwarding(conn_type: Optional[str], config: Any) -> None:
-    """400 on a malformed MCP forwarding block (dynamic params) before saving."""
-    if conn_type != "mcp" or not isinstance(config, dict):
+    """400 on a malformed forwarding block before saving: an MCP connection's
+    dynamic params, a Custom API connection's user headers."""
+    if not isinstance(config, dict):
         return
     from app.errors import AppError, ErrorCode
+    if conn_type == "custom_api":
+        from app.services.mcp_context_injection import validate_header_forwarding
+        try:
+            validate_header_forwarding(config)
+        except ValueError as e:
+            raise AppError.bad_request(ErrorCode.CONNECTION_USER_HEADERS_INVALID, str(e))
+        return
+    if conn_type != "mcp":
+        return
     from app.services.mcp_context_injection import validate_dynamic_params
     try:
         validate_dynamic_params(config)
@@ -977,6 +1005,14 @@ class ConnectionService:
         member_bindings: Optional[dict] = None,
     ) -> Connection:
         """Create a new connection with validation."""
+        # The license first: without it, no config would be accepted.
+        from app.ee.license import is_datasource_allowed, is_enterprise_licensed
+        if not is_datasource_allowed(type):
+            raise HTTPException(
+                status_code=402,
+                detail=f"The {type} connector requires an enterprise license."
+            )
+
         config = normalize_connection_config(type, config)
         config, auth_policy, allowed_user_auth_modes = _sign_in_only_policy(
             type, config, auth_policy, allowed_user_auth_modes
@@ -986,16 +1022,9 @@ class ConnectionService:
         _reject_unsafe_google_keys(credentials)
         _check_network_dir_root(type, config)
         _validate_connection_config(type, config)
+        config = _gateway_headers_config(type, config)
         _check_query_tag_label(config)
         credentials = _prepare_auth_credentials(type, config, credentials)
-
-        # Check enterprise license for restricted data sources
-        from app.ee.license import is_datasource_allowed, is_enterprise_licensed
-        if not is_datasource_allowed(type):
-            raise HTTPException(
-                status_code=402,
-                detail=f"The {type} connector requires an enterprise license."
-            )
 
         # Per-user auth is free for integrations (tools/files/objects); Enterprise
         # only for tabular/warehouse OBO. See _user_auth_needs_enterprise.
@@ -1398,6 +1427,9 @@ class ConnectionService:
                 new_config = {k: v for k, v in new_config.items() if k != "action_scopes"}
                 if isinstance(current_config, dict) and current_config.get("action_scopes"):
                     new_config["action_scopes"] = current_config["action_scopes"]
+                # Gateway header values are write-only: the form sends a blank
+                # for one it did not change, which keeps the saved value.
+                new_config = _gateway_headers_config(updates.get("type", connection.type), new_config, current_config)
                 current_config = new_config
             connection.config = json.dumps(new_config) if isinstance(new_config, dict) else new_config
             connection_changed = True
@@ -1648,7 +1680,18 @@ class ConnectionService:
         # deleted stops the connection delete before anything is removed.
         for ds_id, ds_name in sole_connectors:
             await ds_service._assert_nothing_blocks_agent_delete(db, ds_id, ds_name)
+        # The dashboards that use it through a connector deleted with it:
+        # found now, told once the delete is done. (Those that use it through
+        # an agent that is kept are told by the unlink below.)
+        from app.services import connection_dependencies as conn_deps
+        connection_label = connection.name
+        through_connectors = [
+            (ds_name, await conn_deps.dashboards_using_connection(db, organization_id, ds_id, str(connection_id)))
+            for ds_id, ds_name in sole_connectors
+        ]
         deleted_connector_names: list = []
+        # The unlinks below find their dashboards; told after the delete.
+        deferred_notices: list = []
         for ds_id, ds_name in sole_connectors:
             await ds_service.delete_data_source(db, ds_id, organization, current_user)
             deleted_connector_names.append(ds_name)
@@ -1663,6 +1706,7 @@ class ConnectionService:
             await ds_service.remove_connection_from_domain(
                 db=db, data_source_id=ds_id, connection_id=str(connection_id),
                 organization=organization, current_user=current_user,
+                notice_kind=conn_deps.DELETED, deferred_notices=deferred_notices,
             )
             if n_connections <= 1:
                 connectionless_agent_names.append(ds_name)
@@ -1702,6 +1746,16 @@ class ConnectionService:
         # A generated demo dataset's SQLite file belongs to its connection.
         from app.services.demo_data.installer import remove_generated_file
         remove_generated_file(deleted_config)
+
+        # Told only now that the connection is gone: a delete that fails
+        # above leaves nobody holding a "deleted" notice.
+        for ds_name, found in through_connectors:
+            if found["sure"]:
+                await conn_deps.tell_owners(
+                    db, organization_id, found["sure"], kind=conn_deps.DELETED, agent_name=ds_name,
+                    connection_name=connection_label, remaining=[], actor_id=current_user_id)
+        for notice in deferred_notices:
+            await conn_deps.tell_owners(db, organization_id, **notice)
 
         # Audit log
         try:
@@ -1835,8 +1889,13 @@ class ConnectionService:
         config: dict,
         credentials: dict,
         shared_credentials: bool = True,
+        form_config: bool = False,
     ) -> dict:
         """Test connection with given parameters (before saving).
+
+        `form_config` is True when `config` comes straight from a request and
+        not from a saved connection: a gateway header value must then be one
+        the caller typed, never a stored (encrypted) one.
 
         `shared_credentials` is False when the credentials are one member's own
         (or the connection is per-user), where an optional capability the
@@ -1855,6 +1914,8 @@ class ConnectionService:
             _check_network_dir_root(data_source_type, config)
             _reject_unsafe_google_keys(credentials)
             _check_query_tag_label(config)
+            if form_config:
+                config = _gateway_headers_config(data_source_type, config, seal=False)
             credentials = _prepare_auth_credentials(data_source_type, config, credentials)
         except HTTPException as e:
             return {"success": False, "message": e.detail, "connectivity": False}
@@ -2037,7 +2098,7 @@ class ConnectionService:
                 db, connection, current_user,
                 config_overrides=config_overrides,
                 credential_overrides=credential_overrides,
-                catalog_only=True,
+                catalog_only=True, allow_anonymous_probe=True,
             )
             from app.data_sources.query_tag import query_tag_defaults
             with query_tag_defaults(source="connection_test", connection_id=connection.id,
@@ -2159,7 +2220,11 @@ class ConnectionService:
         merged_config = {**(config or {}), **(config_overrides or {})}
         merged_creds = {**(credentials or {}), **(credential_overrides or {})}
         try:
-            return connection_secrets(merged_config, merged_creds)
+            # The form sends a blank for a gateway header it did not change, so
+            # the saved values are read from the stored config as well.
+            from app.data_sources.gateway_headers import gateway_header_secrets
+            secrets = set(connection_secrets(merged_config, merged_creds)) | set(gateway_header_secrets(config))
+            return sorted(secrets, key=len, reverse=True)
         except Exception:
             return []
 
@@ -2606,7 +2671,6 @@ class ConnectionService:
         # here, at the moment access is lost.)
         from sqlalchemy import update as sql_update
         from app.models.user_data_source_overlay import UserDataSourceTable
-        from app.models.user_connection_overlay import UserConnectionTable
 
         ds_ids = [str(ds.id) for ds in (connection.data_sources or [])]
         if ds_ids:
@@ -2649,7 +2713,6 @@ class ConnectionService:
         """
         if not candidate_names:
             return set()
-        from app.models.user_connection_overlay import UserConnectionTable
         from app.models.user_data_source_overlay import UserDataSourceTable
         from app.models.domain_connection import domain_connection
 
@@ -2813,6 +2876,7 @@ class ConnectionService:
         """
         self.last_synced_domains = 0
         self._catalog_discovery_complete = False
+        self._catalog_authoritative = False
         notifications = []
         published = False
         try:
@@ -2828,6 +2892,8 @@ class ConnectionService:
                 # _refresh_schema, so the per-agent sync below could otherwise
                 # never report it as removed.
                 prior_active = await self._active_tables_by_agent(db, connection)
+                from app.services.new_table_policy import tables_off_by_agent
+                prior_off = await tables_off_by_agent(db, str(connection.id))
                 tables = await self._refresh_schema(
                     db, connection, current_user, progress_callback, introspection,
                     keep_fresh_tables, diagnostics_hook, **({"defer_file_conversion": True} if defer_file_conversion else {}),
@@ -2854,6 +2920,8 @@ class ConnectionService:
                         db, agent, connection, max_auto_select=None,
                         commit=False, after_commit=notifications,
                         prior_active_tables=prior_active.get(str(agent.id)),
+                        prior_inactive_names=prior_off.get(str(agent.id)),
+                        activate_new_tables=self._catalog_authoritative,
                     )
                     self.last_synced_domains += 1
                 if progress_callback:
@@ -3197,6 +3265,7 @@ class ConnectionService:
                     "non-authoritative; nothing is pruned.",
                     connection.id,
                 )
+            self._catalog_authoritative = authoritative
             self.last_fulltext_stats = None
             if section_sink is not None:
                 # Only a complete crawl as the connection's own identity may
@@ -3280,10 +3349,7 @@ class ConnectionService:
                     await asyncio.sleep(0)
                 if isinstance(t, dict):
                     name = t.get("name")
-                    if not name:
-                        logger.warning("refresh_schema: skipping a catalog entry with no name")
-                        continue
-                    incoming[name] = {
+                    payload = {
                         "columns": normalize_columns(t.get("columns", [])),
                         "pks": normalize_columns(t.get("pks", [])),
                         "fks": normalize_fks(t.get("fks", []) or []),
@@ -3291,15 +3357,21 @@ class ConnectionService:
                     }
                 else:
                     name = getattr(t, "name", None)
-                    if not name:
-                        logger.warning("refresh_schema: skipping a catalog entry with no name")
-                        continue
-                    incoming[name] = {
+                    payload = {
                         "columns": normalize_columns(getattr(t, "columns", [])),
                         "pks": normalize_columns(getattr(t, "pks", [])),
                         "fks": normalize_fks(getattr(t, "fks", []) or []),
                         "metadata_json": getattr(t, "metadata_json", None),
                     }
+                # Clean here as well as at flush (app/models/text_sanitize.py):
+                # the name is matched against the stored rows below, and a stored
+                # name was cleaned when it was written, so matching on the raw
+                # name would re-create the table on every refresh.
+                name = sanitize_utf8(name) if isinstance(name, str) else name
+                if not name:
+                    logger.warning("refresh_schema: skipping a catalog entry with no name")
+                    continue
+                incoming[name] = sanitize_json_strings(payload)
             empty_discovery = fresh_tables if not fresh_tables else None
 
             # Normalized into `incoming`: drop the fetched objects so they can
@@ -3547,7 +3619,7 @@ class ConnectionService:
         current_user: User = None,
         config_overrides: dict = None,
         credential_overrides: dict = None,
-        *, policy_preview=None, catalog_only: bool = False,
+        *, policy_preview=None, catalog_only: bool = False, allow_anonymous_probe: bool = False,
     ):
         """Construct a database client for this connection.
 
@@ -3565,14 +3637,25 @@ class ConnectionService:
             raise ValueError("Protected connections require saved credentials and destination")
         # Merge config overrides (non-empty values win)
         if config_overrides:
+            # A blank gateway header value in the form means "the saved one".
+            config_overrides = _gateway_headers_config(connection.type, config_overrides, config, seal=False)
             for k, v in config_overrides.items():
                 if v is not None and v != "":
                     config[k] = v
         logger.info(f"construct_client: Config keys={list(config.keys()) if config else []}")
 
-        creds = await self.resolve_credentials(db, connection, current_user)
+        from app.services.access_errors import CredentialsRequiredError
+        from app.services.connection_identity import requires_personal_login
+        try:
+            creds = await self.resolve_credentials(db, connection, current_user)
+        except CredentialsRequiredError:
+            # A management test before sign-in can still check the server's
+            # Windows challenge. No mailbox or shared credentials are used.
+            if not allow_anonymous_probe or not requires_personal_login(connection):
+                raise
+            creds = {}
         # Merge credential overrides (non-empty values win, blank keeps saved)
-        if credential_overrides:
+        if credential_overrides and not requires_personal_login(connection):
             creds = _merge_credential_changes(connection.type, creds, credential_overrides)
         if getattr(self, "last_credential_identity", "system") == "system":
             # The (possibly overridden) auth method decides which system
@@ -3747,9 +3830,13 @@ class ConnectionService:
             is_admin_or_owner,
             QUERY_IDENTITY_SERVICE,
             management_requires_user_auth,
+            requires_personal_login,
         )
 
         row = await get_user_conn_cred_row(db, connection, current_user)
+        if requires_personal_login(connection) and not row_has_token(row):
+            from app.services.access_errors import CredentialsRequiredError
+            raise CredentialsRequiredError()
 
         # Delegated/OBO connections honor the admin query-identity toggle:
         #   - "service_account" (admin/owner only) → connection system creds

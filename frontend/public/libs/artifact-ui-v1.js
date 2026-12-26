@@ -268,7 +268,9 @@
         p.eyebrow && h('div',part(p,'eyebrow','bui-eyebrow'),p.eyebrow),
         p.title && h(page ? 'h1' : 'h2',part(p,'title',page ? 'bui-title' : 'bui-panel-title'),mark && h('span',{...part(p,'mark','bui-mark'),'aria-hidden':true},p.artwork),p.title),
         p.subtitle && h('div',part(p,'subtitle','bui-subtitle'),p.subtitle)),
-      h('div',part(p,'actions','bui-info'),p.actions ?? (page && p.edition && p.period),info(p)));
+      // The organization's logo, on a page that carries its branding and
+      // whose author placed none (window.__bowAutoLogo, artifact-globals.js).
+      h('div',part(p,'actions','bui-info'),page && window.__bowAutoLogo && window.__bowAutoLogo(),p.actions ?? (page && p.edition && p.period),info(p)));
   }
   function Dashboard(p) {
     const theme = window.useTheme();

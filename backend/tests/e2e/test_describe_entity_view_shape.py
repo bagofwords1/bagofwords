@@ -21,6 +21,7 @@ from app.models.report import Report
 from app.models.step import Step
 from app.models.user import User
 from app.models.widget import Widget
+from tests.fixtures.http import auth_headers as _hdr
 
 CODE = """
 def generate_df(ds_clients, excel_files, params):
@@ -29,10 +30,6 @@ def generate_df(ds_clients, excel_files, params):
 """
 ROWS = {"rows": [{"month": "2025-01", "total": 10}, {"month": "2025-02", "total": 14}],
         "columns": [{"field": "month"}, {"field": "total"}]}
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

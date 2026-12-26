@@ -346,7 +346,6 @@ const activeCategory = ref<string>('')
 const detailsCache = ref<Record<string, any>>({})
 const entityLoading = ref(false)
 const mentions = ref<MentionItem[]>([])
-const dropdownPosition = ref({ top: '0px', left: '0px' })
 const allCategories = ref<MentionCategory[]>([])
 const isLoadingMentions = ref(false)
 const orgPermsState = usePermissions()
@@ -380,7 +379,7 @@ async function onAgentCredentialsSaved() {
 // Prompt "consume into text" state. A consumed prompt's mentions are kept in
 // `promptMentions` (flat MentionItem list) and merged into the emitted mentions
 // — they have no DOM span, so updateMentionsList() would otherwise drop them.
-const { substitute, mergeMentions } = usePromptFill()
+const { substitute } = usePromptFill()
 const showPromptParams = ref(false)
 const promptForParams = ref<MentionItem | null>(null)
 const promptMentions = ref<MentionItem[]>([])
@@ -626,49 +625,6 @@ function findLastAtOutsideMentions(element: HTMLElement, limit = Infinity): numb
 
   traverse(element)
   return lastAtIndex
-}
-
-function setCaretPosition(element: HTMLElement, position: number) {
-  const range = document.createRange()
-  const sel = window.getSelection()
-
-  let currentPos = 0
-  let found = false
-
-  function searchNode(node: Node): boolean {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const nodeLength = node.textContent?.length || 0
-      if (currentPos + nodeLength >= position) {
-        range.setStart(node, position - currentPos)
-        range.collapse(true)
-        found = true
-        return true
-      }
-      currentPos += nodeLength
-    } else if (node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList.contains('mention')) {
-      const nodeLength = node.textContent?.length || 0
-      if (currentPos + nodeLength >= position) {
-        // If we're in a mention, place cursor after it
-        range.setStartAfter(node)
-        range.collapse(true)
-        found = true
-        return true
-      }
-      currentPos += nodeLength
-    } else {
-      for (const child of Array.from(node.childNodes)) {
-        if (searchNode(child)) return true
-      }
-    }
-    return false
-  }
-
-  searchNode(element)
-
-  if (found && sel) {
-    sel.removeAllRanges()
-    sel.addRange(range)
-  }
 }
 
 function handleInput(event: Event) {
@@ -1446,23 +1402,8 @@ function setPlaceholder() {
 watch(i18nLocale, () => setPlaceholder())
 
 // Helper to format time ago
-function formatTimeAgo(dateStr: string | null): string {
-  if (!dateStr) return ''
-  try {
-    const date = new Date(dateStr)
-    const now = new Date()
-    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
-
-    if (seconds < 60) return t('mentionInput.time.justNow')
-    if (seconds < 3600) return t('mentionInput.time.minutesAgo', { n: Math.floor(seconds / 60) })
-    if (seconds < 86400) return t('mentionInput.time.hoursAgo', { n: Math.floor(seconds / 3600) })
-    if (seconds < 604800) return t('mentionInput.time.daysAgo', { n: Math.floor(seconds / 86400) })
-    if (seconds < 2592000) return t('mentionInput.time.weeksAgo', { n: Math.floor(seconds / 604800) })
-    return t('mentionInput.time.monthsAgo', { n: Math.floor(seconds / 2592000) })
-  } catch {
-    return ''
-  }
-}
+const { relativeTime } = useRelativeTime()
+const formatTimeAgo = (dateStr: string | null): string => relativeTime(dateStr)
 
 // Per-category item caches. Each category is sourced from its own dedicated
 // endpoint so a single failing endpoint never blanks the whole menu. The menu

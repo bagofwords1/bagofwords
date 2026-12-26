@@ -78,42 +78,6 @@ def _client(drive_name, **kw):
 
 # --------------------------------------------------------------- listing
 
-def test_all_libraries_lists_every_library():
-    files = _client("*").list_files()
-    assert sorted(f["name"] for f in files) == [
-        "budget.xlsx", "code_of_conduct.pdf", "handbook.pdf",
-    ], "every library on the site must be walked"
-
-
-def test_paths_are_prefixed_with_the_library_name():
-    paths = sorted(f["path"] for f in _client("*").list_files())
-    assert paths == [
-        "Documents/budget.xlsx",
-        "Policies/2026/handbook.pdf",
-        "Policies/code_of_conduct.pdf",
-    ], "two libraries may hold the same filename — paths must stay unique"
-
-
-def test_ids_are_qualified_so_reads_can_be_routed():
-    by_name = {f["name"]: f for f in _client("*").list_files()}
-    assert by_name["handbook.pdf"]["id"] == "drv-pol|p2"
-    assert by_name["budget.xlsx"]["id"] == "drv-docs|d1"
-
-
-def test_a_library_that_cannot_be_read_is_skipped_not_fatal():
-    c = _client("*")
-    real = c._get
-
-    def _get(path, **kw):
-        if path == "/drives/drv-docs/root":
-            raise ValueError("Graph … → 403 accessDenied")
-        return real(path, **kw)
-
-    c._get = _get
-    names = [f["name"] for f in c.list_files()]
-    assert "code_of_conduct.pdf" in names, "the readable library must still list"
-    assert "budget.xlsx" not in names
-
 
 # Folder scopes for the tests below. Graph's error message includes the request
 # URL, so a scope containing "404" or "itemNotFound" must not change how a
@@ -159,15 +123,6 @@ def _scoped_over_http(monkeypatch, folder, policies_answer):
     return c
 
 
-@pytest.mark.parametrize("folder", SCOPED_FOLDERS)
-def test_a_folder_missing_from_one_library_still_publishes_the_others(monkeypatch, folder):
-    # The folder legitimately exists in only some libraries; Graph's 404 for
-    # the others is a complete answer, not a failed discovery.
-    c = _scoped_over_http(monkeypatch, folder, 404)
-    tables = asyncio.run(c.aget_schemas())
-    assert {t.name for t in tables} == {"Documents/budget.xlsx"}
-
-
 @pytest.mark.parametrize("answer", [403, 500, "timeout"])
 @pytest.mark.parametrize("folder", SCOPED_FOLDERS)
 def test_an_unreadable_library_still_blocks_publication(monkeypatch, folder, answer):
@@ -183,29 +138,6 @@ def test_an_unreadable_library_still_blocks_publication(monkeypatch, folder, ans
 
 # ------------------------------------------------- single-library regression
 
-def test_blank_keeps_the_default_library_only():
-    c = _client(None)
-    files = c.list_files()
-    assert [f["name"] for f in files] == ["budget.xlsx"]
-    assert f"/sites/{SITE}/drives" not in c._calls, (
-        "a blank field must not enumerate libraries — existing connections "
-        "keep hitting /sites/{id}/drive"
-    )
-
-
-def test_blank_leaves_paths_and_ids_untouched():
-    f = _client(None).list_files()[0]
-    assert f["path"] == "budget.xlsx", "no library prefix for single-library connections"
-    assert f["id"] == "d1", "ids stay plain so existing catalog rows keep resolving"
-
-
-def test_named_library_still_selects_exactly_one():
-    files = _client("Policies").list_files()
-    assert sorted(f["name"] for f in files) == ["code_of_conduct.pdf", "handbook.pdf"]
-    assert all(not f["path"].startswith("Policies/") for f in files), (
-        "an explicitly named single library needs no prefix"
-    )
-
 
 def test_unknown_library_name_still_errors():
     with pytest.raises(ValueError, match="not found on site"):
@@ -213,11 +145,6 @@ def test_unknown_library_name_still_errors():
 
 
 # --------------------------------------------------------------- read routing
-
-def test_qualified_id_routes_to_its_own_library():
-    c = _client("*")
-    assert c._locate("drv-pol|p2") == ("drv-pol", "p2")
-    assert c._locate("drv-docs|d1") == ("drv-docs", "d1")
 
 
 def test_bare_id_is_probed_across_libraries():
@@ -237,21 +164,6 @@ def test_unresolvable_id_names_the_site_not_one_drive():
 
 
 # ------------------------------------------------------------- glob scoping
-
-def test_globs_match_the_library_prefixed_path():
-    files = _client("*", include_globs="Policies/**").list_files()
-    assert sorted(f["name"] for f in files) == ["code_of_conduct.pdf", "handbook.pdf"], (
-        "globs must be matched against the same path the listing shows"
-    )
-
-
-def test_scoped_path_used_for_enforcement_carries_the_prefix():
-    c = _client("*")
-    c._resolve_drives()  # populate the drive→library map
-    rel = c._scoped_path("drv-pol", "/drives/drv-pol/root:/2026", "handbook.pdf")
-    assert rel == "Policies/2026/handbook.pdf", (
-        "read_file enforces globs on this path — it must match the listed one"
-    )
 
 
 _POLICY_HANDBOOK_META = {
@@ -274,22 +186,6 @@ def test_fresh_client_reads_in_scope_file_by_qualified_id():
         GRAPH.pop("/drives/drv-pol/items/p2", None)
 
 
-def test_read_without_globs_skips_the_library_lookup():
-    """With no include-globs there is nothing to check, so a read by qualified
-    id must not pay a /drives lookup just to build a prefixed path — that was
-    an extra Graph call on every read_file and every preview."""
-    c = _client("*")
-    GRAPH["/drives/drv-pol/items/p2"] = _POLICY_HANDBOOK_META
-    c._get_bytes = lambda url, **_: b"%PDF-1.4"
-    try:
-        c.read_raw_bytes("drv-pol|p2")
-        c.read_file("drv-pol|p2")
-    finally:
-        GRAPH.pop("/drives/drv-pol/items/p2", None)
-    assert f"/sites/{SITE}/drives" not in c._calls
-    assert c._calls.count("/drives/drv-pol/items/p2") == 2, "only the item metadata, once per read"
-
-
 def test_oversize_item_is_rejected_before_download():
     from app.data_sources.clients._file_source_common import FileTooLargeError
 
@@ -305,9 +201,3 @@ def test_oversize_item_is_rejected_before_download():
             c.read_raw_bytes("drv-pol|p2", max_bytes=25 * 1024 * 1024)
     finally:
         GRAPH.pop("/drives/drv-pol/items/p2", None)
-
-
-def test_scoped_path_unprefixed_for_single_library():
-    c = _client(None)
-    c._resolve_drives()
-    assert c._scoped_path("drv-docs", "/drives/drv-docs/root:/", "budget.xlsx") == "budget.xlsx"

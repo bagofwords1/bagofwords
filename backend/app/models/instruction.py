@@ -78,7 +78,7 @@ class Instruction(BaseSchema):
     # Scoping: which agent run-modes and delivery channels this instruction
     # applies to. NULL or empty list => applies everywhere (all modes/channels).
     applicable_modes = Column(JSON, nullable=True)      # e.g. ['chat', 'training']
-    applicable_channels = Column(JSON, nullable=True)   # e.g. ['app', 'slack', 'teams', 'email', 'mcp']
+    applicable_channels = Column(JSON, nullable=True)   # e.g. ['app', 'slack', 'whatsapp:<platform id>', 'connected_app:<id>']; values: services/instruction_channel_service.py
 
     # Display title (especially for git-sourced instructions)
     title = Column(String(255), nullable=True)

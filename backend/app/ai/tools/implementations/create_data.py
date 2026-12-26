@@ -4,7 +4,8 @@ import logging
 import re
 import time as _time
 from contextlib import nullcontext
-from typing import AsyncIterator, Dict, Any, Type, Optional, List, Union
+from typing import AsyncIterator, Dict, Any, Type, Optional, List, Tuple, Union
+from PIL import ImageColor
 from pydantic import BaseModel
 from app.services.artifact_payload import partial_rows_note
 from app.core.otel import get_tracer
@@ -15,7 +16,6 @@ logger = logging.getLogger(__name__)
 
 from app.ai.tools.base import Tool
 from app.ai.tools.chart_spec import (
-    build_chart_spec,
     build_final_data_model,
     column_cells as _column_cells,
     column_fields as _column_fields,
@@ -23,7 +23,6 @@ from app.ai.tools.chart_spec import (
     norm_text as _norm,
     numeric_like_ratio as _numeric_like_ratio,
     parse_numeric_like as _parse_numeric_like,
-    resolve_column,
     _TIME_COLUMN_NAME_RE,
 )
 from app.ai.tools.metadata import ToolMetadata
@@ -35,6 +34,7 @@ from app.ai.tools.schemas import (
     ToolProgressEvent,
     ToolStdoutEvent,
     ToolEndEvent,
+    ToolErrorEvent,
 )
 from app.ai.agents.coder.coder import Coder
 from app.ai.code_execution.code_execution import StreamingCodeExecutor, collect_query_notices
@@ -44,9 +44,9 @@ from app.ai.llm import LLM
 from app.ai.llm.types import Message, TextDeltaEvent
 from app.dependencies import async_session_maker
 from app.services.usage_policy_service import UsageLimitContext
-from app.ai.tools.schemas import DataModel
+from app.ai.tools.schemas.create_data import ChartStyle
 from app.ai.tools.schemas.create_data_model import normalize_group_by
-from app.ai.schemas.codegen import CodeGenContext, CodeGenRequest
+from app.ai.schemas.codegen import CodeGenRequest
 from app.ai.prompt_formatters import build_codegen_context
 from app.schemas.view_schema import (
     AxisOptions,
@@ -352,6 +352,63 @@ def sanitize_column_formats(
             if field not in formats and isinstance(dtype, str) and _NUMERIC_DTYPE_RE.match(dtype):
                 formats[field] = dict(wildcard)
     return formats, unknown
+
+
+def _hex_color(value: Any) -> Optional[str]:
+    """``#rrggbb`` for a hex or CSS-named color, else None."""
+    try:
+        rgb = ImageColor.getrgb(str(value).strip())
+    except ValueError:
+        return None
+    return "#{:02x}{:02x}{:02x}".format(*rgb[:3])
+
+
+def sanitize_chart_style(style: Optional[ChartStyle]) -> Tuple[Dict[str, Any], List[str]]:
+    """View fields for the style the user asked for, and the colors that were
+    not colors (reported back to the model)."""
+    if style is None:
+        return {}, []
+    fields: Dict[str, Any] = {}
+    bad: List[str] = []
+    colors = []
+    for raw in (style.colors or [])[:12]:
+        color = _hex_color(raw)
+        colors.append(color) if color else bad.append(str(raw))
+    if colors:
+        fields["colors"] = colors
+    value_colors = {}
+    for name, raw in list((style.value_colors or {}).items())[:50]:
+        color = _hex_color(raw)
+        if color:
+            value_colors[str(name)] = color
+        else:
+            bad.append(f"{name}: {raw}")
+    if value_colors:
+        fields["valueColors"] = value_colors
+    if style.orientation:
+        fields["orientation"] = style.orientation
+    if style.show_values is not None:
+        fields["showValues"] = style.show_values
+    return fields, bad
+
+
+def apply_chart_style(view_payload: Optional[Dict[str, Any]], fields: Dict[str, Any]) -> None:
+    """Write sanitized style fields into a chart's stored view (in place),
+    each only where that chart type has it."""
+    view = view_payload.get("view") if isinstance(view_payload, dict) else None
+    if not fields or not isinstance(view, dict):
+        return
+    kind = view.get("type")
+    cartesian = kind in ("bar_chart", "line_chart", "area_chart")
+    if fields.get("colors") and (cartesian or kind in ("pie_chart", "scatter_plot")):
+        view["palette"] = {**(view.get("palette") or {}), "custom": fields["colors"]}
+    if fields.get("valueColors") and (cartesian or kind == "pie_chart"):
+        view["valueColors"] = fields["valueColors"]
+    if fields.get("orientation") and kind == "bar_chart":
+        view["orientation"] = fields["orientation"]
+        view["horizontal"] = fields["orientation"] == "horizontal"
+    if "showValues" in fields and (cartesian or kind == "heatmap"):
+        view["showValues"] = fields["showValues"]
 
 
 COLUMN_FORMATS_CODE_DIRECTIVE = (
@@ -991,6 +1048,7 @@ class CreateDataTool(Tool):
         *,
         title: Optional[str],
         runtime_ctx: Dict[str, Any],
+        style_fields: Optional[Dict[str, Any]] = None,
     ):
         """Build the final ``data_model`` and ``view`` for a result.
 
@@ -1034,6 +1092,7 @@ class CreateDataTool(Tool):
         view_payload = view_schema.model_dump(exclude_none=True) if view_schema else None
         if not view_payload and final_dm.get("type"):
             view_payload = {"version": "v2", "view": {"type": final_dm.get("type")}}
+        apply_chart_style(view_payload, style_fields or {})
         return final_dm, view_payload, spec_meta
 
     async def _refine_visualization(
@@ -1046,6 +1105,7 @@ class CreateDataTool(Tool):
         allow_llm_see_data: bool,
         fallback_type: str,
         title: Optional[str],
+        style_fields: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Background half of a deferred inference.
 
@@ -1073,6 +1133,7 @@ class CreateDataTool(Tool):
         try:
             final_dm, view_payload, spec_meta = self._finalize_visualization(
                 fallback_type, inferred_dm, formatted, title=title, runtime_ctx=runtime_ctx,
+                style_fields=style_fields,
             )
         except Exception:
             logger.warning("create_data.viz_refine: finalization failed", exc_info=True)
@@ -1132,6 +1193,7 @@ class CreateDataTool(Tool):
                 # step can't read the catalog, so it gets what the agent read.
                 # Off: nothing is recorded, so this adds nothing.
                 viz_section.read_items = list(getattr(context_hub, "read_instruction_items", {}).values())
+                viz_section.cleared_ids = list(getattr(context_hub, "cleared_instruction_ids", None) or [])
                 viz_instructions = viz_section.render() or ""
             except Exception:
                 viz_instructions = ""
@@ -1143,7 +1205,6 @@ class CreateDataTool(Tool):
 
         # Build column names list for reference
         column_names = [c.get("name", "") for c in profile.get("columns", [])]
-        row_count = profile.get("row_count", 0)
         
         # Build instructions block for prompt
         instructions_block = ""
@@ -1943,7 +2004,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
     def metadata(self) -> ToolMetadata:
         return ToolMetadata(
             name="create_data",
-            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout. When the user says how a table's numbers should look (thousands separators, digits after the decimal point, currency, percent), pass column_formats — the table applies it; never format numbers in the code.",
+            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data — and when the entity declares parameters and the ask sets any of them (a time window, an account), say so in the prompt so the code calls load_entity(<entity>, params={...}) with those values instead of filtering its stored snapshot. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout. When the user says how a table's numbers should look (thousands separators, digits after the decimal point, currency, percent), pass column_formats — the table applies it; never format numbers in the code.",
             category="action",
             version="1.0.0",
             input_schema=CreateDataInput.model_json_schema(),
@@ -2280,7 +2341,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 from app.ai.context.column_ranking import promote_mentioned_columns
                 promote_mentioned_columns(ctx, data.interpreted_prompt, data.user_prompt)
                 schemas_excerpt = ctx.render_combined(top_k_per_ds=20, index_limit=0, include_index=False)
-            except Exception as e:
+            except Exception:
                 # Fallback to keyword-based excerpt if resolution-based build fails
                 raw_text = (data.interpreted_prompt or data.user_prompt or "")
                 async with _excerpt_guard:
@@ -2288,37 +2349,6 @@ Do not use generic placeholders like "value" unless that is the actual column na
         else:
             # File-only mode: no database schemas needed
             schemas_excerpt = ""
-
-        # Static and warm sections for prompt grounding
-        _resources_section_obj = getattr(context_view.static, "resources", None) if context_view else None
-        resources_context = _resources_section_obj.render() if _resources_section_obj else ""
-        _files_section_obj = getattr(context_view.static, "files", None) if context_view else None
-        files_context = _files_section_obj.render() if _files_section_obj else ""
-        _instructions_section_obj = getattr(context_view.static, "instructions", None) if context_view else None
-        instructions_context = _instructions_section_obj.render() if _instructions_section_obj else ""
-        _messages_section_obj = getattr(context_view.warm, "messages", None) if context_view else None
-        messages_context = _messages_section_obj.render() if _messages_section_obj else ""
-        _mentions_section_obj = getattr(context_view.static, "mentions", None) if context_view else None
-        mentions_context = _mentions_section_obj.render() if _mentions_section_obj else "<mentions>No mentions for this turn</mentions>"
-        _entities_section_obj = getattr(context_view.warm, "entities", None) if context_view else None
-        entities_context = _entities_section_obj.render() if _entities_section_obj else ""
-
-        # Past observations and history summary
-        past_observations = []
-        last_observation = None
-        if context_hub and getattr(context_hub, "observation_builder", None):
-            try:
-                past_observations = context_hub.observation_builder.tool_observations or []
-                last_observation = context_hub.observation_builder.get_latest_observation()
-            except Exception:
-                past_observations = []
-                last_observation = None
-        history_summary = ""
-        if context_hub and hasattr(context_hub, "get_history_summary"):
-            try:
-                history_summary = context_hub.get_history_summary()
-            except Exception:
-                history_summary = ""
 
         # Code generation and execution with retries
         run_span.add_event("context_built")
@@ -2437,13 +2467,13 @@ Do not use generic placeholders like "value" unless that is the actual column na
         )
 
         # Combine schemas with files for additional grounding (keep previous semantics)
-        schemas = (codegen_context.schemas_excerpt or "") + ("\n\n" + codegen_context.files_context if codegen_context.files_context else "")
 
         code_errors = []
         generated_code = None
         exec_df = None
         output_log = ""
         executed_queries = []
+        saved_queries: list = []
         query_timings = []
         codegen_ms = None
         codegen_reasoning_ms = None
@@ -2463,21 +2493,21 @@ Do not use generic placeholders like "value" unless that is the actual column na
             step_max_age_seconds=_ls_max_age,
         )
 
-        async def _resolve_loadables(step_refs, entity_refs):
+        async def _resolve_loadables(step_refs, entity_refs, entity_calls=None):
             if runtime_ctx.get("_tool_detached"):
                 # Moved to the background: the agent's turn may have ended, so
                 # never write through its session. Resolve on a fresh one.
                 async with async_session_maker() as _fresh_db:
                     _loadables_resolver.db = _fresh_db
                     try:
-                        return await _loadables_resolver.resolve(step_refs, entity_refs)
+                        return await _loadables_resolver.resolve(step_refs, entity_refs, entity_calls=entity_calls)
                     finally:
                         _loadables_resolver.db = None
             # The resolver reads (and via protect_report may commit) on the
             # agent's shared session: serialize with parallel siblings.
             _lock = runtime_ctx.get("tool_db_lock")
             async with (_lock if _lock is not None else nullcontext()):
-                return await _loadables_resolver.resolve(step_refs, entity_refs)
+                return await _loadables_resolver.resolve(step_refs, entity_refs, entity_calls=entity_calls)
 
         # Schema/context reads can autoflush the in-memory event sequence. Do
         # not hold that write transaction throughout the coder's LLM request.
@@ -2556,6 +2586,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     output_log = e["payload"].get("execution_log") or ""
                     exec_df = e["payload"].get("df")
                     executed_queries = e["payload"].get("executed_queries") or []
+                    saved_queries = e["payload"].get("saved_queries") or []
                     query_timings = e["payload"].get("query_timings") or []
                     codegen_ms = e["payload"].get("codegen_ms")
                     execution_ms = e["payload"].get("execution_ms")
@@ -2707,6 +2738,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         viz_messages_context = codegen_context.messages_context
         defer_viz = bool(runtime_ctx.get("defer_viz_inference")) and effective_type != "table"
         viz_pending = False
+        style_fields, bad_colors = sanitize_chart_style(data.style)
         if defer_viz:
             runtime_ctx["viz_refinement"] = asyncio.create_task(
                 self._refine_visualization(
@@ -2717,6 +2749,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     allow_llm_see_data=allow_llm_see_data,
                     fallback_type=fallback_type,
                     title=data.title,
+                    style_fields=style_fields,
                 ),
                 name="create_data.viz_refine",
             )
@@ -2761,6 +2794,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         current_step_id = runtime_ctx.get("current_step_id")
         final_dm, view_payload, spec_meta = self._finalize_visualization(
             fallback_type, inferred_dm, formatted, title=data.title, runtime_ctx=runtime_ctx,
+            style_fields=style_fields,
         )
         run_span.set_attribute("viz.spec_source", str(spec_meta.get("source")))
         run_span.set_attribute("viz.overrides_applied", len(spec_meta.get("applied") or []))
@@ -2814,6 +2848,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
                         f"column_formats skipped unknown columns: {', '.join(unknown_format_cols)} "
                         "(use the result's column names)"
                     )
+        if style_fields and is_table:
+            summary_parts.append("style ignored: it applies to charts only")
+        if bad_colors:
+            summary_parts.append(f"style skipped invalid colors: {', '.join(bad_colors)} (use hex)")
         result_summary = "; ".join(summary_parts) + "."
 
         observation = CreateDataTool.build_success_observation(
@@ -2877,6 +2915,9 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     "data_model": final_dm,
                     "view": view_payload,
                     "executed_queries": executed_queries,
+                    # Saved queries the code read (load_entity): which, and how
+                    # fresh - shown on the result card and in the trace.
+                    "saved_queries": saved_queries or None,
                     "query_timings": query_timings,
                     "codegen_ms": codegen_ms,
                     "codegen_reasoning_ms": codegen_reasoning_ms,

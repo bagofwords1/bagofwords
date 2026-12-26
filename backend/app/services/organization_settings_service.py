@@ -12,7 +12,6 @@ from app.services.retention.settings import (
     ENTERPRISE_RETENTION_KEYS, RETENTION_KEYS, RETENTION_LICENSE_FEATURE, normalize_setting as normalize_retention,
 )
 from app.schemas.organization_settings_schema import (
-    OrganizationSettingsCreate,
     OrganizationSettingsUpdate,
     OrganizationSettingsConfig,
     FeatureConfig,
@@ -21,7 +20,7 @@ from app.schemas.organization_settings_schema import (
     DefaultMemberRoleSchema,
 )
 from datetime import datetime
-from typing import List, Optional
+from typing import Optional
 import logging
 import os
 import hashlib
@@ -31,6 +30,11 @@ from app.ee.audit.service import audit_service
 from app.core.telemetry import telemetry
 from app.data_sources.fast import limits as fast_limits
 from app.ai.data_preview import PREVIEW_CELL_CHARS_MAX, PREVIEW_CELL_CHARS_MIN, PREVIEW_CELL_CHARS_SETTING
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.schemas.organization_settings_schema import EntraProfileSyncConfig, GoogleProfileSyncConfig
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +46,9 @@ PROTECTED_CONFIG_KEYS = frozenset({
     "signup_policy", "default_member_role", "entra_profile_sync", "google_profile_sync", "smtp",
     # Settings → Sandbox: written only by the sandbox routes (manage_sandboxes).
     "agent_sandboxes",
+    # Settings → Branding: written only by org_theme_service, which validates
+    # colours and text and owns the background picture.
+    "theme",
 })
 
 
@@ -129,6 +136,13 @@ class OrganizationSettingsService:
                  config_modified = True
              elif self._repair_partial_feature(current_config, key, feature_or_value):
                  config_modified = True
+
+        # "No default decision model" used to be stored as None, which
+        # FeatureConfig turns into True. It is an empty model id.
+        stored = current_config.get('default_decision_model_id')
+        if self._is_feature_dict(stored) and not isinstance(stored.get('value'), str):
+            current_config['default_decision_model_id'] = {**stored, 'value': ''}
+            config_modified = True
 
         # Drop stored feature entries (never plain values or nested blocks like
         # signup_policy/onboarding) whose schema field no longer exists, so
@@ -392,23 +406,39 @@ class OrganizationSettingsService:
                         from app.ai.model_router import _load_decision_model
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
                         if new_value in (None, ''):
-                            value_update = {'value': None}
+                            value_update = {'value': ''}  # None would be read as a switch that is on
                         elif not isinstance(new_value, str) or await _load_decision_model(db, organization, new_value) is None:
                             raise HTTPException(status_code=400,
                                                 detail="Choose an enabled decision model of this organization.")
                         else:
                             value_update = {'value': new_value}
-                    # LLM functions in code: whole numbers within their bounds.
-                    if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days'):
+                    # Whole-number settings within their bounds (LLM functions in code, WhatsApp wait).
+                    if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days',
+                               'broadcast_whatsapp_wait_days'):
                         bounds = {'sandbox_llm_max_values': (1, 50_000),
                                   'sandbox_llm_max_values_background': (1, 2_000_000),
-                                  'sandbox_llm_cache_days': (0, 3650)}[key]
+                                  'sandbox_llm_cache_days': (0, 3650),
+                                  'broadcast_whatsapp_wait_days': (1, 30)}[key]
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
                         if isinstance(new_value, bool) or not isinstance(new_value, int) \
                                 or not (bounds[0] <= new_value <= bounds[1]):
                             raise HTTPException(status_code=400,
                                                 detail=f"{key} must be a whole number from {bounds[0]} to {bounds[1]}.")
                         value_update = {'value': new_value}
+                    # Landlock: default | yes | no. "no" is refused while
+                    # the operator requires it (explicit BOW_SANDBOX_REQUIRE_LANDLOCK=1).
+                    if key == 'landlock':
+                        from app.ai.code_execution.sandbox.config import LANDLOCK_CHOICES, host_locks_landlock
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        choice = new_value.strip().lower() if isinstance(new_value, str) else None
+                        if choice not in LANDLOCK_CHOICES:
+                            raise HTTPException(status_code=400,
+                                                detail="landlock must be default, yes or no.")
+                        if choice == "no" and host_locks_landlock():
+                            raise HTTPException(status_code=400,
+                                                detail="This server requires Landlock "
+                                                       "(BOW_SANDBOX_REQUIRE_LANDLOCK=1).")
+                        value_update = {'value': choice}
                     # Context profile and per-tool overrides (app/ai/context_profiles.py).
                     if key in ('context_profile', 'context_tool_overrides'):
                         from app.services.context_profile_service import validate_settings_update as _validate_cp
@@ -451,6 +481,22 @@ class OrganizationSettingsService:
                             )
                         # Normalize so a {'value': [...]} payload is stored as the bare list.
                         value_update = new_value
+                    # Voice messages on WhatsApp: automatic (empty), "off", or an
+                    # enabled transcription model of this organization.
+                    if key == 'whatsapp_voice_model_id':
+                        from app.services.voice_transcription import VOICE_OFF, enabled_transcription_models
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if new_value in (None, ''):
+                            value_update = None
+                        elif new_value == VOICE_OFF:
+                            value_update = VOICE_OFF
+                        elif not isinstance(new_value, str) or new_value not in {
+                            str(m.id) for m in await enabled_transcription_models(db, str(organization.id))
+                        }:
+                            raise HTTPException(status_code=400,
+                                                detail="Choose an enabled transcription model of this organization.")
+                        else:
+                            value_update = new_value
                     # Range check for the Teams/WhatsApp/Google Chat conversation
                     # reuse windows (plain-int settings, edited from the Channels page).
                     if key in ('teams_session_max_age_hours', 'whatsapp_session_max_age_hours', 'google_chat_session_max_age_hours'):
@@ -971,7 +1017,6 @@ class OrganizationSettingsService:
                 detail="Domain-based signup requires an enterprise license.",
             )
 
-        from app.models.role import Role
 
         normalized_domains: list[str] = []
         seen: set[str] = set()
@@ -1081,7 +1126,6 @@ class OrganizationSettingsService:
         is a core setting — unlike signup_policy it is not gated behind the
         enterprise ``domain_signup`` feature.
         """
-        from app.models.role import Role
 
         role_name = (role or "").strip() or "member"
         # Same resolver as provisioning (see update_signup_policy).
@@ -1409,7 +1453,6 @@ class OrganizationSettingsService:
 
     async def update_smtp(self, db: AsyncSession, organization: Organization, current_user: User, data):
         """Persist the org's SMTP server; the password is Fernet-encrypted."""
-        from app.schemas.organization_settings_schema import OrgSmtpSchema
         from app.services.email.secrets import encrypt_secret
 
         settings = await self.get_settings(db, organization, current_user)
@@ -1927,7 +1970,7 @@ class OrganizationSettingsService:
         timezone: str | None,
     ) -> dict:
         """Set or clear the org timezone. None/empty clears to UTC default."""
-        from zoneinfo import ZoneInfo, available_timezones
+        from zoneinfo import available_timezones
 
         new_tz: str | None
         if timezone in (None, ""):

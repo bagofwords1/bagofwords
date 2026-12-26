@@ -7,7 +7,6 @@ cannot produce the state (an old row for retention), with a comment.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from datetime import datetime, timedelta
@@ -19,13 +18,10 @@ from app.ee.audit import context as audit_context
 from app.ee.audit.models import AuditLog
 from app.ee.audit.streams import exporter
 from tests.e2e.audit.conftest import h
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
 BASE = "/api/enterprise/audit"
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _rows(client, who, **params):

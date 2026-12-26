@@ -18,10 +18,7 @@ asserted against the list the same caller gets rather than against a constant:
 a badge that disagrees with its rows is the bug worth catching.
 """
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _make_entity(test_client, *, token, org_id, title, slug, ds_ids, status="published"):

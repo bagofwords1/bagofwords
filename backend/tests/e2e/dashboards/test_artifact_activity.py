@@ -13,7 +13,6 @@ The contract:
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 import uuid
@@ -26,6 +25,7 @@ from sqlalchemy import text
 from app.dependencies import async_session_maker
 from app.services import artifact_activity
 from tests.e2e.dashboards.dashboard_setup import as_, own, publish, share
+from tests.fixtures.aio import run
 
 pytestmark = pytest.mark.e2e
 
@@ -55,10 +55,6 @@ def stored(rows, aid) -> list[dict]:
         if isinstance(row["detail"], str):
             row["detail"] = json.loads(row["detail"])
     return rows
-
-
-def run(coro):
-    return asyncio.run(coro)
 
 
 FAILED_SEND = {"kind": "request", "op": "conversations.create", "status": "error",

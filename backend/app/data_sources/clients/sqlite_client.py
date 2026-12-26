@@ -323,7 +323,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                 df = pd.read_sql_query(sql, conn)
             return df
         except Exception as exc:
-            print(f"Error executing SQL: {exc}")
+            logger.info(f"Error executing SQL: {exc}")
             raise
 
     def get_tables(self, progress_callback: Optional[ProgressCallback] = None, unit_sink=None) -> List[Table]:
@@ -404,7 +404,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
             raise
         except Exception as exc:
             self.mark_discovery_incomplete("sqlite catalog", exc)
-            print(f"Error retrieving tables: {exc}")
+            logger.info(f"Error retrieving tables: {exc}")
             return []
 
     def count_tables(self) -> int:

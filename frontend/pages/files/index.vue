@@ -350,7 +350,7 @@ function metaTooltip(f: any) {
 }
 
 function formatDate(iso: string) {
-    return iso ? _df.format(iso, { dateStyle: 'medium', timeStyle: 'short' } as any) : ''
+  return _df.formatDateTime(iso)
 }
 
 async function getFiles() {

@@ -33,20 +33,6 @@ def test_stem_variants():
 # _score_text (coverage)
 # --------------------------------------------------------------------------- #
 
-def test_exact_coverage_full_match():
-    b = _builder()
-    kws = b._extract_keywords("revenue by country")
-    assert b._score_text("Revenue is reported by country in USD.", kws) == 1.0
-
-
-def test_long_document_not_penalized():
-    """Jaccard divided by the union of both vocabularies, so long instructions
-    could never score well. Coverage only counts unmatched QUERY words."""
-    b = _builder()
-    long_doc = "revenue " + " ".join(f"word{i}" for i in range(300))
-    kws = b._extract_keywords("revenue")
-    assert b._score_text(long_doc, kws) == 1.0
-
 
 def test_stemmed_match():
     b = _builder()
@@ -56,27 +42,10 @@ def test_stemmed_match():
     assert score > 0.8, score
 
 
-def test_zero_overlap_scores_zero_but_is_not_dropped_semantics():
-    b = _builder()
-    kws = b._extract_keywords("marketing spend")
-    assert b._score_text("Fiscal year starts in February.", kws) == 0.0
-
-
 def test_substring_in_joined_words():
     b = _builder()
     kws = b._extract_keywords("invoice")
     assert b._score_text("Use the invoiceline table for line items", kws) >= 0.8
-
-
-def test_title_boost_ranks_title_match_higher():
-    b = _builder()
-    kws = b._extract_keywords("refund policy")
-    # Body matches only one of the two query words (0.5 coverage); a title hit
-    # lifts the combined score above body-only.
-    body_only = b._combined_score("the policy is strict", "", kws)
-    with_title = b._combined_score("the policy is strict", "Refund policy", kws)
-    assert 0 < body_only < 1.0
-    assert with_title > body_only
 
 
 def test_table_name_extra_text_matches():

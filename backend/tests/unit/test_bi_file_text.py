@@ -15,7 +15,6 @@ tables. Tableau fixtures are hand-written XML in the shape Tableau 2023 writes
 """
 from __future__ import annotations
 
-import io
 import json
 import struct
 import zipfile

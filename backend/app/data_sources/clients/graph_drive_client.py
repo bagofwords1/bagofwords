@@ -27,7 +27,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 import pandas as pd
 
-from app.ai.prompt_formatters import Table, TableColumn
+from app.ai.prompt_formatters import Table
 from app.data_sources.clients.progress import IndexingCancelled
 from app.data_sources.clients.base import Capability, DataSourceClient
 from app.data_sources.clients._sharepoint_listing import SharepointBoundedListing
@@ -65,6 +65,7 @@ from app.data_sources.clients._graph_throttle import (
     throttle_state_for,
     token_fingerprint,
 )
+from app.data_sources.clients._object_store_common import _ext
 
 
 logger = logging.getLogger(__name__)
@@ -130,12 +131,6 @@ def _is_not_found(exc: Exception) -> bool:
     the message contains the request URL, so a folder path such as
     ``Errors/404`` must not turn a 403 or a timeout into a confirmed miss."""
     return isinstance(exc, GraphHTTPError) and exc.status_code == 404
-
-
-def _ext(name: str) -> str:
-    if not name or "." not in name:
-        return ""
-    return name.rsplit(".", 1)[-1].lower()
 
 
 def _extract_pdf_pages_from_bytes(data: bytes, name: str, first: int, last: int) -> tuple:

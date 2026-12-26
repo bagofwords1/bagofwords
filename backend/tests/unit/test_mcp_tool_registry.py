@@ -276,3 +276,17 @@ def test_call_tool_refuses_a_short_name_shared_by_two_connections():
     }
     name, _ = _FakeAgent(routing)._rewrite_native_mcp_action("call_tool", {"name": "echo", "arguments": {}})
     assert name == "call_tool"
+
+
+def test_every_mcp_tool_says_whether_it_writes_and_whether_it_can_destroy():
+    """MCP clients pick what to confirm with the user from these hints; a tool
+    without them is treated as the worst case, or not vetted at all."""
+    from app.ai.tools.mcp import MCP_TOOLS
+
+    undeclared = []
+    for name, cls in MCP_TOOLS.items():
+        hints = cls().to_schema().get("annotations") or {}
+        if "readOnlyHint" not in hints or (not hints["readOnlyHint"] and "destructiveHint" not in hints):
+            undeclared.append(name)
+        assert not (hints.get("readOnlyHint") and hints.get("destructiveHint")), name
+    assert undeclared == []

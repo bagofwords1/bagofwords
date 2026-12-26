@@ -9,7 +9,6 @@ shared rows). History: the owner sees everyone's jobs, a reader their own.
 Jobs run inline (BOW_RUN_JOBS_INLINE): the runner's rows and guards without
 its background loop.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -23,16 +22,13 @@ from app.models.step_user_result import StepUserResult
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.aio import run as _run
 
 STEP_CODE = """
 def generate_df(ds_clients, excel_files):
     import pandas as pd
     return pd.DataFrame({"month": ["2024-01", "2024-02"], "revenue": [10, 20]})
 """
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed(report_id: str, charts: int = 2) -> dict:

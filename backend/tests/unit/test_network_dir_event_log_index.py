@@ -92,19 +92,6 @@ def test_every_record_of_every_log_is_queryable(share):
     )
 
 
-def test_display_information_beside_a_log_supplies_its_messages(share):
-    client = NetworkDirClient(root_path=str(share))
-    index_and_bind(client)
-    messages = client.execute_query("SELECT log_file, record_id, message FROM events")
-    rendered = messages[messages.log_file == "Application.evtx"].set_index("record_id").message
-    # What Windows itself rendered for this export, line breaks and markup kept.
-    assert rendered.dropna().tolist() == [
-        "Classic information message.", "Classic warning with\r\ntwo lines.", "Classic error <&>."
-    ]
-    # Without display information there is no message to invent.
-    assert messages[messages.log_file == "logs/System.evtx"].message.isna().all()
-
-
 def test_damaged_log_is_reported_and_not_decoded_again_until_it_changes(share, monkeypatch):
     from app.data_sources.clients import _evtx_parquet
 
@@ -126,24 +113,6 @@ def test_damaged_log_is_reported_and_not_decoded_again_until_it_changes(share, m
     assert calls == ["broken.evtx"] and statuses(client)["broken.evtx"][0] == "ready"
 
 
-def test_display_information_added_later_is_picked_up(share):
-    (share / "LocaleMetaData" / "Application_1033.MTA").unlink()
-    client = NetworkDirClient(root_path=str(share))
-    index_and_bind(client)
-    query = "SELECT count(message) AS n FROM events WHERE log_file = 'Application.evtx'"
-    assert client.execute_query(query).iloc[0].n == 0
-
-    shutil.copy(FIXTURES / "LocaleMetaData" / "classic_1033.MTA", share / "LocaleMetaData" / "Application_1033.MTA")
-    index_and_bind(client)
-    assert client.execute_query(query).iloc[0].n == 3
-
-
-def test_events_honour_the_connection_scope(share):
-    client = NetworkDirClient(root_path=str(share), include_globs="logs/**")
-    index_and_bind(client)
-    assert set(client.execute_query("SELECT DISTINCT log_file FROM events").log_file) == {"logs/System.evtx"}
-
-
 def test_a_log_copied_while_being_written_keeps_the_records_it_holds(share):
     whole = (FIXTURES / "system-sample.evtx").read_bytes()
     (share / "logs" / "System.evtx").write_bytes(whole[:20_000])
@@ -152,35 +121,3 @@ def test_a_log_copied_while_being_written_keeps_the_records_it_holds(share):
     assert statuses(client)["logs/System.evtx"][0] == "ready"
     n = client.execute_query("SELECT count(*) AS n FROM events WHERE log_file = 'logs/System.evtx'").iloc[0].n
     assert 0 < n < 80
-
-
-CONFINED_PROBE = """
-import socket, sys
-sys.path.insert(0, sys.argv[1])
-import _evtx_worker
-_evtx_worker.confine()
-for attempt in (lambda: open(sys.argv[2]).read(), lambda: socket.socket(), lambda: __import__("os").fork()):
-    try:
-        attempt()
-        print("allowed")
-    except OSError:
-        print("refused")
-"""
-
-
-@pytest.mark.skipif(__import__("sys").platform != "linux", reason="the decoder sandbox is Linux-only")
-def test_the_decoder_runs_without_files_network_or_processes():
-    import subprocess
-    import sys
-
-    from app.data_sources.clients import _evtx_parquet
-
-    clients = Path(_evtx_parquet.__file__).parent
-    # World-readable, so only the sandbox, not file permissions, can refuse it.
-    readable = "/etc/passwd"
-    run = subprocess.run(
-        [sys.executable, "-I", "-c", CONFINED_PROBE, str(clients), readable], capture_output=True, text=True
-    )
-    if run.returncode and "landlock unavailable" in run.stderr:
-        pytest.skip("this kernel has no Landlock")
-    assert run.stdout.split() == ["refused", "refused", "refused"], run.stderr

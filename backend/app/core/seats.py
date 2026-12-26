@@ -114,9 +114,9 @@ def _regular_org_permissions() -> frozenset:
     from app.core.permissions_registry import DEFAULT_MEMBER_PERMISSIONS
 
     # The default member role (baseline + access_workspace, view_code,
-    # run_custom_code) plus agent sandboxes and API access (the workspace
-    # through an API key: the same use, from another client): using the
-    # product, not building it.
+    # run_custom_code, share_to_organization) plus agent sandboxes and API
+    # access (the workspace through an API key: the same use, from another
+    # client): using the product, not building it.
     return frozenset(DEFAULT_MEMBER_PERMISSIONS) | {"use_agent_sandbox", "access_api"}
 
 

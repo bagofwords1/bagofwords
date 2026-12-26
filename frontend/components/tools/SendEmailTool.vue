@@ -44,7 +44,7 @@ const toolHeaderExpanded = activityRef(false)
 
 const { t } = useResponseI18n()
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string
@@ -62,8 +62,6 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-
-const isExpanded = ref(false)
 
 const status = computed<string>(() => props.toolExecution?.status || '')
 
@@ -112,11 +110,6 @@ const errorMessage = computed(() => {
   return ''
 })
 
-function toggleExpanded() {
-  if (status.value !== 'running') {
-    isExpanded.value = !isExpanded.value
-  }
-}
 </script>
 
 <style scoped>

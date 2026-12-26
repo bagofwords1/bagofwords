@@ -102,12 +102,13 @@ EXTENDED_TOOLS = frozenset({
     "create_scheduled_task", "edit_scheduled_task", "cancel_scheduled_task",
     "wait", "cancel_wait",
     "send_email",
-    "create_broadcast", "run_broadcast",
+    "create_broadcast", "run_broadcast", "schedule_broadcast",
     "artifact_settings", "manage_artifact_resources",
     "generate_image", "write_csv",
     "request_agent_signin",
     "delete_list_rows",
     "read_artifact_activity",
+    "update_branding",
     "delegate", "message_sub_agent", "read_sub_agent", "stop_sub_agent",
 })
 

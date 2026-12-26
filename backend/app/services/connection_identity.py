@@ -31,6 +31,14 @@ SERVICE_ACCOUNT_MARKER_MODE = "service_account"
 VALID_IDENTITIES = {QUERY_IDENTITY_SELF, QUERY_IDENTITY_SERVICE}
 
 
+def requires_personal_login(connection: Connection) -> bool:
+    """No system identity exists in this mode, even for administrators."""
+    from app.schemas.data_source_registry import user_auth_without_system_credentials
+
+    return (getattr(connection, "auth_policy", None) == "user_required"
+            and user_auth_without_system_credentials(connection.type))
+
+
 def management_requires_user_auth(connection: Connection, config_overrides: dict | None = None) -> bool:
     """Whether the configured connector can only be tested as a signed-in user.
 
@@ -39,6 +47,9 @@ def management_requires_user_auth(connection: Connection, config_overrides: dict
     """
     import json
     from app.schemas.data_source_registry import REGISTRY, catalog_ownership_for
+
+    if requires_personal_login(connection):
+        return True
 
     config = connection.config
     config = json.loads(config) if isinstance(config, str) else dict(config or {})

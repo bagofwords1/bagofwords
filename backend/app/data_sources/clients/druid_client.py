@@ -1,3 +1,4 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 
@@ -6,6 +7,8 @@ from app.core.egress import pinned_request
 from typing import List, Generator, Optional, Dict, Any
 from contextlib import contextmanager
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
+
+logger = logging.getLogger(__name__)
 
 
 class _BasicTokenCursor:
@@ -206,7 +209,7 @@ class DruidClient(DataSourceClient):
                     pass
                 return pd.DataFrame(rows, columns=cols or None)
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     def get_tables(self) -> List[Table]:
@@ -250,7 +253,7 @@ class DruidClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("druid catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.info(f"Error retrieving tables: {e}")
             return []
 
         tables: Dict[tuple, Table] = {}

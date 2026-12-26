@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-from datetime import datetime
 from typing import List, Optional, Any, Dict
 
 from .base import OptionalUTCDatetime
@@ -69,6 +68,10 @@ class AgentExecutionTraceResponse(BaseModel):
     # Every model the run called, largest share first. Empty for runs from
     # before per-call usage attribution: the UI shows the model as unknown.
     models: List[RunModelUsageSchema] = []
+    # False when no agent step was planned: a check stopped the run, so the
+    # models above only answered checks or did housekeeping, and none of them is
+    # the run's agent model. None when the run has no usage records to tell by.
+    agent_ran: Optional[bool] = None
     # Auto routing was on for this run (any of its calls was recorded routed).
     auto_routed: bool = False
 
@@ -196,6 +199,11 @@ class ConversationTraceResponse(BaseModel):
     report_title: Optional[str] = None
     user_name: Optional[str] = None
     user_email: Optional[str] = None
+    # What the trace's result cards offer this viewer: Edit (the query itself,
+    # run only) when they can read the report, else "Edit a copy" (its
+    # code as a saved query of their own). Seeing the run in the console does
+    # not make the report readable (agent managers), and the query routes 404.
+    viewer_can_read_queries: bool = False
     external_platform: Optional[str] = None  # 'slack', 'teams', 'email'; null = web UI
     # Top-level turns only: sub-agent child runs are counted separately.
     total_turns: int = 0

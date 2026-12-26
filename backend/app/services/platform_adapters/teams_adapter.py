@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 import os
@@ -8,6 +9,8 @@ from .base_adapter import PlatformAdapter
 from . import teams_stream
 from .teams_stream import DELIVERY_UNKNOWN_STATUS
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class TeamsAdapter(PlatformAdapter):
@@ -63,10 +66,10 @@ class TeamsAdapter(PlatformAdapter):
                     }
                     return data["access_token"]
                 else:
-                    print(f"TEAMS: Failed to get access token: {response.status_code} {response.text}")
+                    logger.info(f"TEAMS: Failed to get access token: {response.status_code} {response.text}")
                     return None
         except Exception as e:
-            print(f"TEAMS: Error getting access token: {e}")
+            logger.info(f"TEAMS: Error getting access token: {e}")
             return None
 
     # ── JWT Verification (inbound auth) ──────────────────────────────
@@ -97,7 +100,7 @@ class TeamsAdapter(PlatformAdapter):
                 }
                 return jwks
         except Exception as e:
-            print(f"TEAMS: Error fetching signing keys: {e}")
+            logger.info(f"TEAMS: Error fetching signing keys: {e}")
             return self._jwks_cache.get("keys")
 
     async def verify_webhook_signature(self, request_body: bytes, signature: str, timestamp: str) -> bool:
@@ -109,7 +112,7 @@ class TeamsAdapter(PlatformAdapter):
             timestamp: Unused for Teams (kept for interface compatibility)
         """
         if not signature or not signature.startswith("Bearer "):
-            print("TEAMS: Missing or invalid Authorization header")
+            logger.info("TEAMS: Missing or invalid Authorization header")
             return False
 
         token = signature[7:]  # Strip "Bearer "
@@ -134,7 +137,7 @@ class TeamsAdapter(PlatformAdapter):
                 if kid not in public_keys:
                     if attempt == 0:
                         continue  # Try refreshing keys
-                    print(f"TEAMS: Signing key {kid} not found in JWKS")
+                    logger.info(f"TEAMS: Signing key {kid} not found in JWKS")
                     return False
 
                 # Validate the JWT
@@ -155,7 +158,7 @@ class TeamsAdapter(PlatformAdapter):
                 # Manual issuer check against allowed list
                 token_issuer = decoded.get("iss", "")
                 if token_issuer not in allowed_issuers:
-                    print(f"TEAMS: Unexpected JWT issuer: {token_issuer}")
+                    logger.info(f"TEAMS: Unexpected JWT issuer: {token_issuer}")
                     return False
 
                 # Validate serviceUrl claim matches activity's serviceUrl
@@ -166,7 +169,7 @@ class TeamsAdapter(PlatformAdapter):
                     token_service_url = decoded.get("serviceurl", "")
                     if token_service_url and activity_service_url:
                         if token_service_url.rstrip("/") != activity_service_url.rstrip("/"):
-                            print(f"TEAMS: serviceUrl mismatch: token={token_service_url}, activity={activity_service_url}")
+                            logger.info(f"TEAMS: serviceUrl mismatch: token={token_service_url}, activity={activity_service_url}")
                             return False
                 except (json.JSONDecodeError, AttributeError):
                     pass
@@ -174,12 +177,12 @@ class TeamsAdapter(PlatformAdapter):
                 return True
 
             except jwt.ExpiredSignatureError:
-                print("TEAMS: JWT token has expired")
+                logger.info("TEAMS: JWT token has expired")
                 return False
             except jwt.InvalidTokenError as e:
                 if attempt == 0:
                     continue  # Try refreshing keys
-                print(f"TEAMS: JWT validation failed: {e}")
+                logger.info(f"TEAMS: JWT validation failed: {e}")
                 return False
 
         return False
@@ -197,7 +200,7 @@ class TeamsAdapter(PlatformAdapter):
 
         # Skip bot's own messages
         if from_user.get("id") == self.app_id:
-            print("TEAMS: Ignoring bot's own message")
+            logger.info("TEAMS: Ignoring bot's own message")
             return None
 
         # Determine channel type from conversation
@@ -295,11 +298,11 @@ class TeamsAdapter(PlatformAdapter):
         try:
             token = await self._get_access_token()
             if not token:
-                print("TEAMS: No access token available")
+                logger.info("TEAMS: No access token available")
                 return None
 
             url = f"{self.service_url.rstrip('/')}/v3/conversations/{conversation_id}/activities"
-            print(f"TEAMS: Sending {activity.get('type')} to {url}")
+            logger.info(f"TEAMS: Sending {activity.get('type')} to {url}")
 
             async with httpx.AsyncClient(timeout=60.0) as client:
                 response = await client.post(
@@ -310,27 +313,27 @@ class TeamsAdapter(PlatformAdapter):
                     },
                     json=activity,
                 )
-            print(f"TEAMS: API response status: {response.status_code}")
+            logger.info(f"TEAMS: API response status: {response.status_code}")
             if response.status_code >= 300:
-                print(f"TEAMS: API error: {response.status_code} - {response.text}")
+                logger.info(f"TEAMS: API error: {response.status_code} - {response.text}")
             return response
 
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as e:
-            print(f"TEAMS: API not reached: {e!r}")
+            logger.info(f"TEAMS: API not reached: {e!r}")
             return None
         except httpx.TransportError as e:
             # Sent, but no answer: delivery unknown.
-            print(f"TEAMS: API answer lost: {e!r}")
+            logger.info(f"TEAMS: API answer lost: {e!r}")
             return httpx.Response(DELIVERY_UNKNOWN_STATUS)
         except Exception as e:
-            print(f"TEAMS: Error sending activity: {e!r}")
+            logger.info(f"TEAMS: Error sending activity: {e!r}")
             return None
 
     async def send_response(self, message_data: Dict[str, Any]) -> bool:
         """Send a message via Bot Connector REST API."""
         conversation_id = message_data.get("channel") or message_data.get("channel_id")
         if not conversation_id:
-            print("TEAMS: No conversation_id specified")
+            logger.info("TEAMS: No conversation_id specified")
             return False
 
         activity = {
@@ -378,7 +381,7 @@ class TeamsAdapter(PlatformAdapter):
                     }
             return {}
         except Exception as e:
-            print(f"TEAMS: Error getting user info: {e}")
+            logger.info(f"TEAMS: Error getting user info: {e}")
             return {}
 
     async def get_channel_info(self, channel_id: str, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -419,10 +422,10 @@ class TeamsAdapter(PlatformAdapter):
                             name = ch.get("name")
                             return {"id": channel_id, "name": name or None}
                     return {}
-                print(f"TEAMS: get_channel_info failed: {response.status_code} - {response.text[:200]}")
+                logger.info(f"TEAMS: get_channel_info failed: {response.status_code} - {response.text[:200]}")
             return {}
         except Exception as e:
-            print(f"TEAMS: Error getting channel info: {e}")
+            logger.info(f"TEAMS: Error getting channel info: {e}")
             return {}
 
     async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
@@ -467,12 +470,12 @@ class TeamsAdapter(PlatformAdapter):
                 ],
             }
 
-            print(f"TEAMS: Sending verification message to conversation {channel_id}")
-            print(f"TEAMS: Verification URL: {verification_url}")
+            logger.info(f"TEAMS: Sending verification message to conversation {channel_id}")
+            logger.info(f"TEAMS: Verification URL: {verification_url}")
             return await self.send_response(message)
 
         except Exception as e:
-            print(f"TEAMS: Error sending verification message: {e}")
+            logger.info(f"TEAMS: Error sending verification message: {e}")
             return False
 
     # ── Non-abstract Methods (matching Slack adapter interface) ──────
@@ -513,10 +516,10 @@ class TeamsAdapter(PlatformAdapter):
                     data = response.json()
                     return data.get("id")
                 else:
-                    print(f"TEAMS: Failed to create conversation: {response.status_code} {response.text}")
+                    logger.info(f"TEAMS: Failed to create conversation: {response.status_code} {response.text}")
                     return None
         except Exception as e:
-            print(f"TEAMS: Error creating conversation: {e}")
+            logger.info(f"TEAMS: Error creating conversation: {e}")
             return None
 
     async def send_dm(self, user_id: str, text: str) -> bool:
@@ -548,7 +551,7 @@ class TeamsAdapter(PlatformAdapter):
 
             return await self.send_response(message_data)
         except Exception as e:
-            print(f"TEAMS: Error sending DM in thread: {e}")
+            logger.info(f"TEAMS: Error sending DM in thread: {e}")
             return False
 
     async def send_file_in_dm(self, user_id: str, file_path: str, title: str) -> bool:
@@ -563,7 +566,7 @@ class TeamsAdapter(PlatformAdapter):
         Uses the Bot Connector attachment upload API for files.
         """
         if not os.path.exists(file_path):
-            print(f"TEAMS: File not found at {file_path}")
+            logger.info(f"TEAMS: File not found at {file_path}")
             return False
 
         try:
@@ -603,7 +606,7 @@ class TeamsAdapter(PlatformAdapter):
                 # In a 1:1 chat with an open progress bubble, the file replaces it.
                 if await teams_stream.send_activity(self, channel_id, activity):
                     return True
-                print(f"TEAMS: Failed to send file {file_name}")
+                logger.info(f"TEAMS: Failed to send file {file_name}")
                 return False
             else:
                 # For larger files, send a message with a note
@@ -616,7 +619,7 @@ class TeamsAdapter(PlatformAdapter):
                 return True
 
         except Exception as e:
-            print(f"TEAMS: Error sending file: {e}")
+            logger.info(f"TEAMS: Error sending file: {e}")
             return False
 
     async def send_image_in_dm(self, user_id: str, image_path: str, title: str) -> bool:

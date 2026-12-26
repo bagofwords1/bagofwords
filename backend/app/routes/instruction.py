@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from pydantic import BaseModel, Field
@@ -13,6 +13,7 @@ from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission, check_resource_permissions, require_org_permission
 from app.services.instruction_service import InstructionService
+from app.services.instruction_markdown_service import MAX_MARKDOWN_BYTES, parse_instruction_markdown
 from app.services.instruction_authority import (
     require_delete_authority,
     require_instruction_authority,
@@ -26,8 +27,8 @@ from app.services.instruction_activity_service import (
 from app.schemas.instruction_schema import (
     InstructionCreate,
     InstructionUpdate,
+    InstructionMarkdownDraft,
     InstructionSchema,
-    InstructionListSchema,
     InstructionStatus,
     InstructionCategory,
     InstructionBulkUpdate,
@@ -54,7 +55,8 @@ from app.schemas.instruction_analysis_schema import (
     InstructionAnalysisResponse,
 )
 
-from app.services.connected_application_service import instruction_targets, validate_instruction_channels
+from app.services.connected_application_service import instruction_targets
+from app.services.instruction_channel_service import channel_targets, validate_instruction_channels
 
 router = APIRouter(tags=["instructions"])
 
@@ -89,6 +91,18 @@ async def list_instruction_application_targets(
     organization: Organization = Depends(get_current_organization)
 ):
     return await instruction_targets(db, organization.id)
+
+
+# Every channel an instruction can be scoped to, with the org's connections of
+# each (several WhatsApp numbers, say). Names only, like the applications above.
+@router.get("/instructions/channel-targets")
+@requires_permission('manage_instructions', resource_scoped=True)
+async def list_instruction_channel_targets(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    return await channel_targets(db, organization.id)
 
 
 class ScopedInstructionCreate(InstructionCreate):
@@ -128,6 +142,18 @@ async def create_private_instruction(
     return await instruction_service.create_instruction(
         db, payload, current_user, organization, folder_id=instruction.owner_folder_id, target_folder_ids=folder_ids,
     )
+
+@router.post("/instructions/parse-markdown", response_model=InstructionMarkdownDraft)
+@requires_permission('manage_instructions', resource_scoped=True, folder_scoped=True)
+async def parse_markdown_file(
+    file: UploadFile = File(...),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Read a Markdown file as an instruction draft for the editor. Stores
+    nothing; saving goes through the create routes and their scope checks."""
+    return parse_instruction_markdown(await file.read(MAX_MARKDOWN_BYTES + 1), file.filename or "")
 
 @router.post("/instructions/global", response_model=InstructionSchema)
 @requires_permission('manage_instructions', resource_scoped=True)
@@ -965,7 +991,7 @@ async def update_instruction(
             await require_scope_authority(db, current_user, organization, agents)
     if instruction.applicable_channels:
         instruction.applicable_channels = await validate_instruction_channels(
-            db, organization.id, instruction.applicable_channels)
+            db, organization.id, instruction.applicable_channels, instruction_id)
     updated_instruction = await instruction_service.update_instruction(
         db, instruction_id, InstructionUpdate(**instruction.model_dump(exclude_unset=True, exclude={"folder_ids"})),
         organization, current_user, target_folder_ids=folder_ids
@@ -1521,7 +1547,7 @@ async def reject_all_instruction_hunks(
 
 # ==================== Pending Builds (Tracked Changes) ====================
 
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_
 from sqlalchemy.orm import selectinload
 from app.models.instruction_build import InstructionBuild
 from app.models.build_content import BuildContent

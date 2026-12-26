@@ -13,10 +13,7 @@ import asyncio
 import uuid
 
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 async def _run_tool(tool, tool_input: dict, user_id: str, org_id: str):

@@ -16,13 +16,14 @@ Behavior under test (see docs/design/auto-model-routing.md):
 Resolution is asserted through the same service methods the three chat paths
 call, so the test tracks the contract, not one incidental scenario.
 """
-import asyncio
 import uuid
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.ee import license as ee_license
+from tests.fixtures.http import auth_headers as _headers
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture(autouse=True)
@@ -49,14 +50,6 @@ def _license_with_model_routing():
     finally:
         ee_license._cached_license = saved_cached
         ee_license._cache_initialized = saved_initialized
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _create_provider_with_models(test_client, token, org_id, n_models=3):
@@ -333,7 +326,6 @@ def test_routed_usage_produces_savings_kpi(test_client, cast):
         from app.schemas.console_schema import MetricsQueryParams
         from app.models.organization import Organization
         from app.models.llm_model import LLMModel
-        from sqlalchemy import select
 
         async with async_session_maker() as db:
             organization = await db.get(Organization, org)

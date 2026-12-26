@@ -25,7 +25,6 @@ Run:
     BOW_DATABASE_URL=sqlite:///db/app.db \
       python -m pytest tests/e2e/test_shared_catalog_union_per_user.py -v -s
 """
-import asyncio
 import uuid
 
 import pytest
@@ -42,10 +41,7 @@ from app.models.user import User
 from app.models.user_connection_credentials import UserConnectionCredentials
 from app.models.user_connection_overlay import UserConnectionTable
 from app.services.connection_service import ConnectionService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _table(name):

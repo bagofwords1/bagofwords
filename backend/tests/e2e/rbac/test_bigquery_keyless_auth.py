@@ -22,6 +22,7 @@ import pytest
 
 from app.dependencies import async_session_maker
 from app.models.connection import Connection
+from tests.fixtures.http import auth_headers as _headers
 
 TARGET = "reader@analytics-prod.iam.gserviceaccount.com"
 CONFIG = {"project_id": "analytics-prod", "dataset": "sales"}
@@ -33,10 +34,6 @@ SERVICE_ACCOUNT_KEY = json.dumps({
     "client_id": "1",
     "token_uri": "https://oauth2.googleapis.com/token",
 })
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 class _Rows:

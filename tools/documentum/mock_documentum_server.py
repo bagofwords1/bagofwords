@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Mock OpenText Documentum REST Services (`/dctm-rest`) + OTDS (`/otdsws`).
 
-No Documentum can be downloaded without an OpenText entitlement (see
-docs/documentum-lab-access.md), so this simulates the exact surface
+No Documentum can be downloaded without an OpenText entitlement, so this simulates the exact surface
 `DocumentumClient` touches, with response shapes taken from the public REST
 reference clients, the REST 25.4 javadocs and recorded community responses:
 

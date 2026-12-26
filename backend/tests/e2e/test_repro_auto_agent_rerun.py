@@ -22,7 +22,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_repro_auto_agent_rerun.py -v
 """
-import asyncio
 import uuid
 
 import pytest
@@ -36,10 +35,7 @@ from app.models.step import Step
 from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _interactive_client_keys(report_id: str):

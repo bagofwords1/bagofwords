@@ -454,6 +454,12 @@ def chain(nodes: dict[str, Node], folder_id: str) -> list[Node]:
     return out
 
 
+def org_open(nodes: dict[str, Node], folder_id: str | None) -> bool:
+    """Every member of the organization reaches this folder (general access,
+    here or above it through inheritance)."""
+    return bool(folder_id) and folder_id in nodes and any(n.org_access == "view" for n in chain(nodes, folder_id))
+
+
 async def chain_shares(db, organization_id, folder_id: str) -> tuple[list, list]:
     """The folder's own shares, and those it inherits (with the folder each
     comes from), as (DashboardFolderShare, from Node) pairs."""
@@ -793,6 +799,11 @@ async def move_folder(db, user, organization, folder_id: str, parent_id: str | N
                                  need="owner")
     await _assert_name_free(db, org, parent_id=parent_id, owner_id=str(folder.owner_id), name=folder.name,
                             exclude=folder_id)
+    # Under a folder open to the organization, this one (inheriting) opens too.
+    if (parent_id and folder.inherits_access and org_open(nodes, parent_id)
+            and not org_open(nodes, folder_id)):
+        from app.services.org_sharing_policy import assert_may_open_to_org
+        await assert_may_open_to_org(db, user, org)
     before = await _creator_reach(db, org, subtree(nodes, folder_id))
     await _audit(db, org, "dashboard_folder.moved", user, folder_id, {"from": folder.parent_id, "to": parent_id})
     folder.parent_id = parent_id
@@ -952,6 +963,11 @@ async def set_inheritance(db, user, organization, folder_id: str, *, limited: bo
                 db.add(DashboardFolderShare(folder_id=folder_id, user_id=str(user.id), role="manage"))
             else:
                 own.role = "manage"
+    if (not limited and folder.parent_id and org_open(nodes, str(folder.parent_id))
+            and not org_open(nodes, folder_id)):
+        # Inheriting again from a folder open to the organization opens this one.
+        from app.services.org_sharing_policy import assert_may_open_to_org
+        await assert_may_open_to_org(db, user, org)
     before = {} if limited else await _creator_reach(db, org, subtree(nodes, folder_id))
     folder.inherits_access = not limited
     await _audit(db, org, "dashboard_folder.access_limited" if limited else "dashboard_folder.access_inherited",
@@ -976,6 +992,9 @@ async def set_org_access(db, user, organization, folder_id: str, org_access: str
     folder = await db.get(DashboardFolder, folder_id)
     if (folder.org_access or "none") == org_access:
         return await sharing(db, user, organization, folder_id)
+    if org_access == "view" and not org_open(nodes, folder_id):
+        from app.services.org_sharing_policy import assert_may_open_to_org
+        await assert_may_open_to_org(db, user, org)
     before = await _creator_reach(db, org, subtree(nodes, folder_id)) if org_access == "view" else {}
     folder.org_access = org_access
     await _audit(db, org, "dashboard_folder.org_access", user, folder_id, {"org_access": org_access})
@@ -1081,6 +1100,12 @@ async def move_dashboard(db, user, organization, artifact_id: str, folder_id: st
         from app.services.dashboard_settings_service import dashboard_for
 
         await dashboard_for(db, str(artifact.id), user, organization, dashboard_access.CAP_SHARE)
+        # Into a folder open to the organization: shared with everyone, unless
+        # it already was (its own visibility or the folder it leaves).
+        from app.services.org_sharing_policy import ORG_WIDE, assert_may_open_to_org
+        if (org_open(nodes, target) and not org_open(nodes, current)
+                and (artifact.visibility or "none") not in ORG_WIDE):
+            await assert_may_open_to_org(db, user, org)
         if (artifact.shared_run_identity or "viewer") == "creator" and not confirm_audience:
             before = await audience_user_ids(db, org, current)
             after = await audience_user_ids(db, org, target)

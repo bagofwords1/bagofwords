@@ -134,7 +134,8 @@ class GetReportTool(MCPTool):
     description = (
         "Describe one of your reports: its agents (scope), model, recent prompts with their run "
         "status and completion_id, attached files (ids for run_completion's file_ids), and the "
-        "dashboards in it (artifact_id and latest version, for get_artifact / edit_artifact)."
+        "dashboards, decks and documents in it (artifact_id and latest version, for get_artifact / "
+        "edit_artifact)."
     )
 
     @property

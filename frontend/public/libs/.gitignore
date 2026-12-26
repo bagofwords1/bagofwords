@@ -13,3 +13,5 @@ artifact-fonts.css
 !artifact-sdk.js
 # Swagger UI bundle + css, downloaded by scripts/download-vendor-libs.sh
 swagger-ui/
+# Bundled from utils/chartImage.ts by scripts/build-chart-image.mjs
+!chart-image.js

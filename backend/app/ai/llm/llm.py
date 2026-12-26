@@ -1,5 +1,6 @@
 import asyncio
 import dataclasses
+import math
 import os
 import random
 import re
@@ -13,13 +14,14 @@ from .clients.openai_responses_client import OpenAIResponsesClient
 from .clients.google_client import Google
 from .clients.anthropic_client import Anthropic
 from .clients.azure_client import AzureClient, DEFAULT_API_VERSION as AZURE_DEFAULT_API_VERSION
+from .clients.azure_speech_client import AzureSpeechClient
 from .clients.bedrock_client import BedrockClient
 from .clients import vertex_auth
 from .types import (
     ImageInput,
     ImageOutput,
+    Transcription,
     LLMResponse,
-    LLMStreamEvent,
     LLMUsage,
     Message,
     ToolSpec,
@@ -36,6 +38,7 @@ from app.ai.utils.token_counter import count_tokens, estimate_tokens_fast
 from app.ai.llm import trace as llm_trace
 from app.core.url_safety import check_admin_url
 from app.ai.llm.pii.loader import load_redactor_for_call
+from app.ai.llm.pricing import is_anthropic_model_id as _is_anthropic_model_id
 from app.ai.llm.pii.redactor import PiiRedactor, PiiPromptBlockedError
 from app.ai.llm.pii.context import strip_markers
 from app.ai.llm.pii.vault import MODEL_HINT, PiiVault, StreamRestorer, vault_for
@@ -47,7 +50,7 @@ from app.ai.llm.reasoning import (
     capability_model_id, litellm_meta, needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config,
 )
 from app.services.llm_usage_recorder import LLMUsageRecorderService
-from app.services.usage_policy_service import UsageLimitContext, usage_policy_service
+from app.services.usage_policy_service import UsageLimitContext
 from app.settings.logging_config import get_logger
 from app.core.otel import get_tracer
 from opentelemetry.trace import StatusCode
@@ -280,27 +283,6 @@ def _vertex_timeout():
         _int_env("VERTEX_READ_TIMEOUT_S", _DEFAULT_VERTEX_READ_TIMEOUT_S),
         connect=_int_env("VERTEX_CONNECT_TIMEOUT_S", _DEFAULT_VERTEX_CONNECT_TIMEOUT_S),
     )
-
-
-def _is_anthropic_model_id(model_id: Optional[str]) -> bool:
-    """Whether a deployment name denotes an Anthropic model.
-
-    This is the primary routing signal for the Azure provider, ahead of the
-    endpoint. Measured against a live Foundry resource: an Anthropic deployment
-    answers ONLY on ``/anthropic/v1/messages``, and it answers there on every
-    hostname the resource carries (``services.ai``, ``cognitiveservices``,
-    ``openai.azure.com`` alike), while both OpenAI-shaped routes reject it with
-    ``404 api_not_supported``. So the model family decides the surface and the
-    hostname does not enter into it.
-
-    Deployment names are admin-chosen, so this is a heuristic. Foundry defaults
-    the name to the catalog id (``claude-haiku-4-5``), and a renamed deployment
-    still matches as long as the name carries the family. One named to hide it
-    entirely lands on the OpenAI surface and fails as ``model_not_found`` —
-    immediate and legible, not a stall.
-    """
-    name = (model_id or "").strip().lower()
-    return "claude" in name or "anthropic" in name
 
 
 # Every route an Azure resource serves hangs off the same root, so any of them
@@ -536,8 +518,13 @@ class LLM:
             self._loop = asyncio.get_running_loop()
         except RuntimeError:
             self._loop = _MAIN_LOOP
+        provider_row = self.model.provider
         try:
-            self.api_key = self.model.provider.decrypt_credentials()[0]
+            if is_openai_compatible(self.provider) and getattr(provider_row, "api_key", "") is None:
+                # A local server may need no key, and then none is stored.
+                self.api_key = None
+            else:
+                self.api_key = provider_row.decrypt_credentials()[0]
         except Exception as exc:
             # For most providers, failing to decrypt credentials is a hard error.
             # The exceptions are auth modes that don't need an API key: Bedrock
@@ -624,7 +611,21 @@ class LLM:
             azure_ad_token_provider = None
             if auth_mode in ("entra_client_secret", "entra_default"):
                 azure_ad_token_provider = self._build_entra_token_provider(auth_mode, additional_config)
-            if _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
+            if getattr(self.model, "model_kind", "chat") == "transcription":
+                # Speech-to-text is Azure Speech, not a deployment: it hangs
+                # off the resource root, whatever path the admin pasted.
+                if _azure_gateway(endpoint_url) is not None:
+                    raise ValueError(
+                        "Transcription models can't be reached through an API gateway URL "
+                        "(…/deployments/…): use the Azure resource endpoint."
+                    )
+                self.client = AzureSpeechClient(
+                    _azure_resource_root(endpoint_url),
+                    api_key=self.api_key,
+                    token_provider=azure_ad_token_provider,
+                    default_headers=custom_headers,
+                )
+            elif _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
                 # Such a gateway republishes the OpenAI-shaped dated API; it
                 # has no route for the Messages API a Claude deployment
                 # speaks, and none can be derived from its path.
@@ -632,7 +633,7 @@ class LLM:
                     "Claude deployments can't be reached through an API gateway URL "
                     "(…/deployments/…): use the Azure resource endpoint for Claude models."
                 )
-            if _is_anthropic_model_id(self.model_id):
+            elif _is_anthropic_model_id(self.model_id):
                 # Model family first, endpoint second. An Anthropic deployment
                 # answers only on /anthropic/v1 (the native Messages API), and
                 # answers there on every hostname an Azure AI Foundry resource
@@ -1846,9 +1847,10 @@ class LLM:
 
     def _ensure_chat_model(self) -> None:
         """Decision models answer typed questions (LLM.decide); they never chat."""
-        if getattr(self.model, "model_kind", "chat") == "decision":
+        kind = getattr(self.model, "model_kind", "chat")
+        if kind in ("decision", "transcription"):
             raise ValueError(
-                f"Model '{self.model_id}' is a decision model and cannot be used for chat."
+                f"Model '{self.model_id}' is a {kind} model and cannot be used for chat."
             )
 
     async def decide(
@@ -2052,6 +2054,54 @@ class LLM:
             await self._record_usage_limit_async(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                scope=usage_scope,
+                scope_ref_id=usage_scope_ref_id,
+                should_record=should_record,
+            )
+            return result
+
+    async def transcribe(
+        self,
+        audio: bytes,
+        *,
+        filename: str,
+        usage_scope: Optional[str] = None,
+        usage_scope_ref_id: Optional[str] = None,
+        should_record: bool = True,
+    ) -> Transcription:
+        """Turn recorded speech into text with a transcription model.
+
+        The audio goes to the provider as recorded: PII rules read text, so
+        they apply to the transcript once it is used as a prompt, not here.
+        Transcription is billed per second of audio, and the seconds are
+        recorded as the call's prompt tokens (see the catalog entry's rate).
+        """
+        with tracer.start_as_current_span("llm.transcribe") as span:
+            span.set_attribute("llm.model_id", self.model_id)
+            span.set_attribute("llm.provider", self.provider)
+            if getattr(self.model, "model_kind", "chat") != "transcription":
+                raise ValueError(f"Model '{self.model_id}' is not a transcription model.")
+            try:
+                result = await self.client.transcribe(model_id=self.model_id, audio=audio, filename=filename)
+            except Exception as e:
+                span.set_status(StatusCode.ERROR, str(e))
+                span.record_exception(e)
+                raise RuntimeError(
+                    f"Transcription failed (provider={self.provider}, model={self.model_id}): {e}"
+                ) from e
+
+            seconds = max(int(math.ceil(result.seconds or 0)), 0)
+            span.set_attribute("llm.audio_seconds", seconds)
+            self._schedule_usage_record(
+                scope=usage_scope,
+                scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=seconds,
+                completion_tokens=0,
+                should_record=should_record,
+            )
+            await self._record_usage_limit_async(
+                prompt_tokens=seconds,
+                completion_tokens=0,
                 scope=usage_scope,
                 scope_ref_id=usage_scope_ref_id,
                 should_record=should_record,
@@ -2367,37 +2417,17 @@ class LLM:
         should_record: bool,
     ) -> None:
         """Async variant — same in-memory accumulation, never blocks on DB."""
-        context = self._usage_limit_context
-        if not should_record or context is None or context.session_maker is None:
-            return
-        total_tokens = self._quota_total_tokens(
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            cache_read_tokens=cache_read_tokens,
-            cache_creation_tokens=cache_creation_tokens,
-        )
-        if total_tokens <= 0:
-            return
-        metadata = {
-            "provider": self.provider,
-            "model_id": self.model_id,
-            "scope": scope or context.source,
-            "scope_ref_id": scope_ref_id or context.source_ref_id,
-            "prompt_tokens": prompt_tokens or 0,
-            "completion_tokens": completion_tokens or 0,
-            "cache_read_tokens": cache_read_tokens or 0,
-            "cache_creation_tokens": cache_creation_tokens or 0,
-        }
-        context.add_tokens(total_tokens, metadata)
-        cost_micro = self._quota_cost_micro_usd(
+        # Same accounting as the sync path; nothing in it awaits.
+        self._record_usage_limit_sync(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             cache_read_tokens=cache_read_tokens,
             cache_creation_tokens=cache_creation_tokens,
             cache_write_12h_tokens=cache_write_12h_tokens,
+            scope=scope,
+            scope_ref_id=scope_ref_id,
+            should_record=should_record,
         )
-        if cost_micro > 0:
-            context.add_cost(cost_micro, metadata)
 
     def _schedule_usage_record(
         self,

@@ -22,8 +22,7 @@ from __future__ import annotations
 
 import base64
 import json
-import re
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree as ET
 

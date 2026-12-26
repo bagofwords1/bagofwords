@@ -174,96 +174,17 @@
   // Socket Mode is the recommended transport for new setups: no public URL,
   // no signing secret, and it enables the Agent experience events.
   const connectionMode = ref<'socket_mode' | 'events_api'>('socket_mode')
-  // Default ON for new connections; reflects stored config for existing ones.
-  const autoLinkByEmail = ref<boolean>(
-    props.integrationData?.platform_config?.auto_link_by_email ?? true
-  )
-  const savingAutoLink = ref(false)
-
-  watch(() => props.integrationData?.platform_config?.auto_link_by_email, (v) => {
-    if (v !== undefined) autoLinkByEmail.value = !!v
-  })
-
-  async function saveAutoLinkByEmail() {
-    if (!props.integrationData?.id) return
-    savingAutoLink.value = true
-    const nextConfig = {
-      ...(props.integrationData?.platform_config || {}),
-      auto_link_by_email: autoLinkByEmail.value,
-    }
-    const res = await useMyFetch(`/api/settings/integrations/${props.integrationData.id}`, {
-      method: 'PUT',
-      body: { platform_config: nextConfig },
-    })
-    savingAutoLink.value = false
-    if (res.status.value === 'success') {
-      toast.add({
-        title: autoLinkByEmail.value ? t('settings.integrations.channels.common.autoLinkEnabled') : t('settings.integrations.channels.common.autoLinkDisabled'),
-        color: 'green',
-      })
-      emit('updated')
-    } else {
-      autoLinkByEmail.value = !autoLinkByEmail.value
-      toast.add({
-        title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-        description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-        color: 'red',
-      })
-    }
-  }
-
-  // "New conversation report" announcement (org setting, per platform).
-  // Default mirrors the backend schema default (on).
-  const announceNewReport = ref<boolean>(true)
-  const savingAnnounce = ref(false)
-
-  async function loadAnnounceNewReport() {
-    const res = await useMyFetch('/api/organization/settings')
-    if (res.status.value === 'success') {
-      const v = (res.data.value as any)?.config?.slack_announce_new_report
-      if (typeof v === 'boolean') announceNewReport.value = v
-    }
-  }
-
-  async function saveAnnounceNewReport() {
-    savingAnnounce.value = true
-    const res = await useMyFetch('/api/organization/settings', {
-      method: 'PUT',
-      body: { config: { slack_announce_new_report: announceNewReport.value } },
-    })
-    savingAnnounce.value = false
-    if (res.status.value === 'success') {
-      toast.add({
-        title: announceNewReport.value ? t('settings.integrations.channels.common.announceNewReportEnabled') : t('settings.integrations.channels.common.announceNewReportDisabled'),
-        color: 'green',
-      })
-    } else {
-      announceNewReport.value = !announceNewReport.value
-      toast.add({
-        title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-        description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-        color: 'red',
-      })
-    }
-  }
+  const { autoLinkByEmail, savingAutoLink, saveAutoLinkByEmail } = useChannelAutoLink(props, () => emit('updated'))
+  // Organization setting, per platform: announce a new conversation report.
+  const { announceNewReport, savingAnnounce, loadOrgSettings, saveAnnounceNewReport } = useChannelOrgSettings('slack')
+  const formatDate = useChannelDateFormat()
 
   // Channel -> agent routing lives in the shared <ChannelAgentRouting>
   // component (used by Slack and Teams alike); it loads its own data.
 
-  onMounted(() => { if (props.integrated) loadAnnounceNewReport() })
-  watch(() => props.integrated, (v) => { if (v) loadAnnounceNewReport() })
+  onMounted(() => { if (props.integrated) loadOrgSettings() })
+  watch(() => props.integrated, (v) => { if (v) loadOrgSettings() })
 
-  const _df = useFormatDate()
-  function formatDate(dateString: string | undefined) {
-    if (!dateString) return t('settings.integrations.channels.common.na')
-    return _df.format(dateString, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  }
   
   async function connect() {
       const res = await useMyFetch('/api/settings/integrations/slack', {

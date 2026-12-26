@@ -483,7 +483,6 @@ async def refresh_on_view(db, artifact: Artifact) -> dict:
     """A reader opened the dashboard (access already checked): refresh as
     the owner unless it is off, fresh, being published or already running."""
     from app.models.organization import Organization
-    from app.services.dashboard_access import counts_as_owner
 
     def skipped(reason: str) -> dict:
         return {"skipped": True, "reason": reason, "last_run_at": artifact.last_run_at}

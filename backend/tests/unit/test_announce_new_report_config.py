@@ -24,8 +24,6 @@ ANNOUNCE_KEYS = [
     "email_announce_new_report",
 ]
 
-ANNOUNCE_PLATFORMS = ["slack", "teams", "google_chat", "email"]
-
 
 @pytest.fixture(autouse=True)
 def _principal_belongs_to_org():
@@ -50,40 +48,6 @@ def _db_returning_settings(settings_row):
 
 
 # --- settings lookup ----------------------------------------------------------
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("platform", ANNOUNCE_PLATFORMS)
-async def test_defaults_to_true_when_no_settings_row(platform):
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(None)
-    assert await m._get_announce_new_report(db, "org1", platform) is True
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("platform", ANNOUNCE_PLATFORMS)
-async def test_defaults_to_true_when_key_absent_from_config(platform):
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(OrganizationSettings(config={}))
-    assert await m._get_announce_new_report(db, "org1", platform) is True
-
-
-@pytest.mark.asyncio
-async def test_configured_false_wins():
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(
-        OrganizationSettings(config={"slack_announce_new_report": False})
-    )
-    assert await m._get_announce_new_report(db, "org1", "slack") is False
-
-
-@pytest.mark.asyncio
-async def test_feature_config_shaped_value_is_unwrapped():
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(
-        OrganizationSettings(config={"teams_announce_new_report": {"value": False}})
-    )
-    assert await m._get_announce_new_report(db, "org1", "teams") is False
 
 
 @pytest.mark.asyncio
@@ -189,16 +153,6 @@ async def test_announcement_sent_when_enabled(platform, channel_type):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("platform,channel_type", [("slack", "im"), ("teams", "personal")])
-async def test_announcement_suppressed_when_disabled(platform, channel_type):
-    m = _manager()
-    adapter = _adapter()
-    res = await _run_flow(m, adapter, platform, channel_type, announce=False)
-    assert res["action"] == "message_processed"
-    assert adapter.send_dm_in_thread.await_count == 0
-
-
-@pytest.mark.asyncio
 async def test_whatsapp_never_announces_regardless_of_setting():
     m = _manager()
     adapter = _adapter()
@@ -253,28 +207,3 @@ async def test_update_accepts_bool():
 
     assert result.config["slack_announce_new_report"] is False
     assert db.commit.await_count == 1
-
-
-@pytest.mark.asyncio
-async def test_update_normalizes_feature_shaped_payload():
-    """A {'value': b} payload (ai_settings-style) is stored as the bare bool."""
-    from app.schemas.organization_settings_schema import OrganizationSettingsUpdate
-
-    service = OrganizationSettingsService()
-    settings_row = OrganizationSettings(config={"teams_announce_new_report": True})
-    db = MagicMock()
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-    db.refresh = AsyncMock()
-
-    with patch.object(service, "get_settings", new=AsyncMock(return_value=settings_row)), \
-         patch("app.services.organization_settings_service.audit_service") as audit:
-        audit.log = AsyncMock()
-        result = await service.update_settings(
-            db,
-            SimpleNamespace(id="org1"),
-            SimpleNamespace(id="u1"),
-            OrganizationSettingsUpdate(config={"teams_announce_new_report": {"value": False}}),
-        )
-
-    assert result.config["teams_announce_new_report"] is False

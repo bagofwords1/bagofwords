@@ -1,5 +1,5 @@
 import uuid
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List
 from fastapi_users import schemas
 from datetime import datetime

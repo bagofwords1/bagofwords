@@ -1,4 +1,4 @@
-from typing import ClassVar, List, Optional, Dict, Any
+from typing import ClassVar, List, Dict, Any
 from pydantic import BaseModel
 from app.ai.context.sections.base import ContextSection, xml_tag, xml_escape
 

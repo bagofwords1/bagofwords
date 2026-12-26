@@ -1,10 +1,9 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, func
 from fastapi import HTTPException
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from datetime import datetime, timedelta
 import secrets
-import uuid
 
 from app.models.external_user_mapping import ExternalUserMapping
 from app.models.user import User
@@ -38,7 +37,7 @@ class ExternalUserMappingService:
         
         # Only verify app user if app_user_id is provided
         if mapping_data.app_user_id:
-            app_user = await self._verify_app_user(db, mapping_data.app_user_id, organization.id)
+            await self._verify_app_user(db, mapping_data.app_user_id, organization.id)
         
         # Create mapping
         mapping = ExternalUserMapping(
@@ -104,17 +103,35 @@ class ExternalUserMappingService:
         platform_type: str,
         app_user_id: str
     ) -> Optional[ExternalUserMapping]:
-        """Get mapping by app user ID"""
-        
-        stmt = select(ExternalUserMapping).where(
-            and_(
-                ExternalUserMapping.organization_id == organization_id,
-                ExternalUserMapping.platform_type == platform_type,
-                ExternalUserMapping.app_user_id == app_user_id
+        """The user's mapping on this platform type.
+
+        A user can hold several: the unique key is the external id, so linking
+        from a second phone (or a relink from a new number) adds a row.
+        ``scalar_one_or_none`` raised MultipleResultsFound for them, which
+        failed a broadcast's "Send me a test" with a bare 500. Prefer a
+        verified mapping, then the one they last wrote from, then the newest.
+        """
+        stmt = (
+            select(ExternalUserMapping)
+            .where(
+                and_(
+                    ExternalUserMapping.organization_id == organization_id,
+                    ExternalUserMapping.platform_type == platform_type,
+                    ExternalUserMapping.app_user_id == app_user_id
+                )
             )
+            .order_by(
+                ExternalUserMapping.is_verified.desc(),
+                ExternalUserMapping.last_inbound_at.is_(None),
+                ExternalUserMapping.last_inbound_at.desc(),
+                ExternalUserMapping.last_verified_at.is_(None),
+                ExternalUserMapping.last_verified_at.desc(),
+                ExternalUserMapping.created_at.desc(),
+            )
+            .limit(1)
         )
         result = await db.execute(stmt)
-        return result.scalar_one_or_none()
+        return result.scalars().first()
     
     async def update_mapping(
         self, 
@@ -351,6 +368,7 @@ class ExternalUserMappingService:
             return {
                 "success": False,
                 "error": "Your account is not a member of the organization this link belongs to",
+                "platform_type": mapping.platform_type,
             }
 
         # Update mapping with user info
@@ -370,7 +388,7 @@ class ExternalUserMappingService:
 
             platform = await db.get(ExternalPlatform, mapping.platform_id)
             if not platform:
-                return {"success": False, "error": "Platform not found"}
+                return {"success": False, "error": "Platform not found", "platform_type": mapping.platform_type}
 
             adapter = PlatformAdapterFactory.create_adapter(platform)
             platform_name = mapping.platform_type.capitalize()

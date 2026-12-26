@@ -37,7 +37,6 @@ from app.services.thumbnail_service import ThumbnailService
 from app.services.artifact_ui import artifact_runtime, new_pages_use_ui, page_versions
 from app.services.artifact_libs import get_inline_scripts, get_ui_script
 from app.ai.code_execution.pptx_executor import PptxCodeExecutor, PptxPreviewService
-from sqlalchemy import desc
 from app.ai.tools.implementations._sandbox_context import (
     SANDBOX_RUNTIME_PROMPT,
     ANON_PREVIEW_NOTE,
@@ -1227,6 +1226,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         db = runtime_ctx.get("db")
         context_hub = runtime_ctx.get("context_hub")
         organization_settings = runtime_ctx.get("settings")
+        # The MCP entry point runs this tool without the agent's settings
+        # object; it passes the organization's settings for the brand alone.
+        brand_settings = organization_settings or runtime_ctx.get("brand_settings")
 
         # Reject unavailable persistence before generating code or a pending version.
         if data.resources:
@@ -1280,7 +1282,6 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # Fetch all visualizations in a single batched query
         yield ToolProgressEvent(type="tool.progress", payload={"stage": "loading_visualizations"})
         from app.models.query import Query
-        from app.models.step import Step
         report_id = str(report.id) if report else None
         # A miscopied id (an extra or missing character, a lost tail) is
         # matched to the one visualization of this report it nearly spells,
@@ -1667,6 +1668,11 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             if data.mode == "page" and versions.get("ui_version") == 1 and not prior_code:
                 from app.ai.agents.planner.artifact_ui_reference import page_example
                 prompt += page_example(data.prompt, viz_profiles)
+            if data.mode == "page" and not prior_code:
+                _brand = self._organization_brand(organization, brand_settings)
+                if _brand:
+                    from app.services.artifact_brand import brand_prompt
+                    prompt += brand_prompt(_brand)
             # Static reference goes in the system prompt so provider-side prompt
             # caching reuses it across artifact calls (page mode only — slides
             # keeps its single-prompt path).
@@ -1749,6 +1755,25 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 code, ui_version=versions.get("ui_version"), previous_code=prior_code,
             )
             warnings.extend(_repair_notes)
+            # The organization's branding (Settings → Branding, "Use this
+            # branding in dashboards") is one line of the page's own code, so
+            # every host draws it the same way. A NEW page gets the current
+            # brand; a rebuild keeps the line the page had, or the lack of one
+            # — an existing dashboard is never restyled behind its author.
+            from app.services.artifact_brand import stamp
+            _branded = stamp(
+                code, prior_code=prior_code,
+                brand=None if prior_code else self._organization_brand(organization, brand_settings),
+            )
+            if _branded != code:
+                code = _branded
+                if not prior_code:
+                    warnings.append(
+                        "Added the organization's branding as the first line of the script (`setBrand(...)`): "
+                        "accent, appearance, corners, fonts and the header logo come from it. Keep the line on edits, "
+                        "unless the user asked for this dashboard without the organization's branding — then "
+                        "replace it with `setBrand(null)`."
+                    )
 
         # ═══════════════════════════════════════════════════════════════════════
         # Mode-specific processing: slides uses python-pptx, page skips to save
@@ -1854,6 +1879,11 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 "current_user": None,
                 "runtime": artifact_runtime(versions),
             }
+            # No network in the headless render: hand it the logo the page shows.
+            from app.services.artifact_brand import logo_data_uri
+            _logo = await logo_data_uri(db, code)
+            if _logo:
+                artifact_data["org"] = {"logo": _logo}
             from types import SimpleNamespace
             from app.services.artifact_payload import collect_params
             artifact_data["params"] = await collect_params(db, SimpleNamespace(
@@ -1972,7 +2002,6 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         resource_artifact_version_id = str(artifact.id)
         try:
             if data.resources and data.mode == "page" and render_clean:
-                import os
                 from app.services.artifact_resource_service import ArtifactResources, fail
                 from app.schemas.artifact_resource_schema import ResourceChange
                 from hashlib import sha256
@@ -2986,6 +3015,20 @@ Now create the dashboard:"""
         from ._artifact_images import build_file_datauris
 
         return await build_file_datauris(db, included_files)
+
+    @staticmethod
+    def _organization_brand(organization, organization_settings) -> Optional[dict]:
+        """The organization's branding for a new dashboard, or None when
+        Settings → Branding does not apply it to dashboards."""
+        try:
+            from app.services.artifact_brand import brand_for_artifacts
+            config = getattr(organization_settings, "config", None) or {}
+            return brand_for_artifacts(
+                config, str(organization.id) if organization is not None else None,
+                has_logo=bool((config.get("general") or {}).get("icon_key")),
+            )
+        except Exception:
+            return None
 
     def _build_prompt(
         self,

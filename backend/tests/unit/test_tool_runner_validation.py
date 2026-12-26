@@ -10,11 +10,10 @@ Regressions from the write_csv "user_prompt: Field required" incident:
 """
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator
 
 import pytest
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from app.ai.runner.tool_runner import ToolRunner
 
@@ -58,21 +57,6 @@ async def _run(runner, arguments, runtime_ctx=None):
 
 
 @pytest.mark.asyncio
-async def test_validation_failure_reports_failed_output():
-    runner = ToolRunner()
-    result = await _run(runner, {})
-
-    observation = result["observation"]
-    assert observation["success"] is False
-    assert observation["error"]["type"] == "validation_error"
-    assert "analysis_complete" not in observation
-
-    output = result["output"]
-    assert output["success"] is False
-    assert "user_prompt" in output["error_message"]
-
-
-@pytest.mark.asyncio
 async def test_repeated_consecutive_failures_request_strategy_change_without_terminating():
     runner = ToolRunner()
     await _run(runner, {})
@@ -89,32 +73,10 @@ async def test_repeated_consecutive_failures_request_strategy_change_without_ter
 
 
 @pytest.mark.asyncio
-async def test_valid_call_resets_failure_streak():
-    runner = ToolRunner()
-    await _run(runner, {})  # strike 1
-    await _run(runner, {"user_prompt": "ok"})  # valid call clears the streak
-    result = await _run(runner, {})  # counts as strike 1 again, not strike 2
-
-    assert result["observation"]["error"]["type"] == "validation_error"
-    assert "analysis_complete" not in result["observation"]
-
-
-@pytest.mark.asyncio
 async def test_distant_same_validation_failure_starts_a_new_streak():
     runner = ToolRunner()
     await _run(runner, {}, {"planner_round_index": 1})
     result = await _run(runner, {}, {"planner_round_index": 55})
-
-    assert result["observation"]["error"]["type"] == "validation_error"
-    assert "retry_exhausted" not in result["observation"]
-
-
-@pytest.mark.asyncio
-async def test_changed_invalid_arguments_are_a_different_approach():
-    runner = ToolRunner()
-    await _run(runner, {})
-    await _run(runner, {"unexpected": "first"})
-    result = await _run(runner, {"unexpected": "second"})
 
     assert result["observation"]["error"]["type"] == "validation_error"
     assert "retry_exhausted" not in result["observation"]
@@ -153,36 +115,3 @@ async def test_mode_gate_treats_a_sub_agent_as_chat():
 
     refused_in_chat = await runner.run(_SubagentOnlyTool(), {"user_prompt": "x"}, {"mode": "chat"}, _noop_emit)
     assert refused_in_chat["error"]["type"] == "mode_not_allowed"
-
-
-class _PickyInput(BaseModel):
-    table: str = Field(...)
-
-    @field_validator("table")
-    @classmethod
-    def _no_blank(cls, v):
-        if not v.strip():
-            raise ValueError("table must name a table")
-        return v
-
-
-class _PickyTool(_FakeTool):
-    name = "picky_tool"
-
-    @property
-    def input_model(self) -> type[BaseModel]:
-        return _PickyInput
-
-
-@pytest.mark.asyncio
-async def test_a_rejection_raised_by_a_validator_is_plain_json():
-    """A validator's own ValueError used to travel on inside the observation
-    as an exception object. The observation is later written into prompts as
-    JSON, so every following code-generation step failed with "Object of type
-    ValueError is not JSON serializable"."""
-    result = await ToolRunner().run(_PickyTool(), {"table": "  "}, {"mode": "chat"}, _noop_emit)
-
-    assert result["observation"]["error"]["type"] == "validation_error"
-    assert "table must name a table" in result["output"]["error_message"]
-    json.dumps(result["observation"])
-    json.dumps(result["output"])

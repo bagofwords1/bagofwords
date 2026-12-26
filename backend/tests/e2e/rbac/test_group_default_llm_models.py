@@ -11,21 +11,14 @@ Cast is seeded through the real API with the shared RBAC fixtures. Providers
 use a dummy key — provider creation does not test the connection, so no
 network/LLM access is needed.
 """
-import asyncio
 import uuid
 from types import SimpleNamespace
 
 import pytest
 
 from app.dependencies import async_session_maker
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.http import auth_headers as _headers
+from tests.fixtures.aio import run as _run
 
 
 def _create_provider_with_models(test_client, token, org_id, n_models):

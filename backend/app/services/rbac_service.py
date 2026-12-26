@@ -3,7 +3,7 @@ RBAC service — CRUD for roles, groups, role assignments, and resource grants.
 """
 import logging
 from typing import List, Optional
-from sqlalchemy import select, func, and_, or_, delete, update
+from sqlalchemy import select, and_, or_, delete, update
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -14,7 +14,7 @@ from app.models.group import Group
 from app.models.group_membership import GroupMembership
 from app.models.role_assignment import RoleAssignment
 from app.models.resource_grant import ResourceGrant
-from app.models.user import User
+from app.models.user import User  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (oauth_account, user, user_connection_credentials, user_data_source_credentials)
 from app.models.membership import Membership
 from app.core.permission_resolver import (
     assert_full_admin_exists, resolve_permissions, invalidate_rbac_memo, FULL_ADMIN, GROUP_MANAGER_PERMISSION,

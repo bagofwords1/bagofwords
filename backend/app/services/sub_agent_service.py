@@ -25,9 +25,7 @@ scheduler claim table, never through process memory.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -419,7 +417,6 @@ class SubAgentService:
     async def _resolve_model(self, db, *, organization, user, profile, limits, override, parent_model, small_model):
         """(LLMModel|None, note). Precedence: validated override > org setting > profile pref."""
         from app.ai.sub_agent_profiles import get_profile
-        from app.models.llm_model import LLMModel
         note = None
         if override:
             if not limits["allow_model_override"]:
@@ -606,11 +603,18 @@ class SubAgentService:
             from app.services.conversation_surface import parent_app_surface
             from app.services.machine_turn import unattended_origin
             surface = await parent_app_surface(db, wave.parent_completion_id)
+            # A child runs with its parent's harness: the same limits and
+            # safety settings apply to the whole turn.
+            from app.models.completion import Completion
+            parent_harness_id = (await db.execute(
+                select(Completion.harness_id).where(Completion.id == wave.parent_completion_id)
+            )).scalar_one_or_none()
             prompt = PromptSchema(
                 **surface,
                 content=_child_prompt(row),
                 mode="subagent",
                 model_id=str(row.model_id) if row.model_id else None,
+                harness_id=str(parent_harness_id) if parent_harness_id else None,
                 sub_agent_id=str(row.id),
             )
             try:
@@ -1174,7 +1178,6 @@ async def run_fan_in(wave_id: str) -> None:
             summary += " · deadline reached"
         meta = {"wave_id": str(wave.id), "total": len(children), "counts": counts,
                 "timed_out": wave.status == WAVE_TIMED_OUT}
-        wave_id_str = str(wave.id)
 
         def _on_event(event):
             # Runs in the same session before the agent turn: bind the strip.
@@ -1267,7 +1270,7 @@ async def delegate_model_options(db, organization, user) -> List[Tuple[str, Any]
     models share that name; any remaining clash gets the db id appended, so
     labels are unique and the lookup maps each back to exactly one row.
     """
-    from app.models.llm_model import LLMModel
+    from app.models.llm_model import LLMModel, GENERAL_CHAT_EXCLUDED_KINDS
     from app.models.llm_provider import LLMProvider
     from app.core.permission_resolver import model_open_to_all, filter_models_user_can_use
     rows = (await db.execute(
@@ -1278,7 +1281,7 @@ async def delegate_model_options(db, organization, user) -> List[Tuple[str, Any]
             LLMModel.is_enabled == True,  # noqa: E712
             LLMModel.deleted_at == None,  # noqa: E711
             LLMModel.supports_image_generation == False,  # noqa: E712
-            LLMModel.model_kind.notin_(["decision", "agent"]),
+            LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS),
             LLMProvider.is_enabled == True,  # noqa: E712
             LLMProvider.deleted_at == None,  # noqa: E711
         )
@@ -1468,7 +1471,6 @@ def _fan_in_prompt(wave: SubAgentWave, children: List[SubAgentRun]) -> str:
     ]
     for c in children:
         rec = c.result_json or {}
-        env = c.envelope_json or {}
         lines.append(
             f'  <sub_agent id="{c.id}" title="{_attr(c.title)}" profile="{c.profile}" status="{c.status}" '
             f'exit_reason="{c.exit_reason or ""}" outcome="{rec.get("outcome", "")}" confidence="{rec.get("confidence", "")}" '

@@ -16,10 +16,7 @@ import uuid
 import pytest
 
 from app.services.table_preview_service import MAX_CELL_CHARS, PREVIEW_ROW_LIMIT
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _make_sqlite_db(path, *, big_rows: int):

@@ -25,8 +25,7 @@ from app.ai.tools.schemas.search_evals import (
 )
 from app.core.permission_resolver import resolve_permissions
 from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case, can_edit_case,
-    is_relevant_to_session,
+    eval_agent_scope, holds_any_eval_authority, can_view_case, is_relevant_to_session,
 )
 from app.models.eval import TestCase, TestSuite
 
@@ -118,7 +117,7 @@ class SearchEvalsTool(Tool):
             return
 
         try:
-            resolved = await resolve_permissions(db, str(user.id), str(organization.id))
+            await resolve_permissions(db, str(user.id), str(organization.id))
             # Admission only: org-level OR a grant on at least one agent, the
             # same test the routes apply. Testing has_org_permission alone
             # denied every per-agent eval manager — while the tool catalog,

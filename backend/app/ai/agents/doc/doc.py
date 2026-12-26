@@ -1,13 +1,10 @@
-from app.project_manager import ProjectManager
-import os
+from app.project_manager import ProjectManager  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (agent_execution, build_content, column_stats, completion …)
 from app.models.file import File
 from app.models.llm_model import LLMModel
 from app.ai.llm import LLM
-import pandas as pd
 import json
-from pypdf import PdfReader
 from pdfminer.high_level import extract_pages
-from pdfminer.layout import LTTextContainer, LTChar, LTAnno, LTTextLine, LTFigure
+from pdfminer.layout import LTTextContainer
 
 
 class DocAgent:

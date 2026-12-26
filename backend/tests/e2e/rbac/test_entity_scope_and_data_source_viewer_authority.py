@@ -29,10 +29,7 @@ from app.models.connection import Connection
 from app.models.data_source import DataSource
 from app.models.entity import Entity
 from tests.e2e.rbac.test_rbac_entity_creation import _create_report, _run, _seed_step
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 @pytest.fixture

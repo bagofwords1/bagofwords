@@ -155,6 +155,33 @@
               </button>
             </div>
 
+            <!-- User headers: the signed-in user's identity, resolved per call -->
+            <div data-test="api-user-headers">
+              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                {{ $t('data.userHeaders') }}
+                <span class="text-ink-muted font-normal">({{ $t('data.userHeadersHint') }})</span>
+              </label>
+              <div class="space-y-1.5">
+                <div v-for="(r, i) in userHeaderRules" :key="'u'+i" class="flex items-center gap-1.5" :data-test="'user-header-row-'+i">
+                  <input v-model="r.header" type="text" :placeholder="$t('data.headerName')" data-test="user-header-name" class="w-2/5 shrink-0 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <span class="text-ink-muted text-xs inline-block rtl-flip">←</span>
+                  <select v-model="r.kind" data-test="user-header-source" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <option v-for="s in USER_HEADER_SOURCES" :key="s.value" :value="s.value">{{ s.label }}</option>
+                  </select>
+                  <input v-if="userHeaderNeedsKey(r.kind)" v-model="r.key" type="text" :list="r.kind === 'membership.attr' ? 'api-attr-suggestions' : undefined" :placeholder="r.kind === 'static' ? $t('data.srcValuePh') : $t('data.srcAttributePh')" data-test="user-header-key" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <button type="button" @click="userHeaderRules.splice(i, 1)" class="text-ink-muted hover:text-red-500 p-0.5">
+                    <UIcon name="heroicons-x-mark" class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <datalist id="api-attr-suggestions">
+                <option v-for="a in attrSuggestions" :key="a" :value="a" />
+              </datalist>
+              <button type="button" data-test="add-user-header" @click="userHeaderRules.push({ header: '', kind: 'user.email', key: '' })" class="mt-1.5 text-2xs text-blue-600 hover:text-blue-800">
+                {{ $t('data.addUserHeader') }}
+              </button>
+            </div>
+
             <!-- Advanced: CSRF token flow (SAP Gateway & friends), Verify SSL -->
             <details class="text-xs" :open="form.csrf_token_flow || !form.verify_ssl">
               <summary class="cursor-pointer text-gray-500 dark:text-gray-400">{{ $t('data.advancedSettings') }}</summary>
@@ -440,6 +467,50 @@ const form = reactive({
 })
 
 const customHeaders = reactive<{ key: string; value: string }[]>([])
+
+// --- User headers (config.header_injection) -------------------------------
+// Each rule sends one whitelisted piece of the signed-in user's identity as a
+// header. Rows carry the source split as {kind, key}; the backend's grammar is
+// one string ("membership.attr:department", "static:BagOfWords"). Same
+// grammar as the MCP connection form.
+const USER_HEADER_SOURCES = computed(() => [
+  { value: 'user.email', label: t('data.srcUserEmail') },
+  { value: 'user.name', label: t('data.srcUserName') },
+  { value: 'user.id', label: t('data.srcUserId') },
+  { value: 'membership.role', label: t('data.srcMembershipRole') },
+  { value: 'membership.attr', label: t('data.srcDirectoryAttr') },
+  { value: 'static', label: t('data.srcStaticValue') },
+])
+const userHeaderRules = reactive<{ header: string; kind: string; key: string }[]>([])
+const attrSuggestions = ref<string[]>([])
+function userHeaderNeedsKey(kind: string): boolean { return kind === 'membership.attr' || kind === 'static' }
+function buildUserHeaders(): { header: string; source: string }[] {
+  return userHeaderRules
+    .filter(r => (r.header || '').trim())
+    .map(r => ({
+      header: r.header.trim(),
+      source: r.kind === 'membership.attr' ? `membership.attr:${(r.key || '').trim()}`
+        : r.kind === 'static' ? `static:${r.key || ''}`
+        : r.kind,
+    }))
+}
+function hydrateUserHeaders(rules: any) {
+  userHeaderRules.splice(0)
+  for (const r of (Array.isArray(rules) ? rules : [])) {
+    const source = String(r?.source || '')
+    if (source.startsWith('membership.attr:')) userHeaderRules.push({ header: r.header || '', kind: 'membership.attr', key: source.slice('membership.attr:'.length) })
+    else if (source.startsWith('static:')) userHeaderRules.push({ header: r.header || '', kind: 'static', key: source.slice('static:'.length) })
+    else userHeaderRules.push({ header: r.header || '', kind: source || 'user.email', key: '' })
+  }
+}
+// Best-effort: suggest the org's synced directory attributes.
+onMounted(async () => {
+  try {
+    const r = await useMyFetch('/organization/identity/entra-profile-sync', { method: 'GET' })
+    const cfg = r.data.value as any
+    if (cfg?.fields?.length) attrSuggestions.value = cfg.fields
+  } catch {}
+})
 
 // --- Icon picker ---
 const iconPickerOpen = ref(false)
@@ -757,6 +828,7 @@ watch(() => props.editConnection, async (conn) => {
         for (const [key, value] of Object.entries(hdrs)) {
           customHeaders.push({ key, value: String(value) })
         }
+        hydrateUserHeaders(config.header_injection)
         return
       }
     } catch {}
@@ -867,6 +939,8 @@ function buildConfig(): Record<string, any> {
     base_url: form.base_url,
     auth_type: form.auth_type,
     headers: buildHeaders(),
+    // Always sent, so removing the last rule clears the saved ones.
+    header_injection: buildUserHeaders(),
     endpoints: buildEndpoints(),
   }
   if (form.icon) cfg.icon = form.icon

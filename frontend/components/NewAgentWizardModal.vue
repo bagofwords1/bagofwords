@@ -12,6 +12,7 @@
           <UIcon name="heroicons-x-mark" class="w-5 h-5" />
         </button>
       </div>
+      <p v-if="folderName" v-show="!expanded" class="mb-1 flex items-center gap-1.5 text-sm text-ink" data-testid="wizard-folder"><UIcon name="i-heroicons-folder" class="size-4 text-ink-muted" />{{ $t('agentChart.creatingIn', { name: folderName }) }}</p>
       <p v-show="!expanded" class="text-sm text-gray-500 dark:text-gray-400">Set data source, select tables, and define additional context</p>
 
       <!-- Stepper -->
@@ -208,7 +209,7 @@ import GitBranchIcon from '~/components/icons/GitBranchIcon.vue'
 import InstructionEditor from '~/components/instructions/InstructionEditor.vue'
 import { connectionCatalogLabel } from '~/composables/useCatalogCount'
 
-const props = defineProps<{ modelValue: boolean, folderId?: string | null }>()
+const props = defineProps<{ modelValue: boolean, folderId?: string | null, folderName?: string }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'finished', dsId: string): void

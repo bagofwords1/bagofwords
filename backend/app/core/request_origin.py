@@ -40,6 +40,17 @@ def current() -> Optional[tuple[str, str]]:
     return _origin.get()
 
 
+def conversation_application_id(report=None) -> Optional[str]:
+    """The connected application a conversation came through: the report's
+    stamp (so follow-ups and background runs keep it), else the app the current
+    request came through (MCP tools without a report)."""
+    stamped = getattr(report, "origin_app_id", None) if report is not None else None
+    if stamped:
+        return stamped
+    origin = current()
+    return origin[1] if origin else None
+
+
 def _stamp(_mapper, _connection, target) -> None:
     origin = _origin.get()
     if origin is not None and getattr(target, "origin_app_type", None) is None:

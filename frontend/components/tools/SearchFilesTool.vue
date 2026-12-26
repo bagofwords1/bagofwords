@@ -80,7 +80,6 @@ const toolHeaderExpanded = activityRef(false)
 
 import { computed, ref } from 'vue'
 import ToolCallParams from '~/components/tools/ToolCallParams.vue'
-import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { useToolConnectionIcon, FILE_SOURCE_TYPES, fileToolNoun } from '~/composables/useToolConnectionIcon'
 import { toolErrorText } from '~/utils/toolError'
 
@@ -100,7 +99,7 @@ const noun = computed(() => fileToolNoun(props.toolExecution?.tool_name))
 // Chat messages show their text, thread and conversation instead of file metadata.
 const isChat = computed(() => noun.value.one === 'message')
 
-const connIcon = useToolConnectionIcon(
+useToolConnectionIcon(
   () => props.toolExecution,
   () => props.dataSources,
   { connectionTypes: FILE_SOURCE_TYPES },
@@ -160,8 +159,6 @@ const indexNote = computed(() => {
   return parts.join(' · ')
 })
 
-const expanded = ref(false)
-
 const expandedItems = ref<Set<number>>(new Set())
 function toggleItem(i: number) {
   if (expandedItems.value.has(i)) expandedItems.value.delete(i)
@@ -169,13 +166,6 @@ function toggleItem(i: number) {
 }
 function isExpanded(i: number) { return expandedItems.value.has(i) }
 
-function formatBytes(n: number): string {
-  if (!n) return ''
-  const units = ['B', 'KB', 'MB', 'GB']
-  let i = 0, v = n
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
-  return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${units[i]}`
-}
 </script>
 
 <style scoped>

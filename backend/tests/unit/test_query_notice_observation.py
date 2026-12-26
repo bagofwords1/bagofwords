@@ -11,7 +11,7 @@ there once the observation has aged out of the planner's full window.
 import pandas as pd
 import pytest
 
-from app.ai.agents.planner.prompt_builder import PromptBuilder
+from app.ai.agents.planner.prompt_parts import PromptParts
 from app.ai.code_execution.code_execution import StreamingCodeExecutor
 from app.ai.schemas.codegen import CodeGenContext, CodeGenRequest
 from app.ai.tools.data_notices import attach_data_notices
@@ -114,7 +114,7 @@ def test_notice_survives_observation_compaction():
     history += [{"tool_name": "describe_tables", "observation": {"summary": f"step {i}"}, "loop_index": i + 1}
                 for i in range(8)]
 
-    compacted = PromptBuilder._compact_past_observations(history)
+    compacted = PromptParts._compact_past_observations(history)
 
     assert compacted[0]["data_notices"] == flagged["data_notices"]
     assert "data_notices" in compacted[0]["summary"]

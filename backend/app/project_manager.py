@@ -1,13 +1,10 @@
 from app.models.completion import Completion
 from app.models.text_widget import TextWidget
-from sqlalchemy.orm import Session
 import datetime
 import json
 import uuid
 from app.schemas.completion_schema import PromptSchema
-from typing import List, Optional
-from app.services.instruction_service import InstructionService
-from app.schemas.instruction_schema import InstructionCreate, InstructionSchema
+from app.services.instruction_service import InstructionService  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (completion_feedback, connection_tool, llm_provider, rate_limit_event)
 from app.models.instruction import Instruction
 from app.models.widget import Widget
 from app.models.step import Step
@@ -35,6 +32,8 @@ from app.services.visualization_service import VisualizationService
 from app.services.query_service import QueryService
 from app.schemas.visualization_schema import VisualizationCreate
 from app.schemas.view_schema import ViewSchema
+
+logger = logging.getLogger(__name__)
 
 _DB_COMMIT_TIMEOUT_S = 35.0
 
@@ -167,7 +166,7 @@ class ProjectManager:
         in one batched upsert. ``success`` defaults to the step's status.
         Best-effort: never raises. Returns the number of column rows written.
         """
-        from app.services.column_usage_service import ColumnUsageService, TableColumnUsage
+        from app.services.column_usage_service import ColumnUsageService
 
         try:
             ok = (step.status == "success") if success is None else bool(success)
@@ -883,7 +882,7 @@ class ProjectManager:
         await db.execute(stmt)
         await db.commit()
         # No object to refresh after deletion
-        print(f"Deleted existing text widgets for report {report_id}") # Optional logging
+        logger.info(f"Deleted existing text widgets for report {report_id}") # Optional logging
 
     async def append_block_to_active_dashboard_layout(self, db, report_id: str, block: dict):
         """Append or update a block in the active dashboard layout for the report.
@@ -1118,12 +1117,17 @@ class ProjectManager:
         await refresh_for_completion(db, str(completion.id))
         return completion
 
-    async def update_completion_response_score(self, db, completion, response_score, reasoning=None):
-        """Update response score (+ judge rationale) for a completion."""
+    async def update_completion_response_score(self, db, completion, response_score, reasoning=None, answered=None):
+        """Update response score (+ judge rationale) for a completion.
+
+        ``answered`` (answered | partial | unanswered) feeds the run's outcome
+        in monitoring; None when the judge did not run or did not say."""
         completion.response_score = response_score
 
         judge = dict(completion.judge_json or {})
         judge["response"] = {"score": response_score, "reasoning": reasoning or ""}
+        if answered:
+            judge["response"]["answered"] = answered
         completion.judge_json = judge  # reassign so SQLAlchemy detects the JSON change
 
         db.add(completion)
@@ -1359,6 +1363,7 @@ class ProjectManager:
                 action_index=index,
                 tool_name=(intent.get("name") if isinstance(intent, dict) else "unknown_tool"),
                 tool_action=(intent.get("type") if isinstance(intent, dict) else "tool_call"),
+                trigger=(intent.get("trigger") if isinstance(intent, dict) else None),
                 arguments_json=arguments if isinstance(arguments, dict) else {},
                 status="in_progress",
                 started_at=datetime.datetime.utcnow(),
@@ -1371,7 +1376,7 @@ class ProjectManager:
                                   tool_action, arguments_json, attempt_number=1, max_retries=0,
                                   provider_call_id=None, provider_name=None,
                                   provider_signature=None, action_index=None,
-                                  persist_before_dispatch=True):
+                                  persist_before_dispatch=True, kind=None, trigger=None):
         """Persist a tool intent before its side effect is dispatched.
 
         The high-frequency planner path stages intents in the decision commit
@@ -1393,6 +1398,8 @@ class ProjectManager:
             action_index=action_index,
             tool_name=tool_name,
             tool_action=tool_action,
+            kind=kind,
+            trigger=trigger,
             arguments_json=arguments_json,
             status='in_progress',
             started_at=datetime.datetime.utcnow(),

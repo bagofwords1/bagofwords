@@ -11,10 +11,7 @@ from app.models.user import User
 from app.schemas.external_platform_schema import (
     ExternalPlatformCreate, 
     ExternalPlatformUpdate, 
-    ExternalPlatformSchema,
-    SlackConfig,
-    TeamsConfig,
-    EmailConfig
+    ExternalPlatformSchema
 )
 from app.core.telemetry import telemetry
 from app.errors import AppError, ErrorCode
@@ -501,7 +498,7 @@ class ExternalPlatformService:
             try:
                 name = await name_fetcher(channel_id)
             except Exception as e:
-                print(f"record_seen_channel name_fetcher failed (non-fatal): {e}")
+                logger.info(f"record_seen_channel name_fetcher failed (non-fatal): {e}")
 
         now = datetime.datetime.utcnow()
         if existing:
@@ -923,7 +920,7 @@ class ExternalPlatformService:
                     "platform_id": str(platform.id),
                     "platform_type": "email",
                     "is_active": True,
-                    "inbound_enabled": inbound_enabled,
+                    "inbound_enabled": bool(platform_config.get("inbound_enabled")),
                 },
                 user_id=current_user.id,
                 org_id=organization.id,

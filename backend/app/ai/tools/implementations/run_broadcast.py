@@ -39,7 +39,7 @@ class RunBroadcastTool(Tool):
             timeout_seconds=900,
             idempotent=False,
             required_permissions=["create_broadcasts"],
-            allowed_modes=["chat"],
+            allowed_modes=["chat", "training"],
             tags=["broadcast"],
         )
 
@@ -65,8 +65,22 @@ class RunBroadcastTool(Tool):
         out = CreateBroadcastOutput(success=False, status="failed", broadcast_id=spec.broadcast_id)
         try:
             b = await svc.get(db, spec.broadcast_id, organization.id)
-            if spec.recipients_step_id and spec.recipients_step_id != b.recipients_step_id:
-                b = await svc.update(db, organization, b, user, {"recipients_step_id": spec.recipients_step_id})
+            new_step = spec.recipients_step_id
+            if new_step:
+                # Same leniency as create_broadcast: a query/visualization id
+                # or a prefix of the table's ids works; a miss lists the tables.
+                from app.ai.tools.implementations._broadcast_steps import (
+                    describe_tables, load_report_tables, resolve_ref)
+                tables = await load_report_tables(db, str(b.report_id))
+                resolved = resolve_ref(new_step, tables)
+                if resolved is None:
+                    yield ToolEndEvent(type="tool.end", payload={"output": out.model_dump(), "observation": {
+                        "summary": f"Could not run the broadcast: '{new_step}' is not a table in this conversation. "
+                                   + describe_tables(tables, b.key_column), "artifacts": []}})
+                    return
+                new_step = resolved
+            if new_step and new_step != b.recipients_step_id:
+                b = await svc.update(db, organization, b, user, {"recipients_step_id": new_step})
             else:
                 await svc.require_role(db, b, user, "edit")
             run = await svc.start_run(db, b, user, trigger="tool", write_all=True)

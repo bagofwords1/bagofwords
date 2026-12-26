@@ -346,6 +346,19 @@ class ReadFileInput(BaseModel):
     title: Optional[str] = _title_field()
 
 
+class ReadDocumentInput(ReadFileInput):
+    """Only read_file presents documents. Other readers share the base fields."""
+
+    show_in_answer: bool = Field(
+        default=False,
+        description=(
+            "In web chat, set true when the user asks to see or open this PDF "
+            "or image itself. Only select the requested file. Leave false for "
+            "search candidates, summaries, comparisons and background reading."
+        ),
+    )
+
+
 class ReadFilePreview(BaseModel):
     """What the UI should render for this read — decided server-side.
 

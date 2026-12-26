@@ -44,6 +44,11 @@
               @click="connect(ds)"
             >{{ $t('connectors.signIn') }}</UButton>
             <UButton
+              v-if="statusOf(ds) === 'connected' && ds.connections?.length === 1 && ds.connections[0].type === 'exchange_onprem'"
+              size="xs" color="gray" variant="soft" :disabled="!!busyId"
+              @click="connect(ds)"
+            >{{ $t('data.edit') }}</UButton>
+            <UButton
               v-if="statusOf(ds) === 'connected'"
               size="xs" color="gray" variant="soft" :loading="busyId === ds.id + ':out'"
               :data-testid="`browse-signout-${ds.id}`"

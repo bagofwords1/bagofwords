@@ -13,18 +13,12 @@ Covers:
 import pytest
 import uuid
 from datetime import datetime, timedelta
+from tests.fixtures.http import auth_headers as _auth_headers
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-def _auth_headers(token, org_id):
-    return {
-        "Authorization": f"Bearer {token}",
-        "X-Organization-Id": str(org_id),
-    }
-
 
 def _setup_user(create_user, login_user, whoami):
     """Create a user, log in, return (token, org_id, user_id)."""

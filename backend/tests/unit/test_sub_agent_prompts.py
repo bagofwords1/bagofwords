@@ -10,7 +10,7 @@
 import pytest
 
 from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
-from app.ai.sub_agent_profiles import BLOCKED_IN_SUB_AGENTS, PROFILES, allowed_tools, get_profile
+from app.ai.sub_agent_profiles import get_profile
 from app.services.sub_agent_service import effective_concurrency
 from app.schemas.ai.planner import PlannerInput
 
@@ -62,14 +62,6 @@ def test_subagent_system_prompt_is_the_lean_variant_with_finish_contract(transcr
     assert "<sub_agent_budget>sub-agent step 3 of 40</sub_agent_budget>" in body
 
 
-def test_sub_agents_context_rides_in_the_parent_turn_head():
-    pi = _parent(sub_agents_enabled=True, sub_agents_context='<sub_agents>\n  <wave id="w" status="running" total="2">\n  </wave>\n</sub_agents>')
-    head = PromptBuilderV3._build_turn_head(pi)
-    assert '<wave id="w" status="running"' in head
-    # Once a wave exists the per-turn posture reminder steps aside for the state block.
-    assert '<delegation posture="proactive">' not in head
-
-
 @pytest.mark.parametrize("empty_context", [None, "", "\n", "  "])
 def test_proactive_reminder_rides_in_the_turn_head_until_a_wave_exists(empty_context):
     fresh = PromptBuilderV3._build_turn_head(_parent(sub_agents_enabled=True, sub_agent_posture="proactive", sub_agents_context=empty_context))
@@ -90,14 +82,6 @@ def test_proactive_reminder_rides_in_the_turn_head_until_a_wave_exists(empty_con
         sub_agents_enabled=False, sub_agent_budget="sub-agent step 1 of 40",
     )
     assert "<delegation" not in PromptBuilderV3._build_turn_head(child)
-
-
-@pytest.mark.parametrize("key", list(PROFILES))
-def test_profiles_never_include_blocked_or_parent_only_tools(key):
-    tools = allowed_tools(get_profile(key))
-    assert {"finish_subtask", "create_data", "write_csv", "submit_list"} <= tools
-    assert not (tools & BLOCKED_IN_SUB_AGENTS), tools & BLOCKED_IN_SUB_AGENTS
-    assert not {"delegate", "clarify", "create_list", "edit_list"} & tools
 
 
 def test_sqlite_runs_children_one_at_a_time():

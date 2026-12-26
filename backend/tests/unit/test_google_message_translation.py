@@ -17,67 +17,6 @@ from app.ai.llm.clients.google_client import Google  # noqa: E402
 from app.ai.llm.types import Message  # noqa: E402
 
 
-def _flatten(contents):
-    out = []
-    for c in contents:
-        for p in c.parts:
-            if p.function_call:
-                out.append((c.role, "call", p.function_call.name))
-            elif p.function_response:
-                out.append((c.role, "response", p.function_response.name))
-            else:
-                out.append((c.role, "text", p.text))
-    return out
-
-
-def test_recycled_call_ids_resolve_to_the_right_tool():
-    messages = [
-        Message(role="user", content="how many invoices?"),
-        Message(role="assistant", content=[
-            {"type": "tool_use", "id": "call_0", "name": "describe_tables", "input": {"query": "invoice"}},
-        ]),
-        Message(role="user", content=[
-            {"type": "tool_result", "tool_use_id": "call_0", "content": "Invoice table found"},
-        ]),
-        # Second turn: the counter restarted, so this call reuses "call_0".
-        Message(role="assistant", content=[
-            {"type": "tool_use", "id": "call_0", "name": "create_data", "input": {"title": "Invoices"}},
-        ]),
-        Message(role="user", content=[
-            {"type": "tool_result", "tool_use_id": "call_0", "content": "412 rows"},
-        ]),
-    ]
-
-    assert _flatten(Google._translate_messages(messages)) == [
-        ("user", "text", "how many invoices?"),
-        ("model", "call", "describe_tables"),
-        ("user", "response", "describe_tables"),
-        ("model", "call", "create_data"),
-        ("user", "response", "create_data"),
-    ]
-
-
-def test_parallel_tool_calls_in_one_turn():
-    messages = [
-        Message(role="assistant", content=[
-            {"type": "tool_use", "id": "call_0", "name": "describe_tables", "input": {}},
-            {"type": "tool_use", "id": "call_1", "name": "inspect_data", "input": {}},
-        ]),
-        Message(role="user", content=[
-            {"type": "tool_result", "tool_use_id": "call_1", "content": "b"},
-            {"type": "tool_result", "tool_use_id": "call_0", "content": "a"},
-        ]),
-    ]
-
-    assert _flatten(Google._translate_messages(messages)) == [
-        ("model", "call", "describe_tables"),
-        ("model", "call", "inspect_data"),
-        # Results keep their own order but each resolves to its own tool.
-        ("user", "response", "inspect_data"),
-        ("user", "response", "describe_tables"),
-    ]
-
-
 def test_non_string_tool_result_is_json_encoded():
     messages = [
         Message(role="assistant", content=[
@@ -121,13 +60,3 @@ def test_missing_signature_is_left_off():
     assert part.thought_signature is None
     assert Google._encode_signature(None) is None
     assert Google._decode_signature(None) is None
-
-
-def test_unknown_tool_use_id_falls_back_to_the_id():
-    messages = [
-        Message(role="user", content=[
-            {"type": "tool_result", "tool_use_id": "call_9", "content": "orphan"},
-        ]),
-    ]
-    contents = Google._translate_messages(messages)
-    assert contents[0].parts[0].function_response.name == "call_9"

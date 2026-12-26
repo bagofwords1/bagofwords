@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional, Union
+from typing import Literal, Optional, Union
 
 
 @dataclass
@@ -62,6 +62,18 @@ class ImageOutput:
     media_type: str = "image/png"
     revised_prompt: Optional[str] = None
     usage: "LLMUsage" = field(default_factory=lambda: LLMUsage())
+
+
+@dataclass
+class Transcription:
+    """Speech turned into text by a transcription model.
+
+    ``seconds`` is the length of the audio as the provider billed it;
+    ``language`` the code it detected (None when it does not say).
+    """
+    text: str
+    seconds: float = 0.0
+    language: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

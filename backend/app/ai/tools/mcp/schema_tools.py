@@ -147,6 +147,9 @@ class EditSchemaMCPTool(MCPTool):
     """Choose which tables (and columns) an agent uses."""
 
     name = "edit_schema"
+    # Can take tables away from an agent.
+    read_only_hint = False
+    destructive_hint = True
     description = (
         "Change which tables an agent (data source) uses: `activate` / `deactivate` take table names "
         "(or ids) from describe_tables. `excluded_columns` maps a table id to the COMPLETE list of "

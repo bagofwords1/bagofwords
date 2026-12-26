@@ -1,14 +1,11 @@
 import logging
-from collections import defaultdict
-from fastapi import HTTPException, Depends
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, func, delete, or_
+from sqlalchemy import select, update, func, delete
 from datetime import datetime
 from typing import Optional, Dict, List, Any
-import tempfile
 import asyncio
 import shutil
-from pathlib import Path
 
 from app.models.metadata_indexing_job import MetadataIndexingJob
 from app.models.metadata_resource import MetadataResource

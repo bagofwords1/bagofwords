@@ -33,5 +33,13 @@ Seeded states worth knowing when reading the data:
 - `inventory` — ResourceQuota; ConfigMap with a planted connection string (must never surface)
 - `widgets.example.com` CRD with two instances → `crd::example.com/Widget`
 
-Re-capture: run the seed script, then the capture loop recorded in
-`docs/feedback-loops/kubernetes-connector.md`.
+Re-capture: run the seed script, then:
+
+```bash
+KC=/tmp/bow-agent/kubernetes-access.yaml; D=backend/tests/unit/fixtures/kubernetes
+cap() { out="$D/$1.json"; shift; kubectl --kubeconfig $KC get "$@" -o json | python3 -c "
+import json,sys; d=json.load(sys.stdin)
+for it in d.get('items',[]): (it.get('metadata') or {}).pop('managedFields', None)
+json.dump(d, open('$out','w'), indent=1, sort_keys=True)"; }
+cap api_v1_pods pods -A            # …one per table; the full list is above
+```

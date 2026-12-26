@@ -3,6 +3,7 @@ Connection Routes - Admin-only CRUD for database connections.
 Connections are the underlying database connections that Domains (DataSources) link to.
 """
 import asyncio
+import logging
 
 from datetime import datetime
 
@@ -24,6 +25,7 @@ from app.models.connection_table import ConnectionTable, KIND_BOW, KIND_TABLE
 from app.models.connection_tool import ConnectionTool
 from app.models.data_source import DataSource
 from app.dependencies import get_current_organization
+from app.data_sources.gateway_headers import mask_config
 from app.services.connection_service import ConnectionService, connectors_deleted_with
 from app.services.ssh_host_keys import SSHHostKeyRequest, discover_host_keys
 from app.core.permissions_decorator import (
@@ -582,7 +584,7 @@ async def get_connection(
         auth_policy=connection.auth_policy,
         allowed_user_auth_modes=allowed_user_auth_modes,
         member_bindings=(connection.member_bindings or None) if can_manage else None,
-        config=config or {},
+        config=mask_config(config or {}),
         last_synced_at=_iso_utc(connection.last_synced_at),
         organization_id=str(connection.organization_id),
         table_count=0 if connection.type in _TOOL_PROVIDER_TYPES else _catalog_tables,
@@ -719,6 +721,23 @@ async def update_connection(
     )
 
 
+@router.get("/{connection_id}/dashboards")
+@requires_resource_permission('connection', 'manage_connection')
+async def get_connection_delete_dashboards(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """For the warning before a connection is deleted: the published
+    dashboards that use it through any agent it is linked to (names only of
+    those the caller may open), and how many more may."""
+    from app.services.connection_dependencies import dashboards_using_connection_anywhere, visible_to
+
+    found = await dashboards_using_connection_anywhere(db, str(organization.id), connection_id)
+    return await visible_to(db, found, current_user)
+
+
 @router.delete("/{connection_id}")
 @requires_resource_permission('connection', 'manage_connection')
 async def delete_connection(
@@ -781,6 +800,7 @@ async def test_connection_params(
         config=data.config,
         credentials=data.credentials,
         shared_credentials=getattr(data, "auth_policy", None) != "user_required",
+        form_config=True,
     )
     return result
 
@@ -1255,7 +1275,6 @@ async def reindex_connection(
     Idempotent by default — returns the in-flight row if one exists.
     Pass `?force=true` to cancel any stuck row and start fresh.
     """
-    from datetime import datetime
     connection = await connection_service.get_connection(db, connection_id, organization)
 
     # A per-user OAuth connector has no credentials of its own to crawl with —
@@ -1317,8 +1336,6 @@ async def refresh_my_connection_schema(
     only what they can see, so a Fabric/OBO user can pull in tables they gained
     access to without an admin reindex.
     """
-    import logging
-    logger = logging.getLogger(__name__)
     connection = await connection_service.get_connection(db, connection_id, organization)
     await _ensure_can_read_connection(db, organization, current_user, connection)
 
@@ -1544,7 +1561,7 @@ async def cancel_connection_indexing(
     catalog sync (connection managers only). What the run finished is kept and
     the next reindex continues from it.
     """
-    connection = await connection_service.get_connection(db, connection_id, organization)
+    await connection_service.get_connection(db, connection_id, organization)
     row = await indexing_service.request_cancel(db, connection_id, user_id=user_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No active indexing to cancel")
@@ -1875,7 +1892,7 @@ async def preview_custom_query(
             db, connection, payload.definition_sql, current_user, target=payload.target,
             refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
             schedule=payload.model_dump(
-                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time", "refresh_cron"}),
         ),
         user_id=str(current_user.id), organization_id=str(organization.id), kind="custom_query_preview",
     )
@@ -2024,6 +2041,7 @@ async def create_custom_query(
         refresh_schedule_mode=payload.refresh_schedule_mode,
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
+        refresh_cron=payload.refresh_cron,
         current_user=current_user,
         organization=organization,
         activate_for_datasource_id=payload.activate_for_datasource_id,
@@ -2069,6 +2087,7 @@ async def update_custom_query(
         refresh_schedule_mode=payload.refresh_schedule_mode,
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
+        refresh_cron=payload.refresh_cron,
         current_user=current_user,
         wait=wait,
         organization_timezone=await custom_query_service._org_timezone(db, organization),

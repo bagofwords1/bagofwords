@@ -50,7 +50,7 @@ import Spinner from '@/components/Spinner.vue'
 import ProductUpdatesOptIn from '@/components/ProductUpdatesOptIn.vue'
 const { updateOnboarding } = useOnboarding()
 const router = useRouter()
-const { fetchOnboarding, onboarding } = useOnboarding()
+const { fetchOnboarding } = useOnboarding()
 const loading = ref(true)
 const productUpdatesAsk = ref(false)
 const productUpdates = ref(false)

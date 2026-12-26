@@ -58,6 +58,8 @@ from app.data_sources.clients.teams_meetings import (
     TRANSCRIPT_SCOPES,
     TeamsMeetingsMixin,
 )
+from app.utils.one_line import one_line as _short
+from app.utils.one_line import snippet as _snippet
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +118,6 @@ def _dt(value: Optional[str]) -> Optional[datetime]:
         return None
 
 
-def _snippet(text: str, n: int = 60) -> str:
-    one = " ".join((text or "").split())
-    return one if len(one) <= n else one[: n - 1] + "…"
-
-
 def _fmt_time(value: Optional[str]) -> str:
     moment = _dt(value)
     return moment.strftime("%Y-%m-%d %H:%M UTC") if moment else (value or "")
@@ -146,11 +143,6 @@ def parse_teams_id(value: str) -> Dict[str, Optional[str]]:
         "returned by search_chat_messages / list_chat_messages (e.g. "
         "'channel:<team>/<channel>/<message>' or 'chat:<chat>/<message>')."
     )
-
-
-def _short(text, n=80) -> str:
-    t = " ".join(str(text or "").split())
-    return t if len(t) <= n else t[: n - 1] + "…"
 
 
 def _teams_body(text: str) -> dict:

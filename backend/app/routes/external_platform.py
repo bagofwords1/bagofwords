@@ -10,7 +10,6 @@ from app.dependencies import get_current_organization
 from app.core.permissions_decorator import requires_permission
 from app.services.external_platform_service import ExternalPlatformService
 from app.schemas.external_platform_schema import (
-    ExternalPlatformCreate,
     ExternalPlatformUpdate,
     ExternalPlatformSchema,
     SlackConfig,

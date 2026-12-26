@@ -15,6 +15,7 @@ class ErrorCode(str, Enum):
     APPLICATION_AGENT_FORBIDDEN = "APPLICATION_AGENT_FORBIDDEN"
     APPLICATION_MANAGEMENT_FORBIDDEN = "APPLICATION_MANAGEMENT_FORBIDDEN"
     INSTRUCTION_APPLICATIONS_INVALID = "INSTRUCTION_APPLICATIONS_INVALID"
+    INSTRUCTION_CHANNELS_INVALID = "INSTRUCTION_CHANNELS_INVALID"
     SAML_UNAVAILABLE = "saml_unavailable"
     SAML_LOGIN_FAILED = "saml_login_failed"
     ARTIFACT_RESOURCE_VALIDATION = "ARTIFACT_RESOURCE_VALIDATION"
@@ -43,13 +44,31 @@ class ErrorCode(str, Enum):
     API_KEY_DISABLED_BY_ORG = "api_key.disabled_by_org"
     VERIFICATION_INVALID = "verification.invalid"
 
+    # Harnesses
+    HARNESS_NOT_FOUND = "harness.not_found"
+    HARNESS_FORBIDDEN = "harness.forbidden"
+    HARNESS_NAME_TAKEN = "harness.name_taken"
+    HARNESS_CONFIG_INVALID = "harness.config_invalid"
+    HARNESS_AGENT_FORBIDDEN = "harness.agent_forbidden"
+    HARNESS_DEFAULT_MUST_BE_GLOBAL = "harness.default_must_be_global"
+    HARNESS_NOT_AVAILABLE = "harness.not_available"
+    HARNESS_SETTING_LOCKED = "harness.setting_locked"
+    HARNESS_SETTING_LOOSER = "harness.setting_looser"
+    HARNESS_PUBLISH_FORBIDDEN = "harness.publish_forbidden"
+    HARNESS_DECISION_NOT_FOUND = "harness.decision_not_found"
+    HARNESS_DECISION_LOCKED = "harness.decision_locked"
+    HARNESS_DECISION_LIMIT = "harness.decision_limit"
+    HARNESS_DECISION_TARGET_INVALID = "harness.decision_target_invalid"
+
     # Organization
     ORG_NOT_FOUND = "organization.not_found"
     ORG_HEADER_REQUIRED = "organization.required"
     LOCALE_INVALID = "locale.invalid"
     MCP_DISABLED = "mcp.disabled"
     SHARING_PUBLIC_DISABLED = "sharing.public_disabled"
+    SHARING_ORG_WIDE_NOT_ALLOWED = "sharing.org_wide_not_allowed"
     MCP_DYNAMIC_PARAMS_INVALID = "mcp.dynamic_params_invalid"
+    CONNECTION_USER_HEADERS_INVALID = "connection.user_headers_invalid"
 
     # Host applications and embedded artifacts
     HOST_APP_NOT_FOUND = "host_app.not_found"
@@ -112,6 +131,7 @@ class ErrorCode(str, Enum):
     ENTITY_NOT_FOUND = "entity.not_found"
     ENTITY_RUN_FAILED = "entity.run_failed"
     ENTITY_MONITORING_RUN_REFUSED = "entity.monitoring_run_refused"
+    ENTITY_ACCESS_RULE_REFUSED = "entity.access_rule_refused"
     ARTIFACT_NOT_FOUND = "artifact.not_found"
     DASHBOARD_NOT_PUBLISHED = "dashboard.not_published"
     DASHBOARD_SHARE_REQUIRES_PUBLISH = "dashboard.share_requires_publish"
@@ -244,6 +264,9 @@ class ErrorCode(str, Enum):
     INSTRUCTION_LABEL_NOT_FOUND = "instruction.label_not_found"
     INSTRUCTION_DIRECTORY_NOT_FOUND = "instruction.directory_not_found"
     INSTRUCTION_WOULD_HAVE_NO_TARGET = "instruction.would_have_no_target"
+    INSTRUCTION_IMPORT_INVALID_FILE = "instruction_import.invalid_file"
+    INSTRUCTION_IMPORT_TOO_LARGE = "instruction_import.too_large"
+    INSTRUCTION_IMPORT_EMPTY = "instruction_import.empty"
     INTEGRATION_NOT_FOUND = "integration.not_found"
     INTEGRATION_CONNECTED_ELSEWHERE = "integration.connected_elsewhere"
 
@@ -340,6 +363,14 @@ class ErrorCode(str, Enum):
     FRAME_ANCESTORS_INVALID = "frame_ancestors.invalid"
     FRAME_ANCESTORS_TOO_MANY = "frame_ancestors.too_many"
 
+    # Organization branding (Settings → Branding)
+    THEME_COLOR_INVALID = "theme.color_invalid"
+    THEME_BACKGROUND_NEEDS_DARK = "theme.background_needs_dark"
+    THEME_BACKGROUND_TOO_LIGHT = "theme.background_too_light"
+    THEME_IMAGE_UNSUPPORTED = "theme.image_unsupported"
+    THEME_IMAGE_TOO_LARGE = "theme.image_too_large"
+    THEME_IMAGE_INVALID = "theme.image_invalid"
+
     # Connections
     CONNECTION_CONFIG_INVALID = "connection.config_invalid"
     # Custom API: import tools from an OpenAPI / Swagger spec
@@ -351,3 +382,5 @@ class ErrorCode(str, Enum):
     SLACK_CHANNELS_TOO_MANY = "connection.slack_channels_too_many"
     SLACK_CHANNELS_NOT_IDS = "connection.slack_channels_not_ids"
     SLACK_CHANNELS_UNAVAILABLE = "connection.slack_channels_unavailable"
+    NEW_TABLES_UNSUPPORTED = "data_source.new_tables_unsupported"
+    NEW_TABLES_PATTERNS_INVALID = "data_source.new_tables_patterns_invalid"

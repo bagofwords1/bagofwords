@@ -17,7 +17,6 @@ Run:
     BOW_DATABASE_URL=sqlite:///db/test_pagination.db \
       .venv/bin/python -m pytest tests/e2e/test_completions_v2_pagination.py -v -s
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -29,13 +28,10 @@ from app.models.user import User
 from app.models.report import Report
 from app.models.completion import Completion
 from app.services.completion_service import CompletionService
+from tests.fixtures.aio import run as _run
 
 
 N_TURNS = 30  # 60 completions total
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed(collide: bool):

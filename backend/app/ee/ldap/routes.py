@@ -2,7 +2,7 @@
 # Licensed under the BOW Enterprise License
 # See backend/app/ee/LICENSE for details
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_async_db, get_current_organization

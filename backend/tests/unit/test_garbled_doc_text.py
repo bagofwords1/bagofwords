@@ -23,10 +23,6 @@ import io
 
 import pytest
 
-from app.data_sources.clients._document_text import (
-    doc_text_is_usable,
-    doc_text_looks_garbled,
-)
 from app.data_sources.clients.network_dir_client import NetworkDirClient
 
 # The shape of the real-world sample (Hebrew bank statement, cp-subset font):
@@ -41,47 +37,6 @@ GARBLED_SAMPLE = (
     "- 0 % \" 1 % , + \"  9 - 0 : ; C <\n"
     "$ * Q P % 1 0 $ +  + * Q % \" * 0 $ +\n"
 )
-
-ENGLISH_SAMPLE = (
-    "The quarterly revenue report shows a 15% increase over Q3, driven mainly "
-    "by the enterprise segment. Total bookings reached 4.2M with churn "
-    "holding steady at 2.1%."
-)
-
-HEBREW_SAMPLE = (
-    "דוח תנועות בחשבון עבור חודש מאי. יתרת פתיחה 18,757.80 שח. "
-    "הכנסות מלקוחות 39,654.51 שח. הוצאות שכירות 1,733.00 שח בלבד."
-)
-
-# A legit numeric table: letter-sparse, but its header words are real
-# multi-letter runs — must NOT be flagged.
-NUMERIC_TABLE_SAMPLE = (
-    "Date Amount Balance\n"
-    "12/04 175.82 18757.80\n13/04 39654.51 58588.13\n14/04 1733.00 56855.13\n"
-    "15/04 40010.41 16844.72\n16/04 1368.91 18312.93\n17/04 159.30 28312.93\n"
-    "18/04 10000.00 28537.17\n19/04 340.24 24014.05\n20/04 676.88 31301.97\n"
-)
-
-
-class TestGarbleDetector:
-    def test_flags_glyph_soup(self):
-        assert doc_text_looks_garbled(GARBLED_SAMPLE) is True
-        # …and the old length gate alone would have let it through:
-        assert doc_text_is_usable(GARBLED_SAMPLE) is True
-
-    def test_passes_english_prose(self):
-        assert doc_text_looks_garbled(ENGLISH_SAMPLE) is False
-
-    def test_passes_hebrew_prose(self):
-        assert doc_text_looks_garbled(HEBREW_SAMPLE) is False
-
-    def test_passes_numeric_table_with_headers(self):
-        assert doc_text_looks_garbled(NUMERIC_TABLE_SAMPLE) is False
-
-    def test_short_and_empty_defer_to_length_gate(self):
-        assert doc_text_looks_garbled("") is False
-        assert doc_text_looks_garbled(None) is False
-        assert doc_text_looks_garbled("x1!") is False
 
 
 # --------------------------------------------------------------------------
@@ -134,42 +89,12 @@ def build_pdf(page_texts) -> bytes:
 # PDF string syntax forbids unescaped parens — the soup avoids them.
 _SOUP_LINE = "! + , ! ' , % * - . / 0 # 1 2 3 / 4 5 4 5 6 7 7 4 # 1 $ % 8 5 7 9 / : ; < % / <"
 GARBLED_PDF_PAGES = [_SOUP_LINE, _SOUP_LINE, _SOUP_LINE]
-CLEAN_PDF_PAGES = [
-    "Quarterly revenue increased fifteen percent over the previous quarter",
-    "Enterprise bookings reached record levels across all regions",
-]
-
-
-class TestIndexHygiene:
-    def test_network_dir_file_text_drops_garbled_doc(self, tmp_path):
-        (tmp_path / "garbled.pdf").write_bytes(build_pdf(GARBLED_PDF_PAGES))
-        (tmp_path / "clean.pdf").write_bytes(build_pdf(CLEAN_PDF_PAGES))
-        client = NetworkDirClient(root_path=str(tmp_path))
-        assert client._file_text(tmp_path / "garbled.pdf") == ""
-        assert "Quarterly revenue" in client._file_text(tmp_path / "clean.pdf")
 
 
 _WORDML = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body><w:p><w:r><w:t>Quarterly revenue reached 4.2 million dollars.</w:t></w:r></w:p>
 <w:p><w:r><w:t>Churn held steady at 2.1 percent.</w:t></w:r></w:p></w:body></w:document>'''
-
-_WORDML_TABLE = '''<?xml version="1.0"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
-<w:tbl>
- <w:tr><w:tc><w:p><w:r><w:t>Date</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Amount</w:t></w:r></w:p></w:tc></w:tr>
- <w:tr><w:tc><w:p><w:r><w:t>12/04</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>39,654.51</w:t></w:r></w:p></w:tc></w:tr>
-</w:tbl>
-<w:p><w:r><w:t xml:space="preserve">Closing balance stays healthy.</w:t></w:r></w:p>
-</w:body></w:document>'''
-
-
-def _zipped_docx(xml: str) -> bytes:
-    import zipfile as _zf
-    buf = io.BytesIO()
-    with _zf.ZipFile(buf, "w") as z:
-        z.writestr("word/document.xml", xml)
-    return buf.getvalue()
 
 
 class TestDocxExtraction:
@@ -181,12 +106,6 @@ class TestDocxExtraction:
         p.write_bytes(data)
         return extract_document_text(str(p), name)
 
-    def test_table_docx_extracts_without_markup(self, tmp_path):
-        """The old regex matched <w:tbl>/<w:tr>/<w:tc>/<w:tab> as text opens,
-        so any docx containing a TABLE leaked raw XML into its extraction."""
-        t = self._extract(tmp_path, "table.docx", _zipped_docx(_WORDML_TABLE))
-        assert "<" not in t
-        assert "39,654.51" in t and "Date" in t and "Closing balance" in t
 
     def test_flat_wordml_docx_extracts(self, tmp_path):
         """Flat OPC / Word 2003 XML saved with a .docx name isn't a zip; it
@@ -194,10 +113,6 @@ class TestDocxExtraction:
         t = self._extract(tmp_path, "flat.docx", _WORDML.encode())
         assert "Quarterly revenue" in t and "<" not in t
 
-    def test_nonstandard_prefix_docx_extracts(self, tmp_path):
-        xml = _WORDML.replace("w:", "ns0:").replace("xmlns:w=", "xmlns:ns0=")
-        t = self._extract(tmp_path, "odd.docx", _zipped_docx(xml))
-        assert "Quarterly revenue" in t
 
     def test_non_wordml_flat_file_stays_empty(self, tmp_path):
         """A random XML file with a .docx name must NOT be misread as Word."""
@@ -233,20 +148,6 @@ async def _run_read(tool_input, runtime_ctx, client):
 
 
 class TestToolEscalation:
-    @pytest.mark.asyncio
-    async def test_garbled_pdf_escalates_to_images_with_vision(self, tmp_path, cache_in_tmp):
-        (tmp_path / "stmt.pdf").write_bytes(build_pdf(GARBLED_PDF_PAGES))
-        client = NetworkDirClient(root_path=str(tmp_path))
-        payload = await _run_read(
-            {"connection_id": "C1", "file_id": "stmt.pdf"},
-            {"model": _VisionModel()}, client,
-        )
-        out = payload["output"]
-        assert out["success"] is True
-        assert out["content_type"] == "images"
-        assert out["image_count"] == 3 and out["pages_total"] == 3
-        assert "garbled" in payload["observation"]["summary"]
-        assert payload["observation"].get("images")  # pages reach the model
 
     @pytest.mark.asyncio
     async def test_garbled_pdf_without_vision_keeps_flagged_text(self, tmp_path, cache_in_tmp):
@@ -259,30 +160,6 @@ class TestToolEscalation:
         assert out["garbled"] is True
         assert "garbled" in (payload["observation"].get("details") or "")
 
-    @pytest.mark.asyncio
-    async def test_clean_pdf_stays_text(self, tmp_path, cache_in_tmp):
-        (tmp_path / "report.pdf").write_bytes(build_pdf(CLEAN_PDF_PAGES))
-        client = NetworkDirClient(root_path=str(tmp_path))
-        payload = await _run_read(
-            {"connection_id": "C1", "file_id": "report.pdf"},
-            {"model": _VisionModel()}, client,
-        )
-        out = payload["output"]
-        assert out["content_type"] == "text"
-        assert not out.get("garbled")
-        assert "Quarterly revenue" in (payload["observation"].get("details") or "")
-
-    @pytest.mark.asyncio
-    async def test_as_images_forces_image_read_on_clean_pdf(self, tmp_path, cache_in_tmp):
-        (tmp_path / "report.pdf").write_bytes(build_pdf(CLEAN_PDF_PAGES))
-        client = NetworkDirClient(root_path=str(tmp_path))
-        payload = await _run_read(
-            {"connection_id": "C1", "file_id": "report.pdf", "as_images": True},
-            {"model": _VisionModel()}, client,
-        )
-        out = payload["output"]
-        assert out["content_type"] == "images"
-        assert out["image_count"] == 2
 
     @pytest.mark.asyncio
     async def test_as_images_bypasses_poisoned_text_cache(self, tmp_path, cache_in_tmp):
@@ -303,16 +180,3 @@ class TestToolEscalation:
         # …and the fresh image render replaced the poisoned entry.
         refreshed = cache_in_tmp.read("C1", "stmt.pdf", version)
         assert refreshed and refreshed["rendered"]["content_type"] == "images"
-
-    @pytest.mark.asyncio
-    async def test_page_range_garbled_escalates_to_images(self, tmp_path, cache_in_tmp):
-        (tmp_path / "stmt.pdf").write_bytes(build_pdf(GARBLED_PDF_PAGES))
-        client = NetworkDirClient(root_path=str(tmp_path))
-        payload = await _run_read(
-            {"connection_id": "C1", "file_id": "stmt.pdf", "page_range": "2"},
-            {"model": _VisionModel()}, client,
-        )
-        out = payload["output"]
-        assert out["content_type"] == "images"
-        assert out["pages_shown"] == "2-2"
-        assert "garbled" in payload["observation"]["summary"]

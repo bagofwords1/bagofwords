@@ -12,10 +12,7 @@ import uuid
 import pytest
 
 from tests.unit.test_google_drive_service_account import sample_drive, service_account_key
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 @pytest.fixture

@@ -160,12 +160,6 @@ function formatResourceType(resourceType: string): string {
   return resourceType.replace('lookml_', '').replace('_', ' ').toUpperCase();
 }
 
-function truncateText(text: string, maxLength: number): string {
-  if (!text) return '';
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '...';
-}
-
 function formatFieldType(resourceType: string): string {
   if (!resourceType) return '';
   return resourceType.replace('lookml_', '').replace('_', ' ').toUpperCase();

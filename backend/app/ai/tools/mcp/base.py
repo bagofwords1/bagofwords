@@ -112,6 +112,8 @@ class MCPTool(ABC):
     # MCP tool annotation hints (spec: annotations.readOnlyHint /
     # destructiveHint). Clients — including BOW itself connecting to another
     # BOW — use them to decide which tools need approval. None = not declared.
+    # Every tool declares read_only_hint, and one that writes also declares
+    # destructive_hint: clients decide from them what to ask the user about.
     read_only_hint: Optional[bool] = None
     destructive_hint: Optional[bool] = None
 
@@ -409,7 +411,6 @@ class MCPTool(ABC):
         Returns:
             TrackingContext with platform, completions, and agent_execution
         """
-        from app.project_manager import ProjectManager
         from app.settings.config import settings
         
         # Get or create MCP platform

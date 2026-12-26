@@ -175,7 +175,6 @@ def test_connection_refresh_schema(
 
     # Wait for the in-flight indexing run (first run may already be in flight
     # from connection creation; reindex returns that one if so).
-    import time as _time
     from tests.e2e.test_connection_indexing import _poll_until_terminal
     final = _poll_until_terminal(test_client, connection["id"], user_token, org_id)
     assert final["status"] == "completed", final

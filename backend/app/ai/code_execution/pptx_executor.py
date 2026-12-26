@@ -10,7 +10,6 @@ import ast
 import logging
 import tempfile
 from pathlib import Path
-from contextlib import redirect_stdout
 from typing import Dict, Any, List, Tuple, Optional
 
 # python-pptx imports
@@ -23,7 +22,6 @@ from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
 from pptx.chart.data import CategoryChartData, ChartData
 
 from app.ai.code_execution.code_execution import (
-    CodeSecurityError,
     UnsafePythonError,
     FORBIDDEN_MODULES,
     FORBIDDEN_BUILTINS,

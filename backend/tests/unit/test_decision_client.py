@@ -4,6 +4,7 @@ System One and back without losing questions, options or probabilities.
 Pure functions only — no HTTP, no DB. The HTTP path is covered end-to-end in
 tests/e2e/test_decision_models.py against tests/mocks/fake_decision_server.py.
 """
+import httpx
 import pytest
 
 from app.ai.llm.decisions import (
@@ -11,6 +12,7 @@ from app.ai.llm.decisions import (
     answers_from_openai,
     answers_from_systemone,
     build_request_body,
+    error_text,
     validate_questions,
 )
 
@@ -107,3 +109,17 @@ def test_unsupported_question_type_is_rejected_before_sending():
     qs = _questions(2)
     with pytest.raises(DecisionError):
         validate_questions(qs, max_questions=100, question_types=("predicate", "choice"))
+
+
+@pytest.mark.parametrize("response, said", [
+    (httpx.Response(400, json={"error": {"message": "No such model"}}), "No such model"),
+    (httpx.Response(400, json={"error": "No such model"}), "No such model"),
+    (httpx.Response(400, json={"detail": {"error_type": "api_usage_error", "message": "Invalid request."}}), "Invalid request."),
+    (httpx.Response(404, json={"detail": "Not Found"}), "Not Found"),
+    (httpx.Response(422, json={"detail": [{"loc": ["body"], "msg": "Field required"}]}), "Field required"),
+    (httpx.Response(502, text="Bad gateway"), "Bad gateway"),
+    (httpx.Response(500, json={}), ""),
+    (httpx.Response(500, json=["unexpected"]), '["unexpected"]'),
+])
+def test_a_providers_reason_is_read_whatever_shape_it_comes_in(response, said):
+    assert error_text(response) == said

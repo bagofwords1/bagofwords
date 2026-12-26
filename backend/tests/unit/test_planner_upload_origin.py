@@ -92,6 +92,7 @@ async def _request(provider, built):
     client.max_tokens = 8192
     client.enable_web_search = False
     client.prompt_cache_markers = False
+    client._azure_mode = False
     client.async_client = SimpleNamespace(
         messages=SimpleNamespace(create=create),
         responses=SimpleNamespace(create=create),

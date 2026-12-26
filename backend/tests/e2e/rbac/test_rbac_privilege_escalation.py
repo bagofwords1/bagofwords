@@ -22,10 +22,6 @@ import pytest
 PEOPLE_MANAGER_PERMS = ["view_members", "manage_members"]
 
 
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
 @pytest.fixture
 def delegate_setup(
     enterprise_license, bootstrap_admin, invite_user_to_org, create_role, assign_role,

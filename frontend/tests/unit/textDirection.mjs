@@ -13,6 +13,7 @@ import {
   markdownDirCounts,
   messageVoteCounts,
   resolveDirTree,
+  transcriptDir,
   wordDir,
 } from '../../utils/textDirection.ts'
 
@@ -276,5 +277,16 @@ assert.equal(decideMessageDir({
 assert.equal(decideMessageDir({ texts: ['Done'], fallback: 'rtl' }), 'rtl')
 assert.equal(decideMessageDir({ texts: [], question: 'rtl', fallback: 'ltr' }), 'rtl')
 assert.equal(decideMessageDir({ texts: [] }), 'ltr')
+
+// --- whole transcript ----------------------------------------------------------
+
+const he = { texts: ['ההכנסות עלו ברבעון האחרון'], saved: 'rtl' }
+const en = { texts: ['Revenue grew'], saved: 'ltr' }
+assert.equal(transcriptDir([]), null)
+assert.equal(transcriptDir([en, he, he]), 'rtl')
+// One Hebrew reply does not turn an English conversation around.
+assert.equal(transcriptDir([en, en, he]), 'ltr')
+assert.equal(transcriptDir([en, he]), 'rtl')
+assert.equal(transcriptDir([he, en]), 'ltr')
 
 console.log('textDirection: ok')

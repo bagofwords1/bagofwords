@@ -23,7 +23,7 @@ class _TitleMixin(BaseModel):
 class BrowserNavigateInput(_TitleMixin):
     url: Optional[str] = Field(default=None, description="External URL. Requires an attached browser connection and its allowlist. Supply exactly one of url or artifact_id.")
     artifact_id: Optional[str] = Field(default=None, description="Exact saved page-artifact ID to verify in the real internal viewer. No browser connector required. Supply instead of url.")
-    viewport: Optional[dict[str, int]] = Field(default=None, description="Optional internal-preview width/height in pixels; defaults to the embedded app width.")
+    viewport: Optional[dict[str, int]] = Field(default=None, description="Optional browser window size, {width, height} in pixels (320-1920 each), e.g. {width: 390, height: 844} to see a page's mobile layout. A url session keeps the size until you pass another one. Defaults to the connection's size for a url, and to the embedded app width for an artifact_id.")
     session_id: Optional[str] = Field(
         default=None,
         description="Existing browser session to reuse. Omit to open a new session for this report.",
@@ -57,7 +57,7 @@ class BrowserExtractInput(_TitleMixin):
     session_id: str = Field(..., description="The browser session to read (from browser_navigate).")
     query: Optional[str] = Field(
         default=None,
-        description="Optional focus for what to extract; currently returns the page's readable text either way.",
+        description="Optional words to look for. On a page longer than max_chars the inline text is then the passages that mention them (in page order) instead of the top of the page. A page that fits is returned whole.",
     )
     max_chars: int = Field(
         default=12000, ge=500, le=60000,

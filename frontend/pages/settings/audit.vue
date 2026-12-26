@@ -216,7 +216,7 @@ const route = useRoute()
 const router = useRouter()
 const { hasFeature, license } = useEnterprise()
 const { logs, loading, error, total, page, pageSize, totalPages, fetchLogs, nextPage, prevPage, fetchActionTypes, fetchResourceTypes } = useAuditLogs()
-const { t, locale } = useI18n({ useScope: 'global' })
+const { t } = useI18n({ useScope: 'global' })
 const _df = useFormatDate()
 const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
@@ -335,15 +335,7 @@ const formatTimestamp = (timestamp: string) => {
     ? _df.format(d, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     : _df.format(d, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 }
-const relativeTime = (timestamp: string) => {
-  const diff = (toDate(timestamp).getTime() - Date.now()) / 1000
-  const rtf = new Intl.RelativeTimeFormat(String(locale.value), { numeric: 'auto' })
-  const abs = Math.abs(diff)
-  if (abs < 60) return rtf.format(Math.round(diff), 'second')
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute')
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour')
-  return rtf.format(Math.round(diff / 86400), 'day')
-}
+const { relativeTime } = useRelativeTime()
 
 // Export streams the filtered view as a file; the request carries the auth
 // and org headers, so it is fetched and saved as a blob rather than linked.

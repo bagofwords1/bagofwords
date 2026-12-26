@@ -10,7 +10,7 @@ never advertise a tool that can only fail.
 """
 
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,6 @@ from app.errors.redact import describe_for_log
 from app.models.user import User
 from app.models.organization import Organization
 from app.schemas.mcp import MCPSendEmailInput, MCPSendEmailOutput
-from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +28,9 @@ class SendEmailMCPTool(MCPTool):
     authenticated user's own inbox."""
 
     name = "send_email"
+    # An email cannot be unsent.
+    read_only_hint = False
+    destructive_hint = True
     description = (
         "Send an email to the current user (yourself), and optionally to other members "
         "of your organization via 'recipients' (their email addresses; outside addresses "

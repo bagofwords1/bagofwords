@@ -9,7 +9,6 @@ from app.schemas.project_schema import ProjectMiniSchema
 from app.schemas.data_source_schema import DataSourceReportSchema
 from app.services.widget_service import WidgetService
 from app.core.telemetry import telemetry
-from app.schemas.widget_schema import WidgetSchema
 from app.schemas.step_schema import StepSchema
 from app.schemas.user_schema import UserSchema
 from app.models.file import File
@@ -24,8 +23,6 @@ import json
 import uuid
 from sqlalchemy import select, and_, or_, func, cast, delete, case, String as SAString
 from sqlalchemy.exc import IntegrityError, OperationalError
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 from apscheduler.jobstores.base import JobLookupError
 from logging import getLogger
 import asyncio
@@ -350,6 +347,7 @@ class ReportService:
         artifact_chat_enabled: bool | None = None,
         artifact_chat_data_source_ids: list[str] | None = None,
         artifact_chat_model_id: str | None = None,
+        include_code_data: bool | None = None,
     ) -> dict:
         """Set visibility for artifact or conversation sharing.
 
@@ -362,6 +360,8 @@ class ReportService:
         use ('viewer' | 'creator'); None leaves the current setting unchanged
         include_data_tab: artifact only — show viewers the Data tab on
         /r/{id}; None leaves the current setting unchanged
+        include_code_data: conversation only — serve the steps' code and rows
+        on /c/{token}; None keeps the setting, except on a change of audience
         """
         from app.models.report_share import ReportShare
         from app.models.group import Group
@@ -447,6 +447,12 @@ class ReportService:
         if visibility == 'public' and previous_visibility != 'public':
             from app.services.public_sharing_policy import assert_public_sharing_allowed
             await assert_public_sharing_allowed(db, report.organization_id)
+        if share_type == 'artifact':
+            # Organization-wide or public sharing of the report's artifact
+            # needs `share_to_organization` (org_sharing_policy).
+            from app.services.org_sharing_policy import assert_may_widen
+            await assert_may_widen(db, current_user, report.organization_id,
+                                   previous=previous_visibility, visibility=visibility)
         setattr(report, field, visibility)
 
         if share_type == 'artifact' and run_identity in ('viewer', 'creator'):
@@ -479,6 +485,15 @@ class ReportService:
         # rather than writing a setting that means nothing there.
         if share_type == 'artifact' and include_data_tab is not None:
             report.include_data_tab = bool(include_data_tab)
+
+        if share_type == 'conversation':
+            if include_code_data is not None:
+                report.conversation_include_data = bool(include_code_data)
+            elif visibility == 'public' and previous_visibility != 'public':
+                # A choice made for colleagues is not one for anyone with the link.
+                report.conversation_include_data = False
+            elif visibility != 'none' and (previous_visibility or 'none') == 'none':
+                report.conversation_include_data = True
 
         # Artifact-only chat settings, same omit-means-unchanged semantics.
         if share_type == 'artifact' and artifact_chat_enabled is not None:
@@ -713,6 +728,7 @@ class ReportService:
             "shared_group_ids": shared_group_ids or [],
             "shared_run_identity": report.shared_run_identity,
             "include_data_tab": report.include_data_tab,
+            "conversation_include_data": bool(report.conversation_include_data),
             "artifact_chat_enabled": bool(report.artifact_chat_enabled),
             "artifact_chat_data_source_ids": report.artifact_chat_data_source_ids,
             "artifact_chat_model_id": report.artifact_chat_model_id,
@@ -913,6 +929,7 @@ class ReportService:
             # Report-level LLM override (null = user/org default resolves at run time)
             model_id=getattr(report, "model_id", None),
             reasoning_effort=getattr(report, "reasoning_effort", None),
+            harness_id=getattr(report, "harness_id", None),
             permission_mode=getattr(report, "permission_mode", None),
             follow_ups=getattr(report, "follow_ups", None),
             suggest_instructions=getattr(report, "suggest_instructions", None),
@@ -925,6 +942,7 @@ class ReportService:
             # Sharing visibility
             artifact_visibility=getattr(report, "artifact_visibility", "none") or "none",
             conversation_visibility=getattr(report, "conversation_visibility", "none") or "none",
+            conversation_include_data=bool(getattr(report, "conversation_include_data", False)),
             shared_run_identity=getattr(report, "shared_run_identity", "viewer") or "viewer",
             include_data_tab=bool(getattr(report, "include_data_tab", True)),
             show_widget_info=bool(getattr(report, "show_widget_info", False)),
@@ -975,7 +993,6 @@ class ReportService:
         # Summary counts (for auto-opening sidebar) — COUNT queries, not
         # len(relationship): loading report.queries would drag in every step
         # version's data via Query.steps' selectin cascade.
-        from app.models.artifact import ArtifactVersion
         qc_result = await db.execute(
             select(func.count(Query.id)).where(
                 Query.report_id == report.id,
@@ -1142,6 +1159,8 @@ class ReportService:
         del report_data.model_id
         requested_reasoning_effort = report_data.reasoning_effort
         del report_data.reasoning_effort
+        requested_harness_id = report_data.harness_id
+        del report_data.harness_id
         requested_permission_mode = report_data.permission_mode
         del report_data.permission_mode
 
@@ -1188,6 +1207,13 @@ class ReportService:
             )
             report.model_id = requested_model_id
         report.reasoning_effort = requested_reasoning_effort
+        # Same gate as the update path: a harness this person could not run
+        # with is refused here, not silently ignored at the first message.
+        if requested_harness_id:
+            from app.services.harness_service import harness_service
+            await harness_service.require_pickable(
+                db, organization, current_user, requested_harness_id, data_source_ids)
+            report.harness_id = requested_harness_id
         if requested_permission_mode:
             await self._assert_permission_mode_allowed(db, organization, requested_permission_mode)
             report.permission_mode = requested_permission_mode
@@ -1323,6 +1349,10 @@ class ReportService:
             if report_data.status == 'published' and report.artifact_visibility != 'public':
                 from app.services.public_sharing_policy import assert_public_sharing_allowed
                 await assert_public_sharing_allowed(db, report.organization_id)
+            if report_data.status == 'published':
+                from app.services.org_sharing_policy import assert_may_widen
+                await assert_may_widen(db, current_user, report.organization_id,
+                                       previous=report.artifact_visibility, visibility='public')
         if report_data.status and dashboard is not None:
             # Phase 9: the conversation's status is its dashboard's sharing --
             # first: refused, nothing else sent with it is saved (the publish
@@ -1370,6 +1400,17 @@ class ReportService:
         #   <model id>    -> set, after strict validation (the user setting it
         #                    must be able to use that model, mirroring the
         #                    per-user default write path)
+        # Harness override, sentinel-aware like model_id.
+        if getattr(report_data, 'harness_id', None) is not None:
+            if report_data.harness_id == "":
+                report.harness_id = None
+            else:
+                from app.services.harness_service import harness_service
+                await harness_service.require_pickable(
+                    db, organization, current_user, report_data.harness_id,
+                    [str(d.id) for d in (report.data_sources or [])])
+                report.harness_id = report_data.harness_id
+
         if hasattr(report_data, 'model_id') and report_data.model_id is not None:
             _old_model_id = report.model_id
             if report_data.model_id == "":
@@ -1428,6 +1469,7 @@ class ReportService:
                 project = await project_service.get_project_for_view(
                     db, report_data.project_id, current_user, organization
                 )
+                await project_service.assert_may_move_into(db, current_user, project, [report.project_id])
                 report.project_id = str(project.id)
             from app.services.artifact_service import follow_conversation_project
             await follow_conversation_project(db, [str(report.id)], report.project_id)
@@ -2296,6 +2338,10 @@ class ReportService:
         if report.status != 'published' and report.artifact_visibility != 'public':
             from app.services.public_sharing_policy import assert_public_sharing_allowed
             await assert_public_sharing_allowed(db, report.organization_id)
+        if report.status != 'published':
+            from app.services.org_sharing_policy import assert_may_widen
+            await assert_may_widen(db, current_user, report.organization_id,
+                                   previous=report.artifact_visibility, visibility='public')
         if report.status == 'published':
             report.status = 'draft'
             report.artifact_visibility = 'none'
@@ -4345,6 +4391,8 @@ class ReportService:
             if not report.conversation_share_token:
                 report.conversation_share_token = uuid.uuid4().hex
             report.conversation_share_enabled = True
+            if report.conversation_visibility != 'public':
+                report.conversation_include_data = False
             report.conversation_visibility = 'public'
         else:
             # Keep the token but disable sharing (allows re-enabling with same URL)
@@ -4422,9 +4470,119 @@ class ReportService:
         from app.ai.llm.pii.display import display_redaction
         from app.dependencies import async_session_maker
         async with display_redaction(str(report.organization_id), async_session_maker):
-            return await self._build_public_conversation(db, report, limit, before)
+            # Same rule as a published report: a signed-in reader is held to
+            # their role, an anonymous one sees the code.
+            await self._set_public_code_visibility(db, report, user)
+            if not report.conversation_include_data:
+                from app.core.code_visibility import set_code_visibility
+                set_code_visibility(False)
+            return await self._build_public_conversation(db, report, limit, before, user)
 
-    async def _build_public_conversation(self, db: AsyncSession, report, limit: int, before: str | None) -> dict:
+    async def _public_created_steps(self, db: AsyncSession, report, tool_executions, user) -> tuple[dict, set]:
+        """The Steps a shared conversation's data tools made, as this reader may
+        see them: ({tool_execution_id: {created_step_id, created_step,
+        created_visualizations}}, {ids of tool executions withheld from them}).
+
+        The cards render code and rows from the Step, and a share viewer has no
+        session to fetch it with. Rows are the owner timeline's capped preview;
+        who may see them is decided by resolve_step_data, as on the published
+        report.
+        """
+        from sqlalchemy.orm import attributes
+        from app.schemas.step_schema import PublicStepSchema
+        from app.serializers.completion_v2 import _preview_step_data, step_data_for_ui, PREVIEW_ROWS
+        from app.services.completion_service import STEP_CREATOR_TOOL_NAMES
+        from app.services.report_payload_projection import hydrate_step_data_for_ui
+        from app.services.viewer_data_policy import redact_applied_params, resolve_step_data
+
+        creators = [
+            te for te in tool_executions
+            if te.created_step_id
+            and (te.tool_name in STEP_CREATOR_TOOL_NAMES or te.tool_name == "describe_entity")
+        ]
+        if not creators:
+            return {}, set()
+
+        steps = {
+            str(s.id): s for s in (await db.execute(
+                select(Step).options(lazyload("*"), defer(Step.data))
+                .where(Step.id.in_({str(te.created_step_id) for te in creators}))
+            )).scalars().all()
+        }
+        await hydrate_step_data_for_ui(db, steps.values(), preview_rows=PREVIEW_ROWS)
+        query_ids = {str(s.query_id) for s in steps.values() if s.query_id}
+        parameters = {
+            str(qid): params for qid, params in (await db.execute(
+                select(Query.id, Query.parameters).where(Query.id.in_(query_ids))
+            )).all()
+        } if query_ids else {}
+        viz_ids = {
+            str(vid) for te in creators
+            for vid in ((te.artifact_refs_json or {}).get("visualizations") or [])
+        }
+        visualizations = {
+            str(v.id): v for v in (await db.execute(
+                select(Visualization).options(lazyload("*")).where(Visualization.id.in_(viz_ids))
+            )).scalars().all()
+        } if viz_ids else {}
+
+        public_steps: dict = {}
+        withheld_steps: set = set()
+        for step_id, step in steps.items():
+            # resolve_step_data reads step.data; give it the preview instead of
+            # loading a large deferred snapshot.
+            attributes.set_committed_value(step, "data", step_data_for_ui(step))
+            resolution = await resolve_step_data(db, step, report, user)
+            if resolution.withheld:
+                withheld_steps.add(step_id)
+            view = step.view if isinstance(step.view, dict) else {}
+            public_steps[step_id] = {
+                **PublicStepSchema(
+                    id=step_id,
+                    title=step.title or "",
+                    type=step.type or "",
+                    code="" if resolution.withheld else step.code,
+                    data_model=step.data_model or {},
+                    data=_preview_step_data(resolution.data),
+                    view=view,
+                    viewer_result=resolution.viewer_result,
+                    snapshot_withheld=resolution.withheld,
+                    applied_params=redact_applied_params(
+                        step.applied_params,
+                        parameters.get(str(step.query_id)),
+                        withheld=resolution.withheld,
+                    ),
+                ).model_dump(mode="json"),
+                "status": step.status,
+                "query_id": str(step.query_id) if step.query_id else None,
+            }
+
+        fields: dict = {}
+        withheld: set = set()
+        for te in creators:
+            step_id = str(te.created_step_id)
+            if step_id not in public_steps:
+                continue
+            if step_id in withheld_steps:
+                withheld.add(str(te.id))
+            refs = (te.artifact_refs_json or {}).get("visualizations") or []
+            fields[str(te.id)] = {
+                "created_step_id": step_id,
+                "created_step": public_steps[step_id],
+                "created_visualizations": [
+                    {
+                        "id": str(v.id),
+                        "title": v.title,
+                        "status": v.status,
+                        "query_id": str(v.query_id) if v.query_id else None,
+                        "view": v.view if isinstance(v.view, dict) else {},
+                    }
+                    for v in (visualizations.get(str(vid)) for vid in refs) if v is not None
+                ] or None,
+            }
+        return fields, withheld
+
+    async def _build_public_conversation(self, db: AsyncSession, report, limit: int, before: str | None, user=None) -> dict:
         from app.ai.llm.pii.display import (
             redact_deep_display,
             redact_prompt_display,
@@ -4550,6 +4708,16 @@ class ReportService:
         # icon to the report's owner showed a generic one to everyone else.
         from app.serializers.completion_v2 import resolve_data_sources_for_tool_executions
         ds_by_te = await resolve_data_sources_for_tool_executions(db, list(te_map.values()))
+        from app.core.code_visibility import code_visible_now, redact_tool_arguments, redact_tool_result
+        from app.services.shared_conversation_data import drawn_result_ids, without_result_data
+        include_data = bool(report.conversation_include_data)
+        steps_by_te, withheld_te_ids = (
+            await self._public_created_steps(db, report, list(te_map.values()), user)
+            if include_data else ({}, set())
+        )
+        # A chart or table the answer itself shows is part of the answer: it
+        # keeps the preview it draws from.
+        drawn_te_ids = set() if include_data else drawn_result_ids(blocks, pd_map, te_map)
         # A running tool waiting on its owner's review shows as waiting, not
         # stuck. Only the state crosses — never the confirmation id or payload.
         from app.serializers.completion_v2 import running_tool_keys, running_tools_by_block, block_tool_execution
@@ -4605,17 +4773,34 @@ class ReportService:
                 # painted their chrome around blank text — the share view was
                 # already serving the far more revealing result_json, so the
                 # input was withheld to no one's benefit.
-                # Project → PII-redact, the order the owner serializer uses.
-                result_json = redact_deep_display(project_tool_result_for_ui(te.result_json))
+                # Project → PII-redact → code-redact, the order the owner
+                # serializer uses. A step withheld from this reader takes its
+                # code with it.
+                withheld = str(te.id) in withheld_te_ids
+                code_ok = code_visible_now() and not withheld
+                result_json = redact_tool_result(
+                    redact_deep_display(project_tool_result_for_ui(te.result_json)),
+                    code_ok,
+                    te.tool_name,
+                )
+                if withheld and isinstance(result_json, dict):
+                    # The rows the step withholds are previewed here as well.
+                    result_json = {
+                        k: v for k, v in result_json.items()
+                        if k not in ("data", "data_preview", "data_profile", "stats", "applied_params")
+                    }
+                if not include_data and str(te.id) not in drawn_te_ids:
+                    result_json = without_result_data(result_json, te.tool_name)
                 block_data["tool_execution"] = sanitize_json_strings({
                     "id": te.id,
                     "tool_name": te.tool_name,
                     "tool_action": te.tool_action,
                     "status": te.status,
                     "result_summary": te.result_summary,
-                    "arguments_json": te.arguments_json,
+                    "arguments_json": redact_tool_arguments(te.arguments_json, code_ok, te.tool_name),
                     "result_json": result_json,
                     "duration_ms": te.duration_ms,
+                    **steps_by_te.get(str(te.id), {}),
                     # Id + resolved icon only: enough for the tool card's source
                     # icon, without naming the org's agents to a public viewer.
                     "data_sources": [
@@ -4628,6 +4813,16 @@ class ReportService:
             completion_id_to_blocks[b.completion_id].append(block_data)
         
         # Assemble sanitized completions
+        def public_prompt(c):
+            if c.role == "user":
+                # Request metadata (the calling app's per-question values) is
+                # for this run's MCP servers, not for public share viewers.
+                return redact_prompt_display(without_request_metadata(c.prompt))
+            # A reply's prompt is internal; the page needs only the language it
+            # was written in, for its direction and labels.
+            locale = c.prompt.get("response_locale") if isinstance(c.prompt, dict) else None
+            return {"response_locale": locale} if isinstance(locale, str) and locale else None
+
         sanitized_completions = []
         for c in all_completions:
             c_blocks = completion_id_to_blocks.get(c.id, [])
@@ -4637,9 +4832,7 @@ class ReportService:
                 "id": c.id,
                 "role": c.role,
                 "status": c.status,
-                # Request metadata (the calling app's per-question values) is
-                # for this run's MCP servers, not for public share viewers.
-                "prompt": redact_prompt_display(without_request_metadata(c.prompt)) if c.role == "user" else None,
+                "prompt": public_prompt(c),
                 "completion_blocks": c_blocks if c.role == "system" else [],
                 "created_at": c.created_at.isoformat() if c.created_at else None,
                 # Steering rows ("Send now" while the agent ran) render inside
@@ -4659,6 +4852,10 @@ class ReportService:
             "created_at": report.created_at.isoformat() if report.created_at else None,
             "has_more": has_more,
             "next_before": next_before,
+            # What the payload above was built with, so the page shows the code
+            # affordances to a viewer who has no role of their own.
+            "can_view_code": code_visible_now(),
+            "include_data": include_data,
         }
 
     async def get_report_summary(
@@ -4999,7 +5196,7 @@ class ReportService:
                         "child_execution_id": r.get("child_execution_id"),
                     })
         except Exception:
-            logging.getLogger(__name__).debug("summary: sub-agents unavailable", exc_info=True)
+            logger.debug("summary: sub-agents unavailable", exc_info=True)
 
         return {
             "queries": queries,

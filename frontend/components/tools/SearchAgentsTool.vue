@@ -90,9 +90,6 @@ import Spinner from '~/components/Spinner.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
 import { deriveStage, stageMeta } from '~/composables/useDataSourcePublishStatus'
 
-const isCollapsed = ref(true)
-function toggleCollapsed() { isCollapsed.value = !isCollapsed.value }
-
 interface ToolExecution {
   id: string
   tool_name: string

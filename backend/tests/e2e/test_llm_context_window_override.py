@@ -14,20 +14,16 @@ Loop A is fully self-contained: providers are seeded directly in the DB
 (no external LLM calls) and every assertion goes through the real
 route -> service -> DB stack.
 """
-import asyncio
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
+from tests.fixtures.aio import run as _run
 
 # Catalog value for claude-opus-5 in LLM_MODEL_DETAILS.
 CATALOG_CONTEXT_WINDOW = 1_000_000
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed_anthropic_preset(org_id):

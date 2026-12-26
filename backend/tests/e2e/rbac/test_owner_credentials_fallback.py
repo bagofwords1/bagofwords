@@ -27,7 +27,6 @@ stubbed, so the whole client runs and each login that reaches the driver is
 recorded. The default member role cannot create a data source, so the owner
 builds it as an admin and is then demoted.
 """
-import asyncio
 import uuid
 from pathlib import Path
 from unittest.mock import patch
@@ -45,14 +44,11 @@ from tests.e2e.rbac.test_viewer_run_shared_artifacts import (
     _seed_artifact_graph,
     _set_step_code,
 )
+from tests.fixtures.aio import run as _run
 
 SHARED_LOGIN = "shared_service_account"
 OWN_LOGIN = "owner_personal_login"
 CHINOOK_PATH = (Path(__file__).resolve().parents[2] / "config" / "chinook.sqlite").resolve()
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

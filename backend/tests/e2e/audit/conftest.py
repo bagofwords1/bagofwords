@@ -14,6 +14,7 @@ from tests.e2e.rbac.conftest import (  # noqa: F401  (pytest fixtures)
     invite_user_to_org,
 )
 from tests.mocks.siem_consumer import MockSiem
+from tests.fixtures.http import auth_headers as h  # noqa: F401 - the audit tests import it from here
 
 
 @pytest.fixture(scope="module")
@@ -32,6 +33,3 @@ def _clean_siem(request):
         m.state.config.update({"hec_token": "demo-hec-token", "hmac_secret": "demo-hmac-secret"})
     yield
 
-
-def h(token: str, org_id: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}

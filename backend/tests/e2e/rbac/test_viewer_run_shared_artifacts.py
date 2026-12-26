@@ -17,7 +17,6 @@ Invariants under test:
 - An owner rerun rewrites the shared snapshot and invalidates all cached
   per-viewer results.
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -31,10 +30,7 @@ from app.models.report import Report
 from app.models.step import Step
 from app.models.visualization import Visualization
 from app.models.widget import Widget
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _headers(token: str, org_id: str = None) -> dict:

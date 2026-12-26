@@ -1,5 +1,5 @@
 # Path: backend/app/models/widget.py
-from sqlalchemy import Column, Integer, String, ForeignKey, UUID, Boolean
+from sqlalchemy import Column, Integer, String, ForeignKey
 from sqlalchemy.orm import relationship
 from .base import BaseSchema
 

@@ -1,8 +1,5 @@
-from typing import Any, Dict, List, Optional, Literal, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Literal
 from pydantic import BaseModel
-
-if TYPE_CHECKING:
-    from app.ai.llm.types import ImageInput
 
 
 class ToolDescriptor(BaseModel):
@@ -61,6 +58,10 @@ class Action(BaseModel):
     id: Optional[str] = None
     signature: Optional[str] = None
     provider: Optional[str] = None
+    # "prehook" when the harness issued this call before the planner's first
+    # step (app.ai.prehook); None for a call the planner made. Recorded on
+    # ToolExecution.trigger, never sent to a provider.
+    trigger: Optional[str] = None
 
 
 class PlannerDecision(BaseModel):
@@ -133,12 +134,18 @@ class PlannerInput(BaseModel):
     # early in the per-turn user message (never in the cached system prefix,
     # which must stay free of per-conversation data).
     project_context: Optional[str] = None
+    # One line for a regular chat whose user could read run history in
+    # Training mode, saying that is where it is (bow_client.monitoring_hint).
+    monitoring_context: Optional[str] = None
     # Rendered <steering_updates> block: user instructions injected into the
     # RUNNING completion (Codex-style steer). Placed at the end of the prompt,
     # next to last_observation — the position the planner actually drives from —
     # because inside <original_user_prompt> it gets demoted to background
     # context after the first iteration and ignored on plan-driven runs.
     steering_context: Optional[str] = None
+    # Rendered <decision_checks> block: the organization's custom decisions
+    # that answered yes and tell the agent (app/ai/custom_decisions.py).
+    decision_checks_context: Optional[str] = None
     # A compact dictionary describing the most recent tool observation (if any)
     last_observation: Optional[Dict[str, Any]] = None
     # Full list of recorded tool observations in execution order
@@ -168,6 +175,9 @@ class PlannerInput(BaseModel):
 
     # Identity
     organization_name: Optional[str] = None
+    # What the planner is told when the organization's branding is applied to
+    # new dashboards (app/services/artifact_brand.py); None when it is not.
+    artifact_brand: Optional[str] = None
     organization_ai_analyst_name: Optional[str] = None
     # End-user (asker) identity — surfaced to the model as <user_profile>.
     # ``user_note`` is admin-managed per-org context about the asker (e.g.

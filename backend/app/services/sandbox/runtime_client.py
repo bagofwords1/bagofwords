@@ -23,7 +23,7 @@ import asyncio
 import inspect
 import ssl
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Mapping, Optional, Sequence, Union
 from urllib.parse import quote
 

@@ -1,4 +1,3 @@
-from datetime import datetime
 from enum import Enum
 from typing import Optional, List, Dict, Any
 
@@ -84,7 +83,7 @@ class InstructionBase(BaseModel):
     # Scoping: which agent run-modes and delivery channels this instruction
     # applies to. None or empty list => applies everywhere.
     applicable_modes: Optional[List[str]] = None      # e.g. ['chat', 'training']
-    applicable_channels: Optional[List[str]] = None   # e.g. ['app', 'slack', 'teams', 'email', 'mcp']
+    applicable_channels: Optional[List[str]] = None   # e.g. ['app', 'slack', 'whatsapp:<platform id>', 'connected_app:<id>']; values: GET /instructions/channel-targets
 
     # Display title (especially for git-sourced instructions)
     title: Optional[str] = None
@@ -104,6 +103,16 @@ class InstructionCreate(InstructionBase):
     data_source_ids: Optional[List[str]] = []  # Empty list means applies to all data sources
     references: Optional[List[InstructionReferenceCreate]] = []
     label_ids: Optional[List[str]] = []  # Optional labels applied to this instruction
+
+class InstructionMarkdownDraft(BaseModel):
+    """An uploaded Markdown file read as instruction fields. Not stored."""
+    title: str
+    description: Optional[str] = None
+    text: str
+    kind: str
+    load_mode: str
+    status: str
+    category: str
 
 class InstructionUpdate(BaseModel):
     text: Optional[str] = None

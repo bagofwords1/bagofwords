@@ -1,7 +1,4 @@
-import os
-from datetime import datetime
-from typing import Any, Dict, Optional
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, UUID, JSON
+from sqlalchemy import Column, String, ForeignKey, JSON
 from .base import BaseSchema
 from sqlalchemy.orm import relationship
 from app.models.report_file_association import report_file_association

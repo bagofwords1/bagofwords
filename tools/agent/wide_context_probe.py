@@ -18,7 +18,7 @@ reports:
 Runs against the stack's database (same env as boot_stack.sh):
 
     cd backend && TESTING=true ENVIRONMENT=production TEST_DATABASE_URL=sqlite:///db/agent.db \
-      uv run python ../tools/agent/wide_context_probe.py --label before --out ../docs/feedback-loops/wide-table-columns
+      uv run python ../tools/agent/wide_context_probe.py --label before --out /tmp/wide-table-columns
 
 Works on code with or without the column cap (new attributes are read with getattr).
 """

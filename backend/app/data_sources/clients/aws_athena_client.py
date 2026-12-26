@@ -10,7 +10,6 @@ import logging
 import re
 import awswrangler as wr
 import boto3
-from tenacity import retry, stop_after_attempt, wait_fixed
 import threading
 from datetime import datetime, timedelta, timezone
 import os

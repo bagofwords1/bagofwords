@@ -4,8 +4,6 @@ Tests for SCIM 2.0 provisioning endpoints.
 import pytest
 import uuid
 import jwt
-import hashlib
-import secrets
 from datetime import datetime, timezone, timedelta
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa

@@ -1,6 +1,5 @@
 from pydantic import BaseModel
 from typing import Optional, Any, Dict
-from datetime import datetime
 from app.schemas.base import OptionalUTCDatetime, UTCDatetime
 
 

@@ -1009,7 +1009,6 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         warnings: List[str] = []
 
         try:
-            from app.models.step import Step
             # Use a fresh session to ensure we see recently committed vizs/steps
             async with async_session_maker() as fresh_db:
                 result = await fresh_db.execute(

@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from tests.fixtures.dashboard_corpus.rows import Rows
+from tests.fixtures.http import auth_headers as _h
 
 # role key -> what makes it a distinct reader (the access path it exercises)
 ROLES: dict[str, str] = {
@@ -69,10 +70,6 @@ class Cast:
 
     def id(self, key: str) -> str:
         return self.people[key].user_id
-
-
-def _h(token: str, org_id: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _ok(resp, *codes):

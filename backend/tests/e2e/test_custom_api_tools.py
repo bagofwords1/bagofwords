@@ -221,3 +221,88 @@ def test_custom_api_tools_persist_across_list_calls(
 
     assert len(tools1) == len(tools2)
     assert {t["id"] for t in tools1} == {t["id"] for t in tools2}
+
+
+# ── User headers (config.header_injection) ─────────────────────────────────
+
+def _connection_payload(header_injection):
+    return {
+        "name": "Orders API",
+        "type": "custom_api",
+        "config": {
+            "base_url": "https://api.example.com/v1",
+            "headers": {"X-Tenant": "acme"},
+            "header_injection": header_injection,
+            "endpoints": [{"name": "get_items", "method": "GET", "path": "/items", "parameters": []}],
+        },
+        "credentials": {},
+        "auth_policy": "system_only",
+    }
+
+
+@pytest.mark.e2e
+def test_custom_api_user_headers_round_trip(test_client, create_user, login_user, whoami):
+    """Saved user-header rules come back on the connection, and an update that
+    sends none clears them."""
+    from tests.fixtures.connection_tool import _skip_network
+
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    rules = [
+        {"header": "X-User-Email", "source": "user.email"},
+        {"header": "X-Dept", "source": "membership.attr:department"},
+    ]
+    with _skip_network():
+        created = test_client.post("/api/connections", json=_connection_payload(rules), headers=headers)
+    assert created.status_code == 200, created.text
+    conn_id = created.json()["id"]
+
+    detail = test_client.get(f"/api/connections/{conn_id}", headers=headers).json()
+    assert detail["config"]["header_injection"] == rules
+    assert detail["config"]["headers"] == {"X-Tenant": "acme"}
+
+    cleared = _connection_payload([])["config"]
+    with _skip_network():
+        updated = test_client.put(f"/api/connections/{conn_id}", json={"config": cleared}, headers=headers)
+    assert updated.status_code == 200, updated.text
+    detail = test_client.get(f"/api/connections/{conn_id}", headers=headers).json()
+    assert detail["config"].get("header_injection") in ([], None)
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize(
+    "bad_rules",
+    [
+        [{"header": "X User Email", "source": "user.email"}],
+        [{"header": "X-User-Email", "source": "user.password"}],
+    ],
+)
+def test_custom_api_rejects_malformed_user_headers(
+    test_client, create_user, login_user, whoami, bad_rules
+):
+    """A rule that could never be sent is refused at save, on create and on
+    update, and leaves the saved connection as it was."""
+    from tests.fixtures.connection_tool import _skip_network
+
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+
+    with _skip_network():
+        refused = test_client.post("/api/connections", json=_connection_payload(bad_rules), headers=headers)
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["error_code"] == "connection.user_headers_invalid"
+
+    good = [{"header": "X-User-Email", "source": "user.email"}]
+    with _skip_network():
+        conn_id = test_client.post(
+            "/api/connections", json=_connection_payload(good), headers=headers
+        ).json()["id"]
+        refused = test_client.put(
+            f"/api/connections/{conn_id}",
+            json={"config": _connection_payload(bad_rules)["config"]},
+            headers=headers,
+        )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["error_code"] == "connection.user_headers_invalid"
+    detail = test_client.get(f"/api/connections/{conn_id}", headers=headers).json()
+    assert detail["config"]["header_injection"] == good

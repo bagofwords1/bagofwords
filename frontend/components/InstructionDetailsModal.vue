@@ -169,15 +169,6 @@ const close = () => {
 }
 
 const _df = useFormatDate()
-const formatDate = (dateString: string) => {
-    return _df.format(dateString, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    })
-}
 
 const formatShortDate = (dateString: string) => {
     return _df.format(dateString, {

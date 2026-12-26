@@ -1,8 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import AsyncIterator, ClassVar, Dict, Any, Optional, Type
+from typing import AsyncIterator, ClassVar, Dict, Any, Optional, Type, TYPE_CHECKING
 from pydantic import BaseModel
 
 from .metadata import ToolMetadata
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.ai.tools.schemas.events import ToolEvent
 
 
 class Tool(ABC):

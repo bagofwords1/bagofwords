@@ -74,10 +74,8 @@ class DataSourceMinimalSchema(AgentIconTokenMixin):
         from_attributes = True
 
 from pydantic import BaseModel, Field, validator, field_validator
-from typing import Optional, Dict, Any, List, Literal
-from app.schemas.data_source_registry import default_credentials_schema_for, credentials_schema_for
-import uuid
-from datetime import datetime
+from typing import Optional, Any
+from app.schemas.data_source_registry import credentials_schema_for
 import json
 from app.schemas.git_repository_schema import GitRepositorySchema
 from app.schemas.base import OptionalUTCDatetime, UTCDatetime
@@ -322,8 +320,6 @@ class DataSourceSchema(DataSourceBase, AgentIconTokenMixin):
     folder_path: str | None = None
     inherited_folder_name: str | None = None
     inherited_folder_role: str | None = None
-    class Config:
-        from_attributes = True
     id: str
     organization_id: str
     created_at: UTCDatetime

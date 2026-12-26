@@ -46,104 +46,8 @@ def _setup_admin_and_member(test_client, create_user, login_user, whoami):
 
 # ── Permission Registry ──────────────────────────────────────────────────
 
-POST_MVP_SKIP = "post-MVP: registry only has manage_evals and data_source resource grants"
-
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason=POST_MVP_SKIP)
-def test_registry_returns_updated_categories(test_client, create_user, login_user):
-    """Permission registry should return the correct categories after cleanup."""
-    user = create_user()
-    token = login_user(user["email"], user["password"])
-
-    resp = test_client.get("/api/permissions/registry", headers={"Authorization": f"Bearer {token}"})
-    assert resp.status_code == 200
-    data = resp.json()
-
-    categories = data["categories"]
-    resource_perms = data["resource_permissions"]
-
-    # Evals category should exist with correct permissions
-    assert "Evals" in categories
-    assert set(categories["Evals"]) == {"manage_evals"}
-
-    # Queries category replaces Widgets
-    assert "Queries" in categories
-    assert "export_query" in categories["Queries"]
-    assert "Widgets" not in categories
-
-    # Removed permissions should not appear anywhere
-    all_perms = set()
-    for perms in categories.values():
-        all_perms.update(perms)
-    for removed in ["manage_tests", "export_widgets", "view_widgets", "create_widgets",
-                     "create_text_widgets", "create_private_instructions", "view_private_instructions"]:
-        assert removed not in all_perms, f"{removed} should have been removed"
-
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason=POST_MVP_SKIP)
-def test_registry_data_source_resource_permissions(test_client, create_user, login_user):
-    """Data source resource permissions should include entity/instruction/eval scoped perms."""
-    user = create_user()
-    token = login_user(user["email"], user["password"])
-
-    resp = test_client.get("/api/permissions/registry", headers={"Authorization": f"Bearer {token}"})
-    data = resp.json()
-    ds_perms = data["resource_permissions"]["data_source"]
-
-    expected = {
-        "query", "view_schema", "view_entities", "create_entities",
-        "manage_instructions",
-        "manage", "manage_members",
-    }
-    assert set(ds_perms) == expected
-
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason=POST_MVP_SKIP)
-def test_registry_connection_resource_permissions(test_client, create_user, login_user):
-    """Connection resource permissions should be simplified to manage_data_sources and manage."""
-    user = create_user()
-    token = login_user(user["email"], user["password"])
-
-    resp = test_client.get("/api/permissions/registry", headers={"Authorization": f"Bearer {token}"})
-    data = resp.json()
-    conn_perms = data["resource_permissions"]["connection"]
-
-    assert set(conn_perms) == {"manage_data_sources", "manage"}
-
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason=POST_MVP_SKIP)
-def test_registry_report_resource_permissions(test_client, create_user, login_user):
-    """Report resource permissions should include run_steps."""
-    user = create_user()
-    token = login_user(user["email"], user["password"])
-
-    resp = test_client.get("/api/permissions/registry", headers={"Authorization": f"Bearer {token}"})
-    data = resp.json()
-    report_perms = data["resource_permissions"]["report"]
-
-    assert "run_steps" in report_perms
-    assert "view_artifacts" in report_perms
-    assert "view_conversation" in report_perms
-
 
 # ── Eval Permission Split ─────────────────────────────────────────────────
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason=POST_MVP_SKIP)
-def test_member_can_view_evals(test_client, create_user, login_user, whoami):
-    """Members should be able to list test suites."""
-    ctx = _setup_admin_and_member(test_client, create_user, login_user, whoami)
-
-    # Member can list suites
-    resp = test_client.get(
-        f"/api/tests/suites",
-        headers=_headers(ctx["member_token"], ctx["org_id"]),
-    )
-    assert resp.status_code == 200
 
 
 @pytest.mark.e2e
@@ -365,25 +269,6 @@ def test_instruction_update_checks_data_source_permissions(test_client, create_u
 
 
 # ── Whoami Reflects New Permissions ───────────────────────────────────────
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason=POST_MVP_SKIP)
-def test_whoami_member_has_eval_permissions(test_client, create_user, login_user, whoami):
-    """Member whoami should not include manage_evals."""
-    ctx = _setup_admin_and_member(test_client, create_user, login_user, whoami)
-
-    member_info = whoami(ctx["member_token"])
-    member_org = next(o for o in member_info["organizations"] if o["id"] == ctx["org_id"])
-    perms = member_org["permissions"]
-
-    assert "manage_evals" not in perms
-    assert "export_query" in perms
-
-    # Removed permissions should not appear
-    assert "export_widgets" not in perms
-    assert "manage_tests" not in perms
-    assert "view_widgets" not in perms
-    assert "create_private_instructions" not in perms
 
 
 @pytest.mark.e2e

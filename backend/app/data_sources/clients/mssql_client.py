@@ -529,7 +529,7 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                 mapped = self._explain_server_error(e, code)
                 if mapped is not None:
                     raise mapped from e
-                print(f"Error executing SQL: {e}")
+                logger.info(f"Error executing SQL: {e}")
                 raise
 
     def _run_procedure(self, sql: str) -> List[pd.DataFrame]:

@@ -20,6 +20,7 @@ _TOOL_KEYS = {
     "inspect_data": "inspect",
     "describe_tables": "inspect",
     "describe_entity": "inspect",
+    "search_saved_queries": "search",
     "create_artifact": "dashboard",
     "edit_artifact": "dashboard",
     "create_dashboard": "dashboard",

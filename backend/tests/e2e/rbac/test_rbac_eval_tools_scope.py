@@ -12,18 +12,11 @@ Both sides now resolve through ``app.core.eval_scope``, so a tool cannot be
 stricter (deny a legitimate manager) or looser (list another agent's cases) than
 the route serving the same data.
 """
-import asyncio
 import uuid
 
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.http import auth_headers as _hdr
+from tests.fixtures.aio import run as _run
 
 
 async def _run_tool(tool, tool_input: dict, user_id: str, org_id: str, report_id=None):

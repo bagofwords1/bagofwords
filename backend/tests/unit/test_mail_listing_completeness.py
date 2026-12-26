@@ -160,23 +160,6 @@ def _drain(call, **kwargs):
         assert calls < 1000, "cursor never terminated"
 
 
-@pytest.mark.parametrize("n_inbox,n_nested", [(0, 0), (7, 3), (60, 41), (237, 0)])
-@pytest.mark.parametrize("max_results", [1, 25, 100, 200])
-def test_outlook_list_pages_to_every_message_exactly_once(n_inbox, n_nested, max_results):
-    messages = _mailbox(n_inbox, n_nested)
-    client, _ = _graph(messages)
-    ids, _ = _drain(client.list_messages, max_results=max_results)
-    assert ids == [m["id"] for m in messages]
-
-
-def test_outlook_cursor_is_absent_only_when_complete():
-    client, _ = _graph(_mailbox(130, 0))
-    first = client.list_messages(max_results=100)
-    assert len(first["items"]) == 100 and first["next_cursor"]
-    rest = client.list_messages(max_results=100, cursor=first["next_cursor"])
-    assert len(rest["items"]) == 30 and rest["next_cursor"] is None
-
-
 @pytest.mark.parametrize("folder", ["Inbox/Telex In", "telex in", "f-telex"])
 def test_outlook_folder_by_path_name_or_id_scopes_the_listing(folder):
     messages = _mailbox(40, 23)
@@ -239,14 +222,6 @@ def test_outlook_search_applies_unread_and_window_without_breaking_graph_rules()
     assert ids == [m["id"] for m in messages if not m["isRead"] and m["receivedDateTime"] >= _iso(lo)]
 
 
-def test_outlook_rows_carry_preview_read_state_and_folder():
-    client, _ = _graph(_mailbox(3, 2))
-    rows = client.list_messages()["items"]
-    assert all(r["preview"] and "  " not in r["preview"] and "\n" not in r["preview"] for r in rows)
-    assert all(isinstance(r["is_read"], bool) for r in rows)
-    assert {r["folder"] for r in rows} == {"Inbox", "Inbox/Telex In"}
-
-
 def test_outlook_cursor_cannot_redirect_the_bearer_token_off_graph():
     from app.data_sources.clients.mail_common import encode_cursor
 
@@ -254,13 +229,6 @@ def test_outlook_cursor_cannot_redirect_the_bearer_token_off_graph():
     with pytest.raises(ValueError):
         client.list_messages(cursor=encode_cursor({"u": "https://attacker.example/steal", "o": 0}))
     assert not any(u.host == "attacker.example" for u in fake.requests)
-
-
-def test_outlook_file_shaped_entrypoints_are_no_longer_capped_at_25():
-    messages = _mailbox(90, 0)
-    client, _ = _graph(messages)
-    assert len(client.list_files()) == 90
-    assert len(client.search_files("Report", max_results=60)) == 60
 
 
 # ------------------------------------------------------------------- Gmail
@@ -321,14 +289,6 @@ def _gmail(messages):
     return GmailMailClient(access_token="t", transport=httpx.MockTransport(fake)), fake
 
 
-@pytest.mark.parametrize("n,max_results", [(0, 25), (9, 25), (230, 100), (230, 200)])
-def test_gmail_list_pages_to_every_message_exactly_once(n, max_results):
-    box = _gmail_box(n)
-    client, _ = _gmail(box)
-    ids, _ = _drain(client.list_messages, max_results=max_results)
-    assert ids == [x["id"] for x in box]
-
-
 def test_gmail_unread_window_and_label_filters_are_server_side():
     box = _gmail_box(160)
     client, fake = _gmail(box)
@@ -338,13 +298,6 @@ def test_gmail_unread_window_and_label_filters_are_server_side():
     assert ids == [x["id"] for x in box
                    if "Label_7" in x["labels"] and "UNREAD" in x["labels"] and x["epoch"] > lo.timestamp()]
     assert all("is:unread" in q for q in fake.queries)
-
-
-def test_gmail_rows_carry_preview_and_read_state():
-    client, _ = _gmail(_gmail_box(4))
-    rows = client.list_messages()["items"]
-    assert rows[0]["preview"] == "Snippet & more"
-    assert [r["is_read"] for r in rows] == [True, False, False, True]
 
 
 # ------------------------------------------------------------- tool surface

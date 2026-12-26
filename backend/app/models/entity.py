@@ -25,6 +25,9 @@ class Entity(BaseSchema):
     type = Column(String, nullable=False)  # 'model' | 'metric'
     title = Column(String, nullable=False, default="")
     slug = Column(String, nullable=False)  # unique per organization
+    # Titles and slugs this saved query used to have (app/models/former_names.py):
+    # load_entity("<old name>") in saved and published code still finds it.
+    previous_names = Column(JSON, nullable=True)
     description = Column(Text, nullable=True)
     tags = Column(JSON, nullable=True, default=list)
 
@@ -155,3 +158,8 @@ def _hide_deleted_entities(execute_state):
             include_aliases=True,
         )
     )
+
+
+from app.models.former_names import track_former_names  # noqa: E402
+
+track_former_names(Entity)

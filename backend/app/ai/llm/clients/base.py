@@ -4,6 +4,7 @@ from typing import AsyncIterator, Optional
 from app.ai.llm.types import (
     ImageInput,
     ImageOutput,
+    Transcription,
     LLMStreamEvent,
     LLMUsage,
     Message,
@@ -78,6 +79,16 @@ class LLMClient(ABC):
         """
         raise NotImplementedError(
             f"{type(self).__name__} does not implement generate_image"
+        )
+
+    async def transcribe(self, model_id: str, audio: bytes, *, filename: str) -> Transcription:
+        """Turn recorded speech into text, in the language it was spoken.
+
+        ``filename`` carries the format (its extension). Default raises
+        NotImplementedError so only providers with a speech-to-text API opt in.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} does not implement transcribe"
         )
 
     def _set_last_usage(self, usage: LLMUsage):

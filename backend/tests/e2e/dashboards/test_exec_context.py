@@ -11,7 +11,6 @@ two properties the golden files cannot:
   1. from_report carries exactly what the core used to read off the Report;
   2. the core runs with a context that has no Report at all.
 """
-import asyncio
 
 import pandas as pd
 import pytest
@@ -23,6 +22,7 @@ from app.models.organization import Organization
 from app.models.report import Report
 from app.models.step import Step
 from app.models.user import User
+from tests.fixtures.aio import run as _run
 
 # Names the clients and files the core handed to the code, so a test can see
 # exactly which connections a run was given.
@@ -41,10 +41,6 @@ def generate_df(ds_clients, excel_files):
     return pd.DataFrame({"n": list(range(10)), "files": [len(excel_files)] * 10,
                          "clients": [len(ds_clients)] * 10})
 """
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _transient_step(code: str) -> Step:

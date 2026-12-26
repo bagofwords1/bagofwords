@@ -1,6 +1,4 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from uuid import UUID
-from datetime import datetime
 from typing import Dict, List, Optional
 from app.schemas.user_schema import UserSchema
 from app.schemas.usage_policy_schema import UsageQuotaSummarySchema
@@ -102,6 +100,22 @@ class RoleSummarySchema(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class MyGroupSchema(BaseModel):
+    id: str
+    name: str
+    # Where the group is managed: "oidc", "ldap", "scim"; None = created in the app.
+    external_provider: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class MyAccessSchema(BaseModel):
+    """A user's own roles and groups in one organization (read-only)."""
+    roles: List[RoleSummarySchema] = []
+    groups: List[MyGroupSchema] = []
 
 
 class MembershipSchema(MembershipCreate):

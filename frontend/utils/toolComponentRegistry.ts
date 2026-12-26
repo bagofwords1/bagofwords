@@ -5,6 +5,7 @@
 import AddParameterTool from '~/components/tools/AddParameterTool.vue'
 import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
 import AttachFileTool from '~/components/tools/AttachFileTool.vue'
+import BowHelpTool from '~/components/tools/BowHelpTool.vue'
 import BrowserTool from '~/components/tools/BrowserTool.vue'
 import BrowserVisionTool from '~/components/tools/BrowserVisionTool.vue'
 import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
@@ -23,8 +24,10 @@ import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
+import DecisionTool from '~/components/tools/DecisionTool.vue'
 import DelegateTool from '~/components/tools/DelegateTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
+import UpdateBrandingTool from '~/components/tools/UpdateBrandingTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
 import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import EditArtifactTool from '~/components/tools/EditArtifactTool.vue'
@@ -52,6 +55,7 @@ import ManageArtifactResourcesTool from '~/components/tools/ManageArtifactResour
 import MemoryTool from '~/components/tools/MemoryTool.vue'
 import MessageSubAgentTool from '~/components/tools/MessageSubAgentTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
+import ReactToMessageTool from '~/components/tools/ReactToMessageTool.vue'
 import ReadArtifactActivityTool from '~/components/tools/ReadArtifactActivityTool.vue'
 import ReadArtifactTool from '~/components/tools/ReadArtifactTool.vue'
 import ReadExcelAsCsvTool from '~/components/tools/ReadExcelAsCsvTool.vue'
@@ -74,6 +78,7 @@ import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
 import SearchFilesTool from '~/components/tools/SearchFilesTool.vue'
 import SearchInstructionsTool from '~/components/tools/SearchInstructionsTool.vue'
 import SearchPromptsTool from '~/components/tools/SearchPromptsTool.vue'
+import SearchSavedQueriesTool from '~/components/tools/SearchSavedQueriesTool.vue'
 import SearchReportsTool from '~/components/tools/SearchReportsTool.vue'
 import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import SetReportAgentsTool from '~/components/tools/SetReportAgentsTool.vue'
@@ -108,6 +113,8 @@ export function getToolComponent(toolName: string): any {
       return CreateDataTool
 			case 'describe_tables':
 				return DescribeTablesTool
+		case 'bow_help':
+			return BowHelpTool
 		case 'describe_entity':
 			return DescribeEntityTool
 		case 'create_and_execute_code':
@@ -150,6 +157,8 @@ export function getToolComponent(toolName: string): any {
 			return MemoryTool
 		case 'route_model':
 			return RouteModelTool
+		case 'decision':
+			return DecisionTool
 		case 'read_resources':
 			return ReadResourcesTool
 		case 'inspect_data':
@@ -205,6 +214,8 @@ export function getToolComponent(toolName: string): any {
 			return EditInstructionTool
 		case 'send_email':
 			return SendEmailTool
+		case 'react_to_message':
+			return ReactToMessageTool
 		case 'notify':
 			return NotifyTool
 		case 'create_scheduled_task':
@@ -235,6 +246,8 @@ export function getToolComponent(toolName: string): any {
 			return EditPromptTool
 		case 'search_prompts':
 			return SearchPromptsTool
+		case 'search_saved_queries':
+			return SearchSavedQueriesTool
 		case 'list_connections':
 			return ListConnectionsTool
 		case 'get_connection':
@@ -252,6 +265,8 @@ export function getToolComponent(toolName: string): any {
 			return ListSchemaTool
 		case 'delete_list_rows':
 			return DeleteListRowsTool
+		case 'update_branding':
+			return UpdateBrandingTool
 		case 'search_agents':
 			return SearchAgentsTool
 		case 'request_agent_signin':

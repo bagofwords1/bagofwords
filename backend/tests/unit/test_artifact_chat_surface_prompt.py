@@ -7,7 +7,7 @@ what the viewer does and does not see. The two share threads, so the surface
 is per message: ``platform_context["surface"] == "app"``.
 
 The bubble blocks below are a snapshot captured at b6363c4f1 and hand-reviewed
-against prompt_builder.py (``_format_artifact_chat_context``, the two viewer
+against prompt_parts.py (``_format_artifact_chat_context``, the two viewer
 lines, the title line, the data-only scope with a visualization, a withheld
 visualization, and the agents scope), line by line: they are the intended
 bubble text, not merely the current output.
@@ -17,7 +17,7 @@ language, directly, without narrating), a RESULTS SURFACE sentence forbidding
 claims about where or in what form results are displayed, and no labelled
 LANGUAGE rule (it made answers narrate their language choice). Their title
 line says "App:" and their agents scope does not mention a dashboard. The bubble snapshot is unchanged since
-b6363c4f1, on V2 and on both V3 paths (transcript and legacy).
+b6363c4f1, on both V3 paths (transcript and legacy).
 """
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ import re
 
 import pytest
 
-from app.ai.agents.planner.prompt_builder import PromptBuilder
 from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
 from app.schemas.ai.planner import PlannerInput
 
@@ -70,7 +69,7 @@ BUBBLE = {
 }
 
 
-def _block(ctx, builder=PromptBuilder) -> str:
+def _block(ctx, builder=PromptBuilderV3) -> str:
     prompt = builder.build_prompt(PlannerInput(
         user_message="Show total revenue per month", organization_name="Acme", organization_ai_analyst_name="Analyst",
         external_platform="artifact_chat", platform_context=ctx))

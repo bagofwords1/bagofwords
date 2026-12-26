@@ -54,7 +54,7 @@ async function verify() {
             throw new Error('No verification token provided')
         }
 
-        const response = await $fetch('/api/auth/verify', {
+        await $fetch('/api/auth/verify', {
             method: 'POST',
             body: { token }
         })

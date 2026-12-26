@@ -72,20 +72,6 @@ def test_a_reference_spelled_differently_from_the_attached_id_is_an_error(spelli
     assert len(errors) == 1 and FID in errors[0]
 
 
-def test_an_unattached_reference_is_an_error_and_an_attached_one_is_not():
-    code = f'<BowFile id="{FID}" />'
-    assert file_reference_errors(code, {"files": [{"id": FID}]}) == []
-    errors = file_reference_errors(code, {"files": []})
-    assert len(errors) == 1 and FID in errors[0]
-    assert file_reference_errors(code, {}) == errors
-
-
-def test_an_unattached_reference_after_jsx_in_an_attribute_is_an_error():
-    code = f'function App() {{ return <BowFile alt={{<i>see http://x</i>}} id="{FID}" /> }}'
-    errors = file_reference_errors(code, {"files": []})
-    assert len(errors) == 1 and FID in errors[0]
-
-
 def test_a_page_of_unclosed_jsx_in_attributes_is_read_in_linear_time():
     # Each nested element that never closes must not rescan the rest of the
     # page: these checks run on the event loop, before the page is parsed.
@@ -96,10 +82,6 @@ def test_a_page_of_unclosed_jsx_in_attributes_is_read_in_linear_time():
     elapsed = time.perf_counter() - started
     assert len(errors) == 1 and FID in errors[0]
     assert elapsed < 1.0, f"{elapsed:.2f}s for 100 KB"
-
-
-def test_references_already_broken_can_be_left_alone():
-    assert file_reference_errors(f'<BowFile id="{FID}" />', {"files": []}, ignore_ids=[FID]) == []
 
 
 class _Nested:

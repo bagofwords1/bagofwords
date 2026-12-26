@@ -792,9 +792,17 @@ class MCPCreateArtifactInput(BaseModel):
     code: Optional[str] = Field(default=None, description='Optional complete artifact source; supplied code is validated by the standard authoring tool.')
     visualization_ids: List[str] = Field(default_factory=list)
     report_id: str = Field(..., description="Report ID (required). Visualizations are optional for static pages and resource-backed apps.")
-    prompt: str = Field(..., description="Goal for the dashboard/presentation. Describe what insights to highlight, layout preferences, or specific visualizations to feature.")
+    prompt: str = Field(default="", description="Goal for the dashboard/presentation (required for those; not used for a document). Describe what insights to highlight, layout preferences, or specific visualizations to feature.")
+    markdown: Optional[str] = Field(
+        default=None,
+        description=(
+            "The full text of a document (mode 'doc'). Put a live chart on its own line as "
+            "{{viz:<visualization_id>}} instead of pasting its rows; ```mermaid blocks draw diagrams. "
+            "Name the table and time range behind every number."
+        ),
+    )
     title: Optional[str] = Field(default=None, description="Title for the artifact. If not provided, one will be generated.")
-    mode: str = Field(default="page", description="Artifact mode: 'page' for interactive dashboards, 'slides' for presentation decks (exportable to PPTX).")
+    mode: str = Field(default="page", description="Artifact mode: 'page' for interactive dashboards, 'slides' for presentation decks (exportable to PPTX), 'doc' for a written document.")
     instruction_ids: Optional[List[str]] = Field(
         default=None,
         max_length=50,
@@ -850,9 +858,13 @@ class MCPEditArtifactInput(BaseModel):
         default=None,
         description=(
             "Exact find/replace edits ([{\"find\": ..., \"replace\": ...}]) against the latest "
-            "version's code, applied all or none. Read the code with get_artifact first; "
+            "version's code (a document's markdown), applied all or none. Read the code with get_artifact first; "
             "without it, use edit_instruction instead."
         ),
+    )
+    markdown: Optional[str] = Field(
+        default=None,
+        description="Documents only: the full new text, for a rewrite too large for edits. Embeds as in create_artifact.",
     )
     expected_latest_version: Optional[int] = Field(
         default=None,
@@ -889,6 +901,7 @@ class MCPEditArtifactOutput(BaseModel):
     conflict: Optional[bool] = Field(default=None, description="True when expected_latest_version was older than the latest version; nothing was changed.")
     latest_version: Optional[int] = Field(default=None, description="On a conflict: the artifact's current version.")
     latest_code: Optional[str] = Field(default=None, description="On a conflict: the current version's code, to build the edit on.")
+    latest_markdown: Optional[str] = Field(default=None, description="On a conflict over a document: its current text.")
     note: Optional[str] = None
     diff_applied: Optional[bool] = Field(default=None, description="True if surgical diff was applied, False if fell back to full rewrite.")
     error_message: Optional[str] = None

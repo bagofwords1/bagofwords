@@ -17,10 +17,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _auth
 
 
 def _create_instruction(test_client, token, org_id, text, data_source_ids):

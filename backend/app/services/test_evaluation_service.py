@@ -13,7 +13,6 @@ from app.models.plan_decision import PlanDecision
 from app.models.completion import Completion
 from app.schemas.test_expectations import (
     ExpectationsSpec,
-    Rule,
     FieldRule,
     ToolCallsRule,
     OrderingRule,

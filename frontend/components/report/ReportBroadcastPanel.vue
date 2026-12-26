@@ -144,26 +144,98 @@
                   </label>
                 </span>
               </div>
-              <div v-if="canEdit" class="flex gap-2 items-start">
+              <div v-if="bc.channels.includes('email') && perms?.email_configured === false" class="flex gap-2" data-testid="broadcast-email-no-smtp">
+                <span class="w-24 flex-shrink-0" />
+                <span class="text-amber-700 dark:text-amber-400" dir="auto">{{ $t('broadcasts.panel.emailNoSmtp') }}</span>
+              </div>
+              <div class="flex gap-2 items-start" data-testid="broadcast-schedule-row">
                 <span class="text-ink-muted w-24 flex-shrink-0 pt-1">{{ $t('broadcasts.panel.schedule') }}</span>
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <select v-model="cronPreset" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-cron-preset">
-                      <option value="">{{ $t('broadcasts.panel.noSchedule') }}</option>
-                      <option value="0 8 * * 1">{{ $t('broadcasts.panel.weeklyMonday') }}</option>
-                      <option value="0 8 1 * *">{{ $t('broadcasts.panel.monthly') }}</option>
-                      <option value="0 8 * * *">{{ $t('broadcasts.panel.daily') }}</option>
-                      <option value="custom">{{ $t('broadcasts.panel.custom') }}</option>
-                    </select>
-                    <input v-if="cronPreset === 'custom'" v-model="cronCustom" placeholder="0 8 * * 1" class="w-28 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1 font-mono" />
-                    <select v-if="cronPreset" v-model="scheduleMode" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1">
-                      <option value="saved">{{ $t('broadcasts.panel.modeSaved') }}</option>
-                      <option value="agent">{{ $t('broadcasts.panel.modeAgent') }}</option>
-                    </select>
-                    <button class="px-2 py-1 rounded-md border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50" :disabled="busy" data-testid="broadcast-save-schedule" @click="saveSchedule">{{ $t('broadcasts.panel.saveSchedule') }}</button>
+                <div class="min-w-0 flex-1 space-y-2">
+                  <!-- What is saved, in words, with the next send in the zone it fires in. -->
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                    <span v-if="savedCron" class="text-ink-2" data-testid="broadcast-schedule-label">{{ getCronLabel(savedCron) }}</span>
+                    <span v-else class="text-ink-muted" data-testid="broadcast-schedule-label">{{ $t('broadcasts.panel.noSchedule') }}</span>
+                    <span v-if="savedCron && bc.schedule?.next_run_at" class="text-ink-muted" data-testid="broadcast-next-send">
+                      · {{ $t('broadcasts.panel.nextSend', { date: fmtInZone(bc.schedule.next_run_at, scheduleZone) }) }}
+                    </span>
+                    <button v-if="canEdit && !scheduleOpen" type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="broadcast-schedule-edit" @click="openSchedule">
+                      {{ savedCron ? $t('scheduledPrompt.changeTime') : $t('broadcasts.panel.addSchedule') }}
+                    </button>
                   </div>
-                  <div class="text-ink-muted">{{ $t('broadcasts.panel.scheduleHint') }}</div>
+
+                  <div v-if="canEdit && scheduleOpen" class="space-y-2 rounded-md border border-gray-200 dark:border-gray-700 p-2" data-testid="broadcast-schedule-builder">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span>{{ $t('scheduledPrompt.every') }}</span>
+                      <select v-model="sched.interval" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-schedule-interval">
+                        <option value="day">{{ $t('scheduledPrompt.intervalDay') }}</option>
+                        <option value="week">{{ $t('scheduledPrompt.intervalWeek') }}</option>
+                        <option value="month">{{ $t('scheduledPrompt.intervalMonth') }}</option>
+                      </select>
+                      <template v-if="sched.interval === 'week'">
+                        <span>{{ $t('scheduledPrompt.on') }}</span>
+                        <span class="inline-flex items-center gap-1">
+                          <button v-for="d in weekdays" :key="d.value" type="button" :title="d.label" :aria-pressed="sched.days.includes(d.value)"
+                            class="flex items-center justify-center w-6 h-6 rounded-full text-2xs font-medium border transition-colors"
+                            :class="sched.days.includes(d.value) ? 'bg-blue-600 text-white border-blue-500' : 'bg-white dark:bg-gray-900 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-gray-300'"
+                            :data-testid="`broadcast-schedule-day-${d.value}`" @click="toggleDay(d.value)">{{ d.short }}</button>
+                        </span>
+                      </template>
+                      <template v-if="sched.interval === 'month'">
+                        <div class="basis-full order-last flex items-start gap-2">
+                        <span class="pt-1">{{ $t('broadcasts.panel.onDates') }}</span>
+                        <span class="grid grid-cols-[repeat(7,1.75rem)] gap-1" data-testid="broadcast-schedule-dom">
+                          <button v-for="d in 28" :key="d" type="button" :aria-pressed="sched.daysOfMonth.includes(d)"
+                            class="flex items-center justify-center w-7 h-6 rounded text-2xs font-medium border transition-colors"
+                            :class="sched.daysOfMonth.includes(d) ? 'bg-blue-600 text-white border-blue-500' : 'bg-white dark:bg-gray-900 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-gray-300'"
+                            :data-testid="`broadcast-schedule-dom-${d}`" @click="toggleDate(d)">{{ d }}</button>
+                        </span>
+                        </div>
+                      </template>
+                      <span>{{ $t('scheduledPrompt.at') }}</span>
+                      <select v-model.number="sched.hour" class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-1" data-testid="broadcast-schedule-hour">
+                        <option v-for="h in 24" :key="h - 1" :value="h - 1">{{ String(h - 1).padStart(2, '0') }}:{{ String(sched.minute).padStart(2, '0') }}</option>
+                      </select>
+                      <span class="text-ink-muted" data-testid="broadcast-schedule-zone">({{ scheduleZone }})</span>
+                    </div>
+                    <div v-if="unsupportedCron" class="text-amber-700 dark:text-amber-400" dir="auto" data-testid="broadcast-schedule-replaces">
+                      {{ $t('broadcasts.panel.scheduleReplaces', { cron: savedCron }) }}
+                    </div>
+
+                    <fieldset class="space-y-1">
+                      <legend class="text-ink-muted mb-1">{{ $t('broadcasts.panel.eachRun') }}</legend>
+                      <label class="flex items-start gap-1.5">
+                        <input v-model="scheduleMode" type="radio" value="saved" class="mt-0.5" data-testid="broadcast-schedule-mode-saved" />
+                        <span><span class="text-ink-2">{{ $t('broadcasts.panel.modeSaved') }}</span> <span class="text-ink-muted">— {{ $t('broadcasts.panel.modeSavedHint') }}</span></span>
+                      </label>
+                      <label class="flex items-start gap-1.5">
+                        <input v-model="scheduleMode" type="radio" value="agent" class="mt-0.5" data-testid="broadcast-schedule-mode-agent" />
+                        <span><span class="text-ink-2">{{ $t('broadcasts.panel.modeAgent') }}</span> <span class="text-ink-muted">— {{ $t('broadcasts.panel.modeAgentHint') }}</span></span>
+                      </label>
+                    </fieldset>
+
+                    <div class="text-ink-muted">{{ $t('broadcasts.panel.scheduleHint') }}</div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button class="px-2 py-1 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" :disabled="busy" data-testid="broadcast-save-schedule" @click="saveSchedule">
+                        {{ $t('broadcasts.panel.saveScheduleAs', { schedule: getCronLabel(draftCron) }) }}
+                      </button>
+                      <button class="px-2 py-1 rounded-md border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800" :disabled="busy" @click="scheduleOpen = false">{{ $t('common.cancel') }}</button>
+                      <button v-if="savedCron" class="ms-auto px-2 py-1 text-red-600 dark:text-red-400 hover:underline disabled:opacity-50" :disabled="busy" data-testid="broadcast-remove-schedule" @click="removeSchedule">
+                        {{ $t('broadcasts.panel.removeSchedule') }}
+                      </button>
+                    </div>
+                  </div>
                 </div>
+              </div>
+              <div class="flex gap-2 items-start" data-testid="broadcast-approver-email-row">
+                <span class="text-ink-muted w-24 flex-shrink-0">{{ $t('broadcasts.panel.approvals') }}</span>
+                <span class="space-y-0.5">
+                  <label class="inline-flex items-center gap-1" :class="!canEdit ? 'opacity-50' : ''">
+                    <input type="checkbox" class="rounded" :checked="bc.email_approvers !== false" :disabled="!canEdit || busy"
+                      data-testid="broadcast-email-approvers" @change="toggleApproverEmail" />
+                    {{ $t('broadcasts.panel.emailApprovers') }}
+                  </label>
+                  <span class="block text-ink-muted" dir="auto">{{ perms?.email_configured === false ? $t('broadcasts.panel.emailApproversNoSmtp') : $t('broadcasts.panel.emailApproversHint') }}</span>
+                </span>
               </div>
             </section>
 
@@ -206,10 +278,7 @@
               </button>
             </div>
             <div v-if="inProgress || run.status === 'sent' || run.status === 'partially_sent'" data-testid="broadcast-panel-progress">
-              <div class="flex justify-between text-gray-600 dark:text-gray-300 mb-1">
-                <span>{{ $t('tools.createBroadcast.progress', { sent: run.sent || 0, total: run.to_send || 0 }) }}</span>
-                <span v-if="run.failed" class="text-red-500">{{ $t('tools.createBroadcast.failedCount', { n: run.failed }, run.failed) }}</span>
-              </div>
+              <BroadcastChannelProgress :run="run" class="text-gray-600 dark:text-gray-300 mb-1" />
               <div class="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><div class="h-full bg-blue-500 transition-all duration-500" :style="{ width: pct + '%' }"></div></div>
             </div>
             <div v-if="(run.approvals || []).length && run.status === 'waiting_approval'" class="text-ink-muted">{{ $t('broadcasts.panel.firstApproval') }}</div>
@@ -278,10 +347,11 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Spinner from '~/components/Spinner.vue'
-import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
 import ModelSelector from '~/components/prompt/ModelSelector.vue'
 import BroadcastRecipientList from '~/components/broadcast/BroadcastRecipientList.vue'
-import { sampleUsable, sampleFailReason } from '~/composables/useBroadcasts'
+import BroadcastChannelProgress from '~/components/broadcast/BroadcastChannelProgress.vue'
+import { sampleUsable } from '~/composables/useBroadcasts'
+import { buildRecurringCron, parseRecurringCron } from '~/composables/useScheduleBuilder'
 import { useBroadcasts, announceBroadcastApproved, announceBroadcastSampled, BROADCAST_RUN_PROGRESS } from '~/composables/useBroadcasts'
 
 const props = defineProps<{ reportId: string, broadcastId?: string | null }>()
@@ -306,21 +376,30 @@ const review = ref<any>({})
 const later = ref(false)
 const sendAt = ref('')
 const draft = ref({ subject: '', template: '', ai_prompt: '' })
-const cronPreset = ref('')
-const cronCustom = ref('')
+// Schedule: a builder (every day / week / month, at an hour) in
+// place of raw cron. A saved cron the builder can't express is shown in words
+// and only replaced when someone saves a new one.
+const scheduleOpen = ref(false)
 const scheduleMode = ref('saved')
+// No "weekdays" option: it saves Mon-Fri, which is not the work week
+// everywhere (Sun-Thu in Israel). "Week" with the days picked covers it.
+const sched = ref<{ interval: 'day' | 'week' | 'month', hour: number, minute: number, days: number[], dayOfMonth: number, daysOfMonth: number[] }>(
+  { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1, daysOfMonth: [1] })
 const shareUserId = ref('')
 const shareRole = ref('edit')
 const setupOpen = ref(false)
 const listRef = ref<any>(null)
 const listCounts = ref<Record<string, number>>({})
 
-const allChannels = ['in_app', 'email', 'slack']
+const allChannels = ['in_app', 'email', 'slack', 'whatsapp']
 const canEdit = computed(() => ['owner', 'manage', 'edit'].includes(bc.value?.role))
 const isOwnerOrManager = computed(() => ['owner', 'manage'].includes(bc.value?.role))
 const hasSlack = computed(() => (bc.value?.channels || []).includes('slack'))
 const inProgress = computed(() => run.value && BROADCAST_RUN_PROGRESS.includes(run.value.status))
-const pct = computed(() => run.value?.to_send ? Math.min(100, Math.round(((run.value.sent || 0) + (run.value.failed || 0)) / run.value.to_send * 100)) : 0)
+// A finished run has done its sending, even while WhatsApp copies wait for
+// the person to write (the WhatsApp line says so).
+const pct = computed(() => ['sent', 'partially_sent', 'failed'].includes(run.value?.status) ? 100
+  : run.value?.to_send ? Math.min(100, Math.round(((run.value.sent || 0) + (run.value.failed || 0)) / run.value.to_send * 100)) : 0)
 const approveCount = computed(() => run.value?.to_send || 0)
 const warnings = computed<any[]>(() => run.value?.warnings || [])
 // Nobody to send to (an empty table, an empty audience, no one reachable).
@@ -341,7 +420,6 @@ const messageChanged = computed(() => {
   return (draft.value.subject || '') !== (m.subject || '') || (draft.value.template || '') !== (m.template || '') || (draft.value.ai_prompt || '') !== (m.ai_prompt || '')
 })
 function usable(s: any) { return sampleUsable(s) }
-function failReason(s: any) { return sampleFailReason(s, t) }
 const failedSamples = computed(() => samples.value.filter(s => !usable(s)))
 // Approval waits until nothing written for review has failed.
 const blockedCount = computed(() => Math.max(failedSamples.value.length, listCounts.value.failed || 0))
@@ -390,8 +468,59 @@ const menuItems = computed(() => [[
 
 function stepTitle(id: string) { return bc.value?.step_titles?.[id] || t('broadcasts.panel.data') }
 function channelAllowed(c: string) { return c === 'in_app' || perms.value?.channels?.[c] !== false }
+const _df = useFormatDate()
 function fmtDate(iso: string) {
-  try { return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z')) } catch { return iso }
+  return _df.formatDateTime(iso)
+}
+// The next send, in the zone the schedule fires in (the org's), with the weekday.
+function fmtInZone(iso: string, zone: string) {
+  try {
+    return _df.format(iso, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: zone })
+  } catch { return fmtDate(iso) }
+}
+
+const { getCronLabel } = useCronLabel()
+const savedCron = computed<string>(() => bc.value?.schedule?.cron || '')
+const scheduleZone = computed<string>(() => bc.value?.schedule?.timezone || (_df.timeZone.value as string) || 'UTC')
+const draftCron = computed<string>(() => buildRecurringCron({ ...sched.value, everyN: 1 }))
+// The saved cron is something the builder can't show (a range, a date
+// after the 28th, …): saving will replace it, so say so.
+const unsupportedCron = computed<boolean>(() => !!savedCron.value && !cronFitsBuilder(savedCron.value))
+const weekdays = computed(() => [0, 1, 2, 3, 4, 5, 6].map((v) => {
+  const k = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][v]
+  return { value: v, label: t(`scheduledPrompt.dow${k}`), short: t(`scheduledPrompt.dow${k}Short`) }
+}))
+function cronFitsBuilder(cron: string): boolean {
+  const p = parseRecurringCron(cron)
+  if (!p || p.interval === 'minutes' || p.interval === 'hours') return false
+  // A saved Mon-Fri ("1-5") opens as "week" with those five days.
+  if (p.interval === 'weekdays') return true
+  if (p.interval === 'month' && (p.daysOfMonth ?? [1]).some((d) => d > 28)) return false
+  const norm = (c: string) => c.trim().split(/\s+/).join(' ')
+  return buildRecurringCron({ interval: p.interval, everyN: 1, hour: p.hour ?? 0, minute: p.minute ?? 0,
+    days: p.days ?? [1], dayOfMonth: p.dayOfMonth ?? 1, daysOfMonth: p.daysOfMonth }) === norm(cron)
+}
+function hydrateSchedule() {
+  const sc = bc.value?.schedule
+  scheduleMode.value = sc?.mode || 'saved'
+  const p = sc?.cron && cronFitsBuilder(sc.cron) ? parseRecurringCron(sc.cron) : null
+  if (p?.interval === 'weekdays') Object.assign(p, { interval: 'week', days: [1, 2, 3, 4, 5] })
+  sched.value = p
+    ? { interval: p.interval as any, hour: p.hour ?? 8, minute: p.minute ?? 0, days: p.days ?? [0], dayOfMonth: p.dayOfMonth ?? 1, daysOfMonth: p.daysOfMonth ?? [1] }
+    : { interval: 'month', hour: 8, minute: 0, days: [0], dayOfMonth: 1, daysOfMonth: [1] }
+}
+function openSchedule() { hydrateSchedule(); scheduleOpen.value = true }
+function toggleDay(v: number) {
+  const days = sched.value.days
+  if (!days.includes(v)) sched.value.days = [...days, v].sort((a, b) => a - b)
+  else if (days.length > 1) sched.value.days = days.filter((d) => d !== v)
+}
+
+// Dates in the month (1..28, so every month has them); at least one stays on.
+function toggleDate(d: number) {
+  const dates = sched.value.daysOfMonth
+  if (!dates.includes(d)) sched.value.daysOfMonth = [...dates, d].sort((a, b) => a - b)
+  else if (dates.length > 1) sched.value.daysOfMonth = dates.filter((x) => x !== d)
 }
 
 function apply(data: any) {
@@ -400,12 +529,7 @@ function apply(data: any) {
     bc.value = { ...(bc.value || {}), ...data.broadcast }
     const m = bc.value.message || {}
     draft.value = { subject: m.subject || '', template: m.template || '', ai_prompt: m.ai_prompt || '' }
-    const sc = bc.value.schedule
-    if (sc?.cron) {
-      cronPreset.value = ['0 8 * * 1', '0 8 1 * *', '0 8 * * *'].includes(sc.cron) ? sc.cron : 'custom'
-      cronCustom.value = sc.cron
-      scheduleMode.value = sc.mode || 'saved'
-    } else { cronPreset.value = '' }
+    if (!scheduleOpen.value) hydrateSchedule()
   }
   if ('run' in data) run.value = data.run
   if (data.samples) samples.value = data.samples
@@ -471,6 +595,11 @@ async function toggleChannel(c: string) {
   await act('channels', () => api.update(bc.value.id, { channels: next }))
   await loadOne(bc.value.id)
 }
+// Settings, not content: changing it keeps the approval.
+async function toggleApproverEmail() {
+  await act('approverEmail', () => api.update(bc.value.id, { email_approvers: bc.value.email_approvers === false }))
+  await loadOne(bc.value.id)
+}
 async function approve() {
   const body: any = {}
   if (later.value && sendAt.value) body.send_at = new Date(sendAt.value).toISOString()
@@ -487,8 +616,12 @@ async function cancelRun() {
   await loadOne(bc.value.id)
 }
 async function saveSchedule() {
-  const cron = cronPreset.value === 'custom' ? cronCustom.value.trim() : cronPreset.value
-  await act('schedule', () => api.schedule(bc.value.id, cron || null, scheduleMode.value), t('broadcasts.panel.scheduleSaved'))
+  const ok = await act('schedule', () => api.schedule(bc.value.id, draftCron.value, scheduleMode.value), t('broadcasts.panel.scheduleSaved'))
+  if (ok) { scheduleOpen.value = false; hydrateSchedule() }
+}
+async function removeSchedule() {
+  const ok = await act('schedule', () => api.schedule(bc.value.id, null, scheduleMode.value), t('broadcasts.panel.scheduleRemoved'))
+  if (ok) { scheduleOpen.value = false; hydrateSchedule() }
 }
 async function addShare() {
   await act('share', () => api.share(bc.value.id, { user_id: shareUserId.value, role: shareRole.value }))

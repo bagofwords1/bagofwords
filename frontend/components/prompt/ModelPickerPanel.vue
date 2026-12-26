@@ -21,7 +21,7 @@
         <button type="button" class="picker-row" data-picker-index="0" :class="rowClass(highlighted === 0, props.modelValue === AUTO)" @mouseenter="highlighted = 0" @click="pick(AUTO)">
           <Icon name="heroicons-sparkles" class="w-4 h-4 text-ink-muted me-2 flex-shrink-0" />
           <span class="flex flex-col flex-1 text-start min-w-0">
-            <span class="font-medium">{{ $t('prompt.modelAuto') }}</span>
+            <span class="font-medium truncate">{{ autoLabel || $t('prompt.modelAuto') }}</span>
             <span class="text-gray-500 dark:text-gray-400 text-2xs truncate">{{ autoHint || $t('prompt.modelAutoHint') }}</span>
           </span>
           <Icon v-if="props.modelValue === AUTO" name="heroicons-check" class="w-4 h-4 text-blue-500 ms-2 flex-shrink-0" />
@@ -128,6 +128,8 @@ const props = withDefaults(defineProps<{
   modelValue: string | null
   effort: string | null
   showAuto?: boolean
+  // The unpinned row's name; "Auto" unless the caller names what it runs.
+  autoLabel?: string
   // Auto's sub-line; defaults to the router wording.
   autoHint?: string
   showDefault?: boolean
@@ -135,7 +137,7 @@ const props = withDefaults(defineProps<{
   defaultHint?: string
   // Off where the consumer has no reasoning level to set (broadcasts).
   showEffort?: boolean
-}>(), { showAuto: false, autoHint: '', showDefault: false, defaultLabel: '', defaultHint: '', showEffort: true })
+}>(), { showAuto: false, autoLabel: '', autoHint: '', showDefault: false, defaultLabel: '', defaultHint: '', showEffort: true })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', v: string | null): void

@@ -45,7 +45,7 @@ const validation = { statusCode: 422, data: { detail: [
   { loc: ['body', 'title'], msg: 'Field required', type: 'missing', input: 'typed title' },
 ] } }
 
-async function save({ create, saveFailure = null, runFailure = null, runThrows = null, live = {} }) {
+async function save({ create, saveFailure = null, runFailure = null, runThrows = null, live = {}, warning = null, detail = undefined, edit = null }) {
   const calls = []
   const toasts = []
   const emitted = []
@@ -55,7 +55,9 @@ async function save({ create, saveFailure = null, runFailure = null, runThrows =
     form: ref({ type: 'model', title: 'Orders', description: null, status: 'published', data_source_ids: ['ds-1'], ...live }),
     code: ref('def generate_df(ds_clients, excel_files, params): ...'), savedCode: ref(''),
     paramSpecs: ref([]), cleanParamSpecs: () => [], selectedIds: ref(['ds-1']),
-    props: { entityId: create ? null : 'e-1' },
+    props: { entityId: create ? null : 'e-1', detail },
+    // The dashboards warning: null (not mounted) skips it; otherwise it answers ask().
+    dashWarning: ref(warning),
     emit: (name, value) => emitted.push(name), t, toast: { add: (n) => toasts.push(n) }, getErrorMessage,
     // A failed request comes back as { error }; a call that cannot be made
     // at all (runThrows) rejects.
@@ -67,7 +69,8 @@ async function save({ create, saveFailure = null, runFailure = null, runThrows =
     },
   }
   assert.ok(fns.has('onSave'), 'the editor saves with onSave')
-  const helpers = ['warnIfRunFailed', 'runAfterSave', 'liveFields'].filter((name) => fns.has(name)).map((name) => fns.get(name))
+  if (edit) edit(scope)
+  const helpers = ['changesWhatDashboardsRead', 'warnIfRunFailed', 'runAfterSave', 'liveFields'].filter((name) => fns.has(name)).map((name) => fns.get(name))
   const onSave = new Function(...Object.keys(scope), `${js([...helpers, fns.get('onSave')])}\nreturn onSave`)(...Object.values(scope))
   await onSave()
   return { calls, toasts, emitted, errorMsg: scope.errorMsg.value, open: scope.open.value }
@@ -135,6 +138,34 @@ for (const create of [true, false]) {
   assert.equal(body.auto_refresh_enabled, false, `${kind}: Live off is saved as off`)
 }
 console.log('PASS: Save sends the live setting')
+
+// Before an edit that changes what published dashboards read, the editor asks
+// through the dashboards warning; cancelling it saves nothing. A create, or an
+// edit that changes nothing dashboards read, does not ask.
+{
+  const asked = []
+  const warning = (answer) => ({ ask: async (id, kind) => { asked.push([id, kind]); return answer } })
+  const detail = { status: 'published', data_sources: [{ id: 'ds-1' }], parameters: [] }
+  const editCode = (scope) => { scope.savedCode.value = 'old code' }
+  let r = await save({ create: false, warning: warning(false), detail, edit: editCode })
+  assert.deepEqual(asked, [['e-1', 'edit']], 'a code edit asks with kind "edit"')
+  assert.equal(r.calls.length, 0, 'cancelling the warning saves nothing')
+  assert.deepEqual(r.emitted, [], 'and the editor stays open')
+  asked.length = 0
+  r = await save({ create: false, warning: warning(true), detail, edit: editCode })
+  assert.equal(asked.length, 1)
+  assert.deepEqual(r.emitted, ['saved'], 'confirming the warning saves')
+  asked.length = 0
+  r = await save({ create: false, warning: warning(false), detail, live: { status: 'draft' }, edit: (scope) => { scope.savedCode.value = scope.code.value } })
+  assert.deepEqual(asked, [['e-1', 'unpublish']], 'leaving "published" asks with kind "unpublish"')
+  asked.length = 0
+  r = await save({ create: false, warning: warning(false), detail, edit: (scope) => { scope.savedCode.value = scope.code.value } })
+  assert.equal(asked.length, 0, 'an edit that changes nothing dashboards read does not ask')
+  assert.deepEqual(r.emitted, ['saved'])
+  r = await save({ create: true, warning: warning(false), detail })
+  assert.equal(asked.length, 0, 'a new query does not ask')
+}
+console.log('PASS: an edit that changes what dashboards read asks first, and cancelling saves nothing')
 
 async function preview(failure) {
   const scope = {

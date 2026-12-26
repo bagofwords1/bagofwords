@@ -36,14 +36,11 @@ from app.services.usage_policy_service import (
     current_month_window,
     usage_policy_service,
 )
+from tests.fixtures.aio import run as _run
 
 
 def _headers(token, org_id):
     return {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _create_policy(org_id, **kwargs):

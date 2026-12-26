@@ -322,3 +322,13 @@ def test_table_allowed_without_row_filter_returns_every_row_and_keeps_column_lim
 def test_row_sources_require_a_filter_column(rule):
     with pytest.raises(ValueError):
         CompanyPolicy.model_validate({"tables": [rule]})
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT company FROM demo.sales WHERE company IN NULL",
+    "SELECT company FROM demo.sales WHERE company IN '101'",
+])
+def test_in_without_parentheses_is_named_as_written(policy, sql):
+    from app.data_sources.fabric_company_rls import PolicyRefusal
+    with pytest.raises(PolicyRefusal, match="IN without parentheses isn't supported"):
+        protect_query(sql, policy, "one")

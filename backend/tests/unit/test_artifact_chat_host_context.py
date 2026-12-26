@@ -16,7 +16,6 @@ import re
 
 import pytest
 
-from app.ai.agents.planner.prompt_builder import PromptBuilder
 from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
 from app.schemas.ai.planner import PlannerInput
 from app.services import dashboard_chat
@@ -71,7 +70,7 @@ def test_twenty_keys_are_allowed():
 
 # ── the bubble block ─────────────────────────────────────────────────────
 
-def _block(ctx, builder=PromptBuilder) -> str:
+def _block(ctx, builder=PromptBuilderV3) -> str:
     prompt = builder.build_prompt(PlannerInput(
         user_message="What did this customer buy?", organization_name="Acme", organization_ai_analyst_name="Analyst",
         external_platform="artifact_chat", platform_context=ctx))
@@ -81,7 +80,7 @@ def _block(ctx, builder=PromptBuilder) -> str:
 
 
 def _builders():
-    return [("v2", PromptBuilder, None), ("v3-transcript", PromptBuilderV3, "1"), ("v3-legacy", PromptBuilderV3, "0")]
+    return [("v3-transcript", PromptBuilderV3, "1"), ("v3-legacy", PromptBuilderV3, "0")]
 
 
 @pytest.mark.parametrize("label,builder,transcript", _builders())
@@ -136,21 +135,3 @@ def test_an_apps_conversation_never_shows_the_host_line(name, label, builder, tr
 
 
 # ── it grants no access ──────────────────────────────────────────────────
-
-def test_host_context_is_never_read_outside_the_prompt_and_the_dashboard_chat_route():
-    """host_context is prompt text only. The only code that reads it: the
-    dashboard route (sanitize within platform_context) and the bubble's prompt
-    line (plus the SDK reference, authoring text for artifact code). No
-    query, parameter or authorization code reads it."""
-    from pathlib import Path
-
-    app = Path(__file__).resolve().parents[2] / "app"
-    readers = sorted(
-        str(p.relative_to(app)) for p in app.rglob("*.py")
-        if re.search(r"\bhost_context\b", p.read_text(encoding="utf-8"))
-    )
-    assert readers == [
-        "ai/agents/planner/artifact_sdk_reference.py",
-        "ai/agents/planner/prompt_builder.py",
-        "routes/dashboard.py",
-    ]

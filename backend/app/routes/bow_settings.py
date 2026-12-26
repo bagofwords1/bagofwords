@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.settings.config import settings
-from app.dependencies import get_current_locale, get_current_organization, _locale_from_org, get_async_db
+from app.dependencies import get_current_locale, get_current_organization, _locale_from_org, get_async_db  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (agent_execution, build_content, column_stats, completion …)
 from app.models.organization import Organization
 
 router = APIRouter()

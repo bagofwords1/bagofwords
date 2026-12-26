@@ -17,15 +17,12 @@ import pytest
 from unittest.mock import patch
 
 from tests.fixtures.connection_tool import _skip_network
+from tests.fixtures.http import auth_headers as _hdr
 
 
 ALLOWED = "userpass"
 USERPASS = {"user": "member_user", "password": "pw"}
 KEYPAIR = {"user": "member_user", "private_key_pem": "-----BEGIN PRIVATE KEY-----\nAAA\n-----END PRIVATE KEY-----"}
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 class _RecordingClient:

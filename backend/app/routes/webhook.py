@@ -22,9 +22,11 @@ async def list_sources(current_user: User = Depends(current_user)):
     presets = {
         "github": {"label": "GitHub", "default_auth_mode": "hmac"},
         "jira": {"label": "Jira", "default_auth_mode": "token"},
+        "linear": {"label": "Linear", "default_auth_mode": "hmac"},
         "generic": {"label": "Generic", "default_auth_mode": "hmac"},
     }
-    return [{"source": s, **presets.get(s, {"label": s, "default_auth_mode": "hmac"})}
+    return [{"source": s, **presets.get(s, {"label": s, "default_auth_mode": "hmac"}),
+             "provider_signing_key": WebhookAdapterFactory.create(s).provider_signing_key}
             for s in WebhookAdapterFactory.sources()]
 
 

@@ -173,7 +173,6 @@ class ArtifactResources:
         dashboard's lets in its /d readers too, also once the conversation
         is deleted. Refused by both: the dashboard's answer once it is
         published, else the conversation's."""
-        from fastapi import HTTPException
         from app.services import dashboard_access
         from app.services.report_service import ReportService
 

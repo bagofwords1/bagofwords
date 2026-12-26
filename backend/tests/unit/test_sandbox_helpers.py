@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pandas as pd
 import pytest
 
 from app.ai.code_execution.code_execution import StreamingCodeExecutor

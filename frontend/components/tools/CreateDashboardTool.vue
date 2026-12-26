@@ -17,7 +17,7 @@ const toolHeaderExpanded = activityRef(false)
 
 const { t } = useResponseI18n()
 
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 interface ToolExecution { status: string }
 
 const props = defineProps<{
@@ -26,12 +26,6 @@ const props = defineProps<{
 
 const status = computed(() => props.toolExecution.status)
 
-
-const isCollapsed = ref(false)
-
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
 
 
 </script>

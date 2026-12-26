@@ -1,7 +1,7 @@
 from app.data_sources.clients.progress import discovery_progress
 from app.data_sources.clients.base import DataSourceClient
 from app.ai.code_execution.sql_guard import ReadOnlyViolation
-from app.ai.prompt_formatters import Table, TableColumn, ServiceFormatter
+from app.ai.prompt_formatters import Table, ServiceFormatter
 import boto3
 import pandas as pd
 from contextlib import contextmanager
@@ -172,7 +172,6 @@ class AwsCostClient(DataSourceClient):
                 if "ResultsByTime" in response:
                     data = []
                     group_by_keys = [group["Key"] for group in parameters.get("GroupBy", [])]
-                    metric_keys = parameters.get("Metrics", [])
                     
                     for result in response["ResultsByTime"]:
                         time_period_start = result.get("TimePeriod", {}).get("Start", None)

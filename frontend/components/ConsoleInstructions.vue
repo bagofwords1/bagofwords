@@ -413,10 +413,6 @@ const handleInstructionSaved = () => {
     inst.refresh()
 }
 
-const openManageLabelsModal = () => {
-    showLabelsManagerModal.value = true
-}
-
 const handleLabelsChanged = () => {
     fetchLabels()
     inst.refresh()

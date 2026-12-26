@@ -88,7 +88,12 @@ def _prune_unresolvable_fks(normalized):
 # names columns, including ones an agent manager excluded or a member cannot
 # see: the title map, a subform table's column-origin map and access path, and
 # the mandatory-column list.
-_CLIENT_ONLY_METADATA = {"priority_erp": ("column_titles", "columns", "path", "mandatory")}
+_CLIENT_ONLY_METADATA = {
+    "priority_erp": ("column_titles", "columns", "path", "mandatory"),
+    # The name -> reference map of a model table: the client resolves query
+    # fields with it. The prompt already shows each column's reference.
+    "cognos": ("fields", "prompts"),
+}
 
 # Namespaces whose column metadata `title` is a fixed label (identical for every
 # user who can open the form), safe to carry into a per-user schema.
@@ -1682,10 +1687,9 @@ class SchemaContextBuilder:
         tools it cannot call; 'ask'/'auto' tools are annotated instead.
         """
         from app.models.connection_tool import ConnectionTool
-        from app.models.connection import Connection
         from app.models.data_source_connection_tool import DataSourceConnectionTool
         from app.services.tool_policy_service import (
-            ToolPolicyService, resolve_effective_policy, normalize_tool_policy,
+            ToolPolicyService,
         )
 
         from app.data_sources.clients.connector_actions import CALLABLE_TOOL_CONNECTION_TYPES

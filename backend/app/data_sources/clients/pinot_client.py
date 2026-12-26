@@ -1,3 +1,4 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 
@@ -10,6 +11,8 @@ from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from pinotdb import db as pinot_db
 
 from app.core.egress import pinned_request
+
+logger = logging.getLogger(__name__)
 
 
 class _ExactTextCursor(pinot_db.Cursor):
@@ -111,7 +114,7 @@ class PinotClient(DataSourceClient):
                 cursor.close()
                 return pd.DataFrame(rows, columns=cols or None)
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     def get_tables(self) -> List[Table]:

@@ -18,7 +18,6 @@ DB (no live SQL Server, KDC, or browser); the actual S4U → SQL introspection w
 separately proven in a throwaway docker lab (samba AD DC + SQL Server; removed
 from the repo — see git history for lab/sql-server-kerberos if it's ever needed).
 """
-import asyncio
 import uuid
 
 import pytest
@@ -41,10 +40,7 @@ from app.services.connection_service import ConnectionService
 from app.services.user_data_source_credentials_service import UserDataSourceCredentialsService
 from sqlalchemy import select, delete
 from sqlalchemy.orm import selectinload
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture(autouse=True)

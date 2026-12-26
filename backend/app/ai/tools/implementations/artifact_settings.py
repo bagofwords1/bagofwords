@@ -100,7 +100,8 @@ class ArtifactSettingsTool(Tool):
                 "- A link only serves a PUBLISHED version: pass publish=true the first time, "
                 "and again after editing the artifact to make the edits live.\n"
                 "- visibility: 'internal' (org members) unless the user explicitly asks for "
-                "a public link; 'public' means anyone with the link, no sign-in.\n"
+                "a public link; 'public' means anyone with the link, no sign-in. Some roles "
+                "may not share org-wide or publicly: when refused, offer share_with instead.\n"
                 "- To share with specific people: share_with=[their emails] (organization "
                 "members only; it adds them, nobody loses access). Add notify_shared=true "
                 "to email them the link now ('share it with dana@... and let her know'). "
@@ -383,6 +384,17 @@ class ArtifactSettingsTool(Tool):
                 msg = "Not allowed: publishing and sharing artifacts needs the 'publish_reports' permission."
                 state = await self._state(db, artifact, uid)
                 yield self._end(ArtifactSettingsOutput(success=False, error=msg, **state), msg)
+                return
+
+            # Org-wide before anything changes, so a refused share does not
+            # publish half the request (set_sharing checks it again).
+            from app.services.org_sharing_policy import may_share_to_organization, widens_to_org
+            if (widens_to_org(artifact.visibility, data.visibility)
+                    and not await may_share_to_organization(db, user, organization.id)):
+                msg = ("Not allowed: sharing with the whole organization or by public link is turned off "
+                       "for this user's role. Nothing was done. Share with named people instead "
+                       "(share_with), or leave visibility unset.")
+                yield self._end(ArtifactSettingsOutput(success=False, error=msg, **await self._state(db, artifact, uid)), msg)
                 return
 
         # Names first: an address outside the organization refuses the whole

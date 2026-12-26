@@ -20,104 +20,14 @@ language-settings:
 # too (for root-context runs); when any is changed on expiry/re-review, update
 # both files.
 ignore:
-  # Timing Attack in oauthlib (High). Fixed only in oauthlib 4.0.0, but that
-  # version is NOT installable in this tree: databricks-sql-connector hard-caps
-  # oauthlib<4.0.0,>=3.1.0 on every published version up to and including the
-  # latest (4.6.0), so no upgrade can remediate it without dropping the
-  # Databricks connector. The vulnerable code path is server-side OAuth
-  # signature/token *verification* (constant-time comparison when validating
-  # inbound requests). This backend uses oauthlib only as an OAuth1 *client* —
-  # requests_oauthlib.OAuth1 signs outbound requests in
-  # app/data_sources/clients/netsuite_client.py — and never verifies inbound
-  # OAuth signatures, so the vulnerable path is not reached. Databricks auth in
-  # this deployment uses a personal access token, not the oauthlib OAuth flow.
-  # Time-boxed; re-review when databricks-sql-connector relaxes its oauthlib cap.
-  SNYK-PYTHON-OAUTHLIB-20305255:
-    - '*':
-        reason: >-
-          No installable fix (fixed in oauthlib 4.0.0; databricks-sql-connector
-          hard-caps oauthlib<4.0.0 on all versions incl. latest 4.6.0). Vuln is
-          in server-side OAuth verification; this backend uses oauthlib only as
-          an OAuth1 client (outbound request signing in netsuite_client.py), so
-          the path is not reached. Re-review when the databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  # Multiple HIGH-severity DoS-class advisories in the Apache Thrift Python
-  # library, all fixed only in thrift 0.25.0:
-  #   - Improper Handling of Length Parameter Inconsistency (SNYK-PYTHON-THRIFT-20417151)
-  #   - Allocation of Resources Without Limits/Throttling — unbounded recursion
-  #     on skipped unknown fields (SNYK-PYTHON-THRIFT-20417194)
-  #   - Allocation of Resources Without Limits/Throttling — TJSONProtocol string
-  #     length not enforced (SNYK-PYTHON-THRIFT-20571226)
-  #   - Data Amplification — TZlibTransport decompression limit not enforced
-  #     (SNYK-PYTHON-THRIFT-20571816)
-  #   - Infinite loop — TNonblockingServer frame-boundary busy-loop
-  #     (SNYK-PYTHON-THRIFT-20571817)
-  # Pulled in ONLY as a transitive of the Databricks connector:
-  #   databricks-sql-connector > thrift
-  # thrift is reached exclusively by app/data_sources/clients/databricks_sql_client.py,
-  # which opens a CLIENT connection to a customer-configured Databricks SQL
-  # Warehouse (server_hostname + http_path, authenticated with the customer's own
-  # access token over HTTPS) and deserializes that warehouse's Thrift responses.
-  # This backend runs NO Thrift server, so the TNonblockingServer infinite-loop
-  # path (20571817) is never instantiated; the remaining advisories are Thrift
-  # protocol/transport deserialization of data received from that peer — the
-  # customer's own trusted Databricks endpoint over TLS, never attacker-
-  # controlled inbound request data to this backend. No installable fix exists
-  # in this tree: fixed only in thrift 0.25.0, but EVERY published
-  # databricks-sql-connector release — including the latest 4.6.0 — hard-caps
-  # thrift>=0.24.0,<0.25.0, so no upgrade can remediate it without dropping the
-  # Databricks connector. Directly analogous to the oauthlib/databricks entry
-  # above. Time-boxed; re-review when databricks-sql-connector relaxes its
-  # thrift cap.
-  SNYK-PYTHON-THRIFT-20417151:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). Reached
-          only via the Databricks connector deserializing responses from the
-          customer's own trusted Databricks SQL Warehouse over TLS, never
-          attacker-controlled inbound request data. Re-review when the databricks
-          cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20417194:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). Reached
-          only via the Databricks connector deserializing responses from the
-          customer's own trusted Databricks SQL Warehouse over TLS, never
-          attacker-controlled inbound request data. Re-review when the databricks
-          cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20571226:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). TJSONProtocol
-          string-length DoS reached only via the Databricks connector deserializing
-          responses from the customer's own trusted Databricks SQL Warehouse over
-          TLS, never attacker-controlled inbound request data. Re-review when the
-          databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20571816:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). TZlibTransport
-          data-amplification DoS reached only via the Databricks connector
-          deserializing responses from the customer's own trusted Databricks SQL
-          Warehouse over TLS, never attacker-controlled inbound request data.
-          Re-review when the databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
-  SNYK-PYTHON-THRIFT-20571817:
-    - '*':
-        reason: >-
-          No installable fix (fixed in thrift 0.25.0; databricks-sql-connector
-          hard-caps thrift<0.25.0 on all versions incl. latest 4.6.0). Infinite-loop
-          DoS is in TNonblockingServer; this backend runs no Thrift server and uses
-          thrift only as a client via the Databricks connector, so the path is not
-          reached. Re-review when the databricks cap relaxes.
-        expires: 2026-12-21T00:00:00.000Z
+  # NOTE: the former SNYK-PYTHON-OAUTHLIB-20305255 (Timing Attack in oauthlib,
+  # High) and the five SNYK-PYTHON-THRIFT-* ignores (20417151, 20417194,
+  # 20571226, 20571816, 20571817; High DoS-class advisories in Apache Thrift)
+  # were removed once they became remediable. databricks-sql-connector relaxed
+  # its oauthlib / thrift caps (4.7.0, the pinned floor, allows both), so
+  # oauthlib was upgraded to 4.0.1 and thrift to 0.25.0 (the fix versions) in
+  # uv.lock. No ignore needed — the backend pip scan now reports neither. This
+  # matches the equivalent NOTEs already in the repo-root .snyk.
   # CVE-2026-142228 — Data Amplification in httpx (High). Mirrors the repo-root
   # .snyk entry; duplicated here so the backend project's pip scan honors it
   # (snyk resolves the OSS policy relative to the manifest directory, so a scan
@@ -140,7 +50,7 @@ ignore:
           only. No fix exists (all httpx versions affected, fixedIn []); the
           upstream fix is on master but unreleased. Mirrors the repo-root .snyk
           entry. Re-review on expiry; bump httpx and drop once a fixed release ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-142230 — Allocation of Resources Without Limits/Throttling in httpx2
   # (High, CVSS 4.0 8.2, CWE-770). httpx2 (pydantic's next-generation httpx) is
   # pulled in transitively by the MCP SDK (mcp>=2.3.0 requires httpx2>=2.10.0).
@@ -171,7 +81,7 @@ ignore:
           recoverable on restart; AC:H/AT:P. No fix exists (all versions affected,
           fixedIn []). Re-review on expiry; bump httpx2 and drop once a fixed
           release ships.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-144579 — Server-side Request Forgery (SSRF) in curl-cffi (Critical,
   # CVSS 4.0 9.2, CWE-918). The flaw is in curl-cffi's OWN allow_redirects='safe'
   # redirect-following: its is_internal_ip() omits 0.0.0.0 and IPv4-mapped IPv6
@@ -204,144 +114,116 @@ ignore:
           (verified), so the vulnerable 'safe' path is never used. No fixed version
           exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
           drop and bump once a fixed curl-cffi ships.
-        expires: 2026-12-21T00:00:00.000Z
-  # CVE-2026-120506 — Out-of-bounds Write in orjson (Critical, CVSS 4.0 9.3,
-  # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CWE-787), disclosed 2026-12-08.
-  # The heap overflow is in orjson's Rust `NumpyF64Array::write`: it reserves only
-  # size_of::<f64>() (8 bytes) per element for the output buffer, but a float64 can
-  # render to as many as 24 bytes of JSON text, and no per-element capacity check
-  # runs (the upstream bounds checks are `debug_assert!`, compiled out of release
-  # wheels). So serializing a crafted NumPy float64 array sized to cross an
-  # allocation boundary overflows the heap. It is a SERIALIZE-only bug, reached
-  # ONLY through `orjson.dumps(<numpy float64 array>, option=OPT_SERIALIZE_NUMPY)`:
-  # without OPT_SERIALIZE_NUMPY orjson raises TypeError on a numpy value and never
-  # enters the numpy writer, and `orjson.loads` is not affected at all.
-  # NOT REACHABLE in this backend. The only two consumers of OPT_SERIALIZE_NUMPY in
-  # the whole dependency tree are (a) FastAPI's ORJSONResponse and (b) plotly's
-  # figure JSON serializer (plotly/io/_json.py), and BOTH are unused here:
-  #   - main.py:163 builds FastAPI() with no default_response_class, so the default
-  #     is Starlette's stdlib JSONResponse, and ORJSONResponse is imported/used
-  #     nowhere in backend/app. Row-heavy payloads go through app/core/json_response.py,
-  #     which calls orjson.dumps WITHOUT OPT_SERIALIZE_NUMPY and, on JSONEncodeError,
-  #     falls back to the stdlib writer — so even a stray numpy object raises and
-  #     falls back rather than reaching the numpy path.
-  #   - plotly is pulled in only by the verticapy connector and is never imported in
-  #     backend/app; DataFrame->JSON serialization uses pandas `.to_json()`, not
-  #     plotly/orjson.
-  # The app's own two orjson call sites never pass the numpy option: app/core/
-  # json_response.py (no option) and app/ee/encryption/types.py (OPT_NON_STR_KEYS;
-  # its `loads` reads app-written decrypted data, not the vulnerable path). trino
-  # uses orjson only for `json.loads` (deserialize); clickhouse_connect binds
-  # `orjson.dumps` with no option (a numpy value would TypeError). NO fix is
-  # installable: every orjson version is affected (semver '[0,]', fixedIn []); the
-  # latest 3.13.0 is still vulnerable and bumping there would also expose the
-  # sibling CVE-2026-120505 (3.12+), so orjson stays pinned >=3.11.0,<4 (lock
-  # 3.11.9). Accepted as not-reachable and time-boxed alongside the Dec cohort;
-  # re-review on expiry — drop and bump the moment a fixed orjson ships, and
-  # re-check reachability if the backend ever adopts ORJSONResponse or server-side
-  # plotly JSON serialization. Mirrored in the repo-root .snyk.
-  SNYK-PYTHON-ORJSON-24169316:
+        expires: 2027-03-21T00:00:00.000Z
+  # CVE-2026-152871 — Improper Verification of Cryptographic Signature in
+  # python3-saml (Critical, CVSS 9.1) via OneLogin_Saml2_Utils.
+  # validate_metadata_sign(), which fails to verify the XML Signature Reference
+  # URI targets the trusted root element (signature-wrapping on signed IdP
+  # metadata). Mirrors the repo-root .snyk entry; duplicated here so the backend
+  # project's pip scan honors it (snyk resolves the OSS policy relative to the
+  # manifest directory). NOT reachable here: the SAML service never calls
+  # validate_metadata_sign — grep of backend/app finds zero call sites; the
+  # symbol exists only inside the onelogin library. IdP metadata is trusted by
+  # operator-configured HTTPS URL / pinned file plus a pinned entityID, parsed
+  # with OneLogin_Saml2_IdPMetadataParser.parse (backend/app/services/
+  # saml_service.py:104); this deployment never consumes IdP-signed metadata nor
+  # invokes signed-metadata verification. Login-time assertion/response
+  # signatures run through OneLogin_Saml2_Auth.process_response — a different
+  # path (validate_sign) that this CVE does not cover. No fix exists: 1.16.0 is
+  # the latest release and every version is flagged (fixedIn []). Time-boxed for
+  # re-review; drop and bump once a fixed python3-saml ships.
+  SNYK-PYTHON-PYTHON3SAML-24534788:
     - '*':
         reason: >-
-          Out-of-bounds Write (CVE-2026-120506, CWE-787) in orjson's
-          NumpyF64Array::write when serializing a NumPy float64 array. Serialize-
-          only, reached ONLY via orjson.dumps(<numpy f64 array>,
-          option=OPT_SERIALIZE_NUMPY). Not reachable here: the only two
-          OPT_SERIALIZE_NUMPY consumers in the tree are FastAPI's ORJSONResponse
-          (unused — main.py:163 sets no default_response_class, ORJSONResponse used
-          nowhere) and plotly's figure JSON (plotly not imported in backend/app;
-          DataFrame->JSON uses pandas .to_json). The app's own orjson calls
-          (app/core/json_response.py, app/ee/encryption/types.py) never pass the
-          numpy option and json_response.py falls back to the stdlib writer on
-          JSONEncodeError; trino uses orjson only for loads. No fix exists (all
-          versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
-          expiry; drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
-  # CVE-2026-111186 — Heap-based Buffer Overflow in orjson (Critical, CVSS 4.0
-  # 9.2, CWE-122), disclosed 2026-12-10 (Trail of Bits). UNLIKE the NumPy-only
-  # sibling above (CVE-2026-120506), this lives in orjson's DEFAULT compact
-  # serializer and needs no option: orjson.dumps() pre-allocates the output
-  # buffer from a list/tuple's length, but encoded strings can consume the
-  # capacity reserved for later numeric elements and release builds skip the
-  # per-number capacity recheck, so serializing a mixed array of strings
-  # FOLLOWED BY numbers can overflow the heap (crash, disclosure of adjacent
-  # heap from an earlier request, or — with a groomed heap — RCE).
-  # REACHABLE here — this is an ACCEPTED RISK, not a false positive: query-result
-  # rows are typed List[List[Any]] (app/schemas/custom_query_schema.py:131,:225;
-  # connection_schema.py:246), i.e. arrays whose string columns precede numeric
-  # columns — exactly the vulnerable shape — and they reach two orjson.dumps
-  # sinks: app/core/json_response.py:49 (row-heavy HTTP responses for dashboards
-  # and runs) and app/ee/encryption/types.py:117 (encrypted Step.data writes).
-  # Partial mitigating context (not a full defense): the array bytes originate
-  # from the org's OWN authenticated/configured data sources, not anonymous
-  # public request bodies, and an RCE needs attacker-chosen string bytes plus a
-  # groomed heap — but organic data can still crash the process or leak adjacent
-  # heap, which in a multi-tenant deployment is a cross-request disclosure risk.
-  # NO installable fix: every orjson version is affected (semver '[0,]', fixedIn
-  # []); 3.13.0 is still vulnerable and bumping there also exposes the sibling
-  # orjson CVEs, so orjson stays pinned >=3.11.0,<4 (lock 3.11.9). Both sinks
-  # already carry a stdlib-json fallback (json_response's _stdlib_dumps;
-  # _dumps' TypeError path), so routing them off the orjson compact writer is the
-  # available mitigation — but it regresses the deliberately orjson-optimized hot
-  # paths (encrypted writes are guarded by tests/unit/test_encrypted_json_perf.py),
-  # a perf tradeoff the maintainers should own. Flagged for that decision in the
-  # accompanying PR and time-boxed with the Dec cohort; re-review on expiry and
-  # drop/bump the moment a fixed orjson ships. Mirrored in the repo-root .snyk.
-  SNYK-PYTHON-ORJSON-24223713:
-    - '*':
-        reason: >-
-          Heap-based Buffer Overflow (CVE-2026-111186, CWE-122) in orjson's
-          DEFAULT compact serializer: orjson.dumps() on a mixed array of strings
-          followed by numbers can overflow the output buffer (crash, cross-
-          request heap disclosure, potential RCE). REACHABLE here — accepted
-          risk, not a false positive: List[List[Any]] query rows
-          (custom_query_schema.py:131/:225, connection_schema.py:246) reach
-          orjson.dumps at app/core/json_response.py:49 and
-          app/ee/encryption/types.py:117. Context: the data comes from the org's
-          own authenticated data sources, not anonymous input. No fix exists (all
-          versions affected, fixedIn []; 3.13.0 still vulnerable). Mitigation
-          (route both sinks to the stdlib writer) regresses orjson-optimized hot
-          paths and is left to a maintainer decision in the PR. Re-review on
-          expiry; drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
-  # CVE-2026-111182 — Comparison Using Wrong Factors in orjson (High, CWE-697),
-  # disclosed in the same Dec cohort (Trail of Bits). UNLIKE the two serializer
-  # siblings above, this is a DESERIALIZE (loads) bug: orjson's loads() key cache
-  # (src/deserialize/cache.rs, src/deserialize/pyobject.rs) reuses a cached key
-  # string on a 64-bit hash match WITHOUT comparing the strings, so an attacker
-  # who controls the KEYS of a decoded JSON object can collide hashes to overwrite
-  # or hide a field — including a field used for authorization — and, because the
-  # key cache persists across calls in the same process, a colliding key also
-  # changes the keys decoded for later requests in that worker.
-  # Not reachable here: nothing routes attacker-chosen JSON keys into
-  # orjson.loads. FastAPI request bodies are parsed by the stdlib json module,
-  # not orjson (main.py sets no ORJSONResponse/default_response_class;
-  # ORJSONResponse/ORJSONRequest appear nowhere in backend/app — the one
-  # default_response_class, app/ee/scim/routes.py, is SCIMResponse, not orjson).
-  # The ONLY orjson.loads in backend/app is app/ee/encryption/types.py:136, which
-  # decodes the app's OWN decrypted Step.data (data the app itself serialized and
-  # encrypted), not attacker-authored object keys; trino uses orjson only for
-  # json.loads on the org's own configured-source results. NO installable fix:
-  # every orjson version is affected (semver '[0,]', fixedIn []); 3.13.0 is still
-  # vulnerable and bumping there also exposes the sibling orjson CVEs, so orjson
-  # stays pinned >=3.11.0,<4 (lock 3.11.9). Accepted as not-reachable and
+          Improper Verification of Cryptographic Signature (CVE-2026-152871) in
+          OneLogin_Saml2_Utils.validate_metadata_sign (signed-IdP-metadata
+          verification). Unreachable here: backend/app never calls
+          validate_metadata_sign (zero call sites); IdP metadata is trusted via
+          operator-configured HTTPS/pinned file + pinned entityID and parsed with
+          IdPMetadataParser.parse (saml_service.py:104), never via signed-metadata
+          verification. Login assertion signatures use a different path
+          (process_response / validate_sign) not covered by this CVE. No fix
+          exists (1.16.0 latest, all versions affected, fixedIn []). Re-review on
+          expiry; drop and bump once a fixed python3-saml ships. Mirrors the
+          repo-root .snyk entry.
+        expires: 2027-03-21T00:00:00.000Z
+  # CVE-2026-148942 — Infinite Loop in pdfminer.six (High, CVSS 3.1 7.5 /
+  # CVSS 4.0 8.7, CWE-835), disclosed Dec 2026. resolve1()/resolve_all() in
+  # pdfminer/pdftypes.py follow a PDF's indirect-object references with no cycle
+  # detection, so a crafted PDF whose object graph contains a circular indirect
+  # reference drives an unbounded loop (worker hang / DoS). NO FIX EXISTS: every
+  # released version through the latest (20260107) is affected (Snyk semver
+  # '[0,]', fixedIn []; not upgradable, not patchable). The upstream fix is
+  # tracked in pdfminer.six issue #1345 / PR #1346 but is not in any release, so
+  # no version bump remediates it (pinned pdfminer-six>=20251107,<20260000, lock
+  # 20251230). NOT REACHABLE from any live request path in this backend: the only
+  # pdfminer entry point is DocAgent.get_content (app/ai/agents/doc/doc.py ->
+  # pdfminer.high_level.extract_pages), whose SOLE caller is
+  # FileService._process_pdf_legacy (app/services/file_service.py:654) — a method
+  # explicitly DEPRECATED and "no longer called during upload", with no remaining
+  # callers anywhere in the tree (verified by grep). Every live PDF path — upload
+  # preview (app/services/file_preview.py), data-source text extraction
+  # (app/data_sources/clients/_document_text.py) and artifact PDF
+  # (app/services/artifact_pdf.py) — uses pypdf (PdfReader.extract_text), a
+  # different library unaffected by this CVE. Accepted as not-reachable and
   # time-boxed with the Dec cohort; re-review on expiry — drop and bump the moment
-  # a fixed orjson ships, and re-check reachability if the backend ever routes
-  # untrusted JSON through orjson.loads (e.g. adopts ORJSONRequest). Mirrored in
-  # the repo-root .snyk.
-  SNYK-PYTHON-ORJSON-24337611:
+  # a fixed pdfminer.six ships, and re-check reachability if _process_pdf_legacy
+  # is ever revived or a new caller sends untrusted PDFs through pdfminer.
+  # Mirrored in the repo-root .snyk.
+  SNYK-PYTHON-PDFMINERSIX-24223825:
     - '*':
         reason: >-
-          Comparison Using Wrong Factors (CVE-2026-111182, CWE-697) in orjson's
-          loads() key cache: the decoder reuses a cached key string on a 64-bit
-          hash match without comparing strings, so an attacker who controls a
-          decoded JSON object's KEYS can collide hashes to overwrite/hide a field
-          (incl. an authorization field) and poison the process-wide key cache
-          for later requests. Deserialize-only (loads). Not reachable here:
-          FastAPI request bodies parse via the stdlib json module, not orjson (no
-          ORJSONResponse/ORJSONRequest in backend/app); the only orjson.loads
-          (app/ee/encryption/types.py:136) decodes the app's OWN decrypted
-          Step.data, not attacker-authored keys. No fix exists (all versions
-          affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
-          drop and bump once a fixed orjson ships.
-        expires: 2026-12-21T00:00:00.000Z
+          Infinite Loop (CVE-2026-148942, CWE-835) in pdfminer.six
+          resolve1()/resolve_all() (pdftypes.py): a crafted PDF with a circular
+          indirect-reference chain loops unboundedly (worker hang / DoS). No fix
+          exists (all versions through the latest 20260107 affected, semver '[0,]',
+          fixedIn []; upstream fix pending in pdfminer.six PR #1346, unreleased).
+          Not reachable here: the only pdfminer entry point, DocAgent.get_content
+          -> pdfminer.high_level.extract_pages, is called solely by the DEPRECATED,
+          caller-less FileService._process_pdf_legacy (file_service.py:654); every
+          live PDF path (upload preview, data-source text, artifact PDF) uses pypdf,
+          which is unaffected. Re-review on expiry; drop and bump once a fixed
+          pdfminer.six ships.
+        expires: 2027-03-21T00:00:00.000Z
+  # CVE-2026-156183 (GHSA-rvrg-hgq3-7xhv) — Allocation of Resources Without
+  # Limits or Throttling in pypdf (High, CVSS 3.1 8.7, CWE-770), disclosed
+  # 2026-12-20. pypdf through 7.4.2 caches decoded object streams, /ToUnicode
+  # CMaps and embedded Type1 font programs in `decoded_self` for the lifetime of
+  # the reader, so a SMALL crafted PDF with many highly compressed streams can
+  # exhaust memory during parsing or text extraction (worker OOM / DoS). NO
+  # INSTALLABLE FIX EXISTS: every released version incl. the latest 7.4.2 is
+  # affected (Snyk semver '[0,]', fixedIn []; not upgradable, not patchable); the
+  # upstream fix is the still-unreleased commit
+  # 2550097432a05e044155ddc3be1266c6b3e181a3 (py-pdf/pypdf PR #4676), which swaps
+  # three internal get_data() reads for _get_data_without_caching(). Impact is
+  # availability-only (C:N/I:N/A:H): memory exhaustion recoverable on restart, no
+  # data exposure or integrity impact. REACHABLE from uploads but memory-BOUNDED:
+  # every live pypdf parse now runs in a short-lived child process capped by
+  # RLIMIT_AS (512 MiB) + RLIMIT_CPU (8s) + a 12s wall timeout — artifact PDF
+  # (app/services/artifact_pdf.py) and upload preview
+  # (app/services/file_preview.py:_preview_pdf, hardened in this change) — so a
+  # crafted PDF can at most kill a recoverable child, never the API worker.
+  # Data-source text extraction (app/data_sources/clients/_document_text.py) uses
+  # pypdfium2 / PDFium, a different engine unaffected by this CVE. The page/char
+  # caps in file_preview bound only the OUTPUT, not decode memory, so the
+  # subprocess isolation is the actual control. Time-boxed with the Dec cohort;
+  # re-review on expiry — drop and bump the moment a fixed pypdf ships, and
+  # re-check reachability if a new in-process pypdf caller is added. Mirrored in
+  # the repo-root .snyk.
+  SNYK-PYTHON-PYPDF-24636147:
+    - '*':
+        reason: >-
+          Allocation of Resources (CVE-2026-156183, CWE-770) in pypdf <= 7.4.2:
+          decoded object streams / ToUnicode CMaps / Type1 fonts are cached in
+          decoded_self, so a small crafted PDF with many highly compressed
+          streams exhausts memory during parse / text extraction (worker OOM).
+          No installable fix (every version incl. the latest 7.4.2 affected,
+          semver '[0,]', fixedIn []; upstream fix is unreleased commit 2550097 /
+          PR #4676). Availability-only (C:N/I:N/A:H), recoverable on restart.
+          Every live pypdf parse now runs in a short-lived child capped by
+          RLIMIT_AS (512 MiB) + RLIMIT_CPU + wall timeout (artifact_pdf.py and
+          file_preview.py _preview_pdf, which also rejects files over 10 MB), so a crafted PDF can at most kill a
+          recoverable child, never the API worker; data-source text extraction
+          uses pypdfium2 / PDFium, a different engine unaffected. Re-review on
+          expiry; drop and bump once a fixed pypdf ships.
+        expires: 2027-03-21T00:00:00.000Z

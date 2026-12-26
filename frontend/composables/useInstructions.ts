@@ -93,7 +93,6 @@ export function useInstructions(options: UseInstructionsOptions = {}) {
   })
   
   // Backward compat: single resolved ID
-  const resolvedDataSourceId = computed(() => resolvedDataSourceIds.value[0] || undefined)
 
   // Computed: all selected (for current page)
   const isAllPageSelected = computed(() => {

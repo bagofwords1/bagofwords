@@ -20,13 +20,13 @@ Proves, for a customer-managed (non-preset) provider:
 Self-contained: providers are seeded in the DB, assertions go through the
 real route -> service -> DB stack.
 """
-import asyncio
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel, LLM_MODEL_DETAILS
 from app.models.llm_provider import LLMProvider
+from tests.fixtures.aio import run as _run
 
 ANTHROPIC_CATALOG_IDS = {
     m["model_id"] for m in LLM_MODEL_DETAILS
@@ -40,10 +40,6 @@ SEEDED_MODEL_ID = next(
     m["model_id"] for m in LLM_MODEL_DETAILS
     if m["provider_type"] == "anthropic" and "haiku" in m["model_id"]
 )
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed_customer_anthropic(org_id):

@@ -11,13 +11,12 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 from app.models.organization import Organization
 from app.models.data_source import DataSource
-from app.errors import AppError
+from app.errors import AppError, ErrorCode
 from app.errors.redact import redact_error
 from app.core.egress import acheck_connection_params as _acheck_connection_destination
 from app.schemas.data_source_registry import (
     list_available_data_sources,
     config_schema_for,
-    default_credentials_schema_for,
     resolve_client_class,
     tool_provider_types,
 )
@@ -82,6 +81,14 @@ def _ds_connector_key(d):
         if key:
             return key
     return None
+
+
+def _unprobed_model(metadata, unprobed_dataset_ids) -> bool:
+    """True when this overlay row's semantic model is one the crawl did not
+    settle this identity's access to (matched by dataset id, never by name)."""
+    pbi = (metadata or {}).get("powerbi") if isinstance(metadata, dict) else None
+    ds_id = pbi.get("datasetId") if isinstance(pbi, dict) else None
+    return bool(ds_id) and str(ds_id) in unprobed_dataset_ids
 from app.models.user_data_source_credentials import UserDataSourceCredentials
 from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER
 from app.models.metadata_resource import MetadataResource
@@ -99,9 +106,8 @@ class _UncommittedInSession(Exception):
     """
 from sqlalchemy.future import select
 from app.schemas.data_source_schema import (
-    DataSourceCreate, DataSourceBase, DataSourceSchema, DataSourceUpdate,
-    DataSourceMembershipSchema, DataSourceMembershipCreate, DataSourceUserStatus,
-    DataSourceListItemSchema, ConnectionEmbedded,
+    DataSourceCreate, DataSourceSchema, DataSourceUpdate,
+    DataSourceMembershipSchema, DataSourceMembershipCreate, DataSourceListItemSchema, ConnectionEmbedded,
 )
 from app.schemas.metadata_resource_schema import MetadataResourceSchema
 
@@ -110,11 +116,10 @@ from app.ai.agents.data_source.data_source import DataSourceAgent
 from fastapi import HTTPException
 
 import uuid
-from uuid import UUID
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 
-from sqlalchemy import insert, delete, update, or_, and_, func, exists, false as sa_false
+from sqlalchemy import delete, update, or_, and_, func, exists, false as sa_false
 from sqlalchemy.exc import IntegrityError
 from app.schemas.datasource_table_schema import DataSourceTableSchema
 from app.models.datasource_table import DataSourceTable  # Add this import at the top of the file
@@ -253,6 +258,7 @@ AGENT_DELETE_CLEARS = frozenset({
     "dream_runs",                        # explicit delete (nightly-learning log)
     "entity_data_source_association",    # _delete_agent_scoped_entities
     "git_repositories",                  # explicit delete
+    "harness_data_sources",              # explicit detach (Harness-side M2M)
     "instruction_data_source_association",  # _delete_agent_scoped_instructions
     "instruction_directories",           # _delete_agent_scoped_instructions
     "metadata_indexing_jobs",            # explicit delete
@@ -335,6 +341,19 @@ def _visible_column_stats(stats_by_col, columns):
     visible = {str((c or {}).get("name") or "").lower() for c in (columns or []) if isinstance(c, dict)}
     out = {k: v for k, v in stats_by_col.items() if k.lower() in visible}
     return out or None
+
+
+def _identity_id(row) -> str | None:
+    """A loaded row's primary key, read without touching the database (an
+    expired row would lazy-load it: MissingGreenlet under asyncpg)."""
+    if row is None:
+        return None
+    from sqlalchemy import inspect as sa_inspect
+    try:
+        identity = sa_inspect(row).identity
+    except Exception:
+        identity = None
+    return str(identity[0]) if identity else None
 
 
 class DataSourceService:
@@ -963,6 +982,9 @@ class DataSourceService:
             from app.services.connection_service import _check_network_dir_root, _reject_unsafe_google_keys, _validate_connection_config
             _check_network_dir_root(ds_type, config)
             _validate_connection_config(ds_type, config)
+            # Gateway header values are stored encrypted, as ConnectionService.create_connection does.
+            from app.services.connection_service import _gateway_headers_config
+            config = _gateway_headers_config(ds_type, config)
             _reject_unsafe_google_keys(credentials)
             allowed_user_auth_modes = data_source_dict.pop("allowed_user_auth_modes", None)
 
@@ -1047,7 +1069,7 @@ class DataSourceService:
         try:
             await db.commit()
             await db.refresh(new_data_source)
-        except IntegrityError as e:
+        except IntegrityError:
             # Roll back and surface a friendly conflict error for duplicate names per organization
             await db.rollback()
             name = data_source_dict.get("name") or "data source"
@@ -2459,6 +2481,17 @@ class DataSourceService:
             )
         )
 
+        #     The same for harnesses attached to it (Harness.data_sources). The
+        #     harness stays; one left with no agent is a private harness for
+        #     all conversations (never public, never the default), which its
+        #     managers can re-attach or delete.
+        from app.models.harness import harness_data_source_association
+        await db.execute(
+            delete(harness_data_source_association).where(
+                harness_data_source_association.c.data_source_id == data_source_id
+            )
+        )
+
         # 3) Delete dependent metadata resources first (they FK both data source
         #    and jobs), then the indexing jobs. Set-based: an agent over a large
         #    file source has thousands of them, and loading and deleting each
@@ -2696,26 +2729,14 @@ class DataSourceService:
         with another agent lose only this agent's association row.
         Returns the ids of the entities that were deleted.
         """
-        from app.models.entity import Entity, entity_data_source_association as assoc
+        from app.models.entity import entity_data_source_association as assoc
         from app.services.entity_service import EntityService
 
         data_source_id = str(data_source.id)
 
-        attached_elsewhere = (
-            select(assoc.c.entity_id)
-            .where(assoc.c.data_source_id != data_source_id)
-        )
-        only_here_q = await db.execute(
-            select(Entity.id)
-            .join(assoc, assoc.c.entity_id == Entity.id)
-            .where(
-                assoc.c.data_source_id == data_source_id,
-                Entity.organization_id == str(organization.id),
-                Entity.deleted_at.is_(None),
-                ~Entity.id.in_(attached_elsewhere),
-            )
-        )
-        only_here = [str(row[0]) for row in only_here_q.fetchall()]
+        # The same list the delete warning shows (entity_dependencies).
+        from app.services.entity_dependencies import agent_scoped_entity_ids
+        only_here = await agent_scoped_entity_ids(db, str(organization.id), data_source_id)
 
         entity_service = EntityService()
         for entity_id in only_here:
@@ -2842,7 +2863,6 @@ class DataSourceService:
     async def test_data_source_connection(self, db: AsyncSession, data_source_id: str, organization: Organization, current_user: User, persist: bool = True):
         """``persist=False`` (view-level callers) returns the probe result
         without writing connection status or the agent's ``is_active``."""
-        from datetime import datetime, timezone
         from sqlalchemy.orm import selectinload
         from app.services.connection_service import ConnectionService
 
@@ -2935,6 +2955,7 @@ class DataSourceService:
             from app.services.connection_service import (
                 _check_network_dir_root,
                 _check_tool_provider_url,
+                _gateway_headers_config,
                 _prepare_auth_credentials,
                 _reject_unsafe_google_keys,
                 _validate_connection_config,
@@ -2944,9 +2965,13 @@ class DataSourceService:
                 _check_tool_provider_url(data_source_type, config)
                 _check_network_dir_root(data_source_type, config)
                 _reject_unsafe_google_keys(credentials)
+                # The payload comes from the form: header values are the typed ones.
+                config = _gateway_headers_config(data_source_type, config, seal=False)
                 credentials = _prepare_auth_credentials(data_source_type, config, credentials) or {}
             except HTTPException as e:
                 return {"success": False, "message": e.detail}
+            except AppError as e:
+                return {"success": False, "message": e.message}
 
             # Instantiate client by type using same naming convention as DataSource.get_client
             client = self._resolve_client_by_type(
@@ -4199,7 +4224,7 @@ class DataSourceService:
 
             # Return schema with connection info
             return await self.get_data_source(db, str(final_data_source.id), organization, current_user)
-        except IntegrityError as e:
+        except IntegrityError:
             await db.rollback()
             # Conflict on unique constraint (likely name within organization)
             raise HTTPException(
@@ -4242,7 +4267,7 @@ class DataSourceService:
         except HTTPException:
             raise
         except Exception as e:
-            print(f"Error getting data source schema: {e}")
+            logger.info(f"Error getting data source schema: {e}")
             raise HTTPException(status_code=500, detail=f"Error getting data source schema: {redact_error(e)}")
     
     async def get_data_source_schema(self, db: AsyncSession, data_source_id: str, include_inactive: bool = False, organization: Organization = None, current_user: User = None, with_stats: bool = False):
@@ -4827,7 +4852,7 @@ class DataSourceService:
         from app.schemas.datasource_table_schema import PaginatedTablesResponse, DataSourceTableSchema, ConnectionInfo
         from app.models.connection_table import ConnectionTable
         from app.models.connection import Connection
-        from sqlalchemy import func, case, and_
+        from sqlalchemy import func, and_
         import math
         
         # Verify data source exists
@@ -5942,6 +5967,7 @@ class DataSourceService:
         try:
             from app.data_sources.clients.discovery import ValidatedDiscovery
             self._last_overlay_explicit_complete = False
+            self._last_overlay_unprobed = frozenset()
             for agent in agents:
                 result = await self._sync_user_overlay_for_connection(
                     db, agent, user, connection, prefetched_tables=tables,
@@ -5952,7 +5978,8 @@ class DataSourceService:
                     # Reuse the first discovery for the other agents, keeping
                     # whether it explicitly confirmed an empty catalog.
                     tables = ValidatedDiscovery(
-                        result, explicit_complete=self._last_overlay_explicit_complete)
+                        result, explicit_complete=self._last_overlay_explicit_complete,
+                        unprobed_dataset_ids=self._last_overlay_unprobed)
                 count += 1
             if progress_callback:
                 progress_callback("saving", None, None, None)
@@ -6108,7 +6135,18 @@ class DataSourceService:
                 kwargs["progress_callback"] = progress_callback
             if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
                 kwargs["unit_sink"] = unit_sink
-            fresh = await client.aget_schemas(**kwargs)
+            # This session already read the catalog above, so on Postgres it
+            # sits idle in a transaction for as long as the crawl takes (a
+            # paced Power BI probe can take minutes); keep it alive the way
+            # ConnectionService.refresh_schema does. Nothing else uses `db`
+            # until the crawl returns.
+            from app.services.connection_service import _SessionKeepalive
+            keepalive = _SessionKeepalive(db)
+            keepalive.start()
+            try:
+                fresh = await client.aget_schemas(**kwargs)
+            finally:
+                await keepalive.stop()
             # Record diagnostics first: an incomplete discovery raises below.
             self.last_discovery_diagnostics.extend(
                 getattr(client, "discovery_diagnostics", []) or []
@@ -6124,14 +6162,22 @@ class DataSourceService:
         if not fresh:
             from app.data_sources.clients.discovery import reject_unconfirmed_empty
             prior_overlay = (await db.execute(
-                select(UserOverlayTable.id).where(
+                select(UserOverlayTable.metadata_json).where(
                     UserOverlayTable.data_source_id == str(data_source.id),
                     UserOverlayTable.user_id == str(user.id),
                     UserOverlayTable.connection_id == str(connection.id),
                     UserOverlayTable.is_accessible.is_(True),
-                ).limit(1)
-            )).first()
-            reject_unconfirmed_empty(fresh, has_existing=prior_overlay is not None)
+                )
+            )).scalars().all()
+            # Models whose access this run did not settle (throttled, token
+            # running out, past the probe cap) keep their rows, so an empty
+            # snapshot that leaves any of them in place does not empty the
+            # catalog: it is a partial result, not an unconfirmed empty one.
+            unprobed_now = getattr(fresh, "unprobed_dataset_ids", None) or frozenset()
+            keeps_some = bool(unprobed_now) and any(
+                _unprobed_model(meta, unprobed_now) for meta in prior_overlay
+            )
+            reject_unconfirmed_empty(fresh, has_existing=bool(prior_overlay) and not keeps_some)
 
         # Normalize
         from app.schemas.datasource_table_schema import normalize_indexed_columns as normalize_columns
@@ -6159,12 +6205,16 @@ class DataSourceService:
                     "metadata_json": getattr(t, "metadata_json", None),
                 }
 
-        # Persist overlays
+        # Persist overlays. Models whose access the crawl did not settle
+        # (Power BI's probe cap or a throttled probe) keep their rows as they
+        # were: not checked is not revoked.
+        unprobed = getattr(fresh, "unprobed_dataset_ids", None) or frozenset()
+        self._last_overlay_unprobed = unprobed
         if write_state is not None:
             write_state.append(True)
         await self._upsert_user_overlay(
             db=db, data_source=data_source, user=user, normalized=normalized,
-            connection=connection, commit=commit,
+            connection=connection, commit=commit, unprobed_dataset_ids=unprobed,
         )
 
         # Build Table models compatible with prompt formatters
@@ -6197,6 +6247,7 @@ class DataSourceService:
         normalized: dict[str, dict],
         connection=None,
         commit: bool = True,
+        unprobed_dataset_ids=frozenset(),
     ):
         """Upsert per-user table/column overlay based on normalized schema.
 
@@ -6213,9 +6264,7 @@ class DataSourceService:
         tables — and the rows it wrote could not be attributed to a connection
         at read time.
         """
-        from app.models.connection_table import ConnectionTable
 
-        now = datetime.now(timezone.utc)
         conn_id = str(connection.id) if connection is not None else None
 
         # Load canonical mapping to link if present.
@@ -6525,6 +6574,8 @@ class DataSourceService:
         for existing_name, t_row in prior_by_name.items():
             if existing_name in new_table_names:
                 continue
+            if unprobed_dataset_ids and _unprobed_model(t_row.metadata_json, unprobed_dataset_ids):
+                continue  # access not settled this run: keep what was recorded
             if not t_row.is_accessible and t_row.status == "revoked":
                 continue  # already revoked, no change
             t_row.is_accessible = False
@@ -6582,7 +6633,7 @@ class DataSourceService:
         - If should_set_active and > ONBOARDING_MAX_TABLES, auto-select top tables via SQL
         - If force_all_active=True, bypass smart selection and activate all tables (for demos)
         """
-        from sqlalchemy import text, update
+        from sqlalchemy import update
         import json as json_module
         
         try:
@@ -6690,7 +6741,7 @@ class DataSourceService:
                 await self._select_active_tables_sql(db, str(data_source.id), self.ONBOARDING_MAX_TABLES)
 
         except Exception as e:
-            print(f"Error saving tables: {e}")
+            logger.info(f"Error saving tables: {e}")
             raise HTTPException(status_code=500, detail=f"Failed to save database tables: {redact_error(e)}")
 
         # Return full schema including inactive for downstream context
@@ -6898,10 +6949,8 @@ class DataSourceService:
         # state for the synchronous sync that follows.
         if data_source.connections:
             from app.services.connection_service import ConnectionService
-            from app.services.connection_indexing_service import ConnectionIndexingService
             from app.schemas.data_source_registry import get_entry
             connection_service = ConnectionService()
-            indexing_service = ConnectionIndexingService()
             logger.info(f"refresh_data_source_schema: Found {len(data_source.connections)} connections for data_source {data_source_id}")
 
             # Classify by catalog ownership, NOT by auth_policy. Any SHARED catalog
@@ -7172,7 +7221,7 @@ class DataSourceService:
         Writes to both DataSourceMembership (legacy) and ResourceGrant (RBAC).
         """
         # Get data source to verify it exists
-        data_source = await self.get_data_source(db, data_source_id, organization)
+        await self.get_data_source(db, data_source_id, organization)
 
         # The principal must belong to this organization.
         if member.principal_type in (PRINCIPAL_TYPE_USER, "group"):
@@ -7295,7 +7344,7 @@ class DataSourceService:
         Reads from resource_grants (RBAC) with fallback to DataSourceMembership (legacy).
         """
         # Get data source to verify it exists
-        data_source = await self.get_data_source(db, data_source_id, organization, current_user)
+        await self.get_data_source(db, data_source_id, organization, current_user)
 
         # Try RBAC path first (resource_grants)
         try:
@@ -7436,7 +7485,6 @@ class DataSourceService:
         Maintains backward compatibility with existing create_data_source.
         """
         from app.services.connection_service import ConnectionService
-        from app.models.connection import Connection
         from app.models.domain_connection import domain_connection
         
         connection_service = ConnectionService()
@@ -7458,7 +7506,7 @@ class DataSourceService:
         )
         generate_summary = data_source_dict.pop("generate_summary", False)
         generate_conversation_starters = data_source_dict.pop("generate_conversation_starters", False)
-        generate_ai_rules = data_source_dict.pop("generate_ai_rules", False)
+        data_source_dict.pop("generate_ai_rules", False)
         use_llm_sync = data_source_dict.pop("use_llm_sync", False)
         
         # Create the Connection first
@@ -7633,9 +7681,18 @@ class DataSourceService:
         connection_id: str,
         organization: Organization,
         current_user: User,
+        notice_kind: str | None = None,
+        deferred_notices: list | None = None,
     ):
         """
         Remove a connection from an agent.
+
+        The owners of the published dashboards that use the connection
+        through this agent are told afterwards (connection_dependencies):
+        ``notice_kind`` says what happened to it, removed from the agent
+        (the default) or deleted (ConnectionService.delete_connection).
+        With ``deferred_notices`` the notice is appended there instead, for
+        the caller to send once its own change is committed.
         """
         # Verify domain exists
         data_source = await db.execute(
@@ -7663,6 +7720,21 @@ class DataSourceService:
                 detail="A connector needs its connection. Delete the connector instead of unlinking it.",
             )
 
+        # The dashboards that use it, found before the link goes (after it,
+        # the client key no longer names a connection of the agent).
+        # Plain values: the commit below expires the ORM rows, and touching
+        # them after it would lazy-load (MissingGreenlet under asyncpg).
+        from app.services import connection_dependencies as conn_deps
+        organization_id = str(organization.id)
+        affected = await conn_deps.dashboards_using_connection(
+            db, organization_id, str(data_source_id), str(connection_id))
+        agent_name = data_source.name
+        connection_name = next((c.name for c in data_source.connections if str(c.id) == str(connection_id)), "")
+        remaining = [c.name for c in data_source.connections if str(c.id) != str(connection_id)]
+        # From the identity key, not current_user.id: a caller's commit (the
+        # connection delete removes connectors first) may have expired it.
+        actor_id = _identity_id(current_user)
+
         # Every stage runs in one transaction. A failure rolls it all back and
         # says which stage failed and why (SQLSTATE, constraint, table), so
         # a refused unlink can be diagnosed from the message alone.
@@ -7676,6 +7748,14 @@ class DataSourceService:
         except Exception as exc:
             await db.rollback()
             raise _unlink_error(exc, stage["name"], data_source_id, connection_id) from exc
+        if affected["sure"]:
+            notice = dict(dashboards=affected["sure"], kind=notice_kind or conn_deps.UNLINKED,
+                          agent_name=agent_name, connection_name=connection_name, remaining=remaining,
+                          actor_id=actor_id)
+            if deferred_notices is not None:
+                deferred_notices.append(notice)
+            else:
+                await conn_deps.tell_owners(db, organization_id, **notice)
         return {"message": "Connection removed from agent"}
 
     async def _remove_connection_rows(
@@ -7841,6 +7921,8 @@ class DataSourceService:
         max_auto_select: int | None = None,
         *, commit: bool = True, after_commit: list | None = None,
         prior_active_tables: dict | None = None,
+        prior_inactive_names: set | None = None,
+        activate_new_tables: bool = False,
     ):
         """
         Create DataSourceTable (DomainTable) entries from ConnectionTable entries.
@@ -7849,6 +7931,12 @@ class DataSourceService:
         as they were before the caller re-discovered the connection. A table
         dropped upstream has already been pruned by then, so without it the
         schema-change diff could never report a removed table.
+        ``prior_inactive_names`` is the same for the tables the agent had off.
+
+        ``activate_new_tables`` lets the agent's own rule for new tables
+        (new_table_policy) switch on the ones it matches. Pass it only for a
+        catalog read with the connection's own identity: a table one person
+        found through their sign-in is not everyone's.
         Links domain tables to connection tables for schema access.
         
         Args:
@@ -7880,8 +7968,15 @@ class DataSourceService:
 
         logger.info(f"sync_domain_tables_from_connection: Found {len(conn_tables)} ConnectionTable records for connection {connection_id_str}")
 
+        from app.services.new_table_policy import RefreshRule
+        new_table_rule = await RefreshRule.load(
+            db, str(data_source.id), connection_id_str, may_activate=activate_new_tables)
+
         if not conn_tables:
             logger.warning(f"sync_domain_tables_from_connection: No ConnectionTable records found, cannot sync")
+            new_table_rule.finish(off_before=prior_inactive_names or (), names_now=())
+            if commit:
+                await db.commit()
             return
         
         # Get existing domain tables keyed by connection_table_id
@@ -8027,6 +8122,10 @@ class DataSourceService:
                     db.add(domain_table)
                 else:
                     # Create new domain table linked to connection table
+                    is_bow = getattr(conn_table, "kind", None) == "bow"
+                    # Seen for the first time by this agent: its rule for new
+                    # tables decides (never for a custom table, see below).
+                    rule_activates = not is_bow and new_table_rule.take(domain_name)
                     domain_table = DataSourceTable(
                         name=domain_name,
                         datasource_id=data_source.id,
@@ -8038,8 +8137,8 @@ class DataSourceService:
                         # widen what a brand-new agent can query.
                         is_active=(
                             False
-                            if getattr(conn_table, "kind", None) == "bow"
-                            else should_activate or (
+                            if is_bow
+                            else should_activate or rule_activates or (
                                 connection.type == "network_dir"
                                 and conn_table.name in {"packets", "events", "indexed_files"}
                                 and (conn_table.metadata_json or {}).get("network_dir_relation") is True
@@ -8150,6 +8249,9 @@ class DataSourceService:
                     .values(is_active=False)
                 )
 
+        new_table_rule.finish(off_before=prior_inactive_names or (), names_now=domain_names.values())
+        auto_activated = list(new_table_rule.activated)
+
         if commit:
             await db.commit()
         else:
@@ -8162,7 +8264,8 @@ class DataSourceService:
         # Detect a structural change vs. the pre-refresh snapshot and fire the
         # agent-reliability loop (debounced to one schedule per sync). Skipped on
         # the initial population (empty pre-snapshot) so onboarding doesn't storm
-        # the loop. Best-effort: never let trigger wiring break a schema sync.
+        # the loop, unless the agent's rule for new tables switched some on:
+        # nobody did that by hand, so the managers are told. Best-effort: never let trigger wiring break a schema sync.
         async def notify_schema_change():
             try:
                 post_rows = (await db.execute(
@@ -8172,11 +8275,15 @@ class DataSourceService:
                     )
                 )).scalars().all()
                 post_schema_sig = {t.name: self._column_signature(t.columns) for t in post_rows}
-                if pre_schema_sig:
+                if pre_schema_sig or auto_activated:
                     changed = sorted({
                         name for name in (set(pre_schema_sig) | set(post_schema_sig))
                         if pre_schema_sig.get(name) != post_schema_sig.get(name)
                     })
+                    if auto_activated:
+                        # The planner may hold the previous selection.
+                        from app.ai.context.context_hub import invalidate_schema_cache
+                        invalidate_schema_cache(str(data_source.organization_id))
                     if changed:
                         from app.services.agent_reliability_service import AgentReliabilityService
                         from app.models.agent_automation_run import TRIGGER_TABLE_CHANGE
@@ -8222,6 +8329,7 @@ class DataSourceService:
                             diff=diff, agent_name=getattr(data_source, "name", None),
                             connection_name=getattr(connection, "name", None),
                             connection_id=str(connection.id) if getattr(connection, "id", None) else None,
+                            auto_activated=auto_activated,
                         )
                         # The published dashboards that read what was removed:
                         # their owners and the managers hear which.
@@ -8247,7 +8355,7 @@ class DataSourceService:
                             logger.warning("sync_domain_tables: affected dashboards not notified", exc_info=True)
                             await db.rollback()
             except Exception:
-                logger.debug("sync_domain_tables: reliability trigger skipped", exc_info=True)
+                logger.warning("sync_domain_tables: schema change not reported", exc_info=True)
 
 
         if commit:

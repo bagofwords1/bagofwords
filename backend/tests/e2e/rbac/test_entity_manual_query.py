@@ -10,10 +10,7 @@ Contract:
   else is refused, as is empty code.
 """
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 PANDAS_CODE = """

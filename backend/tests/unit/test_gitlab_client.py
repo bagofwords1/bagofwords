@@ -25,7 +25,6 @@ from urllib.parse import unquote
 import httpx
 import pytest
 
-from app.data_sources.clients.connector_actions import ActionError
 from app.data_sources.clients.gitlab_client import (
     GITLAB_ACTIONS,
     GitLabClient,

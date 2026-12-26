@@ -132,7 +132,7 @@
 		<TurnNavigator :turns="navTurns" :container="scrollContainer" :content="transcriptContent" @jump="jumpToTurn" />
 
 		<!-- Messages -->
-		<div class="flex-1 overflow-y-auto mt-4 pb-4 chat-messages" :class="{ 'compact-messages': isExcel }" ref="scrollContainer" @scroll.passive="onScroll" @wheel.passive="onFollowWheel" @touchstart.passive="endPinHold">
+		<div class="flex-1 overflow-y-auto mt-4 pb-4 chat-messages" :class="{ 'compact-messages': isExcel }" ref="scrollContainer" @scroll.passive="onScroll" @wheel.passive="onFollowWheel" @touchstart.passive="endPinHold" @click.capture="onTranscriptToggleClick">
 			<div ref="transcriptContent" data-testid="transcript" class="ps-3 pe-3 sm:px-4 pb-[3px] max-w-chat w-full mx-auto" :style="pinMinHeightPx ? { minHeight: pinMinHeightPx + 'px' } : undefined">
 
 				<!-- Forked queries panel (shown for forked reports) — fetched
@@ -442,7 +442,7 @@
 														{{ getThoughtProcessLabel(reasoningBlock) }}
 													</span>
 													<span v-else class="ms-1">
-														<div class="dots" />
+														<ThinkingLabel :label="t('reportView.thinking')" />
 													</span>
 												</button>
 												<Transition name="fade">
@@ -476,7 +476,7 @@
 														{{ getThoughtProcessLabel(block) }}
 													</span>
 													<span v-else class="ms-1">
-														<div class="dots" />
+														<ThinkingLabel :label="t('reportView.thinking')" />
 													</span>
 												</button>
 												<Transition name="fade">
@@ -579,6 +579,18 @@
 
 																		</div>
 											</template>
+
+											<FilePreview
+												v-for="file in answerFiles(m)"
+												:key="file.fileId"
+												class="mt-4"
+												data-testid="answer-file-preview"
+												whole-page
+												v-bind="file"
+												can-expand
+												@open="openFilePreview(file)"
+												@expand="openFilePreview(file)"
+											/>
 
 											<!-- Outputs of a folded run stay reachable under its conclusion:
 											     the cards the reader would open or act on, latest revision of
@@ -999,6 +1011,7 @@
 					:initialSelectedDataSources="report?.data_sources || []"
 					:initialMode="report?.mode || 'chat'"
 					:initialModel="report?.model_id || ''"
+					:initialHarness="report?.harness_id || ''"
 					:initialEffort="report?.reasoning_effort || ''"
 					:initialPermissionMode="report?.permission_mode || ''"
 					:textareaContent="prefillText"
@@ -1215,6 +1228,8 @@
 					<ChatSummary
 							:reportId="report_id"
 						:scheduledPrompts="scheduledPrompts"
+						:broadcasts="summaryBroadcasts"
+						@openBroadcast="openBroadcastPanelView"
 						:artifactList="reportArtifacts"
 						:queryList="queryList"
 						:queryExecutions="summaryQueries"
@@ -1368,18 +1383,17 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
-import GenericTool from '~/components/tools/GenericTool.vue'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
 import { useModelLabels } from '~/composables/useModelLabels'
 import ResponseLanguageScope from "~/components/report/ResponseLanguageScope.vue"
-import { ref, shallowRef, nextTick, onMounted, onUnmounted, onBeforeUnmount, provide, watch, computed, type ComponentPublicInstance } from 'vue'
+import { ref, shallowRef, nextTick, onMounted, onUnmounted, onBeforeUnmount, provide, watch, computed } from 'vue'
 import { computeBlockGroups } from '~/composables/useBlockGrouping'
 import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/useSteerPlacement'
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, isFileReadCall, mergeFileSources, sourcesOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, requestedFilePreviews, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1387,12 +1401,8 @@ import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
+import { adoptBuiltinToolName } from '~/utils/toolConfirmation'
 import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
-import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
-import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
-import InspectDataTool from '~/components/tools/InspectDataTool.vue'
-import MCPTool from '~/components/tools/MCPTool.vue'
-import WriteCsvTool from '~/components/tools/WriteCsvTool.vue'
 import InstructionSuggestions from '@/components/InstructionSuggestions.vue'
 import SubAgentWaveStrip from '~/components/report/SubAgentWaveStrip.vue'
 import SubAgentRunPanel from '~/components/report/SubAgentRunPanel.vue'
@@ -1609,7 +1619,12 @@ function responseModelPending(m: ChatMessage): boolean {
 // but a full org admin — including the agent's own owner, whom the backend
 // (ConsoleScope) does authorize. Gate on the real rule instead: org-wide
 // console, or `manage` on every agent this report draws on.
-const canViewTrace = computed(() => useCanViewReportTrace(report.value?.data_sources))
+// The server decides when it can (GET /reports/{id} → viewer_can_view_trace):
+// a folder conversation usually pins no agent, so the client-side rule hid
+// the button from its author and from managers the trace endpoint admits.
+const canViewTrace = computed(() => typeof report.value?.viewer_can_view_trace === 'boolean'
+	? report.value.viewer_can_view_trace
+	: useCanViewReportTrace(report.value?.data_sources))
 
 // Org settings (follow-up suggestions toggle)
 const { isFollowUpsEnabled, settings: responseOrgSettings } = useOrgSettings()
@@ -1662,7 +1677,6 @@ const hasMore = ref<boolean>(true)
 const isLoadingMore = ref<boolean>(false)
 const cursorBefore = ref<string | null>(null)
 let initialLoadRetries = 0
-const promptText = ref<string>('')
 const isStreaming = ref<boolean>(false)
 // Tracks whether the main completion (analysis) is still running.
 // Flips to false on completion.finished/error, even though isStreaming stays true
@@ -1904,7 +1918,7 @@ function runFoldDuration(m: ChatMessage): string {
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
-const _sourceCache = new Map<string, { key: string; sources: CitationSource[] }>()
+const blockSources = createBlockSourceMemo(describeDataOutput)
 const citationSources = computed<CitationSource[]>(() => {
 	const out: CitationSource[] = []
 	for (const m of messages.value) {
@@ -1912,13 +1926,7 @@ const citationSources = computed<CitationSource[]>(() => {
 		for (const b of visibleBlocks(m)) {
 			const te = b.tool_execution
 			if (!isDataResultCall(te) && !isFileReadCall(te)) continue
-			const key = `${te.id}:${te.status}:${te.created_step_id ?? ''}:${te.result_json ? 1 : 0}`
-			let hit = _sourceCache.get(String(b.id))
-			if (!hit || hit.key !== key) {
-				hit = { key, sources: sourcesOfBlock(b, describeDataOutput) }
-				_sourceCache.set(String(b.id), hit)
-			}
-			out.push(...hit.sources)
+			out.push(...blockSources(b))
 		}
 	}
 	// One source per file, however many times it was read.
@@ -1926,7 +1934,7 @@ const citationSources = computed<CitationSource[]>(() => {
 })
 const citationPageLabel = (page: number) => t('reportView.citations.page', { page })
 const blockText = (b: any): string => b.content || b.plan_decision?.final_answer || b.plan_decision?.assistant || ''
-type MessageCitations = { text: Map<string, string>; cited: CitationSource[] }
+type MessageCitations = { shownFileIds: Set<string>; text: Map<string, string>; cited: CitationSource[] }
 const _citationCache = new Map<string, { key: string; value: MessageCitations | null }>()
 // Per message: each block's prose with its markers rewritten, and the sources
 // cited, numbered in order of first mention across the message.
@@ -1943,17 +1951,29 @@ const messageCitations = computed(() => {
 		if (hit && hit.key === key) { if (hit.value) out.set(String(m.id), hit.value); continue }
 		const text = new Map<string, string>()
 		const cited: CitationSource[] = []
+		const shownFileIds = new Set<string>()
+		const answerIds = runFold(m)?.answerIds
 		for (const b of blocks) {
 			const raw = blockText(b)
 			if (!raw.includes('{')) continue
-			text.set(String(b.id), citeText(raw, sources, cited, { streaming: !isBlockFinalized(b) && streamingRun, figures: true, pageLabel: citationPageLabel }).markdown)
+			text.set(String(b.id), citeText(raw, sources, cited, {
+				streaming: !isBlockFinalized(b) && streamingRun,
+				figures: true,
+				pageLabel: citationPageLabel,
+				shownFileIds: !answerIds || answerIds.includes(String(b.id)) ? shownFileIds : undefined,
+			}).markdown)
 		}
-		const value = text.size ? { text, cited } : null
+		const value = text.size ? { text, cited, shownFileIds } : null
 		_citationCache.set(String(m.id), { key, value })
 		if (value) out.set(String(m.id), value)
 	}
 	return out
 })
+// Keep explicitly requested documents visible even when all activity is closed.
+function answerFiles(m: ChatMessage) {
+	if (m.status !== 'success') return []
+	return requestedFilePreviews(visibleBlocks(m), messageCitations.value.get(String(m.id))?.shownFileIds)
+}
 function answerMarkdown(m: ChatMessage, block: any): string {
 	return messageCitations.value.get(String(m.id))?.text.get(String(block.id)) ?? blockText(block)
 }
@@ -2932,10 +2952,9 @@ function runKey(m: ChatMessage): string {
 
 // Same format as the prompt box's live thinking timer (PromptBoxV2), so the
 // final number reads as the natural end of the counter the user just watched.
+const { durationMs: formatWholeSecondsMs } = useFormatDuration()
 function formatRunDuration(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000))
-	if (s < 60) return `${s}s`
-	return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+	return formatWholeSecondsMs(Math.max(0, Math.round(ms / 1000)) * 1000)
 }
 
 // Live elapsed time beside the working dot, ticking once a second while any
@@ -2980,6 +2999,7 @@ function webhookSourceIcon(source?: string): string {
 	switch ((source || '').toLowerCase()) {
 		case 'github': return 'heroicons-code-bracket-square'
 		case 'jira': return 'heroicons-bug-ant'
+		case 'linear': return 'heroicons-view-columns'
 		// Machine-turn events (trigger_source doubles as external_platform)
 		case 'eval_run': return 'heroicons-beaker'
 		case 'wait': return 'heroicons-clock'
@@ -3637,6 +3657,30 @@ function closeSubAgentRunPanel() {
 	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
 }
 function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
+
+// Summary → Broadcasts: this conversation's broadcasts. Loaded with the page,
+// again whenever the Summary tab opens, and after a broadcast is sampled or
+// approved, so status and counts are current.
+const summaryBroadcasts = ref<any[]>([])
+async function loadSummaryBroadcasts() {
+	try {
+		const { data } = await useMyFetch(`/broadcasts?report_id=${report_id}`)
+		summaryBroadcasts.value = ((data.value as any)?.items as any[]) || []
+	} catch {
+		summaryBroadcasts.value = []
+	}
+}
+function onBroadcastChanged() { loadSummaryBroadcasts() }
+watch(rightPanelView, (v) => { if (v === 'summary') loadSummaryBroadcasts() })
+onMounted(() => {
+	loadSummaryBroadcasts()
+	window.addEventListener('broadcast:sampled', onBroadcastChanged)
+	window.addEventListener('broadcast:approved', onBroadcastChanged)
+})
+onUnmounted(() => {
+	window.removeEventListener('broadcast:sampled', onBroadcastChanged)
+	window.removeEventListener('broadcast:approved', onBroadcastChanged)
+})
 onMounted(() => {
 	window.addEventListener('broadcast:open', onBroadcastOpen)
 	const q = useRoute().query.broadcast
@@ -3939,10 +3983,6 @@ watch(rightPanelView, (view) => {
     if (view !== 'summary') collapseSidebar()
 })
 
-function goBack() {
-	if (history.length > 1) history.back()
-}
-
 function toggleReasoning(messageId: string) {
 	const wasCollapsed = isReasoningCollapsed(messageId)
 	manuallyToggledReasoning.value.add(messageId)
@@ -4115,6 +4155,17 @@ function onFollowWheel(event: WheelEvent) {
   if (event.deltaY >= 0) return
   const container = scrollContainer.value
   if (!container || nestedScrollerOwnsUpwardWheel(event.target, container)) return
+  isFollowing.value = false
+  forceNextScroll = false
+}
+
+// Opening or closing a block in the conversation (the generated code, a saved
+// query's values, thinking) keeps the view where the reader clicked: without
+// this, a reader at the bottom is followed down to the end of what opened.
+// Scrolling back to the bottom, or the jump pill, resumes following.
+function onTranscriptToggleClick(event: MouseEvent) {
+  const target = event.target instanceof Element ? event.target : null
+  if (!target?.closest('[aria-expanded]')) return
   isFollowing.value = false
   forceNextScroll = false
 }
@@ -4742,7 +4793,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						if ((payload.tool_name === 'create_prompt' || payload.tool_name === 'edit_prompt') && payload.arguments) {
 							;(lastBlock.tool_execution as any).arguments_json = payload.arguments
 						}
-						if (payload.tool_name === 'search_prompts' && payload.arguments) {
+						if ((payload.tool_name === 'search_prompts' || payload.tool_name === 'search_saved_queries') && payload.arguments) {
 							;(lastBlock.tool_execution as any).arguments_json = payload.arguments
 						}
 						if (payload.tool_name === 'clarify' && payload.arguments) {
@@ -4799,6 +4850,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							!['success', 'error', 'stopped'].includes(keepaliveTe.status) &&
 							!isConfirmationAnswered(keepaliveCard.confirmation_id) &&
 							keepaliveTe.confirmation?.confirmation_id !== keepaliveCard.confirmation_id) {
+							adoptBuiltinToolName(keepaliveTe, keepaliveCard)
 							keepaliveTe.confirmation = keepaliveCard
 						}
 						// Capture icon for read_resources submit_search stage if provided
@@ -5089,6 +5141,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 					const target = lastBlock.tool_execution as any
 					if (target && !['success', 'error', 'stopped'].includes(target.status)) {
+						// A built-in reached through search (call_tool) streams as
+						// call_tool; the agent runs the tool itself, and its card is
+						// the one that shows what is being approved (rows to delete,
+						// branding to change). Left as call_tool, the block drew the
+						// generic "Allow once / Always allow" prompt with none of it.
+						adoptBuiltinToolName(target, payload.payload)
 						target.confirmation = payload.payload
 						target.progress_stage = 'awaiting_confirmation'
 					}
@@ -6361,6 +6419,7 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 					mentions: data.mentions || [],
 					mode: data.mode || 'chat',
 					model_id: data.model_id || null,
+			harness_id: (data as any).harness_id || null,
 					reasoning_effort: data.reasoning_effort || null,
 					platform: isExcel.value ? 'excel' : null,
 					artifact_version_id: openVersion.value?.version_id || null,
@@ -6685,6 +6744,7 @@ function onSubmitCompletion(data: { text: string, mentions: any[]; mode?: string
 			mentions: data.mentions || [],
 			mode: data.mode || 'chat',
 			model_id: data.model_id || null,
+			harness_id: (data as any).harness_id || null,
 			reasoning_effort: data.reasoning_effort || undefined,
 			file_ids: data.file_ids ?? undefined,
 		},
@@ -6715,6 +6775,7 @@ function onSubmitCompletion(data: { text: string, mentions: any[]; mode?: string
 			mentions: data.mentions || [],
 			mode: data.mode || 'chat',
 			model_id: data.model_id || null,
+			harness_id: (data as any).harness_id || null,
 			reasoning_effort: data.reasoning_effort || null,
 			platform: isExcel.value ? 'excel' : null,
 			artifact_version_id: openVersion.value?.version_id || null,
@@ -7503,7 +7564,7 @@ onMounted(async () => {
 }
 
 .thinking-header:hover {
-	color: #374151;
+	color: rgb(var(--color-gray-700, 55 65 81));
 }
 
 .thinking-content {
@@ -7621,7 +7682,7 @@ onMounted(async () => {
 	code {
 		@apply bg-gray-100 px-1.5 py-0.5 rounded font-mono;
 		font-size: var(--bow-chat-font-size-2);
-		color: #374151;
+		color: rgb(var(--color-gray-700, 55 65 81));
 		unicode-bidi: isolate;
 		direction: ltr;
 	}
@@ -7680,10 +7741,10 @@ onMounted(async () => {
    units — so a `.dark .markdown-content <el>` override would lose on
    specificity instead of winning by source order. */
 :global(.dark .markdown-wrapper .markdown-content pre) {
-	background-color: #1f2937;
+	background-color: rgb(var(--color-gray-800, 31 41 55));
 }
 :global(.dark .markdown-wrapper .markdown-content code) {
-	background-color: #374151;
+	background-color: rgb(var(--color-gray-700, 55 65 81));
 	color: #e5e7eb;
 }
 :global(.dark .markdown-wrapper .markdown-content pre code) {
@@ -7697,7 +7758,7 @@ onMounted(async () => {
 	color: #bfdbfe;
 }
 :global(.dark .markdown-wrapper .markdown-content blockquote) {
-	border-color: #4b5563;
+	border-color: rgb(var(--color-gray-600, 75 85 99));
 }
 
 
@@ -7835,26 +7896,6 @@ onMounted(async () => {
 	background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(160,160,160,0.15) 50%, rgba(0,0,0,0) 100%);
 	background-size: 300% 100%;
 	background-clip: text;
-}
-
-@keyframes ellipsis {
-	0% { content: 'Thinking.'; }
-	33% { content: 'Thinking..'; }
-	66% { content: 'Thinking...'; }
-}
-
-.dots::after {
-	content: 'Thinking...';
-	display: inline-block;
-	background: linear-gradient(90deg, #888 0%, #999 25%, #ccc 50%, #999 75%, #888 100%);
-	background-size: 200% 100%;
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
-	animation: shimmer 2s linear infinite, ellipsis 1s infinite;
-	font-weight: 400;
-	font-size: 12px;
-	opacity: 1;
 }
 
 /* Add fade transitions */

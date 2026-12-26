@@ -19,12 +19,11 @@ own feature-gating, tracking, and result materialization.
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.models.connection import Connection
 from app.models.connection_tool import ConnectionTool
@@ -37,12 +36,9 @@ from app.services.tool_policy_service import (
     TOOL_POLICY_ALLOW,
     TOOL_POLICY_ASK,
     TOOL_POLICY_AUTO,
-    TOOL_POLICY_DENY,
     agent_admin_setting,
     clamp_to_effect,
     is_policy_locked,
-    normalize_tool_policy,
-    resolve_effective_policy,
 )
 
 from app.services.remote_shell_policy import display_policy

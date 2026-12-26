@@ -359,7 +359,6 @@ class SisenseClient(DataSourceClient):
                 continue
 
             for col_pair in columns:
-                from_tbl = col_pair.get("name", ["", ""])
                 # Relations format: each column pair has references to table/column
                 # The structure varies; handle both formats
                 pass

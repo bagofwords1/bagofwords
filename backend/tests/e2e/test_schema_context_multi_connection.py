@@ -28,7 +28,6 @@ Run:
     BOW_DATABASE_URL=sqlite:///db/app.db \
       python -m pytest tests/e2e/test_schema_context_multi_connection.py -v -s
 """
-import asyncio
 
 import pytest
 from sqlalchemy import select
@@ -45,10 +44,7 @@ from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
 from tests.e2e.test_multi_connection_tables_selector import (  # noqa: E402
     _seed, _sync, _install_fake_pbi, WAREHOUSE_TABLES, PBI_BY_USER,
 )
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _activate_all(ids):

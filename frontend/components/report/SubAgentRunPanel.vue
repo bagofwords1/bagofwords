@@ -173,12 +173,13 @@ function parseTs(v: any): number | null {
   const n = Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(s) ? s : s + 'Z')
   return Number.isNaN(n) ? null : n
 }
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
 const durationLabel = computed(() => {
   const a = parseTs(sa.value?.started_at)
   const b = parseTs(sa.value?.finished_at) || (isLive.value ? Date.now() : null)
   if (!a || !b) return ''
   const s = Math.max(0, Math.floor((b - a) / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  return durationMs(s * 1000)
 })
 const outcomeClass = computed(() => {
   switch (sa.value?.outcome) {

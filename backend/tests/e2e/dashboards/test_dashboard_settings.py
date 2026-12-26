@@ -15,6 +15,8 @@ from tests.e2e.dashboards.dashboard_setup import as_, own, publish, share
 DEFAULTS = {"shared_run_identity": "viewer", "include_data_tab": True, "show_widget_info": False,
             "bow_credit": True, "chat_enabled": False,
             "chat_data_source_ids": None, "chat_model_id": None,
+            # The harness its chats run with (appharn01, test_app_chat_harness.py).
+            "chat_harness_id": None, "chat_harness_missing": False,
             # The schedule (phase 6, test_dashboard_refresh.py).
             "cron_schedule": None, "refresh_on_view": True, "notification_subscribers": None,
             # The name in its link (phase 8, test_dashboard_slug.py).

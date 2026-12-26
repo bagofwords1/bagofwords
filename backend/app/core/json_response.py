@@ -7,23 +7,24 @@ Python walks are most of the response time. Here a schema is converted once
 with pydantic's JSON mode, fields by alias -- what ``jsonable_encoder`` does
 for a model, so the parsed JSON is the same (aliases such as a gradient's
 ``from``/``to``, dates as ISO text, Decimal as text, NaN/Infinity as null) --
-and orjson writes the bytes.
+and ``app.core.fast_json`` writes the bytes.
 
 Two cases take FastAPI's default path instead, so the output stays the same:
 
 - a body with a key starting with ``_sa`` (``jsonable_encoder`` drops such
   keys at any depth; the check looks for ``"_sa`` in the bytes, so a text
   value starting with it also takes this path, with the same result);
-- a payload orjson refuses (an integer past 64 bits, such as a 128-bit sum).
+- a payload the fast writer refuses (text that is not valid UTF-8, a None key).
 """
 import json
 import logging
 from typing import Any
 
-import orjson
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response
 from pydantic import BaseModel
+
+from app.core import fast_json
 
 logger = logging.getLogger(__name__)
 
@@ -46,10 +47,10 @@ def json_response(content: Any) -> Response:
     ``json_data``) as an application/json response."""
     data = json_data(content)
     try:
-        body = orjson.dumps(data)
-    except orjson.JSONEncodeError as exc:
+        body = fast_json.dumps(data)
+    except ValueError as exc:
         body = _stdlib_dumps(jsonable_encoder(data))
-        logger.info("json_response: orjson refused the payload (%s); stdlib writer used, %d bytes",
+        logger.info("json_response: the fast writer refused the payload (%s); stdlib writer used, %d bytes",
                     exc, len(body))
         return Response(body, media_type="application/json")
     if b'"_sa' in body:

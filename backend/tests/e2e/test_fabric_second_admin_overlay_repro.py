@@ -37,7 +37,6 @@ Run:
       python -m pytest tests/e2e/test_fabric_second_admin_overlay_repro.py -v -s
 """
 import uuid
-import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -53,10 +52,7 @@ from app.models.user_connection_credentials import UserConnectionCredentials
 from app.models.user_data_source_overlay import UserDataSourceTable
 from app.models.domain_connection import domain_connection
 from app.services.data_source_service import DataSourceService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed(populate_admin2_overlay: bool = False):

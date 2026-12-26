@@ -194,7 +194,7 @@ const tableHeight = computed(() => {
 .doc-viz-paper-table th {
   text-align: start;
   font-weight: 600;
-  color: rgb(55 65 81);
+  color: rgb(var(--color-gray-700, 55 65 81));
   padding: 0.4em 0.6em;
   border-bottom: 1.5px solid rgb(209 213 219);
   white-space: nowrap;

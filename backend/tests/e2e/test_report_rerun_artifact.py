@@ -40,10 +40,7 @@ from app.models.query import Query
 from app.models.step import Step
 from app.models.visualization import Visualization
 from tests.fixtures.artifact import seed_artifact
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 # Deterministic step code — no data source needed (ds_clients unused), so the

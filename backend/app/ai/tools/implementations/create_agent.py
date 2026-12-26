@@ -15,7 +15,7 @@ Safety model:
 - Selection only ever targets the agent this call just created.
 """
 
-from typing import AsyncIterator, Dict, Any, List, Optional, Type
+from typing import AsyncIterator, Dict, Any, List, Type
 from pydantic import BaseModel
 import logging
 

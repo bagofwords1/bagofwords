@@ -61,7 +61,7 @@
 
             <!-- Thread -->
             <template v-else>
-                <div ref="scrollEl" class="flex-1 overflow-y-auto px-3 py-3 space-y-3" data-testid="chat-messages">
+                <div ref="scrollEl" class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-3" data-testid="chat-messages">
                     <div v-if="messages.length === 0 && !isStreaming" class="text-center mt-10 px-4">
                         <Icon name="heroicons:sparkles" class="w-6 h-6 text-gray-300 mx-auto mb-2" />
                         <p class="text-xs text-ink-muted">
@@ -88,7 +88,7 @@
                                      INITIAL value, so two streamed answers that open with the same
                                      chunk shared one entry and the later message showed the earlier
                                      one's text. -->
-                                <div v-if="block.content" class="bg-gray-100 dark:bg-gray-800 rounded-2xl rounded-bl-md px-3 py-2 max-w-[95%] text-xs text-gray-800 dark:text-gray-200 chat-md">
+                                <div v-if="block.content" class="bg-gray-100 dark:bg-gray-800 rounded-2xl rounded-bl-md px-3 py-2 max-w-[95%] min-w-0 text-xs text-gray-800 dark:text-gray-200 chat-md">
                                     <MDC :value="block.content" :cache-key="`artifact-chat-${msg.id}-${block.id}`" />
                                 </div>
                                 <!-- Tool activity: the collapsed-header look of the report
@@ -231,6 +231,7 @@ const TOOL_LABELS: Record<string, { running: string; done: string }> = {
     create_data: { running: 'Creating data', done: 'Created data' },
     describe_tables: { running: 'Describing tables', done: 'Described tables' },
     describe_entity: { running: 'Reading entity', done: 'Read entity' },
+    search_saved_queries: { running: 'Searching saved queries', done: 'Searched saved queries' },
     read_query: { running: 'Reading query', done: 'Read query' },
     run_query: { running: 'Running query', done: 'Ran query' },
     read_artifact: { running: 'Reading dashboard', done: 'Read dashboard' },
@@ -258,10 +259,11 @@ function toolDetail(block: any): string {
 }
 
 // Sub-second calls are the norm; a "0.1s" on every line is just noise.
+const { durationMs } = useFormatDuration()
 function toolDuration(block: any): string {
     const ms = block.tool_execution?.duration_ms ?? block.duration_ms
     if (!ms || ms < 1000 || block.status === 'in_progress') return ''
-    return `${(ms / 1000).toFixed(1)}s`
+    return durationMs(ms)
 }
 
 function orderedBlocks(msg: any) {
@@ -397,7 +399,11 @@ function handleEvent(evt: any, assistantMsg: any) {
 .chat-md :deep(ul), .chat-md :deep(ol) { margin: 0.2rem 0 0.4rem 0; padding: 0; list-style: disc; }
 .chat-md :deep(li) { margin-inline-start: 1rem; }
 .chat-md :deep(ol) { list-style: decimal; }
-.chat-md :deep(table) { font-size: 11px; border-collapse: collapse; margin: 0.3rem 0; }
+/* A table wider than the 360px panel scrolls inside its own box. Without
+   this it widened the bubble, and the message list (overflow-y:auto makes
+   overflow-x auto too) scrolled sideways, shifting and clipping the whole
+   answer, tool line and text included. */
+.chat-md :deep(table) { display: block; max-width: 100%; overflow-x: auto; font-size: 11px; border-collapse: collapse; margin: 0.3rem 0; }
 .chat-md :deep(th), .chat-md :deep(td) { border: 1px solid rgb(209 213 219 / 0.6); padding: 2px 6px; }
 .chat-md :deep(code) { background: rgb(0 0 0 / 0.06); border-radius: 3px; padding: 0 3px; font-size: 11px; }
 .chat-md :deep(pre) { overflow-x: auto; background: rgb(0 0 0 / 0.05); border-radius: 6px; padding: 6px; margin: 0.3rem 0; }

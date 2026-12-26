@@ -15,7 +15,6 @@ Background: docs/feedback-loops/infer-viz-empty-chart.md
 import pytest
 
 from app.ai.tools.chart_spec import (
-    apply_inference_overrides,
     build_chart_spec,
     build_final_data_model,
     ensure_renderable,

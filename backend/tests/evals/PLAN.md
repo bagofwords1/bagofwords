@@ -306,8 +306,8 @@ Until this lands, dashboard-style assertions use `ToolCallsRule` +
   for full sync.
 - **PR gate vs nightly**: start nightly-only for phase 2, revisit after two
   weeks of stable baselines.
-- **Legacy `backend/bow-eval.py`**: delete once `POST /import` + pytest evals
-  cover its responsibilities.
+- **Legacy `backend/bow-eval.py`**: deleted; `POST /suites/import` and the
+  pytest evals cover its responsibilities.
 
 ## Sanity YAMLs shipped with this plan
 

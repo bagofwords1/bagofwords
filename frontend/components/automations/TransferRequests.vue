@@ -97,6 +97,7 @@ function droppedLines(req: any): string[] {
   if (d.folders) out.push(t('transfers.droppedFolders', { n: d.folders }))
   if (d.project) out.push(t('transfers.droppedProject', { name: typeof d.project === 'string' ? d.project : '' }))
   if (d.model) out.push(t('transfers.droppedModel'))
+  if (d.signing_key) out.push(t('transfers.droppedSigningKey'))
   return out
 }
 

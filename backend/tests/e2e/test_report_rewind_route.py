@@ -5,17 +5,13 @@ gone from the transcript (and stay gone on reload), the removed prompt comes
 back for editing, the route is owner-only, and it is idle-only (409 while a
 run is active, like /compact and /clear).
 """
-import asyncio
 import uuid
 
 import pytest
 
 from tests.e2e.test_context_clear_route import _seed_turns, _start_run
 from tests.e2e.test_context_compact_route import _headers, _owner_and_member
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _transcript_ids(test_client, report_id, token, org_id):

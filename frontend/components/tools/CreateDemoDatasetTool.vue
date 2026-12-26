@@ -452,11 +452,6 @@ function formatRows(n: number): string {
   if (!n) return '0'
   return new Intl.NumberFormat(locale.value, { notation: n >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n)
 }
-function formatBytes(n: number): string {
-  if (!n) return '0 KB'
-  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(n / 1024))} KB`
-}
 </script>
 
 <style scoped>

@@ -529,7 +529,43 @@ def additivity_label(metadata) -> Optional[str]:
     return "additivity unknown"
 
 
-def schedule_text(mode, interval_minutes, at_time) -> Optional[str]:
+_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
+def cron_text(cron: Optional[str]) -> Optional[str]:
+    """A 5-field cron in words, for the shapes the schedule picker writes
+    (every N minutes / hours, daily, weekdays, some weekdays, monthly); any
+    other cron is quoted as it is."""
+    parts = (cron or "").split()
+    if len(parts) != 5:
+        return f"on the schedule `{cron}`" if cron else None
+    minute, hour, dom, month, dow = parts
+    if month == "*" and dom == "*" and dow == "*":
+        if minute.startswith("*/") and hour == "*":
+            n = minute[2:]
+            return "every minute" if n == "1" else f"every {n} minutes"
+        if minute == "0" and hour.startswith("*/"):
+            n = hour[2:]
+            return "every hour" if n == "1" else f"every {n} hours"
+    if minute.isdigit() and hour.isdigit() and month == "*":
+        at = f"{int(hour):02d}:{int(minute):02d}"
+        if dom == "*" and dow == "*":
+            return f"daily at {at}"
+        if dom == "*" and dow == "1-5":
+            return f"on weekdays at {at}"
+        if dom == "*" and all(d.isdigit() and 0 <= int(d) <= 6 for d in dow.split(",")):
+            names = [_WEEKDAYS[int(d)] for d in dow.split(",")]
+            return f"every {', '.join(names)} at {at}"
+        if dom.isdigit() and dow == "*":
+            return f"monthly on day {int(dom)} at {at}"
+    return f"on the schedule `{cron}`"
+
+
+def schedule_text(mode, interval_minutes, at_time, cron=None) -> Optional[str]:
+    if mode == "none":
+        return "only on demand (loaded once, no schedule)"
+    if mode == "cron":
+        return cron_text(cron)
     if mode == "time" and at_time:
         return f"daily at {at_time}"
     if interval_minutes:

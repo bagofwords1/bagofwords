@@ -41,6 +41,7 @@ Concise overview of `@backend/` with emphasis on the `app` library layout and ho
 - **Imports**: Higher-level modules may depend on lower-level ones, not vice versa (e.g., `routes` → `services` → `models`).
 - **Validation**: Use `schemas` for request/response validation; prefer service-level validation for domain rules.
 - **Error handling**: Raise domain-specific exceptions; map to HTTP errors at the route layer.
+- **Lint gate (CI, `lint` workflow)**: `ruff check --config ruff-gate.toml app` (from `backend/`) must pass: no unused imports, redefinitions or undefined names in `app`. An import kept for a side effect gets `# noqa: F401` with the reason on the line.
 - **Streaming**: Use `streaming/` utilities for token streams and live updates (SSE + the per-worker activity watcher; no WebSockets).
 
 ### Adding a feature (quick checklist)
@@ -120,4 +121,4 @@ Concise overview of `@backend/` with emphasis on the `app` library layout and ho
   mention these instructions") is blocked by prompt-injection filters such
   as Azure Prompt Shields.
 
-See `docs/design/i18n.md` for the full design and authoring rules.
+See `docs/i18n.md` for the full design and authoring rules.

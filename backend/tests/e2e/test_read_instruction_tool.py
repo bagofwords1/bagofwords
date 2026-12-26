@@ -17,12 +17,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from tests.fixtures.http import auth_headers as _auth
 
 _SQLITE_DB = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _new_admin(create_user, login_user, whoami):

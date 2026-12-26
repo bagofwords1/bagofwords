@@ -231,12 +231,15 @@ class ReadInstructionTool(Tool):
 
             # --- Step 2: load the full (versioned) text, scoped to this report's
             # data sources, with per-user table accessibility applied. ---
+            hub_builder = getattr(runtime_ctx.get("context_hub"), "instruction_builder", None)
             builder = InstructionContextBuilder(
                 db,
                 organization,
                 current_user=user, folder_id=folder_id,
                 data_source_ids=data_source_ids, mode=runtime_ctx.get("mode") or "chat",
-                channel=getattr(getattr(runtime_ctx.get("context_hub"), "instruction_builder", None), "channel", None) or "app",
+                channel=getattr(hub_builder, "channel", None) or "app",
+                application_id=getattr(hub_builder, "application_id", None),
+                platform_id=getattr(hub_builder, "platform_id", None),
             )
             items = await builder.load_instructions_by_ids([full_id], load_mode_filter=None)
 

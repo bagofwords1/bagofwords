@@ -14,13 +14,13 @@ The contract these tests pin:
 
 Everything is seeded through the real routes / the DB; no external LLM calls.
 """
-import asyncio
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
+from tests.fixtures.aio import run as _run
 
 
 # A catalog preset and its published rate — picked here, not taken from the bug
@@ -30,10 +30,6 @@ from app.models.llm_provider import LLMProvider
 CATALOG_MODEL_ID = "gpt-6-astra"
 CATALOG_INPUT_COST = 10.00
 CATALOG_OUTPUT_COST = 50.00
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed_provider_with_models(org_id, *, provider_type, is_preset, models):

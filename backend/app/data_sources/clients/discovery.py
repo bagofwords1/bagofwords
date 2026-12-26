@@ -26,9 +26,13 @@ class ValidatedDiscovery(list):
     only an explicit result can authorize emptying an existing catalog.
     """
 
-    def __init__(self, items, *, explicit_complete=False):
+    def __init__(self, items, *, explicit_complete=False, unprobed_dataset_ids=()):
         super().__init__(items)
         self.explicit_complete = explicit_complete
+        # Semantic models whose access this crawl did not settle (Power BI's
+        # item-shared probe): a per-user catalog keeps their entries as they
+        # were. Travels with the snapshot when it is reused for other agents.
+        self.unprobed_dataset_ids = frozenset(str(d) for d in unprobed_dataset_ids or ())
 
 
 def reject_unconfirmed_empty(result, *, has_existing):
@@ -127,4 +131,16 @@ def require_complete_discovery(client, result):
         raise IncompleteDiscoveryError(
             "Catalog discovery incomplete; previous catalog retained (" + "; ".join(failures[:5]) + ")"
         )
-    return ValidatedDiscovery(items, explicit_complete=explicit_complete)
+    return ValidatedDiscovery(items, explicit_complete=explicit_complete,
+                              unprobed_dataset_ids=_unprobed_dataset_ids(client))
+
+
+def _unprobed_dataset_ids(client) -> tuple:
+    getter = getattr(type(client), "unprobed_dataset_ids", None)
+    if not callable(getter):
+        return ()
+    try:
+        ids = getter(client)
+    except Exception:
+        return ()
+    return tuple(ids) if isinstance(ids, (list, tuple, set, frozenset)) else ()

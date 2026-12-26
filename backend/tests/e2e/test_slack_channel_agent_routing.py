@@ -22,6 +22,7 @@ import uuid
 import pytest
 
 from app.services.external_platform_service import ExternalPlatformService
+from tests.fixtures.http import auth_headers as _headers
 
 
 @pytest.fixture
@@ -33,10 +34,6 @@ def mock_slack_probe(monkeypatch):
         }
 
     monkeypatch.setattr(ExternalPlatformService, "_test_slack_token", _ok)
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _connect_slack(test_client, token, org_id):

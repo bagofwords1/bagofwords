@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 import asyncio
 import os
 from app.ai.llm.pii.display import redact_prompt_display as _redact_prompt_display
@@ -32,7 +32,6 @@ from app.schemas.widget_schema import WidgetSchema
 from app.schemas.completion_v2_schema import (
     CompletionV2Schema,
     CompletionBlockV2Schema,
-    ToolExecutionUISchema,
     CompletionsV2Response,
 )
 from app.services.llm_service import LLMService
@@ -43,7 +42,6 @@ from app.serializers.completion_v2 import (
     serialize_block_v2_sync,
 )
 from app.models.visualization import Visualization
-from app.schemas.agent_execution_schema import PlanDecisionSchema
 from app.schemas.sse_schema import SSEEvent, format_sse_event
 from app.streaming.completion_stream import (
     CompletionEventQueue,
@@ -63,9 +61,13 @@ from app.services.rate_limit_service import RateLimitExceeded, check_prompt_rate
 from app.services.data_source_service import DataSourceService
 from app.services.sub_agent_locks import lock_report
 
-from app.streaming.completion_event_bus import websocket_manager
 from app.streaming.delivery import NO_BUFFER_HEADERS
 from app.settings.database import create_async_session_factory
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.models.instruction_build import InstructionBuild
 
 # Per-worker cap on concurrently *executing* agent runs. Excess streaming
 # completions park on this semaphore (after their SSE response has already been
@@ -99,7 +101,7 @@ _WATCH_TAIL_INTERVAL_SECONDS = float(os.getenv("BOW_WATCH_TAIL_INTERVAL_SECONDS"
 from sqlalchemy import select, update, func, delete
 from sqlalchemy.orm import defer, lazyload, selectinload
 
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import HTTPException
 from app.core.telemetry import telemetry, telemetry_model_id
 from app.core import phase_trace
 from app.core.otel import get_tracer
@@ -242,7 +244,6 @@ async def _get_instruction_suggestions_for_completion(
     return instructions_data if instructions_data else None
 
 
-import re
 
 tracer = get_tracer(__name__)
 
@@ -262,8 +263,17 @@ logger = logging.getLogger(__name__)
 
 
 
-def _clamp_training_mode(completion_data, report) -> None:
-    """Never run a training turn on a report that isn't in training mode.
+def _clamp_mode(completion_data, report, trigger_source: str | None = None) -> None:
+    """The mode a turn may run in, whatever the payload asks for.
+
+    An app's or dashboard's chat always runs in ``chat``: the app's owner
+    decides how it answers, and a harness's own checks run in that mode only,
+    so another mode would skip them. The thread belongs to the viewer, who can
+    also write to it directly. A sub-agent the app's chat started keeps its own
+    mode, or it would never report back; ``trigger_source`` comes from the
+    server, never from the payload.
+
+    Never run a training turn on a report that isn't in training mode.
 
     The agent takes its mode from the completion payload before the report's.
     Training is only gated where the REPORT's mode is set
@@ -272,7 +282,10 @@ def _clamp_training_mode(completion_data, report) -> None:
     turn without that check. Fall back to the report's own mode instead.
     """
     prompt = getattr(completion_data, "prompt", None)
-    if prompt is not None and prompt.mode == "training" and getattr(report, "mode", None) != "training":
+    if prompt is not None and getattr(report, "report_type", None) == "artifact_chat":
+        if trigger_source != "sub_agent":
+            prompt.mode = "chat"
+    elif prompt is not None and prompt.mode == "training" and getattr(report, "mode", None) != "training":
         prompt.mode = getattr(report, "mode", None) or "chat"
 
 
@@ -501,6 +514,22 @@ class CompletionService:
         return await resolve_main_build_id(db, str(organization.id))
 
     @staticmethod
+    async def _run_harness(db, organization, current_user, report, prompt, *, trusted: bool = False):
+        """The harness this turn runs with (harness_service.resolve_for_run),
+        or None. ``trusted`` is for a turn the system started on behalf of
+        another turn (a sub-agent child): it carries the parent's harness and
+        is not re-checked against the acting user's picks."""
+        from app.services.harness_service import harness_service
+        requested = getattr(prompt, "harness_id", None) if prompt is not None else None
+        return await harness_service.resolve_for_run(
+            db, organization, None if trusted else current_user, report, requested)
+
+    @staticmethod
+    async def _harness_rate_limits(db, organization, harness, report) -> Optional[dict]:
+        from app.services.harness_service import harness_service
+        return await harness_service.rate_limits_for(db, organization, harness, report)
+
+    @staticmethod
     def _inherit_report_reasoning_effort(prompt_dict: dict, report) -> None:
         """A turn with no explicit level runs at the report's stored level.
 
@@ -541,6 +570,8 @@ class CompletionService:
             model = await self.llm_service.get_model_by_id(db, organization, current_user, prompt_model_id)
             if getattr(model, "model_kind", "chat") == "decision":
                 raise HTTPException(status_code=400, detail="Decision models cannot run a chat completion.")
+            if getattr(model, "model_kind", "chat") == "transcription":
+                raise HTTPException(status_code=400, detail="Transcription models cannot run a chat completion.")
             return model, (small_model or model), {}
 
         # Baseline: what runs today without routing (report/user/org default).
@@ -837,7 +868,7 @@ class CompletionService:
         count_as_user_prompt: bool = True,
     ):
         try:
-            print("CompletionService: Starting create_completion (v2, non-stream)")
+            logger.info("CompletionService: Starting create_completion (v2, non-stream)")
 
             # Membership invariant: the acting user must still belong to the org.
             # This is the service-layer chokepoint for callers that bypass the
@@ -861,7 +892,7 @@ class CompletionService:
             if not report:
                 raise HTTPException(status_code=404, detail="Report not found")
             self._assert_can_write_to_report(report, current_user)
-            _clamp_training_mode(completion_data, report)
+            _clamp_mode(completion_data, report, trigger_source)
 
             # Validate widget / step if provided (must belong to this report)
             widget, step = await self._prompt_widget_and_step(db, report, completion_data.prompt)
@@ -890,8 +921,13 @@ class CompletionService:
                 count_as_user_prompt and trigger_source is None
                 and scheduled_prompt_id is None and webhook_id is None
             )
+            run_harness = await self._run_harness(
+                db, organization, current_user, report, completion_data.prompt,
+                trusted=(trigger_source == 'sub_agent'),
+            )
             if rate_limited:
-                await check_prompt_rate_limit(db, organization, current_user)
+                await check_prompt_rate_limit(
+                    db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
 
             # The same lock as question wakes: claiming the parent turn and
             # inserting its system row must be atomic. Children run separately.
@@ -915,10 +951,14 @@ class CompletionService:
             prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
             prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None
             self._inherit_report_reasoning_effort(prompt_dict, report)
+            # Written onto the stored prompt so the turn records the harness
+            # it ran with, whatever was asked for.
+            prompt_dict['harness_id'] = str(run_harness.id) if run_harness is not None else None
             last_completion = await self.get_last_completion(db, report.id)
             head_completion = Completion(
                 prompt=prompt_dict or None,
                 model=model.model_id,
+                harness_id=prompt_dict['harness_id'],
                 widget_id=str(widget.id) if widget else None,
                 report_id=report.id,
                 turn_index=last_completion.turn_index + 1 if last_completion else 0,
@@ -958,6 +998,7 @@ class CompletionService:
                 prompt=completion_response_metadata(prompt_dict, trigger_source),
                 completion={"content": ""},
                 model=model.model_id,
+                harness_id=prompt_dict.get('harness_id'),
                 widget_id=prompt_dict.get('widget_id'),
                 report_id=report.id,
                 parent_id=head_completion.id,
@@ -1015,6 +1056,9 @@ class CompletionService:
                 pass
 
             org_settings = await organization.get_settings(db)
+            from app.services.harness_service import harness_service
+            org_settings = await harness_service.settings_for(
+                db, organization, org_settings, prompt_dict.get('harness_id'), report=report)
             resolved_build_id = await self._resolve_build_id(db, organization, build_id)
 
             # A non-streaming HTTP caller gets its response once the final
@@ -1067,6 +1111,10 @@ class CompletionService:
                                 return
 
                             org_settings_obj = await organization_obj.get_settings(session)
+                            from app.services.harness_service import harness_service as _harness_service
+                            org_settings_obj = await _harness_service.settings_for(
+                                session, organization_obj, org_settings_obj,
+                                (head_obj.prompt or {}).get('harness_id'), report=report_obj)
 
                             run_agents, clients = await prepare_run_agents(
                                 session, organization_obj, user_obj, report_obj,
@@ -1281,7 +1329,7 @@ class CompletionService:
         completion = await db.execute(select(Completion).where(Completion.id == completion_id))
         completion = completion.scalars().first()
 
-        report = await self._can_access(db, Report, completion.report_id, organization)
+        await self._can_access(db, Report, completion.report_id, organization)
 
         memories = select(Mention).where(Mention.completion_id == completion_id, Mention.type == MentionType.MEMORY)
         memories = await db.execute(memories)
@@ -1538,7 +1586,6 @@ class CompletionService:
         ae_res = await db.execute(ae_stmt)
         execs = ae_res.scalars().all()
         completion_id_to_exec = {e.completion_id: e for e in execs}
-        exec_ids = [e.id for e in execs]
 
         # 3) Fetch blocks for system completions only, with single joined query to hydrate decision/tool and created artifacts IDs
         blocks: list[CompletionBlock] = []
@@ -2512,7 +2559,7 @@ class CompletionService:
             message="Legacy feedback"
         )
         
-        feedback = await feedback_service.create_or_update_feedback(
+        await feedback_service.create_or_update_feedback(
             db, completion_id, feedback_data, None, organization
         )
         
@@ -2591,7 +2638,7 @@ class CompletionService:
             if not report:
                 raise HTTPException(status_code=404, detail="Report not found")
             self._assert_can_write_to_report(report, current_user)
-            _clamp_training_mode(completion_data, report)
+            _clamp_mode(completion_data, report)
             _log("report_fetched")
 
             # Validate widget / step if provided (must belong to this report)
@@ -2618,8 +2665,11 @@ class CompletionService:
             span.set_attribute("llm.model_id", model.model_id)
 
             # Per-user prompt rate limit; before lock_report (no writes yet).
+            run_harness = await self._run_harness(
+                db, organization, current_user, report, completion_data.prompt)
             if count_as_user_prompt:
-                await check_prompt_rate_limit(db, organization, current_user)
+                await check_prompt_rate_limit(
+                    db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
                 _log("rate_limit_checked")
 
             await lock_report(db, report_id)
@@ -2641,6 +2691,7 @@ class CompletionService:
             prompt_dict = completion_data.prompt.dict()
             prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict['widget_id'] else None
             self._inherit_report_reasoning_effort(prompt_dict, report)
+            prompt_dict['harness_id'] = str(run_harness.id) if run_harness is not None else None
             last_turn_index = (await db.execute(
                 select(Completion.turn_index)
                 .where(Completion.report_id == report.id)
@@ -2651,6 +2702,7 @@ class CompletionService:
             completion = Completion(
                 prompt=prompt_dict,
                 model=model.model_id,
+                harness_id=prompt_dict.get('harness_id'),
                 widget_id=str(widget.id) if widget else None,
                 report_id=report.id,
                 turn_index=last_turn_index + 1 if last_turn_index is not None else 0,
@@ -2667,6 +2719,7 @@ class CompletionService:
                 prompt=None,
                 completion={"content": ""},
                 model=model.model_id,
+                harness_id=prompt_dict.get('harness_id'),
                 widget_id=prompt_dict['widget_id'],
                 report_id=report.id,
                 parent_id=None,  # Set after flush
@@ -2758,6 +2811,9 @@ class CompletionService:
             _log("audit_logged")
 
             org_settings = await organization.get_settings(db)
+            from app.services.harness_service import harness_service
+            org_settings = await harness_service.settings_for(
+                db, organization, org_settings, prompt_dict.get('harness_id'), report=report)
             _log("org_settings_fetched")
             resolved_build_id = await self._resolve_build_id(db, organization, build_id)
             _log("build_id_resolved")
@@ -3643,6 +3699,49 @@ class CompletionService:
 
         return completion
 
+    async def stop_report_runs(
+        self, db: AsyncSession, report_id: str, current_user: User, organization: Organization,
+    ) -> dict:
+        """Stop the agent run in progress in a report, without knowing its id.
+
+        For API callers on the non-streaming completions endpoint: that call
+        holds its response until the run ends, so the completion id only
+        arrives once there is nothing left to stop. Stops every top-level
+        in-progress agent turn of the report (normally one) the same way the
+        Stop button does, then stops the report's active sub-agent waves:
+        sigkill does not cascade to them, and a wave left running would end in
+        a fan-in turn that starts the agent again after the caller stopped it.
+        Sub-agent children's own rows are stopped through their wave.
+        """
+        from app.models.sub_agent import SubAgentWave, WAVE_COLLECTING, WAVE_RUNNING
+        from app.services.sub_agent_service import sub_agent_service
+
+        running = (await db.execute(
+            select(Completion.id).where(
+                Completion.report_id == str(report_id),
+                Completion.role == 'system',
+                Completion.status == 'in_progress',
+                (Completion.trigger_source.is_(None)) | (Completion.trigger_source != 'sub_agent'),
+            ).order_by(Completion.created_at)
+        )).scalars().all()
+        stopped = []
+        for completion_id in running:
+            completion = await self.update_completion_sigkill(db, str(completion_id), current_user, organization)
+            stopped.append({"id": str(completion.id), "status": completion.status})
+
+        active_waves = (await db.execute(
+            select(SubAgentWave.id).where(
+                SubAgentWave.report_id == str(report_id),
+                SubAgentWave.status.in_((WAVE_COLLECTING, WAVE_RUNNING)),
+            )
+        )).scalars().all()
+        stopped_waves = []
+        for wave_id in active_waves:
+            wave = await sub_agent_service.stop_wave(db, str(wave_id), reason="report stopped")
+            if wave is not None:
+                stopped_waves.append({"id": str(wave.id), "status": wave.status})
+        return {"stopped": stopped, "stopped_waves": stopped_waves}
+
     # ------------------------------------------------------------------
     # Prompt queue + steering
     # ------------------------------------------------------------------
@@ -3734,16 +3833,21 @@ class CompletionService:
                 status_code=400,
                 detail="No LLM model is available to you. Ask an admin to set a default model for your organization or group (Settings > LLM)."
             )
+        _clamp_mode(completion_data, report)
+        run_harness = await self._run_harness(db, organization, current_user, report, completion_data.prompt)
         if not rate_limit_checked:
-            await check_prompt_rate_limit(db, organization, current_user)
+            await check_prompt_rate_limit(
+                db, organization, current_user, overrides=await self._harness_rate_limits(db, organization, run_harness, report))
 
         prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
         prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None
         self._inherit_report_reasoning_effort(prompt_dict, report)
+        prompt_dict['harness_id'] = str(run_harness.id) if run_harness is not None else None
         last_completion = await self.get_last_completion(db, report.id)
         queued = Completion(
             prompt=prompt_dict or None,
             model=model.model_id,
+            harness_id=prompt_dict['harness_id'],
             report_id=report.id,
             turn_index=last_completion.turn_index + 1 if last_completion else 0,
             message_type="table",
@@ -3974,6 +4078,7 @@ class CompletionService:
                     prompt=completion_response_metadata(head.prompt, head.trigger_source),
                     completion={"content": ""},
                     model=head.model,
+                    harness_id=getattr(head, "harness_id", None),
                     user_id=head.user_id,
                     trigger_source=head.trigger_source,
                     widget_id=(head.prompt or {}).get('widget_id'),
@@ -4042,6 +4147,9 @@ class CompletionService:
                     org_settings = await organization.get_settings(session)
 
                     prompt = head.prompt or {}
+                    from app.services.harness_service import harness_service
+                    org_settings = await harness_service.settings_for(
+                        session, organization, org_settings, prompt.get('harness_id'), report=report)
                     # Same precedence ladder + Auto-router decision as the
                     # streaming path, so a queued turn honours the report-pinned
                     # model and gets routing attribution identically.

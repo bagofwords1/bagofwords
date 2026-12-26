@@ -256,4 +256,3 @@ The opt-in live loop reads the existing alias and trusted known-hosts entry, cre
 and removes a unique `/tmp` fixture, tests the real client and a harmless `printf`
 shell command. It does **not** install/configure sshd or claim the supplied account
 is restricted. Never commit SSH credentials or screenshots of populated secret fields.
-See `docs/feedback-loops/remote-server-connector.md` for observed results and limits.

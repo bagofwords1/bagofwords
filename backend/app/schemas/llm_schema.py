@@ -40,7 +40,7 @@ class LLMProviderSchema(LLMProviderBase):
     def _reasoning_for_this_provider(self):
         from app.ai.llm.reasoning import reasoning_info
         for m in self.models:
-            if m.model_kind != "decision" and m.model_id:
+            if m.model_kind == "chat" and m.model_id:
                 m.reasoning = reasoning_info(m.model_id, m.config, self.provider_type)
         return self
 
@@ -415,15 +415,16 @@ class LLMModelBase(BaseModel):
     input_cost_per_million_tokens_usd: Optional[float] = None
     output_cost_per_million_tokens_usd: Optional[float] = None
     config: Optional[Dict[str, Any]] = None
-    # "chat" (default) or "decision" — see app.ai.llm.decisions.
+    # "chat" (default), "decision" (see app.ai.llm.decisions) or "transcription"
+    # (speech-to-text, see LLM.transcribe).
     model_kind: str = "chat"
 
     @field_validator("model_kind", mode="before")
     @classmethod
     def _model_kind(cls, v):
         v = v or "chat"
-        if v not in ("chat", "decision"):
-            raise ValueError("model_kind must be 'chat' or 'decision'")
+        if v not in ("chat", "decision", "transcription"):
+            raise ValueError("model_kind must be 'chat', 'decision' or 'transcription'")
         return v
 
 class LLMModelSchema(LLMModelBase):

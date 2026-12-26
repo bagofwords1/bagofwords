@@ -191,7 +191,7 @@ import Spinner from '@/components/Spinner.vue'
 import AgentFlyout from '~/components/AgentFlyout.vue'
 import AgentIcon from '~/components/icons/AgentIcon.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
-import { usePermissions, usePermissionsLoaded, useResourcePermissions } from '~/composables/usePermissions'
+import { usePermissionsLoaded } from '~/composables/usePermissions'
 import { deriveStage } from '~/composables/useDataSourcePublishStatus'
 import { splitRecent } from '~/utils/recentItems'
 
@@ -210,7 +210,6 @@ const dataSources = ref<DataSource[]>([])
 // and are never persisted to the report.
 const connectableDataSources = ref<DataSource[]>([])
 const isLoading = ref(true)
-const isOpen = ref(false)
 const containerRef = ref<HTMLElement | null>(null)
 const isCompact = ref(false)
 const isCompactFinal = computed(() => isCompact.value)
@@ -786,6 +785,6 @@ const dataTooltip = computed<string>(() => {
     background-color: rgb(243 244 246);
 }
 .dark .agent-scope-panel :deep([data-kbd-active]) {
-    background-color: rgb(31 41 55);
+    background-color: rgb(var(--color-gray-800, 31 41 55));
 }
 </style>

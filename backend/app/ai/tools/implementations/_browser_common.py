@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import time
+from dataclasses import dataclass, field
 from uuid import uuid4
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -100,20 +101,28 @@ def _ignore_https_errors_dev_flag() -> bool:
     return os.environ.get("BOW_BROWSER_IGNORE_HTTPS_ERRORS", "").lower() in ("1", "true", "yes")
 
 
-def chromium_executable() -> Optional[str]:
+def chromium_executable(*, full: bool = False) -> Optional[str]:
     """Best-effort path to a pre-installed Chromium, or None to let Playwright
-    resolve it. Honors PLAYWRIGHT_BROWSERS_PATH (set in the managed env)."""
+    resolve it. Honors PLAYWRIGHT_BROWSERS_PATH (set in the managed env).
+
+    ``full=True`` returns only a full Chromium build, never the headless
+    shell: the shell is a separate, more recognisable binary, so stealth
+    mode asks for the build a person would run."""
     base = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
     if not base or not os.path.isdir(base):
         return None
-    for pat in (
+    full_builds = (
         os.path.join(base, "chromium-*/chrome-linux/chrome"),
-        os.path.join(base, "chromium-*/chrome-linux/headless_shell"),
-        os.path.join(base, "chromium_headless_shell-*/chrome-linux/headless_shell"),
         # Newer Playwright builds unpack into *-linux64 folders.
         os.path.join(base, "chromium-*/chrome-linux64/chrome"),
+    )
+    shells = (
+        os.path.join(base, "chromium-*/chrome-linux/headless_shell"),
+        os.path.join(base, "chromium_headless_shell-*/chrome-linux/headless_shell"),
         os.path.join(base, "chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"),
-    ):
+    )
+    ordered = full_builds if full else (full_builds[0], shells[0], shells[1], full_builds[1], shells[2])
+    for pat in ordered:
         hits = sorted(glob.glob(pat))
         if hits:
             return hits[-1]
@@ -297,6 +306,116 @@ def _is_link_local_literal(hostname: str) -> bool:
 # ---------------------------------------------------------------------------
 # Connection resolution
 # ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class BrowserIdentity:
+    """Who the browser says it is to a connection's sites. Set by an admin on
+    the connection, fixed when the browser context is created, and never
+    supplied by the model: a page the agent reads must not be able to change
+    the identity it is read with."""
+    user_agent: str = ""
+    locale: str = ""
+    timezone_id: str = ""
+    viewport: Optional[Tuple[int, int]] = None  # (width, height)
+    stealth: bool = False
+
+
+@dataclass(frozen=True)
+class BrowserConnection:
+    """One attached browser connection: its allowlist and its identity."""
+    id: str
+    patterns: Tuple[str, ...]
+    allow_downloads: bool = True
+    identity: BrowserIdentity = field(default_factory=BrowserIdentity)
+
+
+def _config_dict(cfg: Any) -> Dict[str, Any]:
+    # Connection.config may be a dict, a JSON string, or (depending on the
+    # create path) a JSON string that itself decodes to a JSON string.
+    import json as _json
+    for _ in range(2):
+        if not isinstance(cfg, str):
+            break
+        try:
+            cfg = _json.loads(cfg)
+        except Exception:
+            return {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def identity_from_config(cfg: Dict[str, Any]) -> BrowserIdentity:
+    """Read a stored config leniently: a value that would not pass the
+    connection form today (saved before validation existed, or edited by
+    hand) is dropped rather than sent to a site or allowed to break the
+    launch. Each field stands alone, so one bad value costs only itself."""
+    from pydantic import ValidationError
+    from app.schemas.data_sources.configs import BrowserConfig
+
+    def valid(**fields) -> Optional[BrowserConfig]:
+        try:
+            return BrowserConfig(**fields)
+        except ValidationError:
+            return None
+
+    def text(key: str) -> str:
+        v = cfg.get(key)
+        parsed = valid(**{key: v}) if isinstance(v, str) else None
+        return getattr(parsed, key) if parsed else ""
+
+    size = valid(viewport_width=cfg.get("viewport_width"), viewport_height=cfg.get("viewport_height"))
+    return BrowserIdentity(
+        user_agent=text("user_agent"),
+        locale=text("locale"),
+        timezone_id=text("timezone_id"),
+        viewport=(size.viewport_width, size.viewport_height) if size and size.viewport_width else None,
+        stealth=cfg.get("stealth") is True,
+    )
+
+
+def browser_connections_for(data_sources) -> List[BrowserConnection]:
+    """Every browser connection among `data_sources`, in attachment order.
+    A connection attached through two agents is listed once."""
+    found: Dict[str, BrowserConnection] = {}
+    for ds in (data_sources or []):
+        for conn in (getattr(ds, "connections", None) or []):
+            if getattr(conn, "type", None) != "browser":
+                continue
+            cfg = _config_dict(getattr(conn, "config", None) or {})
+            cid = str(getattr(conn, "id", "") or "")
+            key = cid or f"#{len(found)}"
+            if key in found:
+                continue
+            found[key] = BrowserConnection(
+                id=cid,
+                patterns=tuple(cfg.get("url_patterns") or []),
+                allow_downloads=bool(cfg.get("allow_downloads", True)),
+                identity=identity_from_config(cfg),
+            )
+    return list(found.values())
+
+
+def browser_connections(runtime_ctx: Dict[str, Any]) -> List[BrowserConnection]:
+    report = runtime_ctx.get("report")
+    return browser_connections_for(getattr(report, "data_sources", None))
+
+
+def connection_for_url(connections: List[BrowserConnection], url: str) -> Optional[BrowserConnection]:
+    """The connection whose allowlist covers `url`: each connection is its
+    own target with its own identity, so a URL is opened with the settings of
+    the connection that allows it (the first, when several do)."""
+    for conn in connections:
+        if url_matches_patterns(url, list(conn.patterns)):
+            return conn
+    return None
+
+
+def browser_connection_for(data_sources) -> Optional[Tuple[List[str], bool]]:
+    """(url_patterns, allow_downloads) of the first browser connection among
+    `data_sources`, or None. Callers that open a URL should resolve the
+    connection for that URL instead (`connection_for_url`)."""
+    conns = browser_connections_for(data_sources)
+    return (list(conns[0].patterns), conns[0].allow_downloads) if conns else None
+
+
 def get_browser_connection(runtime_ctx: Dict[str, Any]) -> Optional[Tuple[List[str], bool]]:
     """Return (url_patterns, allow_downloads) from the report's first browser
     connection, or None if the report has none attached."""
@@ -304,33 +423,78 @@ def get_browser_connection(runtime_ctx: Dict[str, Any]) -> Optional[Tuple[List[s
     return browser_connection_for(getattr(report, "data_sources", None))
 
 
-def browser_connection_for(data_sources) -> Optional[Tuple[List[str], bool]]:
-    """(url_patterns, allow_downloads) of the first browser connection among
-    `data_sources`, or None. Reruns pass the sources they run with (a
-    published dashboard has no report)."""
-    for ds in (data_sources or []):
-        for conn in (getattr(ds, "connections", None) or []):
-            if getattr(conn, "type", None) != "browser":
-                continue
-            cfg = getattr(conn, "config", None) or {}
-            # Connection.config may be a dict, a JSON string, or (depending on the
-            # create path) a JSON string that itself decodes to a JSON string.
-            import json as _json
-            for _ in range(2):
-                if isinstance(cfg, str):
-                    try:
-                        cfg = _json.loads(cfg)
-                    except Exception:
-                        cfg = {}
-                        break
-                else:
-                    break
-            if not isinstance(cfg, dict):
-                cfg = {}
-            patterns = list(cfg.get("url_patterns") or [])
-            allow_dl = bool(cfg.get("allow_downloads", True))
-            return patterns, allow_dl
-    return None
+# ---------------------------------------------------------------------------
+# Browser identity (per connection)
+# ---------------------------------------------------------------------------
+def _desktop_chrome_user_agent(browser_version: str) -> str:
+    """The user agent a regular desktop Chrome of this exact build sends.
+    Chrome freezes everything after the major version to 0.0.0, and the
+    platform stays Linux because that is what the browser really runs on: a
+    claimed platform that fonts, GPU and client hints contradict is itself a
+    bot signal."""
+    major = (browser_version or "").split(".")[0]
+    major = major if major.isdigit() else "131"
+    return (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+        f"Chrome/{major}.0.0.0 Safari/537.36"
+    )
+
+
+def _languages_for(locale: str) -> Tuple[str, ...]:
+    """navigator.languages for a locale: 'de-DE' -> ('de-DE', 'de')."""
+    base = locale.split("-")[0]
+    return (locale, base) if base and base != locale else (locale,)
+
+
+def _identity_viewport(identity: BrowserIdentity) -> Optional[Dict[str, int]]:
+    return {"width": identity.viewport[0], "height": identity.viewport[1]} if identity.viewport else None
+
+
+STEALTH_DEFAULT_LOCALE = "en-US"
+
+
+def _identity_context_kwargs(identity: BrowserIdentity, browser_version: str) -> Dict[str, Any]:
+    """Playwright context options for a connection's identity. Nothing is
+    set for an unconfigured connection, so its browser is exactly what it
+    was before identities existed."""
+    kwargs: Dict[str, Any] = {}
+    if identity.user_agent:
+        kwargs["user_agent"] = identity.user_agent
+    if identity.locale:
+        kwargs["locale"] = identity.locale
+    if identity.timezone_id:
+        kwargs["timezone_id"] = identity.timezone_id
+    if identity.stealth:
+        # A headless build names itself in the user agent and has no
+        # language; a stealth browser must claim neither.
+        kwargs.setdefault("user_agent", _desktop_chrome_user_agent(browser_version))
+        kwargs.setdefault("locale", STEALTH_DEFAULT_LOCALE)
+    return kwargs
+
+
+def _stealth_request_headers(locale: str) -> Dict[str, str]:
+    """Chrome lists the base language after the regional one
+    ('fr-FR,fr;q=0.9'); a Playwright locale alone sends just 'fr-FR', which
+    disagrees with navigator.languages. Applied by the request guard, since
+    the locale emulation overrides a context-level header."""
+    langs = _languages_for(locale)
+    return {"accept-language": ",".join(l if i == 0 else f"{l};q=0.{10 - i}" for i, l in enumerate(langs))}
+
+
+async def _apply_stealth(context, locale: str) -> None:
+    """Patch the automation tells a page script can read (navigator.webdriver,
+    missing plugins, the headless WebGL vendor, ...), coherent with the
+    context's language. The user agent is left to the browser context, which
+    already sets it for headers and script alike: the library would otherwise
+    try to parse a Chrome version out of whatever string the admin chose."""
+    from playwright_stealth import Stealth
+
+    await Stealth(
+        navigator_user_agent=False,
+        sec_ch_ua=False,
+        navigator_languages_override=_languages_for(locale),
+        navigator_platform_override="Linux x86_64",
+    ).apply_stealth_async(context)
 
 
 # ---------------------------------------------------------------------------
@@ -367,6 +531,13 @@ class BrowserSession:
         # executions using them have finished (including exceptional exits).
         self.active_execution_ids = set()
         self.egress = None  # RenderEgressProxy when no environment proxy applies
+        # The connection this browser belongs to and the identity it was
+        # launched with. Each connection gets its own browser: cookies and
+        # identity never cross from one target to another.
+        self.connection_id: str = ""
+        self.identity: BrowserIdentity = BrowserIdentity()
+        # Headers the request guard sets on every request it lets through.
+        self.request_headers: Dict[str, str] = {}
 
     def touch(self):
         self.last_used = time.monotonic()
@@ -477,21 +648,40 @@ class BrowserSessionManager:
                 s.active_execution_ids.discard(str(execution_id))
                 s.touch()
 
-    async def open(self, report_id: str, patterns: List[str], allow_downloads: bool, *, runtime_ctx=None, preview=None, viewport=None) -> BrowserSession:
+    async def open(self, report_id: str, patterns: List[str], allow_downloads: bool, *, runtime_ctx=None,
+                   preview=None, viewport=None, connection: Optional[BrowserConnection] = None) -> BrowserSession:
+        """Open (or reuse) a browser session.
+
+        `connection` carries the allowlisted target this session browses and
+        the identity it presents; a scope keeps one session per connection.
+        `viewport` is the caller's per-call window size and wins over the
+        connection's own."""
         from playwright.async_api import async_playwright
 
+        identity = connection.identity if connection is not None and not preview else BrowserIdentity()
+        connection_id = connection.id if connection is not None else ""
         scope = self.scope_for(runtime_ctx, internal=preview is not None) if runtime_ctx else None
         session_id = str(uuid4()) if scope else str(report_id)
         async with self._lock:
             await self._evict_idle()
-            existing = next((s for s in self._sessions.values() if scope and s.scope == scope and not s.preview), None) if not preview else None
+            existing = next((s for s in self._sessions.values()
+                             if scope and s.scope == scope and not s.preview
+                             and s.connection_id == connection_id), None) if not preview else None
             if not scope:
                 existing = self._sessions.get(session_id)
+            if existing and existing.identity != identity:
+                # The admin changed how this connection presents itself. An
+                # identity is fixed when a browser context is created, so the
+                # old browser is retired rather than patched half-way.
+                await self._close(existing.session_id)
+                existing = None
             if existing:
                 existing.touch()
                 self._track_execution(existing, runtime_ctx)
                 existing.patterns = patterns  # pick up config edits
                 existing.allow_downloads = allow_downloads
+                if viewport and existing.page is not None:
+                    await existing.page.set_viewport_size(viewport)
                 return existing
             if len(self._sessions) >= MAX_CONCURRENT_SESSIONS:
                 idle = [s for s in self._sessions.values() if not s.preview and not s.active_execution_ids]
@@ -502,14 +692,19 @@ class BrowserSessionManager:
             s = BrowserSession(session_id, patterns, allow_downloads)
             s.scope = scope
             s.preview = preview
+            s.connection_id = connection_id
+            s.identity = identity
             self._track_execution(s, runtime_ctx)
             self._sessions[session_id] = s
             try:
                 s.playwright = await async_playwright().start()
                 launch_kwargs: Dict[str, Any] = {"headless": True}
-                exe = chromium_executable()
+                exe = (chromium_executable(full=True) if identity.stealth else None) or chromium_executable()
                 if exe:
                     launch_kwargs["executable_path"] = exe
+                if identity.stealth:
+                    # Without this Chromium itself sets navigator.webdriver.
+                    launch_kwargs.setdefault("args", []).append("--disable-blink-features=AutomationControlled")
                 # An artifact preview reaches only the deployment's own origin.
                 # On a self-hosted install with a private CA, an operator may pin
                 # that CA's SPKI so Chromium trusts exactly that cert -- not any
@@ -537,16 +732,20 @@ class BrowserSessionManager:
                     launch_kwargs.update(s.egress.launch_kwargs())
                 s.browser = await s.playwright.chromium.launch(**launch_kwargs)
                 ctx_kwargs: Dict[str, Any] = {
-                    "viewport": viewport or DEFAULT_VIEWPORT,
+                    "viewport": viewport or _identity_viewport(identity) or DEFAULT_VIEWPORT,
                     "accept_downloads": allow_downloads,
                     "service_workers": "block" if preview else "allow",
                 }
+                ctx_kwargs.update(_identity_context_kwargs(identity, getattr(s.browser, "version", "") or ""))
                 # General browsing may reach arbitrary external origins; trust an
                 # untrusted cert there only behind the dev flag, never for a
                 # preview (which pins its own CA above instead). See the helpers.
                 if not preview and _ignore_https_errors_dev_flag():
                     ctx_kwargs["ignore_https_errors"] = True
                 s.context = await s.browser.new_context(**ctx_kwargs)
+                if identity.stealth:
+                    await _apply_stealth(s.context, ctx_kwargs["locale"])
+                    s.request_headers = _stealth_request_headers(ctx_kwargs["locale"])
                 await self._install_guard(s)
                 if preview:
                     await s.context.route("**/*", preview.route)
@@ -557,10 +756,15 @@ class BrowserSessionManager:
                 await self._close(session_id)
                 raise
 
-
     async def _install_guard(self, s: BrowserSession):
         """Confine every request to the allowlist; refuse link-local always and
         non-public hosts that were not explicitly allowlisted."""
+        async def proceed(route, request):
+            if s.request_headers:
+                await route.continue_(headers={**request.headers, **s.request_headers})
+            else:
+                await route.continue_()
+
         async def handler(route, request):
             url = request.url
             host = urlparse(url).hostname or ""
@@ -572,7 +776,7 @@ class BrowserSessionManager:
                 if allowed:
                     # Allowlisted is not a pass for metadata: admin tier.
                     if await asyncio.to_thread(_host_ok, host, Policy.ADMIN, s._host_cache):
-                        await route.continue_()
+                        await proceed(route, request)
                     else:
                         await route.abort()
                     return
@@ -583,7 +787,7 @@ class BrowserSessionManager:
                     await route.abort()
                     return
                 if await asyncio.to_thread(_host_is_public, host, s._host_cache):
-                    await route.continue_()
+                    await proceed(route, request)
                 else:
                     await route.abort()
             except Exception:

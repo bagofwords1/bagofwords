@@ -16,7 +16,6 @@ no DB), and ``ObservationContextBuilder.add_tool_observation`` and
 """
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 import logging
@@ -39,6 +38,7 @@ from app.models.report import Report
 from app.models.step import Step
 from app.models.user import User
 from tests.unit.test_data_preview_sums import _assert_k_clean, _dicts_with_key
+from tests.fixtures.aio import run as _run
 
 # 12 departments. budget_eur and actual_eur are non-negative and k-clean;
 # variance_pct is signed (its sum is an accepted, labelled risk); dept_id is
@@ -73,10 +73,6 @@ def _regions_df():
 
 def _formatted(df):
     return StreamingCodeExecutor().format_df_for_widget(df)
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def api_query_creator(test_client, token, org_id, report_id):

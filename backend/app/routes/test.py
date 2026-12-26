@@ -9,7 +9,7 @@ from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission, check_resource_permissions, require_org_permission
 from app.models.organization import Organization
 from app.models.user import User
-from app.models.eval import TestSuite, TestCase, TestRun, TestResult
+from app.models.eval import TestCase, TestResult
 from app.models.report import Report
 from app.schemas.test_suite_schema import (
     TestSuiteSchema,

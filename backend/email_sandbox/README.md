@@ -40,8 +40,7 @@ Expected: **65 passed**.
   reply tests in `test_email_sandbox_loop.py` + `test_email_poller.py`.
 - **User auth + auto-link** — identity is the verified `From` address
   (`get_user_info`); the manager auto-links to an existing member like Teams but
-  never auto-provisions from email (see `docs/design/email-integration.md` §
-  Security). The auth gate (DMARC/allowlist) is in `test_email_security.py`.
+  never auto-provisions from email. The auth gate (DMARC/allowlist) is in `test_email_security.py`.
 - **Security + metadata** — `test_email_security.py` + the `security` metadata
   asserted in `test_email_poller.py` / `test_email_sandbox_loop.py`.
 - **Agent sends first, user reply attaches to the right report** —

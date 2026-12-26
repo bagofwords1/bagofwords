@@ -155,6 +155,9 @@ class DashboardSettingsSchema(BaseModel):
     chat_enabled: bool
     chat_data_source_ids: list[str] | None = None
     chat_model_id: str | None = None
+    chat_harness_id: str | None = None  # None = Automatic
+    # The chosen harness was deleted: chats run with Automatic until another is chosen.
+    chat_harness_missing: bool = False
     cron_schedule: str | None = None
     refresh_on_view: bool = True
     # A scheduled per-reader dashboard prepares the charts of people who
@@ -173,7 +176,8 @@ class DashboardSettingsSchema(BaseModel):
 
 class DashboardSettingsUpdate(BaseModel):
     """None leaves a setting as it is. chat_data_source_ids ["*"] and
-    chat_model_id "" go back to inheriting from the conversation."""
+    chat_model_id "" go back to inheriting from the conversation;
+    chat_harness_id "" goes back to Automatic."""
     shared_run_identity: Literal["viewer", "creator"] | None = None
     include_data_tab: bool | None = None
     show_widget_info: bool | None = None
@@ -181,6 +185,7 @@ class DashboardSettingsUpdate(BaseModel):
     chat_enabled: bool | None = None
     chat_data_source_ids: list[str] | None = None
     chat_model_id: str | None = None
+    chat_harness_id: str | None = Field(default=None, max_length=36)
     # The schedule (phase 6). cron_schedule "" unschedules (and clears the
     # subscribers); refresh_on_view is separate and stays.
     cron_schedule: str | None = None

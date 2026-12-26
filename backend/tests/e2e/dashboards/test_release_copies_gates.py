@@ -6,7 +6,6 @@ restriction". A published dashboard's copies have no conversation by design,
 so each gate resolves the owner with owner_of and refuses anything that is
 not a conversation it can check. One test per gate.
 """
-import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -19,10 +18,7 @@ from app.models.step import Step
 from app.models.user import User
 from tests.e2e.dashboards.release_copies import MARKER, add_release_copy
 from tests.fixtures.artifact import seed_artifact
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture

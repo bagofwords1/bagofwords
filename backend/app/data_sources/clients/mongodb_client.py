@@ -134,7 +134,7 @@ class MongodbClient(DataSourceClient):
         For Atlas (SRV): mongodb+srv://user:pass@host/database?retryWrites=true&w=majority
         """
         from urllib.parse import quote_plus, urlencode
-        from app.data_sources.clients._sa_url import clean_host, clean_port
+        from app.data_sources.clients._sa_url import clean_port
 
         host, database, options = self._parts()
         if self.use_srv:

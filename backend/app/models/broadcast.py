@@ -12,7 +12,7 @@ with their own data (docs/design/broadcasts-plan.md).
 - ``BroadcastDeliveryReport`` a delivery attached to a recipient's report
                        (in-app follow-up questions and Slack/email replies).
 """
-from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Integer, Text, Index
+from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Integer, Text, Index, true as sa_true
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseSchema
@@ -46,13 +46,19 @@ DELIVERY_DRAFTED = "drafted"          # text written, checks passed
 DELIVERY_SENT = "sent"
 DELIVERY_FAILED = "failed"
 DELIVERY_LEFT_OUT = "left_out"        # a reviewer took this person out of the send
+# Nothing reached the person yet: their WhatsApp copy waits for them to write
+# to the bot (the 24-hour window), then falls back to the next channel.
+DELIVERY_QUEUED = "queued"
 # Rows that are not going out in this run.
 DELIVERY_HELD = (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, DELIVERY_LEFT_OUT)
 
 CHANNEL_IN_APP = "in_app"
 CHANNEL_EMAIL = "email"
 CHANNEL_SLACK = "slack"
-CHANNELS = (CHANNEL_IN_APP, CHANNEL_EMAIL, CHANNEL_SLACK)
+CHANNEL_WHATSAPP = "whatsapp"
+CHANNELS = (CHANNEL_IN_APP, CHANNEL_EMAIL, CHANNEL_SLACK, CHANNEL_WHATSAPP)
+# External channels reach a person one at a time, in the broadcast's order.
+EXTERNAL_CHANNELS = (CHANNEL_EMAIL, CHANNEL_SLACK, CHANNEL_WHATSAPP)
 
 
 class Broadcast(BaseSchema):
@@ -83,6 +89,8 @@ class Broadcast(BaseSchema):
     channels = Column(JSON, nullable=False, default=lambda: [CHANNEL_IN_APP])
     llm_model_id = Column(String(36), nullable=True)
     auto_send = Column(Boolean, nullable=False, default=False)
+    # Email the approvers (and, on pause, the owner) next to the bell notice.
+    email_approvers = Column(Boolean, nullable=False, default=True, server_default=sa_true())
 
     # Every change to what is sent bumps version and clears approved_version.
     version = Column(Integer, nullable=False, default=1)
@@ -114,6 +122,10 @@ class BroadcastRun(BaseSchema):
     failed = Column(Integer, nullable=False, default=0)
     skipped = Column(Integer, nullable=False, default=0)
     unreachable = Column(Integer, nullable=False, default=0)
+    queued = Column(Integer, nullable=False, default=0)       # WhatsApp copies waiting for the window
+    # Per channel: {channel: {sent, queued, failed, expired, until}}. A person
+    # may be reached on several channels, so these count messages, not people.
+    channel_counts = Column(JSON, nullable=True)
 
     approved_by_user_id = Column(String(36), nullable=True)
     approvals = Column(JSON, nullable=True)       # [{user_id, at}] (second approver)
@@ -168,6 +180,10 @@ class BroadcastDelivery(BaseSchema):
     attachments = Column(JSON, nullable=True)  # [{file_id?, path, filename, rows}]
     external_message_id = Column(String, nullable=True, index=True)  # email Message-ID
     slack_ts = Column(String, nullable=True, index=True)             # Slack DM message ts
+    # WhatsApp: set while the copy waits for the person's 24-hour window (the
+    # fallback deadline); cleared once it is sent, replaced or fallen back.
+    queued_until = Column(DateTime, nullable=True, index=True)
+    whatsapp_sent_at = Column(DateTime, nullable=True)
     channel_results = Column(JSON, nullable=True)  # {channel: {status, error}}
     notification_id = Column(String(36), nullable=True)
     sent_at = Column(DateTime, nullable=True)

@@ -59,7 +59,7 @@ from app.services.sandbox.drivers.base import (
     SandboxSpec,
 )
 from app.services.sandbox.errors import SandboxError
-from app.services.sandbox.settings import SandboxSettings, ensure_instance_id, load_settings
+from app.services.sandbox.settings import SandboxSettings, load_settings
 
 logger = logging.getLogger(__name__)
 

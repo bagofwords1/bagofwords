@@ -111,7 +111,6 @@
             <span v-else>{{ $t('queries.detail.rejectAction') }}</span>
           </button>
 
-
           <!-- One Run for every query. With editable parameters it lives in
                the parameter bar; otherwise here. Whether it refreshes the
                shared result or only the caller's is decided by the server
@@ -331,6 +330,7 @@
       </div>
     </div>
 
+    <EntityDashboardsWarning ref="dashWarning" />
     <EntityEditModal
       v-model="openEdit"
       :detail="detail"
@@ -353,6 +353,9 @@ import RenderVisual from '~/components/RenderVisual.vue'
 import RenderTable from '~/components/RenderTable.vue'
 import { resolveEntryByType } from '@/components/dashboard/registry'
 import EntityEditModal from '~/components/entity/EntityEditModal.vue'
+import EntityDashboardsWarning from '~/components/entity/EntityDashboardsWarning.vue'
+
+const dashWarning = ref<InstanceType<typeof EntityDashboardsWarning> | null>(null)
 import { evaluateFilters, type FilterGroup } from '~/composables/useSharedFilters'
 import { GRID_FILTER_BRIDGE, createReportFilterBridge } from '~/utils/valueFilter'
 
@@ -450,13 +453,6 @@ const canApprove = computed(() => {
 const viewType = computed(() => {
   const viewObj = detail.value?.view
   return String(viewObj?.view?.type || viewObj?.type || '')
-})
-const shape = computed(() => {
-  const d = detail.value?.data
-  if (!d) return null
-  const rows = Array.isArray(d?.rows) ? d.rows.length : (typeof d?.info?.total_rows === 'number' ? d.info.total_rows : null)
-  const cols = Array.isArray(d?.columns) ? d.columns.length : (Array.isArray(d?.rows) && d.rows[0] ? Object.keys(d.rows[0]).length : null)
-  return { rows, cols }
 })
 
 // Tab state and visualization logic
@@ -591,9 +587,6 @@ const form = ref<{
 })
 const editTab = ref<'details'|'code'>('details')
 const errorMsg = ref('')
-const saving = ref(false)
-const running = ref(false)
-const runMode = ref<'preview' | 'save' | null>(null)
 const codePreview = ref<any | null>(null)
 const codeErrorMsg = ref('')
 
@@ -790,8 +783,8 @@ async function refreshEntity() {
 const deleting = ref(false)
 async function deleteEntity() {
   if (deleting.value) return
-  const confirmed = window.confirm(t('queries.detail.deleteConfirm'))
-  if (!confirmed) return
+  // Always confirms; lists the published dashboards that read it.
+  if (!dashWarning.value || !(await dashWarning.value.ask(String(id.value), 'delete'))) return
   deleting.value = true
   try {
     const { error } = await useMyFetch(`/api/entities/${id.value}`, { method: 'DELETE' })
@@ -809,6 +802,10 @@ async function deleteEntity() {
 const suggesting = ref(false)
 async function suggestEntity() {
   if (suggesting.value) return
+  // Sending a published saved query for approval takes it out of
+  // "published" until it is approved: dashboards that read it stop finding it.
+  if (detail.value?.status === 'published' && dashWarning.value
+      && !(await dashWarning.value.ask(String(id.value), 'suggest'))) return
   suggesting.value = true
   try {
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/suggest`, { method: 'POST' })
@@ -920,23 +917,8 @@ watch(openEdit, (v) => {
   }
 })
 
-function parseAsUTCIfNaive(s: string): Date {
-  // if string has no timezone, treat as UTC
-  const hasTZ = /Z|[+-]\d{2}:?\d{2}$/.test(s)
-  return new Date(hasTZ ? s : `${s}Z`)
-}
-
-function timeAgo(iso: string | Date | null | undefined) {
-  if (!iso) return '—'
-  const d = typeof iso === 'string' ? parseAsUTCIfNaive(iso) : iso
-  const diff = Math.max(0, Date.now() - (d?.getTime?.() || 0))
-  const mins = Math.floor(diff / 60000)
-  if (mins < 60) return t('queries.timeMinutesAgo', { n: mins })
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return t('queries.timeHoursAgo', { n: hrs })
-  const days = Math.floor(hrs / 24)
-  return t('queries.timeDaysAgo', { n: days })
-}
+const { relativeTime } = useRelativeTime()
+const timeAgo = (iso: string | Date | null | undefined) => relativeTime(iso) || '—'
 
 function dataSourceIcon(type?: string) {
   if (!type) return '/public/icons/database.png'

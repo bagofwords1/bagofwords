@@ -361,14 +361,16 @@ async def run_query_new_step(
             ),
             user_id=str(current_user.id), organization_id=str(organization.id), kind="query_run",
         )
+        saved_queries = step_obj.pop("saved_queries", []) if isinstance(step_obj, dict) else []
         failed = isinstance(step_obj, dict) and step_obj.get("status") == "error"
         await _audit_query_execution(db, organization, current_user, query_id, mode="builder", code=payload.code,
                                      outcome="failure" if failed else "success",
                                      failure_reason=(step_obj.get("status_reason") if failed else None), result=step_obj)
         # If backend marked the step as error, reflect that in response so UI can show error state
         if failed:
-            return {"query": q_dict, "step": step_obj, "error": step_obj.get("status_reason")}
-        return {"query": q_dict, "step": step_obj}
+            return {"query": q_dict, "step": step_obj, "error": step_obj.get("status_reason"),
+                    "saved_queries": saved_queries}
+        return {"query": q_dict, "step": step_obj, "saved_queries": saved_queries}
     except ValueError as e:
         await _audit_query_execution(db, organization, current_user, query_id, mode=(payload.mode or "builder"),
                                      code=payload.code, outcome="failure", failure_reason="invalid_request")

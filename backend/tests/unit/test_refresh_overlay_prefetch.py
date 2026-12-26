@@ -109,7 +109,10 @@ async def test_empty_prefetch_returns_empty_without_live_fetch():
     ds, _conn = _delegated_ds()
     # An empty catalog is accepted only when the user had no earlier overlay.
     db = MagicMock()
-    db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))
+    db.execute = AsyncMock(return_value=MagicMock(
+        first=MagicMock(return_value=None),
+        scalars=MagicMock(return_value=MagicMock(all=MagicMock(return_value=[]))),
+    ))
 
     out = await svc.get_user_data_source_schema(
         db=db, data_source=ds, user=MagicMock(id="u"),

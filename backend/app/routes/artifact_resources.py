@@ -13,7 +13,6 @@ from app.streaming.delivery import NO_BUFFER_HEADERS
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, func, delete, update
 from sqlalchemy.exc import IntegrityError
-from app.core.auth import current_user_optional
 from app.dependencies import get_async_db
 from app.models.artifact_resource import ArtifactView, ArtifactViewDay
 from app.schemas.artifact_resource_schema import ResourceChange, RecordRequest

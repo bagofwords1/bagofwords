@@ -2,7 +2,7 @@ import csv
 import io
 import re
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.models.organization import Organization
@@ -16,12 +16,10 @@ from app.schemas.organization_schema import (
     MEMBERSHIP_NOTE_MAX_LENGTH,
     ORGANIZATION_NAME_MAX_LENGTH,
 )
-from app.schemas.organization_settings_schema import OrganizationSettingsCreate
 from app.services.organization_settings_service import OrganizationSettingsService
 from app.schemas.user_schema import UserSchema
-from uuid import UUID
 from app.models.user import User
-from typing import List
+from typing import List, TYPE_CHECKING
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException
 from app.errors import AppError
@@ -30,7 +28,6 @@ from app.services.llm_service import LLMService
 from app.services.test_suite_service import TestSuiteService
 from app.services.skill_catalog_service import SkillCatalogService
 from app.settings.config import settings
-from fastapi import Request
 from typing import Optional
 from app.settings.logging_config import get_logger
 from app.core.telemetry import telemetry, derive_org_domain
@@ -40,6 +37,9 @@ from app.core.user_lifecycle import (
     reactivate_user_for_membership,
     revoke_member_org_access,
 )
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.schemas.organization_schema import MyAccessSchema, RoleSummarySchema
 
 logger = get_logger(__name__)
 
@@ -249,11 +249,7 @@ class OrganizationService:
         return result.scalar_one_or_none()
     
     async def get_members(self, db: AsyncSession, organization: Organization, current_user: User) -> List[MembershipSchema]:
-        from app.models.role_assignment import RoleAssignment
-        from app.models.role import Role
         from app.models.group_membership import GroupMembership
-        from app.models.group import Group
-        from app.schemas.organization_schema import RoleSummarySchema
 
         result = await db.execute(
             select(Membership)
@@ -400,6 +396,34 @@ class OrganizationService:
 
         return roles
     
+    async def get_user_access(self, db: AsyncSession, organization: Organization, user: User) -> "MyAccessSchema":
+        """The user's roles (direct and group-inherited) and groups in this org."""
+        from app.models.group import Group
+        from app.models.group_membership import GroupMembership
+        from app.schemas.organization_schema import MyAccessSchema, MyGroupSchema
+
+        roles = await self._resolve_member_roles(
+            db, organization.id,
+            direct_principal_type="user",
+            direct_principal_id=user.id,
+            group_filter=GroupMembership.user_id == user.id,
+        )
+        groups = (await db.execute(
+            select(Group)
+            .join(GroupMembership, GroupMembership.group_id == Group.id)
+            .where(
+                GroupMembership.user_id == user.id,
+                GroupMembership.deleted_at.is_(None),
+                Group.organization_id == organization.id,
+                Group.deleted_at.is_(None),
+            )
+            .order_by(Group.name)
+        )).scalars().all()
+        return MyAccessSchema(
+            roles=roles,
+            groups=[MyGroupSchema.model_validate(g) for g in groups],
+        )
+
     async def get_member(self, db: AsyncSession, membership_id: str, organization_id: str, current_user: User) -> MembershipSchema:
         result = await db.execute(
             select(Membership)

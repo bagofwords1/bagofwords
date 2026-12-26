@@ -5,19 +5,15 @@ org and the planner acts on it. So enabling one is org-level
 `manage_instructions` authority, the same gate as POST /instructions/global —
 never something a plain member can do.
 """
-import uuid
 
 import pytest
 
 from app.ai.skills.catalog import list_prebuilt_skills
+from tests.fixtures.http import auth_headers as _headers
 
 # A new org here gets the default_enabled skills, as it does in production
 # (the suite-wide no_default_skills fixture turns that off elsewhere).
 pytestmark = pytest.mark.default_skills
-
-
-def _headers(token: str, org_id: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _a_skill_key() -> str:

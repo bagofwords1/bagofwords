@@ -22,13 +22,13 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 
 from app.models.sandbox import Sandbox, SandboxCompute, SandboxRun
 from app.services.sandbox import computes as compute_service
 from app.services.sandbox import errors
 from app.services.sandbox.drivers.base import (
-    CAP_PAUSE, CAP_STOP_RESUME, STATUS_MISSING, STATUS_RUNNING, STATUS_STOPPED, SandboxDriverError, SandboxHandle,
+    CAP_PAUSE, CAP_STOP_RESUME, STATUS_MISSING, STATUS_RUNNING, STATUS_STOPPED, SandboxDriverError,
 )
 from app.services.sandbox.errors import SandboxError
 from app.services.sandbox.audit import audit as service_audit

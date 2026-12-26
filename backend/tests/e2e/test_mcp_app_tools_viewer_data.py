@@ -24,7 +24,6 @@ The tools are called in-process here, not through /api/mcp: the report, its
 owner and its viewer are DB-seeded (no endpoint creates a saved query and
 artifact without an LLM run), so the readers hold no API key.
 """
-import asyncio
 
 import pytest
 from sqlalchemy import select
@@ -46,6 +45,7 @@ from tests.e2e.test_artifact_chat_viewer_data import (
     _record_viewer_run,
 )
 from tests.e2e.test_html_export_offline import _seed
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
 
@@ -53,10 +53,6 @@ pytestmark = pytest.mark.e2e
 IDENTITY_SCOPED = [IDENTITY_PARAMS, INPUT_DEFAULT_PARAMS]
 
 SEEDED_SQL = "SELECT region, SUM(amount) AS amount FROM sales WHERE owner = :email GROUP BY region"
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _give_step_code(report_id: str, code: str = SEEDED_SQL) -> None:

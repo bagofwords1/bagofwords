@@ -16,13 +16,7 @@ Feedback loop: docs/feedback-loops/admin-view-private-reports.md
 import uuid
 
 import pytest
-
-
-def _headers(token: str, org_id: str) -> dict:
-    return {
-        "Authorization": f"Bearer {token}",
-        "X-Organization-Id": str(org_id),
-    }
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _create_private_report_with_artifact(test_client, create_report, owner_token, org_id):

@@ -1,6 +1,5 @@
 import json
 import logging
-import time
 from typing import AsyncIterator, Dict, Any, Optional, Type
 from pydantic import BaseModel
 
@@ -881,6 +880,14 @@ Do not use when:
                 if forward_ctx is not None and forward_ctx.has_headers
                 else None
             )
+            # Clients that rank the user's identity above the request's other
+            # headers (Custom API) take it apart from the static ones; the
+            # rest never see this key (construct_client narrows to the
+            # constructor's parameters).
+            from app.services.mcp_context_injection import identity_header_overrides
+            identity_headers = identity_header_overrides(forward_ctx)
+            if identity_headers:
+                header_overrides = {**(header_overrides or {}), "identity_headers": identity_headers}
             client = await service.construct_client(
                 db, connection, user, config_overrides=header_overrides
             )
@@ -1233,7 +1240,6 @@ Do not use when:
             TOOL_POLICY_ALLOW,
             TOOL_POLICY_ASK,
             TOOL_POLICY_DENY,
-            TOOL_POLICY_AUTO,
         )
         from app.ai.tools.schemas import ToolConfirmationEvent
 

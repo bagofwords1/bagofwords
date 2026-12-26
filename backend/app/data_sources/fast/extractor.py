@@ -21,10 +21,13 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
 
-from app.data_sources.fast import artifacts, sql_dialect
+from app.data_sources.fast import sql_dialect
 from app.data_sources.fast import limits as fast_limits
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.data_sources.fast.sources import ExtractionSource
 
 logger = logging.getLogger(__name__)
 

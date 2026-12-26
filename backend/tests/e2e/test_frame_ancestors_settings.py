@@ -16,6 +16,7 @@ import pytest
 
 from app.services import frame_ancestors_service
 from tests.utils.user_creds import main_user
+from tests.fixtures.http import auth_headers as _h
 
 
 @pytest.fixture(autouse=True)
@@ -24,10 +25,6 @@ def _fresh_cache():
     frame_ancestors_service.reset_cache()
     yield
     frame_ancestors_service.reset_cache()
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _register(test_client, email, **extra):

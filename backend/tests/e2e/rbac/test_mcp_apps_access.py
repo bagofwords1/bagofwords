@@ -29,10 +29,7 @@ import uuid
 import pytest
 
 from tests.mocks import mcp_apps_server as sales
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _free_port() -> int:

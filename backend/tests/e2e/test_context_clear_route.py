@@ -5,16 +5,12 @@ deleting anything: owner-only, idle-only (409 while a run is active, like
 /compact), and visible afterwards in the transcript payload as a clear
 boundary the divider anchors on.
 """
-import asyncio
 import uuid
 
 import pytest
 
 from tests.e2e.test_context_compact_route import _headers, _owner_and_member
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_turns(report_id, user_id, n=4):

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 from functools import wraps
 from inspect import signature
-from app.models.membership import Membership
+from app.models.membership import Membership  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (membership)
 from app.models.instruction import Instruction
 from app.settings.config import settings
 from app.core.permission_resolver import resolve_permissions, principal_belongs_to_org, FULL_ADMIN
@@ -319,6 +319,7 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
 _RESOURCE_PARAM_MAP = {
     "data_source": "data_source_id",
     "connection": "connection_id",
+    "harness": "harness_id",
 }
 
 
@@ -333,6 +334,9 @@ def _resource_model(resource_type: str):
     if resource_type == "folder":
         from app.models.folder import Folder
         return Folder
+    if resource_type == "harness":
+        from app.models.harness import Harness
+        return Harness
     return None
 
 

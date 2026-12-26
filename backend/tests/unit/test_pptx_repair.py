@@ -5,7 +5,6 @@ repairs for working code."""
 
 import pytest
 
-from pathlib import Path
 
 from app.ai.tools.implementations.create_artifact import CreateArtifactTool
 

@@ -1,5 +1,6 @@
-// Feedback loop: PromptBoxV2 opens NEW reports on "Auto"; OLD reports keep
-// the model stored on them. See docs/feedback-loops/2026-12-16-new-report-auto-model.md
+// Feedback loop: PromptBoxV2 opens NEW reports unpinned; OLD reports keep
+// the model stored on them. With the router off the unpinned pick is labelled
+// "Default · <model name>"; "Auto" is kept for the router.
 //
 //   tools/agent/boot_stack.sh --dev
 //   cd backend && uv run python ../tools/agent/seed_org.py --demo   # an agent, so send is enabled
@@ -9,12 +10,16 @@
 //
 // Runs with the org's Auto router OFF (the default, and the only state a
 // community install can be in). Checks, each printed PASS/FAIL:
-//   1. home page box shows "Auto"
-//   2. draft page (/reports/new) box shows "Auto"
+//   1. home page box shows "Default · <default model>"
+//   2. draft page (/reports/new) box shows the same
 //   3. sending from the draft creates the report with NO pinned model_id
 //   4. an old report pinned to a model still shows that model
-//   5. an old report with no pinned model shows "Auto"
-//   6. the picker lists "Auto" (with the non-router hint) and it is checked
+//   5. an old report with no pinned model shows "Default · <default model>"
+//   6. the picker lists that row (with the non-router hint)
+//   7. changing the personal default in the profile window updates the open box
+//   8. Hebrew (RTL) label
+//   9. router on (settings response patched in the browser): "Auto" again
+//  10. settings request failing: "Auto", since the state is unknown
 // Exit code = number of failed checks.
 import { createRequire } from 'node:module';
 // Resolve Playwright from the working directory (frontend/), not this file's.
@@ -69,6 +74,9 @@ if (!pinned) { console.log('FAIL  no enabled model — run setup_stub_llm.py'); 
 const settings = await api('/organization/settings');
 console.log(`router on: ${!!settings?.config?.model_routing?.value}; models: ${models.map((m) => m.name).join(', ')}`);
 
+const effective = models.find((m) => m.is_user_default) || models.find((m) => m.is_inherited_default);
+const DEFAULT = `Default · ${effective?.name}`;
+
 const pickerLabel = async () => {
   const btn = page.locator('[data-testid="model-picker-button"]').first();
   await btn.waitFor({ state: 'visible', timeout: 120000 });
@@ -85,22 +93,22 @@ const pickerLabel = async () => {
 await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
 const home = await pickerLabel();
 await page.screenshot({ path: `${OUT}/1-home.png` });
-check('home shows Auto', home === 'Auto', `label="${home}"`);
+check('home names the default', home === DEFAULT, `label="${home}"`);
 
 // 2. Draft page
 await page.goto(`${BASE}/reports/new`, { waitUntil: 'domcontentloaded' });
 const draft = await pickerLabel();
 await page.screenshot({ path: `${OUT}/2-draft.png` });
-check('new report (draft) shows Auto', draft === 'Auto', `label="${draft}"`);
+check('new report (draft) names the default', draft === DEFAULT, `label="${draft}"`);
 
-// 6. Picker lists Auto, checked
+// 6. Picker lists the Default row
 await page.locator('[data-testid="model-picker-button"]').first().click();
 await page.waitForTimeout(600);
-const autoRow = page.locator('.picker-row', { hasText: 'Auto' }).first();
+const autoRow = page.locator('.picker-row', { hasText: DEFAULT }).first();
 const autoVisible = await autoRow.isVisible().catch(() => false);
 const autoText = autoVisible ? (await autoRow.innerText()).replace(/\s+/g, ' ').trim() : '';
 await page.screenshot({ path: `${OUT}/6-picker-open.png` });
-check('picker lists Auto', autoVisible, autoText);
+check('picker lists the default row', autoVisible, autoText);
 await page.keyboard.press('Escape');
 
 // 3. Send from the draft: the created report carries no model_id
@@ -122,7 +130,7 @@ check('sent new report is not pinned to a model',
   `POST body model_id=${JSON.stringify(createBody?.model_id)}; report.model_id=${JSON.stringify(created.model_id)}`);
 const afterSend = await pickerLabel();
 await page.screenshot({ path: `${OUT}/3-new-report-after-send.png` });
-check('new report still shows Auto after send', afterSend === 'Auto', `label="${afterSend}"`);
+check('new report still names the default after send', afterSend === DEFAULT, `label="${afterSend}"`);
 
 // 4. Old report pinned to a model keeps it
 const old = await api('/reports', { method: 'POST', body: JSON.stringify({ title: 'old pinned report', files: [], data_sources: [] }) });
@@ -137,7 +145,45 @@ const unpinned = await api('/reports', { method: 'POST', body: JSON.stringify({ 
 await page.goto(`${BASE}/reports/${unpinned.id}`, { waitUntil: 'domcontentloaded' });
 const unpinnedLabel = await pickerLabel();
 await page.screenshot({ path: `${OUT}/5-old-unpinned.png` });
-check('old unpinned report shows Auto', unpinnedLabel === 'Auto', `label="${unpinnedLabel}"`);
+check('old unpinned report names the default', unpinnedLabel === DEFAULT, `label="${unpinnedLabel}"`);
+
+// 7. Personal default changed while the box is open (the event the profile window sends)
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+await pickerLabel();
+await page.evaluate((id) => window.dispatchEvent(new CustomEvent('default-model:changed', { detail: { modelId: id } })), pinned.id);
+const changed = await pickerLabel();
+check('label follows a changed personal default', changed === `Default · ${pinned.name}`, `label="${changed}"`);
+
+// 8. Hebrew
+await page.evaluate(() => localStorage.setItem('bow.locale', 'he'));
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+const he = await pickerLabel();
+await page.locator('[data-testid="model-picker-button"]').first().click();
+await page.waitForTimeout(600);
+await page.screenshot({ path: `${OUT}/8-he.png` });
+check('Hebrew label', he === `ברירת מחדל · ${effective.name}`, `label="${he}"`);
+await page.evaluate(() => localStorage.setItem('bow.locale', 'en'));
+
+// 9. Router on
+await page.route('**/api/organization/settings', async (route) => {
+  const res = await route.fetch();
+  const body = await res.json();
+  body.config.model_routing = { ...body.config.model_routing, value: true };
+  await route.fulfill({ response: res, json: body });
+});
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+const routed = await pickerLabel();
+await page.locator('[data-testid="model-picker-button"]').first().click();
+await page.waitForTimeout(600);
+await page.screenshot({ path: `${OUT}/9-router-on.png` });
+check('router on shows Auto', routed === 'Auto', `label="${routed}"`);
+await page.unroute('**/api/organization/settings');
+
+// 10. Settings unavailable
+await page.route('**/api/organization/settings', (route) => route.fulfill({ status: 500, json: { detail: 'x' } }));
+await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+const unknown = await pickerLabel();
+check('settings unavailable shows Auto', unknown === 'Auto', `label="${unknown}"`);
 
 await browser.close();
 console.log(failed ? `${failed} check(s) FAILED` : 'ALL CHECKS PASSED');

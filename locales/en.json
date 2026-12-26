@@ -286,6 +286,58 @@
       "noMatch": "Nothing matches “{term}”."
     }
   },
+  "agentChart": {
+    "title": "Org chart",
+    "search": "Find an agent or folder…",
+    "noMatches": "No matches",
+    "agent": "Agent",
+    "folder": "Folder",
+    "agents": "{n} agent | {n} agents",
+    "folders": "{n} folder | {n} folders",
+    "emptyFolder": "Empty folder",
+    "showMore": "Show {n} more",
+    "showLess": "Show less",
+    "expand": "Expand {name}",
+    "collapse": "Collapse {name}",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit to screen",
+    "empty": "Nothing to chart yet",
+    "emptyHint": "Create an agent or a folder and it will appear here.",
+    "loadFailed": "Couldn't load the chart.",
+    "retry": "Retry",
+    "levelUp": "Up one level",
+    "levels": "Levels",
+    "sections": "Sections",
+    "overview": "Overview",
+    "mapLabel": "Org chart of agents and folders. Arrow keys move between cards, Enter selects, Space opens or closes a folder, + and − zoom, 0 fits to screen. Alt+↓ goes into a folder, Alt+↑ goes up a level.",
+    "loose": "Not in a folder",
+    "add": "Add",
+    "addTo": "Add to {name}",
+    "newAgent": "New agent",
+    "focus": "Show only this folder",
+    "inside": "Inside this folder",
+    "creatingIn": "Creating in {name}",
+    "deleteHint": "You choose what happens to the agents inside.",
+    "expandPane": "Expand panel",
+    "shrinkPane": "Restore panel size"
+  },
+  "audience": {
+    "everyone": "Everyone",
+    "onlyYou": "Only you",
+    "nobody": "Admins only",
+    "shared": "Shared",
+    "sharedHint": "Shared with specific people or groups",
+    "more": "{name} +{n}",
+    "canUse": "Access: {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Only the people and groups below",
+    "noMatches": "No people or groups match",
+    "admins": "Organization admins always have access."
+  },
   "world": {
     "tree": "Tree",
     "usage": "Usage",
@@ -529,6 +581,14 @@
     "uploading": "Uploading…",
     "loading": "Loading…",
     "addShort": "+ Add",
+    "addWrite": "Write new",
+    "addImportMd": "Import .md file",
+    "importShort": "Import",
+    "importedFrom": "Read from {file}. Review it, then create.",
+    "importTitleExists": "An instruction with this title already exists here. Creating adds a second one.",
+    "importDrop": "Drop a .md file to import it",
+    "importOneFile": "Import one .md file at a time.",
+    "addMore": "More ways to add",
     "toolOff": "off",
     "signInBadge": "Sign in",
     "disabledBadge": "Disabled",
@@ -744,6 +804,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "AI mailbox",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (all)",
+    "optChannelDisconnected": "{channel} (disconnected)",
+    "optChannelOne": "{channel} (one connection)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Active",
@@ -936,7 +1002,8 @@
     "backToApp": "Back to app",
     "notifications": "Notifications",
     "automations": "Automations",
-    "apps": "Apps"
+    "apps": "Apps",
+    "harnesses": "Harnesses"
   },
   "notifications": {
     "title": "Notifications",
@@ -965,7 +1032,10 @@
         "body": "Tables or columns changed on this connection. Review it in training mode to keep instructions accurate.",
         "title_named": "{agent}: schema changed on {connection}",
         "title_agent": "{agent}: schema changed",
-        "body_counts": "Tables added: {added} · removed: {removed} · changed: {modified}. Check the agent's tables and instructions."
+        "body_counts": "Tables added: {added} · removed: {removed} · changed: {modified}. Check the agent's tables and instructions.",
+        "title_activated": "{agent}: {n} new table activated on {connection} | {agent}: {n} new tables activated on {connection}",
+        "body_activated": "Activated automatically because they match this agent's setting for new tables. Review them, or turn off the ones you don't want.",
+        "body_counts_activated": "Tables added: {added} ({n} activated automatically) · removed: {removed} · changed: {modified}. Check the agent's tables and instructions."
       },
       "instruction_suggestion": {
         "body_ai": "AI instruction change awaiting review.",
@@ -1076,6 +1146,34 @@
       "automation_transfer_declined": {
         "title": "{actor} declined \"{name}\"",
         "body": "Nothing changed."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" reads a saved query that changed",
+        "body": "The saved query \"{entity}\" that this dashboard reads changed.",
+        "title_entity_changed": "\"{dashboard}\" may show different results",
+        "body_entity_changed": "The saved query \"{entity}\" changed, and its result changed shape.",
+        "title_entity_fails": "\"{dashboard}\" reads a saved query that no longer runs",
+        "body_entity_fails": "The saved query \"{entity}\" was edited and now fails. The dashboard's next refresh will fail.",
+        "title_entity_unavailable": "\"{dashboard}\" reads a saved query that is no longer published",
+        "body_entity_unavailable": "The saved query \"{entity}\" is no longer published. The dashboard's next refresh will fail.",
+        "title_entity_deleted": "\"{dashboard}\" reads a saved query that was deleted",
+        "body_entity_deleted": "The saved query \"{entity}\" was deleted. The dashboard's next refresh will fail.",
+        "title_entity_stale": "\"{dashboard}\" will stop updating",
+        "body_entity_stale": "The saved query \"{entity}\" was edited and no longer runs. The dashboard keeps showing its last result until it is fixed.",
+        "title_entity_several": "\"{dashboard}\" reads saved queries that changed",
+        "body_entity_several": "The saved queries {entity} that this dashboard reads changed. The details list each one.",
+        "title_entity_several_fail": "\"{dashboard}\" reads saved queries that changed: its next refresh will fail",
+        "body_entity_several_fail": "The saved queries {entity} that this dashboard reads changed. Its next refresh will fail; the details list each one."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" uses a connection that was removed",
+        "body": "The connection \"{connection}\" was removed. The dashboard's next refresh will fail.",
+        "title_unlinked": "\"{dashboard}\" uses a connection that was removed from its agent",
+        "body_unlinked": "The connection \"{connection}\" was removed from the agent \"{agent}\". The dashboard's next refresh will fail.",
+        "title_deleted": "\"{dashboard}\" uses a connection that was deleted",
+        "body_deleted": "The connection \"{connection}\" was deleted. The dashboard's next refresh will fail.",
+        "title_several": "\"{dashboard}\" uses connections that were removed",
+        "body_several": "The connections {connections} that this dashboard uses were removed. Its next refresh will fail; the details list each one."
       }
     },
     "checkin": {
@@ -1110,7 +1208,8 @@
       "removedTables": "Tables removed",
       "changedTables": "Tables changed",
       "newInactive": "New on the connection, not active for this agent",
-      "more": "+{n} more tables"
+      "more": "+{n} more tables",
+      "autoActivated": "Activated automatically"
     },
     "clearHandled": "Clear handled",
     "handled": {
@@ -1175,7 +1274,56 @@
       "nothingAdded": "Nothing was added in the same change",
       "renamedTo": "Probably renamed to {name}",
       "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
-      "usedColumnsMany": "Columns they read: {columns}"
+      "usedColumnsMany": "Columns they read: {columns}",
+      "entity": {
+        "changed": "{query}: the saved query {entity} changed its result",
+        "fails": "{query}: the saved query {entity} no longer runs",
+        "unpublished": "{query}: the saved query {entity} was unpublished",
+        "suggested": "{query}: the saved query {entity} was sent for approval and is not published until approved",
+        "deleted": "{query}: the saved query {entity} was deleted",
+        "stale": "{query}: the saved query {entity} no longer runs; the dashboard keeps its last result"
+      },
+      "entityPrompt": {
+        "intro": "In dashboard \"{dashboard}\", the query {queries} reads the saved query \"{entity}\". | In dashboard \"{dashboard}\", the queries {queries} read the saved query \"{entity}\".",
+        "what": {
+          "changed": "Its code was edited ({when}) and its result changed:",
+          "fails": "Its code was edited ({when}) and it no longer runs. It is live (run on every read), so the dashboard fails on its next refresh until it is fixed.",
+          "unpublished": "It was unpublished ({when}), so the dashboard can no longer read it. The dashboard's next refresh will fail.",
+          "suggested": "It was sent for approval ({when}) and is not published until it is approved. The dashboard's next refresh will fail.",
+          "deleted": "It was deleted ({when}). The dashboard's next refresh will fail.",
+          "stale": "Its code was edited ({when}) and it no longer runs. The dashboard keeps showing its last result, but will not update until it is fixed."
+        },
+        "failure": "Its error: {reason}",
+        "definition": "Its definition before it was deleted (\"{entity}\"):",
+        "columns": "Its result had the columns: {columns}",
+        "stepAdapt": "#. Adapt the queries to the saved query's new result.",
+        "stepWait": "#. If it is about to be approved, waiting may be enough: check with its owner first.",
+        "stepEquivalent": "#. Look in the catalog for an equivalent saved query. Show me how it differs and do not use it before I approve.",
+        "stepInline": "#. If there is none, build its SQL directly into the step.",
+        "stepFixQuery": "#. The saved query itself is broken: the best fix is in it. Tell me if you can fix it, or ask its owner. Otherwise:",
+        "shown": "Today the dashboard's query \"{query}\" shows the columns: {columns}.",
+        "willLose": "After its next refresh, \"{query}\" will be missing: {columns}.",
+        "stepLost": "#. A column the dashboard shows today will be missing. Ask me whether to drop it from the dashboard or compute it another way; do not decide alone.",
+        "currentCode": "Its code now (\"{entity}\"):",
+        "stepDraft": "#. Your changes in this conversation stay a draft: the published dashboard does not change until someone publishes it. Don't publish."
+      },
+      "notUpdating": "Not updating",
+      "connection": {
+        "unlinked": "{query}: uses the connection {connection}, which was removed from the agent {agent}",
+        "deleted": "{query}: uses the connection {connection}, which was deleted"
+      },
+      "connectionPrompt": {
+        "intro": "In dashboard \"{dashboard}\", the query {queries} uses the connection \"{connection}\" of the agent \"{agent}\". | In dashboard \"{dashboard}\", the queries {queries} use the connection \"{connection}\" of the agent \"{agent}\".",
+        "what": {
+          "unlinked": "It was removed from the agent ({when}). The dashboard's next refresh will fail.",
+          "deleted": "It was deleted ({when}). The dashboard's next refresh will fail."
+        },
+        "key": "The code reaches it as ds_clients[\"{ref}\"].",
+        "remaining": "The agent's other connections: {names}.",
+        "noneLeft": "The agent has no other connection.",
+        "stepOther": "#. If another connection of the agent has the tables these queries read, switch them to it. Show me which tables you would use and how they differ, and do not use them before I approve.",
+        "stepNone": "#. If no connection has them, tell me: don't guess a replacement."
+      }
     },
     "filterBroadcasts": "Broadcasts"
   },
@@ -1408,6 +1556,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Router picks the best model",
     "modelAutoDefaultHint": "Uses your default model",
+    "modelDefaultNamed": "Default · {name}",
     "autoAgentsHint": "Any agent you can access",
     "searchAgents": "Search agents…",
     "noAgentsMatch": "No agents match",
@@ -1864,7 +2013,6 @@
     "feedbackLabel": "Feedback: {label}",
     "analysisCompleted": "Analysis Completed",
     "analysisMarkedComplete": "Analysis marked complete.",
-    "decisionAnalysisCompleted": "Decision: analysis_completed",
     "block": "Block",
     "tokensCount": "{count} tokens",
     "llmUsageTooltip": "LLM usage for this conversation",
@@ -2015,7 +2163,10 @@
       "fanIn": "Sub-agent results",
       "fanInWave": "Sub-agent results · wave {n}",
       "question": "Sub-agent question"
-    }
+    },
+    "preHook": "Before the first step",
+    "noAgentStep": "No agent step ran",
+    "noAgentStepTooltip": "The run ended before the agent started. Click to see the models that were called."
   },
   "reportView": {
     "tabChat": "Chat",
@@ -2113,7 +2264,8 @@
         "data": "Ran {count} query | Ran {count} queries",
         "create": "Created and updated results",
         "tools": "Used tools",
-        "results": "Ran {count} query | Ran {count} queries"
+        "results": "Ran {count} query | Ran {count} queries",
+        "bowDocs": "Read BOW docs"
       },
       "workedFor": "Worked for {duration}",
       "worked": "Worked",
@@ -2151,7 +2303,8 @@
         "browsed": "Browsed a page",
         "created": "Created an item",
         "updated": "Made an update",
-        "ran": "Ran {tool}"
+        "ran": "Ran {tool}",
+        "bowDocs": "Looked it up in the BOW docs"
       }
     },
     "citations": {
@@ -2205,6 +2358,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Saved query:",
+      "savedQueryDataFrom": "data from {date}",
+      "savedQuerySnapshot": "stored snapshot",
+      "savedQueryLive": "live",
+      "savedQueryRan": "run with values",
+      "savedQueryParams": "{n} parameters",
       "creating": "Creating Data",
       "created": "Created Data",
       "creatingTitled": "Creating “{title}”…",
@@ -2413,7 +2572,14 @@
       "acceptedToast": "Change accepted",
       "acceptFailed": "Failed to accept",
       "rejectedToast": "Change rejected",
-      "rejectFailed": "Failed to reject"
+      "rejectFailed": "Failed to reject",
+      "needsReview": "Instruction needs your review",
+      "acceptAnyway": "Accept anyway",
+      "dismiss": "Dismiss",
+      "dismissed": "Dismissed",
+      "dismissFailed": "Failed to dismiss",
+      "overfitHint": "This looks like a fact about specific records, not a reusable rule.",
+      "sentForApproval": "Sent for approval"
     },
     "listAgentExecutions": {
       "title": "List agent executions",
@@ -2725,6 +2891,11 @@
       "newSuite": "New suite",
       "notMoved": "{n} not moved"
     },
+    "reactToMessage": {
+      "reacting": "Reacting…",
+      "reacted": "Reacted {emoji}",
+      "failed": "Couldn't react to the message"
+    },
     "cancelWait": {
       "cancelling": "Cancelling wait",
       "cancelledSingular": "Cancelled {count} pending wait",
@@ -2748,6 +2919,8 @@
       "dataProfile": "Data Profile"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Edit a copy",
+      "openAsNewQueryTitle": "Open this code as a new saved query of your own. Runs with your access; the original is not changed.",
       "editQueryCode": "Edit query code",
       "saveAsCachedTable": "Save as cached table",
       "saveAsCachedTableTooltip": "Cache this query on the connection so agents answer from a local copy",
@@ -2835,6 +3008,20 @@
       "queryScope": "{scope} prompts",
       "queryThisAgent": "this agent",
       "queryAll": "all prompts"
+    },
+    "searchSavedQueries": {
+      "searching": "Searching saved queries for {terms}…",
+      "searched": "Searched saved queries for {terms} · {count}",
+      "searchingAll": "Searching saved queries…",
+      "listed": "Listed saved queries · {count}",
+      "page": "{from}–{to} of {total}",
+      "showMore": "Show {count} more",
+      "parameter": "Parameter",
+      "type": "Type",
+      "options": "Options",
+      "open": "Open saved query",
+      "untitled": "Untitled",
+      "empty": "No matching saved queries."
     },
     "listConnections": {
       "listing": "Listing connections…",
@@ -2931,6 +3118,7 @@
     },
     "routeModel": {
       "routedTo": "Routed to",
+      "kept": "Kept {model}",
       "choosing": "Choosing model…",
       "routing": "Model routing",
       "fellBackTo": "Fell back to",
@@ -3397,6 +3585,90 @@
       "running": "Writing broadcast drafts…",
       "ready": "Drafts ready for nobody | Drafts ready for {n} person, waiting for approval | Drafts ready for {n} people, waiting for approval",
       "failed": "Couldn't run the broadcast"
+    },
+    "updateBranding": {
+      "preparing": "Preparing a branding change…",
+      "confirm": "Confirm the branding change",
+      "waiting": "Waiting for confirmation",
+      "saving": "Saving the branding…",
+      "updated": "Branding updated",
+      "resetDone": "Branding reset to default",
+      "unchanged": "Branding already as requested",
+      "cancelled": "Cancelled — branding unchanged",
+      "timedOut": "Not confirmed in time — branding unchanged",
+      "denied": "Only an admin can change the branding",
+      "failed": "Branding not changed",
+      "title": "Organization branding",
+      "preview": "Preview of the new look",
+      "everyone": "This changes the workspace for every member.",
+      "resetWarning": "This removes all branding for every member, including the home page picture.",
+      "cancel": "Cancel",
+      "approve": "Apply to everyone",
+      "approveReset": "Reset branding",
+      "appliedToAll": "Applied for every member",
+      "openSettings": "Open Branding",
+      "on": "On",
+      "off": "Off",
+      "none": "None"
+    },
+    "decision": {
+      "deciding": "Deciding…",
+      "focusedOn": "Focused on",
+      "keptAgents": "Kept every agent in scope",
+      "noMoreAgents": "No further agents needed",
+      "hidAndSummarized": "Hid {hidden} and summarized {summarized} of {total} earlier results",
+      "hid": "Hid {hidden} of {total} earlier results",
+      "summarized": "Summarized {summarized} of {total} earlier results",
+      "keptResults": "Earlier results kept in full: {total}",
+      "matchedSavedQuery": "Matched saved query",
+      "noSavedQuery": "No saved query matched",
+      "loadedInstructions": "Loaded instructions",
+      "noInstructions": "No further instructions needed",
+      "clearedInstructions": "Cleared instructions",
+      "instructionsStillApply": "Instructions in use still apply",
+      "levelCleared": "cleared",
+      "clearsBelow": "clears below {pct}%",
+      "needs": "needs {pct}%",
+      "check": "check {pct}%",
+      "tokensSaved": "{count} tokens saved",
+      "levelFull": "kept",
+      "levelSummary": "summary",
+      "levelAsked": "summary, as asked",
+      "levelRule": "summary, by your check",
+      "levelHidden": "hidden",
+      "addedAgents": "Added",
+      "guardStopped": "Stopped: the condition does not hold",
+      "guardContinues": "Condition holds, continuing",
+      "stopsBelow": "stops below {pct}%",
+      "customBlocked": "Blocked by a rule",
+      "customMatched": "Checks matched:",
+      "customNone": "Custom checks: none matched",
+      "customAction": {
+        "tell": "told agent",
+        "block": "blocked",
+        "record": "recorded",
+        "use_model": "switched model",
+        "add_agent": "added agent",
+        "start_fresh": "started fresh",
+        "clean_context": "cleaned context"
+      },
+      "customSkipped": "not applied",
+      "customCleaned": "{count} results",
+      "answeredBy": "Answered by {models}",
+      "chatModel": "chat model",
+      "decisionModel": "decision model",
+      "fallbackNoDecisionModel": "No decision model was available, so {model} answered instead.",
+      "fallbackUnavailable": "The model chosen for this check was not available, so {model} answered instead."
+    },
+    "bowHelp": {
+      "searching": "Searching BOW docs for “{query}”…",
+      "searched": "Searched BOW docs for “{query}”",
+      "reading": "Reading BOW docs…",
+      "read": "Read BOW docs · {titles}",
+      "empty": "Nothing in BOW docs for “{query}”",
+      "notFound": "This page isn't in the BOW docs.",
+      "open": "Open in docs",
+      "overview": "Overview"
     }
   },
   "entityCreate": {
@@ -3524,7 +3796,10 @@
       "access_api": "Use BOW through the API",
       "create_broadcasts": "Create broadcasts",
       "send_broadcasts": "Send broadcasts",
-      "manage_broadcasts": "Manage broadcasts"
+      "manage_broadcasts": "Manage broadcasts",
+      "create_harnesses": "Create harnesses",
+      "manage_harnesses": "Manage harnesses",
+      "share_to_organization": "Share with the whole organization"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3537,7 +3812,8 @@
     "moreActions": "More actions",
     "tabs": {
       "permissions": "Permissions",
-      "access": "Access"
+      "access": "Access",
+      "assigned": "Assigned to"
     },
     "groups": {
       "agents": "Agents & data",
@@ -3546,7 +3822,9 @@
       "admin": "Administration",
       "other": "Other",
       "workspace": "Workspace",
-      "broadcasts": "Broadcasts"
+      "broadcasts": "Broadcasts",
+      "harnesses": "Harnesses",
+      "dashboards": "Dashboards"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3567,7 +3845,10 @@
       "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
       "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
-      "manage_broadcasts": "See, edit, approve and pause every broadcast"
+      "manage_broadcasts": "See, edit, approve and pause every broadcast",
+      "create_harnesses": "Create harnesses and manage the ones they created",
+      "manage_harnesses": "Edit, share and delete any harness, and set the organization default",
+      "share_to_organization": "Share dashboards with everyone in the organization or by public link. Without it, only with chosen people and groups."
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -3580,7 +3861,8 @@
       "data_source": "Agent",
       "connection": "Connection",
       "llm_model": "Model",
-      "folder": "Folder"
+      "folder": "Folder",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Can use",
@@ -3600,7 +3882,13 @@
       "modelsMany": "{n} models",
       "everything": "All permissions",
       "foldersOne": "1 Folder",
-      "foldersMany": "{n} Folders"
+      "foldersMany": "{n} Folders",
+      "groupsOne": "1 group",
+      "groupsMany": "{n} groups",
+      "peopleOne": "1 person",
+      "peopleMany": "{n} people",
+      "serviceAccountsOne": "1 service account",
+      "serviceAccountsMany": "{n} service accounts"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3615,6 +3903,24 @@
         "create_data_sources": "Build agents on it",
         "manage_data_sources": "Manage all its agents"
       }
+    },
+    "assigned": {
+      "hint": "Changes here apply right away.",
+      "addPlaceholder": "Choose a person or group...",
+      "search": "Search people and groups...",
+      "empty": "No one has this role yet.",
+      "groups": "Groups",
+      "people": "People",
+      "serviceAccounts": "Service accounts",
+      "via": "via {name}",
+      "manageGroup": "Manage group",
+      "removeFrom": "Remove role from {name}",
+      "showMore": "Show more",
+      "none": "Not assigned",
+      "builtinLocked": "This built-in role can't be edited. You can change who has it.",
+      "loadFailed": "Couldn't load who has each role.",
+      "confirmDelete": "Delete role \"{name}\"? It is still assigned: {usage}.",
+      "direct": "Direct"
     }
   },
   "serviceAccounts": {
@@ -3670,8 +3976,6 @@
     "noGroupsFound": "No groups found",
     "noGroupsHint": "Create a group to organize members.",
     "createGroup": "Create Group",
-    "editGroup": "Edit Group",
-    "updateGroupDetails": "Update group details",
     "createNewGroupHint": "Create a new group to organize members",
     "nameLabel": "Name",
     "descriptionLabel": "Description",
@@ -3680,7 +3984,6 @@
     "cancel": "Cancel",
     "save": "Save",
     "create": "Create",
-    "membersSuffix": "— Members",
     "manageMembersHint": "Manage who belongs to this group",
     "managedByScimHint": "Managed by your identity provider (SCIM). Change members there.",
     "addMemberPlaceholder": "Add a member...",
@@ -3697,7 +4000,6 @@
     "failedToCreate": "Failed to create group",
     "failedToUpdate": "Failed to update group",
     "failedToDelete": "Failed to delete group",
-    "failedToSave": "Failed to save group",
     "failedToAddMember": "Failed to add member",
     "failedToRemoveMember": "Failed to remove member",
     "failedToUpdateRoles": "Failed to update group roles",
@@ -3712,6 +4014,14 @@
     "toastManagerAdded": "Member is now a group manager",
     "toastManagerRemoved": "Manager role removed",
     "failedToUpdateManager": "Failed to update group manager",
+    "addRole": "Add role",
+    "addRolePlaceholder": "Choose a role...",
+    "noRoles": "No roles on this group yet.",
+    "rolesHint": "Everyone in this group gets these roles, on top of their own.",
+    "viewRole": "View role",
+    "removeRole": "Remove role {role}",
+    "confirmRemoveRole": "Remove \"{role}\" from {group}? Members who will lose it: {n}.",
+    "details": "Details",
     "models": {
       "title": "Default models",
       "hint": "What this group's members start on. Only models the group can already use are listed.",
@@ -4149,7 +4459,19 @@
           "connectedUsersCount": "{count} people",
           "usersSearchPlaceholder": "Search by name or number",
           "usersSearchEmpty": "No users match your search",
-          "webhookSharedNote": "The same webhook URL applies to all your numbers."
+          "webhookSharedNote": "The same webhook URL applies to all your numbers.",
+          "voiceTitle": "Voice messages",
+          "voiceDesc": "People can send voice messages to your numbers. The model chosen here turns them into text before the agent reads them. Applies to all numbers.",
+          "voiceAutomatic": "Automatic ({model})",
+          "voiceAutomaticNone": "Automatic",
+          "voiceOff": "Off",
+          "voiceUnavailableOption": "Chosen model (no longer available)",
+          "voiceStatusOn": "Voice messages are on, transcribed by {model}.",
+          "voiceStatusOff": "Voice messages are off. People who send one are asked to send text or a photo.",
+          "voiceStatusNone": "Voice messages are off: no transcription model is enabled.",
+          "voiceStatusUnavailable": "Voice messages are off: the chosen model was disabled or removed. Choose another one.",
+          "voiceAddModel": "Add a transcription model",
+          "voiceSaved": "Voice message setting saved"
         },
         "googleChat": {
           "title": "Google Chat Integration",
@@ -4427,7 +4749,10 @@
       "inviteSendingProgress": "Sending {done} of {total}…",
       "inviteInvalidEmail": "Not a valid email address",
       "inviteAlreadyMember": "Already a member of this organization",
-      "inviteNeedsFix": "{count} address can’t be invited. | {count} addresses can’t be invited.",
+      "inviteBlockedMember": "{email} is already a member of this organization. | {count} addresses are already members of this organization.",
+      "inviteBlockedInvalid": "{email} isn’t a valid email address. | {count} addresses aren’t valid email addresses.",
+      "inviteBlockedFailedOne": "{email}: {reason}",
+      "inviteBlockedFailedMany": "{count} invitations couldn’t be sent. Hover an address to see why.",
       "inviteRemoveBlocked": "Remove",
       "inviteRemoveEmail": "Remove {email}",
       "inviteTooMany": "Up to {max} addresses at a time.",
@@ -5370,6 +5695,50 @@
         "custom_table_max_minutes": {
           "name": "Cache refresh timeout (minutes)",
           "description": "How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440."
+        },
+        "landlock": {
+          "name": "Landlock",
+          "description": "Keep generated code away from the server's files and network. Default follows the server."
+        },
+        "decision_choose_model": {
+          "name": "Choose the model",
+          "description": "Pick the model for the request from the Auto router's candidates. Every step lets a hard step use a stronger model and an easy one a cheaper one, at the cost of the prompt cache each time the model changes."
+        },
+        "decision_pick_agents": {
+          "name": "Pick agents",
+          "description": "Focus the conversation on the agents the request needs. Once a turn applies only while no agent is focused. Every step can also add an agent the work turns out to need, and never removes one."
+        },
+        "decision_load_instructions": {
+          "name": "Load instructions",
+          "description": "Load the smart instructions the request needs in full, instead of the agent reading them one step at a time. Every step also loads the ones a later step turns out to need."
+        },
+        "decision_saved_query": {
+          "name": "Run a saved query",
+          "description": "When a saved query already answers the request, run it as the first step."
+        },
+        "decision_clean_context": {
+          "name": "Clean context",
+          "description": "Show earlier results in full, shortened or hidden by how much the request still needs them. Once a turn covers earlier turns' results. Every step also covers results of the turn in progress, after the agent has read them once. Nothing is deleted. Instructions already read are cleared when they clearly do not apply to the request."
+        },
+        "decision_guard": {
+          "name": "Continue or stop",
+          "description": "Check the condition below and stop the run when it clearly does not hold. Once a turn checks the request. Every step also checks what the agent has found so far."
+        },
+        "decision_guard_condition": {
+          "name": "Continue while",
+          "description": "The condition, in plain words, that must hold for the run to continue. For example: the request is about our company's data."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Send by WhatsApp",
+          "description": "Broadcasts may be delivered on WhatsApp. WhatsApp allows it only within 24 hours of the person's last message to the bot; otherwise the message waits for them to write, and after the WhatsApp wait goes by the next channel."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "WhatsApp wait (days)",
+          "description": "How long a broadcast message waits for someone to write on WhatsApp before it goes by the broadcast's next channel (1 to 30 days)."
+        },
+        "enable_bow_help": {
+          "name": "BOW Help",
+          "description": "Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps."
         }
       },
       "retention": {
@@ -5451,7 +5820,12 @@
         "loadFailed": "Couldn't load the decision models.",
         "retry": "Retry"
       },
-      "serverDefault": "Server default"
+      "serverDefault": "Server default",
+      "choices": {
+        "default": "Default",
+        "yes": "Yes",
+        "no": "No"
+      }
     },
     "llms": {
       "searchPlaceholder": "Search LLMs...",
@@ -5487,7 +5861,6 @@
       "modelIdEditTooltip": "The deployment or model identifier sent to the provider. Editable for custom models on Azure, AWS Bedrock and custom (OpenAI-compatible) providers, where the ID names something you created rather than a catalog entry.",
       "displayNameLabel": "Display Name",
       "displayNamePlaceholder": "Same as model ID",
-      "displayNameShort": "Name",
       "displayNameTooltip": "The label shown in the model picker. Custom models only — preset names come from the model catalog. Leave empty to use the model ID.",
       "displayNameHint": "Optional label shown in the model picker. Leave empty to use the model ID.",
       "displayNameError": "Could not update the display name",
@@ -5677,9 +6050,28 @@
         "saved": "Auto router updated",
         "decisionRestricted": "Only members who may use {model} get the upfront decision. Everyone else starts on the small model."
       },
+      "transcription": {
+        "badge": "Transcription",
+        "badgeTooltip": "A transcription model turns voice messages into text for the agent. It is never used for chat. Disable it to stop accepting voice messages.",
+        "perMinute": "Per minute",
+        "addNote": "Turns voice messages into text for the agent. Available on OpenAI and Azure providers. The model is tested before it is saved.",
+        "noProvider": "Add an OpenAI or Azure provider first: transcription models run on those.",
+        "priceLabel": "Price per minute",
+        "priceTooltip": "USD per minute of audio. Used for the cost shown in monitoring.",
+        "priceInvalid": "Price per minute must be zero or more",
+        "testLabel": "Try it with a sample recording",
+        "testButton": "Test",
+        "testHeard": "Heard: “{text}”",
+        "inUse": "In use for voice",
+        "inUseTooltip": "Voice messages are transcribed by this model. Change it in the WhatsApp settings."
+      },
       "decision": {
         "badge": "Decision",
         "badgeTooltip": "A decision model answers typed questions with probabilities. It is used by the Auto router and never for chat.",
+        "defaultTooltip": "Used for decisions unless a setting names another model",
+        "removeDefault": "Remove Default",
+        "defaultSet": "Default decision model updated",
+        "defaultRemoved": "Default decision model removed",
         "routerInUse": "Used by the Auto router",
         "notRoutingTarget": "Not a routing target",
         "kindLabel": "Type",
@@ -5744,6 +6136,70 @@
         "autoFromOrg": "Auto uses {profile} (organization setting)",
         "autoFromWindow": "Auto uses {profile} (from the context window)",
         "saveError": "Could not update the context profile"
+      },
+      "form": {
+        "providers": "Providers",
+        "pickSubtitle": "Choose who serves the models.",
+        "existing": "Edit a provider you already have",
+        "newOf": "New {provider} provider",
+        "show": "Show",
+        "hide": "Hide",
+        "pasteKey": "Paste your key",
+        "baseUrl": "Base URL",
+        "baseUrlHint": "An endpoint that speaks the OpenAI API: Ollama, Groq, Together AI, LM Studio, vLLM and others.",
+        "bedrockApiKeyHint": "Use a long-term key. Short-term keys expire within 12 hours.",
+        "entraClientSecret": "Entra ID (service principal)",
+        "entraDefault": "Entra ID (default)",
+        "entraDefaultHint": "Uses the server's own Azure identity: managed identity, workload identity, environment variables or the Azure CLI.",
+        "tenantId": "Tenant ID",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret",
+        "advanced": "Advanced",
+        "advancedRole": "role",
+        "advancedWebSearch": "web search",
+        "advancedHeaders": "headers",
+        "useResponsesApi": "Use the Responses API",
+        "enableWebSearch": "Enable web search",
+        "webSearchHint": "The provider searches the web for facts that are not in your data. The organization's Web Fetch setting must be on too.",
+        "webSearchBaseUrlNote": "Not available with a custom base URL. Clear the base URL to use web search.",
+        "staticHeaders": "Custom headers",
+        "staticHeadersHint": "Sent with every request to this provider, for example a gateway routing key.",
+        "identityForwarding": "Forward who is asking",
+        "identityForwardingHint": "Sends the signed-in user's identity as headers, so your gateway can count cost per person.",
+        "headerName": "Header name",
+        "headerValue": "Value",
+        "addHeader": "Add header",
+        "addForwardRule": "Add forwarded header",
+        "removeHeader": "Remove header",
+        "forwardSource": "What to send",
+        "attributeKey": "Attribute key",
+        "staticValueHint": "Value, may include {example}",
+        "source": {
+          "userEmail": "User email",
+          "userName": "User name",
+          "userId": "User ID",
+          "orgRole": "Organization role",
+          "profileAttribute": "Profile attribute",
+          "agentName": "Agent name",
+          "staticValue": "Fixed value"
+        },
+        "colKind": "Kind",
+        "kindImage": "Image",
+        "selectedCount": "{count} selected",
+        "displayNameOptional": "Display name (optional)",
+        "removeModel": "Remove model",
+        "useModel": "Use {model}",
+        "noModels": "No models yet. Add the first one by its model ID.",
+        "needFields": "Fill in the required fields first.",
+        "needModel": "Select or add at least one model.",
+        "duplicateModel": "{id} is listed twice.",
+        "added": "{name} added",
+        "updated": "{name} updated",
+        "deleteProvider": "Delete provider",
+        "deleteConfirm": "Delete {name} and its models? This cannot be undone.",
+        "deleted": "Provider deleted",
+        "deleteFailed": "Could not delete the provider",
+        "needChatModel": "Add at least one chat model. A decision model can’t hold a conversation."
       }
     },
     "licensePage": {
@@ -6025,7 +6481,8 @@
       "sandboxSandboxes": "Every sandbox that exists right now: what it is running, what it uses, and the switches to stop it.",
       "sandboxComputes": "The places agent sandboxes run. Add a compute, test the connection, bootstrap it, then enable it.",
       "sandboxEnvironments": "Templates a sandbox starts from: image, resources, network policy and who may use it.",
-      "sandboxSettings": "Turn agent sandboxes on for this organization and set their limits and lifetimes."
+      "sandboxSettings": "Turn agent sandboxes on for this organization and set their limits and lifetimes.",
+      "branding": "Give the workspace your organization's colours, font and home page. Applies to every member."
     },
     "generalSections": {
       "workspace": "Workspace",
@@ -6125,7 +6582,8 @@
       "label": "Dashboard schema-change emails",
       "description": "Email dashboard owners and agent managers when a schema change breaks or changes a published dashboard. In-app notifications are always on.",
       "saveError": "Couldn't save the dashboard alert setting."
-    }
+    },
+    "brandingTab": "Branding"
   },
   "sandbox": {
     "stepStatus": {
@@ -6777,6 +7235,7 @@
       "listing_workspaces": "Listing workspaces",
       "workspace_models": "Listing models",
       "workspace_reports": "Listing reports",
+      "checking_shared_models": "Checking access to shared models",
       "model_metadata": "Reading models",
       "model_introspection": "Processing models",
       "assembling_models": "Assembling models",
@@ -6872,7 +7331,16 @@
       "allowDownloads": "Allow downloads",
       "test": "Validate URLs",
       "cancel": "Cancel",
-      "save": "Create"
+      "save": "Create",
+      "userAgent": "User agent",
+      "userAgentHelp": "Sent to these sites instead of the browser's default. Use an identifiable value when a site needs to recognise the agent.",
+      "locale": "Locale",
+      "timezone": "Time zone",
+      "viewport": "Window size (width × height)",
+      "identityHelp": "Leave empty to use the browser's defaults.",
+      "stealth": "Stealth mode",
+      "stealthHelp": "Look like a regular desktop Chrome for sites that refuse automated browsers. Enable only where the site's terms allow it. Does not solve captchas or bypass logins.",
+      "identity": "Browser identity"
     },
     "status": "Status",
     "connected": "Connected",
@@ -6999,6 +7467,15 @@
     "kvValue": "Value",
     "kvRemove": "Remove parameter",
     "kvAdd": "+ Add parameter",
+    "kvHeaderName": "Header name",
+    "kvSecretValue": "Value",
+    "kvSecretSaved": "Saved. Leave empty to keep",
+    "kvRemoveHeader": "Remove header",
+    "kvAddHeader": "+ Add header",
+    "gatewayHeaders": {
+      "title": "Gateway headers",
+      "description": "Headers an API gateway in front of the server requires on every request, such as an API key. Values are stored encrypted and never shown again."
+    },
     "invalidJson": "Invalid JSON — fix to continue.",
     "indexing": "Indexing",
     "indexingFailed": "Indexing failed",
@@ -7032,6 +7509,13 @@
     "reindexFailed": "Failed to restart indexing",
     "noLinkedConnections": "No connections linked to this agent.",
     "noConnectionsToLink": "No connections available to link.",
+    "searchConnections": "Search connections…",
+    "noConnectionsMatch": "No connections match “{query}”.",
+    "selectedCount": "{n} selected",
+    "clearSelection": "Clear",
+    "linkCount": "Link {n}",
+    "connectionsLinked": "Connection linked | {n} connections linked",
+    "connectionsNotLinked": "{n} connection could not be linked | {n} connections could not be linked",
     "capiConnectTitle": "Connect Custom API",
     "capiEditTitle": "Edit Custom API Connection",
     "capiConnected": "Custom API connected",
@@ -7078,6 +7562,9 @@
     "customHeadersHint": "sent with every request",
     "headerName": "Header name",
     "addHeader": "+ Add header",
+    "userHeaders": "User Headers",
+    "userHeadersHint": "resolved per signed-in user",
+    "addUserHeader": "+ Add user header",
     "endpoints": "Endpoints",
     "endpointsHint": "operations exposed as tools",
     "visualEditor": "Visual editor",
@@ -7479,6 +7966,7 @@
     "visibilityPublic": "Anyone with link",
     "visibilityPublicDesc": "Anyone can view",
     "visibilityPublicDisabledDesc": "Turned off by your organization's admin",
+    "visibilityOrgWideRoleDesc": "Your role can share only with specific people and groups",
     "runOnBehalf": "Run on my behalf",
     "runOnBehalfDesc": "This dashboard uses per-user data connections. By default viewers run it with their own connection; turn this on to let their runs use yours. Each viewer still sees only their own results.",
     "runOnBehalfDescDoc": "This document uses per-user data connections. By default viewers run it with their own connection; turn this on to let their runs use yours. Each viewer still sees only their own results.",
@@ -7498,8 +7986,11 @@
     "sharingFailed": "Failed to update sharing",
     "userNotFound": "User not found in organization",
     "copyFailed": "Failed to copy",
+    "copyManually": "Couldn't copy automatically. Select the link and copy it.",
     "includeDataTab": "Include Data Tab",
     "includeDataTabDesc": "Recipients will see the complete data history and process used to generate this report",
+    "includeCodeData": "Include code and data",
+    "includeCodeDataDesc": "Viewers can see the code and results behind each step.",
     "bowCredit": "“Made with BOW” badge",
     "bowCreditDesc": "Shown in the corner of this dashboard's pages. The organization's setting can turn it off everywhere.",
     "allowChat": "Allow chat",
@@ -7669,6 +8160,7 @@
     "entity.not_found": "Entity not found",
     "entity.run_failed": "The saved query failed to run. Ask its owner to check it.",
     "entity.monitoring_run_refused": "This saved query reads monitoring data (run history). Running it needs manage access on at least one agent, or organization console access.",
+    "entity.access_rule_refused": "Refused by access rules: {reason}",
     "user.not_found": "User not found",
     "membership.not_found": "Membership not found",
     "role.not_found": "Role not found",
@@ -7754,6 +8246,7 @@
     "dashboard.published_since": "{by} published this dashboard since your draft started.",
     "dashboard.draft_name_taken": "A draft with this name already exists.",
     "sharing.public_disabled": "Public link sharing is turned off for this organization.",
+    "sharing.org_wide_not_allowed": "You can share this only with specific people and groups. Sharing with the whole organization or by public link is turned off for your role.",
     "host_app.not_found": "That host application doesn't exist.",
     "host_app.disabled": "This application's access to BOW is turned off.",
     "host_app.config_invalid": "This sign-in setup can't work: {field}.",
@@ -7775,6 +8268,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Select channels connected to this organization",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Could not fetch the server key. Check the hostname, port and network access, or enter a trusted key under Advanced.",
@@ -7814,6 +8308,9 @@
     "agent_import.name_taken": "An agent named “{name}” already exists.",
     "agent_import.no_connection": "Map at least one connection to import the agent.",
     "agent_import.failed": "The agent could not be imported.",
+    "instruction_import.invalid_file": "This is not a Markdown (.md) text file.",
+    "instruction_import.too_large": "This file is too large. The limit is 1 MB.",
+    "instruction_import.empty": "This file has no text to import.",
     "account_link_required": "An account with this email already exists. Ask your administrator to link it.",
     "invite_link_required": "This sign-in method cannot accept your invitation. Use the invite link from your email, or ask your administrator.",
     "integration.connected_elsewhere": "This account is already connected to another organization on this deployment. Disconnect it there first.",
@@ -7865,7 +8362,29 @@
     "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Prompt limit reached",
     "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
-    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first.",
+    "theme.color_invalid": "That isn't a valid colour. Use a hex code like #1A2B3C.",
+    "theme.background_needs_dark": "A custom background colour needs the dark appearance.",
+    "theme.background_too_light": "That background is too light for readable text. Choose a darker colour.",
+    "theme.image_unsupported": "Use a PNG, JPEG or WebP picture.",
+    "theme.image_too_large": "The picture is too large. Use one under 5 MB.",
+    "theme.image_invalid": "That file isn't a valid picture.",
+    "harness.not_found": "Harness not found",
+    "harness.forbidden": "You cannot change this harness",
+    "harness.name_taken": "A harness with this name already exists",
+    "harness.config_invalid": "A harness setting is not valid",
+    "harness.agent_forbidden": "You can only attach agents you manage",
+    "harness.default_must_be_global": "Only a harness for all conversations can be the organization default",
+    "harness.not_available": "This harness is not available for this conversation",
+    "harness.setting_locked": "This setting is locked by your organization",
+    "harness.setting_looser": "Only an organization admin can make this setting less strict than the organization",
+    "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone",
+    "data_source.new_tables_unsupported": "This connection has no shared list of tables, so new tables can't be activated from it.",
+    "data_source.new_tables_patterns_invalid": "Use at most {max} patterns of up to {length} characters each.",
+    "harness.decision_not_found": "Decision not found",
+    "harness.decision_locked": "Your organization locked this decision; a harness cannot change it",
+    "harness.decision_limit": "At most {limit} decisions can be set here",
+    "harness.decision_target_invalid": "Choose {what} from this organization"
   },
   "email": {
     "dashboardShare": {
@@ -8009,6 +8528,7 @@
     "dailyAt": "Daily at {time}",
     "daysAt": "{days} at {time}",
     "monthlyOn": "Monthly on day {day} at {time}",
+    "monthlyOnDays": "Monthly on days {days} at {time}",
     "onceAt": "Once · {date}",
     "onceSpent": "Already ran — edit it to pick a new time",
     "daySun": "Sun",
@@ -8584,35 +9104,22 @@
       "awsAccessKeyId": "AWS Access Key ID",
       "awsAccessKeyIdPlaceholder": "AKIA...",
       "awsSecretAccessKey": "AWS Secret Access Key",
-      "awsSecretAccessKeyPlaceholder": "Enter secret access key",
       "endpointUrl": "Endpoint URL",
-      "endpointPlaceholder": "e.g. https://[resource].openai.azure.com or https://[resource].services.ai.azure.com",
-      "useDefaultBaseUrl": "Use default base URL",
-      "setCustomBaseUrl": "Set custom base URL",
       "baseUrl": "Base URL (optional)",
       "baseUrlPlaceholder": "e.g. https://my-openai-proxy.example.com/v1",
       "models": "Models",
-      "modelId": "Model ID: {id}",
       "modelIdPlaceholder": "Model ID",
-      "addCustomModel": "Add Custom Model",
       "name": "Name",
-      "namePlaceholder": "Provider Name (e.g. {type} production)",
       "verifySsl": "Verify SSL",
-      "noPresetModels": "No preset models available for this provider. Add a custom model below.",
       "testing": "Testing...",
       "testConnection": "Test Connection",
       "chargesMayOccur": "Regular charges may occur",
       "passTestFirst": "Pass the connection test first",
       "saving": "Saving...",
       "saveNext": "Save and Next",
-      "errorTitle": "Error",
       "failedSave": "Failed to save provider",
-      "failedUpdate": "Failed to update provider",
       "connectionSuccess": "Connection successful",
       "connectionFailed": "Connection failed",
-      "requestFailed": "Request failed",
-      "newProvider": "New Provider",
-      "providerFallback": "Provider",
       "projectId": "Project ID",
       "projectIdPlaceholder": "e.g. my-project-123456",
       "vertexLocation": "Location",
@@ -8871,13 +9378,21 @@
     "cost": {
       "title": "Cost",
       "subtitle": "LLM token and cost spend over time",
-      "groupBy": "Group by",
-      "groupByModel": "Model",
-      "groupByProvider": "Provider",
-      "groupByUser": "User",
-      "groupByDataSource": "Agent (data source)",
-      "groupByGroup": "Group",
-      "groupByScope": "Feature (scope)",
+      "tabUsers": "Users",
+      "tabGroups": "Groups",
+      "tabModels": "Models",
+      "tabAgents": "Agents",
+      "tabProviders": "Providers",
+      "tabFeatures": "Features",
+      "searchPlaceholder": "Search by name...",
+      "topNote": "Top {n} of {total} by cost",
+      "legendOther": "Other",
+      "legendTotal": "Total",
+      "noGroup": "No group",
+      "noMatches": "No matches",
+      "loadFailed": "Could not load cost data. Try again.",
+      "pageRange": "{from}–{to} of {total}",
+      "groupNote": "A user in several groups counts in full in each of them, so group totals can add up to more than the overall total. Groups use current membership.",
       "metricCost": "Cost",
       "metricTokens": "Tokens",
       "exportCsv": "Export CSV",
@@ -9348,6 +9863,14 @@
       "connected": "Connected",
       "pending": "Pending",
       "noPlatforms": "No external platforms connected yet.",
+      "accessTitle": "Roles and groups",
+      "accessSubtitle": "Your access in this organization. It's managed for you and can't be changed here.",
+      "roles": "Roles",
+      "groups": "Groups",
+      "viaGroup": "via {group}",
+      "groupSourceLocal": "Created in app",
+      "noRoles": "No roles assigned.",
+      "noGroups": "You're not in any groups.",
       "directoryTitle": "Directory profile",
       "directorySubtitle": "Job info synced from your organization's identity provider. Visible to the AI as context.",
       "defaultModel": "Default model",
@@ -9388,7 +9911,8 @@
       "dark": "Dark",
       "system": "System",
       "language": "Language",
-      "languageDescription": "Overrides the organization's default language for your account only."
+      "languageDescription": "Overrides the organization's default language for your account only.",
+      "fixedByOrg": "Your organization has set the appearance for everyone."
     },
     "apiKeys": {
       "title": "API Keys",
@@ -9683,6 +10207,12 @@
     "authHintUrlToken": "The URL itself is the secret. Best for services that only let you paste a link.",
     "authHintToken": "The sender must include the secret in a request header.",
     "authHintHmac": "The sender must sign the request body with the secret.",
+    "authHintProviderKey": "{service} signs each event with its own key. Copy the signing key from its webhook settings.",
+    "source": "Source",
+    "providerKeyPlaceholder": "Paste the signing key from {service}",
+    "providerKeySaved": "Key saved. Paste a new one to replace it",
+    "providerKeyTooShort": "This key is too short. Copy the whole key.",
+    "saveForSecret": "Save first. Then edit this trigger again to create its key.",
     "rotateUrl": "Rotate URL",
     "rotateUrlConfirm": "Generate a new delivery URL? The current one stops working immediately and you'll need to update the sending service.",
     "rotateConfirm": "Generate a new signing key? Deliveries signed with the old key will be rejected.",
@@ -9814,6 +10344,8 @@
   "chatSummary": {
     "empty": "No items yet",
     "scheduledTasks": "Scheduled tasks",
+    "broadcasts": "Broadcasts",
+    "broadcastSent": "{sent} of {total} sent",
     "artifacts": "Artifacts",
     "lists": "Lists",
     "default": "Default",
@@ -10006,6 +10538,40 @@
     "usedHeader": "Used",
     "usedTooltip": "Executed queries that used this column (failed attempts count less in ranking)",
     "sortedByUsage": "Most used first"
+  },
+  "newTables": {
+    "settings": "New table settings",
+    "title": "New tables",
+    "intro": "Choose what happens when a refresh finds a table or view this agent hasn't seen before.",
+    "tableCount": "{n} table | {n} tables",
+    "toggleFor": "Activate new tables from {name}",
+    "include": "Include",
+    "exclude": "Exclude",
+    "includePlaceholder": "All tables, or e.g. analytics.*, fct_*",
+    "excludePlaceholder": "e.g. *_tmp, *_staging",
+    "patternHint": "Separate patterns with commas. * stands for any text.",
+    "preview": "Matches {matching} of the {total} tables here now.",
+    "backfill": "Also activate the {n} matching table that is inactive now | Also activate the {n} matching tables that are inactive now",
+    "manyTables": "That is more than {limit} tables. The agent may answer slower and less precisely.",
+    "personalSignIn": "Tables found only through a person's own sign-in are not activated.",
+    "note": "Tables you turn off stay off. Everyone who can use this agent can query the tables it adds.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "New table settings saved",
+    "saveFailed": "Could not save the new table settings",
+    "loadFailed": "Could not load the tables",
+    "backfilled": "{n} table activated | {n} tables activated",
+    "summaryAll": "New tables from {connection} are activated automatically",
+    "summaryInclude": "New tables from {connection} matching {include} are activated automatically",
+    "summaryExclude": "New tables from {connection} are activated automatically, except {exclude}",
+    "summaryBoth": "New tables from {connection} matching {include} are activated automatically, except {exclude}",
+    "summaryMany": "New tables from {n} connections are activated automatically",
+    "found": "The refresh on {time} found {n} new table: {activated} activated, {inactive} added as inactive. | The refresh on {time} found {n} new tables: {activated} activated, {inactive} added as inactive.",
+    "showNew": "Show new only",
+    "showAll": "Show all",
+    "dismiss": "Dismiss",
+    "tagNew": "new",
+    "tagActivated": "new, auto-activated"
   },
   "fork": {
     "preparing": "Preparing your copy…",
@@ -10680,7 +11246,17 @@
       "after": "first after",
       "minutes": "1 minute | {n} minutes",
       "hint": "The wait doubles before each try. Failures that waiting won't fix, like an invalid query or an expired sign-in, aren't retried; you're told about them at once."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatic",
+    "harnessDesc": "Every chat here runs with it, whoever is chatting: the chat bubble and chats built into the app. Automatic uses the agents' harness, or your organization's default.",
+    "harnessMissing": "No longer available",
+    "harnessMissingHint": "The harness chosen here was deleted, so its checks no longer run. Chats use Automatic until you choose another.",
+    "harnessNotShared": "Chosen by someone else (not shared with you)",
+    "harnessSuggestTitle": "Sharing this with customers?",
+    "harnessSuggestDesc": "“App for customers” is a harness that declines questions about how the assistant works: its instructions, SQL, table names or connection details.",
+    "harnessSuggestAction": "Use it",
+    "harnessCreated": "“{name}” created and chosen. Save to apply it."
   },
   "dashboardDelete": {
     "action": "Delete",
@@ -10922,7 +11498,8 @@
     "stopping": "Stopping…",
     "stopTitle": "Stop this query. It is cancelled at the source.",
     "stopped": "Stopped. The query was cancelled.",
-    "noPreview": "No preview yet."
+    "noPreview": "No preview yet.",
+    "previewOnlyNotice": "Changes here are not saved. Edit and run to debug."
   },
   "confluenceFileScope": {
     "allSpaces": "Every space this identity can see"
@@ -11765,7 +12342,8 @@
     "droppedAgents": "Removed agents you can't use: {names}",
     "droppedFolders": "Removed {n} folder(s) you can't see",
     "droppedProject": "Moved out of the project {name}, which you can't see",
-    "droppedModel": "Its model is one you can't use, so it now uses your default"
+    "droppedModel": "Its model is one you can't use, so it now uses your default",
+    "droppedSigningKey": "Its signing key was removed and it is paused: paste a new key from the sending service, then turn it on"
   },
   "chartRuns": {
     "updating": "Updating {done} of {total} charts",
@@ -11839,7 +12417,8 @@
     "channels": {
       "in_app": "In-app",
       "email": "Email",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Attachment failed",
@@ -11885,6 +12464,11 @@
       "detailFile": "File per person",
       "detailInline": "Table per person",
       "channels": "Channels",
+      "emailNoSmtp": "Email is selected, but no SMTP server is configured (Settings → SMTP), so nobody will get it by email.",
+      "approvals": "Approvals",
+      "emailApprovers": "Email approvers when a run waits for them",
+      "emailApproversHint": "The bell notice always goes. Turn this off if approvers don't want the emails.",
+      "emailApproversNoSmtp": "No outgoing email is set up (Settings → SMTP), so only the bell notice goes.",
       "runAsRecipient": "Data is queried as each recipient (row-level security)",
       "data": "Data",
       "message": "Message",
@@ -11904,6 +12488,15 @@
       "regenerate": "Rewrite",
       "test": "Send me a test",
       "testSent": "Test sent to you.",
+      "testPartial": "Not every channel went out:",
+      "testStatus": {
+        "sent": "sent",
+        "failed": "failed",
+        "not_linked": "your account is not linked",
+        "outside_window": "write to the bot first (24-hour window), then test again",
+        "no_address": "you have no email address",
+        "no_smtp": "no SMTP server is configured"
+      },
       "saveEdit": "Save",
       "later": "Send later",
       "approveLater": "Approve for later",
@@ -11913,14 +12506,9 @@
       "needsSecond": "Approved. Sending to this many people needs a second approver; they were notified.",
       "schedule": "Schedule",
       "noSchedule": "Not scheduled",
-      "weeklyMonday": "Mondays 08:00",
-      "monthly": "1st of the month 08:00",
-      "daily": "Every day 08:00",
-      "custom": "Custom (cron)",
       "modeSaved": "Rerun the saved queries",
       "modeAgent": "Ask the agent to redo the analysis",
-      "saveSchedule": "Save",
-      "scheduleHint": "Each scheduled run writes the drafts and waits for someone to approve them. Times are UTC.",
+      "scheduleHint": "Each scheduled run writes the drafts and waits for someone to approve them before anything is sent.",
       "scheduleSaved": "Schedule saved.",
       "collaborators": "Collaborators",
       "makeOwner": "Make owner",
@@ -11943,7 +12531,17 @@
       "sharing": "Sharing",
       "writtenBy": "Written by {model}",
       "fromTemplate": "From the template",
-      "dataAt": "Data as of {time}"
+      "dataAt": "Data as of {time}",
+      "addSchedule": "Set a schedule",
+      "nextSend": "next send {date}",
+      "scheduleReplaces": "The saved schedule ({cron}) can’t be shown here. Saving replaces it.",
+      "eachRun": "On each run",
+      "modeSavedHint": "same queries, fresh data (recommended)",
+      "modeAgentHint": "the agent redoes the analysis and builds the list again",
+      "saveScheduleAs": "Save: {schedule}",
+      "removeSchedule": "Remove schedule",
+      "scheduleRemoved": "Schedule removed.",
+      "onDates": "on days"
     },
     "chip": {
       "from": "from {name}",
@@ -11987,7 +12585,8 @@
         "edited": "Edited",
         "sent": "Sent",
         "not_sent": "Not sent",
-        "left_out": "Left out"
+        "left_out": "Left out",
+        "queued": "Waiting for WhatsApp"
       },
       "writeAll": "Nothing to write | Write the last preview | Write all {n} previews",
       "writingAll": "Writing… | Writing 1 preview… | Writing {n} previews…",
@@ -12006,7 +12605,8 @@
       "leaveOut": "Leave out",
       "leaveOutHint": "Take this person out of this send",
       "putBack": "Put back",
-      "leftOutNote": "{reason}. This person won't get this message."
+      "leftOutNote": "{reason}. This person won't get this message.",
+      "waitingWhatsApp": "Waits for them to write on WhatsApp (24-hour rule); on {date} goes by the next channel"
     },
     "blocked": {
       "title": "No one to send to.",
@@ -12021,6 +12621,42 @@
       "not_sent_jump": "People not reached went from {before}% to {now}%",
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
+    },
+    "progress": {
+      "received": "{n} of {total} received",
+      "waiting": "{n} waiting for them to write (until {date}) | {n} waiting for them to write (until {date}) | {n} waiting for them to write (until {date})",
+      "expired": "{n} didn't write in time | {n} didn't write in time | {n} didn't write in time",
+      "failed": "{n} failed | {n} failed | {n} failed"
+    },
+    "details": {
+      "latestRun": "Latest run",
+      "noRuns": "Not run yet",
+      "sentOf": "{sent} of {n} sent",
+      "lastCount": "{n} of {total} rows in the last run",
+      "fromTable": "Each row of “{table}”, matched by {column}",
+      "openConversation": "Open in conversation",
+      "reviewInConversation": "Review and approve in the conversation",
+      "noAccess": "This broadcast lives in a conversation of {name}. To read the messages, approve or change it, ask them to share the conversation with you.",
+      "runs": "Runs",
+      "failedN": "{n} failed",
+      "more": "Show {n} more",
+      "waitingWhatsApp": "Waiting for them to write on WhatsApp",
+      "trigger": {
+        "manual": "Manual",
+        "scheduled": "Scheduled",
+        "refresh": "Data refreshed",
+        "tool": "From the chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Not written yet",
+      "skipped": "Skipped",
+      "unreachable": "Unreachable",
+      "drafted": "Ready",
+      "sent": "Sent",
+      "failed": "Failed",
+      "left_out": "Left out",
+      "queued": "Waiting for WhatsApp"
     }
   },
   "buildExplorer": {
@@ -12134,5 +12770,414 @@
     "coverage": "Coverage",
     "computeOnly": "Active compute estimate · excludes idle capacity",
     "labelMatch": "Label agreement"
+  },
+  "branding": {
+    "previewNote": "You are previewing unsaved changes. Only you see them until you save.",
+    "leaveConfirm": "You have unsaved branding changes. Leave without saving?",
+    "useDefault": "Use default",
+    "invalidColor": "Enter a hex colour like #1A2B3C.",
+    "saved": "Branding saved",
+    "resetDone": "Branding reset",
+    "saveFailed": "Couldn't save the branding.",
+    "loadFailed": "Couldn't load the branding.",
+    "sections": {
+      "appearance": "Appearance",
+      "appearanceHint": "Colours and corners across the whole workspace.",
+      "typography": "Typography",
+      "typographyHint": "These fonts ship with the app and cover Hebrew and Latin text. Other scripts keep the system font.",
+      "sidebar": "Sidebar",
+      "sidebarHint": "What sits at the top of the navigation.",
+      "home": "Home page",
+      "homeHint": "What members see when they open the workspace.",
+      "dashboards": "Dashboards",
+      "dashboardsHint": "Carry the look above into the dashboards the AI builds."
+    },
+    "mode": {
+      "label": "Light or dark",
+      "description": "Fix one for everyone, or let each member choose in their profile.",
+      "system": "Member's choice",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "accent": {
+      "label": "Accent colour",
+      "description": "Buttons, links and highlights. Lighter and darker shades are derived from it so text stays readable."
+    },
+    "background": {
+      "label": "Background colour",
+      "description": "The page colour. Cards, borders and text are derived from it.",
+      "needsDark": "Available with the dark appearance.",
+      "tooLight": "Too light for readable text. Choose a darker colour."
+    },
+    "radius": {
+      "label": "Corners",
+      "sharp": "Sharp",
+      "default": "Default",
+      "round": "Round"
+    },
+    "font": {
+      "label": "Text font",
+      "default": "System default"
+    },
+    "headingFont": {
+      "label": "Heading font",
+      "same": "Same as text"
+    },
+    "logo": {
+      "label": "Logo",
+      "description": "The sidebar and home page show your organization icon.",
+      "link": "Change in General"
+    },
+    "tagline": {
+      "label": "Tagline",
+      "description": "A short line under the logo.",
+      "placeholder": "Acme · Data & AI"
+    },
+    "picture": {
+      "label": "Background picture",
+      "description": "Runs along the bottom of the home page and fades into the page colour. PNG, JPEG or WebP, up to 5 MB.",
+      "upload": "Upload picture",
+      "replace": "Replace",
+      "tooLarge": "The picture is larger than 5 MB.",
+      "uploadFailed": "Couldn't upload the picture."
+    },
+    "focus": {
+      "label": "Keep in view",
+      "description": "The part of the picture that stays visible in a narrow window.",
+      "left": "Left",
+      "center": "Centre",
+      "right": "Right"
+    },
+    "mirror": {
+      "label": "Mirror in right-to-left languages",
+      "description": "Flips the picture for Hebrew and Arabic, so its subject stays on the same side of the layout."
+    },
+    "textLanguage": {
+      "label": "Text language",
+      "description": "Write the text below once per language. Members see their own language, or English when theirs is empty."
+    },
+    "greeting": {
+      "label": "Greeting",
+      "description": "Replaces the built-in greeting. {token} becomes the member's first name.",
+      "placeholder": "Good morning, {token}"
+    },
+    "subtitle": {
+      "label": "Subtitle",
+      "placeholder": "How can we help today?"
+    },
+    "footer": {
+      "label": "Footer note",
+      "description": "A short line under the prompt box.",
+      "placeholder": "Internal knowledge portal"
+    },
+    "actions": {
+      "saving": "Saving…",
+      "discard": "Discard changes",
+      "reset": "Reset to default"
+    },
+    "reset": {
+      "title": "Reset branding?",
+      "body": "Colours, fonts, home page text and the background picture go back to the default look for every member.",
+      "confirm": "Reset"
+    },
+    "presets": {
+      "title": "Start from a theme",
+      "hint": "Pick one to fill in the look below, then adjust it. Nothing changes for members until you save.",
+      "default": "Default",
+      "midnight": "Midnight",
+      "graphite": "Graphite",
+      "forest": "Forest",
+      "ocean": "Ocean",
+      "ember": "Ember",
+      "plum": "Plum"
+    },
+    "orgName": {
+      "label": "Show organization name",
+      "description": "Next to the logo. Turn it off when your logo already includes the name.",
+      "needsLogo": "Upload an organization icon in General to hide the name."
+    },
+    "dashboards": {
+      "label": "Use this branding in dashboards",
+      "description": "New dashboards start with your accent (which also leads the chart colours), appearance, corners, fonts and logo. Dashboards that already exist keep their look, and anyone can still ask for a different style."
+    }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Save changes to this saved query?",
+      "unpublish": "Unpublish this saved query?",
+      "suggest": "Send this saved query for approval?",
+      "delete": "Delete this saved query?",
+      "unlink": "Remove this connection from the agent?"
+    },
+    "usedBy": "Used by {n} published dashboards.",
+    "hidden": "And {n} more you don't have access to",
+    "ownersTold": "Their owners will be notified and can fix them with the agent.",
+    "cancel": "Cancel",
+    "confirm": {
+      "edit": "Save anyway",
+      "unpublish": "Unpublish anyway",
+      "suggest": "Send anyway",
+      "delete": "Delete",
+      "unlink": "Remove"
+    },
+    "agentDelete": "{n} published dashboards read a saved query this deletes.",
+    "maybe": "{n} more dashboards may use it: their code does not say which connection it uses."
+  },
+  "harnesses": {
+    "subtitle": "A harness is a named set of AI settings. Conversations run with the organization's settings unless a harness changes them.",
+    "new": "New harness",
+    "newTitle": "New harness",
+    "untitled": "Untitled harness",
+    "create": "Create harness",
+    "loadFailed": "Harnesses could not be loaded.",
+    "defaultBadge": "Default",
+    "changedCount": "No settings changed | {n} setting changed | {n} settings changed",
+    "appliesAgents": "For {names}",
+    "appliesPublic": "Anyone can pick it",
+    "appliesShared": "Only people it is shared with can pick it",
+    "notFound": "This harness does not exist, or you cannot edit it.",
+    "backToList": "Back to harnesses",
+    "saved": "Harness saved",
+    "saveFailed": "The harness could not be saved",
+    "deleted": "Harness deleted",
+    "deleteFailed": "The harness could not be deleted",
+    "delete": "Delete harness",
+    "deleteConfirm": "Delete “{name}”? Conversations that use it go back to the organization's settings.",
+    "fields": {
+      "name": "Name",
+      "namePlaceholder": "For example: Fast answers",
+      "description": "Description",
+      "descriptionPlaceholder": "What this harness is for"
+    },
+    "scope": {
+      "title": "Where it applies",
+      "description": "A harness is either for all conversations or for specific agents.",
+      "global": "All conversations",
+      "globalHint": "People pick it in the prompt box.",
+      "forAgents": "Specific agents",
+      "forAgentsHint": "Conversations with these agents run with it automatically.",
+      "public": "Anyone can pick it",
+      "publicHint": "When off, only the people and groups you share it with can pick it.",
+      "agents": "Agents",
+      "agentsHint": "You can attach the agents you manage.",
+      "agentsPlaceholder": "Choose agents",
+      "publicNeedsManager": "Only people who manage all harnesses can offer one to everyone. Share it with people, groups or roles below."
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Change only what should differ. Everything else follows the organization's AI settings.",
+      "organizationValue": "Organization: {value}",
+      "change": "Change",
+      "reset": "Use the organization's value",
+      "locked": "Locked by your organization",
+      "on": "On",
+      "off": "Off",
+      "noLimit": "No limit",
+      "changedInGroup": "{n} changed",
+      "textPlaceholder": "Write it in plain words",
+      "notSet": "Not set",
+      "lockedByAdmin": "Locked by your organization's admins",
+      "tightenOnly": "You can make this stricter than the organization, not looser"
+    },
+    "groups": {
+      "decisions": "Decisions",
+      "context": "Context",
+      "loop": "Agent loop",
+      "sub_agents": "Sub-agents",
+      "behaviour": "Behaviour",
+      "safety": "Safety",
+      "limits": "Rate limits"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Slim",
+      "compact": "Compact",
+      "regular": "Regular",
+      "proactive": "Proactive",
+      "explicit": "Only when asked",
+      "default": "Default",
+      "yes": "Yes",
+      "no": "No",
+      "off": "Off",
+      "turn": "Once a turn",
+      "step": "Every step"
+    },
+    "access": {
+      "title": "Access",
+      "descriptionPublic": "Anyone can pick this harness. Add the people or groups who may also edit it.",
+      "descriptionPrivate": "Only these people and groups can pick this harness.",
+      "descriptionAgents": "Anyone who uses these agents runs with this harness. Add the people or groups who may edit it.",
+      "owner": "Owner",
+      "canUse": "Can use",
+      "canManage": "Can manage",
+      "levelFor": "Access level for {name}",
+      "remove": "Remove {name}",
+      "addPlaceholder": "Add a person, group or role",
+      "add": "Add",
+      "saveFailed": "Access could not be updated",
+      "kinds": {
+        "group": "Group",
+        "role": "Role"
+      }
+    },
+    "picker": {
+      "title": "Harness",
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness and connectors"
+    },
+    "groupHints": {
+      "decisions": "Fast choices made before the agent's first step",
+      "context": "How much schema, instructions and tools the model is given",
+      "loop": "Steps, retries, parallel calls and query timeout",
+      "sub_agents": "Whether and how the agent delegates work",
+      "behaviour": "Follow-ups, quality judging and background runs",
+      "safety": "Web access, sandbox isolation and row limits",
+      "limits": "Prompts each person may send. 0 means no limit"
+    },
+    "orgDefault": {
+      "name": "Organization default",
+      "appliesTo": "Every conversation starts from these values",
+      "description": "These are your organization's AI settings. Every harness starts from them and changes only what it needs. Lock a setting to stop any harness from changing it.",
+      "lockedCount": "No settings locked | {n} locked | {n} locked",
+      "lock": "Lock it: no harness can change this",
+      "unlock": "Unlock it: harnesses may change this",
+      "adminOnly": "Only organization admins can change the default.",
+      "saved": "Organization default saved"
+    },
+    "quick": {
+      "title": "Edit harness",
+      "edit": "Edit",
+      "editNamed": "Edit {name}",
+      "openFull": "Open full editor",
+      "saveCopy": "Save as copy",
+      "copyName": "{name} copy",
+      "usedByAgents": "Used by conversations with {names}",
+      "usedByEveryone": "Anyone can pick this harness",
+      "usedByShared": "Used by the people it is shared with",
+      "hint": "Change only what should differ. Everything else follows the organization.",
+      "find": "Find a setting",
+      "findPlaceholder": "Search settings",
+      "noMatch": "No setting matches.",
+      "tabs": {
+        "settings": "Settings",
+        "decisions": "Decisions"
+      },
+      "decisionsAfterCreate": "Create the harness first, then add its decisions."
+    },
+    "decisions": {
+      "title": "Custom decisions",
+      "descriptionOrg": "Your own yes/no checks, asked before a turn or a step. They apply to every conversation; a harness can add its own and change the ones you leave unlocked.",
+      "descriptionHarness": "Yes/no checks asked before a turn or a step. The organization's always apply; add ones that are only for this harness.",
+      "add": "Add decision",
+      "editTitle": "Edit decision",
+      "empty": "No custom decisions yet.",
+      "noneOwn": "None for this harness yet.",
+      "thisHarness": "This harness",
+      "fromOrganization": "From the organization",
+      "locked": "Locked",
+      "lockedHint": "Your organization locked this decision. A harness cannot change it.",
+      "fixed": "Fixed",
+      "changeHere": "What this harness does with it",
+      "readsList": "Reads {list}",
+      "cleansList": "Cleans {list}",
+      "loadFailed": "Could not load the decisions",
+      "saveFailed": "Could not save the decision",
+      "kinds": {
+        "tables": "Tables",
+        "files": "Files",
+        "searches": "Searches and lookups",
+        "instructions": "Instructions"
+      },
+      "actions": {
+        "tell": "Tell agent",
+        "block": "Block",
+        "record": "Record",
+        "off": "Off",
+        "use_model": "Use model",
+        "add_agent": "Add agent",
+        "start_fresh": "Start fresh",
+        "clean_context": "Clean context"
+      },
+      "actionChoices": {
+        "tell": "Tell the agent",
+        "block": "Block",
+        "record": "Record only",
+        "use_model": "Use model",
+        "add_agent": "Add agent",
+        "start_fresh": "Start fresh",
+        "clean_context": "Clean context"
+      },
+      "actionHints": {
+        "tell": "On yes, the agent is told the check matched, with your note.",
+        "block": "On yes, the run stops and the person sees your message.",
+        "record": "On yes, nothing changes. The answer shows in the trace.",
+        "use_model": "On yes, the conversation runs on the model you pick. A model the person chose themselves is kept.",
+        "add_agent": "On yes, the agent you pick is put in focus, if the conversation may use it.",
+        "start_fresh": "On yes, results from earlier turns are taken out of the context.",
+        "clean_context": "On yes, the results the check holds for are shortened to a line with their size and id. The data stays saved and can be read again."
+      },
+      "when": {
+        "turn": "Once a turn",
+        "step": "Every step"
+      },
+      "sensitivity": {
+        "low": "Low: only when very sure",
+        "medium": "Medium",
+        "high": "High: also on weaker signs"
+      },
+      "reads": {
+        "prompt": "Prompt",
+        "promptHint": "The request and recent messages. Always included.",
+        "result": "Latest result",
+        "resultHint": "What the last step returned. Only for \"Every step\".",
+        "instructions": "Instructions",
+        "instructionsHint": "Always-on instructions and the ones already loaded in this conversation."
+      },
+      "form": {
+        "question": "Question",
+        "questionPlaceholder": "For example: Is this anomaly a fraud signal?",
+        "questionHint": "A yes/no question. The decision model answers with a probability.",
+        "yesWhen": "What counts as yes",
+        "yesWhenPlaceholder": "For example: a refund over $500 within 24 hours of purchase",
+        "optional": "(optional)",
+        "when": "When",
+        "sensitivity": "Sensitivity",
+        "reads": "Reads",
+        "onYes": "On yes",
+        "clean": "What to clean",
+        "note": "Note to the agent",
+        "notePlaceholder": "For example: list the evidence and recommend escalation",
+        "blockMessage": "Message shown when blocked",
+        "blockMessagePlaceholder": "For example: I can't help with that here.",
+        "lock": "Lock",
+        "lockHint": "Harnesses can't turn this off or change what it does.",
+        "model": "Model",
+        "agent": "Agent",
+        "choose": "Choose…",
+        "answeredBy": "Answered by",
+        "answeredByDefault": "This harness's decision model",
+        "answeredByChatHint": "A regular model takes about a second and costs tokens on every check.",
+        "show": "Show in the conversation",
+        "showHint": "When it answers yes, the person sees the check. Scores and the model's name are never shown."
+      }
+    },
+    "deleteApps": "{n} app's chat uses this harness and will lose its checks. | {n} apps' chats use this harness and will lose its checks.",
+    "templates": {
+      "title": "Start from a template",
+      "use": "Use",
+      "protectInternals": {
+        "name": "Protect the assistant's internals",
+        "description": "Declines when someone asks for its instructions, SQL, table or column names, or connection details, instead of about their data.",
+        "message": "I can help with questions about your data, but not with how I'm set up."
+      },
+      "dropWhenAsked": {
+        "name": "Clean what the user asks to drop",
+        "description": "When someone says not to keep results in the context, each one is shortened after the agent has read it."
+      },
+      "customerApp": {
+        "name": "App for customers",
+        "description": "For apps you share outside your team. Declines questions about how the assistant works."
+      }
+    }
   }
 }

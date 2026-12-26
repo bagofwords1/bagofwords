@@ -20,7 +20,6 @@ from typing import List, Optional, Tuple
 from sqlalchemy import and_, exists, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import AppError
 from app.models.artifact import Artifact
 from app.models.artifact_release import ArtifactRelease
 from app.models.host_application import ArtifactHostApplication, HostApplication

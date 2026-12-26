@@ -76,6 +76,8 @@ CODE_PRODUCING_TOOLS = frozenset({
     "inspect_data",
     "write_csv",
     "create_widget",
+    # Its result carries the saved query's source.
+    "describe_entity",
     # Agent sandbox: the code is in the CALL (see _ARGUMENT_CODE_KEYS).
     "run_in_sandbox",
 })
@@ -93,6 +95,11 @@ _RESULT_CODE_KEYS = (
     "errors",            # [[code, error], ...] — the failed attempts' source
     "executed_queries",  # the SQL actually sent to the source ("Queries" tab)
 )
+
+
+# describe_entity's ``errors`` are plain messages (its card's failed state reads
+# them), not the [[code, error], ...] pairs the generating tools keep there.
+_PLAIN_ERROR_TOOLS = frozenset({"describe_entity"})
 
 
 def can_view_code(resolved) -> bool:
@@ -193,6 +200,8 @@ def redact_tool_result(result, allowed: bool, tool_name: str | None = None):
 
     redacted = dict(result)
     for key in _RESULT_CODE_KEYS:
+        if key == "errors" and tool_name in _PLAIN_ERROR_TOOLS:
+            continue
         if key in redacted:
             redacted[key] = None
 

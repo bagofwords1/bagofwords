@@ -23,10 +23,7 @@ import pytest
 
 from app.ai.agent_v2 import AgentV2
 from app.core.code_visibility import code_visible_now
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 @pytest.fixture

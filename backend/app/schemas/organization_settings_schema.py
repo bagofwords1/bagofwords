@@ -1,6 +1,5 @@
 from pydantic import BaseModel, validator, Field, model_validator
 from typing import Dict, Any, Literal, Optional, Union, List
-import json
 from datetime import datetime
 from enum import Enum
 
@@ -352,6 +351,12 @@ class OrganizationSettingsConfig(BaseModel):
     whatsapp_session_max_age_hours: int = 24
     google_chat_session_max_age_hours: int = 120
 
+    # Which transcription model turns WhatsApp voice messages into text: an
+    # enabled transcription model's id, "off", or None for an automatic choice
+    # (see app.services.voice_transcription). Edited in the WhatsApp
+    # integration modal; validated in OrganizationSettingsService.update_settings.
+    whatsapp_voice_model_id: Optional[str] = None
+
     # Whether the bot announces "I've started a new conversation report" (with a
     # link) when a message on an external channel creates a fresh report. Plain
     # per-platform bools (not FeatureConfig) so they surface in each channel's
@@ -498,10 +503,27 @@ class OrganizationSettingsConfig(BaseModel):
     sandbox_llm_max_values: FeatureConfig = FeatureConfig(value=5000, name="Max LLM values per code run", description="How many distinct values one run of generated code may send to an LLM (answers reused from earlier runs do not count). Clamped to 1-50000.", is_lab=False, editable=True)
     sandbox_llm_max_values_background: FeatureConfig = FeatureConfig(value=200000, name="Max LLM values per background run", description="The same limit for a run that can continue in the background (long labelling jobs). Clamped to 1-2000000.", is_lab=False, editable=True)
     sandbox_llm_cache_days: FeatureConfig = FeatureConfig(value=90, name="Keep LLM answers (days)", description="How long answers of LLM functions in code are kept, so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than report retention. 0 keeps them in memory only. Clamped to 0-3650.", is_lab=False, editable=True)
-    default_decision_model_id: FeatureConfig = FeatureConfig(value=None, name="Default decision model", description="The decision model used by LLM functions in code, the tool judge and the Auto router unless they name their own.", is_lab=False, editable=True)
+    default_decision_model_id: FeatureConfig = FeatureConfig(value="", name="Default decision model", description="The decision model used by LLM functions in code, the tool judge and the Auto router unless they name their own.", is_lab=False, editable=True)
+    enable_prehook_decisions: FeatureConfig = FeatureConfig(value=True, name="Decisions before the first step", description="When a default decision model is set, let it make fast choices before the agent starts: the starting model, which agents to focus, which earlier results the new request still needs, and whether a saved query already answers it. Each choice is shown as a step in the conversation. Off means the agent makes these choices itself, as it does without a decision model.", is_lab=True, editable=True)
+    # Keys of harness-governable settings no harness may change (app.ai.harness.LOCKS_KEY).
+    harness_locked_settings: FeatureConfig = FeatureConfig(value=[], name="Settings locked for harnesses", description="AI settings that no harness may change. Set from the organization default harness.", is_lab=False, editable=True)
+    # When each decision runs: off | turn (before a turn's first step) | step
+    # (before every step). See app.ai.prehook.ACTIONS. A harness can change them.
+    decision_choose_model: FeatureConfig = FeatureConfig(value="turn", name="Choose the model", description="Pick the model for the request from the Auto router's candidates. Every step lets a hard step use a stronger model and an easy one a cheaper one, at the cost of the prompt cache each time the model changes.", is_lab=True, editable=True)
+    decision_pick_agents: FeatureConfig = FeatureConfig(value="turn", name="Pick agents", description="Focus the conversation on the agents the request needs. Once a turn applies only while no agent is focused; every step can also add an agent the work turns out to need, and never removes one.", is_lab=True, editable=True)
+    decision_load_instructions: FeatureConfig = FeatureConfig(value="turn", name="Load instructions", description="Load the smart instructions the request needs in full, instead of the agent reading them one step at a time. Every step also loads the ones a later step turns out to need.", is_lab=True, editable=True)
+    decision_saved_query: FeatureConfig = FeatureConfig(value="turn", name="Run a saved query", description="When a saved query already answers the request, run it as the first step.", is_lab=True, editable=True)
+    decision_clean_context: FeatureConfig = FeatureConfig(value="turn", name="Clean context", description="Show earlier results in full, shortened or hidden by how much the request still needs them. Once a turn covers earlier turns' results; every step also covers results of the turn in progress, after the agent has read them once. Instructions already read are cleared when they clearly do not apply to the request. Nothing is deleted.", is_lab=True, editable=True)
+    decision_guard: FeatureConfig = FeatureConfig(value="off", name="Continue or stop", description="Check the condition below and stop the run when it clearly does not hold. Once a turn checks the request; every step also checks what the agent has found so far.", is_lab=True, editable=True)
+    decision_guard_condition: FeatureConfig = FeatureConfig(value="", name="Continue while", description="The condition, in plain words, that must hold for the run to continue. For example: the request is about our company's data. Up to 500 characters.", is_lab=True, editable=True)
     enable_load_step: FeatureConfig = FeatureConfig(value=False, name="Reuse prior steps (load_step)", description="Let generated code reuse a prior step's results in this report via load_step instead of re-querying. When off, load_step is neither advertised to the agent nor available at runtime.", is_lab=False, editable=True)
     enable_ml_training: FeatureConfig = FeatureConfig(value=True, name="Machine learning (scikit-learn)", description="Let generated code train scikit-learn models (classification, regression, clustering, feature importance) on query results and uploaded files. Training runs in-process on the server; turn off to keep generated code to pandas/numpy analysis only.", is_lab=False, editable=True)
     ml_training_row_limit: FeatureConfig = FeatureConfig(value=50000, name="ML training row limit", description="Maximum number of rows generated code should train a model on. Larger sources are sampled down to this size before fitting. Minimum 1000.", is_lab=False, editable=True)
+    # default | yes | no: whether generated code must refuse to run where the
+    # kernel cannot confine it (Landlock ABI 4 + seccomp). "default" follows
+    # BOW_SANDBOX_REQUIRE_LANDLOCK; an explicit =1 there wins over "no".
+    # See app/ai/code_execution/sandbox/config.py.
+    landlock: FeatureConfig = FeatureConfig(value="default", name="Landlock", description="Keep generated code away from the server's files and network. Default follows the server.", is_lab=False, editable=True)
     enable_custom_queries: FeatureConfig = FeatureConfig(value=True, name="Cache", description="Let connection admins define a query (SQL, or DAX on Power BI) that BOW runs on a schedule and keeps as an encrypted local copy, so agents answer from the cache instead of querying the source on every turn.", is_lab=True, editable=True)
     # Limits for custom tables, shown under the switch above. Defaults are the
     # values the feature shipped with; the ranges are enforced in
@@ -515,6 +537,7 @@ class OrganizationSettingsConfig(BaseModel):
     # stored as 30 so that env var keeps working for organizations that never
     # chose a value. Range in app/data_sources/fast/limits.py.
     custom_table_max_minutes: FeatureConfig = FeatureConfig(value=0, name="Cache refresh timeout (minutes)", description="How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440.", is_lab=False, editable=True)
+    enable_bow_help: FeatureConfig = FeatureConfig(value=True, name="BOW Help", description="Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps.", is_lab=False, editable=True)
     enable_agent_notes: FeatureConfig = FeatureConfig(value=True, name="Agent Notes", description="Let the agent keep per-report working notes (a scratchpad) it writes and reads while answering — plans, findings, and todos. Notes are shown in the report but are not shared knowledge. When off, the note tools are hidden and notes are not injected into context.", is_lab=True, editable=True)
     # Agent check-ins (lab): after a chat turn, the agent may quietly plan ONE
     # follow-up in the same report; a judge decides at fire time whether to run
@@ -546,6 +569,8 @@ class OrganizationSettingsConfig(BaseModel):
     broadcast_second_approver_above: FeatureConfig = FeatureConfig(value=100, name="Second approver above", description="A run to more recipients than this needs a second person with the send permission to approve it. 0 turns it off.", is_lab=False, editable=True)
     broadcast_allow_email: FeatureConfig = FeatureConfig(value=True, name="Broadcast by email", description="Broadcasts may be delivered by email.", is_lab=False, editable=True)
     broadcast_allow_slack: FeatureConfig = FeatureConfig(value=True, name="Broadcast by Slack", description="Broadcasts may be delivered as Slack direct messages to verified Slack users.", is_lab=False, editable=True)
+    broadcast_allow_whatsapp: FeatureConfig = FeatureConfig(value=True, name="Broadcast by WhatsApp", description="Broadcasts may be delivered as WhatsApp messages to verified WhatsApp users. WhatsApp allows it only within 24 hours of the person's last message to the bot; otherwise the message waits for them to write, and after the WhatsApp wait goes by the broadcast's next channel.", is_lab=False, editable=True)
+    broadcast_whatsapp_wait_days: FeatureConfig = FeatureConfig(value=7, name="WhatsApp wait (days)", description="How long a broadcast message waits for someone to write on WhatsApp before it goes by the broadcast's next channel (1 to 30 days).", is_lab=False, editable=True)
     broadcast_allow_external: FeatureConfig = FeatureConfig(value=False, name="External recipients", description="Rows whose email matches no member may be emailed when their domain is allowed below.", is_lab=False, editable=True)
     broadcast_external_domains: FeatureConfig = FeatureConfig(value="", name="Allowed external domains", description="Comma separated email domains external recipients may be on (e.g. partner.com).", is_lab=False, editable=True)
     broadcast_allow_auto_send: FeatureConfig = FeatureConfig(value=False, name="Scheduled broadcasts send without review", description="An approved broadcast may send its scheduled runs without a person reviewing each run, when the broadcast has not changed and the run looks like the last one sent (similar number of recipients, same columns, every message written). Otherwise the run waits for review.", is_lab=False, editable=True)

@@ -720,7 +720,7 @@ export function buildArtifactIframeHtml(opts: ArtifactIframeOptions): string {
       if (d && d.type === 'ARTIFACT_SET_COLOR_MODE') {
         // A forced-dark artifact (root <div className="dark">) stays dark
         // whatever the host theme — see watchForcedDark in artifact-globals.
-        document.documentElement.classList.toggle('dark', d.mode === 'dark' || !!window.__bowForcedDark);
+        document.documentElement.classList.toggle('dark', !!window.__bowForcedDark || (d.mode === 'dark' && !window.__bowForcedLight));
         // Charts (and anything else theme-bound at init time) listen for this.
         try { window.dispatchEvent(new CustomEvent('bow-colormode', { detail: { mode: d.mode } })); } catch (err) {}
       }

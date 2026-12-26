@@ -31,7 +31,6 @@ import base64
 import json
 import pathlib
 import re
-from urllib.parse import parse_qs
 
 import pandas as pd
 import pytest
@@ -40,7 +39,6 @@ from app.data_sources.clients import kubernetes_client as kc
 from app.data_sources.clients.kubernetes_client import (
     KubernetesClient,
     _CATALOG,
-    _RUNTIME_TABLES,
     clean_annotations,
     cpu_millicores,
     parse_access_file,

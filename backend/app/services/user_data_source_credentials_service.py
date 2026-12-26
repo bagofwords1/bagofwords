@@ -8,7 +8,6 @@ from sqlalchemy import select, update
 
 from app.models.connection import RUNTIME_CONFIG_KEYS
 from app.models.user import User
-from app.models.organization import Organization
 from app.models.data_source import DataSource
 from app.models.user_data_source_credentials import UserDataSourceCredentials
 from app.errors.redact import credentials_error_detail, redact_error
@@ -145,6 +144,10 @@ class UserDataSourceCredentialsService:
                 last_checked_at=last_checked
             )
 
+        from app.services.connection_identity import requires_personal_login
+        if connection is not None and requires_personal_login(connection):
+            return await self.build_user_status_for_connection(db, connection, user)
+
         # Admin-mapped identity: see build_user_status_for_connection.
         if connection is not None:
             from app.services.member_identity import member_mapped, build_member_mapped_status
@@ -243,8 +246,6 @@ class UserDataSourceCredentialsService:
         what makes the agent-list endpoints scale with the workspace's agent
         count instead of staying flat.
         """
-        import logging
-        logger = logging.getLogger(__name__)
 
         auth_policy = connection.auth_policy or "system_only"
 
@@ -268,6 +269,20 @@ class UserDataSourceCredentialsService:
                 connection=conn_status,
                 effective_auth="system",
                 last_checked_at=last_checked
+            )
+
+        # Manual personal logins live on the connection. Neither a legacy
+        # data-source credential nor an admin grant supplies an identity.
+        from app.services.connection_identity import requires_personal_login, get_user_conn_cred_row, row_has_token
+        if requires_personal_login(connection):
+            row = (cred_index.connection_row(connection.id) if cred_index is not None
+                   else await get_user_conn_cred_row(db, connection, user))
+            if not row_has_token(row):
+                return DataSourceUserStatus(has_user_credentials=False, connection="offline", effective_auth="none")
+            return DataSourceUserStatus(
+                has_user_credentials=True, auth_mode=row.auth_mode, is_primary=row.is_primary,
+                connection="success" if row.last_used_at else "unknown", effective_auth="user",
+                last_used_at=row.last_used_at, last_checked_at=row.last_used_at, expires_at=row.expires_at,
             )
 
         # Admin-mapped identity: nothing for the member to connect — they have

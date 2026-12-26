@@ -74,7 +74,9 @@ def _https(url):
 CASES = [
     # A session opened per operation.
     ("prometheus", lambda u: _client("prometheus_client", "PrometheusClient")(base_url=u)),
+    ("loki", lambda u: _client("loki_client", "LokiClient")(base_url=u)),
     ("jaeger", lambda u: _client("jaeger_client", "JaegerClient")(base_url=u)),
+    ("tempo", lambda u: _client("tempo_client", "TempoClient")(base_url=u)),
     ("zabbix", lambda u: _client("zabbix_client", "ZabbixClient")(url=u, api_token="t")),
     ("servicenow", lambda u: _client("servicenow_client", "ServiceNowClient")(instance_url=u, access_token="t")),
     ("posthog", lambda u: _client("posthog_client", "PostHogClient")(api_key="k", host=u, project_id="1")),
@@ -91,6 +93,7 @@ CASES = [
     ("timbr", lambda u: _client("timbr_client", "TimbrClient")(host=u, ontology="o", api_key="k")),
     ("timbr_a2a", lambda u: _client("timbr_a2a_client", "TimbrA2aClient")(host=u, ontology="o", api_key="k")),
     ("businessobjects", lambda u: _client("businessobjects_client", "BusinessObjectsClient")(host=u, logon_token="t")),
+    ("cognos", lambda u: _client("cognos_client", "CognosClient")(server_url=u, api_key="k")),
     ("sap_datasphere", lambda u: _client("sap_datasphere_client", "SapDatasphereClient")(host=u, access_token="t")),
     # One-shot requests.
     ("elasticsearch", lambda u: _client("elasticsearch_client", "ElasticsearchClient")(host=u.split("://")[1].split(":")[0], port=int(u.rsplit(":", 1)[1]), secure=False, user="u", password="p")),
@@ -98,6 +101,9 @@ CASES = [
     ("splunk", lambda u: _client("splunk_client", "SplunkClient")(host=u, api_token="t")),
     ("druid", lambda u: _client("druid_client", "DruidClient")(host=u.split("://")[1].split(":")[0], port=int(u.rsplit(":", 1)[1]), basic_token="t", secure=False)),
     ("pinot", lambda u: _client("pinot_client", "PinotClient")(host="broker.invalid", port=1, secure=False, controller=u), lambda c: c.get_tables()),
+    ("trino", lambda u: _client("trino_client", "TrinoClient")(host=u.split("://")[1].split(":")[0], port=int(u.rsplit(":", 1)[1]), catalog="c", user="u", protocol="http")),
+    ("workday", lambda u: _client("workday_client", "WorkdayClient")(host=u, tenant="t", access_token="t")),
+    ("sage_intacct", lambda u: _client("sage_intacct_client", "SageIntacctClient")(company_id="c", access_token="t", api_url=u, xml_gateway_url=u)),
     # A token exchange ahead of the session.
     ("sisense", lambda u: _client("sisense_client", "SisenseClient")(host=u, username="u", password="p")),
     ("qlik_sense", lambda u: _client("qlik_sense_client", "QlikSenseClient")(base_url=u, client_id="i", client_secret="s")),
@@ -280,6 +286,7 @@ _COVERED_THROUGH_SUBCLASSES = {
     "_windows_auth_session",  # sharepoint_onprem, exchange_onprem
     "_exchange_ews",          # exchange_onprem
     "_atlassian_dc_http",     # confluence_dc, jira_dc
+    "_trino_kerberos",        # trino: sets the sign-in on the session it is given
 }
 
 

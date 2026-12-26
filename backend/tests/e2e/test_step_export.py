@@ -22,6 +22,7 @@ from app.dependencies import async_session_maker
 from app.models.widget import Widget
 from app.models.query import Query
 from app.models.step import Step
+from tests.fixtures.http import auth_headers as _auth
 
 # Hebrew headers + values — the exact non-ASCII case that exposed the bug.
 HEB_HEADER = "מכר נטו"          # "net sales"
@@ -35,10 +36,6 @@ ROWS = [
     {"store": HEB_VALUE, "net": 15794415, "qty": 1360058},
     {"store": "ירושלים", "net": 15422305, "qty": 1319036},
 ]
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 async def _seed_step(report_id, org_id, user_id, title="סך המכירות"):

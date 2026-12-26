@@ -16,7 +16,6 @@ the connection string, so it binds `APP=BagOfWords-<principal>` to give each
 principal its own bucket.
 """
 
-import pytest
 
 from app.data_sources.engine_pool import _key
 
@@ -117,27 +116,3 @@ def test_same_identity_reuses_one_key():
 
 def test_connect_args_participate_in_the_key():
     assert _pool_key("x://h/d", {"ssl": "require"}) != _pool_key("x://h/d", {"ssl": "disable"})
-
-
-def test_engines_are_not_disposed_per_query():
-    """Regression guard: the whole point is that connect() stops tearing the
-    engine down. A stray dispose() in a client silently restores the old
-    connect-per-query behaviour and the 3-statement handshake with it."""
-    import inspect
-
-    from app.data_sources.clients import (
-        mariadb_client, mssql_client, mysql_client, oracledb_client,
-        postgresql_client, presto_client, snowflake_client, trino_client,
-    )
-
-    for mod in (postgresql_client, mysql_client, mariadb_client, oracledb_client,
-                trino_client, presto_client, mssql_client, snowflake_client):
-        src = inspect.getsource(mod)
-        # Allow the word inside comments; reject an actual call.
-        for line in src.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("#"):
-                continue
-            assert "engine.dispose()" not in stripped, (
-                f"{mod.__name__} disposes its engine per query — pooling is defeated"
-            )

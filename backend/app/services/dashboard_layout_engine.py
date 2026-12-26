@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Literal, Optional, Union
+from typing import List, Dict, Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 

@@ -8,7 +8,7 @@ turn or a later one.
 import hashlib
 import logging
 import re
-from typing import Any, AsyncIterator, Dict, Optional, Type
+from typing import Any, AsyncIterator, Dict, List, Optional, Type
 
 from pydantic import BaseModel
 
@@ -56,6 +56,52 @@ async def _save_full_text(text: str, url: str, title: str, runtime_ctx: Dict[str
         return None
 
 
+def focus_on_query(text: str, query: Optional[str], max_chars: int) -> Optional[str]:
+    """The passages of `text` that mention the query's words, in page order,
+    within `max_chars`; None when the query names nothing on the page.
+
+    A long page's first `max_chars` are usually navigation and boilerplate;
+    when the caller says what it is looking for, the inline text is spent on
+    the lines that mention it (best matches first, each with its neighbours
+    for context) instead of on the top of the page."""
+    terms = list(dict.fromkeys(t for t in re.findall(r"\w+", (query or "").lower()) if len(t) > 1))
+    if not terms:
+        return None
+    # Whole words on non-empty lines: "90" must not match "190", and a blank
+    # line is not context.
+    lines = [line for line in text.splitlines() if line.strip()]
+    words = [set(re.findall(r"\w+", line.lower())) for line in lines]
+    score = {i: sum(t in words[i] for t in terms) for i in range(len(lines))}
+    hits = sorted((i for i, n in score.items() if n), key=lambda i: (-score[i], i))
+    if not hits:
+        return None
+    kept: Dict[int, str] = {}
+    budget = max_chars
+    for i in hits:
+        for j in (i, i - 1, i + 1):
+            if j in kept or not 0 <= j < len(lines) or budget <= 0:
+                continue
+            piece = lines[j]
+            if len(piece) + 1 > budget:
+                if j != i:
+                    continue
+                # One very long line (a page without line breaks): keep a
+                # window around the first matching word.
+                at = min((piece.lower().find(t) for t in terms if t in words[j]), default=0)
+                start = max(0, at - budget // 4)
+                piece = ("… " if start else "") + piece[start:start + max(1, budget - 4)] + " …"
+            kept[j] = piece
+            budget -= len(piece) + 1
+    out: List[str] = []
+    prev = None
+    for j in sorted(kept):
+        if prev is not None and j != prev + 1:
+            out.append("…")
+        out.append(kept[j])
+        prev = j
+    return "\n".join(out)
+
+
 class BrowserExtractTool(Tool):
     @property
     def metadata(self) -> ToolMetadata:
@@ -66,7 +112,9 @@ class BrowserExtractTool(Tool):
                 "this to actually read an article/table/report after navigating, "
                 "when you want the content rather than the interactive structure "
                 "that browser_snapshot gives. A page longer than max_chars is "
-                "saved in full to a file (text_file_id) you read with read_file."
+                "saved in full to a file (text_file_id) you read with read_file; "
+                "pass query to get the passages about a topic inline instead of "
+                "the top of such a page."
             ),
             category="both",
             version="1.0.0",
@@ -120,11 +168,23 @@ class BrowserExtractTool(Tool):
         saved = await _save_full_text(text, cur_url, title, runtime_ctx) if truncated else None
         file_id = str(saved.id) if saved is not None else None
         file_name = getattr(saved, "filename", None)
-        if truncated:
+        focused = focus_on_query(text, data.query, data.max_chars) if truncated else None
+        if focused is not None:
+            text = focused + "\n… (only the passages matching the query)"
+        elif truncated:
             text = text[:data.max_chars] + "\n… (truncated)"
 
         summary = f"Extracted {total_chars} chars from {cur_url}"
-        if file_id:
+        if focused is not None:
+            summary += f"; the passages mentioning {data.query!r} are inline, not the whole page."
+            if file_id:
+                summary += (
+                    f" The FULL text is saved as {file_name}, file_id={file_id}: read it with"
+                    f" read_file(file_id='{file_id}') when the passages are not enough."
+                )
+        elif file_id:
+            if data.query:
+                summary += f"; nothing on the page mentions {data.query!r}"
             summary += (
                 f"; the first {data.max_chars} are inline and the FULL text is saved as {file_name},"
                 f" file_id={file_id}. Read the rest with read_file(file_id='{file_id}', offset={data.max_chars})"

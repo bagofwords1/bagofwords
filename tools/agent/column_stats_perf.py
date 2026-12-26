@@ -6,7 +6,7 @@ Run against a COPY of the stack database (it inserts synthetic stats rows):
 
     cp backend/db/agent.db /tmp/perf.db
     cd backend && TESTING=true ENVIRONMENT=production TEST_DATABASE_URL=sqlite:////tmp/perf.db \
-      uv run python ../tools/agent/column_stats_perf.py --steps 0,100000,300000 --out ../docs/feedback-loops/wide-table-columns/perf.json
+      uv run python ../tools/agent/column_stats_perf.py --steps 0,100000,300000 --out /tmp/perf.json
 
 For each target row count it tops ``column_stats`` up to that many rows
 (spread over every table of every agent, real column names, random usage),

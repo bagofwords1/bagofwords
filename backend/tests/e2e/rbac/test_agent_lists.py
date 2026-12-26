@@ -19,12 +19,9 @@ import uuid
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _schema(name="Contracts", key="counterparty", require_evidence=False, extra_fields=None):
@@ -260,7 +257,7 @@ def _build(world, actor="admin", report_key="report", platform_context=None):
 
 def test_registry_exposes_one_native_tool_per_visible_list(world):
     import json
-    from app.models.agent_list import AgentList
+    from app.models.agent_list import AgentList  # noqa: F401 - registers SQLAlchemy models
     from app.services.agent_lists.compiler import compile_list_schema
 
     d1, routing = _build(world)

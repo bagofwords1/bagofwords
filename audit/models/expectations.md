@@ -118,5 +118,4 @@ All rows above matched their expectation except: C3 (image-gen on default
 silently un-defaults the org — fixed, toggle now disabled with tooltip),
 C5 (context override dropped by create_model — fixed, override persisted),
 and H6 (double routing-hint seed when one model holds both defaults —
-recorded as P4, unchanged). Full report:
-`docs/feedback-loops/ui-audit-2026-08-04-models.md`.
+recorded as P4, unchanged).

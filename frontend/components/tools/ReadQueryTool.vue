@@ -44,7 +44,6 @@ import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
 import { computed, ref } from 'vue'
-import { useMyFetch } from '~/composables/useMyFetch'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 
 interface ToolExecution {
@@ -70,9 +69,6 @@ interface Props {
 
 const props = defineProps<Props>()
 defineEmits(['editQuery', 'openDataPanel'])
-
-// Always collapsed by default
-const detailsCollapsed = ref(true)
 
 const status = computed<string>(() => props.toolExecution?.status || '')
 
@@ -156,42 +152,6 @@ function buildEnhancedExecution(result: any): any {
   }
 }
 
-async function hydrateResult(result: any, index: number) {
-  if (result?.data && !result.data.truncated) return
-  const key = resultKey(result, index)
-  try {
-    let step: any = null
-    if (result?.step_id) {
-      const { data, error } = await useMyFetch(`/api/steps/${result.step_id}`)
-      if (!error.value) step = data.value
-    } else if (result?.query_id) {
-      const { data, error } = await useMyFetch(`/api/queries/${result.query_id}/default_step`)
-      if (!error.value) step = (data.value as any)?.step
-    }
-    if (step) {
-      hydratedResults.value = {
-        ...hydratedResults.value,
-        [key]: {
-          ...result,
-          step_id: step.id || result.step_id,
-          code: step.code || result.code,
-          data: step.data || result.data,
-          data_model: step.data_model || result.data_model,
-          view: step.view || result.view,
-        },
-      }
-    }
-  } catch {}
-}
-
-function toggleDetails() {
-  if (detailsCollapsed.value) {
-    void Promise.allSettled(
-      results.value.map((result: any, index: number) => hydrateResult(result, index))
-    )
-  }
-  detailsCollapsed.value = !detailsCollapsed.value
-}
 </script>
 
 <style scoped>

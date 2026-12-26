@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tests.utils.user_creds import main_user
+from tests.fixtures.http import auth_headers as _h
 
 
 class _InlineExecutor(Executor):
@@ -78,10 +79,6 @@ def outbound(monkeypatch):
         yield recorder
     finally:
         cfg.telemetry.enabled, cfg.deployment.type = saved
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _register(test_client, email, **extra):

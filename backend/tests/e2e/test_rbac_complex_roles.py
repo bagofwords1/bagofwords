@@ -180,36 +180,6 @@ def test_analyst_role_resolution(test_client, create_user, login_user, whoami, d
     assert "view_schema" in ds_perms
 
 
-@pytest.mark.e2e
-@pytest.mark.skip(reason="post-MVP: requires view_evals/run_evals split, only manage_evals exists in MVP")
-def test_analyst_can_view_evals_but_not_manage(test_client, create_user, login_user, whoami, dynamic_sqlite_db, create_data_source):
-    """Analyst can list eval suites (view_evals) but cannot create them (manage_evals)."""
-    ctx = _setup_org_with_member(test_client, create_user, login_user, whoami)
-
-    if not _requires_enterprise(test_client, ctx["admin_token"], ctx["org_id"]):
-        pytest.skip("Enterprise license required for custom roles")
-
-    analyst_role = _create_custom_role(test_client, ctx["admin_token"], ctx["org_id"], "Analyst-View", [
-        "view_reports", "view_evals",
-    ])
-    _assign_role(test_client, ctx["admin_token"], ctx["org_id"], analyst_role["id"], "user", ctx["member_id"])
-
-    # Can list suites (view_evals)
-    resp = test_client.get(
-        "/api/tests/suites",
-        headers=_headers(ctx["member_token"], ctx["org_id"]),
-    )
-    assert resp.status_code == 200
-
-    # Cannot create suite (manage_evals)
-    resp = test_client.post(
-        "/api/tests/suites",
-        json={"name": "Unauthorized"},
-        headers=_headers(ctx["member_token"], ctx["org_id"]),
-    )
-    assert resp.status_code == 403
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # 2. Instruction Author — create instructions on specific DS only
 # ═══════════════════════════════════════════════════════════════════════════
@@ -310,52 +280,6 @@ def test_org_level_manage_instructions_bypasses_resource_check(test_client, crea
 # ═══════════════════════════════════════════════════════════════════════════
 # 3. Eval Runner — run evals on specific DS
 # ═══════════════════════════════════════════════════════════════════════════
-
-@pytest.mark.e2e
-@pytest.mark.skip(reason="post-MVP: requires view_evals/run_evals split, only manage_evals exists in MVP")
-def test_eval_runner_can_run_but_not_manage(test_client, create_user, login_user, whoami):
-    """Eval Runner with run_evals can trigger runs but cannot create suites/cases."""
-    ctx = _setup_org_with_member(test_client, create_user, login_user, whoami)
-
-    if not _requires_enterprise(test_client, ctx["admin_token"], ctx["org_id"]):
-        pytest.skip("Enterprise license required for custom roles")
-
-    runner_role = _create_custom_role(test_client, ctx["admin_token"], ctx["org_id"], "Eval Runner", [
-        "view_reports", "view_evals", "run_evals",
-    ])
-    _assign_role(test_client, ctx["admin_token"], ctx["org_id"], runner_role["id"], "user", ctx["member_id"])
-
-    # Can list suites (view_evals)
-    resp = test_client.get(
-        "/api/tests/suites",
-        headers=_headers(ctx["member_token"], ctx["org_id"]),
-    )
-    assert resp.status_code == 200
-
-    # Cannot create suite (needs manage_evals)
-    resp = test_client.post(
-        "/api/tests/suites",
-        json={"name": "Runner Suite"},
-        headers=_headers(ctx["member_token"], ctx["org_id"]),
-    )
-    assert resp.status_code == 403
-
-    # Admin creates a suite so runner can trigger a run
-    suite_resp = test_client.post(
-        "/api/tests/suites",
-        json={"name": "Runner Test Suite"},
-        headers=_headers(ctx["admin_token"], ctx["org_id"]),
-    )
-    assert suite_resp.status_code == 200
-    suite_id = suite_resp.json()["id"]
-
-    # Runner can trigger a run (run_evals)
-    resp = test_client.post(
-        f"/api/tests/suites/{suite_id}/runs",
-        headers=_headers(ctx["member_token"], ctx["org_id"]),
-    )
-    # Should not be 403 — run_evals grants run access
-    assert resp.status_code != 403
 
 
 # ═══════════════════════════════════════════════════════════════════════════

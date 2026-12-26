@@ -38,12 +38,16 @@ def stub_agent(monkeypatch, corpus, test_client):
 
     async def fake_main_execution(self):
         from app.models.completion_block import CompletionBlock
-        from app.services.agent.agent_execution_service import AgentExecutionService
+        from datetime import datetime
 
-        await AgentExecutionService().start_run(
-            self.db, completion_id=str(self.system_completion.id), organization_id=str(self.organization.id),
+        from app.models.agent_execution import AgentExecution
+
+        # The run row a real main_execution records, so the origin stamp has a run to land on.
+        self.db.add(AgentExecution(
+            completion_id=str(self.system_completion.id), organization_id=str(self.organization.id),
             user_id=str(self.system_completion.user_id) if self.system_completion.user_id else None,
-            report_id=str(self.report.id))
+            report_id=str(self.report.id), status="in_progress", started_at=datetime.utcnow(), config_json={}))
+        await self.db.commit()
         self.system_completion.status = "success"
         self.system_completion.completion = {"content": "Rock leads."}
         self.db.add(self.system_completion)

@@ -575,17 +575,6 @@ export function topLevelTerms(ast: Ast): Node[] {
   return []
 }
 
-export function mentionsField(ast: Ast, name: string): boolean {
-  const walk = (node: Node | null): boolean => {
-    if (!node) return false
-    if (node.t === 'term') return node.field === name
-    if (node.t === 'not') return walk(node.c)
-    if (node.t === 'and' || node.t === 'or') return node.c.some(walk)
-    return false
-  }
-  return walk(ast.root)
-}
-
 // ---------------------------------------------------------------------------
 // Editing helpers — chips and the filter builder write terms into the query
 // ---------------------------------------------------------------------------

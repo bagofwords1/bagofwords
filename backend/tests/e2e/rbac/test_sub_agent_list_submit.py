@@ -16,12 +16,9 @@ import time
 import uuid
 
 import pytest
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _schema():

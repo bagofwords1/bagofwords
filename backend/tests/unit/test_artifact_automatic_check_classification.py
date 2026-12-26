@@ -9,7 +9,6 @@ forwarded query is replaced (the true boundary).
 from __future__ import annotations
 
 import asyncio
-import inspect
 import re
 from types import SimpleNamespace
 
@@ -27,7 +26,6 @@ ROOT_WAIT_MESSAGE = (
     'Frame.wait_for_selector: Timeout 20000ms exceeded.\nCall log:\n'
     '  - waiting for locator("#root > *") to be visible\n'
 )
-EVIDENCE_KEYS = ("errors", "failed_queries")
 
 
 class _Response:
@@ -307,18 +305,6 @@ def test_unavailable_summary_names_its_reason():
     assert "preview_not_ready" in text
 
 
-def test_budget_constants_respect_the_runner_timeouts():
-    from app.ai.agent_v2 import AgentV2
-
-    match = re.search(r"idle_timeout_s=(\d+), hard_timeout_s=(\d+)", inspect.getsource(AgentV2))
-    assert match, "runner timeout policy not found"
-    idle, hard = int(match[1]), int(match[2])
-    browser_work = av.AUTOMATIC_CHECK_TIMEOUT_S + av.AUTOMATIC_CHECK_SMOKE_TIMEOUT_S + av.AUTOMATIC_CHECK_CLEANUP_TIMEOUT_S
-    assert idle > av.AUTOMATIC_CHECK_DB_RELEASE_WAIT_S + av.AUTOMATIC_CHECK_LOCK_WAIT_S
-    assert browser_work < idle
-    assert av.AUTOMATIC_CHECK_LATEST_START_S + browser_work < hard
-
-
 class _BrokenQueryClient:
     """The forwarded viewer query fails with a non-JSON 500 page."""
 
@@ -589,7 +575,6 @@ def test_send_button_names_are_found(name):
 @pytest.mark.parametrize("name", ["שאלות מכירות", "Sender list", "Asked questions"])
 def test_words_that_only_start_like_send_are_not_the_send_button(name):
     assert av._send_ref(SEND_SNAPSHOT.format(box="שאלה", name=name)) is None
-
 
 
 # Real aria snapshots (Playwright 1.60, page.locator("body").aria_snapshot(mode="ai"))

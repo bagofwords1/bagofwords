@@ -41,6 +41,9 @@
  *   cards…) are returned as `deliverableIds` so the page can keep them
  *   reachable below the final message while the steps are collapsed.
  */
+// The extension lets node's unit tests load it without a bundler too.
+import { isDecisionShown } from '../utils/decisionStep.ts'
+
 // Kept local rather than imported from useBlockGrouping: both modules stay
 // dependency-free so `node tests/unit/*.mjs` can load them without a bundler.
 // The two predicates mirror isBlockFailed / blockHasMessage there.
@@ -211,6 +214,7 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   // Actions the user approved or asked to undo: their outcome ("deleted 12
   // rows", "cancelled") must stay in view after the run folds.
   'delete_list_rows',
+  'update_branding',
   'set_report_agents',
   'cancel_wait',
   'cancel_scheduled_task',
@@ -379,6 +383,7 @@ function llmTitle(block: any): string {
 /** Plain-language family for a tool with no model-written title. */
 function actionLabelKey(toolName: string): string {
   if (toolName === 'execute_mcp' || toolName === 'call_tool' || toolName.startsWith('mcp__')) return 'usedTool'
+  if (toolName === 'bow_help') return 'bowDocs'
   if (toolName.startsWith('search_') || toolName.startsWith('grep_') || toolName === 'web_search') return 'searched'
   if (toolName.startsWith('read_') || toolName === 'web_fetch') return 'read'
   if (toolName.startsWith('list_') || toolName.startsWith('get_')) return 'lookedUp'
@@ -641,6 +646,7 @@ export interface RunToolGroup {
 
 function toolCategory(name: string): string {
   // create_sandbox makes no result the reader opens: it is a tool call like the rest.
+  if (name === 'bow_help') return 'bowDocs'
   if (/sandbox/.test(name)) return 'tools'
   if (/browser|web_fetch/.test(name)) return 'browser'
   if (/search|grep/.test(name)) return 'search'
@@ -652,6 +658,7 @@ function toolCategory(name: string): string {
   return 'tools'
 }
 const GROUP_ICONS: Record<string, string> = {
+  bowDocs: 'heroicons-book-open',
   browser: 'heroicons-globe-alt', search: 'heroicons-magnifying-glass',
   files: 'heroicons-book-open', inspect: 'heroicons-table-cells',
   results: 'heroicons-chart-bar', data: 'heroicons-chart-bar', create: 'heroicons-pencil-square', tools: 'heroicons-wrench-screwdriver',
@@ -661,7 +668,8 @@ const GROUP_ICONS: Record<string, string> = {
     group. A deliverable call (a dashboard, an instruction, a doc… — see
     DELIVERABLE_TOOLS) is always its own one-call group, so its card renders as
     a plain row instead of hiding behind a generic "Created and updated
-    results" header. */
+    results" header. A decision step is its own row too, live as after a
+    reload; one the conversation does not show takes no part in grouping. */
 export function computeRunToolGroups(blocks: any[], breakBefore?: (block: any) => boolean, settled = true): RunToolGroup[] {
   const groups: RunToolGroup[] = []
   let group: RunToolGroup | undefined
@@ -669,8 +677,9 @@ export function computeRunToolGroups(blocks: any[], breakBefore?: (block: any) =
     if (blockHasMessage(block) || breakBefore?.(block)) group = undefined
     const te = block.tool_execution
     if (!te) { group = undefined; continue }
+    if (!isDecisionShown(te)) continue
     const name = String(te.tool_name || '')
-    const standalone = isDeliverableTool(name)
+    const standalone = isDeliverableTool(name) || name === 'decision'
     if (standalone) group = undefined
     const category = toolCategory(name)
     if (!group) {

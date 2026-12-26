@@ -1,6 +1,5 @@
 from pydantic import BaseModel, Field, model_validator
 from typing import Optional, List, Dict, Any
-from datetime import datetime
 from enum import Enum
 
 from app.schemas.view_schema import ViewSchema

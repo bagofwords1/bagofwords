@@ -38,6 +38,9 @@ class ReportCreate(ReportBase):
     # Reasoning level picked with the model (low|medium|high|max). Omitted /
     # None = Default.
     reasoning_effort: Optional[str] = None
+    # Harness picked in the composer. Omitted / None = whichever harness
+    # applies (the agents', else the organization's default).
+    harness_id: Optional[str] = None
     # Permission mode for tool calls (auto|ask|allow_all). Omitted / None =
     # the org default. allow_all needs the org switch (checked in the service).
     permission_mode: Optional[Literal["auto", "ask", "allow_all"]] = None
@@ -76,6 +79,9 @@ class ReportUpdate(BaseModel):
     # Reasoning level stored beside model_id. Sentinel-aware the same way:
     # omit to leave unchanged, "" or "default" to clear back to Default.
     reasoning_effort: Optional[str] = None
+    # Harness picked for the conversation. Sentinel-aware like model_id: omit
+    # to leave unchanged, a harness id to set, "" to clear back to automatic.
+    harness_id: Optional[str] = None
     # Permission mode for tool calls. Omit to leave unchanged, "" to clear back
     # to the org default. allow_all needs the org switch.
     permission_mode: Optional[Literal["", "auto", "ask", "allow_all"]] = None
@@ -142,7 +148,6 @@ class ReportSchema(ReportBase):
     # The broadcast message this conversation follows up on, shown on its
     # first prompt. Set only for the message's recipient (GET /reports/{id}).
     broadcast_message: Optional[dict] = None
-
     @field_validator("mode", mode="before")
     @classmethod
     def _coerce_retired_mode(cls, v):
@@ -159,6 +164,8 @@ class ReportSchema(ReportBase):
     model_id: Optional[str] = None
     # Reasoning level stored beside model_id (null = Default)
     reasoning_effort: Optional[str] = None
+    # Harness picked for the conversation (null = automatic)
+    harness_id: Optional[str] = None
     # Permission mode for tool calls (null = the org default)
     permission_mode: Optional[str] = None
     # Per-conversation API opt-outs (null = the org setting decides)
@@ -174,6 +181,8 @@ class ReportSchema(ReportBase):
     # Sharing visibility
     artifact_visibility: Literal["none", "shared", "internal", "public"] = "none"
     conversation_visibility: Literal["none", "shared", "internal", "public"] = "none"
+    # The shared conversation carries its steps' code and result rows.
+    conversation_include_data: bool = False
     # Whose credentials a shared-artifact viewer's "Run" uses ('viewer' | 'creator')
     shared_run_identity: Literal["viewer", "creator"] = "viewer"
     # Show the Data tab (the queries behind the report) to viewers of the
@@ -291,6 +300,11 @@ class ReportVisibilityUpdate(BaseModel):
     # Artifact sharing only: show viewers the Data tab on /r/{id}.
     # Omitted = leave unchanged (same semantics as run_identity).
     include_data_tab: Optional[bool] = None
+    # Conversation sharing only: serve the steps' code and result rows on
+    # /c/{token}. Omitted = unchanged, except that starting to share sets the
+    # audience's default (on inside the organization, off for a public link)
+    # and opening a link to the public turns it off.
+    include_code_data: Optional[bool] = None
     # Artifact sharing only: allow viewers of /r/{id} to chat with the report.
     # Omitted = leave unchanged.
     artifact_chat_enabled: Optional[bool] = None
@@ -366,3 +380,12 @@ class ReportActivitySchema(BaseModel):
 
 class ReportActivityResponse(BaseModel):
     activity: List[ReportActivitySchema]
+
+
+class ReportDetailSchema(ReportSchema):
+    """GET /reports/{id}: the report plus what its viewer may do with it.
+    Kept off ReportSchema, which also serves lists and the public /r page."""
+
+    # Whether the viewer may open this conversation's agent trace (the
+    # debugger button), by the trace routes' own rules.
+    viewer_can_view_trace: bool = False

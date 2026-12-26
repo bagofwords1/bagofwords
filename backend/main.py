@@ -33,6 +33,8 @@ from app.settings.config import settings
 from app.core.tls import configure_process_tls
 configure_process_tls(strict_x509=settings.bow_config.security.tls_strict_x509)
 
+import app.core.mime_types  # noqa: F401  Office types, on every machine
+
 from fastapi import FastAPI, Request, Depends, Response
 from fastapi.responses import RedirectResponse
 from httpx_oauth.clients.google import GoogleOAuth2
@@ -124,6 +126,7 @@ from app.routes import (
     shared_scheduled_task,
     trigger_sharing,
     prompt as prompt_routes,
+    harness as harness_routes,
     excel,
     agent_yaml,
     agent_bundle_import,
@@ -348,6 +351,7 @@ app.include_router(trigger_sharing.router, prefix="/api")
 from app.routes import broadcast as _broadcast_routes  # noqa: E402
 app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
+app.include_router(harness_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
 from app.routes import query_run as _query_run_routes  # noqa: E402
@@ -357,6 +361,8 @@ app.include_router(entity.router, prefix="/api")
 app.include_router(completion.router)
 from app.routes import tool_jobs as _tool_job_routes  # noqa: E402
 app.include_router(_tool_job_routes.router)
+from app.routes import instruction_override as _instruction_override_routes  # noqa: E402
+app.include_router(_instruction_override_routes.router)
 app.include_router(completion_feedback.router, prefix="/api")
 app.include_router(file.router, prefix="/api")
 app.include_router(file_reference.router, prefix="/api")
@@ -600,7 +606,12 @@ async def startup_event():
         from app.ai.code_execution.sandbox.runner import startup_sandbox_problem
         problem, remedy = startup_sandbox_problem()
         if problem:
-            logger.error(f"Code execution is disabled on this host: {problem}. {remedy}")
+            from app.ai.code_execution.sandbox.runner import CONFINEMENT_REMEDY
+            scope = (
+                " for organizations that require sandbox confinement (the default)"
+                if remedy == CONFINEMENT_REMEDY else ""
+            )
+            logger.error(f"Code execution is disabled on this host{scope}: {problem}. {remedy}")
     except Exception:
         logger.exception("Code sandbox confinement check failed; continuing startup")
 

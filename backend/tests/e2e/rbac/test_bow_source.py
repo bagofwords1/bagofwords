@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
-from tests.e2e.rbac.test_diagnosis_explorer_scope import world  # shared API-seeded role world
+from tests.e2e.rbac.test_diagnosis_explorer_scope import world  # shared API-seeded role world  # noqa: F401 - pytest fixture
 
 pytestmark = pytest.mark.e2e
 

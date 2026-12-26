@@ -223,7 +223,6 @@ const props = defineProps<Props>()
 const emit = defineEmits(['openArtifact', 'toggleSplitScreen'])
 const toast = useToast()
 
-const isCollapsed = ref(false)
 const promptExpanded = ref(false)
 const thumbnailError = ref(false)
 
@@ -327,16 +326,8 @@ const notRenderChecked = computed(() =>
   status.value === 'success' && (props.toolExecution.result_json as any)?.render_checked === false
 )
 
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
-
-// Actions
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 function openArtifact() {
   if (createdArtifact.value) {

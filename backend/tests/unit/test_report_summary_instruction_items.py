@@ -14,7 +14,6 @@ point models correctly stopped sending them and the endpoint began failing.
 Also pins that the item's title and line count describe the INSTRUCTION, not
 the edit's input: for an anchored edit `arguments_json["text"]` is a snippet.
 """
-import pytest
 
 from app.schemas.report_summary_schema import SummaryInstructionItem
 

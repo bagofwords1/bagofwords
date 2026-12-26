@@ -59,6 +59,8 @@ import re
 import tempfile
 import threading
 import time
+from app.core.egress import PinnedHTTPAdapter
+from app.utils.env import env_float, env_int
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +87,10 @@ def _split_list(value) -> List[str]:
     return out
 
 
-class _TrustPinnedSession(requests.Session):
-    """An HTTP session whose TLS trust is the connection's own setting.
+class _TrinoSession(requests.Session):
+    """The driver's HTTP session: every connection it opens is checked against
+    the outbound policy (`PinnedHTTPAdapter`), and its TLS trust is the
+    connection's own setting when it has one (`verify` not None).
 
     ``requests`` lets ``REQUESTS_CA_BUNDLE`` / ``CURL_CA_BUNDLE`` override a
     session's ``verify``: on a deployment that sets either (a corporate proxy
@@ -100,17 +104,22 @@ class _TrustPinnedSession(requests.Session):
     on the identity, and on this object only by its trust setting.)
     """
 
-    def __init__(self, verify):
+    def __init__(self, verify=None):
         super().__init__()
-        self.verify = verify
+        adapter = PinnedHTTPAdapter()
+        self.mount("http://", adapter)
+        self.mount("https://", adapter)
+        self._own_trust = verify is not None
+        if self._own_trust:
+            self.verify = verify
 
     def merge_environment_settings(self, url, proxies, stream, verify, cert):
-        if verify is None:
+        if verify is None and self._own_trust:
             verify = self.verify
         return super().merge_environment_settings(url, proxies, stream, verify, cert)
 
     def __repr__(self) -> str:
-        return f"TrinoSession(verify={self.verify!r})"
+        return f"TrinoSession(verify={self.verify if self._own_trust else None!r})"
 
 
 def _principal_forms(principal: str) -> set:
@@ -134,35 +143,19 @@ def _quote_ident(name: str) -> str:
 DISCOVERY_CLIENT_TAG = "bow-indexing"
 
 
-def _env_int(name: str, default: int, low: int, high: int) -> int:
-    try:
-        value = int(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return max(low, min(high, value))
-
-
-def _env_float(name: str, default: float) -> float:
-    try:
-        value = float(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return value if value >= 0 else default
-
-
 #: Schemas read at once. Each is one short statement on the coordinator and a
 #: run of metastore calls behind it; raise it for a fast metastore, lower it
 #: for one that struggles. 3 by default: at 6, a 30,000-table catalog ran a
 #: 5 GiB coordinator out of memory several times in one run. A run that sees
 #: the coordinator refuse or drop connections halves it (`AdaptiveGate`).
-_DISCOVERY_WORKERS = _env_int("BOW_TRINO_DISCOVERY_WORKERS", 3, 1, 32)
+_DISCOVERY_WORKERS = env_int("BOW_TRINO_DISCOVERY_WORKERS", 3, 1, 32)
 #: How many more times a schema is read after a failure another try can fix.
-_DISCOVERY_RETRIES = _env_int("BOW_TRINO_DISCOVERY_RETRIES", 2, 0, 5)
+_DISCOVERY_RETRIES = env_int("BOW_TRINO_DISCOVERY_RETRIES", 2, 0, 5)
 #: `query_max_execution_time` for one catalog statement ("" or "0" for none).
 #: Kept under the indexing run's idle limit (15 minutes), so a schema that
 #: cannot be listed fails as that schema rather than stalling the run.
 _DISCOVERY_QUERY_LIMIT = (os.environ.get("BOW_TRINO_DISCOVERY_QUERY_LIMIT", "10m") or "").strip()
-_RETRY_BACKOFF_SECONDS = _env_float("BOW_TRINO_DISCOVERY_BACKOFF_S", 1.0)
+_RETRY_BACKOFF_SECONDS = env_float("BOW_TRINO_DISCOVERY_BACKOFF_S", 1.0, non_negative=True)
 #: With nothing read yet, this many schemas refused for sign-in or network
 #: reasons end the run: the connection is the problem, not the schemas.
 _ABORT_AFTER_FAILURES = 3
@@ -638,9 +631,11 @@ class TrinoClient(DataSourceClient):
 
     @cached_property
     def _http_session(self):
-        """Only when the connection states its own TLS trust (a pasted CA, or
-        verification off); otherwise the driver's default session is used."""
-        return _TrustPinnedSession(False if not self.verify_ssl else self._ca_bundle_path())
+        """Given to the driver always: its own default session would connect
+        without the outbound policy's check."""
+        if self.protocol != "https":
+            return _TrinoSession()
+        return _TrinoSession(False if not self.verify_ssl else self._ca_bundle_path() or None)
 
     def _connect_args(self) -> Dict[str, Any]:
         """DBAPI kwargs the SQLAlchemy URL cannot carry (`http_scheme` and
@@ -648,6 +643,7 @@ class TrinoClient(DataSourceClient):
         args: Dict[str, Any] = {
             "http_scheme": self.protocol,
             "source": QUERY_SOURCE,
+            "http_session": self._http_session,
         }
         if self.use_kerberos:
             args["auth"] = self._kerberos_auth
@@ -658,8 +654,6 @@ class TrinoClient(DataSourceClient):
                 ca = self._ca_bundle_path()
                 if ca:
                     args["verify"] = ca
-            if "verify" in args:
-                args["http_session"] = self._http_session
         if self.role:
             args["roles"] = {"system": self.role}
         if self.timezone:

@@ -329,6 +329,15 @@ def _tool_title(te: dict, redaction) -> Optional[str]:
     return redaction.title(title, te.get("id"))
 
 
+def _nothing_to_show(te: dict) -> bool:
+    """A step of custom decisions none of which this viewer may see (a check
+    that ran or blocked quietly): BOW's own chat shows no step for it, so an
+    app gets none either."""
+    result = te.get("result_json")
+    return (te.get("tool_name") == "decision" and isinstance(result, dict)
+            and result.get("decision") == "custom" and not result.get("checks"))
+
+
 def _tool_detail(te, redaction):
     if te.get("status") not in ("error", "failed"):
         return None
@@ -352,7 +361,7 @@ def _tools(blocks, redaction) -> list[dict]:
     out = []
     for b in sorted(blocks or [], key=lambda b: (b.get("block_index") or 0)):
         te = b.get("tool_execution")
-        if te:
+        if te and not _nothing_to_show(te):
             out.append({"id": str(b.get("id")), "name": te.get("tool_name"), "title": _tool_title(te, redaction),
                         "status": te.get("status") or b.get("status"), "detail": _tool_detail(te, redaction)})
     return out
@@ -365,8 +374,7 @@ def timeline(blocks, redaction) -> list[dict]:
         key = str(b.get("id"))
         if b.get("content"):
             out.append({"id": key, "type": "text", "text": b["content"]})
-        if b.get("tool_execution"):
-            out.append({"type": "tool", **_tools([b], redaction)[0]})
+        out.extend({"type": "tool", **tool} for tool in _tools([b], redaction))
     return out
 
 
@@ -494,6 +502,7 @@ class _Translator:
         self.ended = False
         self.incomplete = False
         self.expected: dict[str, Optional[str]] = {}  # result tool execution -> its step (None: not known yet)
+        self.streamed: set[str] = set()  # blocks whose answer text was sent
         self.block_tool: dict[str, str] = {}  # a result tool's block id -> its tool execution
 
     def frames(self, chunk):
@@ -534,7 +543,7 @@ class _Translator:
             block = data["block"]
             te = block["tool_execution"]
             status = te.get("status") or block.get("status") or ""
-            if self.tools.get(block.get("id")) != status:
+            if self.tools.get(block.get("id")) != status and not _nothing_to_show(te):
                 self.tools[block.get("id")] = status
                 ops.append(_ToolLine(block.get("id"), te, status))
             if status in ("success", "error", "cancelled", "stopped") and te.get("id"):
@@ -546,11 +555,19 @@ class _Translator:
                 self.expected[te["id"]] = te.get("created_step_id") or self.expected.get(te["id"])
                 if self.message_id and te.get("created_step_id") not in self.sent:
                     ops.append(_Lookup(te["id"]))
+        elif (kind == "block.upsert" and (data.get("block") or {}).get("status") == "completed"
+              and data["block"].get("content") and data["block"].get("id") not in self.streamed):
+            # An answer no model wrote (a check that blocked the message) comes
+            # whole, in its finished block, without ever being streamed.
+            self.streamed.add(data["block"]["id"])
+            ops.append({"type": "text", "block": data["block"]["id"], "text": str(data["block"]["content"])})
         elif kind in ("block.delta.token", "block.delta.text") and data.get("field") in ("content", "reasoning"):
             delta = kind == "block.delta.token"
             value = data.get("token" if delta else "text")
             if value is not None:
                 channel = "thinking" if data["field"] == "reasoning" else "text"
+                if channel == "text" and value:
+                    self.streamed.add(data.get("block_id"))
                 ops.append({"type": channel + ("_delta" if delta else ""),
                             "block": data.get("block_id"), "text": str(value)})
         elif kind == "completion.finished" and not self.finishing:

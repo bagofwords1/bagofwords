@@ -116,7 +116,24 @@ def platform():
 
 
 @pytest.fixture
-def app(monkeypatch, platform):
+def buffered(monkeypatch):
+    """Messages handed to the photo buffer; no other photo is waiting."""
+    added = []
+
+    async def _add(db, **kwargs):
+        added.append(kwargs)
+        return True
+
+    async def _nothing_waiting(db, platform_id, wa_id):
+        return False
+
+    monkeypatch.setattr(wh.whatsapp_inbound_buffer, "add", _add)
+    monkeypatch.setattr(wh.whatsapp_inbound_buffer, "has_waiting", _nothing_waiting)
+    return added
+
+
+@pytest.fixture
+def app(monkeypatch, platform, buffered):
     # Patch the platform lookup to return our fake platform (or None)
     async def _fake_lookup(db, phone_number_id):
         if phone_number_id == platform.platform_config["phone_number_id"]:
@@ -332,10 +349,8 @@ def test_post_status_only_payload_is_noop(client):
     assert ExternalPlatformManager.last_call is None
 
 
-def test_post_non_text_message_is_noop(client):
-    ExternalPlatformManager = _StubManager
-
-    ExternalPlatformManager.last_call = None
+def test_post_photo_waits_for_the_ones_sent_with_it(client, buffered):
+    _StubManager.last_call = None
     body = json.dumps(_inbound_text_payload(msg_type="image")).encode()
     r = client.post(
         "/api/settings/integrations/whatsapp/webhook",
@@ -343,7 +358,8 @@ def test_post_non_text_message_is_noop(client):
         headers={"x-hub-signature-256": _sign(body)},
     )
     assert r.status_code == 200
-    assert ExternalPlatformManager.last_call is None
+    assert _StubManager.last_call is None
+    assert [b["message_id"] for b in buffered] == ["wamid.AAA"]
 
 
 def test_post_deduplication(client, monkeypatch):

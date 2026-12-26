@@ -264,6 +264,58 @@
     },
     "introOnDefault": "As regras estão ativas. Cada tabela segue sua própria regra ou a regra padrão; tabelas que nenhuma cobre ficam ocultas."
   },
+  "agentChart": {
+    "title": "Organograma",
+    "search": "Encontrar um agente ou pasta…",
+    "noMatches": "Nenhum resultado",
+    "agent": "Agente",
+    "folder": "Pasta",
+    "agents": "{n} agente | {n} agentes",
+    "folders": "{n} pasta | {n} pastas",
+    "emptyFolder": "Pasta vazia",
+    "showMore": "Mostrar mais {n}",
+    "showLess": "Mostrar menos",
+    "expand": "Expandir {name}",
+    "collapse": "Recolher {name}",
+    "expandAll": "Expandir tudo",
+    "collapseAll": "Recolher tudo",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "fit": "Ajustar à tela",
+    "empty": "Nada para mostrar ainda",
+    "emptyHint": "Crie um agente ou uma pasta e ele aparecerá aqui.",
+    "loadFailed": "Não foi possível carregar o organograma.",
+    "retry": "Tentar novamente",
+    "levelUp": "Subir um nível",
+    "levels": "Níveis",
+    "sections": "Seções",
+    "overview": "Visão geral",
+    "mapLabel": "Organograma de agentes e pastas. As setas movem entre cartões, Enter seleciona, Espaço abre ou fecha uma pasta, + e − alteram o zoom, 0 ajusta à tela. Alt+↓ entra em uma pasta, Alt+↑ sobe um nível.",
+    "loose": "Fora de pastas",
+    "add": "Adicionar",
+    "addTo": "Adicionar a {name}",
+    "newAgent": "Novo agente",
+    "focus": "Mostrar só esta pasta",
+    "inside": "Nesta pasta",
+    "creatingIn": "Criando em {name}",
+    "deleteHint": "Você escolhe o que acontece com os agentes dentro dela.",
+    "expandPane": "Ampliar painel",
+    "shrinkPane": "Restaurar tamanho do painel"
+  },
+  "audience": {
+    "everyone": "Todos",
+    "onlyYou": "Só você",
+    "nobody": "Só administradores",
+    "shared": "Compartilhado",
+    "sharedHint": "Compartilhado com pessoas ou grupos específicos",
+    "more": "{name} +{n}",
+    "canUse": "Acesso: {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Só as pessoas e os grupos abaixo",
+    "noMatches": "Nenhuma pessoa ou grupo corresponde",
+    "admins": "Os administradores da organização sempre têm acesso."
+  },
   "world": {
     "tree": "Árvore",
     "usage": "Uso",
@@ -442,6 +494,14 @@
     "uploading": "Enviando…",
     "loading": "Carregando…",
     "addShort": "+ Adicionar",
+    "addWrite": "Escrever nova",
+    "addImportMd": "Importar arquivo .md",
+    "importShort": "Importar",
+    "importedFrom": "Lido de {file}. Revise e depois crie.",
+    "importTitleExists": "Já existe aqui uma instrução com este título. Criar adicionará outra.",
+    "importDrop": "Solte um arquivo .md para importá-lo",
+    "importOneFile": "Importe um arquivo .md por vez.",
+    "addMore": "Mais formas de adicionar",
     "toolOff": "desligado",
     "signInBadge": "Entrar",
     "disabledBadge": "Desativado",
@@ -656,6 +716,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "Caixa de e-mail de AI",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (todos)",
+    "optChannelDisconnected": "{channel} (desconectado)",
+    "optChannelOne": "{channel} (uma conexão)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Ativo",
@@ -812,7 +878,8 @@
     "agent": "Agente",
     "agents": "Agentes",
     "viewAllAgents": "Ver todos os agentes →",
-    "apps": "Aplicativos"
+    "apps": "Aplicativos",
+    "harnesses": "Harnesses"
   },
   "notifications": {
     "title": "Notificações",
@@ -841,7 +908,10 @@
         "body": "Tabelas ou colunas mudaram nesta conexão. Revise-o no modo de treinamento para manter as instruções precisas.",
         "title_named": "{agent}: o esquema mudou em {connection}",
         "title_agent": "{agent}: o esquema mudou",
-        "body_counts": "Tabelas adicionadas: {added} · removidas: {removed} · alteradas: {modified}. Verifique as tabelas e as instruções do agente."
+        "body_counts": "Tabelas adicionadas: {added} · removidas: {removed} · alteradas: {modified}. Verifique as tabelas e as instruções do agente.",
+        "title_activated": "{agent}: {n} tabela nova ativada em {connection} | {agent}: {n} tabelas novas ativadas em {connection}",
+        "body_activated": "Ativadas automaticamente porque correspondem à definição de tabelas novas deste agente. Reveja-as ou desative as que não quer.",
+        "body_counts_activated": "Tabelas adicionadas: {added} ({n} ativadas automaticamente) · removidas: {removed} · alteradas: {modified}. Verifique as tabelas e as instruções do agente."
       },
       "instruction_suggestion": {
         "body_ai": "Alteração de instrução gerada por IA aguardando revisão.",
@@ -952,6 +1022,34 @@
       "automation_transfer_declined": {
         "title": "{actor} recusou \"{name}\"",
         "body": "Nada mudou."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lê uma consulta salva que mudou",
+        "body": "A consulta salva \"{entity}\" que este dashboard lê mudou.",
+        "title_entity_changed": "\"{dashboard}\" pode mostrar resultados diferentes",
+        "body_entity_changed": "A consulta salva \"{entity}\" mudou, e a forma do seu resultado também.",
+        "title_entity_fails": "\"{dashboard}\" lê uma consulta salva que não é mais executada",
+        "body_entity_fails": "A consulta salva \"{entity}\" foi editada e agora falha. A próxima atualização do dashboard vai falhar.",
+        "title_entity_unavailable": "\"{dashboard}\" lê uma consulta salva que não está mais publicada",
+        "body_entity_unavailable": "A consulta salva \"{entity}\" não está mais publicada. A próxima atualização do dashboard vai falhar.",
+        "title_entity_deleted": "\"{dashboard}\" lê uma consulta salva que foi excluída",
+        "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar.",
+        "title_entity_stale": "\"{dashboard}\" vai parar de atualizar",
+        "body_entity_stale": "A consulta salva \"{entity}\" foi editada e não é mais executada. O dashboard continua mostrando o último resultado dela até ser corrigida.",
+        "title_entity_several": "\"{dashboard}\" lê consultas salvas que mudaram",
+        "body_entity_several": "As consultas salvas {entity} que este dashboard lê mudaram. Os detalhes listam cada uma.",
+        "title_entity_several_fail": "\"{dashboard}\" lê consultas salvas que mudaram: a próxima atualização vai falhar",
+        "body_entity_several_fail": "As consultas salvas {entity} que este dashboard lê mudaram. A próxima atualização vai falhar; os detalhes listam cada uma."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" usa uma conexão que foi removida",
+        "body": "A conexão \"{connection}\" foi removida. A próxima atualização do dashboard vai falhar.",
+        "title_unlinked": "\"{dashboard}\" usa uma conexão que foi removida do seu agente",
+        "body_unlinked": "A conexão \"{connection}\" foi removida do agente \"{agent}\". A próxima atualização do dashboard vai falhar.",
+        "title_deleted": "\"{dashboard}\" usa uma conexão que foi excluída",
+        "body_deleted": "A conexão \"{connection}\" foi excluída. A próxima atualização do dashboard vai falhar.",
+        "title_several": "\"{dashboard}\" usa conexões que foram removidas",
+        "body_several": "As conexões {connections} que este dashboard usa foram removidas. A próxima atualização vai falhar; os detalhes listam cada uma."
       }
     },
     "checkin": {
@@ -986,7 +1084,8 @@
       "removedTables": "Tabelas removidas",
       "changedTables": "Tabelas alteradas",
       "newInactive": "Novas na conexão, inativas para este agente",
-      "more": "+{n} outras tabelas"
+      "more": "+{n} outras tabelas",
+      "autoActivated": "Ativadas automaticamente"
     },
     "clearHandled": "Limpar tratados",
     "handled": {
@@ -1051,7 +1150,56 @@
       "nothingAdded": "Nada foi adicionado na mesma alteração",
       "renamedTo": "Provavelmente renomeado para {name}",
       "renamedToInactive": "Provavelmente renomeado para {name} (ainda não ativado para o agente)",
-      "usedColumnsMany": "Colunas que liam: {columns}"
+      "usedColumnsMany": "Colunas que liam: {columns}",
+      "entity": {
+        "changed": "{query}: o resultado da consulta salva {entity} mudou",
+        "fails": "{query}: a consulta salva {entity} não é mais executada",
+        "unpublished": "{query}: a consulta salva {entity} foi despublicada",
+        "suggested": "{query}: a consulta salva {entity} foi enviada para aprovação e não está publicada até ser aprovada",
+        "deleted": "{query}: a consulta salva {entity} foi excluída",
+        "stale": "{query}: a consulta salva {entity} não é mais executada; o dashboard mantém o último resultado"
+      },
+      "entityPrompt": {
+        "intro": "No dashboard \"{dashboard}\", a consulta {queries} lê a consulta salva \"{entity}\". | No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
+        "what": {
+          "changed": "O código dela foi editado ({when}) e o resultado mudou:",
+          "fails": "O código dela foi editado ({when}) e ela não é mais executada. Ela é ao vivo (executada a cada leitura), então o dashboard falha na próxima atualização até ser corrigida.",
+          "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la. A próxima atualização do dashboard vai falhar.",
+          "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada. A próxima atualização do dashboard vai falhar.",
+          "deleted": "Ela foi excluída ({when}). A próxima atualização do dashboard vai falhar.",
+          "stale": "O código dela foi editado ({when}) e ela não é mais executada. O dashboard continua mostrando o último resultado dela, mas não vai atualizar até ser corrigida."
+        },
+        "failure": "O erro dela: {reason}",
+        "definition": "A definição dela antes de ser excluída (\"{entity}\"):",
+        "columns": "O resultado dela tinha as colunas: {columns}",
+        "stepAdapt": "#. Adapte as consultas ao novo resultado da consulta salva.",
+        "stepWait": "#. Se ela estiver prestes a ser aprovada, talvez baste esperar: confirme antes com o proprietário.",
+        "stepEquivalent": "#. Procure no catálogo uma consulta salva equivalente. Mostre-me como ela difere e não a use antes da minha aprovação.",
+        "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo.",
+        "stepFixQuery": "#. A própria consulta salva está quebrada: a melhor correção está nela. Diga se você consegue corrigi-la ou peça ao proprietário. Caso contrário:",
+        "shown": "Hoje a consulta \"{query}\" do dashboard mostra as colunas: {columns}.",
+        "willLose": "Após a próxima atualização, faltará em \"{query}\": {columns}.",
+        "stepLost": "#. Vai faltar uma coluna que o dashboard mostra hoje. Pergunte-me se devo removê-la do dashboard ou calculá-la de outra forma; não decida sozinho.",
+        "currentCode": "O código atual dela (\"{entity}\"):",
+        "stepDraft": "#. Suas alterações nesta conversa ficam como rascunho: o dashboard publicado não muda até alguém publicá-lo. Não publique."
+      },
+      "notUpdating": "Não atualiza",
+      "connection": {
+        "unlinked": "{query}: usa a conexão {connection}, que foi removida do agente {agent}",
+        "deleted": "{query}: usa a conexão {connection}, que foi excluída"
+      },
+      "connectionPrompt": {
+        "intro": "No dashboard \"{dashboard}\", a consulta {queries} usa a conexão \"{connection}\" do agente \"{agent}\". | No dashboard \"{dashboard}\", as consultas {queries} usam a conexão \"{connection}\" do agente \"{agent}\".",
+        "what": {
+          "unlinked": "Ela foi removida do agente ({when}). A próxima atualização do dashboard vai falhar.",
+          "deleted": "Ela foi excluída ({when}). A próxima atualização do dashboard vai falhar."
+        },
+        "key": "O código a acessa como ds_clients[\"{ref}\"].",
+        "remaining": "As outras conexões do agente: {names}.",
+        "noneLeft": "O agente não tem outra conexão.",
+        "stepOther": "#. Se outra conexão do agente tiver as tabelas que essas consultas leem, mude-as para ela. Mostre-me quais tabelas você usaria e como diferem, e não as use antes da minha aprovação.",
+        "stepNone": "#. Se nenhuma conexão as tiver, me diga: não adivinhe um substituto."
+      }
     },
     "filterBroadcasts": "Comunicados"
   },
@@ -1284,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "O roteador escolhe o melhor modelo",
     "modelAutoDefaultHint": "Usa o seu modelo padrão",
+    "modelDefaultNamed": "Padrão · {name}",
     "autoAgentsHint": "Qualquer agente a que tenha acesso",
     "loadingDataSources": "Carregando fontes de dados…",
     "noDataSources": "Nenhuma fonte de dados encontrada",
@@ -1717,7 +1866,6 @@
     "feedbackLabel": "Feedback: {label}",
     "analysisCompleted": "Análise concluída",
     "analysisMarkedComplete": "Análise marcada como concluída.",
-    "decisionAnalysisCompleted": "Decisão: analysis_completed",
     "block": "Bloco",
     "tokensCount": "{count} tokens",
     "llmUsageTooltip": "Uso de LLM nesta conversa",
@@ -1850,7 +1998,10 @@
       "otherColumns": "{count} outras colunas",
       "usedTimes": "usada {count}×",
       "score": "pontuação {score}"
-    }
+    },
+    "preHook": "Antes do primeiro passo",
+    "noAgentStep": "Nenhuma etapa do agente executada",
+    "noAgentStepTooltip": "A execução terminou antes de o agente começar. Clique para ver os modelos chamados."
   },
   "reportView": {
     "runFold": {
@@ -1862,7 +2013,11 @@
         "data": "Executou {count} consulta | Executou {count} consultas",
         "create": "Criou e atualizou resultados",
         "tools": "Usou ferramentas",
-        "results": "Executou {count} consulta | Executou {count} consultas"
+        "results": "Executou {count} consulta | Executou {count} consultas",
+        "bowDocs": "Leu a documentação do BOW"
+      },
+      "steps": {
+        "bowDocs": "Consultou a documentação do BOW"
       }
     },
     "tabChat": "Chat",
@@ -1963,6 +2118,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Consulta salva:",
+      "savedQueryDataFrom": "dados de {date}",
+      "savedQuerySnapshot": "instantâneo salvo",
+      "savedQueryLive": "ao vivo",
+      "savedQueryRan": "executada com valores",
+      "savedQueryParams": "{n} parâmetros",
       "creating": "Criando dados",
       "created": "Dados criados",
       "create": "Criar dados",
@@ -2114,7 +2275,14 @@
       "acceptedToast": "Alteração aceita",
       "acceptFailed": "Falha ao aceitar",
       "rejectedToast": "Alteração rejeitada",
-      "rejectFailed": "Falha ao rejeitar"
+      "rejectFailed": "Falha ao rejeitar",
+      "needsReview": "A instrução precisa da sua revisão",
+      "acceptAnyway": "Aceitar mesmo assim",
+      "dismiss": "Dispensar",
+      "dismissed": "Dispensada",
+      "dismissFailed": "Falha ao dispensar",
+      "overfitHint": "Parece um fato sobre registros específicos, não uma regra reutilizável.",
+      "sentForApproval": "Enviada para aprovação"
     },
     "editInstruction": {
       "rejected": "Edição rejeitada",
@@ -2323,6 +2491,8 @@
       "dataProfile": "Perfil de dados"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Editar uma cópia",
+      "openAsNewQueryTitle": "Abra este código como uma nova consulta salva sua. É executado com o seu acesso; o original não muda.",
       "editQueryCode": "Editar código da consulta",
       "saveAsCachedTable": "Salvar como tabela em cache",
       "saveAsCachedTableTooltip": "Armazene esta consulta em cache na conexão para que os agentes respondam a partir de uma cópia local",
@@ -2406,6 +2576,20 @@
       "queryScope": "prompts de {scope}",
       "queryThisAgent": "este agente",
       "queryAll": "todos os prompts"
+    },
+    "searchSavedQueries": {
+      "searching": "Procurando consultas salvas por {terms}…",
+      "searched": "Consultas salvas pesquisadas por {terms} · {count}",
+      "searchingAll": "Procurando consultas salvas…",
+      "listed": "Consultas salvas listadas · {count}",
+      "page": "{from}–{to} de {total}",
+      "showMore": "Mostrar mais {count}",
+      "parameter": "Parâmetro",
+      "type": "Tipo",
+      "options": "Opções",
+      "open": "Abrir consulta salva",
+      "untitled": "Sem título",
+      "empty": "Nenhuma consulta salva correspondente."
     },
     "listConnections": {
       "listing": "Listando conexões…",
@@ -2535,6 +2719,11 @@
       "statusActive": "Ativa",
       "statusArchived": "Arquivada"
     },
+    "reactToMessage": {
+      "reacting": "Reagindo…",
+      "reacted": "Reagiu com {emoji}",
+      "failed": "Não foi possível reagir à mensagem"
+    },
     "cancelWait": {
       "cancelling": "Cancelando espera",
       "cancelledSingular": "{count} espera pendente cancelada",
@@ -2549,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "Roteado para",
+      "kept": "{model} mantido",
       "choosing": "Escolhendo modelo…",
       "routing": "Roteamento de modelo",
       "fallbackReason": "{from} estava indisponível",
@@ -2850,6 +3040,90 @@
       "running": "Escrevendo rascunhos do comunicado…",
       "ready": "Rascunhos prontos para ninguém | Rascunhos prontos para {n} pessoa, aguardando aprovação | Rascunhos prontos para {n} pessoas, aguardando aprovação",
       "failed": "Não foi possível executar o comunicado"
+    },
+    "updateBranding": {
+      "preparing": "Preparando uma alteração de marca…",
+      "confirm": "Confirme a alteração de marca",
+      "waiting": "Aguardando confirmação",
+      "saving": "Salvando a marca…",
+      "updated": "Marca atualizada",
+      "resetDone": "Marca redefinida",
+      "unchanged": "A marca já está como solicitado",
+      "cancelled": "Cancelado — marca inalterada",
+      "timedOut": "Não confirmado a tempo — marca inalterada",
+      "denied": "Somente um administrador pode alterar a marca",
+      "failed": "Marca não alterada",
+      "title": "Marca da organização",
+      "preview": "Prévia do novo visual",
+      "everyone": "Isso altera o espaço de trabalho para todos os membros.",
+      "resetWarning": "Isso remove toda a marca para todos os membros, incluindo a imagem da página inicial.",
+      "cancel": "Cancelar",
+      "approve": "Aplicar a todos",
+      "approveReset": "Redefinir marca",
+      "appliedToAll": "Aplicado para todos os membros",
+      "openSettings": "Abrir Marca",
+      "on": "Ativado",
+      "off": "Desativado",
+      "none": "Nenhum"
+    },
+    "decision": {
+      "deciding": "Decidindo…",
+      "focusedOn": "Focado em",
+      "keptAgents": "Todos os agentes foram mantidos",
+      "noMoreAgents": "Não são necessários mais agentes",
+      "hidAndSummarized": "{hidden} ocultados e {summarized} resumidos de {total} resultados anteriores",
+      "hid": "{hidden} ocultados de {total} resultados anteriores",
+      "summarized": "{summarized} resumidos de {total} resultados anteriores",
+      "keptResults": "Resultados anteriores mantidos por inteiro: {total}",
+      "matchedSavedQuery": "Consulta salva encontrada",
+      "noSavedQuery": "Nenhuma consulta salva corresponde",
+      "loadedInstructions": "Instruções carregadas",
+      "noInstructions": "Nenhuma outra instrução necessária",
+      "clearedInstructions": "Instruções removidas",
+      "instructionsStillApply": "As instruções em uso ainda se aplicam",
+      "levelCleared": "removida",
+      "clearsBelow": "remove abaixo de {pct}%",
+      "needs": "requer {pct}%",
+      "check": "verificação {pct}%",
+      "tokensSaved": "{count} tokens economizados",
+      "levelFull": "mantido",
+      "levelSummary": "resumo",
+      "levelAsked": "resumo, como pedido",
+      "levelRule": "resumo, pela sua verificação",
+      "levelHidden": "oculto",
+      "addedAgents": "Adicionados",
+      "guardStopped": "Interrompido: a condição não é atendida",
+      "guardContinues": "Condição atendida, continuando",
+      "stopsBelow": "interrompe abaixo de {pct}%",
+      "customBlocked": "Bloqueado por uma regra",
+      "customMatched": "Verificações que corresponderam:",
+      "customNone": "Verificações personalizadas: nenhuma correspondeu",
+      "customAction": {
+        "tell": "agente avisado",
+        "block": "bloqueado",
+        "record": "registado",
+        "use_model": "mudou de modelo",
+        "add_agent": "adicionou agente",
+        "start_fresh": "começou do zero",
+        "clean_context": "contexto limpo"
+      },
+      "customSkipped": "não aplicado",
+      "customCleaned": "{count} resultados",
+      "answeredBy": "Respondido por {models}",
+      "chatModel": "modelo de chat",
+      "decisionModel": "modelo de decisão",
+      "fallbackNoDecisionModel": "Nenhum modelo de decisão estava disponível, então {model} respondeu.",
+      "fallbackUnavailable": "O modelo escolhido para esta verificação não estava disponível, então {model} respondeu."
+    },
+    "bowHelp": {
+      "searching": "Pesquisando “{query}” na documentação do BOW…",
+      "searched": "Pesquisou “{query}” na documentação do BOW",
+      "reading": "Lendo a documentação do BOW…",
+      "read": "Leu a documentação do BOW · {titles}",
+      "empty": "Nada sobre “{query}” na documentação do BOW",
+      "notFound": "Esta página não está na documentação do BOW.",
+      "open": "Abrir na documentação",
+      "overview": "Visão geral"
     }
   },
   "entityCreate": {
@@ -2973,7 +3247,10 @@
       "access_api": "Usar o BOW pela API",
       "create_broadcasts": "Criar comunicados",
       "send_broadcasts": "Enviar comunicados",
-      "manage_broadcasts": "Gerenciar comunicados"
+      "manage_broadcasts": "Gerenciar comunicados",
+      "create_harnesses": "Criar harnesses",
+      "manage_harnesses": "Gerenciar harnesses",
+      "share_to_organization": "Compartilhar com toda a organização"
     },
     "delete": "Excluir",
     "duplicate": "Duplicar",
@@ -2986,7 +3263,8 @@
     "moreActions": "Mais ações",
     "tabs": {
       "permissions": "Permissões",
-      "access": "Acesso"
+      "access": "Acesso",
+      "assigned": "Atribuída a"
     },
     "groups": {
       "agents": "Agentes e dados",
@@ -2995,7 +3273,9 @@
       "admin": "Administração",
       "other": "Outros",
       "workspace": "Espaço de trabalho",
-      "broadcasts": "Comunicados"
+      "broadcasts": "Comunicados",
+      "harnesses": "Harnesses",
+      "dashboards": "Painéis"
     },
     "permissionHints": {
       "create_data_source": "Criar agentes nas conexões que podem usar",
@@ -3016,7 +3296,10 @@
       "access_api": "Usar o BOW a partir de uma aplicação com uma chave de API ou um token OAuth, como um membro. No navegador continuam a ver apenas as apps partilhadas com eles.",
       "create_broadcasts": "Preparar comunicados e suas amostras a partir de relatórios próprios",
       "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
-      "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados"
+      "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados",
+      "create_harnesses": "Criar harnesses e gerenciar os que criaram",
+      "manage_harnesses": "Editar, compartilhar e excluir qualquer harness e definir o padrão da organização",
+      "share_to_organization": "Compartilhar painéis com toda a organização ou por link público. Sem esta permissão, apenas com pessoas e grupos escolhidos."
     },
     "fullAdminHint": "Pode fazer tudo na organização",
     "fullAdminAccessTab": "O acesso total de administrador inclui todos os agentes, conexões e modelos.",
@@ -3029,7 +3312,8 @@
       "data_source": "Agente",
       "connection": "Conexão",
       "llm_model": "Modelo",
-      "folder": "Pasta"
+      "folder": "Pasta",
+      "harness": "Harness"
     },
     "levels": {
       "use": "Pode usar",
@@ -3049,7 +3333,13 @@
       "modelsMany": "{n} modelos",
       "everything": "Todas as permissões",
       "foldersOne": "1 Pasta",
-      "foldersMany": "{n} pastas"
+      "foldersMany": "{n} pastas",
+      "groupsOne": "1 grupo",
+      "groupsMany": "{n} grupos",
+      "peopleOne": "1 pessoa",
+      "peopleMany": "{n} pessoas",
+      "serviceAccountsOne": "1 conta de serviço",
+      "serviceAccountsMany": "{n} contas de serviço"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3064,6 +3354,24 @@
         "create_data_sources": "Criar agentes nela",
         "manage_data_sources": "Gerenciar todos os seus agentes"
       }
+    },
+    "assigned": {
+      "hint": "As alterações aqui são aplicadas imediatamente.",
+      "addPlaceholder": "Escolha uma pessoa ou um grupo...",
+      "search": "Pesquisar pessoas e grupos...",
+      "empty": "Ninguém tem esta função ainda.",
+      "groups": "Grupos",
+      "people": "Pessoas",
+      "serviceAccounts": "Contas de serviço",
+      "via": "via {name}",
+      "manageGroup": "Gerenciar grupo",
+      "removeFrom": "Remover a função de {name}",
+      "showMore": "Mostrar mais",
+      "none": "Não atribuída",
+      "builtinLocked": "Esta função integrada não pode ser editada. Você pode alterar quem a tem.",
+      "loadFailed": "Não foi possível carregar quem tem cada função.",
+      "confirmDelete": "Excluir a função \"{name}\"? Ela ainda está atribuída: {usage}.",
+      "direct": "Direta"
     }
   },
   "groupsManager": {
@@ -3083,8 +3391,6 @@
     "noGroupsFound": "Nenhum grupo encontrado",
     "noGroupsHint": "Crie um grupo para organizar membros.",
     "createGroup": "Criar grupo",
-    "editGroup": "Editar grupo",
-    "updateGroupDetails": "Atualizar detalhes do grupo",
     "createNewGroupHint": "Crie um novo grupo para organizar membros",
     "nameLabel": "Nome",
     "descriptionLabel": "Descrição",
@@ -3093,7 +3399,6 @@
     "cancel": "Cancelar",
     "save": "Salvar",
     "create": "Criar",
-    "membersSuffix": "— Membros",
     "manageMembersHint": "Gerencie quem pertence a este grupo",
     "managedByScimHint": "Gerenciado pelo seu provedor de identidade (SCIM). Altere os membros lá.",
     "addMemberPlaceholder": "Adicionar um membro...",
@@ -3110,7 +3415,6 @@
     "failedToCreate": "Falha ao criar grupo",
     "failedToUpdate": "Falha ao atualizar grupo",
     "failedToDelete": "Falha ao excluir grupo",
-    "failedToSave": "Falha ao salvar grupo",
     "failedToAddMember": "Falha ao adicionar membro",
     "failedToRemoveMember": "Falha ao remover membro",
     "failedToUpdateRoles": "Falha ao atualizar funções do grupo",
@@ -3125,6 +3429,14 @@
     "toastManagerAdded": "O membro agora é gestor do grupo",
     "toastManagerRemoved": "Função de gestor removida",
     "failedToUpdateManager": "Falha ao atualizar o gestor do grupo",
+    "addRole": "Adicionar função",
+    "addRolePlaceholder": "Escolha uma função...",
+    "noRoles": "Este grupo ainda não tem funções.",
+    "rolesHint": "Todos neste grupo recebem estas funções, além das suas próprias.",
+    "viewRole": "Ver função",
+    "removeRole": "Remover a função {role}",
+    "confirmRemoveRole": "Remover \"{role}\" de {group}? Membros que a perderão: {n}.",
+    "details": "Detalhes",
     "models": {
       "title": "Modelos padrão",
       "hint": "Com que modelo os membros deste grupo começam. Só aparecem os modelos que o grupo já pode usar.",
@@ -3465,7 +3777,19 @@
           "connectedUsersCount": "{count} pessoas",
           "usersSearchPlaceholder": "Pesquisar por nome ou número",
           "usersSearchEmpty": "Nenhum usuário corresponde à sua pesquisa",
-          "webhookSharedNote": "A mesma URL de webhook se aplica a todos os seus números."
+          "webhookSharedNote": "A mesma URL de webhook se aplica a todos os seus números.",
+          "voiceTitle": "Mensagens de voz",
+          "voiceDesc": "As pessoas podem enviar mensagens de voz para os seus números. O modelo escolhido aqui as converte em texto antes de o agente lê-las. Vale para todos os números.",
+          "voiceAutomatic": "Automático ({model})",
+          "voiceAutomaticNone": "Automático",
+          "voiceOff": "Desativado",
+          "voiceUnavailableOption": "Modelo escolhido (não está mais disponível)",
+          "voiceStatusOn": "As mensagens de voz estão ativadas e são transcritas por {model}.",
+          "voiceStatusOff": "As mensagens de voz estão desativadas. Quem envia uma é solicitado a enviar texto ou uma foto.",
+          "voiceStatusNone": "As mensagens de voz estão desativadas: nenhum modelo de transcrição está habilitado.",
+          "voiceStatusUnavailable": "As mensagens de voz estão desativadas: o modelo escolhido foi desabilitado ou removido. Escolha outro.",
+          "voiceAddModel": "Adicionar um modelo de transcrição",
+          "voiceSaved": "Configuração de mensagens de voz salva"
         },
         "email": {
           "title": "Caixa de Correio de IA",
@@ -4422,6 +4746,46 @@
         "broadcast_require_source_access": {
           "name": "Destinatários precisam de acesso aos dados",
           "description": "Enviar só a membros que podem usar os agentes do relatório."
+        },
+        "decision_choose_model": {
+          "name": "Escolher o modelo",
+          "description": "Escolhe o modelo da solicitação entre os candidatos do roteador automático. “A cada passo” permite que um passo difícil use um modelo mais forte e um fácil use um mais barato, ao custo do cache de prompts sempre que o modelo muda."
+        },
+        "decision_pick_agents": {
+          "name": "Escolher agentes",
+          "description": "Foca a conversa nos agentes de que a solicitação precisa. “Uma vez por turno” só se aplica enquanto nenhum agente está em foco. “A cada passo” também pode adicionar um agente de que o trabalho venha a precisar, e nunca remove nenhum."
+        },
+        "decision_load_instructions": {
+          "name": "Carregar instruções",
+          "description": "Carrega por inteiro as instruções inteligentes de que a solicitação precisa, em vez de o agente lê-las um passo por vez. “A cada passo” também carrega as de que um passo posterior venha a precisar."
+        },
+        "decision_saved_query": {
+          "name": "Executar uma consulta salva",
+          "description": "Quando uma consulta salva já responde à solicitação, ela é executada como primeiro passo."
+        },
+        "decision_clean_context": {
+          "name": "Limpar o contexto",
+          "description": "Mostra os resultados anteriores por inteiro, resumidos ou ocultos conforme a solicitação ainda precisa deles. “Uma vez por turno” cobre os resultados de turnos anteriores. “A cada passo” também cobre os resultados do turno em andamento, depois que o agente os leu uma vez. Nada é excluído. As instruções já lidas são removidas quando claramente não se aplicam à solicitação."
+        },
+        "decision_guard": {
+          "name": "Continuar ou interromper",
+          "description": "Verifica a condição abaixo e interrompe a execução quando ela claramente não é atendida. “Uma vez por turno” verifica a solicitação. “A cada passo” também verifica o que o agente encontrou até o momento."
+        },
+        "decision_guard_condition": {
+          "name": "Continuar enquanto",
+          "description": "A condição, em palavras simples, que precisa ser atendida para a execução continuar. Por exemplo: a solicitação é sobre os dados da nossa empresa."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Enviar por WhatsApp",
+          "description": "As transmissões podem ser enviadas pelo WhatsApp. O WhatsApp só permite isso até 24 horas após a última mensagem da pessoa ao bot; caso contrário, a mensagem aguarda a pessoa escrever e, após a espera do WhatsApp, vai pelo próximo canal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "Espera do WhatsApp (dias)",
+          "description": "Quanto tempo uma mensagem de transmissão aguarda a pessoa escrever no WhatsApp antes de ir pelo próximo canal (de 1 a 30 dias)."
+        },
+        "enable_bow_help": {
+          "name": "Ajuda do BOW",
+          "description": "Permite que o agente responda a perguntas sobre o próprio BOW — como fazer algo, o que significa uma configuração ou permissão — com base na documentação incluída nesta versão. Somente no aplicativo web, em chat e treinamento; nunca no Slack, Teams, WhatsApp, e-mail ou aplicativos incorporados."
         }
       },
       "retention": {
@@ -4490,7 +4854,6 @@
       "modelIdEditTooltip": "O identificador de implantação ou de modelo enviado ao provedor. Editável em modelos personalizados nos provedores Azure, AWS Bedrock e personalizados (compatíveis com OpenAI), em que o ID nomeia algo criado por você e não uma entrada do catálogo.",
       "displayNameLabel": "Nome de exibição",
       "displayNamePlaceholder": "Igual ao ID do modelo",
-      "displayNameShort": "Nome",
       "displayNameTooltip": "O rótulo exibido no seletor de modelos. Apenas modelos personalizados — os nomes dos modelos predefinidos vêm do catálogo de modelos. Deixe vazio para usar o ID do modelo.",
       "displayNameHint": "Rótulo opcional exibido no seletor de modelos. Deixe vazio para usar o ID do modelo.",
       "displayNameError": "Não foi possível atualizar o nome de exibição",
@@ -4684,6 +5047,93 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Apenas membros que podem usar {model} recebem a decisão prévia. Os demais começam no modelo pequeno."
+      },
+      "transcription": {
+        "badge": "Transcrição",
+        "badgeTooltip": "Um modelo de transcrição converte mensagens de voz em texto para o agente. Nunca é usado para chat. Desative-o para deixar de aceitar mensagens de voz.",
+        "perMinute": "Por minuto",
+        "addNote": "Converte mensagens de voz em texto para o agente. Disponível em provedores OpenAI e Azure. O modelo é testado antes de ser salvo.",
+        "noProvider": "Adicione primeiro um provedor OpenAI ou Azure: os modelos de transcrição funcionam neles.",
+        "priceLabel": "Preço por minuto",
+        "priceTooltip": "USD por minuto de áudio. Usado para o custo exibido no monitoramento.",
+        "priceInvalid": "O preço por minuto deve ser zero ou mais",
+        "testLabel": "Experimente com uma gravação de exemplo",
+        "testButton": "Testar",
+        "testHeard": "Ouvido: “{text}”",
+        "inUse": "Em uso para voz",
+        "inUseTooltip": "As mensagens de voz são transcritas por este modelo. Altere nas configurações do WhatsApp."
+      },
+      "form": {
+        "providers": "Provedores",
+        "pickSubtitle": "Escolha quem fornece os modelos.",
+        "existing": "Editar um provedor existente",
+        "newOf": "Novo provedor {provider}",
+        "show": "Mostrar",
+        "hide": "Ocultar",
+        "pasteKey": "Cole sua chave",
+        "baseUrl": "URL base",
+        "baseUrlHint": "Um endpoint compatível com a API da OpenAI: Ollama, Groq, Together AI, LM Studio, vLLM e outros.",
+        "bedrockApiKeyHint": "Use uma chave de longa duração. As de curta duração expiram em 12 horas.",
+        "entraClientSecret": "Entra ID (entidade de serviço)",
+        "entraDefault": "Entra ID (padrão)",
+        "entraDefaultHint": "Usa a identidade do Azure do servidor: identidade gerenciada, identidade de carga de trabalho, variáveis de ambiente ou a CLI do Azure.",
+        "tenantId": "ID do locatário",
+        "clientId": "ID do cliente",
+        "clientSecret": "Segredo do cliente",
+        "advanced": "Avançado",
+        "advancedRole": "função",
+        "advancedWebSearch": "pesquisa na web",
+        "advancedHeaders": "cabeçalhos",
+        "useResponsesApi": "Usar a API Responses",
+        "enableWebSearch": "Ativar pesquisa na web",
+        "webSearchHint": "O provedor busca na web fatos que não estão nos seus dados. A configuração Web Fetch da organização também precisa estar ativa.",
+        "webSearchBaseUrlNote": "Indisponível com uma URL base personalizada. Limpe-a para usar a pesquisa na web.",
+        "staticHeaders": "Cabeçalhos personalizados",
+        "staticHeadersHint": "Enviados em cada solicitação a este provedor, por exemplo uma chave de roteamento.",
+        "identityForwarding": "Encaminhar quem pergunta",
+        "identityForwardingHint": "Envia a identidade do usuário como cabeçalhos para que seu gateway calcule o custo por pessoa.",
+        "headerName": "Nome do cabeçalho",
+        "headerValue": "Valor",
+        "addHeader": "Adicionar cabeçalho",
+        "addForwardRule": "Adicionar cabeçalho de identidade",
+        "removeHeader": "Remover cabeçalho",
+        "forwardSource": "O que enviar",
+        "attributeKey": "Chave do atributo",
+        "staticValueHint": "Valor, pode incluir {example}",
+        "source": {
+          "userEmail": "E-mail do usuário",
+          "userName": "Nome do usuário",
+          "userId": "ID do usuário",
+          "orgRole": "Função na organização",
+          "profileAttribute": "Atributo do perfil",
+          "agentName": "Nome do agente",
+          "staticValue": "Valor fixo"
+        },
+        "colKind": "Tipo",
+        "kindImage": "Imagem",
+        "selectedCount": "{count} selecionados",
+        "displayNameOptional": "Nome de exibição (opcional)",
+        "removeModel": "Remover modelo",
+        "useModel": "Usar {model}",
+        "noModels": "Nenhum modelo ainda. Adicione o primeiro pelo ID.",
+        "needFields": "Preencha primeiro os campos obrigatórios.",
+        "needModel": "Selecione ou adicione pelo menos um modelo.",
+        "duplicateModel": "{id} aparece duas vezes.",
+        "added": "{name} adicionado",
+        "updated": "{name} atualizado",
+        "deleteProvider": "Excluir provedor",
+        "deleteConfirm": "Excluir {name} e seus modelos? Não é possível desfazer.",
+        "deleted": "Provedor excluído",
+        "deleteFailed": "Não foi possível excluir o provedor",
+        "needChatModel": "Adicione pelo menos um modelo de chat. Um modelo de decisão não pode conversar."
+      },
+      "decision": {
+        "kindChat": "Chat",
+        "defaultTooltip": "Usado nas decisões, exceto se uma configuração indicar outro modelo",
+        "removeDefault": "Remover padrão",
+        "defaultSet": "Modelo de decisão padrão atualizado",
+        "defaultRemoved": "Modelo de decisão padrão removido",
+        "kindDecision": "Decisão"
       }
     },
     "licensePage": {
@@ -5028,6 +5478,10 @@
       "label": "E-mails de alteração de esquema em painéis",
       "description": "Enviar e-mail aos proprietários de painéis e aos gestores de agentes quando uma alteração de esquema quebra ou altera um painel publicado. As notificações no app estão sempre ativas.",
       "saveError": "Não foi possível salvar a configuração de alertas de painéis."
+    },
+    "brandingTab": "Marca",
+    "adminPages": {
+      "branding": "Dê ao espaço de trabalho as cores, a fonte e a página inicial da sua organização. Vale para todos os membros."
     }
   },
   "data": {
@@ -5080,6 +5534,7 @@
       "listing_workspaces": "Listagem: espaços de trabalho",
       "workspace_models": "Listagem: modelos",
       "workspace_reports": "Listagem: relatórios",
+      "checking_shared_models": "Verificação: acesso a modelos compartilhados",
       "model_metadata": "Leitura: modelos",
       "model_introspection": "Processamento: modelos",
       "assembling_models": "Montagem: modelos",
@@ -5217,6 +5672,15 @@
     "kvValue": "Valor",
     "kvRemove": "Remover parâmetro",
     "kvAdd": "+ Adicionar parâmetro",
+    "kvHeaderName": "Nome do cabeçalho",
+    "kvSecretValue": "Valor",
+    "kvSecretSaved": "Guardado. Deixe vazio para manter",
+    "kvRemoveHeader": "Remover cabeçalho",
+    "kvAddHeader": "+ Adicionar cabeçalho",
+    "gatewayHeaders": {
+      "title": "Cabeçalhos do gateway",
+      "description": "Cabeçalhos que um gateway de API à frente do servidor exige em cada pedido, como uma chave de API. Os valores são guardados cifrados e não voltam a ser mostrados."
+    },
     "invalidJson": "JSON inválido — corrija para continuar.",
     "indexing": "Indexando",
     "indexingFailed": "Falha na indexação",
@@ -5250,6 +5714,13 @@
     "reindexFailed": "Falha ao reiniciar a indexação",
     "noLinkedConnections": "Nenhuma conexão vinculada a este agente.",
     "noConnectionsToLink": "Nenhuma conexão disponível para vincular.",
+    "searchConnections": "Buscar conexões…",
+    "noConnectionsMatch": "Nenhuma conexão corresponde a “{query}”.",
+    "selectedCount": "{n} selecionada | {n} selecionadas",
+    "clearSelection": "Limpar",
+    "linkCount": "Vincular {n}",
+    "connectionsLinked": "Conexão vinculada | {n} conexões vinculadas",
+    "connectionsNotLinked": "Não foi possível vincular {n} conexão | Não foi possível vincular {n} conexões",
     "capiConnectTitle": "Conectar API personalizada",
     "capiEditTitle": "Editar conexão de API personalizada",
     "capiConnected": "API personalizada conectada",
@@ -5294,6 +5765,9 @@
     "customHeadersHint": "enviados com cada solicitação",
     "headerName": "Nome do cabeçalho",
     "addHeader": "+ Adicionar cabeçalho",
+    "userHeaders": "Cabeçalhos do usuário",
+    "userHeadersHint": "resolvidos por usuário conectado",
+    "addUserHeader": "+ Adicionar cabeçalho do usuário",
     "endpoints": "Endpoints",
     "endpointsHint": "operações expostas como ferramentas",
     "visualEditor": "Editor visual",
@@ -5440,12 +5914,21 @@
     "browserForm": {
       "allowDownloads": "Permitir downloads",
       "cancel": "Cancelar",
+      "identity": "Identidade do navegador",
+      "identityHelp": "Deixe em branco para usar os padrões do navegador.",
+      "locale": "Idioma e região",
       "name": "Nome",
       "namePlaceholder": "ex.: Portal de fornecedores",
       "save": "Criar",
+      "stealth": "Modo furtivo",
+      "stealthHelp": "Apresenta-se como um Chrome de desktop comum para sites que recusam navegadores automatizados. Ative apenas onde os termos do site permitirem. Não resolve captchas nem contorna logins.",
       "test": "Validar URLs",
+      "timezone": "Fuso horário",
       "urls": "URLs permitidas",
-      "urlsHelp": "Um padrão por linha, ex.: https://portal.vendor.com/**. O agente só poderá acessar URLs correspondentes."
+      "urlsHelp": "Um padrão por linha, ex.: https://portal.vendor.com/**. O agente só poderá acessar URLs correspondentes.",
+      "userAgent": "Agente do usuário",
+      "userAgentHelp": "Enviado a esses sites em vez do padrão do navegador. Use um valor identificável quando um site precisar reconhecer o agente.",
+      "viewport": "Tamanho da janela (largura × altura)"
     },
     "catAll": "Todos",
     "catBi": "BI e analytics",
@@ -5747,8 +6230,11 @@
     "sharingFailed": "Falha ao atualizar compartilhamento",
     "userNotFound": "Usuário não encontrado na organização",
     "copyFailed": "Falha ao copiar",
+    "copyManually": "Não foi possível copiar automaticamente. Selecione o link e copie-o.",
     "includeDataTab": "Incluir a aba Dados",
     "includeDataTabDesc": "Os destinatários verão o histórico completo dos dados e o processo usado para gerar este relatório",
+    "includeCodeData": "Incluir código e dados",
+    "includeCodeDataDesc": "Quem visualiza pode ver o código e os resultados de cada etapa.",
     "allowChat": "Permitir chat",
     "allowChatDesc": "Membros do espaço de trabalho conectados podem fazer perguntas sobre este painel",
     "allowChatDescDoc": "Membros conectados do espaço de trabalho podem fazer perguntas sobre este documento",
@@ -5913,6 +6399,7 @@
     "entity.not_found": "Entidade não encontrada",
     "entity.run_failed": "Não foi possível executar a consulta salva. Peça ao proprietário dela que a verifique.",
     "entity.monitoring_run_refused": "Esta consulta salva lê dados de monitoramento (histórico de execuções). Para executá-la, é preciso acesso de gerenciamento a pelo menos um agente, ou acesso ao console da organização.",
+    "entity.access_rule_refused": "Recusado pelas regras de acesso: {reason}",
     "user.not_found": "Usuário não encontrado",
     "membership.not_found": "Associação não encontrada",
     "role.not_found": "Função não encontrada",
@@ -6003,6 +6490,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Selecione canais conectados a esta organização",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Não foi possível buscar a chave. Verifique host, porta e rede ou insira uma chave confiável nas configurações avançadas.",
@@ -6042,6 +6530,9 @@
     "agent_import.name_taken": "Já existe um agente chamado “{name}”.",
     "agent_import.no_connection": "Mapeie pelo menos uma conexão para importar o agente.",
     "agent_import.failed": "Não foi possível importar o agente.",
+    "instruction_import.invalid_file": "Este não é um arquivo de texto Markdown (.md).",
+    "instruction_import.too_large": "O arquivo é muito grande. O limite é 1 MB.",
+    "instruction_import.empty": "O arquivo não tem texto para importar.",
     "account_link_required": "Já existe uma conta com este e-mail. Peça ao seu administrador para vinculá-la.",
     "invite_link_required": "Este método de login não pode aceitar seu convite. Use o link de convite enviado por e-mail ou fale com seu administrador.",
     "integration.connected_elsewhere": "Esta conta já está conectada a outra organização nesta instalação. Desconecte-a lá primeiro.",
@@ -6070,7 +6561,29 @@
     "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo.",
     "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
     "broadcast.not_found": "Comunicado não encontrado.",
-    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta."
+    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta.",
+    "theme.color_invalid": "Essa não é uma cor válida. Use um código hexadecimal como #1A2B3C.",
+    "theme.background_needs_dark": "Uma cor de fundo personalizada exige a aparência escura.",
+    "theme.background_too_light": "Esse fundo é claro demais para um texto legível. Escolha uma cor mais escura.",
+    "theme.image_unsupported": "Use uma imagem PNG, JPEG ou WebP.",
+    "theme.image_too_large": "A imagem é grande demais. Use uma com menos de 5 MB.",
+    "theme.image_invalid": "Esse arquivo não é uma imagem válida.",
+    "harness.not_found": "Harness não encontrado",
+    "harness.forbidden": "Você não pode alterar este harness",
+    "harness.name_taken": "Já existe um harness com este nome",
+    "harness.config_invalid": "Uma configuração do harness não é válida",
+    "harness.agent_forbidden": "Você só pode associar agentes que gerencia",
+    "harness.default_must_be_global": "Só um harness para todas as conversas pode ser o padrão da organização",
+    "harness.not_available": "Este harness não está disponível para esta conversa",
+    "harness.setting_locked": "Esta configuração está bloqueada pela sua organização",
+    "harness.setting_looser": "Só um administrador da organização pode deixar esta configuração menos restrita que a organização",
+    "harness.publish_forbidden": "Só quem gerencia todos os harnesses pode oferecer um a todos",
+    "data_source.new_tables_unsupported": "Esta ligação não tem uma lista de tabelas partilhada, por isso não é possível ativar tabelas novas.",
+    "data_source.new_tables_patterns_invalid": "Use no máximo {max} padrões de até {length} caracteres cada.",
+    "harness.decision_not_found": "Decisão não encontrada",
+    "harness.decision_locked": "A sua organização bloqueou esta decisão; um harness não pode alterá-la",
+    "harness.decision_limit": "Aqui podem ser definidas no máximo {limit} decisões",
+    "harness.decision_target_invalid": "Escolha {what} desta organização"
   },
   "email": {
     "dashboardShare": {
@@ -6181,6 +6694,7 @@
     "dailyAt": "Diariamente às {time}",
     "daysAt": "{days} às {time}",
     "monthlyOn": "Mensalmente no dia {day} às {time}",
+    "monthlyOnDays": "Mensalmente nos dias {days} às {time}",
     "onceAt": "Uma vez · {date}",
     "onceSpent": "Já foi executada — edite para escolher um novo horário",
     "daySun": "Dom",
@@ -6695,35 +7209,22 @@
       "awsAccessKeyId": "AWS Access Key ID",
       "awsAccessKeyIdPlaceholder": "AKIA...",
       "awsSecretAccessKey": "AWS Secret Access Key",
-      "awsSecretAccessKeyPlaceholder": "Insira a secret access key",
       "endpointUrl": "URL do endpoint",
-      "endpointPlaceholder": "ex.: https://[recurso].openai.azure.com ou https://[recurso].services.ai.azure.com",
-      "useDefaultBaseUrl": "Usar URL base padrão",
-      "setCustomBaseUrl": "Definir URL base personalizada",
       "baseUrl": "URL base (opcional)",
       "baseUrlPlaceholder": "ex.: https://my-openai-proxy.example.com/v1",
       "models": "Modelos",
-      "modelId": "ID do modelo: {id}",
       "modelIdPlaceholder": "ID do modelo",
-      "addCustomModel": "Adicionar modelo personalizado",
       "name": "Nome",
-      "namePlaceholder": "Nome do provedor (ex.: {type} produção)",
       "verifySsl": "Verificar SSL",
-      "noPresetModels": "Não há modelos predefinidos disponíveis para este provedor. Adicione um modelo personalizado abaixo.",
       "testing": "Testando...",
       "testConnection": "Testar conexão",
       "chargesMayOccur": "Cobranças regulares podem ocorrer",
       "passTestFirst": "Passe primeiro no teste de conexão",
       "saving": "Salvando...",
       "saveNext": "Salvar e próximo",
-      "errorTitle": "Erro",
       "failedSave": "Falha ao salvar provedor",
-      "failedUpdate": "Falha ao atualizar provedor",
       "connectionSuccess": "Conexão bem-sucedida",
-      "connectionFailed": "Falha na conexão",
-      "requestFailed": "Solicitação falhou",
-      "newProvider": "Novo provedor",
-      "providerFallback": "Provedor"
+      "connectionFailed": "Falha na conexão"
     }
   },
   "evals": {
@@ -6966,13 +7467,21 @@
     "cost": {
       "title": "Custo",
       "subtitle": "Consumo de tokens e custo de LLM ao longo do tempo",
-      "groupBy": "Agrupar por",
-      "groupByModel": "Modelo",
-      "groupByProvider": "Provedor",
-      "groupByUser": "Usuário",
-      "groupByDataSource": "Agente (fonte de dados)",
-      "groupByGroup": "Grupo",
-      "groupByScope": "Recurso (escopo)",
+      "tabUsers": "Usuários",
+      "tabGroups": "Grupos",
+      "tabModels": "Modelos",
+      "tabAgents": "Agentes",
+      "tabProviders": "Provedores",
+      "tabFeatures": "Recursos",
+      "searchPlaceholder": "Pesquisar por nome...",
+      "topNote": "Os {n} primeiros de {total} por custo",
+      "legendOther": "Outros",
+      "legendTotal": "Total",
+      "noGroup": "Sem grupo",
+      "noMatches": "Nenhum resultado",
+      "loadFailed": "Não foi possível carregar os dados de custo. Tente novamente.",
+      "pageRange": "{from}–{to} de {total}",
+      "groupNote": "Um usuário em vários grupos conta integralmente em cada um deles, portanto a soma dos grupos pode exceder o total geral. Os grupos usam a associação atual.",
       "metricCost": "Custo",
       "metricTokens": "Tokens",
       "exportCsv": "Exportar CSV",
@@ -7444,6 +7953,14 @@
       "defaultModelSaved": "Modelo padrão atualizado",
       "defaultModelFailed": "Falha ao atualizar o modelo padrão",
       "directorySubtitle": "Dados profissionais sincronizados do provedor de identidade da sua organização. Visíveis para a IA como contexto.",
+      "accessTitle": "Funções e grupos",
+      "accessSubtitle": "Seu acesso nesta organização. Ele é gerenciado para você e não pode ser alterado aqui.",
+      "roles": "Funções",
+      "groups": "Grupos",
+      "viaGroup": "via {group}",
+      "groupSourceLocal": "Criado no app",
+      "noRoles": "Nenhuma função atribuída.",
+      "noGroups": "Você não está em nenhum grupo.",
       "directoryTitle": "Perfil do diretório",
       "checkinsTitle": "Acompanhamentos do agente",
       "checkinsSubtitle": "Permite que o agente volte por conta própria após uma conversa quando vale a pena revisitar algo (por exemplo, após uma atualização de dados). Ele só notifica você quando algo significativo mudou.",
@@ -7478,7 +7995,8 @@
       "dark": "Escuro",
       "system": "Sistema",
       "language": "Idioma",
-      "languageDescription": "Substitui o idioma padrão da organização apenas para sua conta."
+      "languageDescription": "Substitui o idioma padrão da organização apenas para sua conta.",
+      "fixedByOrg": "Sua organização definiu a aparência para todos."
     },
     "apiKeys": {
       "title": "Chaves de API",
@@ -7787,6 +8305,12 @@
     "authHintUrlToken": "O próprio URL é o segredo. Ideal para serviços que só permitem colar um link.",
     "authHintToken": "O remetente deve incluir o segredo num cabeçalho.",
     "authHintHmac": "O remetente deve assinar o corpo do pedido com o segredo.",
+    "authHintProviderKey": "{service} assina cada evento com a própria chave. Copie a chave de assinatura nas configurações do webhook.",
+    "source": "Origem",
+    "providerKeyPlaceholder": "Cole a chave de assinatura de {service}",
+    "providerKeySaved": "Chave salva. Cole uma nova para substituí-la",
+    "providerKeyTooShort": "Esta chave é curta demais. Copie a chave completa.",
+    "saveForSecret": "Salve primeiro. Depois edite este gatilho novamente para criar a chave dele.",
     "rotateUrl": "Rodar URL",
     "rotateUrlConfirm": "Gerar um novo URL de entrega? O atual deixa de funcionar imediatamente e será preciso atualizar o serviço remetente.",
     "rotateConfirm": "Gerar uma nova chave de assinatura? Entregas assinadas com a antiga serão rejeitadas.",
@@ -7874,6 +8398,8 @@
   "chatSummary": {
     "empty": "Nenhum item ainda",
     "scheduledTasks": "Tarefas agendadas",
+    "broadcasts": "Transmissões",
+    "broadcastSent": "{sent} de {total} enviados",
     "artifacts": "Artefatos",
     "lists": "Listas",
     "default": "Padrão",
@@ -8230,6 +8756,40 @@
     "usedHeader": "Usos",
     "usedTooltip": "Consultas executadas que usaram esta coluna (tentativas com falha pesam menos no ranking)",
     "sortedByUsage": "Mais usadas primeiro"
+  },
+  "newTables": {
+    "settings": "Definições de tabelas novas",
+    "title": "Tabelas novas",
+    "intro": "Escolha o que acontece quando uma atualização encontra uma tabela ou vista que este agente ainda não conhecia.",
+    "tableCount": "{n} tabela | {n} tabelas",
+    "toggleFor": "Ativar tabelas novas de {name}",
+    "include": "Incluir",
+    "exclude": "Excluir",
+    "includePlaceholder": "Todas as tabelas, ou p. ex. analytics.*, fct_*",
+    "excludePlaceholder": "p. ex. *_tmp, *_staging",
+    "patternHint": "Separe os padrões com vírgulas. * representa qualquer texto.",
+    "preview": "Corresponde a {matching} das {total} tabelas que existem agora.",
+    "backfill": "Ativar também a {n} tabela correspondente que está inativa agora | Ativar também as {n} tabelas correspondentes que estão inativas agora",
+    "manyTables": "São mais de {limit} tabelas. O agente pode responder mais devagar e com menos precisão.",
+    "personalSignIn": "As tabelas encontradas apenas com a conta de uma pessoa não são ativadas.",
+    "note": "As tabelas que desativar continuam desativadas. Todos os que podem usar este agente poderão consultar as tabelas que ele adicionar.",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saved": "Definições de tabelas novas guardadas",
+    "saveFailed": "Não foi possível guardar as definições de tabelas novas",
+    "loadFailed": "Não foi possível carregar as tabelas",
+    "backfilled": "{n} tabela ativada | {n} tabelas ativadas",
+    "summaryAll": "As tabelas novas de {connection} são ativadas automaticamente",
+    "summaryInclude": "As tabelas novas de {connection} que correspondem a {include} são ativadas automaticamente",
+    "summaryExclude": "As tabelas novas de {connection} são ativadas automaticamente, exceto {exclude}",
+    "summaryBoth": "As tabelas novas de {connection} que correspondem a {include} são ativadas automaticamente, exceto {exclude}",
+    "summaryMany": "As tabelas novas de {n} ligações são ativadas automaticamente",
+    "found": "A atualização de {time} encontrou {n} tabela nova: {activated} ativadas, {inactive} adicionadas como inativas. | A atualização de {time} encontrou {n} tabelas novas: {activated} ativadas, {inactive} adicionadas como inativas.",
+    "showNew": "Mostrar só as novas",
+    "showAll": "Mostrar todas",
+    "dismiss": "Dispensar",
+    "tagNew": "nova",
+    "tagActivated": "nova, ativada automaticamente"
   },
   "fork": {
     "preparing": "Preparando sua cópia…",
@@ -8744,7 +9304,17 @@
       "after": "a primeira após",
       "minutes": "1 minuto | {n} minutos",
       "hint": "A espera dobra antes de cada tentativa. Falhas que esperar não resolve, como uma consulta inválida ou um login expirado, não são repetidas; você é avisado na hora."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automático",
+    "harnessDesc": "Todos os chats aqui usam este harness, seja quem for que esteja conversando: a bolha de chat e os chats integrados ao app. Automático usa o harness dos agentes ou o padrão da sua organização.",
+    "harnessMissing": "Não está mais disponível",
+    "harnessMissingHint": "O harness escolhido aqui foi excluído, então as verificações dele não são mais executadas. Os chats usam Automático até você escolher outro.",
+    "harnessNotShared": "Escolhido por outra pessoa (não compartilhado com você)",
+    "harnessSuggestTitle": "Vai compartilhar isto com clientes?",
+    "harnessSuggestDesc": "“App para clientes” é um harness que recusa perguntas sobre como o assistente funciona: instruções, SQL, nomes de tabelas ou dados de conexão.",
+    "harnessSuggestAction": "Usar",
+    "harnessCreated": "“{name}” criado e escolhido. Salve para aplicá-lo."
   },
   "dashboardStart": {
     "title": "Ainda não há um painel aqui",
@@ -8863,6 +9433,9 @@
     "subtitle": "Linhas de exemplo de {connection}, lidas ao vivo da origem.",
     "close": "Fechar",
     "button": "Pré-visualizar"
+  },
+  "queryRun": {
+    "previewOnlyNotice": "As alterações aqui não são salvas. Edite e execute para depurar."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos os espaços que esta identidade pode ver"
@@ -9695,13 +10268,15 @@
     "droppedAgents": "Agentes removidos que você não pode usar: {names}",
     "droppedFolders": "{n} pasta(s) removida(s) que você não pode ver",
     "droppedProject": "Retirado do projeto {name}, que você não pode ver",
-    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão"
+    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão",
+    "droppedSigningKey": "A chave de assinatura foi removida e ele está pausado: cole uma nova chave do serviço de envio e ative-o"
   },
   "broadcasts": {
     "channels": {
       "in_app": "No app",
       "email": "E-mail",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Falha no anexo",
@@ -9747,6 +10322,11 @@
       "detailFile": "Arquivo por pessoa",
       "detailInline": "Tabela por pessoa",
       "channels": "Canais",
+      "emailNoSmtp": "O e-mail está selecionado, mas nenhum servidor SMTP está configurado (Configurações → SMTP), então ninguém o receberá por e-mail.",
+      "approvals": "Aprovações",
+      "emailApprovers": "Enviar e-mail a quem aprova quando uma execução aguarda",
+      "emailApproversHint": "O aviso do sino é sempre enviado. Desative se quem aprova não quiser e-mails.",
+      "emailApproversNoSmtp": "Não há e-mail de saída configurado (Configurações → SMTP), então só o aviso do sino é enviado.",
       "runAsRecipient": "Os dados são consultados como cada destinatário (segurança em nível de linha)",
       "data": "Dados",
       "message": "Mensagem",
@@ -9766,6 +10346,15 @@
       "regenerate": "Reescrever",
       "test": "Enviar um teste para mim",
       "testSent": "Teste enviado a você.",
+      "testPartial": "Nem todos os canais foram enviados:",
+      "testStatus": {
+        "sent": "enviado",
+        "failed": "falhou",
+        "not_linked": "sua conta não está vinculada",
+        "outside_window": "escreva primeiro para o bot (janela de 24 horas) e teste novamente",
+        "no_address": "você não tem endereço de e-mail",
+        "no_smtp": "nenhum servidor SMTP configurado"
+      },
       "saveEdit": "Salvar",
       "later": "Enviar depois",
       "approveLater": "Aprovar para depois",
@@ -9775,14 +10364,9 @@
       "needsSecond": "Aprovado. Enviar para tantas pessoas exige um segundo aprovador; ele foi notificado.",
       "schedule": "Agendamento",
       "noSchedule": "Sem agendamento",
-      "weeklyMonday": "Segundas-feiras às 08:00",
-      "monthly": "Dia 1 do mês às 08:00",
-      "daily": "Todos os dias às 08:00",
-      "custom": "Personalizado (cron)",
       "modeSaved": "Executar de novo as consultas salvas",
       "modeAgent": "Pedir ao agente para refazer a análise",
-      "saveSchedule": "Salvar",
-      "scheduleHint": "Cada execução agendada escreve os rascunhos e espera alguém aprová-los. Horários em UTC.",
+      "scheduleHint": "Cada execução agendada escreve os rascunhos e aguarda aprovação antes de enviar qualquer coisa.",
       "scheduleSaved": "Agendamento salvo.",
       "collaborators": "Colaboradores",
       "makeOwner": "Tornar proprietário",
@@ -9805,7 +10389,17 @@
       "sharing": "Compartilhamento",
       "writtenBy": "Escrito por {model}",
       "fromTemplate": "Do modelo de texto",
-      "dataAt": "Dados de {time}"
+      "dataAt": "Dados de {time}",
+      "addSchedule": "Agendar",
+      "nextSend": "próximo envio {date}",
+      "scheduleReplaces": "O agendamento salvo ({cron}) não pode ser exibido aqui. Salvar o substitui.",
+      "eachRun": "Em cada execução",
+      "modeSavedHint": "mesmas consultas, dados atualizados (recomendado)",
+      "modeAgentHint": "o agente refaz a análise e monta a lista novamente",
+      "saveScheduleAs": "Salvar: {schedule}",
+      "removeSchedule": "Remover agendamento",
+      "scheduleRemoved": "Agendamento removido.",
+      "onDates": "nos dias"
     },
     "chip": {
       "from": "de {name}",
@@ -9849,7 +10443,8 @@
         "edited": "Editados",
         "sent": "Enviados",
         "not_sent": "Não enviados",
-        "left_out": "Excluídos"
+        "left_out": "Excluídos",
+        "queued": "Aguardando WhatsApp"
       },
       "writeAll": "Nada para escrever | Escrever a última prévia | Escrever todas as {n} prévias",
       "writingAll": "Escrevendo… | Escrevendo 1 prévia… | Escrevendo {n} prévias…",
@@ -9868,7 +10463,8 @@
       "leaveOut": "Excluir",
       "leaveOutHint": "Retirar esta pessoa deste envio",
       "putBack": "Incluir de novo",
-      "leftOutNote": "{reason}. Esta pessoa não receberá esta mensagem."
+      "leftOutNote": "{reason}. Esta pessoa não receberá esta mensagem.",
+      "waitingWhatsApp": "Aguarda a pessoa escrever no WhatsApp (regra de 24 horas); em {date} vai pelo próximo canal"
     },
     "blocked": {
       "title": "Não há ninguém para enviar.",
@@ -9883,6 +10479,42 @@
       "not_sent_jump": "Pessoas não alcançadas passaram de {before}% para {now}%",
       "shared_empty": "Os dados compartilhados “{title}” estão vazios",
       "detail_unmatched": "Os detalhes “{title}” não corresponderam a ninguém"
+    },
+    "progress": {
+      "received": "{n} de {total} receberam",
+      "waiting": "{n} aguardam que escrevam (até {date}) | {n} aguarda que escreva (até {date}) | {n} aguardam que escrevam (até {date})",
+      "expired": "{n} não escreveram a tempo | {n} não escreveu a tempo | {n} não escreveram a tempo",
+      "failed": "{n} falharam | {n} falhou | {n} falharam"
+    },
+    "details": {
+      "latestRun": "Última execução",
+      "noRuns": "Ainda não executada",
+      "sentOf": "{sent} de {n} enviados",
+      "lastCount": "{n} de {total} linhas na última execução",
+      "fromTable": "Cada linha de “{table}”, por {column}",
+      "openConversation": "Abrir na conversa",
+      "reviewInConversation": "Revisar e aprovar na conversa",
+      "noAccess": "Esta transmissão está em uma conversa de {name}. Para ler as mensagens, aprovar ou alterar, peça que compartilhe a conversa com você.",
+      "runs": "Execuções",
+      "failedN": "{n} com falha",
+      "more": "Mostrar mais {n}",
+      "waitingWhatsApp": "Aguardando que escrevam no WhatsApp",
+      "trigger": {
+        "manual": "Manual",
+        "scheduled": "Agendada",
+        "refresh": "Dados atualizados",
+        "tool": "Pelo chat"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Ainda não escrito",
+      "skipped": "Ignorado",
+      "unreachable": "Inalcançável",
+      "drafted": "Pronto",
+      "sent": "Enviado",
+      "failed": "Falhou",
+      "left_out": "Excluído",
+      "queued": "Aguardando WhatsApp"
     }
   },
   "buildExplorer": {
@@ -9971,5 +10603,414 @@
     "coverage": "Cobertura",
     "computeOnly": "Estimativa de computação ativa sem tempo ocioso",
     "labelMatch": "Concordância com rótulos"
+  },
+  "branding": {
+    "previewNote": "Você está vendo uma prévia de alterações não salvas. Só você as vê até salvar.",
+    "leaveConfirm": "Há alterações de marca não salvas. Sair sem salvar?",
+    "useDefault": "Usar o padrão",
+    "invalidColor": "Digite uma cor hexadecimal como #1A2B3C.",
+    "saved": "Marca salva",
+    "resetDone": "Marca redefinida",
+    "saveFailed": "Não foi possível salvar a marca.",
+    "loadFailed": "Não foi possível carregar a marca.",
+    "sections": {
+      "appearance": "Aparência",
+      "appearanceHint": "Cores e cantos em todo o espaço de trabalho.",
+      "typography": "Tipografia",
+      "typographyHint": "Estas fontes acompanham o aplicativo e cobrem texto hebraico e latino. Outros alfabetos mantêm a fonte do sistema.",
+      "sidebar": "Barra lateral",
+      "sidebarHint": "O que fica no topo da navegação.",
+      "home": "Página inicial",
+      "homeHint": "O que os membros veem ao abrir o espaço de trabalho.",
+      "dashboards": "Dashboards",
+      "dashboardsHint": "Leve a aparência acima para os dashboards criados pela IA."
+    },
+    "mode": {
+      "label": "Claro ou escuro",
+      "description": "Defina um para todos ou deixe cada membro escolher no perfil.",
+      "system": "Escolha do membro",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "accent": {
+      "label": "Cor de destaque",
+      "description": "Botões, links e realces. Tons mais claros e mais escuros são derivados dela para que o texto continue legível."
+    },
+    "background": {
+      "label": "Cor de fundo",
+      "description": "A cor da página. Cartões, bordas e texto são derivados dela.",
+      "needsDark": "Disponível com a aparência escura.",
+      "tooLight": "Claro demais para um texto legível. Escolha uma cor mais escura."
+    },
+    "radius": {
+      "label": "Cantos",
+      "sharp": "Retos",
+      "default": "Padrão",
+      "round": "Arredondados"
+    },
+    "font": {
+      "label": "Fonte do texto",
+      "default": "Padrão do sistema"
+    },
+    "headingFont": {
+      "label": "Fonte dos títulos",
+      "same": "Igual ao texto"
+    },
+    "logo": {
+      "label": "Logotipo",
+      "description": "A barra lateral e a página inicial mostram o ícone da sua organização.",
+      "link": "Alterar em Geral"
+    },
+    "tagline": {
+      "label": "Slogan",
+      "description": "Uma linha curta abaixo do logotipo.",
+      "placeholder": "Acme · Dados e IA"
+    },
+    "picture": {
+      "label": "Imagem de fundo",
+      "description": "Percorre a parte inferior da página inicial e se funde à cor da página. PNG, JPEG ou WebP, até 5 MB.",
+      "upload": "Enviar imagem",
+      "replace": "Substituir",
+      "tooLarge": "A imagem tem mais de 5 MB.",
+      "uploadFailed": "Não foi possível enviar a imagem."
+    },
+    "focus": {
+      "label": "Manter visível",
+      "description": "A parte da imagem que continua visível em uma janela estreita.",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "mirror": {
+      "label": "Espelhar em idiomas da direita para a esquerda",
+      "description": "Inverte a imagem em hebraico e árabe, para que o motivo fique no mesmo lado do layout."
+    },
+    "textLanguage": {
+      "label": "Idioma do texto",
+      "description": "Escreva o texto abaixo uma vez por idioma. Os membros veem o próprio idioma, ou inglês quando o deles está vazio."
+    },
+    "greeting": {
+      "label": "Saudação",
+      "description": "Substitui a saudação padrão. {token} vira o primeiro nome do membro.",
+      "placeholder": "Bom dia, {token}"
+    },
+    "subtitle": {
+      "label": "Subtítulo",
+      "placeholder": "Como podemos ajudar hoje?"
+    },
+    "footer": {
+      "label": "Nota de rodapé",
+      "description": "Uma linha curta abaixo da caixa de prompt.",
+      "placeholder": "Portal interno de conhecimento"
+    },
+    "actions": {
+      "saving": "Salvando…",
+      "discard": "Descartar alterações",
+      "reset": "Redefinir para o padrão"
+    },
+    "reset": {
+      "title": "Redefinir a marca?",
+      "body": "Cores, fontes, o texto da página inicial e a imagem de fundo voltam à aparência padrão para todos os membros.",
+      "confirm": "Redefinir"
+    },
+    "presets": {
+      "title": "Começar com um tema",
+      "hint": "Escolha um para preencher a aparência abaixo e depois ajuste. Nada muda para os membros até você salvar.",
+      "default": "Padrão",
+      "midnight": "Meia-noite",
+      "graphite": "Grafite",
+      "forest": "Floresta",
+      "ocean": "Oceano",
+      "ember": "Brasa",
+      "plum": "Ameixa"
+    },
+    "orgName": {
+      "label": "Mostrar o nome da organização",
+      "description": "Ao lado do logotipo. Desative quando o logotipo já inclui o nome.",
+      "needsLogo": "Envie um ícone da organização em Geral para ocultar o nome."
+    },
+    "dashboards": {
+      "label": "Usar esta marca nos dashboards",
+      "description": "Novos dashboards começam com a sua cor de destaque (que também lidera as cores dos gráficos), aparência, cantos, fontes e logotipo. Os dashboards que já existem mantêm a aparência, e qualquer pessoa ainda pode pedir outro estilo."
+    }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Salvar as alterações desta consulta salva?",
+      "unpublish": "Despublicar esta consulta salva?",
+      "suggest": "Enviar esta consulta salva para aprovação?",
+      "delete": "Excluir esta consulta salva?",
+      "unlink": "Remover esta conexão do agente?"
+    },
+    "usedBy": "Usada por {n} dashboards publicados.",
+    "hidden": "E mais {n} aos quais você não tem acesso",
+    "ownersTold": "Os proprietários serão avisados e poderão corrigi-los com o agente.",
+    "cancel": "Cancelar",
+    "confirm": {
+      "edit": "Salvar mesmo assim",
+      "unpublish": "Despublicar mesmo assim",
+      "suggest": "Enviar mesmo assim",
+      "delete": "Excluir",
+      "unlink": "Remover"
+    },
+    "agentDelete": "{n} dashboards publicados leem uma consulta salva que será excluída.",
+    "maybe": "Mais {n} dashboards podem usá-la: o código deles não diz qual conexão usa."
+  },
+  "harnesses": {
+    "subtitle": "Um harness é um conjunto nomeado de configurações de IA. As conversas usam as configurações da organização, a menos que um harness as altere.",
+    "new": "Novo harness",
+    "newTitle": "Novo harness",
+    "untitled": "Harness sem título",
+    "create": "Criar harness",
+    "loadFailed": "Não foi possível carregar os harnesses.",
+    "defaultBadge": "Padrão",
+    "changedCount": "Nenhuma configuração alterada | {n} configuração alterada | {n} configurações alteradas",
+    "appliesAgents": "Para {names}",
+    "appliesPublic": "Qualquer pessoa pode escolher",
+    "appliesShared": "Só as pessoas com quem ele foi compartilhado podem escolher",
+    "notFound": "Este harness não existe ou você não pode editá-lo.",
+    "backToList": "Voltar aos harnesses",
+    "saved": "Harness salvo",
+    "saveFailed": "Não foi possível salvar o harness",
+    "deleted": "Harness excluído",
+    "deleteFailed": "Não foi possível excluir o harness",
+    "delete": "Excluir harness",
+    "deleteConfirm": "Excluir “{name}”? As conversas que o usam voltam às configurações da organização.",
+    "fields": {
+      "name": "Nome",
+      "namePlaceholder": "Por exemplo: Respostas rápidas",
+      "description": "Descrição",
+      "descriptionPlaceholder": "Para que serve este harness"
+    },
+    "scope": {
+      "title": "Onde se aplica",
+      "description": "Um harness vale para todas as conversas ou para agentes específicos.",
+      "global": "Todas as conversas",
+      "globalHint": "As pessoas o escolhem na caixa de mensagem.",
+      "forAgents": "Agentes específicos",
+      "forAgentsHint": "As conversas com estes agentes o usam automaticamente.",
+      "public": "Qualquer pessoa pode escolher",
+      "publicHint": "Quando desativado, só as pessoas e os grupos com quem você o compartilha podem escolher.",
+      "agents": "Agentes",
+      "agentsHint": "Você pode associar os agentes que gerencia.",
+      "agentsPlaceholder": "Escolher agentes",
+      "publicNeedsManager": "Só quem gerencia todos os harnesses pode oferecer um a todos. Compartilhe abaixo com pessoas, grupos ou funções."
+    },
+    "settings": {
+      "title": "Configurações",
+      "description": "Altere só o que deve ser diferente. Todo o resto segue as configurações de IA da organização.",
+      "organizationValue": "Organização: {value}",
+      "change": "Alterar",
+      "reset": "Usar o valor da organização",
+      "locked": "Bloqueado pela sua organização",
+      "on": "Ativado",
+      "off": "Desativado",
+      "noLimit": "Sem limite",
+      "changedInGroup": "Alteradas: {n}",
+      "textPlaceholder": "Escreva em palavras simples",
+      "notSet": "Não definido",
+      "lockedByAdmin": "Bloqueado pelos administradores da sua organização",
+      "tightenOnly": "Você pode deixar isto mais restrito que a organização, não mais permissivo"
+    },
+    "groups": {
+      "decisions": "Decisões",
+      "context": "Contexto",
+      "loop": "Loop do agente",
+      "sub_agents": "Subagentes",
+      "behaviour": "Comportamento",
+      "safety": "Segurança",
+      "limits": "Limites de uso"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Enxuto",
+      "compact": "Compacto",
+      "regular": "Normal",
+      "proactive": "Proativo",
+      "explicit": "Só quando solicitado",
+      "default": "Padrão",
+      "yes": "Sim",
+      "no": "Não",
+      "off": "Desativado",
+      "turn": "Uma vez por turno",
+      "step": "A cada passo"
+    },
+    "access": {
+      "title": "Acesso",
+      "descriptionPublic": "Qualquer pessoa pode escolher este harness. Adicione as pessoas ou os grupos que também podem editá-lo.",
+      "descriptionPrivate": "Só estas pessoas e estes grupos podem escolher este harness.",
+      "descriptionAgents": "Quem usa estes agentes trabalha com este harness. Adicione as pessoas ou os grupos que podem editá-lo.",
+      "owner": "Proprietário",
+      "canUse": "Pode usar",
+      "canManage": "Pode gerenciar",
+      "levelFor": "Nível de acesso de {name}",
+      "remove": "Remover {name}",
+      "addPlaceholder": "Adicionar uma pessoa, um grupo ou uma função",
+      "add": "Adicionar",
+      "saveFailed": "Não foi possível atualizar o acesso",
+      "kinds": {
+        "group": "Grupo",
+        "role": "Função"
+      }
+    },
+    "picker": {
+      "title": "Harness",
+      "tooltip": "Harness: {name}",
+      "menuTitle": "Harness e conectores"
+    },
+    "groupHints": {
+      "decisions": "Escolhas rápidas feitas antes do primeiro passo do agente",
+      "context": "Quanto de esquema, instruções e ferramentas o modelo recebe",
+      "loop": "Passos, novas tentativas, chamadas paralelas e tempo limite das consultas",
+      "sub_agents": "Se e como o agente delega trabalho",
+      "behaviour": "Acompanhamentos, avaliação de qualidade e execuções em segundo plano",
+      "safety": "Acesso à web, isolamento do sandbox e limites de linhas",
+      "limits": "Prompts que cada pessoa pode enviar. 0 significa sem limite"
+    },
+    "orgDefault": {
+      "name": "Padrão da organização",
+      "appliesTo": "Toda conversa parte destes valores",
+      "description": "Estas são as configurações de IA da sua organização. Cada harness parte delas e altera só o que precisa. Bloqueie uma configuração para impedir que qualquer harness a altere.",
+      "lockedCount": "Nenhuma configuração bloqueada | {n} bloqueada | {n} bloqueadas",
+      "lock": "Bloquear: nenhum harness pode alterar",
+      "unlock": "Desbloquear: os harnesses podem alterar",
+      "adminOnly": "Só os administradores da organização podem alterar o padrão.",
+      "saved": "Padrão da organização salvo"
+    },
+    "quick": {
+      "title": "Editar harness",
+      "edit": "Editar",
+      "editNamed": "Editar {name}",
+      "openFull": "Abrir o editor completo",
+      "saveCopy": "Salvar como cópia",
+      "copyName": "Cópia de {name}",
+      "usedByAgents": "Usado pelas conversas com {names}",
+      "usedByEveryone": "Qualquer pessoa pode escolher este harness",
+      "usedByShared": "Usado pelas pessoas com quem foi compartilhado",
+      "hint": "Altere apenas o que deve ser diferente. O restante segue a organização.",
+      "find": "Encontrar uma configuração",
+      "findPlaceholder": "Pesquisar configurações",
+      "noMatch": "Nenhuma configuração corresponde.",
+      "tabs": {
+        "settings": "Configurações",
+        "decisions": "Decisões"
+      },
+      "decisionsAfterCreate": "Crie primeiro o harness e depois adicione as suas decisões."
+    },
+    "decisions": {
+      "title": "Decisões personalizadas",
+      "descriptionOrg": "As suas próprias verificações de sim/não, antes de um turno ou de um passo. Aplicam-se a todas as conversas; um harness pode adicionar as suas e alterar as que deixar desbloqueadas.",
+      "descriptionHarness": "Verificações de sim/não antes de um turno ou de um passo. As da organização aplicam-se sempre; adicione as que são só para este harness.",
+      "add": "Adicionar decisão",
+      "editTitle": "Editar decisão",
+      "empty": "Ainda não há decisões personalizadas.",
+      "noneOwn": "Nenhuma para este harness ainda.",
+      "thisHarness": "Este harness",
+      "fromOrganization": "Da organização",
+      "locked": "Bloqueada",
+      "lockedHint": "A sua organização bloqueou esta decisão. Um harness não pode alterá-la.",
+      "fixed": "Fixa",
+      "changeHere": "O que este harness faz com ela",
+      "readsList": "Lê {list}",
+      "cleansList": "Limpa {list}",
+      "loadFailed": "Não foi possível carregar as decisões",
+      "saveFailed": "Não foi possível guardar a decisão",
+      "kinds": {
+        "tables": "Tabelas",
+        "files": "Ficheiros",
+        "searches": "Pesquisas e consultas",
+        "instructions": "Instruções"
+      },
+      "actions": {
+        "tell": "Avisar o agente",
+        "block": "Bloquear",
+        "record": "Registar",
+        "off": "Desativada",
+        "use_model": "Usar modelo",
+        "add_agent": "Adicionar agente",
+        "start_fresh": "Começar do zero",
+        "clean_context": "Limpar contexto"
+      },
+      "actionChoices": {
+        "tell": "Avisar o agente",
+        "block": "Bloquear",
+        "record": "Só registar",
+        "use_model": "Usar modelo",
+        "add_agent": "Adicionar agente",
+        "start_fresh": "Começar do zero",
+        "clean_context": "Limpar contexto"
+      },
+      "actionHints": {
+        "tell": "Se sim, o agente é avisado de que a verificação correspondeu, com a sua nota.",
+        "block": "Se sim, a execução para e a pessoa vê a sua mensagem.",
+        "record": "Se sim, nada muda. A resposta aparece no rastreio.",
+        "use_model": "Se sim, a conversa corre no modelo que escolher. Um modelo escolhido pela pessoa é mantido.",
+        "add_agent": "Se sim, o agente que escolher fica em foco, se a conversa o puder usar.",
+        "start_fresh": "Se sim, os resultados de turnos anteriores são retirados do contexto.",
+        "clean_context": "Se sim, os resultados a que se aplica são reduzidos a uma linha com o tamanho e o id. Os dados continuam guardados e podem ser lidos de novo."
+      },
+      "when": {
+        "turn": "Uma vez por turno",
+        "step": "Em cada passo"
+      },
+      "sensitivity": {
+        "low": "Baixa: só com muita certeza",
+        "medium": "Média",
+        "high": "Alta: também com sinais fracos"
+      },
+      "reads": {
+        "prompt": "Pedido",
+        "promptHint": "O pedido e as mensagens recentes. Sempre incluído.",
+        "result": "Último resultado",
+        "resultHint": "O que o último passo devolveu. Só para «Em cada passo».",
+        "instructions": "Instruções",
+        "instructionsHint": "As instruções sempre ativas e as já carregadas nesta conversa."
+      },
+      "form": {
+        "question": "Pergunta",
+        "questionPlaceholder": "Por exemplo: esta anomalia é um sinal de fraude?",
+        "questionHint": "Uma pergunta de sim/não. O modelo de decisão responde com uma probabilidade.",
+        "yesWhen": "O que conta como sim",
+        "yesWhenPlaceholder": "Por exemplo: um reembolso acima de 500 $ nas 24 horas após a compra",
+        "optional": "(opcional)",
+        "when": "Quando",
+        "sensitivity": "Sensibilidade",
+        "reads": "Lê",
+        "onYes": "Se sim",
+        "clean": "O que limpar",
+        "note": "Nota para o agente",
+        "notePlaceholder": "Por exemplo: liste as evidências e recomende escalar",
+        "blockMessage": "Mensagem mostrada ao bloquear",
+        "blockMessagePlaceholder": "Por exemplo: não posso ajudar com isso aqui.",
+        "lock": "Bloquear",
+        "lockHint": "Os harnesses não podem desativá-la nem alterar o que faz.",
+        "model": "Modelo",
+        "agent": "Agente",
+        "choose": "Escolher…",
+        "answeredBy": "Respondida por",
+        "answeredByDefault": "O modelo de decisão deste harness",
+        "answeredByChatHint": "Um modelo normal demora cerca de um segundo e gasta tokens em cada verificação.",
+        "show": "Mostrar na conversa",
+        "showHint": "Quando responde sim, a pessoa vê a verificação. As pontuações e o nome do modelo nunca são mostrados."
+      }
+    },
+    "deleteApps": "O chat de {n} app usa este harness e perderá as verificações dele. | Os chats de {n} apps usam este harness e perderão as verificações dele.",
+    "templates": {
+      "title": "Começar com um modelo",
+      "use": "Usar",
+      "protectInternals": {
+        "name": "Proteger os detalhes internos do assistente",
+        "description": "Recusa quando alguém pede instruções, SQL, nomes de tabelas ou colunas, ou dados de conexão, em vez de perguntar sobre os próprios dados.",
+        "message": "Posso ajudar com perguntas sobre os seus dados, mas não sobre como fui configurado."
+      },
+      "dropWhenAsked": {
+        "name": "Limpar o que o utilizador pede para descartar",
+        "description": "Quando alguém pede para não manter resultados no contexto, cada um é encurtado depois de o agente o ler."
+      },
+      "customerApp": {
+        "name": "App para clientes",
+        "description": "Para apps que você compartilha fora da sua equipe. Recusa perguntas sobre como o assistente funciona."
+      }
+    }
   }
 }

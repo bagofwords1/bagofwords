@@ -226,6 +226,76 @@ async def resolve_console_scope(db: AsyncSession, organization: Organization, us
     return scope
 
 
+def _managed_agent_ids(resolved) -> list:
+    return sorted(
+        rid
+        for (rtype, rid), perms in resolved.resource_permissions.items()
+        if rtype == "data_source" and AGENT_MANAGE_PERMISSION in perms
+    )
+
+
+async def has_console_access(db: AsyncSession, organization: Organization, user: User) -> bool:
+    """Whether resolve_console_scope would admit this user, asked without its
+    side effects: no audit entry and no commit for a user who has none. For
+    callers that only decide what to show (bow_client.monitoring_hint)."""
+    if getattr(organization, "withhold_unverified_company_content", False) is True:
+        return False
+    if not user.is_verified and settings.bow_config.features.verify_emails:
+        return False
+    try:
+        await assert_principal_belongs_to_org(db, user, organization.id)
+    except HTTPException:
+        return False
+    resolved = await resolve_permissions(db, str(user.id), str(organization.id))
+    return any(resolved.has_org_permission(p) for p in CONSOLE_ADMIN_PERMISSIONS) or bool(_managed_agent_ids(resolved))
+
+
+async def can_view_report_trace(db: AsyncSession, organization: Organization, user: User, report_id: str) -> bool:
+    """Whether the report page should offer ``user`` the agent trace of report ``report_id``.
+
+    Mirrors the trace routes (``trace_identity`` + the report gates of
+    ``ConsoleScope``) without their side effects: no access-denied audit entry
+    for the many readers who manage no agent. Folder conversations follow
+    ``folder_monitoring.can_open`` (author, or folder access plus managing every
+    agent it used); a pinned-agent report needs every pinned agent managed,
+    unless it is the viewer's own.
+    """
+    if not user.is_verified and settings.bow_config.features.verify_emails:
+        return False
+    try:
+        await assert_principal_belongs_to_org(db, user, organization.id)
+    except HTTPException:
+        return False
+    resolved = await resolve_permissions(db, str(user.id), str(organization.id))
+    if any(resolved.has_org_permission(p) for p in CONSOLE_ADMIN_PERMISSIONS):
+        managed = None
+    else:
+        ids = _managed_agent_ids(resolved)
+        if not ids:
+            return False
+        from app.services.folder_monitoring import ScopeIds
+        managed = ScopeIds(ids, owner_id=user.id)
+
+    from sqlalchemy.orm import lazyload
+    from app.services.folder_monitoring import historic_folder_reports, can_open
+    from app.models.report import Report
+    from app.models.report_data_source_association import report_data_source_association as pins
+    report = await db.scalar(select(Report).options(lazyload("*")).where(
+        Report.id == report_id, Report.organization_id == organization.id))
+    if report is None:
+        return False
+    is_folder = await db.scalar(select(Report.id).where(
+        Report.id == report.id, Report.id.in_(historic_folder_reports())))
+    if is_folder:
+        return await can_open(db, report, user, organization, managed)
+    if managed is None or (report.user_id and str(report.user_id) == str(user.id)):
+        return True
+    # Every pinned agent, live or not: the trace route counts them all.
+    pinned = {str(i) for i in await db.scalars(
+        select(pins.c.data_source_id).where(pins.c.report_id == report.id))}
+    return bool(pinned) and pinned <= set(managed)
+
+
 async def _resolve_console_access(db: AsyncSession, organization: Organization, user: User, *, projected_trace=False):
     if not projected_trace and getattr(organization, "withhold_unverified_company_content", False) is True:
         raise HTTPException(status_code=403, detail="Stored report monitoring unavailable")
@@ -237,11 +307,7 @@ async def _resolve_console_access(db: AsyncSession, organization: Organization, 
     if any(resolved.has_org_permission(p) for p in CONSOLE_ADMIN_PERMISSIONS):
         return ConsoleScope(None, user, organization), resolved
 
-    managed = sorted(
-        rid
-        for (rtype, rid), perms in resolved.resource_permissions.items()
-        if rtype == "data_source" and AGENT_MANAGE_PERMISSION in perms
-    )
+    managed = _managed_agent_ids(resolved)
     if not managed:
         from app.core.permissions_decorator import _audit_access_denied
         await _audit_access_denied(

@@ -1,8 +1,6 @@
-from app.project_manager import ProjectManager
-import os
+from app.project_manager import ProjectManager  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (agent_execution, build_content, completion, completion_block …)
 from app.models.data_source import DataSource
 from app.ai.llm import LLM
-import pandas as pd
 import json
 from app.models.llm_model import LLMModel
 from app.dependencies import async_session_maker

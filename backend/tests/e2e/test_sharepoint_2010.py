@@ -1,7 +1,7 @@
 """Connection lifecycle with the real app/DB and a simulated legacy HTTP server."""
 import uuid
 import pytest
-from tests.unit.test_sharepoint_2010_client import legacy, SITE, ROOT
+from tests.unit.test_sharepoint_2010_client import legacy, SITE, ROOT  # noqa: F401 - pytest fixture
 
 def wait_for_index(test_client, connection_id, headers):
     # Refresh is asynchronous. Observe the public job state before reading tables

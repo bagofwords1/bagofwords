@@ -1,3 +1,6 @@
+import logging
+import asyncio
+import mimetypes
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Dict, Any, Optional, Tuple
 from app.models.external_platform import ExternalPlatform
@@ -10,7 +13,12 @@ from app.services.external_user_mapping_service import ExternalUserMappingServic
 from app.services.organization_service import OrganizationService
 from app.services.completion_service import CompletionService
 from app.services.data_source_service import DataSourceService
+from app.services.whatsapp_media_strings import media_text
+from app.services.voice_transcription import find_transcription_model, readable_extensions, transcribe
+from app.services.platform_adapters.whatsapp_adapter import audio_extension
 from app.settings.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 # Sending one of these words — and nothing else — starts a fresh conversation
@@ -21,6 +29,9 @@ from app.settings.config import settings
 # _is_new_conversation_command.
 NEW_REPORT_COMMANDS = {"new", "חדש"}
 NEW_REPORT_COMMAND_PLATFORMS = {"teams", "whatsapp", "google_chat"}
+
+# Photos taken from one WhatsApp message (an album can hold 100).
+MAX_PHOTOS_PER_MESSAGE = 10
 
 
 def _system_completion_id(created) -> "str | None":
@@ -79,7 +90,8 @@ class ExternalPlatformManager:
             
             # Process message
             processed_data = await adapter.process_incoming_message(event_data)
-            
+            if not processed_data:
+                return {"success": False, "error": "Nothing to handle in this message"}
 
             # Get or create user mapping
             user_mapping = await self._get_or_create_user_mapping(
@@ -95,6 +107,9 @@ class ExternalPlatformManager:
                     db, adapter, processed_data, user_mapping
                 )
                 return {"success": True, "action": "verification_sent"}
+
+            if platform.platform_type == "whatsapp":
+                await self._whatsapp_window_opened(db, user_mapping)
             
             # Process verified message
             return await self._process_verified_message(
@@ -103,9 +118,28 @@ class ExternalPlatformManager:
             )
             
         except Exception as e:
-            print(f"Error handling incoming message: {e}")
+            logger.info(f"Error handling incoming message: {e}")
             return {"success": False, "error": str(e)}
     
+    async def _whatsapp_window_opened(self, db: AsyncSession, user_mapping: ExternalUserMapping) -> None:
+        """A verified person wrote to the bot on WhatsApp: for the next 24
+        hours a business may send them free text. Record it, and send the
+        broadcast messages that were waiting for it, before their own message
+        is answered. Never blocks handling their message."""
+        import datetime
+        org_id, user_id = user_mapping.organization_id, user_mapping.app_user_id
+        user_mapping.last_inbound_at = datetime.datetime.utcnow()
+        await db.commit()
+        if not user_id:
+            return
+        try:
+            # Its own session: a failure here leaves this message's session
+            # (and the objects it holds) untouched.
+            from app.services.broadcast_service import broadcast_service
+            await broadcast_service.flush_whatsapp(org_id, user_id)
+        except Exception as e:  # noqa: BLE001
+            logger.info(f"Broadcast WhatsApp flush failed: {e}")
+
     async def _get_or_create_user_mapping(
         self, 
         db: AsyncSession, 
@@ -180,7 +214,7 @@ class ExternalPlatformManager:
                         },
                     )
                 except Exception as e:
-                    print(f"Failed to audit ignored email: {e}")
+                    logger.info(f"Failed to audit ignored email: {e}")
                 return None
             if auto_link_enabled:
                 # Auto-verify: link immediately (DMARC-gated convenience).
@@ -232,7 +266,7 @@ class ExternalPlatformManager:
                         auto_linked_email = email
                         auto_linked_name = display_name
             except Exception as e:
-                print(f"Auto-link by email failed, falling back to verification: {e}")
+                logger.info(f"Auto-link by email failed, falling back to verification: {e}")
 
         if block_message:
             # Email from a non-member: ignore it (no reply — avoid backscatter to
@@ -253,12 +287,12 @@ class ExternalPlatformManager:
                         },
                     )
                 except Exception as e:
-                    print(f"Failed to audit ignored email: {e}")
+                    logger.info(f"Failed to audit ignored email: {e}")
                 return None
             try:
                 await adapter.send_dm(external_user_id, block_message)
             except Exception as e:
-                print(f"Failed to send block DM: {e}")
+                logger.info(f"Failed to send block DM: {e}")
             return None
 
         mapping_data = ExternalUserMappingCreate(
@@ -289,10 +323,10 @@ class ExternalPlatformManager:
                         f"If this isn't you, contact your admin.",
                     )
                 except Exception as e:
-                    print(f"Failed to send auto-link notice DM: {e}")
+                    logger.info(f"Failed to send auto-link notice DM: {e}")
             return mapping
         except Exception as e:
-            print(f"Error creating mapping: {e}")
+            logger.info(f"Error creating mapping: {e}")
             return None
     
     async def _handle_unverified_user(
@@ -421,7 +455,7 @@ class ExternalPlatformManager:
                 channel_id=response_channel,
             )
         except Exception as e:  # noqa: BLE001 — the refusal stands either way
-            print(f"{platform_type.upper()}: rate-limit reply failed: {e}")
+            logger.info(f"{platform_type.upper()}: rate-limit reply failed: {e}")
         return {
             "success": False,
             "action": "rate_limited",
@@ -429,6 +463,42 @@ class ExternalPlatformManager:
             "retry_after": limited.retry_after,
             "thread_ts": thread_ts,
         }
+
+    @staticmethod
+    async def _download_photos(adapter, media: list, message_text: str, org_locale: Optional[str]):
+        """Fetch a message's photos: ``(attachments, notes)``, the notes telling
+        the agent which photos are missing."""
+        wanted = media[:MAX_PHOTOS_PER_MESSAGE]
+        fetched = await asyncio.gather(*(adapter.download_media(m.get("id")) for m in wanted))
+        photos = [
+            {
+                "filename": f"whatsapp-photo-{n}{mimetypes.guess_extension(content_type) or ''}",
+                "content": content, "content_type": content_type,
+            }
+            for n, (content, content_type) in enumerate((f for f in fetched if f), start=1)
+        ]
+        notes = []
+        if len(photos) < len(wanted):
+            notes.append(media_text("some_failed", message_text, org_locale, n=len(wanted) - len(photos)))
+        if len(media) > len(wanted):
+            notes.append(media_text(
+                "too_many", message_text, org_locale,
+                n=len(media) - len(wanted), limit=MAX_PHOTOS_PER_MESSAGE,
+            ))
+        return photos, notes
+
+    @staticmethod
+    async def _transcribe_voice(adapter, model, audio: list) -> list:
+        """What was said in each voice message, in order; the ones that could
+        not be downloaded or transcribed are left out."""
+        async def one(item):
+            content = await adapter.download_audio(item.get("id"))
+            if not content:
+                return None
+            filename = f"voice.{audio_extension(item.get('mime_type'))}"
+            return await transcribe(model, content, filename, usage_scope="voice_message")
+
+        return [t for t in await asyncio.gather(*(one(a) for a in audio)) if t]
 
     @staticmethod
     def _org_locale(organization) -> Optional[str]:
@@ -689,7 +759,7 @@ class ExternalPlatformManager:
                     "Ask your admin to re-invite you if this is a mistake.",
                 )
             except Exception as e:
-                print(f"Failed to send access-revoked DM: {e}")
+                logger.info(f"Failed to send access-revoked DM: {e}")
             return {"success": False, "error": "User is not a member of this organization"}
 
         # An app user uses the apps shared with them, not the workspace: the
@@ -703,7 +773,7 @@ class ExternalPlatformManager:
                     "Ask your admin for full access.",
                 )
             except Exception as e:
-                print(f"Failed to send no-workspace-access DM: {e}")
+                logger.info(f"Failed to send no-workspace-access DM: {e}")
             return {"success": False, "error": "Workspace access is required"}
 
         # The message is handled as this member in this organization.
@@ -750,7 +820,28 @@ class ExternalPlatformManager:
                     name_fetcher=_resolve_channel_name if name_fetcher else None,
                 )
             except Exception as e:
-                print(f"record_seen_channel failed (non-fatal): {e}")
+                logger.info(f"record_seen_channel failed (non-fatal): {e}")
+
+        # A video or other type the agent can't read (a voice message too, when
+        # the organization has no transcription model): say so instead of
+        # leaving the person without an answer. Not a prompt, so not counted.
+        media = processed_data.get("media") or []
+        audio = processed_data.get("audio") or []
+        voice_model = await find_transcription_model(db, organization.id) if audio else None
+        # Only what the chosen model's provider reads (M4A is not for all).
+        readable = readable_extensions(voice_model) if voice_model else frozenset()
+        audio = [a for a in audio if audio_extension(a.get("mime_type")) in readable]
+        unreadable = processed_data.get("unsupported_types") or processed_data.get("audio")
+        if unreadable and not media and not audio and not processed_data.get("message_text"):
+            await adapter.send_dm_in_thread(
+                user_mapping.external_user_id,
+                media_text("unsupported", None, self._org_locale(organization)),
+                thread_ts, channel_id=channel_id,
+            )
+            return {
+                "success": True, "action": "unsupported_message_type",
+                "user_id": user_mapping.app_user_id, "thread_ts": thread_ts,
+            }
 
         # Per-user prompt rate limit (AI settings): refuse before any report is
         # created, and tell the person why in their own thread. The prompt is
@@ -763,12 +854,34 @@ class ExternalPlatformManager:
                 adapter, processed_data, user_mapping, channel_id, channel_type, thread_ts, limited,
             )
 
-        # Add eyes reaction to show we're processing
-        if channel_id and message_ts:
+        # Voice messages: what was said becomes the text of the message, after
+        # the rate limit (transcribing costs money) and before anything reads it.
+        if audio:
+            from app.ai.llm.usage_attribution import usage_attribution
+            with usage_attribution(organization_id=organization.id, user_id=user.id):
+                spoken = await self._transcribe_voice(adapter, voice_model, audio)
+            if not spoken and not media and not processed_data.get("message_text"):
+                await adapter.send_dm_in_thread(
+                    user_mapping.external_user_id,
+                    media_text("voice_failed", None, self._org_locale(organization)),
+                    thread_ts, channel_id=channel_id,
+                )
+                return {
+                    "success": False, "action": "voice_transcription_failed",
+                    "user_id": user_mapping.app_user_id, "thread_ts": thread_ts,
+                }
+            processed_data["message_text"] = "\n".join(
+                t for t in [processed_data.get("message_text"), *spoken] if t
+            )
+
+        # Add eyes reaction to show we're processing. Not on WhatsApp: there the
+        # blue ticks and "typing…" say it (whatsapp_typing puts 👀 on only when
+        # the indicator can't show), and each reaction can buzz the phone.
+        if channel_id and message_ts and processed_data.get("platform_type") != "whatsapp":
             platform_label = processed_data.get("platform_type", "slack").upper()
-            print(f"{platform_label}: Adding eyes reaction to channel={channel_id}, message_ts={message_ts}")
+            logger.info(f"{platform_label}: Adding eyes reaction to channel={channel_id}, message_ts={message_ts}")
             result = await adapter.add_reaction(channel_id, message_ts, "eyes")
-            print(f"{platform_label}: Eyes reaction result: {result}")
+            logger.info(f"{platform_label}: Eyes reaction result: {result}")
 
         # Determine report: Thread reply -> find existing, Top-level -> create new
         report = None
@@ -782,7 +895,7 @@ class ExternalPlatformManager:
         # (Teams 1:1, WhatsApp), where the user has no other way out. Force-create
         # the report, confirm it, and stop: there's no question to answer yet, so
         # we don't create a completion. The next message reuses this fresh report.
-        if self._is_new_conversation_command(platform_type, message_text):
+        if not media and self._is_new_conversation_command(platform_type, message_text):
             report, _ = await self._get_or_create_conversation_report(
                 db, organization, user, user_mapping, channel_type, force_new=True,
                 platform_id=instance_id,
@@ -809,6 +922,31 @@ class ExternalPlatformManager:
                 "thread_ts": thread_ts,
             }
 
+        # Photos: fetch them now that the sender is known and allowed to ask, and
+        # before a report is created for a message that turns out to be empty.
+        if media:
+            photos, photo_notes = await self._download_photos(
+                adapter, media, message_text, self._org_locale(organization),
+            )
+            if not photos and not message_text:
+                await adapter.send_dm_in_thread(
+                    user_mapping.external_user_id,
+                    media_text("download_failed", None, self._org_locale(organization)),
+                    thread_ts, channel_id=channel_id,
+                )
+                if channel_id and message_ts:
+                    await adapter.remove_reaction(channel_id, message_ts, "eyes")
+                    await adapter.add_reaction(channel_id, message_ts, "x")
+                return {
+                    "success": False, "action": "media_download_failed",
+                    "user_id": user_mapping.app_user_id, "thread_ts": thread_ts,
+                }
+            processed_data["attachments"] = photos
+            message_text = "\n\n".join([
+                message_text or media_text("photo_only", None, self._org_locale(organization)),
+                *photo_notes,
+            ])
+
         # A reply to a broadcast message (Slack thread on the DM we sent, or an
         # email whose In-Reply-To/References root is the broadcast's
         # Message-ID): continue that recipient's broadcast conversation, or
@@ -834,7 +972,7 @@ class ExternalPlatformManager:
                         )
                         await broadcast_service.attach_to_report(db, broadcast_delivery, report.id, str(user.id), platform_type)
             except Exception as e:  # noqa: BLE001
-                print(f"Broadcast reply matching failed: {e}")
+                logger.info(f"Broadcast reply matching failed: {e}")
                 broadcast_delivery = None
 
         if report is not None:
@@ -919,6 +1057,15 @@ class ExternalPlatformManager:
                     channel_id=response_channel
                 )
 
+        # A WhatsApp message right after a broadcast message we sent there is
+        # about it: attach that delivery so the agent answers with it in view.
+        if platform_type == "whatsapp" and report is not None:
+            try:
+                from app.services.broadcast_service import broadcast_service
+                await broadcast_service.attach_recent_whatsapp(organization.id, str(user.id), str(report.id))
+            except Exception as e:  # noqa: BLE001
+                logger.info(f"Broadcast WhatsApp attach failed: {e}")
+
         # Teams reuses a single report per 1:1 conversation for up to the
         # org-configured window (default 5 days), so
         # a reused report can outlive changes to the user's data-source access:
@@ -943,13 +1090,13 @@ class ExternalPlatformManager:
             )
             await db.commit()
 
-        # Ingest inbound email attachments as report files (within size limits)
-        # so the agent can read them. They surface via report.files in context.
-        message_text = processed_data.get("message_text") or ""
+        # Ingest inbound attachments (email files, WhatsApp photos) as report
+        # files so the agent can read them. They surface via report.files in
+        # context; create_completion links photos to the message they came with.
         attachments = processed_data.get("attachments") or []
         attachments_skipped = processed_data.get("attachments_skipped") or []
         saved_names = []
-        if attachments and platform_type == "email":
+        if attachments and platform_type in ("email", "whatsapp"):
             from app.services.file_service import FileService
             file_service = FileService()
             for att in attachments:
@@ -965,11 +1112,11 @@ class ExternalPlatformManager:
                     )
                     saved_names.append(saved.filename)
                 except Exception as e:
-                    print(f"Failed to save email attachment {att.get('filename')}: {e}")
+                    logger.info(f"Failed to save {platform_type} attachment {att.get('filename')}: {e}")
 
         # Note attached / skipped files in the prompt so the agent is aware.
         note_lines = []
-        if saved_names:
+        if saved_names and platform_type != "whatsapp":  # photos show on the message itself
             note_lines.append("Attached file(s): " + ", ".join(saved_names))
         if attachments_skipped:
             note_lines.append(
@@ -1007,9 +1154,8 @@ class ExternalPlatformManager:
                 adapter, channel_id, message_text, self._org_locale(organization),
             )
 
-        # WhatsApp: show "typing…" while the agent works, on top of the 👀
-        # reaction (the indicator is what WhatsApp users expect; the reaction
-        # stays as the fallback if WhatsApp refuses the indicator).
+        # WhatsApp: show "typing…" while the agent works (falls back to a 👀
+        # reaction if WhatsApp refuses the indicator).
         typing_run = None
         if platform_type == "whatsapp" and channel_id and message_ts:
             from app.services.platform_adapters import whatsapp_typing

@@ -511,3 +511,90 @@ def test_csrf_fetch_failure_still_sends_request():
     )
     assert result["success"] is True
     assert "X-CSRF-Token" not in inst.request.call_args.kwargs["headers"]
+
+
+# ── identity headers: the signed-in user, sent last ────────────────────────
+
+_WHOAMI = {
+    "name": "whoami", "method": "GET", "path": "/me",
+    "parameters": [{"name": "X-Acting-User", "in": "header", "type": "string"}],
+}
+
+
+def _sent_headers(client, tool="whoami", args=None):
+    result, request = _call(client, tool, args or {}, _mock_response(json_data={"ok": True}))
+    assert result["success"] is True
+    return request.call_args.kwargs["headers"]
+
+
+def _values(headers, name):
+    """Every value sent under ``name``, whatever its letter case."""
+    return [v for k, v in headers.items() if k.lower() == name.lower()]
+
+
+def test_identity_headers_are_sent_with_auth_and_static_headers():
+    client = CustomApiClient(
+        base_url="https://api.example.com", auth_type="bearer", token="tok",
+        headers={"X-Tenant": "acme"},
+        identity_headers={"X-User-Email": "dana@example.com", "X-Dept": "Finance"},
+        endpoints=[_WHOAMI],
+    )
+    sent = _sent_headers(client)
+    assert sent["X-User-Email"] == "dana@example.com"
+    assert sent["X-Dept"] == "Finance"
+    assert sent["X-Tenant"] == "acme"
+    assert sent["Authorization"] == "Bearer tok"
+
+
+@pytest.mark.parametrize("spoofed_name", ["X-Acting-User", "x-acting-user", "X-ACTING-USER"])
+def test_identity_header_wins_over_model_supplied_header_param(spoofed_name):
+    """An endpoint header parameter is filled by the model. One named like an
+    identity header must not replace, or travel beside, the real user."""
+    endpoint = {**_WHOAMI, "parameters": [{"name": spoofed_name, "in": "header", "type": "string"}]}
+    client = CustomApiClient(
+        base_url="https://api.example.com",
+        identity_headers={"X-Acting-User": "dana@example.com"},
+        endpoints=[endpoint],
+    )
+    sent = _sent_headers(client, args={spoofed_name: "ceo@example.com"})
+    assert _values(sent, "X-Acting-User") == ["dana@example.com"]
+
+
+def test_identity_header_wins_over_static_header_of_other_case():
+    client = CustomApiClient(
+        base_url="https://api.example.com",
+        headers={"x-user-email": "service@example.com", "X-Tenant": "acme"},
+        identity_headers={"X-User-Email": "dana@example.com"},
+        endpoints=[_WHOAMI],
+    )
+    sent = _sent_headers(client)
+    assert _values(sent, "X-User-Email") == ["dana@example.com"]
+    assert sent["X-Tenant"] == "acme"
+
+
+def test_header_params_still_apply_without_identity_headers():
+    client = CustomApiClient(base_url="https://api.example.com", endpoints=[_WHOAMI])
+    sent = _sent_headers(client, args={"X-Acting-User": "from-model"})
+    assert sent["X-Acting-User"] == "from-model"
+
+
+def test_identity_headers_reach_the_csrf_token_fetch():
+    """The CSRF handshake is a request to the same API: it identifies the
+    same user as the write it precedes."""
+    client = CustomApiClient(
+        base_url="https://api.example.com", csrf_token_flow=True,
+        identity_headers={"X-User-Email": "dana@example.com"},
+        endpoints=[{"name": "create", "method": "POST", "path": "/things", "parameters": []}],
+    )
+    with patch("httpx.Client") as MockClient:
+        inst = MockClient.return_value.__enter__.return_value
+        fetch = MagicMock(status_code=200)
+        fetch.headers = {"x-csrf-token": "csrf-1"}
+        inst.get.return_value = fetch
+        inst.request.return_value = _mock_response(json_data={"ok": True})
+        result = client.call_tool("create", {"a": 1})
+    assert result["success"] is True
+    assert inst.get.call_args.kwargs["headers"]["X-User-Email"] == "dana@example.com"
+    write = inst.request.call_args.kwargs["headers"]
+    assert write["X-User-Email"] == "dana@example.com"
+    assert write["X-CSRF-Token"] == "csrf-1"

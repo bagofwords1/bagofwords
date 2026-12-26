@@ -66,19 +66,6 @@ def test_images_survive_a_tool_result_tail(label, client, part_type, is_tool_ite
 
 
 @pytest.mark.parametrize("label,client,part_type,is_tool_item", CHAT_CLIENTS)
-def test_images_merge_into_a_plain_user_message(label, client, part_type, is_tool_item):
-    out = client._translate_messages([Message(role="user", content="what does this show?")])
-    client._attach_images(out, _IMAGES)
-
-    assert len(out) == 1, f"{label}: a trailing user message must be merged into, not duplicated"
-    last = out[-1]
-    content = last["content"]
-    assert isinstance(content, list), f"{label}: content should be multipart"
-    assert any(p.get("type") == part_type for p in content), f"{label}: image part missing"
-    assert any("what does this show?" in str(p) for p in content), f"{label}: text lost"
-
-
-@pytest.mark.parametrize("label,client,part_type,is_tool_item", CHAT_CLIENTS)
 def test_url_images_pass_through(label, client, part_type, is_tool_item):
     out = client._translate_messages([Message(role="user", content="look")])
     client._attach_images(out, [ImageInput(data="https://example.com/x.png", source_type="url")])

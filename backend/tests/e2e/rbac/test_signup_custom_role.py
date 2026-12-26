@@ -19,10 +19,7 @@ import uuid
 import pytest
 
 from app.settings.config import settings as bow_settings
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _set_signup_policy(test_client, admin, *, domain, role):

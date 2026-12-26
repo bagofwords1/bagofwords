@@ -30,7 +30,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 interface ToolExecution {
   id: string
@@ -79,7 +79,6 @@ const csvPreview = computed<string>(() => {
 
 const hasDetail = computed<boolean>(() => !!csv.value)
 
-const collapsed = ref(true)
 </script>
 
 <style scoped>

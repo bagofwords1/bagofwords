@@ -22,10 +22,7 @@ Uses the RBAC cast fixtures.
 import uuid
 
 import pytest
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _headers
 
 
 def _get_agents(test_client, token, org_id):

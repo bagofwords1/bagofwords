@@ -8,7 +8,6 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.tools.mcp.base import MCPTool
-from app.ee.audit.tool_audit import _truncate_queries
 
 _logger = logging.getLogger(__name__)
 from app.ai.tools.mcp.context import build_rich_context
@@ -210,7 +209,6 @@ class InspectDataMCPTool(MCPTool):
 
         # Execute inspection
         output_log = ""
-        generated_code = ""
         success = False
         execution_error = None
         executed_queries = []
@@ -256,7 +254,6 @@ class InspectDataMCPTool(MCPTool):
                     _logger.debug("MCP inspect_data security audit failed", exc_info=True)
             elif e["type"] == "done":
                 success = True
-                generated_code = e["payload"].get("code") or ""
                 executed_queries = e["payload"].get("executed_queries") or []
                 if e["payload"].get("errors"):
                     success = False

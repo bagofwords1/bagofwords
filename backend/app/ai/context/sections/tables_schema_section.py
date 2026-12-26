@@ -221,6 +221,15 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # is not persisted with the catalog, so this is the only place it renders.
     "qlik_sense_onprem": ("objectType", "sheetDescription"),
     "qlik_sense": ("objectType", "sheetDescription"),
+    # CognosClient: `kind` says whether an entry is a model table (a model
+    # query target), the model's calculations, a saved report (run with
+    # prompt values) or a dashboard (documentation only). `parameters` is the
+    # report's prompts, `sourceModel` the model a report or dashboard reads
+    # (the one to query instead of a dashboard), `relationships` how the
+    # model's query subjects join. `description` is the author's own; it is
+    # not persisted on the table row, so this is where it renders.
+    "cognos": ("kind", "modelType", "description", "relationships", "sourceModel", "parameters",
+               "filters", "otherQueries", "baseReport", "widgets", "note"),
     # OracleBIClient names a table by what Logical SQL takes. Oracle BI shows
     # users a caption instead, which can differ (a localized or renamed
     # label); the client sets these only then, so the agent can match the

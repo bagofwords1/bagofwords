@@ -16,9 +16,8 @@ import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
-from contextlib import redirect_stdout
 from dataclasses import dataclass
-from typing import Dict, Any, Tuple, List, Optional, Callable, Coroutine, FrozenSet
+from typing import Dict, Any, Tuple, List, Optional, Callable, FrozenSet
 
 from app.ai.http.safe_client import SafeHttpClient
 from app.ai.data_visibility import allow_llm_see_data, cut_before_value, names_only_structure, redact_error_text
@@ -614,6 +613,15 @@ class SwallowedQueryError(AppError):
             params={"query_errors": list(errors[:3])},
         )
         self.errors = list(errors)
+        # The reason of an access-rule refusal among them, if any (the
+        # text after "Refused by access rules: "), safe to show the reader.
+        self.access_refusal: Optional[str] = None
+
+
+def _access_refusal_reason(exc: BaseException) -> Optional[str]:
+    """The reason of an access rule's refusal (PolicyRefusal), else None."""
+    from app.data_sources.fabric_company_rls import PolicyRefusal
+    return exc.reason if isinstance(exc, PolicyRefusal) else None
 
 
 def resolve_query_timeout(client, organization_settings) -> int:
@@ -871,7 +879,7 @@ def validate_python_code(code: str, extra_forbidden_modules: FrozenSet[str] = fr
     """
     try:
         tree = ast.parse(code)
-    except SyntaxError as e:
+    except SyntaxError:
         # Let syntax errors pass through - they'll fail at exec() time
         # with a more descriptive error
         return
@@ -1746,6 +1754,10 @@ class QueryCapturingClientWrapper:
                     # The whole text, as the code loop reports a refusal
                     # that escapes.
                     **({"error_message": str(e)} if isinstance(e, UnsafeSQLError) else {}),
+                    # An access rule's refusal names only the reader's own
+                    # SQL or their missing access: a run that ends without
+                    # rows reports it to the reader (SwallowedQueryError).
+                    **({"access_refusal": _access_refusal_reason(e)} if _access_refusal_reason(e) else {}),
                     # A policy refusal of what the agent wrote ends the
                     # attempt even when the code catches it; the code loop
                     # reads this tag.
@@ -2466,28 +2478,6 @@ def wrap_clients_for_capture(
     return wrapped
 
 
-class CodeExecutionManager:
-    """
-    Deprecated shim. Use StreamingCodeExecutor instead.
-    Provides only minimal helpers to preserve imports.
-    """
-    def __init__(self, logger=None, project_manager=None, db=None, report=None, head_completion=None, widget=None, step=None, organization_settings: OrganizationSettingsConfig = None):
-        self.logger = logger
-        self.organization_settings = organization_settings
-        # Other params are ignored; legacy API compatibility only
-
-    async def generate_and_execute_with_retries(self, *args, **kwargs):
-        raise RuntimeError("CodeExecutionManager.generate_and_execute_with_retries is deprecated. Use StreamingCodeExecutor.generate_and_execute_stream.")
-
-    def execute_code(self, code: str, db_clients: Dict, excel_files: List, loadables: Optional[Dict] = None):
-        executor = StreamingCodeExecutor(organization_settings=self.organization_settings, logger=self.logger)
-        return executor.execute_code(code=code, ds_clients=db_clients, excel_files=excel_files, loadables=loadables)
-
-    def format_df_for_widget(self, df: pd.DataFrame, max_rows: Optional[int] = None) -> Dict:
-        executor = StreamingCodeExecutor(organization_settings=self.organization_settings, logger=self.logger)
-        return executor.format_df_for_widget(df=df, max_rows=max_rows)
-
-
 def _printed_from_the_data(stdout: str, queries: List[str], timings: List[dict], excel_files) -> bool:
     """Whether an attempt that returned no frame still printed an inspection
     of real data: the code printed something of its own (not just the
@@ -2610,16 +2600,14 @@ class StreamingCodeExecutor:
             company_filtered = bool(protected_clients)
             from app.ai.code_execution.loadables import ViewerLoadables
             if company_filtered:
-                # The built-in BOW source stays reachable: the BOW service
-                # scopes its reads to the runs this user may see, and it is
-                # never installed for an org that withholds unverified company
-                # content (bow_client.install_bow_client). Dropping it made
-                # every BOW question in a folder with a company-filtered
-                # source fail with KeyError: 'bow'.
-                from app.data_sources.clients.bow_client import BowClient
-                ds_clients = {**protected_clients,
-                              **{name: client for name, client in ds_clients.items()
-                                 if isinstance(client, BowClient)}}
+                # Every client of the run stays reachable, protected or not.
+                # Withholding the unprotected ones left an agent that holds
+                # both kinds unable to read its unprotected connections: the
+                # schema still showed them, and the code failed with a bare
+                # KeyError on their key. Accepted risk: code may carry values
+                # read from a protected client into the text of a query to an
+                # unprotected one. Files, helpers, HTTP and earlier steps stay
+                # withheld below.
                 excel_files = []
                 loadables = ({"steps": {}, "entities": loadables.protected_entities}
                              if isinstance(loadables, ViewerLoadables) else None)
@@ -2789,10 +2777,7 @@ class StreamingCodeExecutor:
             lists_available=lists_sink.names if lists_sink is not None else None,
             browser_call=browser.call if browser is not None else None,
             llm_call=llm_helper.call if llm_helper is not None else None,
-            limits=(
-                SandboxLimits.from_env().with_timeout(self.sandbox_timeout_s)
-                if self.sandbox_timeout_s else None
-            ),
+            limits=SandboxLimits.for_org(self.organization_settings).with_timeout(self.sandbox_timeout_s),
             cancel_event=cancel_event,
             on_abort=_cancel_queries,
             log=self.logger or logger,
@@ -2900,9 +2885,12 @@ class StreamingCodeExecutor:
         query can correctly return no rows, and code can recover from a failed
         query and go on to return real data.
         """
+        access_refusal = next((t["access_refusal"] for t in (timings or [])
+                               if isinstance(t, dict) and t.get("access_refusal")), None)
         terminal_errors = [str(t["error"]) for t in (timings or []) if t.get("error") and t.get("terminal")]
         if terminal_errors:
             error = SwallowedQueryError(terminal_errors)
+            error.access_refusal = access_refusal
             error.terminal_execution_error = True
             raise error
         if df is None or not isinstance(df, pd.DataFrame) or not df.empty:
@@ -2916,7 +2904,9 @@ class StreamingCodeExecutor:
             return
         if span is not None:
             span.set_attribute("code_execution.swallowed_query_errors", len(errors))
-        raise SwallowedQueryError(errors)
+        error = SwallowedQueryError(errors)
+        error.access_refusal = access_refusal
+        raise error
 
     def _build_http_client(self) -> Optional["MeteredHttp"]:
         """Return the code's `http` client when `enable_sandbox_web_fetch` is
@@ -3489,13 +3479,23 @@ class StreamingCodeExecutor:
             # regenerates (same path as a bad column), rather than failing the
             # sandbox call.
             loadables = None
+            saved_queries: list = []
             if loadable_resolver_fn is not None and final_code:
                 try:
                     step_refs, entity_refs = extract_loadable_refs(final_code)
                     if step_refs or entity_refs:
-                        resolved = await loadable_resolver_fn(step_refs, entity_refs)
+                        from app.ai.code_execution.loadables import extract_entity_calls
+                        plain_entity_refs, entity_calls = extract_entity_calls(final_code)
+                        # Only code that passes values needs the third
+                        # argument, so a two-argument resolver keeps working.
+                        resolved = await (
+                            loadable_resolver_fn(step_refs, plain_entity_refs, entity_calls=entity_calls)
+                            if entity_calls else loadable_resolver_fn(step_refs, plain_entity_refs)
+                        )
                         from app.ai.code_execution.loadables import ViewerLoadables
                         loadables = ViewerLoadables(resolved)
+                        # The saved queries this attempt reads, for the result card.
+                        saved_queries = list(resolved.get("saved_queries") or [])
                         resolve_errors = resolved.get("errors") or []
                         if resolve_errors:
                             msg = "Loadable resolution failed: " + " | ".join(resolve_errors)
@@ -3710,6 +3710,7 @@ class StreamingCodeExecutor:
                         "code": final_code,
                         "errors": [],
                         "attempt_errors": code_and_error_messages,
+                        "saved_queries": saved_queries,
                         "execution_log": execution_log,
                         "executed_queries": executed_queries,
                         "query_timings": query_timings,

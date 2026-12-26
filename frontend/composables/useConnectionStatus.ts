@@ -104,6 +104,19 @@ export function statusDotClass(status: ConnectionEffectiveStatus): string {
   }
 }
 
+// Agent dot (tree and org chart): the same connection health the agent page's
+// chip shows (getEffectiveStatus), worst connection first, so they never
+// disagree. An agent whose shared connection was taken down is red, not a
+// neutral gray.
+const AGENT_DOT_PRECEDENCE = ['error', 'indexing_failed', 'sign_in_required', 'indexing'] as const
+export function agentStatusDot(a: any): string {
+  if (a?.publish_status === 'disabled') return 'bg-gray-300'
+  if (a?.status !== 'active') return 'bg-red-500'
+  const statuses = (a?.connections || []).map((c: any) => c?.is_active === false ? 'error' : getEffectiveStatus(c))
+  const worst = AGENT_DOT_PRECEDENCE.find(s => statuses.includes(s))
+  return worst ? statusDotClass(worst) : 'bg-green-500'
+}
+
 export function statusBadgeClass(status: ConnectionEffectiveStatus): string {
   switch (status) {
     case 'success':

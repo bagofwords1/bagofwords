@@ -19,7 +19,8 @@ const { t, locale } = useI18n()
 const number = (value?: number) => value == null ? '—' : new Intl.NumberFormat(locale.value).format(value)
 const compact = (value?: number) => value == null ? '—' : new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 const score = (value?: number) => value == null ? '—' : new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(value)
-const date = (value?: string) => value ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(new Date(value)) : '—'
+const _df = useFormatDate()
+const date = (value?: string) => _df.formatDate(value) || '—'
 const strip = computed(() => [
   ...(props.table.centrality_score == null ? [] : [{ key: 'centrality', label: t('tableErd.centrality'), value: props.table.centrality_score, icon: 'i-heroicons-share', color: 'text-ink-muted' }]),
   { key: 'success', label: t('tableErd.successful'), value: props.table.success_count, icon: 'i-heroicons-check-circle', color: 'text-green-600' },

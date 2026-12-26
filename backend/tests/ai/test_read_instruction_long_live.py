@@ -18,13 +18,10 @@ import uuid
 from pathlib import Path
 
 import pytest
+from tests.fixtures.http import auth_headers as _auth
 
 _SQLITE_DB = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
 _FILLER = ["connect", "battery", "sync", "firmware", "weight", "login", "goal"]
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _catalogue(hidden: list[str], *, n_events: int = 2400, hidden_at: int = 1900) -> str:

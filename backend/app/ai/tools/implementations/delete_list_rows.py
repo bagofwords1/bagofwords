@@ -13,7 +13,7 @@ from __future__ import annotations
 
 
 import logging
-from typing import Any, AsyncIterator, Dict, List, Optional, Type
+from typing import Any, AsyncIterator, Dict, List, Type
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError

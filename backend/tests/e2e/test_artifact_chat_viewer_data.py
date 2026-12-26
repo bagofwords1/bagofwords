@@ -12,7 +12,6 @@ dashboard itself goes through, so chat can never answer customer A out of
 customer B's rows — the surface that shows the data and the surface that talks
 about it agree, reader by reader.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -28,16 +27,14 @@ from app.models.user import User
 from app.services.artifact_chat_service import artifact_chat_service
 from app.services.report_service import ReportService
 from tests.e2e.test_html_export_offline import _seed
+from tests.fixtures.http import auth_headers as _headers
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
 
 IDENTITY_PARAMS = [{"name": "email", "type": "string", "source": "identity"}]
 INPUT_DEFAULT_PARAMS = [{"name": "owner", "type": "string", "source": "input_identity_default"}]
 PLAIN_PARAMS = []
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _owner_of(report_id: str) -> User:
@@ -180,10 +177,6 @@ def test_chat_keeps_serving_a_plain_dashboard_to_its_viewers():
 
 
 # --- the wiring: the route must hand the viewer to the context builder -------
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
 
 def _capture_platform_context(monkeypatch) -> dict:
     """Stub the agent loop and keep the platform_context it was constructed with."""

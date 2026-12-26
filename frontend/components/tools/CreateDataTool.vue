@@ -44,6 +44,11 @@
 
         <span v-if="formatDuration" class="nums ms-2">{{ formatDuration }}</span>
 
+        <!-- Saved queries the code read (load_entity): which one, and how fresh
+             its rows are. Same card in the chat and in the trace. -->
+        <!-- Saved queries the code read (load_entity) -->
+        <SavedQueryLine :items="(toolExecution.result_json as any)?.saved_queries" response-locale testid="create-data-saved-query" />
+
         <!-- Failed attempts (persisted in result_json.errors, survive refresh).
              `failedAttempts` resolves empty without `view_code` because the
              server nulls `errors` — a failed attempt's message routinely quotes
@@ -159,8 +164,8 @@ const { t, locale } = useResponseI18n()
 import { useCachedTableNames } from '~/composables/useFastTable'
 import { groupToolTables, type ToolTableGroup } from '~/composables/useToolTables'
 import { computed, ref, reactive } from 'vue'
+import SavedQueryLine from './SavedQueryLine.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
-import QueryCodeEditorModal from '~/components/tools/QueryCodeEditorModal.vue'
 import Spinner from '~/components/Spinner.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 
@@ -214,9 +219,7 @@ const canRunCustomCode = useCanRunCustomCode()
 
 const codeCollapsed = ref(true)
 const attemptCodeExpanded = reactive<Record<number, boolean>>({})
-const dataTitle = computed(() => props.toolExecution.arguments_json?.title || 'Data')
 const status = computed(() => props.toolExecution.status)
-const isToolRunning = computed(() => ['running', 'pending', 'queued', 'in_progress'].includes(status.value))
 const progressStage = computed(() => (props.toolExecution as any).progress_stage || '')
 
 // Code content: prefer final result, fall back to streamed progress code
@@ -227,6 +230,7 @@ const codeContent = computed(() =>
   || (props.toolExecution as any).progress_code
   || ''
 )
+
 
 // Failed attempts from result_json.errors: [[code, error], ...]
 // This data survives refresh since it's persisted in tool execution result_json
@@ -362,18 +366,10 @@ const executionRowCount = computed(() => {
   return null
 })
 
-const formatExecutionDuration = computed(() => {
-  const ms = (props.toolExecution.result_json as any)?.execution_ms
-  if (!ms) return ''
-  const seconds = (ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const { durationMs } = useFormatDuration(useResponseI18n().locale)
+const formatExecutionDuration = computed(() => durationMs((props.toolExecution.result_json as any)?.execution_ms || null))
 
-const formatDuration = computed(() => {
-  if (!props.toolExecution.duration_ms) return ''
-  const seconds = (props.toolExecution.duration_ms / 1000).toFixed(1)
-  return `${seconds}s`
-})
+const formatDuration = computed(() => durationMs(props.toolExecution.duration_ms || null))
 
 
 // Cached (BOW custom table) relations — a tool call that read one never
@@ -435,11 +431,6 @@ const canOpenEditor = computed(() =>
   && !!(initialStepId.value || createdQueryId.value || codeContent.value))
 async function openEditor() { if (!canOpenEditor.value) return; showEditor.value = true }
 const showEditor = ref(false)
-function onModalSaved(step: any) {
-  (props.toolExecution as any).created_step_id = step?.id
-  ;(props.toolExecution as any).created_step = step
-  emit('addWidget', { step })
-}
 </script>
 
 <style scoped>

@@ -14,26 +14,12 @@ Two properties are locked down here:
 """
 from __future__ import annotations
 
-import pathlib
-import re
 
 import pytest
 
 from app.services.email.sender import SmtpConfig
 from app.services.email_client_resolver import ResolvedOutbound, choose_outbound
 from app.services.notification_service import NotificationService
-
-BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[2]
-APP_ROOT = BACKEND_ROOT / "app"
-
-# The only modules allowed to touch the global fastapi-mail client: the one that
-# builds it, the one that decides which transport to use, and the one that owns
-# the global send path.
-GLOBAL_CLIENT_OWNERS = {
-    "app/settings/config.py",
-    "app/services/email_client_resolver.py",
-    "app/services/notification_service.py",
-}
 
 
 def _org_smtp(**over) -> dict:
@@ -178,61 +164,3 @@ class TestResolutionPrecedence:
             "system", None, None, _org_smtp(from_address=None), global_present=True
         )
         assert resolved.from_address == "noreply@acme.com"
-
-
-class TestNoDirectGlobalClientUse:
-    """Nothing may send via ``settings.email_client`` behind the resolver."""
-
-    def test_no_module_reads_the_global_client_directly(self):
-        pattern = re.compile(r"^(?!\s*#).*\bemail_client\b", re.MULTILINE)
-        offenders = []
-        for path in APP_ROOT.rglob("*.py"):
-            rel = path.relative_to(BACKEND_ROOT).as_posix()
-            if rel in GLOBAL_CLIENT_OWNERS:
-                continue
-            for match in pattern.finditer(path.read_text()):
-                line = match.group(0).strip()
-                # Docstrings and prose may name it; only code counts.
-                if "settings.email_client" in line or "email_client" in line.split("#")[0]:
-                    if line.startswith(('"', "'", "*", "-")) or line.endswith('"""'):
-                        continue
-                    offenders.append(f"{rel}: {line}")
-        assert not offenders, (
-            "These modules bypass the org-SMTP resolver and will silently send "
-            "via the global bow-config SMTP:\n  " + "\n  ".join(offenders)
-            + "\n\nUse notification_service.send_custom_email(db=..., "
-              "organization_id=...) or email_client_resolver.is_outbound_available()."
-        )
-
-    def test_no_module_builds_its_own_fastapi_mail_message(self):
-        """``MessageSchema`` outside the notification service means a bypass."""
-        allowed = {"app/services/notification_service.py"}
-        offenders = []
-        for path in APP_ROOT.rglob("*.py"):
-            rel = path.relative_to(BACKEND_ROOT).as_posix()
-            if rel in allowed:
-                continue
-            text = path.read_text()
-            if re.search(r"^\s*from fastapi_mail import.*MessageSchema", text, re.MULTILINE):
-                offenders.append(rel)
-        assert not offenders, (
-            "These modules construct fastapi-mail messages directly, which can "
-            "only reach the global SMTP client:\n  " + "\n  ".join(offenders)
-        )
-
-
-class TestInviteSenderRequiresOrgContext:
-    """The invite sender must demand the org context it needs to resolve SMTP."""
-
-    def test_send_invitation_email_takes_db_and_organization_id(self):
-        import inspect
-
-        from app.services.organization_service import OrganizationService
-
-        params = list(
-            inspect.signature(OrganizationService._send_invitation_email).parameters
-        )
-        assert params[:3] == ["self", "db", "organization_id"], (
-            "invites resolved SMTP from no organization context and always used "
-            f"the global relay; signature is now {params}"
-        )

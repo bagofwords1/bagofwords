@@ -1,6 +1,6 @@
 # Agent sandbox images
 
-Images BoW uses on a sandbox host (see `docs/design/agent-sandboxes.md`).
+Images BoW uses on a sandbox host.
 BoW always asks a host for the `latest` tag of each image (see "Which tag BoW
 uses" below). They are meant to be built and published with each BoW release
 by the workflow in `sandbox-images.workflow.yml`, which pushes `latest` next to

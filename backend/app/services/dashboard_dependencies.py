@@ -24,7 +24,6 @@ breaks the dashboard and counts. Best-effort: nothing here can fail a sync.
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
 import uuid
 from datetime import datetime, timezone
 

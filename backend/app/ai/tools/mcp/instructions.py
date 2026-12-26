@@ -525,6 +525,8 @@ class CreateInstructionMCPTool(MCPTool):
     """Create an instruction — same rules and outcome as creating it in the web app."""
 
     name = "create_instruction"
+    read_only_hint = False
+    destructive_hint = False
     description = (
         "Create a new instruction that guides AI behavior when generating code and analyzing data. "
         "Say where it applies: folder_ids (folders, from browse_agents) and/or data_source_ids "
@@ -683,6 +685,9 @@ class EditInstructionMCPTool(MCPTool):
     """
 
     name = "edit_instruction"
+    # Replaces a live rule: agents follow the new text at once.
+    read_only_hint = False
+    destructive_hint = True
     description = (
         "Edit an existing instruction; the change is published immediately. "
         "Text edits are anchored: pass `old_text` (an exact, unique snippet of the current text — "

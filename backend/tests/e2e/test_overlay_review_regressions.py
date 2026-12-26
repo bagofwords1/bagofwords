@@ -33,7 +33,6 @@ Run:
       python -m pytest tests/e2e/test_overlay_review_regressions.py -v -s
 """
 import uuid
-import asyncio
 from datetime import datetime, timezone, timedelta
 
 import pytest
@@ -54,12 +53,9 @@ from app.models.user_data_source_overlay import (
     UserDataSourceColumn as UserOverlayColumn,
 )
 from app.services.data_source_service import DataSourceService, _WARM_ATTEMPTS
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture(autouse=True)

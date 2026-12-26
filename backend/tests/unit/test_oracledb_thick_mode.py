@@ -2,7 +2,6 @@
 
 import ssl
 
-import pytest
 
 import app.data_sources.clients.oracledb_client as oc
 

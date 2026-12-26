@@ -16,10 +16,7 @@ from sqlalchemy import select
 
 from app.dependencies import async_session_maker
 from tests.e2e.test_sub_agents import _all_text, _env, _wait_for
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture

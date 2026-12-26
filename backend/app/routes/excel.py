@@ -14,7 +14,6 @@ Icon assets are served statically by Nuxt from frontend/public/icons/excel/.
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
-from app.settings.config import settings
 
 router = APIRouter(prefix="/excel", tags=["excel"])
 

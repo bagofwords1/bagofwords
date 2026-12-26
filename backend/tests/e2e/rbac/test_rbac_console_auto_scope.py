@@ -21,15 +21,12 @@ import uuid
 from datetime import datetime, timedelta
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 pytestmark = pytest.mark.e2e
 
 NOW = datetime.utcnow().replace(microsecond=0)
 START = NOW - timedelta(days=1)
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _iso(dt):

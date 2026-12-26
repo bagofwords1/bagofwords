@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from tests.mocks.git_https_server import GitHttpsServer, make_bare_repo
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
 
@@ -54,10 +55,6 @@ def git_env(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_SSL_CAINFO", str(srv.cert_path))
     yield srv
     srv.stop()
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _connect(test_client, create_user, login_user, whoami, srv, provider, *, credentials=None):

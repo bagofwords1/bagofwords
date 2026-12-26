@@ -24,6 +24,7 @@ from app.services.platform_adapters.whatsapp_adapter import WhatsAppAdapter
 META_DISMISS_SECONDS = 25.0  # Meta drops the indicator after this long
 CHAT = "15550001111"
 PNID = "PNID_1"
+EYES = "\U0001F440"
 
 
 class FakeClock:
@@ -95,6 +96,12 @@ class FakeGraph:
         self.requests.append((self.clock.t, pnid, body))
         return httpx.Response(200, json={"messages": [{"id": "wamid.OUT"}]})
 
+    def reaction_on(self, message_id):
+        """The reaction WhatsApp shows on a message: the last one sent."""
+        sent = [b["reaction"]["emoji"] for _, _, b in self.requests
+                if b.get("type") == "reaction" and b["reaction"]["message_id"] == message_id]
+        return sent[-1] if sent else ""
+
     def typing(self, pnid=None):
         return [(t, b) for t, p, b in self.requests
                 if "typing_indicator" in b and (pnid is None or p == pnid)]
@@ -116,6 +123,9 @@ async def wa(monkeypatch):
     monkeypatch.setattr(whatsapp_typing, "_sleep", clock.sleep)
     for name, fresh in (("_chats", {}), ("_runs", {}), ("_bound", {})):
         monkeypatch.setattr(whatsapp_typing, name, fresh)
+    for name in ("_eyes", "_clearing"):
+        monkeypatch.setattr(whatsapp_typing, name, {})
+    monkeypatch.setattr(whatsapp_typing, "_claimed", type(whatsapp_typing._claimed)())
     monkeypatch.setattr(whatsapp_typing, "_ended_ids", type(whatsapp_typing._ended_ids)())
     monkeypatch.setattr(whatsapp_typing, "_early_ends", type(whatsapp_typing._early_ends)())
     yield SimpleNamespace(clock=clock, graph=graph, adapter=_adapter())
@@ -452,3 +462,66 @@ async def test_a_finished_chat_does_not_keep_its_adapter(wa):
     gc.collect()
 
     assert ref() is None
+
+
+# ── 👀: the stand-in when "typing…" can't show ───────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_a_message_with_a_working_indicator_gets_no_reaction(wa):
+    _start(wa, "wamid.Q1", "c1")
+    await wa.clock.advance(120)
+    whatsapp_typing.end_run(CHAT, "c1")
+    await wa.clock.advance(5)
+
+    assert not [b for _, _, b in wa.graph.requests if b.get("type") == "reaction"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["refused", "outlasted"])
+async def test_eyes_stand_in_for_the_indicator_until_the_run_ends(wa, why):
+    if why == "refused":
+        wa.graph.typing_status = 400
+    _start(wa, "wamid.Q1", "c1")
+    await wa.clock.advance(5 if why == "refused" else whatsapp_typing.MAX_RUN_SECONDS + 30)
+    assert wa.graph.reaction_on("wamid.Q1") == EYES
+
+    whatsapp_typing.end_run(CHAT, "c1")
+    await whatsapp_typing.reaction_settled("wamid.Q1")
+    assert wa.graph.reaction_on("wamid.Q1") == ""
+
+
+@pytest.mark.asyncio
+async def test_eyes_come_off_each_message_with_its_own_run(wa):
+    wa.graph.typing_status = 400
+    _start(wa, "wamid.Q1", "c1")
+    _start(wa, "wamid.Q2", "c2")
+    await wa.clock.advance(5)
+    whatsapp_typing.end_run(CHAT, "c1")
+    await whatsapp_typing.reaction_settled("wamid.Q1")
+
+    assert wa.graph.reaction_on("wamid.Q1") == ""
+    assert wa.graph.reaction_on("wamid.Q2") == EYES
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("agent_reacts", ["before-eyes", "after-eyes"])
+async def test_the_agents_own_reaction_is_neither_replaced_nor_removed(wa, agent_reacts):
+    """WhatsApp keeps one reaction per message, whoever's turn it is."""
+    async def _agent():
+        await whatsapp_typing.claim_reaction("wamid.Q1")
+        await wa.adapter.add_reaction(CHAT, "wamid.Q1", "\U0001F44D")
+
+    wa.graph.typing_status = 400
+    _start(wa, "wamid.Q1", "c1")
+    if agent_reacts == "before-eyes":
+        await _agent()
+        await wa.clock.advance(5)
+    else:
+        await wa.clock.advance(5)
+        await _agent()
+    whatsapp_typing.end_run(CHAT, "c1")
+    await wa.clock.advance(5)
+    await whatsapp_typing.reaction_settled("wamid.Q1")
+
+    assert wa.graph.reaction_on("wamid.Q1") == "\U0001F44D"

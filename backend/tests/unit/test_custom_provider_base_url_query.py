@@ -103,3 +103,25 @@ async def test_async_client_gets_the_query_too():
 def test_a_repeated_query_parameter_is_refused_not_collapsed():
     with pytest.raises(ValueError, match="scope"):
         _custom_llm(f"{GATEWAY}?api-version=2025-02-01-preview&scope=a&scope=b")
+
+
+@pytest.mark.parametrize("use_responses_api, call", [(False, _chat), (True, _responses)])
+def test_a_server_saved_without_a_key_can_be_called(monkeypatch, use_responses_api, call):
+    """The key is optional on a custom provider; none is stored then. A key
+    the server process holds for OpenAI must not go to that address instead."""
+    from app.models.llm_provider import LLMProvider
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-of-the-host")
+    provider = LLMProvider(name="local", provider_type="custom", additional_config={
+        "base_url": "https://models.example.com/v1", "use_responses_api": use_responses_api})
+    llm = LLM(types.SimpleNamespace(model_id="qwen3-32b", provider=provider, organization_id="o1", config={}))
+    seen: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        call(llm.client.client.with_options(http_client=http, max_retries=0))
+    assert len(seen) == 1
+    assert "sk-" not in seen[0].headers.get("authorization", "")

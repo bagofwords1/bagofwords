@@ -84,6 +84,16 @@ PERMISSION_CATEGORIES = {
         # whoever holds it is effectively root on the sandbox hosts.
         "manage_sandboxes",
     ],
+    # Sharing a dashboard beyond named people: with the whole organization
+    # ('internal') or with anyone who has the link ('public'). Sharing with
+    # chosen people and groups, and publishing, stay open to every member
+    # (publish_reports is baseline). Granted to `member` by default and
+    # backfilled onto every existing role (migration shareorg01), so taking it
+    # off a role is the admin's deliberate act. Enforced in
+    # services/org_sharing_policy.py.
+    "Dashboards": [
+        "share_to_organization",
+    ],
     # Broadcasts: one message sent to many people, each optionally with their
     # own data (docs/design/broadcasts-plan.md). All off by default: an admin
     # grants them to the data people who should reach the org at scale.
@@ -93,6 +103,14 @@ PERMISSION_CATEGORIES = {
         "create_broadcasts",
         "send_broadcasts",
         "manage_broadcasts",
+    ],
+    # Harnesses: named sets of AI-setting overrides for agent runs
+    # (app/models/harness.py). Off by default. create = make harnesses and
+    # manage the ones you made; manage = edit every harness in the
+    # organization and choose the default one (implies create).
+    "Harnesses": [
+        "create_harnesses",
+        "manage_harnesses",
     ],
     "Enterprise": [
         "view_audit_logs",
@@ -188,6 +206,10 @@ RESOURCE_PERMISSIONS = {
     # roles, groups or users granted it. Written only by
     # PUT /sandbox/environments/{id}/access.
     "sandbox_environment": ["use"],
+    # `use` = pick this harness in the prompt box; `manage` = edit it and its
+    # access (implies use). Written by PUT /harnesses/{id}/access and the
+    # creator's own grant; not exposed in the role editor.
+    "harness": ["use", "manage"],
 }
 
 # ── Merged categories for the role editor UI ─────────────────────────────
@@ -197,7 +219,7 @@ MERGED_CATEGORIES = {
     "Data & Knowledge": ["Data & Connections", "Instructions", "Entities", "Evals", "Code"],
     "Members & Access": ["Members"],
     "Broadcasts": ["Broadcasts"],
-    "Settings & Admin": ["Settings", "Enterprise"],
+    "Settings & Admin": ["Settings", "Harnesses", "Enterprise"],
 }
 
 # Resource-scoped permission groups — shown per-resource in the role editor.
@@ -239,6 +261,7 @@ DEFAULT_ON_PERMISSIONS = [
     "access_workspace",
     "view_code",
     "run_custom_code",
+    "share_to_organization",
 ]
 
 # Member: the baseline set plus the default-on permissions. Seeded explicitly so

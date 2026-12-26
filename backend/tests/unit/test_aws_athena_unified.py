@@ -7,7 +7,6 @@ client tests); unification itself runs for real.
 import pytest
 
 from app.data_sources.clients import aws_athena_client as athena_module
-from app.data_sources.clients.aws_athena_client import AwsAthenaClient
 from tests.unit.test_athena_unified_catalog import DEEPLY_NESTED_GLUE_TYPES, UNSAFE_GLUE_TYPES
 from tests.unit.test_aws_athena_client import FakeGlue, _glue_error, make_client, names, wrangler  # noqa: F401
 

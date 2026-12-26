@@ -22,6 +22,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from tests.fixtures.http import auth_headers as _auth
 
 
 ORIGINAL = (
@@ -30,10 +31,6 @@ ORIGINAL = (
 )
 # What a user adds directly while the AI's session is open.
 ADDED_BY_USER = "\n- Attribute sales to reps via the support rep foreign key."
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _new_admin(create_user, login_user, whoami):

@@ -20,6 +20,7 @@ import pytest
 from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.user import User
+from tests.fixtures.http import auth_headers as _hdr
 
 CHINOOK = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
 
@@ -28,10 +29,6 @@ def generate_df(ds_clients, excel_files, params):
     import pandas as pd
     return pd.DataFrame([{"invoice": 1, "total": 10}])
 """
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

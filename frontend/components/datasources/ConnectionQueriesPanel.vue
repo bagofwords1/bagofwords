@@ -224,13 +224,9 @@ const limitSourceLabel = computed(() => {
 function oneLine(text: string | null | undefined): string {
   return (text || '').replace(/\s+/g, ' ').trim()
 }
+const { durationMs } = useFormatDuration()
 function duration(ms: number | null | undefined): string {
-  if (ms == null) return '—'
-  if (ms < 1000) return t('connectionQueries.ms', { n: Math.round(ms) })
-  const s = ms / 1000
-  if (s < 60) return t('connectionQueries.seconds', { n: s < 10 ? s.toFixed(1) : Math.round(s) })
-  const m = Math.floor(s / 60)
-  return t('connectionQueries.minutes', { m, s: Math.round(s - m * 60) })
+  return durationMs(ms) || '—'
 }
 function liveMs(q: QueryItem, phase: 'queued' | 'running'): number | null {
   const start = toDate(phase === 'queued' ? q.queued_at : (q.started_at || q.queued_at))

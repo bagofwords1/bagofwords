@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 
-from app.schemas.api_key_schema import ApiKeyResponse, ApiKeyCreated
+from app.schemas.api_key_schema import ApiKeyResponse
 from app.schemas.base import OptionalNaiveUTCInput
 
 

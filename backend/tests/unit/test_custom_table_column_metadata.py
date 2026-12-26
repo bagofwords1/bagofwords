@@ -512,3 +512,18 @@ def test_columns_nobody_would_sum_and_ordinary_tables_carry_no_note(how):
              {"name": "amount", "dtype": "DOUBLE", "metadata": {"additive": "unknown", "additive_reason": "unreadable"}},
              {"name": "legacy", "dtype": "DOUBLE"}, {"name": "pbi", "dtype": "measure", "metadata": {"role": "measure"}}]
     assert "aggregation=" not in _rendered(plain, how)
+
+
+@pytest.mark.parametrize("cron, expected", [
+    ("*/15 * * * *", "every 15 minutes"), ("0 */1 * * *", "every hour"), ("0 */6 * * *", "every 6 hours"),
+    ("30 7 * * *", "daily at 07:30"), ("0 8 * * 1-5", "on weekdays at 08:00"),
+    ("0 6 * * 0,3", "every Sunday, Wednesday at 06:00"), ("15 2 1 * *", "monthly on day 1 at 02:15"),
+    ("0 9 * 1 *", "on the schedule `0 9 * 1 *`"),
+])
+def test_cron_schedule_wording(cron, expected):
+    assert column_metadata.schedule_text("cron", None, None, cron) == expected
+
+
+def test_a_table_with_no_schedule_says_it_is_refreshed_on_demand():
+    text = column_metadata.schedule_text("none", 60, None)
+    assert "on demand" in text

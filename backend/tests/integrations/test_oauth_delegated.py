@@ -32,10 +32,8 @@ Usage:
 Requires pyodbc with "ODBC Driver 18 for SQL Server" for Fabric tests.
 """
 import asyncio
-import json
 import os
 import logging
-import time
 import pytest
 import httpx
 

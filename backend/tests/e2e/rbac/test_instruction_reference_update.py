@@ -8,10 +8,7 @@ its draft from the PUT response, so a table the user had just removed showed up
 ticked again, and the next autosave persisted it back.
 """
 import pytest
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
 
 
 def _ref(table):

@@ -12,7 +12,6 @@ Born as the reproduction for: xls inspection failing repeatedly with
 
 import asyncio
 
-import pandas as pd
 
 from app.ai.agents.coder.coder import Coder
 from app.ai.code_execution.code_execution import (

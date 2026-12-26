@@ -30,7 +30,7 @@
           v-if="d.status === 'changed'"
           class="text-2xs font-semibold px-1.5 py-px rounded-full bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
         >
-          {{ $t('notifications.dashboards.resultChanged') }}
+          {{ $t(isStale(d) ? 'notifications.dashboards.notUpdating' : 'notifications.dashboards.resultChanged') }}
         </span>
         <span v-else class="text-2xs font-semibold px-1.5 py-px rounded-full bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300">
           {{ $t('notifications.dashboards.willFail') }}
@@ -71,6 +71,13 @@ interface Retyped { table: string; column: string; from?: string; to?: string }
 interface Problem {
   query?: string | null; table?: string; column?: string | null; kind: string
   columns?: string[]; renamed_to?: string | null; renamed_to_inactive?: boolean; issues?: Issue[]; retyped?: Retyped[]
+  // A saved query the dashboard reads changed (backend entity_dependencies).
+  entity?: string; ref?: string; reason?: string; failure?: string; sql?: string
+  // The columns the dashboard's query shows readers today (a changed result).
+  shown?: string[]
+  // A connection the dashboard uses was removed from its agent or deleted
+  // (backend connection_dependencies): the agent's connections left.
+  connection?: string; agent?: string; remaining?: string[]
 }
 interface Dashboard {
   id: string; title: string; link: string; can_fix: boolean; status?: string
@@ -131,7 +138,105 @@ function removals(d: Dashboard): Removal[] {
   return [...groups.values()]
 }
 
+// A notice about a saved query the dashboard reads (entity_*), not a schema
+// change: its own lines and its own Fix request.
+const isEntity = (d: Dashboard) => d.problems.some(p => p.kind.startsWith('entity_'))
+
+// Every problem is a saved query that no longer runs while the dashboard
+// keeps its last result: not a changed result, a dashboard that stops updating.
+const isStale = (d: Dashboard) => d.problems.length > 0
+  && d.problems.every(p => p.kind === 'entity_fails' && p.reason === 'stale')
+
+function entityWhat(p: Problem): string {
+  if (p.kind === 'entity_unavailable') return p.reason === 'suggested' ? 'suggested' : 'unpublished'
+  // A saved query that no longer runs breaks the dashboard only when it is
+  // live; otherwise the dashboard keeps its last result ("stale").
+  if (p.kind === 'entity_fails' && p.reason === 'stale') return 'stale'
+  return p.kind.replace('entity_', '')
+}
+
+// One entry per saved query: the queries that read it together.
+function entityGroups(d: Dashboard) {
+  const groups = new Map<string, { p: Problem; queries: string[]; items: Problem[] }>()
+  for (const p of d.problems) {
+    if (!p.kind.startsWith('entity_')) continue
+    const key = `${p.kind}|${p.entity}`
+    const g = groups.get(key) || { p, queries: [], items: [] }
+    if (p.query && !g.queries.includes(p.query)) g.queries.push(p.query)
+    g.items.push(p)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+}
+
+function entityLines(d: Dashboard): string[] {
+  const out: string[] = []
+  for (const { p, queries } of entityGroups(d)) {
+    out.push(t(`notifications.dashboards.entity.${entityWhat(p)}`,
+      { query: queries.map(q => iso(q)).join(', '), entity: iso(p.entity) }))
+    for (const i of p.issues || []) out.push(issueText(i, iso))
+  }
+  return out
+}
+
+// A notice about a connection the dashboard uses (connection_*): its own
+// lines and its own Fix request.
+const isConnection = (d: Dashboard) => d.problems.some(p => p.kind.startsWith('connection_'))
+
+// One entry per removed connection: the queries that use it together.
+function connectionGroups(d: Dashboard) {
+  const groups = new Map<string, { p: Problem; queries: string[]; refs: string[] }>()
+  for (const p of d.problems) {
+    if (!p.kind.startsWith('connection_')) continue
+    const key = `${p.kind}|${p.agent}|${p.connection}`
+    const g = groups.get(key) || { p, queries: [], refs: [] }
+    if (p.query && !g.queries.includes(p.query)) g.queries.push(p.query)
+    if (p.ref && !g.refs.includes(p.ref)) g.refs.push(p.ref)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+}
+
+const connectionWhat = (p: Problem) => (p.kind === 'connection_deleted' ? 'deleted' : 'unlinked')
+
+function connectionLines(d: Dashboard): string[] {
+  return connectionGroups(d).map(({ p, queries }) => t(`notifications.dashboards.connection.${connectionWhat(p)}`,
+    { query: queries.map(q => iso(q)).join(', '), connection: iso(p.connection), agent: iso(p.agent) }))
+}
+
+// The Fix request for a connection removed from the dashboard's agent, or
+// deleted: which queries use it and how, what the agent has left, and how to
+// fix: move them to another connection of the agent that has their tables,
+// shown and approved first, else say so; the same output columns, asking
+// rather than guessing, a draft, not a Publish.
+function connectionFixPrompt(d: Dashboard): string {
+  const P = 'notifications.dashboards.connectionPrompt.'
+  const when = d.detected_at
+    ? new Date(d.detected_at).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : ''
+  const lines: string[] = []
+  let anyLeft = false
+  for (const { p, queries, refs } of connectionGroups(d)) {
+    lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '),
+      connection: p.connection || '', agent: p.agent || '' }, Math.max(queries.length, 1)))
+    lines.push(t(P + `what.${connectionWhat(p)}`, { when }))
+    for (const ref of refs) lines.push(t(P + 'key', { ref }))
+    const left = p.remaining || []
+    if (left.length) anyLeft = true
+    lines.push(left.length ? t(P + 'remaining', { names: left.join(', ') }) : t(P + 'noneLeft'))
+    lines.push('')
+  }
+  lines.push(t('notifications.dashboards.prompt.please'))
+  if (anyLeft) lines.push(t(P + 'stepOther'))
+  lines.push(t(P + 'stepNone'), t('notifications.dashboards.prompt.stepColumns'),
+    t('notifications.dashboards.prompt.stepAsk'), t('notifications.dashboards.entityPrompt.stepDraft'))
+  let n = 0
+  return lines.map(l => (l.startsWith('#. ') ? `${++n}. ${l.slice(3)}` : l)).join('\n')
+}
+
 function problemLines(d: Dashboard): string[] {
+  if (isConnection(d)) return connectionLines(d)
+  if (isEntity(d)) return entityLines(d)
   const out: string[] = []
   for (const p of d.problems) {
     if (p.kind !== 'result_changed') continue
@@ -157,7 +262,7 @@ function problemLines(d: Dashboard): string[] {
 }
 
 function addedLines(d: Dashboard): string[] {
-  if (!d.problems.some(p => p.kind !== 'result_changed')) return []
+  if (isEntity(d) || isConnection(d) || !d.problems.some(p => p.kind !== 'result_changed')) return []
   const out: string[] = []
   if (d.added_tables?.length) out.push(t('notifications.dashboards.addedTables', { tables: iso(d.added_tables.join(', ')) }))
   for (const [table, cols] of Object.entries(d.added || {})) {
@@ -172,7 +277,68 @@ function addedLines(d: Dashboard): string[] {
 // how to fix it: a replacement only if it fits, the same output columns, ask
 // rather than guess, a draft, not a Publish. Older notifications lack the
 // agent, the time or the columns read: those parts are left out.
+// The Fix request for a saved query that changed: which queries read it, what
+// happened to it, and how to fix: adapt to its new result, or replace it (an
+// equivalent saved query, shown and approved first; else its SQL in the step,
+// which a deleted one's notice carries), keeping the output columns, asking
+// rather than guessing, a draft, not a Publish.
+function entityFixPrompt(d: Dashboard): string {
+  const P = 'notifications.dashboards.entityPrompt.'
+  const when = d.detected_at
+    ? new Date(d.detected_at).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : ''
+  const lines: string[] = []
+  const kinds = new Set<string>()
+  let loses = false
+  for (const { p, queries, items } of entityGroups(d)) {
+    const what = entityWhat(p)
+    kinds.add(what)
+    lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '), entity: p.entity || '' },
+      queries.length))
+    lines.push(t(P + `what.${what}`, { entity: p.entity || '', when }))
+    for (const i of p.issues || []) lines.push('- ' + issueText(i, s => s || ''))
+    // What each query shows readers today, and what its next refresh loses:
+    // once the saved query changed, the agent only sees the new result.
+    const gone = new Set((p.issues || []).filter(i => i.kind === 'column_missing' && i.column).map(i => i.column as string))
+    for (const item of items) {
+      if (!item.shown?.length) continue
+      lines.push(t(P + 'shown', { query: item.query || '', columns: item.shown.join(', ') }))
+      const lost = item.shown.filter(c => gone.has(c))
+      if (lost.length) {
+        loses = true
+        lines.push(t(P + 'willLose', { query: item.query || '', columns: lost.join(', ') }))
+      }
+    }
+    if (p.failure) lines.push(t(P + 'failure', { reason: p.failure }))
+    if (p.sql) {
+      // A deleted query's last definition, or a broken one's code as it is now.
+      lines.push('', t(P + (p.kind === 'entity_deleted' ? 'definition' : 'currentCode'), { entity: p.entity || '' }),
+        '```', p.sql, '```')
+      if (p.columns?.length) lines.push(t(P + 'columns', { columns: p.columns.join(', ') }))
+    }
+    lines.push('')
+  }
+  lines.push(t('notifications.dashboards.prompt.please'))
+  if (kinds.has('changed')) lines.push(t(P + 'stepAdapt'))
+  if (loses) lines.push(t(P + 'stepLost'))
+  if (kinds.has('suggested')) lines.push(t(P + 'stepWait'))
+  // Broken saved query: the fix belongs in it; replacing it is the fallback.
+  if (kinds.has('fails') || kinds.has('stale')) lines.push(t(P + 'stepFixQuery'))
+  if (kinds.has('unpublished') || kinds.has('suggested') || kinds.has('deleted') || kinds.has('fails')
+      || kinds.has('stale')) {
+    lines.push(t(P + 'stepEquivalent'), t(P + 'stepInline'))
+  }
+  // Not "prepare a draft": the agent read that as "change nothing" (it has no
+  // separate draft tool). Its edits here are the draft; only Publish reaches readers.
+  lines.push(t('notifications.dashboards.prompt.stepColumns'), t('notifications.dashboards.prompt.stepAsk'),
+    t(P + 'stepDraft'))
+  let n = 0
+  return lines.map(l => (l.startsWith('#. ') ? `${++n}. ${l.slice(3)}` : l)).join('\n')
+}
+
 function fixPrompt(d: Dashboard): string {
+  if (isConnection(d)) return connectionFixPrompt(d)
+  if (isEntity(d)) return entityFixPrompt(d)
   const P = 'notifications.dashboards.prompt.'
   const removed = d.problems.filter(p => p.kind !== 'result_changed')
   const changed = d.problems.filter(p => p.kind === 'result_changed')

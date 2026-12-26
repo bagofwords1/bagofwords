@@ -16,12 +16,9 @@ import uuid
 from pathlib import Path
 
 import pytest
+from tests.fixtures.http import auth_headers as _h
 
 _SQLITE_DB = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _admin(create_user, login_user, whoami):

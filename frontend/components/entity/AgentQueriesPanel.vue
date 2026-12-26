@@ -186,16 +186,8 @@ onMounted(load)
 watch(() => props.dsId, () => { items.value = []; q.value = ''; load() })
 defineExpose({ reload: load })
 
-function timeAgo(iso?: string) {
-  if (!iso) return '—'
-  const hasTZ = /Z|[+-]\d{2}:?\d{2}$/.test(iso)
-  const d = new Date(hasTZ ? iso : `${iso}Z`)
-  const mins = Math.floor(Math.max(0, Date.now() - d.getTime()) / 60000)
-  if (mins < 60) return t('queries.timeMinutesAgo', { n: mins })
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return t('queries.timeHoursAgo', { n: hrs })
-  return t('queries.timeDaysAgo', { n: Math.floor(hrs / 24) })
-}
+const { relativeTime } = useRelativeTime()
+const timeAgo = (iso?: string) => relativeTime(iso) || '—'
 
 function formatCount(n?: number): string {
   if (n === undefined || n === null) return '—'

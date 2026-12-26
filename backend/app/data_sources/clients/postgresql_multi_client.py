@@ -52,6 +52,7 @@ from app.data_sources.clients.progress import (
 from app.data_sources.engine_pool import ephemeral
 from app.data_sources.query_cancellation import track
 from app.utils.safe_regex import compile_bounded
+from app.data_sources.clients.postgresql_multi_guard import _json_leaves
 
 logger = logging.getLogger(__name__)
 
@@ -630,17 +631,6 @@ _JSON_STRUCTURE_FUNCTIONS = {"json_transform", "json_transform_strict", "from_js
 
 def _all_values(pairs: list[tuple[str, object]]) -> list[object]:
     return [value for _, value in pairs]
-
-
-def _json_leaves(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _json_leaves(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _json_leaves(item)
 
 
 def _json_leaf_types(leaf: str) -> list[str]:

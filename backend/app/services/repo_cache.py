@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
 from app.core.egress import CERTIFICATE_ERROR_HINT
+from app.utils.env import env_int
 from app.services.git_hardening import (
     basic_auth_header,
     hardened_args,
@@ -48,22 +49,15 @@ from app.services.git_hardening import (
 logger = logging.getLogger(__name__)
 
 
-def _env_int(name: str, default: int) -> int:
-    try:
-        return int(os.environ.get(name, default))
-    except ValueError:
-        return default
-
-
 CACHE_ROOT = Path(os.environ.get("BOW_REPO_CACHE_DIR", "uploads/repo_cache"))
-TTL_SECONDS = _env_int("BOW_REPO_CACHE_TTL_SECONDS", 600)             # refresh when older
-RETRY_AFTER_FAILURE_SECONDS = _env_int("BOW_REPO_CACHE_RETRY_SECONDS", 120)
-IDLE_EVICT_SECONDS = _env_int("BOW_REPO_CACHE_IDLE_SECONDS", 7 * 24 * 3600)
-MAX_TOTAL_BYTES = _env_int("BOW_REPO_CACHE_MAX_MB", 5120) * 1024 * 1024
-MAX_REPO_BYTES = _env_int("BOW_REPO_CACHE_MAX_REPO_MB", 1024) * 1024 * 1024
-CLONE_TIMEOUT = _env_int("BOW_REPO_CACHE_CLONE_TIMEOUT", 300)
-FETCH_TIMEOUT = _env_int("BOW_REPO_CACHE_FETCH_TIMEOUT", 120)
-LOCK_TIMEOUT = _env_int("BOW_REPO_CACHE_LOCK_TIMEOUT", CLONE_TIMEOUT + 30)
+TTL_SECONDS = env_int("BOW_REPO_CACHE_TTL_SECONDS", 600)             # refresh when older
+RETRY_AFTER_FAILURE_SECONDS = env_int("BOW_REPO_CACHE_RETRY_SECONDS", 120)
+IDLE_EVICT_SECONDS = env_int("BOW_REPO_CACHE_IDLE_SECONDS", 7 * 24 * 3600)
+MAX_TOTAL_BYTES = env_int("BOW_REPO_CACHE_MAX_MB", 5120) * 1024 * 1024
+MAX_REPO_BYTES = env_int("BOW_REPO_CACHE_MAX_REPO_MB", 1024) * 1024 * 1024
+CLONE_TIMEOUT = env_int("BOW_REPO_CACHE_CLONE_TIMEOUT", 300)
+FETCH_TIMEOUT = env_int("BOW_REPO_CACHE_FETCH_TIMEOUT", 120)
+LOCK_TIMEOUT = env_int("BOW_REPO_CACHE_LOCK_TIMEOUT", CLONE_TIMEOUT + 30)
 _EVICT_EVERY_SECONDS = 600
 
 _BRANCH_RE = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/\-]{1,200}(?<!\.lock)$")

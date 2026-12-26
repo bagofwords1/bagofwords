@@ -1,5 +1,5 @@
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy import Column, Integer, String, DateTime, UUID
+from sqlalchemy import Column, String, DateTime
 from sqlalchemy.orm import declared_attr
 import uuid
 from datetime import datetime
@@ -27,3 +27,6 @@ class BaseSchema(Base, SoftDeleteMixin):
         return f'<{self.__class__.__name__}(id={self.id})>'
 
 metadata = Base.metadata
+# Every model imports this module, so the flush-time text guard is registered
+# before any session writes.
+from app.models import text_sanitize as _text_sanitize  # noqa: E402,F401

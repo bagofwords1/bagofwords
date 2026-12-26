@@ -142,25 +142,16 @@ class ListEntitiesMCPTool(MCPTool):
             if data.search else []
         )
         # The planner's own loader: the published catalog tier +
-        # scoped to these agents, with the same keyword ranking.
+        # scoped to these agents, with the same keyword ranking. An explicit
+        # search returns matches only: a caller that asked for "churn" should
+        # get an empty answer, not an unrelated saved query.
         entities = await builder.load_entities(
             keywords=keywords,
             top_k=data.limit,
             require_source_assoc=True,
             data_source_ids=ds_ids,
+            matches_only=True,
         )
-        if keywords:
-            # The planner's loader falls back to the most recent entities when
-            # nothing matches, which is right for a turn's context and wrong
-            # for an explicit search: a caller that asked for "churn" should
-            # get an empty answer, not an unrelated saved query.
-            entities = [
-                e for e in entities
-                if any(
-                    kw in f"{e.title} {e.description or ''} {getattr(e, 'slug', '') or ''}".lower()
-                    for kw in keywords
-                )
-            ]
         from app.services.viewer_data_policy import org_has_company_policy
         protected = await org_has_company_policy(db, organization.id)
         items = [
@@ -213,8 +204,17 @@ class DescribeEntityMCPTool(MCPTool):
             Entity.id == name_or_id,
             Entity.slug.ilike(name_or_id),
             Entity.title.ilike(name_or_id),
+            "former_name",
             or_(Entity.title.ilike(like), Entity.slug.ilike(like), Entity.description.ilike(like)),
         ):
+            if isinstance(clause, str):  # "former_name"
+                # A name it used to have (load_entity still reads it by that
+                # name), with the same visibility rules, through its id.
+                from app.services.entity_former_names import find_by_former_name
+                renamed = await find_by_former_name(db, str(organization.id), name_or_id)
+                if renamed is None:
+                    continue
+                clause = Entity.id == str(renamed.id)
             found = (await db.execute(base.where(clause).limit(1))).scalars().first()
             if found:
                 return found

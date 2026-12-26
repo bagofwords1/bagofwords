@@ -25,6 +25,7 @@ from app.data_sources.clients.qvd_client import QVDClient
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _FIXTURE = Path(__file__).resolve().parents[1] / "config" / "orders_150k.qvd"
 _ROWS = 150_000
+_CHUNK_ROWS = 16_384  # CHUNK_ROWS in tools/qvd2parquet/src/main.rs: the smallest part
 _BUILT_BIN = _REPO_ROOT / "tools" / "qvd2parquet" / "target" / "release" / "qvd2parquet"
 
 
@@ -105,7 +106,7 @@ def test_an_interrupted_conversion_resumes_to_the_same_rows(qvd, tmp_path):
     resumed: list[tuple[int, int]] = []
     result = _warm(qvd, saved_cb=lambda rows, total: resumed.append((rows, total)))
 
-    assert resumed[0][0] >= 65_536, f"the retry started over instead of resuming: {resumed[0]}"
+    assert resumed[0][0] >= _CHUNK_ROWS, f"the retry started over instead of resuming: {resumed[0]}"
     assert resumed[-1][0] == _ROWS
     assert _rows_differing(reference, result) == 0
     assert duckdb.sql(f"select count(*) from read_parquet('{result}')").fetchone()[0] == _ROWS

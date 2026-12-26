@@ -330,7 +330,13 @@ async def collect_artifact_payload(db, artifact, *, viewer: Any = UNSCOPED) -> O
         report_payload = {"id": str(report.id), "title": report.title, "theme": report.theme_name}
 
     visualizations = await collect_visualizations(db, artifact, viewer=viewer)
+    # A page that carries the organization's branding shows its logo. The
+    # hosts fed from here (PDF, HTML export, edit validation) draw with no
+    # network, so they are handed the image itself.
+    from app.services.artifact_brand import logo_data_uri
+    logo = await logo_data_uri(db, (getattr(artifact, "content", None) or {}).get("code"))
     return {
+        **({"org": {"logo": logo}} if logo else {}),
         "report": report_payload,
         "visualizations": [{k: v for k, v in viz.items() if k != "applied_params"} for viz in visualizations],
         "files": await collect_files(db, artifact),

@@ -101,7 +101,10 @@ def test_mailbox_is_browsed_live_as_messages(exchange, test_client, create_user,
 
 
 @pytest.mark.e2e
-def test_user_required_connection_reads_as_the_member_not_the_system_identity(
+@pytest.mark.parametrize("role", ["admin", "member"])
+@pytest.mark.parametrize("legacy_credentials", [False, True])
+def test_personal_exchange_requires_own_login(
+    role, legacy_credentials,
     exchange, test_client, create_user, login_user, whoami, create_data_source,
 ):
     admin = create_user()
@@ -109,34 +112,62 @@ def test_user_required_connection_reads_as_the_member_not_the_system_identity(
     org = whoami(token)["organizations"][0]["id"]
     headers = _headers(token, org)
     ds = create_data_source(name="Personal mail", type="exchange_onprem", config=CONFIG,
-                            credentials={"username": "CORP\\service", "password": "system-secret"},
+                            credentials={"username": "CORP\\service", "password": "system-secret"} if legacy_credentials else {},
                             auth_policy="user_required", user_token=token, org_id=org)
     assert test_client.put(f"/api/data_sources/{ds['id']}", json={"is_public": True}, headers=headers).status_code == 200
-    member_headers = _member(test_client, create_user, login_user, headers, org)
+    viewer = headers if role == "admin" else _member(test_client, create_user, login_user, headers, org)
     connection_id = test_client.get(f"/api/data_sources/{ds['id']}/connections", headers=headers).json()[0]["id"]
     files = f"/api/data_sources/{ds['id']}/connections/{connection_id}/files"
     mine = f"/api/connections/{connection_id}/my-credentials"
 
+    def check_identity(expected):
+        active = test_client.get("/api/data_sources/active", params={"include_unconnected": "true"}, headers=viewer)
+        source = next(item for item in active.json() if item["id"] == ds["id"])
+        status = source["connections"][0]["user_status"]
+        assert status["effective_auth"] == expected
+        assert status["has_user_credentials"] == (expected == "user")
+        assert not status.get("can_switch_identity")
+
+    check_identity("none")
+    if role == "admin":
+        details = test_client.get(f"/api/connections/{connection_id}", headers=headers)
+        assert details.json()["management_auth"] == "user"
+
     # Before signing in the member reads nothing — and nothing is sent as the service account.
     exchange.state["identities"].clear()
-    blocked = test_client.get(files, headers=member_headers)
+    blocked = test_client.get(files, headers=viewer)
     assert blocked.status_code == 403 or blocked.json().get("connect_required") is True, blocked.json()
     assert not exchange.state["identities"]
 
-    assert test_client.post(mine, json={"auth_mode": "kerberos", "credentials": {}}, headers=member_headers).status_code == 400
-    assert test_client.post(mine, json={"auth_mode": "ntlm", "credentials": {}}, headers=member_headers).status_code == 422
-    saved = test_client.post(mine, headers=member_headers, json={
+    assert test_client.post(mine, json={"auth_mode": "kerberos", "credentials": {}}, headers=viewer).status_code == 400
+    assert test_client.post(mine, json={"auth_mode": "ntlm", "credentials": {}}, headers=viewer).status_code == 422
+    saved = test_client.post(mine, headers=viewer, json={
         "auth_mode": "ntlm", "credentials": {"username": "CORP\\member", "password": "member-secret"}})
     assert saved.status_code == 200 and "member-secret" not in saved.text, saved.text
 
     exchange.state["identities"].clear()
-    listed = test_client.get(files, headers=member_headers)
+    listed = test_client.get(files, headers=viewer)
     assert listed.status_code == 200 and listed.json()["files"], listed.json()
     assert set(exchange.state["identities"]) == {"CORP\\member"}
 
-    assert test_client.delete(mine, headers=member_headers).status_code == 200
+    check_identity("user")
+    if role == "admin":
+        exchange.state["identities"].clear()
+        probe = test_client.post(f"/api/connections/{connection_id}/test", headers=headers, json={})
+        assert probe.status_code == 200 and probe.json()["success"]
+        assert set(exchange.state["identities"]) == {"CORP\\member"}
+
+    replacement = test_client.post(mine, headers=viewer, json={
+        "auth_mode": "ntlm", "credentials": {"username": "CORP\\other", "password": "other-secret"}})
+    assert replacement.status_code == 200
     exchange.state["identities"].clear()
-    again = test_client.get(files, headers=member_headers)
+    assert test_client.get(files, headers=viewer).status_code == 200
+    assert set(exchange.state["identities"]) == {"CORP\\other"}
+
+    assert test_client.delete(mine, headers=viewer).status_code == 200
+    check_identity("none")
+    exchange.state["identities"].clear()
+    again = test_client.get(files, headers=viewer)
     assert again.status_code == 403 or again.json().get("connect_required") is True, again.json()
     assert not exchange.state["identities"]
 

@@ -6,13 +6,14 @@ accepted them as a personal default, a report/dashboard model, an explicit
 completion model, a fallback target and a routing candidate, and several
 other pickers listed them. These tests pin the server-side contract.
 """
-import asyncio
 import uuid
 
 import pytest
 
 from app.dependencies import async_session_maker
 from app.ee import license as ee_license
+from tests.fixtures.http import auth_headers as _h
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture(autouse=True)
@@ -27,14 +28,6 @@ def _license():
         yield
     finally:
         ee_license._cached_license, ee_license._cache_initialized = saved
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.fixture

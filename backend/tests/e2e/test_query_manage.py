@@ -15,7 +15,6 @@ Run:
     cd backend
     uv run pytest tests/e2e/test_query_manage.py -v
 """
-import asyncio
 import re
 import uuid
 from datetime import datetime, timedelta
@@ -31,10 +30,8 @@ from app.models.user import User
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.http import auth_headers as _auth
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_query(report_id, *, failing_rerun: bool, data_model=None):
@@ -100,10 +97,6 @@ async def _seed_query(report_id, *, failing_rerun: bool, data_model=None):
 
         await db.commit()
         return str(query.id), str(viz.id)
-
-
-def _auth(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.mark.e2e

@@ -1,14 +1,14 @@
 # AGENTS Guidelines for AI layer
 
 ### Purpose
-Concise overview of `@backend/app/ai/` with emphasis on orchestration (`agent_v2.py`), the planner (`planner_v2.py`), tools, and how components fit together.
+Concise overview of `@backend/app/ai/` with emphasis on orchestration (`agent_v2.py`), the planner (`planner_v3.py`), tools, and how components fit together.
 
 ### Structure
 - **ai/**
   - `agent_v2.py`: Primary orchestrator. Streams planning decisions, runs tools with retry/timeout policies, persists snapshots, and emits SSE/WebSocket events.
   - `agent.py`: Legacy orchestrator kept for backward compatibility.
   - `agents/`: Domain agents (e.g., planner, judge, reporter, suggest_instructions).
-    - `planner/`: `planner_v2.py`, prompt builder, state, and related schemas.
+    - `planner/`: `planner_v3.py`, the prompt builder (`prompt_builder_v3.py`, `prompt_parts.py`), state, and related schemas.
     - `judge/`, `reporter/`, `suggest_instructions/`: Specialized sub-agents.
   - `context/`: `ContextHub` and builders for instructions, messages, resources, observations.
   - `tools/`: Tool base classes, metadata, utilities, schemas, and implementations.
@@ -21,10 +21,10 @@ Concise overview of `@backend/app/ai/` with emphasis on orchestration (`agent_v2
   - `schemas/`: Pydantic models for planner, events, and AI-specific DTOs.
 
 ### Data flow (high level)
-`agent_v2.AgentV2` → builds `PlannerInput` from `ContextHub` → `PlannerV2` streams decisions → if action: resolve tool via `ToolRegistry` → execute with `ToolRunner` (retry/timeout) → persist context snapshots/blocks → emit SSE/WebSocket events → optional post-analysis (judge, suggestions) → finalize execution.
+`agent_v2.AgentV2` → builds `PlannerInput` from `ContextHub` → `PlannerV3` streams decisions → if action: resolve tool via `ToolRegistry` → execute with `ToolRunner` (retry/timeout) → persist context snapshots/blocks → emit SSE/WebSocket events → optional post-analysis (judge, suggestions) → finalize execution.
 
 ### Agent loop (in `agent_v2.py`)
-- Initializes: `ContextHub`, `ToolRegistry`, `PlannerV2` (with tool catalog), `ToolRunner` (retry/timeout), `Reporter`, `Judge`, `SuggestInstructions`, SSE queue, and WebSocket handler.
+- Initializes: `ContextHub`, `ToolRegistry`, `PlannerV3` (with tool catalog), `ToolRunner` (retry/timeout), `Reporter`, `Judge`, `SuggestInstructions`, SSE queue, and WebSocket handler.
 - Starts an agent execution and saves an initial context snapshot (schemas/files/messages/resources/instructions).
 - Enters up to N planning iterations:
   - Refreshes warm context and saves a pre-tool snapshot.
@@ -38,11 +38,12 @@ Concise overview of `@backend/app/ai/` with emphasis on orchestration (`agent_v2
   - Circuit breakers: invalid planner output retries, per-tool failure counters, and infinite-success loop guards.
 - After the loop: final snapshot, optional title generation via `Reporter`, late scoring via `Judge`, and graceful finish/error handling.
 
-### Planner (`agents/planner/planner_v2.py`)
-- Single-action planner that streams tokens and incremental decisions.
-- Components: `LLM` wrapper, `PromptBuilder`, `PlannerState`, partial JSON parsing, metrics (`first_token_ms`, `thinking_ms`, token usage).
+### Planner (`agents/planner/planner_v3.py`)
+- Single-action planner on native tool use: the model emits a tool call (or a final text answer), not a JSON envelope.
+- Components: `LLM` wrapper, `PromptBuilderV3` (shared pieces in `PromptParts`), planner state, metrics (`first_token_ms`, `thinking_ms`, token usage).
 - Emits typed events: `planner.tokens`, `planner.decision.partial`, `planner.decision.final`.
-- Resilience: ignores empty/heartbeat chunks and tolerates partial/invalid JSON while constructing a valid `PlannerDecision` with structured errors and defaults.
+- `analysis_complete` comes from the message stop reason and `plan_type` from the chosen tool's category in the catalog.
+- There is one planner. `BOW_PLANNER=v2` used to select the removed JSON-envelope planner; it now only logs a warning.
 
 ### Tools system (`tools/` + `registry.py` + `runner/`)
 - **Definitions**: Tools define a clear input schema and return an observation plus optional result payload.
@@ -71,7 +72,7 @@ Concise overview of `@backend/app/ai/` with emphasis on orchestration (`agent_v2
 1. Add/extend a tool under `tools/implementations/` and register it in `ToolRegistry`.
 2. If needed, add metadata/schemas and utilities under `tools/`.
 3. Update `ContextHub` builders if the planner requires new context.
-4. Adjust `PromptBuilder` or planner schemas when the decision shape changes.
+4. Adjust `PromptBuilderV3` or planner schemas when the decision shape changes.
 5. Orchestrate via `agent_v2.py` (validate tool category, stream events, persist artifacts).
 6. Add tests under `backend/tests/ai` and e2e where tools impact user-visible flows.
 

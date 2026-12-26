@@ -790,7 +790,29 @@ class McpClient(ToolProviderClient):
         if isinstance(e, BaseExceptionGroup):
             for exc in e.exceptions:
                 return McpClient._unwrap_exception(exc)
-        return str(e)
+        msg = str(e).strip()
+        if msg:
+            return msg
+        # Timeouts and dropped connections (httpx.ConnectTimeout, ReadTimeout,
+        # TimeoutError...) often carry no text: name the type, and the first
+        # message found down the cause chain, so the user never sees a blank.
+        name = type(e).__name__
+        seen = {id(e)}
+        inner = e.__cause__ or e.__context__
+        while inner is not None and id(inner) not in seen:
+            seen.add(id(inner))
+            inner_msg = str(inner).strip()
+            if inner_msg:
+                return f"{name}: {inner_msg}"
+            inner = inner.__cause__ or inner.__context__
+        if McpClient._is_timeout(e):
+            return f"{name} (the server did not respond in time; check that it is reachable from this server)"
+        return name
+
+    @staticmethod
+    def _is_timeout(e: BaseException) -> bool:
+        import httpx
+        return isinstance(e, (TimeoutError, httpx.TimeoutException))
 
     def _detect_content_type(self, data: Any) -> str:
         """Detect whether data is tabular, text, or generic JSON.
@@ -876,6 +898,7 @@ class McpClient(ToolProviderClient):
                     "message": f"Connected to MCP server. {tool_count} tool(s) available.",
                 }
         except BaseException as e:
+            logger.warning("MCP test connection failed", exc_info=True)
             return {
                 "success": False,
                 "message": f"Failed to connect to MCP server: {self._unwrap_exception(e)}",

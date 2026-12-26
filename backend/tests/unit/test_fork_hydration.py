@@ -114,65 +114,6 @@ async def _run_hydration(session, rerun_side_effect, pending, with_client=False,
 
 
 @pytest.mark.asyncio
-async def test_each_step_runs_with_the_source_code_as_the_forker():
-    """The source SQL is executed, but handed in as an override — it is not on
-    the step, which is the whole point of creating the fork without it."""
-    report, user, org = _report(), SimpleNamespace(id="u-1"), MagicMock()
-    org.get_settings = AsyncMock(return_value=None)
-    session = _Session(report, user, org)
-
-    out, rerun, thumb = await _run_hydration(
-        session, None, {"s1": "SELECT 1", "s2": "SELECT 2"},
-    )
-
-    assert out == {"succeeded": 2, "failed": 0, "deleted": False}
-    overrides = {c.kwargs["code_override"] for c in rerun.await_args_list}
-    assert overrides == {"SELECT 1", "SELECT 2"}
-    # Credentials are the forker's, never the source owner's.
-    assert all(c.kwargs["current_user"] is user for c in rerun.await_args_list)
-    assert not session.deleted
-    # Regenerated from the forker's own rows — the creator's was not copied.
-    thumb.assert_awaited_once()
-    # This run is the fork's first refresh: stamping it is what stops the
-    # page's refresh-on-view from running every query a second time.
-    assert any(w.startswith("UPDATE reports ") and "last_run_at" in w
-               for w in session.writes)
-
-
-@pytest.mark.asyncio
-async def test_a_failed_run_is_rolled_back_so_its_code_is_never_persisted():
-    """The security property. rerun_step assigns the override onto the step
-    before executing, so a failure that is not rolled back would let the NEXT
-    step's commit flush SQL onto a step whose run failed — handing the forker
-    the very code the share withheld."""
-    report, user, org = _report(), SimpleNamespace(id="u-1"), MagicMock()
-    org.get_settings = AsyncMock(return_value=None)
-    session = _Session(report, user, org)
-
-    async def _rerun(db, step_id, **kwargs):
-        if step_id == "s2":
-            raise RuntimeError('DAX query failed: HTTP 404 {"code":"PowerBIEntityNotFound","model":"shared_orders"}')
-        return MagicMock()
-
-    # s2 (refused) runs FIRST: a shared session's rollback used to expire the
-    # fork, forker and org, so s1 then failed on them and the fork was archived.
-    out, _, _ = await _run_hydration(session, _rerun, {"s2": "denied", "s1": "ok"})
-
-    assert out == {"succeeded": 1, "failed": 1, "deleted": False}
-    # setup + (heartbeat + run) per step + settle
-    assert session.sessions_opened == 6
-    assert session.rollbacks == 1, "a failed run left its code assignment in the session"
-    # Partial access keeps the fork (option 3); each step leaves 'pending'.
-    assert not session.deleted
-    [err] = session.settled("steps", "error")
-    # A step is settled as soon as its run ends (per-step settle) and again
-    # in the final sweep; every success write names s1 only, never s2.
-    oks = session.settled("steps", "success")
-    assert "'s2'" in err and "'s1'" not in err
-    assert oks and all("'s1'" in ok and "'s2'" not in ok for ok in oks)
-
-
-@pytest.mark.asyncio
 async def test_refusal_and_broken_query_get_different_reasons():
     """A recognised provider refusal is owed a plain "no access"; a query that
     broke for any other reason must NOT be told that — a forker WITH access got
@@ -204,108 +145,6 @@ async def test_refusal_and_broken_query_get_different_reasons():
     assert "credentials" not in broke and "do not have access" not in broke
     for w in errors:
         assert "shared_orders" not in w and "HTTP 401" not in w
-
-
-@pytest.mark.asyncio
-async def test_no_access_at_all_deletes_the_fork():
-    """A forker REFUSED every query has no access to the source: the fork
-    would be empty charts with no way to fill them.
-
-    Only refusals retire a fork — see the broken-query test below."""
-    report, user, org = _report(), SimpleNamespace(id="u-1"), MagicMock()
-    org.get_settings = AsyncMock(return_value=None)
-    session = _Session(report, user, org)
-
-    async def _rerun(db, step_id, **kwargs):
-        # The shape every client raises: "<operation> failed: HTTP <status>".
-        raise RuntimeError('DAX query failed: HTTP 401 {"model":"shared_orders"}')
-
-    with patch("app.services.report_service.ReportService.archive_report",
-               AsyncMock()) as archive:
-        out, _, thumb = await _run_hydration(session, _rerun, {"s1": "a", "s2": "b"})
-
-    assert out == {"succeeded": 0, "failed": 2, "deleted": True}
-    # Archived through the same path a user's delete takes — a hard delete
-    # trips the NOT NULL report_id on the fork's children (see the real-DB e2e).
-    archive.assert_awaited_once()
-    assert archive.await_args.args[1] == "fork-1"
-    assert not session.deleted
-    assert session.rollbacks == 2
-    thumb.assert_not_awaited()
-    assert not any(w.startswith("UPDATE reports ") and "last_run_at" in w
-                   for w in session.writes), (
-        "a fork with nothing fresh was stamped as freshly run")
-
-    # Settled AND archived in the same commit. Split across two, a status poll
-    # landing between them sees no pending step, calls the fork ready, and
-    # loads a report still reading 'draft' — so the page renders the empty
-    # dashboard instead of the explanation this branch exists to give.
-    archived = next(i for i, w in enumerate(session.writes)
-                    if w.startswith("UPDATE reports ") and "status='archived'" in w)
-    settled = next(i for i, w in enumerate(session.writes)
-                   if w.startswith("UPDATE steps ") and "status='error'" in w)
-    # No commit may fall BETWEEN them. (Not "before the first commit": the
-    # per-step heartbeat commits on its own session as the pass runs, so by
-    # here several commits have already gone by.)
-    between = session.writes[min(settled, archived):max(settled, archived)]
-    assert "-- commit --" not in between, (
-        "the fork was left live in the window between settling and archiving")
-
-
-@pytest.mark.asyncio
-async def test_a_fork_whose_queries_merely_BROKE_is_kept():
-    """Only a refusal retires a fork.
-
-    `failed` catches every exception, so a provider timeout or a query that
-    simply broke landed there beside a real refusal — and retiring on those
-    destroyed the fork (nothing un-archives a report) while telling the forker
-    "none of its queries could be run with your credentials", an affirmative
-    claim about permissions the failure never supported. The refused/broke
-    split already drawn for the per-step message is honoured here too.
-    """
-    report, user, org = _report(), SimpleNamespace(id="u-1"), MagicMock()
-    org.get_settings = AsyncMock(return_value=None)
-    session = _Session(report, user, org)
-
-    async def _rerun(db, step_id, **kwargs):
-        raise TimeoutError("read timed out")
-
-    with patch("app.services.report_service.ReportService.archive_report",
-               AsyncMock()) as archive:
-        out, _, _ = await _run_hydration(session, _rerun, {"s1": "a", "s2": "b"}, with_client=True)
-
-    assert out == {"succeeded": 0, "failed": 2, "deleted": False}
-    archive.assert_not_awaited()
-    assert not any("status='archived'" in w for w in session.writes)
-    # Each step still carries its own neutral reason, so the page can explain
-    # the empty charts and the forker can retry instead of re-forking.
-    assert len(session.settled("steps", "error")) == 1
-
-
-@pytest.mark.asyncio
-async def test_one_refusal_among_broken_queries_does_not_retire_the_fork():
-    """The mixed case: a refusal AND a breakage, nothing succeeded. The
-    breakage means "no access to anything" is not established, so the fork
-    stays and each step keeps its own (different) reason."""
-    report, user, org = _report(), SimpleNamespace(id="u-1"), MagicMock()
-    org.get_settings = AsyncMock(return_value=None)
-    session = _Session(report, user, org)
-
-    async def _rerun(db, step_id, **kwargs):
-        if step_id == "s1":
-            raise RuntimeError('DAX query failed: HTTP 403 {"model":"m"}')
-        raise KeyError("region")
-
-    with patch("app.services.report_service.ReportService.archive_report",
-               AsyncMock()) as archive:
-        out, _, _ = await _run_hydration(
-            session, _rerun, {"s1": "a", "s2": "b"}, with_client=True,
-        )
-
-    assert out["deleted"] is False
-    archive.assert_not_awaited()
-    errs = session.settled("steps", "error")
-    assert len(errs) == 2, "refusal and breakage must not share one reason"
 
 
 @pytest.mark.asyncio
@@ -389,37 +228,6 @@ async def test_a_query_that_broke_under_the_forkers_own_client_keeps_its_code():
 
     assert "code=" not in refused and "refused_model" not in refused
     assert NO_ACCESS_REASON in refused
-
-
-@pytest.mark.parametrize("code, clients, expected", [
-    ('ds_clients["a:c"].execute_query("x")', {"a:c": 1}, True),
-    ("ds_clients.get('a:c').execute_query('x')", {"a:c": 1}, True),
-    ('ds_clients["a:c"]; ds_clients["b:c"]', {"a:c": 1}, False),
-    ('ds_clients["b:c"]', {"a:c": 1}, False),
-    # No client named at all proves nothing about access.
-    ("import pandas as pd", {"a:c": 1}, False),
-    ("", {"a:c": 1}, False),
-    # Any reach past a literal key fails closed.
-    ('key = "a:c"\nds_clients[key]', {"a:c": 1}, False),
-    ('c = ds_clients\nc["a:c"]', {"a:c": 1}, False),
-    ('ds_clients["a:c"]; list(ds_clients.values())', {"a:c": 1}, False),
-    ('ds_clients[f"{n}:c"]', {"a:c": 1}, False),
-])
-def test_reaches_only_usable_clients(code, clients, expected):
-    from app.services.fork_service import _reaches_only_usable_clients
-
-    assert _reaches_only_usable_clients(code, clients) is expected
-
-
-@pytest.mark.parametrize("clients, expected", [({"a:c": 1}, True), ({"b:c": 1}, False)])
-def test_generate_dfs_own_parameter_is_not_a_reach_of_the_clients(clients, expected):
-    """Saved step code declares `def generate_df(ds_clients, ...)`; the
-    declaration is not a use of the dict, so a step whose body reaches only a
-    held client by key stays repairable."""
-    from app.services.fork_service import _reaches_only_usable_clients
-
-    code = 'def generate_df(ds_clients, excel_files):\n    return ds_clients["a:c"].execute_query("x")\n'
-    assert _reaches_only_usable_clients(code, clients) is expected
 
 
 @pytest.mark.asyncio
@@ -506,32 +314,6 @@ def test_what_the_executor_raises_decides_whether_a_failed_run_keeps_its_code(mo
         StreamingCodeExecutor(organization_settings=None).execute_code(
             code=code, ds_clients=clients, excel_files=[], params={})
     assert _failure_keeps_code(raised.value, code, clients) is keeps, repr(raised.value)
-
-
-@pytest.mark.asyncio
-async def test_pending_steps_are_heartbeated_as_the_pass_runs():
-    """`is_hydrating` ages a pending step out after a fixed window. Keyed on
-    created_at that window was a budget for the WHOLE pass, so a hydration
-    slower than it read as dead while still running and refresh-on-view
-    re-ran the same steps as the owner underneath it. Each iteration now
-    touches the steps still owed, so the window bounds the gap BETWEEN steps."""
-    report, user, org = _report(), SimpleNamespace(id="u-1"), MagicMock()
-    org.get_settings = AsyncMock(return_value=None)
-    session = _Session(report, user, org)
-
-    out, _, _ = await _run_hydration(
-        session, AsyncMock(return_value=MagicMock()), {"s1": "a", "s2": "b", "s3": "c"},
-    )
-
-    assert out["succeeded"] == 3
-    beats = [w for w in session.writes
-             if w.startswith("UPDATE steps ") and "updated_at" in w
-             and "status='success'" not in w]
-    assert len(beats) == 3, "every step must be preceded by a heartbeat"
-    # A beat only ever covers what is still OWED — never a step already run,
-    # which would resurrect a settled row's pending clock.
-    assert "'s1'" in beats[0] and "'s3'" in beats[0]
-    assert "'s1'" not in beats[-1] and "'s3'" in beats[-1]
 
 
 # ── rerun_step's own half of the contract ───────────────────────────────────

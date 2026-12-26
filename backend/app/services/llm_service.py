@@ -1,3 +1,4 @@
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from fastapi import HTTPException
@@ -9,20 +10,26 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.settings.config import settings
 from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROVIDER_TYPES
-from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
-from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, LLMModelSchema, LLMProviderCreate, LLMProviderTestConnection
+from app.models.llm_model import (
+    LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW, GENERAL_CHAT_EXCLUDED_KINDS,
+    NON_CHAT_MODEL_KINDS, TRANSCRIPTION_KIND,
+)
+from app.schemas.llm_schema import LLMModelSchema, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
 from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
 from app.ai.llm.header_injection import validate_header_config
 from app.dependencies import async_session_maker
 from datetime import datetime
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 import json
 from app.core.telemetry import telemetry
 from app.core.url_safety import UnsafeURLError, check_admin_url
 from app.ee.audit.service import audit_service
 from app.errors import AppError, ErrorCode
 from app.settings.logging_config import get_logger
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.schemas.llm_schema import ModelReasoningUpdate
 
 logger = get_logger(__name__)
 
@@ -103,6 +110,11 @@ def _reject_image_model(model) -> None:
             status_code=400,
             detail="Image-generation models cannot be used for chat. Choose a chat model.",
         )
+    if getattr(model, "model_kind", "chat") == TRANSCRIPTION_KIND:
+        raise HTTPException(
+            status_code=400,
+            detail="Transcription models cannot be used for chat. Choose a chat model.",
+        )
 
 
 def _reject_decision_model(model, what: str) -> None:
@@ -112,9 +124,47 @@ def _reject_decision_model(model, what: str) -> None:
         raise HTTPException(status_code=400, detail=f"Decision models do not take {what}.")
 
 
+def _catalog_model(provider_type: str, model_id: str) -> dict | None:
+    return next((m for m in LLM_MODEL_DETAILS
+                 if m["model_id"] == model_id and m["provider_type"] == provider_type), None)
+
+
+def _resolve_model_kind(provider_type: str, model) -> str:
+    """What a model being tested or saved is for. ``model`` is a dict or a
+    schema object.
+
+    The catalog knows what its own models are, so a client need not say. Then
+    what the client did say. A provider that serves decision models only makes
+    a model nobody labelled a decision model; one labelled chat is left as it
+    is, for _prepare_decision_model to refuse."""
+    from app.ai.llm.decisions import DECISION_ONLY_PROVIDER_TYPES
+    if isinstance(model, dict):
+        model_id, stated = model.get("model_id"), model.get("model_kind")
+    else:
+        # A schema fills in "chat" for a field that was never sent.
+        model_id = model.model_id
+        stated = model.model_kind if "model_kind" in model.model_fields_set else None
+    known = (_catalog_model(provider_type, model_id) or {}).get("model_kind")
+    if known:
+        return known
+    return stated or ("decision" if provider_type in DECISION_ONLY_PROVIDER_TYPES else "chat")
+
+
+def _prepare_model_kind(provider_type: str, model) -> str:
+    """Settle a model's kind before it is tested or saved, and return it."""
+    kind = _resolve_model_kind(provider_type, model)
+    if isinstance(model, dict):
+        model["model_kind"] = kind
+    else:
+        model.model_kind = kind
+    _prepare_decision_model(provider_type, model)
+    return kind
+
+
 def _prepare_decision_model(provider_type: str, model) -> None:
     """Validate a decision model about to be created on ``provider_type`` and
-    normalize its config. ``model`` is a dict or a schema object."""
+    normalize its config. ``model`` is a dict or a schema object, its kind
+    already settled (_prepare_model_kind)."""
     from app.ai.llm.decisions import (
         DECISION_ONLY_PROVIDER_TYPES, DECISION_PROVIDER_TYPES, FOUNDRY_DECISION_PATH,
         is_foundry_decision_1, validate_settings,
@@ -220,7 +270,7 @@ class LLMService:
         # Reject decision models on providers with no decision API before
         # anything is persisted.
         for m in models or []:
-            _prepare_decision_model(provider_data.provider_type, m)
+            _prepare_model_kind(provider_data.provider_type, m)
             if "config" in m:
                 m["config"] = _without_proxy_facts(m["config"])
 
@@ -237,6 +287,7 @@ class LLMService:
             models = await litellm_sync_service.prepare_new_provider(provider, models)
 
         # Persist the provider first so duplicate name errors are caught cleanly here
+        await self._release_deleted_provider_name(db, org_id, provider_name)
         db.add(provider)
         try:
             await db.commit()
@@ -381,6 +432,8 @@ class LLMService:
             from app.services.litellm_sync_service import disable_auto_sync
             auto_sync_disabled = disable_auto_sync(provider)
 
+        if update_data.get("name"):
+            await self._release_deleted_provider_name(db, organization.id, update_data["name"])
         db.add(provider)
         try:
             await db.commit()
@@ -445,7 +498,20 @@ class LLMService:
         )).unique().scalar_one_or_none()
         if provider is None:
             raise HTTPException(status_code=404, detail="Provider not found")
-        _prepare_decision_model(provider.provider_type, model)
+        _prepare_model_kind(provider.provider_type, model)
+        is_transcription = (getattr(model, "model_kind", None) or "chat") == TRANSCRIPTION_KIND
+        if is_transcription:
+            from app.services import voice_transcription
+            if provider.provider_type not in voice_transcription.TRANSCRIPTION_PROVIDER_TYPES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Transcription models can be added to OpenAI and Azure providers only.",
+                )
+            if model.is_default or model.is_small_default:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Transcription models cannot be set as the default or small default model.",
+                )
 
         dup = (await db.execute(
             select(LLMModel)
@@ -459,6 +525,13 @@ class LLMService:
                 status_code=409,
                 detail=f"Model '{model.model_id}' already exists on this provider",
             )
+
+        if is_transcription:
+            # The model is saved enabled, and an enabled transcription model is
+            # one that answers: voice messages would otherwise fail one by one.
+            tested = await voice_transcription.test_unsaved(provider, model.model_id)
+            if not tested["success"]:
+                raise HTTPException(status_code=400, detail=tested["message"])
 
         if model.is_default:
             for row in (await db.execute(
@@ -504,12 +577,56 @@ class LLMService:
         )
         # Same NULL-window guard as _create_models: a custom model with no
         # explicit size gets the conservative default, never NULL.
-        if row.is_custom and row.context_window_tokens is None:
+        if row.is_custom and row.context_window_tokens is None and not is_transcription:
             row.context_window_tokens = DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
         db.add(row)
         await db.commit()
         await db.refresh(row)
         return row
+
+    async def voice_transcription_status(self, db: AsyncSession, organization: Organization) -> dict:
+        """The voice-message model choice and what it resolves to (see
+        app.services.voice_transcription)."""
+        from app.services import voice_transcription as voice
+
+        # A transcription model the catalog brings is there before anyone has
+        # opened a model list (the usual moment of the sync).
+        await self._sync_catalog_models(db, organization)
+        models = await voice.enabled_transcription_models(db, str(organization.id))
+        setting = await voice.voice_setting(db, str(organization.id))
+        effective = voice.choose(setting, models)
+        return {
+            "setting": setting,
+            "effective_model_id": str(effective.id) if effective else None,
+            "automatic_model_id": str(models[0].id) if models else None,
+            # A chosen model that was disabled or removed: voice is off until
+            # the admin picks again.
+            "setting_unavailable": bool(setting and setting != voice.VOICE_OFF and effective is None),
+            "models": [
+                {"id": str(m.id), "name": m.name, "model_id": m.model_id,
+                 "provider_name": m.provider.name, "provider_type": m.provider.provider_type}
+                for m in models
+            ],
+            "suggestions": voice.MODEL_SUGGESTIONS,
+        }
+
+    async def test_transcription_model(
+        self, db: AsyncSession, organization: Organization, provider_id: str, model_id: str,
+    ) -> dict:
+        from app.services import voice_transcription as voice
+
+        provider = (await db.execute(
+            select(LLMProvider)
+            .filter(LLMProvider.id == str(provider_id))
+            .filter(LLMProvider.organization_id == organization.id)
+            .filter(LLMProvider.deleted_at == None)  # noqa: E711
+        )).unique().scalar_one_or_none()
+        if provider is None:
+            raise HTTPException(status_code=404, detail="Provider not found")
+        if provider.provider_type not in voice.TRANSCRIPTION_PROVIDER_TYPES:
+            return {"success": False, "transcript": None,
+                    "message": "Transcription models can be added to OpenAI and Azure providers only."}
+        return await voice.test_unsaved(provider, model_id)
 
     async def update_model(
         self,
@@ -1023,7 +1140,7 @@ class LLMService:
             .filter(LLMModel.deleted_at == None)  # noqa: E711
             .filter(LLMModel.is_enabled == True)  # noqa: E712
             .filter(LLMModel.supports_image_generation == False)  # noqa: E712
-            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+            .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
             .filter(LLMProvider.deleted_at == None)  # noqa: E711
             .filter(LLMProvider.is_enabled == True)  # noqa: E712
         )
@@ -1236,6 +1353,19 @@ class LLMService:
             }
             for m in models
         ]
+
+    @staticmethod
+    async def _release_deleted_provider_name(db: AsyncSession, organization_id: str, name: str) -> None:
+        """Names are unique per organization, deleted providers included. Let a
+        new provider take the name of one that was deleted."""
+        with db.no_autoflush:  # the taker's row is written after this
+            await db.execute(
+                update(LLMProvider)
+                .where(LLMProvider.organization_id == str(organization_id), LLMProvider.name == name,
+                       LLMProvider.deleted_at.is_not(None))
+                .values(name=LLMProvider.name + " (deleted " + LLMProvider.id + ")")
+                .execution_options(synchronize_session=False)
+            )
 
     async def delete_provider(
         self,
@@ -1474,7 +1604,22 @@ class LLMService:
         ``kind`` is "chat" (default — every picker), "decision" (decision models
         only) or "all" (the admin table and name lookups). Decision models are
         excluded server-side so no client picker can offer one for chat."""
-        # First, get all active providers
+        await self._sync_catalog_models(db, organization)
+
+        # Get all models with filters
+        query = select(LLMModel).join(LLMModel.provider).filter(
+            LLMProvider.organization_id == organization.id
+        ).filter(
+            LLMProvider.deleted_at == None
+        ).filter(
+            LLMModel.deleted_at == None
+        ).filter(
+            LLMProvider.is_enabled == True
+        )
+        return await self._filtered_models(db, organization, current_user, query, is_enabled, kind, manage_scope)
+
+    async def _sync_catalog_models(self, db: AsyncSession, organization: Organization) -> None:
+        """Bring the organization's providers up to date with the catalog."""
         providers = await db.execute(
             select(LLMProvider)
             .filter(LLMProvider.organization_id == organization.id)
@@ -1498,21 +1643,11 @@ class LLMService:
 
         await db.commit()
 
-        # Get all models with filters
-        query = select(LLMModel).join(LLMModel.provider).filter(
-            LLMProvider.organization_id == organization.id
-        ).filter(
-            LLMProvider.deleted_at == None
-        ).filter(
-            LLMModel.deleted_at == None
-        ).filter(
-            LLMProvider.is_enabled == True
-        )
-        
+    async def _filtered_models(self, db, organization, current_user, query, is_enabled, kind, manage_scope):
         if is_enabled is not None:
             query = query.filter(LLMModel.is_enabled == is_enabled)
         if kind == "chat":
-            query = query.filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+            query = query.filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
         elif kind == "decision":
             # The general-purpose decision selector cannot bind a per-agent question.
             query = query.filter(LLMModel.model_kind == "decision", LLMProvider.provider_type != "bow_decision")
@@ -1745,6 +1880,14 @@ class LLMService:
             raise HTTPException(status_code=400, detail="Cannot disable models that are set as default or small default")
         if not enabled:
             await self._ensure_not_group_default(db, organization, [str(model.id)])
+
+        if enabled and not model.is_enabled and model.model_kind == TRANSCRIPTION_KIND:
+            # Turning voice on: prove the model answers first (Azure Speech is
+            # not on every resource), so the switch never lies.
+            from app.services import voice_transcription
+            tested = await voice_transcription.test_model(model)
+            if not tested["success"]:
+                raise HTTPException(status_code=400, detail=tested["message"])
 
         restricted_now = False
         if as_manager and enabled and not model.is_enabled and not model.is_restricted:
@@ -2557,6 +2700,11 @@ class LLMService:
             )).scalars().all()
             if decision_ids:
                 raise HTTPException(status_code=400, detail="Decision models cannot be in the fallback order.")
+            transcription_ids = (await db.execute(
+                select(LLMModel.id).filter(LLMModel.id.in_(ids), LLMModel.model_kind == TRANSCRIPTION_KIND)
+            )).scalars().all()
+            if transcription_ids:
+                raise HTTPException(status_code=400, detail="Transcription models cannot be in the fallback order.")
 
         settings = await organization.get_settings(db)
         cfg = dict(settings.config or {})
@@ -2605,15 +2753,7 @@ class LLMService:
         has_small_default_model = existing_small_default.scalars().first() is not None
 
         def _catalog_details(model: dict) -> dict | None:
-            return next(
-                (
-                    catalog_model
-                    for catalog_model in LLM_MODEL_DETAILS
-                    if catalog_model["model_id"] == model["model_id"]
-                    and catalog_model["provider_type"] == provider.provider_type
-                ),
-                None
-            )
+            return _catalog_model(provider.provider_type, model["model_id"])
 
         def _incoming_model_is_enabled(model: dict, model_details: dict | None) -> bool:
             if provider.is_preset and model_details and not model.get("is_custom", False):
@@ -2621,7 +2761,7 @@ class LLMService:
             return model.get("is_enabled", True)
 
         for model in models:
-            _prepare_decision_model(provider.provider_type, model)
+            _prepare_model_kind(provider.provider_type, model)
 
         desired_default_model_id = None
         desired_small_default_model_id = None
@@ -2680,13 +2820,13 @@ class LLMService:
                 (model_details or {}).get("supports_image_generation")
                 or model.get("supports_image_generation")
             )
-            # Decision models are not chat models either.
+            # Decision and transcription models are not chat models either.
             is_decision = (
-                (model_details or {}).get("model_kind") == "decision"
-                or model.get("model_kind") == "decision"
+                (model_details or {}).get("model_kind") in GENERAL_CHAT_EXCLUDED_KINDS
+                or model.get("model_kind") in GENERAL_CHAT_EXCLUDED_KINDS
             )
-            if (model_details or {}).get("model_kind") == "decision":
-                db_model.model_kind = "decision"
+            if (model_details or {}).get("model_kind") in NON_CHAT_MODEL_KINDS:
+                db_model.model_kind = model_details["model_kind"]
 
             # Only set as default if there's no existing default and this model should be default
             if is_image_gen or is_decision:
@@ -3301,14 +3441,12 @@ class LLMService:
                 context_window_tokens_override = getattr(model, "context_window_tokens_override", None)
                 context_window_tokens = self._resolve_context_window(context_window_tokens_override, context_window_tokens)
 
-                kind = (catalog or {}).get("model_kind") or getattr(model, "model_kind", None) or "chat"
-                if kind == "decision":
-                    model.model_kind = "decision"
-                    _prepare_decision_model(provider.provider_type, model)
+                kind = _prepare_model_kind(provider.provider_type, model)
                 # Set as default if org has no default and this model is enabled
-                # (never a decision model — it cannot chat).
-                should_be_default = not has_default_model and model.is_enabled and kind != "decision"
-                should_be_small_default = not has_small_default_model and model.is_enabled and kind != "decision"
+                # (never a decision or transcription model — they cannot chat).
+                is_chat = kind not in GENERAL_CHAT_EXCLUDED_KINDS
+                should_be_default = not has_default_model and model.is_enabled and is_chat
+                should_be_small_default = not has_small_default_model and model.is_enabled and is_chat
 
                 db_model = LLMModel(
                     name=model.name or (catalog["name"] if catalog else None) or model.model_id,
@@ -3375,6 +3513,11 @@ class LLMService:
             raise HTTPException(
                 status_code=400,
                 detail="Image-generation models cannot be set as the default or small default model.",
+            )
+        if getattr(default_model, "model_kind", "chat") == TRANSCRIPTION_KIND:
+            raise HTTPException(
+                status_code=400,
+                detail="Transcription models cannot be set as the default or small default model.",
             )
 
         org_models = await db.execute(
@@ -3469,7 +3612,7 @@ class LLMService:
             .filter(LLMModel.deleted_at == None)
             .filter(LLMModel.is_enabled == True)
             .filter(LLMModel.supports_image_generation == False)
-            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+            .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
             .filter(LLMProvider.deleted_at == None)
             .filter(LLMProvider.is_enabled == True)
         )
@@ -3517,7 +3660,7 @@ class LLMService:
                 .filter(LLMModel.organization_id == organization.id)
                 .filter(getattr(LLMModel, "is_small_default") == True)
                 .filter(LLMModel.is_enabled == True)
-                .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+                .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
             )).scalars().first()
             # .first() so a duplicated small-default flag resolves to one model
             # instead of raising MultipleResultsFound on the hot completion path.
@@ -3534,7 +3677,7 @@ class LLMService:
             .filter(LLMModel.organization_id == organization.id)
             .filter(LLMModel.is_default == True)
             .filter(LLMModel.is_enabled == True)
-            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+            .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
         )).scalars().first()
         if await _usable(default_model):
             return _out(default_model, "org")
@@ -3551,7 +3694,7 @@ class LLMService:
             .filter(LLMModel.is_enabled == True)
             .filter(LLMModel.deleted_at == None)
             .filter(LLMModel.supports_image_generation == False)
-            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+            .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
             .filter(LLMProvider.is_enabled == True)
             .filter(LLMProvider.deleted_at == None)
             .order_by(LLMModel.is_restricted.asc(), LLMModel.created_at.asc(), LLMModel.id.asc())
@@ -3605,7 +3748,7 @@ class LLMService:
                     .filter(LLMModel.deleted_at == None)
                     .filter(LLMModel.is_enabled == True)
                     .filter(LLMModel.supports_image_generation == False)
-                    .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+                    .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
                     .filter(LLMProvider.deleted_at == None)
                     .filter(LLMProvider.is_enabled == True)
                 )
@@ -3694,7 +3837,7 @@ class LLMService:
                 .filter(LLMModel.deleted_at == None)
                 .filter(LLMModel.is_enabled == True)
                 .filter(LLMModel.supports_image_generation == False)
-                .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
+                .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
                 .filter(LLMProvider.deleted_at == None)
                 .filter(LLMProvider.is_enabled == True)
             )
@@ -4111,6 +4254,27 @@ class LLMService:
 
         return provider_obj, stored_provider
 
+    async def _test_decision_model(self, model: LLMModel) -> dict:
+        """Ask a decision model one yes/no question."""
+        from app.ai.llm.decisions import DecisionError
+        try:
+            llm = LLM(model, usage_session_maker=async_session_maker)
+            res = await llm.decide(
+                "The customer wrote: 'My card was charged twice and I want a refund.'",
+                [{"type": "predicate", "name": "refund_request",
+                  "instructions": "Is the customer asking for a refund?"}],
+                usage_scope="decision.test", should_record=False,
+            )
+        except (DecisionError, UnsafeURLError) as exc:
+            return {"success": False, "message": str(exc)}
+        ok = (res.by_name().get("refund_request") or {}).get("type") == "predicate"
+        return {
+            "success": ok,
+            "message": (f"Decision model answered in {res.latency_ms} ms" if ok
+                        else "The decision model declined the test question."),
+            "checks": [{"name": "decision", "success": ok}],
+        }
+
     async def test_connection(
         self,
         db: AsyncSession,
@@ -4128,39 +4292,55 @@ class LLMService:
             as_manager=as_manager,
         )
 
-        # Choose a model to test from user-provided list, preferring default or custom
+        # Settle what each offered model is before choosing: a decision model is
+        # asked a yes/no question, never sent a chat, and one that can answer
+        # neither (transcription, images) says nothing about the connection.
+        offered = []
+        try:
+            for m in provider.models or []:
+                if not m.get("is_enabled", True) or not m.get("model_id"):
+                    continue
+                m = dict(m)
+                m["model_kind"] = _prepare_model_kind(provider.provider_type, m)
+                images = (m.get("supports_image_generation")
+                          or (_catalog_model(provider.provider_type, m["model_id"]) or {}).get("supports_image_generation"))
+                if m["model_kind"] != TRANSCRIPTION_KIND and not images:
+                    offered.append(m)
+        except HTTPException as exc:
+            return {"success": False, "message": str(exc.detail)}
+
+        def _as_model(m: dict) -> LLMModel:
+            return LLMModel(
+                name=m.get("name") or m["model_id"],
+                model_id=m["model_id"],
+                provider=provider_obj,
+                organization_id=organization.id,
+                is_enabled=True,
+                is_custom=m.get("is_custom", False),
+                is_preset=m.get("is_preset", False),
+                is_default=False,
+                model_kind=m["model_kind"],
+                config=m.get("config") if m["model_kind"] == "decision" else None,
+            )
+
         selected_model = None
-        if provider.models:
-            # Try catalog default first among provided models
+        extra_decision_model = None
+        if offered:
             catalog_default = next(
                 (m for m in LLM_MODEL_DETAILS if m["provider_type"] == provider.provider_type and m.get("is_default")),
-                None
-            )
-            preferred = None
-            if catalog_default is not None:
-                preferred = next((m for m in provider.models if m.get("model_id") == catalog_default["model_id"] and m.get("is_enabled", True)), None)
-
-            # Prefer an explicitly default and enabled model from payload if still not found
-            if not preferred:
-                preferred = next((m for m in provider.models if m.get("is_default") and m.get("is_enabled", True)), None)
-            # Otherwise prefer any enabled custom model
-            if not preferred:
-                preferred = next((m for m in provider.models if m.get("is_custom", False) and m.get("is_enabled", True)), None)
-            # Otherwise prefer any enabled model
-            if not preferred:
-                preferred = next((m for m in provider.models if m.get("is_enabled", True)), None)
-
-            if preferred:
-                selected_model = LLMModel(
-                    name=preferred.get("name") or preferred.get("model_id"),
-                    model_id=preferred["model_id"],
-                    provider=provider_obj,
-                    organization_id=organization.id,
-                    is_enabled=True,
-                    is_custom=preferred.get("is_custom", False),
-                    is_preset=preferred.get("is_preset", False),
-                    is_default=False
-                )
+                {}
+            ).get("model_id")
+            # A chat model speaks for the connection when there is one; then
+            # the catalog's default, the payload's default, and any custom row.
+            preferred = min(offered, key=lambda m: (
+                m["model_kind"] == "decision", m["model_id"] != catalog_default,
+                not m.get("is_default"), not m.get("is_custom")))
+            selected_model = _as_model(preferred)
+            if preferred["model_kind"] != "decision":
+                # An added decision model talks to another API of the same
+                # endpoint, which the chat test does not reach.
+                added = next((m for m in offered if m["model_kind"] == "decision" and m.get("is_custom")), None)
+                extra_decision_model = _as_model(added) if added else None
 
         # Fallback to default/first enabled model for the provider type
         if selected_model is None:
@@ -4190,30 +4370,12 @@ class LLMService:
 
         # Run a lightweight connection test against the LLM client
         logger.info("Testing LLM connection with model: model_id=%s, provider_type=%s", selected_model.model_id, provider.provider_type)
+        if selected_model.model_kind == "decision":
+            return await self._test_decision_model(selected_model)
         try:
             llm = LLM(selected_model, usage_session_maker=async_session_maker)
         except UnsafeURLError as e:
             return {"success": False, "message": str(e)}
-        if getattr(selected_model, "model_kind", "chat") == "decision":
-            # Decision-only provider (TypeSafe): one yes/no question, no chat.
-            from app.ai.llm.decisions import DecisionError
-            try:
-                res = await llm.decide(
-                    "The customer wrote: 'My card was charged twice and I want a refund.'",
-                    [{"type": "predicate", "name": "refund_request",
-                      "instructions": "Is the customer asking for a refund?"}],
-                    usage_scope="decision.test", should_record=False,
-                )
-            except DecisionError as exc:
-                return {"success": False, "message": str(exc)}
-            answer = res.by_name().get("refund_request") or {}
-            ok = answer.get("type") == "predicate"
-            return {
-                "success": ok,
-                "message": (f"Decision model answered in {res.latency_ms} ms" if ok
-                            else "The decision model declined the test question."),
-                "checks": [{"name": "decision", "success": ok}],
-            }
         result = await llm.test_connection()
         # A plain text reply is not enough: every agent turn sends function
         # tools, and some endpoints accept text but reject tools (e.g. GPT-6
@@ -4231,6 +4393,12 @@ class LLMService:
                     f"Connected, but a tool-calling request failed ({agent_check.get('api')}): "
                     f"{agent_check.get('message')}"
                 )
+        if result.get("success") and extra_decision_model is not None:
+            decision = await self._test_decision_model(extra_decision_model)
+            result["checks"] += decision.get("checks") or [{"name": "decision", "success": False, "message": decision["message"]}]
+            if not decision["success"]:
+                result["success"] = False
+                result["message"] = f"Connected, but {extra_decision_model.model_id} did not answer: {decision['message']}"
         if result.get("success"):
             logger.info("LLM connection test passed: provider_type=%s, model_id=%s, org_id=%s", provider.provider_type, selected_model.model_id, organization.id)
         else:

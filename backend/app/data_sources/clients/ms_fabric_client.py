@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._tables_fallback import get_tables_with_fallback
 from app.data_sources.clients._protected_sql import CatalogReaderGuard
 
 import logging
@@ -40,6 +41,23 @@ _CONNECT_RETRY_BACKOFF_SECONDS = 3
 # retrying (HYT00 = login timeout expired, HYT01 = connection timeout,
 # 08001 = unable to establish connection, 08S01 = communication link failure).
 _TRANSIENT_SQLSTATES = {"HYT00", "HYT01", "08001", "08S01"}
+
+# On Fabric a grant-table rule compiles to `<exact text of g.key> = <exact text of
+# r.key>` (fabric_company_rls.protect_query), so no native conversion runs and the
+# two columns may differ in width (int and bigint, varchar and nvarchar) or pair a
+# whole number with text: an int matches the grant text of its decimal digits
+# ('123', not '0123' or ' 123'). uniqueidentifier compares its text without case
+# and renders upper case, so it must match exactly.
+_WHOLE_NUMBER_TYPES = frozenset({"tinyint", "smallint", "int", "bigint"})
+_TEXT_TYPES = frozenset({"varchar", "nvarchar"})
+_TEXT_COMPARABLE_KEY_TYPES = _WHOLE_NUMBER_TYPES | _TEXT_TYPES
+
+
+def _comparable_key_types(key_type, granted_type) -> bool:
+    if key_type is None or granted_type is None:
+        return False
+    return key_type == granted_type or (
+        key_type in _TEXT_COMPARABLE_KEY_TYPES and granted_type in _TEXT_COMPARABLE_KEY_TYPES)
 
 
 class MsFabricClient(CatalogReaderGuard, DataSourceClient):
@@ -131,7 +149,6 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
         """
         if self._company_reader is not None:
             raise ValueError("Extraction unavailable on a company-filtered connection")
-        import sqlalchemy
 
         from app.data_sources.engine_pool import get_engine
 
@@ -282,7 +299,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                             SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE
                             FROM INFORMATION_SCHEMA.COLUMNS c JOIN INFORMATION_SCHEMA.TABLES t
                               ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-                            WHERE t.TABLE_TYPE = 'BASE TABLE' AND c.TABLE_SCHEMA = ? ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
+                            WHERE t.TABLE_TYPE IN ('BASE TABLE', 'VIEW') AND c.TABLE_SCHEMA = ? ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
                         """, schema)
                         for s_, n, column, dtype in cursor.fetchall():
                             if s_ == schema and n in names:
@@ -304,17 +321,23 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
             for rule in policy.tables:
                 try:
                     require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
-                    if rule.uses_grant_table and catalog[rule.table].get(rule.company_column) != grants[policy.company_column]:
+                    key_type = catalog[rule.table].get(rule.company_column)
+                    granted_type = grants[policy.company_column] if rule.uses_grant_table else None
+                    if rule.uses_grant_table and not _comparable_key_types(key_type, granted_type):
                         if problems is None:
                             raise ValueError("Incompatible grant schema")
-                        raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+                        raise PolicyMappingError(
+                            f"The filter column {rule.company_column} on {rule.table} is {key_type}, and "
+                            f"{policy.grants_table}.{policy.company_column} is {granted_type}. Each must be "
+                            "a whole number (tinyint, smallint, int, bigint) or text (varchar, nvarchar), "
+                            "or both uniqueidentifier.")
                 except PolicyMappingError as exc:
                     fail(rule.table, str(exc))
             return catalog
         except PolicyMappingError:
             raise
         except Exception:
-            raise ValueError("The configured base tables and grant columns could not be verified") from None
+            raise ValueError("The configured tables and grant columns could not be verified") from None
 
     def has_company_grant(self, rule):
         self.refuse_catalog_reader()
@@ -374,17 +397,11 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                 df = pd.DataFrame.from_records(rows, columns=columns)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
-    def get_tables(self) -> List[Table]:
-        """Get tables with graceful fallback if enriched query fails."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            return self._get_tables_basic()
+    # Enriched catalog query first, the basic listing if it fails.
+    get_tables = get_tables_with_fallback
 
     def _get_tables_enriched(self) -> List[Table]:
         """Get tables with column/table descriptions. May fail on some configurations."""

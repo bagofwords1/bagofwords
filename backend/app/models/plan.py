@@ -1,5 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, UUID, JSON
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, String, ForeignKey, JSON
 from app.models.base import BaseSchema
 
 class Plan(BaseSchema):

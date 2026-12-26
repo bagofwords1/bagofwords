@@ -21,13 +21,11 @@ from __future__ import annotations
 import difflib
 import fnmatch
 import logging
-import re
-import uuid
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import yaml
 from pydantic import ValidationError
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -116,7 +114,6 @@ class AgentYamlService:
         """``create_overrides`` are extra ``DataSourceCreate`` fields used only
         when the agent is created (e.g. ``folder_id`` / ``kind`` from the import
         wizard). They are not part of the manifest, so an update ignores them."""
-        errors: List[ApplyError] = []
         warnings: List[ApplyWarning] = []
 
         # 1. Parse YAML
@@ -428,7 +425,7 @@ class AgentYamlService:
         # create_data_source raises HTTPException on duplicate name —
         # we've already guarded that path, but let any other failure
         # propagate; the route handler turns it into an ApplyResult.
-        ds_schema = await self._ds_service.create_data_source(
+        await self._ds_service.create_data_source(
             db, organization, current_user, payload
         )
 
@@ -447,6 +444,7 @@ class AgentYamlService:
         warnings.extend(
             await self._apply_table_rules(db, ds, manifest.tables, resolved)
         )
+        warnings.extend((await self._apply_new_table_rules(db, ds, manifest.tables))[1])
         warnings.extend(
             await self._apply_tool_rules(db, ds, manifest.tools, resolved)
         )
@@ -497,6 +495,13 @@ class AgentYamlService:
         }
         to_link = desired_conn_ids - current_conn_ids
         to_unlink = current_conn_ids - desired_conn_ids
+        # A connection dropped from the manifest breaks the published
+        # dashboards that use it through this agent, as an unlink does: found
+        # now, their owners told once the apply is committed.
+        unlink_notices = await self._dashboards_losing_connections(
+            db, organization, current_user, ds, to_unlink,
+            remaining=[name for name in manifest.connections],
+        ) if to_unlink else []
         if to_link or to_unlink:
             ds.connections = [
                 resolved.connections[name] for name in manifest.connections
@@ -522,6 +527,10 @@ class AgentYamlService:
         # Tables
         tw = await self._apply_table_rules(db, ds, manifest.tables, resolved)
         warnings.extend(tw)
+        new_tables_diff, new_tables_warnings = await self._apply_new_table_rules(db, ds, manifest.tables)
+        warnings.extend(new_tables_warnings)
+        if new_tables_diff:
+            diff["auto_activate_new"] = new_tables_diff
 
         # Tools
         tools_diff, tool_warnings = await self._apply_tool_rules_with_diff(
@@ -533,7 +542,33 @@ class AgentYamlService:
 
         await db.commit()
         await db.refresh(ds)
+        if unlink_notices:
+            from app.services import connection_dependencies as conn_deps
+            for notice in unlink_notices:
+                await conn_deps.tell_owners(db, str(organization.id), **notice)
         return ds, diff, warnings
+
+    async def _dashboards_losing_connections(
+        self, db: AsyncSession, organization: Organization, current_user: User,
+        ds: DataSource, connection_ids: set, *, remaining: List[str],
+    ) -> List[Dict[str, Any]]:
+        """The owner notices for the connections an apply removes from
+        ``ds``, as plain values (the commit expires the rows)."""
+        from sqlalchemy import inspect as sa_inspect
+
+        from app.services import connection_dependencies as conn_deps
+
+        identity = sa_inspect(current_user).identity if current_user is not None else None
+        actor_id = str(identity[0]) if identity else None
+        names = {str(c.id): c.name for c in (ds.connections or [])}
+        notices: List[Dict[str, Any]] = []
+        for cid in sorted(connection_ids):
+            found = await conn_deps.dashboards_using_connection(db, str(organization.id), str(ds.id), cid)
+            if found["sure"]:
+                notices.append(dict(
+                    dashboards=found["sure"], kind=conn_deps.UNLINKED, agent_name=ds.name,
+                    connection_name=names.get(cid, ""), remaining=list(remaining), actor_id=actor_id))
+        return notices
 
     # ----- field patches --------------------------------------------------
 
@@ -793,6 +828,49 @@ class AgentYamlService:
 
         return warnings
 
+    @staticmethod
+    async def _new_table_rules(db: AsyncSession, ds: DataSource) -> Dict[str, Dict[str, Any]]:
+        """``{connection name: {include, exclude}}`` for the connections whose
+        new tables the agent activates by itself."""
+        from app.services.new_table_policy import get_rules
+        rules = await get_rules(db, str(ds.id))
+        return {
+            c.name: {k: rules[str(c.id)][k] for k in ("include", "exclude")}
+            for c in (ds.connections or [])
+            if rules.get(str(c.id), {}).get("auto_activate")
+        }
+
+    @staticmethod
+    def _wanted_new_table_rules(rules: Optional[TableRules]) -> Dict[str, Dict[str, Any]]:
+        return {name: r.model_dump() for name, r in (rules.auto_activate_new if rules else {}).items()}
+
+    async def _apply_new_table_rules(
+        self, db: AsyncSession, ds: DataSource, rules: Optional[TableRules],
+    ) -> Tuple[Dict[str, Any], List[ApplyWarning]]:
+        """Make each connection's rule for new tables what the manifest says
+        (off when it says nothing). Applied after ``_apply_table_rules``, so it
+        never reaches a table that exists now."""
+        from app.services.new_table_policy import set_rule, supports
+        current, wanted = await self._new_table_rules(db, ds), self._wanted_new_table_rules(rules)
+        diff: Dict[str, Any] = {}
+        warnings: List[ApplyWarning] = []
+        for conn in ds.connections or []:
+            want = wanted.get(conn.name)
+            if want is not None and not supports(conn):
+                warnings.append(ApplyWarning(
+                    loc=["tables", "auto_activate_new", conn.name],
+                    code=ApplyWarningCode.NEW_TABLES_UNSUPPORTED,
+                    message=f"Connection '{conn.name}' has no shared list of tables; its new-table rule is ignored.",
+                ))
+                want = None
+            have = current.get(conn.name)
+            if want == have:
+                continue
+            await set_rule(db, str(ds.id), str(conn.id), commit=False,
+                           auto_activate=want is not None, **(want or have))
+            diff[conn.name] = {"from": have, "to": want}
+        return diff, warnings
+
     # ----- tools ----------------------------------------------------------
 
     async def _apply_tool_rules(
@@ -840,7 +918,6 @@ class AgentYamlService:
                 select(ConnectionTool).where(ConnectionTool.connection_id == str(conn.id))
             )
             conn_tools = list(ct_q.scalars().all())
-            tool_by_name = {t.name: t for t in conn_tools}
 
             for tool in conn_tools:
                 if any(_glob_match(g, tool.name) for g in overlay.deny):
@@ -917,6 +994,10 @@ class AgentYamlService:
                 "from": existing.conversation_starters or [],
                 "to": list(manifest.conversation_starters),
             }
+        rules_now = await self._new_table_rules(db, existing)
+        rules_wanted = self._wanted_new_table_rules(manifest.tables)
+        if rules_now != rules_wanted:
+            diff["auto_activate_new"] = {"from": rules_now, "to": rules_wanted}
         return diff
 
     # ----- export helper --------------------------------------------------
@@ -1013,8 +1094,9 @@ class AgentYamlService:
                     if ct is None:
                         continue
                     include_list.append(_table_fqn(conn.name, ct))
-            if include_list:
-                rules = TableRules(include=sorted(set(include_list)), exclude=[])
+            new_rules = await self._new_table_rules(db, ds)
+            if include_list or new_rules:
+                rules = TableRules(include=sorted(set(include_list)), exclude=[], auto_activate_new=new_rules)
 
         # Tools overlay → ToolsOverlay by connection name
         tools: Dict[str, ToolsOverlay] = {}

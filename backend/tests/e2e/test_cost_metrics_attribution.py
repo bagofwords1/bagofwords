@@ -15,7 +15,6 @@ Run:
       tests/e2e/test_cost_metrics_attribution.py
 """
 import uuid
-import asyncio
 from datetime import datetime
 
 import pytest
@@ -33,10 +32,7 @@ from app.models.llm_model import LLMModel
 from app.models.llm_usage_record import LLMUsageRecord
 from app.schemas.console_schema import MetricsQueryParams
 from app.services.console_service import ConsoleService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed():
@@ -167,10 +163,11 @@ def test_cost_metrics_grouping_and_attribution():
     assert _approx(users["__unattributed__"].total_cost_usd, 0.001)
     print("[user]", {u.label: round(u.total_cost_usd, 4) for u in res["user"].items})
 
-    # --- by group: G1=Alice(rec1); Bob has no group + rec3 null user => Unattributed ---
+    # --- by group: G1=Alice(rec1); Bob is in no group; rec3 has no user => Unattributed ---
     groups = _by_key(res["group"].items)
     assert _approx(groups[seed["g1_id"]].total_cost_usd, 0.0105)
-    assert _approx(groups["__unattributed__"].total_cost_usd, 0.02 + 0.001)
+    assert _approx(groups["__no_group__"].total_cost_usd, 0.02)
+    assert _approx(groups["__unattributed__"].total_cost_usd, 0.001)
     print("[group]", {g.label: round(g.total_cost_usd, 4) for g in res["group"].items})
 
     # --- by data_source: rec2 fans out to DS1 & DS2; rec3 (no report) => Unattributed ---

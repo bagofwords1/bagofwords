@@ -11,15 +11,12 @@ Covers the enterprise `scheduled_reindex` feature:
 import pytest
 from datetime import datetime, timedelta
 from pathlib import Path
+from tests.fixtures.http import auth_headers as _auth_headers
 
 
 CONNECTION_TEST_DB_PATH = (
     Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite"
 ).resolve()
-
-
-def _auth_headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.mark.e2e

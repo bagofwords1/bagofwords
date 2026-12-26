@@ -103,7 +103,7 @@
 import InstructionModalComponent from '~/components/InstructionModalComponent.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import PromptParametersModal from '~/components/prompt/PromptParametersModal.vue'
-import { useCan, useCanAny } from '~/composables/usePermissions'
+import { useCanAny } from '~/composables/usePermissions'
 import { usePromptFill } from '~/composables/usePromptFill'
 import { parseReportScope, snippetParts } from '~/utils/commandPaletteScope'
 import {

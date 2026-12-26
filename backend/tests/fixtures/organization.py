@@ -1,5 +1,4 @@
 import pytest
-import uuid
 
 @pytest.fixture
 def create_organization(test_client):

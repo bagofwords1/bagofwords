@@ -1,7 +1,4 @@
 import pytest
-import io
-import os
-from pathlib import Path
 
 
 @pytest.fixture

@@ -3,7 +3,6 @@ import logging
 import time
 from typing import Callable, Optional
 
-from partialjson.json_parser import JSONParser
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import LLM
@@ -351,13 +350,7 @@ class Coder:
         mentions_context = "<mentions>No mentions for this turn</mentions>"
         entities_context = ""
         # Defaults for additional context
-        resources_context = ""
         files_context = ""
-        messages_context = ""
-        platform = None
-        past_observations = []
-        last_observation = None
-        history_summary = ""
         if self.context_hub is not None:
             try:
                 view = self.context_hub.get_view()
@@ -368,41 +361,13 @@ class Coder:
                 entities_obj = getattr(view.warm, "entities", None)
                 entities_context = entities_obj.render() if entities_obj else entities_context
                 # Additional context sections aligned with create_data/create_widget
-                resources_obj = getattr(view.static, "resources", None)
-                resources_context = resources_obj.render() if resources_obj else ""
                 files_obj = getattr(view.static, "files", None)
                 files_context = files_obj.render() if files_obj else ""
-                messages_obj = getattr(view.warm, "messages", None)
-                messages_context = messages_obj.render() if messages_obj else ""
-                try:
-                    platform = (getattr(view, "meta", {}) or {}).get("external_platform")
-                except Exception:
-                    platform = None
-                # Observations and history
-                past_observations = []
-                last_observation = None
-                try:
-                    if getattr(self.context_hub, "observation_builder", None):
-                        past_observations = self.context_hub.observation_builder.tool_observations or []
-                        last_observation = self.context_hub.observation_builder.get_latest_observation()
-                except Exception:
-                    past_observations = []
-                    last_observation = None
-                try:
-                    history_summary = self.context_hub.get_history_summary()
-                except Exception:
-                    history_summary = ""
             except Exception:
                 instructions_context = ""
                 mentions_context = mentions_context
                 entities_context = entities_context
-                resources_context = ""
                 files_context = ""
-                messages_context = ""
-                platform = None
-                past_observations = []
-                last_observation = None
-                history_summary = ""
         elif self.instruction_context_builder is not None:
             # Legacy compatibility
             if hasattr(self.instruction_context_builder, "get_instructions_context"):
@@ -414,13 +379,7 @@ class Coder:
                 except Exception:
                     instructions_context = ""
             # Legacy fallbacks when ContextHub is not available
-            resources_context = ""
             files_context = ""
-            messages_context = "\n".join(previous_messages) if isinstance(previous_messages, list) else str(previous_messages or "")
-            platform = None
-            past_observations = []
-            last_observation = None
-            history_summary = ""
 
         # Build a section with existing widget data if applicable
         modify_existing_widget_text = ""
@@ -730,8 +689,9 @@ class Coder:
                 "               - `load_step(\"<id or name>\")` returns a pandas DataFrame for a prior step in THIS report. Choose one from the `<available_steps>` section above (match its `id`, `slug`, or `title` exactly).\n"
                 "               - Do NOT reload a prior step's data with `pd.read_csv(...)` or by reading from `excel_files` — those are for user-uploaded files only. To reuse a previous step, use `load_step(...)`.\n"
                 "               - `load_entity(\"<id or name>\")` returns a pandas DataFrame for a published catalog entity from the `<entities>` section.\n"
+                "               - **Saved queries with parameters:** when the entity in `<entities>` has a `<parameters>` block, its stored snapshot answers only the values of its last run (see `refreshed_at`) — it may not contain the dates/accounts the user asked about. When the ask sets any of those parameters, pass them and the saved query is run for them: `load_entity(\"<id or name>\", params={\"from_date\": \"2026-01-01\", \"to_date\": \"2026-01-31\"})`. Do NOT load the snapshot and filter it down to the requested values instead. `params` must be a literal dict of declared parameter names written in the call.\n"
                 "               - **The argument MUST be a string literal** (e.g. `load_step(\"Customer Sales\")`), not a variable — it is pre-resolved before your code runs.\n"
-                "               - Returned data is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining.\n"
+                "               - Returned data (without `params`) is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining.\n"
                 "               - Example — add a column to a prior step without touching the database:\n"
                 '                 `def generate_df(ds_clients, excel_files, load_step):`\n'
                 '                 `    df = load_step("Customer Sales")`\n'
@@ -749,8 +709,9 @@ class Coder:
             "               - When the user refers to a published catalog entity from the `<entities>` section, you MUST load it with `load_entity` rather than re-querying or inventing it. **NEVER fabricate, hardcode, or randomly generate rows** to stand in for real data.\n"
             "               - To use it, add the parameter to your signature, e.g. `def generate_df(ds_clients, excel_files, load_entity):`.\n"
             "               - `load_entity(\"<id or name>\")` returns a pandas DataFrame for a published catalog entity from the `<entities>` section.\n"
+            "               - **Saved queries with parameters:** when the entity in `<entities>` has a `<parameters>` block, its stored snapshot answers only the values of its last run (see `refreshed_at`) — it may not contain the dates/accounts the user asked about. When the ask sets any of those parameters, pass them and the saved query is run for them: `load_entity(\"<id or name>\", params={\"from_date\": \"2026-01-01\", \"to_date\": \"2026-01-31\"})`. Do NOT load the snapshot and filter it down to the requested values instead. `params` must be a literal dict of declared parameter names written in the call.\n"
             "               - **The argument MUST be a string literal** (e.g. `load_entity(\"Monthly Revenue Model\")`), not a variable — it is pre-resolved before your code runs.\n"
-            "               - Returned data is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining."
+            "               - Returned data (without `params`) is a **cached snapshot**: it may be row-capped (~1000 rows) and date/decimal columns arrive as strings. Treat it as a reference/lookup table; use `pd.to_datetime(...)`/`.astype(...)` if you need typed values before joining."
         )
         return signature_hint, section
 
@@ -826,8 +787,6 @@ class Coder:
             messages_context = context.messages_context or ""
             resources_context = context.resources_context or ""
             files_context = context.files_context or ""
-            platform = context.platform
-            history_summary = context.history_summary or ""
             past_observations = context.past_observations or []
             last_observation = context.last_observation
             # Override schemas/prompt with curated ones from context
@@ -895,7 +854,7 @@ class Coder:
                         try:
                             top_success = await builder.get_top_successful_snippets_for_tables(context.tables_by_source, top_k=2)
                             similar_successful_code_snippets = _render_snippets(top_success)
-                        except Exception as e:
+                        except Exception:
                             similar_successful_code_snippets = ""
             except Exception:
                 similar_successful_code_snippets = ""

@@ -80,6 +80,10 @@ class PromptSchema(BaseModel):
     artifact_version_id: Optional[str] = None
     mode: Optional[str] = 'chat'
     model_id: Optional[str] = None
+    # Harness for this turn. Resolution: per-message > the conversation's pick
+    # > the agents' harness > the organization's default (harness_service).
+    # The stored prompt records the harness the turn actually ran with.
+    harness_id: Optional[str] = None
     platform: Optional[str] = None  # 'excel', 'slack', 'teams', etc. None = web
     platform_context: Optional[Dict[str, Any]] = None  # Platform-specific context (e.g. Excel selection data)
     # Per-completion reasoning effort (the model picker's level). Resolution:

@@ -246,43 +246,11 @@ const emit = defineEmits(['close', 'updated'])
 const toast = useToast()
 const { t } = useI18n()
 
-// "New conversation report" announcement (org setting, per platform).
-// Default mirrors the backend schema default (on).
-const announceNewReport = ref<boolean>(true)
-const savingAnnounce = ref(false)
+// Organization setting, per platform: announce a new conversation report.
+const { announceNewReport, savingAnnounce, loadOrgSettings, saveAnnounceNewReport } = useChannelOrgSettings('email')
 
-async function loadAnnounceNewReport() {
-  const res = await useMyFetch('/api/organization/settings')
-  if (res.status.value === 'success') {
-    const v = (res.data.value as any)?.config?.email_announce_new_report
-    if (typeof v === 'boolean') announceNewReport.value = v
-  }
-}
-
-async function saveAnnounceNewReport() {
-  savingAnnounce.value = true
-  const res = await useMyFetch('/api/organization/settings', {
-    method: 'PUT',
-    body: { config: { email_announce_new_report: announceNewReport.value } },
-  })
-  savingAnnounce.value = false
-  if (res.status.value === 'success') {
-    toast.add({
-      title: announceNewReport.value ? t('settings.integrations.channels.common.announceNewReportEnabled') : t('settings.integrations.channels.common.announceNewReportDisabled'),
-      color: 'green',
-    })
-  } else {
-    announceNewReport.value = !announceNewReport.value
-    toast.add({
-      title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-      description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-      color: 'red',
-    })
-  }
-}
-
-onMounted(() => { if (props.integrated) loadAnnounceNewReport() })
-watch(() => props.integrated, (v) => { if (v) loadAnnounceNewReport() })
+onMounted(() => { if (props.integrated) loadOrgSettings() })
+watch(() => props.integrated, (v) => { if (v) loadOrgSettings() })
 
 const cfg = computed(() => props.integrationData?.platform_config || null)
 
@@ -363,10 +331,7 @@ function authLabel(authType?: string) {
 }
 
 const _df = useFormatDate()
-function formatDate(d: string | undefined) {
-  if (!d) return t('settings.integrations.channels.common.na')
-  return _df.format(d, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
+const formatDate = useChannelDateFormat()
 
 function buildBody() {
   const body: any = {

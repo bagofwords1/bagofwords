@@ -402,20 +402,8 @@ const derivedRunStatus = computed<'in_progress' | 'success' | 'fail' | 'error' |
 
 // ---- Time formatting ----------------------------------------------------
 
-const timeAgo = (iso?: string | null) => {
-  if (!iso) return '—'
-  try {
-    const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000))
-    if (diffSec < 60) return t('evals.run.agoSeconds', { n: diffSec })
-    const mins = Math.floor(diffSec / 60)
-    if (mins < 60) return t('evals.run.agoMinutes', { n: mins })
-    const hours = Math.floor(mins / 60)
-    if (hours < 24) return t('evals.run.agoHours', { n: hours })
-    return t('evals.run.agoDays', { n: Math.floor(hours / 24) })
-  } catch {
-    return '—'
-  }
-}
+const { relativeTime } = useRelativeTime()
+const timeAgo = (iso?: string | null) => relativeTime(iso) || '—'
 
 const prettyTriggerAdverb = (reason?: string | null) => {
   const r = String(reason || 'manual').toLowerCase()
@@ -423,24 +411,14 @@ const prettyTriggerAdverb = (reason?: string | null) => {
   return r
 }
 
-const formatDuration = (start?: string | null, end?: string | null) => {
-  if (!start) return '—'
-  const s = new Date(start).getTime()
-  const e = end ? new Date(end).getTime() : Date.now()
-  const secs = Math.round(Math.max(0, e - s) / 1000)
-  if (secs < 60) return `${secs}s`
-  return `${Math.floor(secs / 60)}m ${secs % 60}s`
-}
+const { durationMs, elapsed } = useFormatDuration()
+const formatDuration = (start?: string | null, end?: string | null) => elapsed(start, end) || '—'
 
 const caseDuration = (row: CaseRow) => {
   const ms = row.result.result_json?.totals && typeof row.result.result_json.totals.duration_ms === 'number'
     ? Number(row.result.result_json.totals.duration_ms)
     : null
-  if (typeof ms !== 'number') return '—'
-  if (ms < 1000) return `${ms}ms`
-  const secs = Math.round(ms / 1000)
-  if (secs < 60) return `${secs}s`
-  return `${Math.floor(secs / 60)}m ${secs % 60}s`
+  return typeof ms === 'number' ? durationMs(ms) : '—'
 }
 
 // ---- Rules --------------------------------------------------------------

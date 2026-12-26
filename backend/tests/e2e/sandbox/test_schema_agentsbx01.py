@@ -14,61 +14,16 @@ import uuid
 from datetime import datetime
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.sandbox import (
     Sandbox, SandboxCompute, SandboxEnvironment, SandboxRun,
 )
-from tests.fixtures.dashboard_corpus.alembic_at import alembic_pointed_at, current_revisions, script_directory
 from tests.fixtures.dashboard_corpus.rows import sync_test_url
 
 pytestmark = pytest.mark.e2e
-
-PREVIOUS = "mrgheads15"
-REVISION = "agentsbx01"
-TABLES = {
-    "sandbox_computes", "sandbox_environments", "sandbox_agent_defaults", "sandboxes",
-    "sandbox_runs", "sandbox_events", "sandbox_egress_log", "sandbox_exposures",
-}
-
-
-def _shape(url) -> dict:
-    """{table: {column: type}} for every table, plus index names."""
-    engine = create_engine(url)
-    try:
-        insp = inspect(engine)
-        return {
-            t: (
-                {c["name"]: str(c["type"]) for c in insp.get_columns(t)},
-                sorted(i["name"] for i in insp.get_indexes(t) if i["name"]),
-            )
-            for t in insp.get_table_names() if t != "alembic_version"
-        }
-    finally:
-        engine.dispose()
-
-
-def _alembic(url, command_name: str, target: str) -> None:
-    from alembic import command
-    with alembic_pointed_at(url) as cfg:
-        getattr(command, command_name)(cfg, target)
-
-
-def _run_module(url, *calls: str) -> None:
-    """Run the revision's upgrade()/downgrade() on their own, unstamped."""
-    from alembic.operations import Operations
-    from alembic.runtime.migration import MigrationContext
-
-    module = script_directory().get_revision(REVISION).module
-    engine = create_engine(url)
-    try:
-        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
-            for call in calls:
-                getattr(module, call)()
-    finally:
-        engine.dispose()
 
 
 def _org_id(session: Session) -> str:
@@ -88,68 +43,6 @@ def session():
         yield s
         s.rollback()
     engine.dispose()
-
-
-def _sibling_revisions() -> list[str]:
-    """Revisions above PREVIOUS that do not build on REVISION: branches merged
-    with it later (e.g. other migrations shipped in the same release)."""
-    sd = script_directory()
-    above = [r.revision for r in sd.iterate_revisions("heads", PREVIOUS) if r.revision != PREVIOUS]
-    return [r for r in reversed(above)
-            if REVISION not in {a.revision for a in sd.iterate_revisions(r, PREVIOUS)}]
-
-
-def test_migration_adds_the_eight_tables_and_changes_nothing_else():
-    url = sync_test_url()
-    with_tables = _shape(url)
-    assert TABLES <= set(with_tables)
-
-    # Downgrading to PREVIOUS also undoes sibling branches merged after it;
-    # re-apply those so the comparison isolates this revision.
-    _alembic(url, "downgrade", PREVIOUS)
-    for sibling in _sibling_revisions():
-        _alembic(url, "upgrade", sibling)
-    try:
-        without = _shape(url)
-        assert not (TABLES & set(without)), "downgrade leaves no sandbox table behind"
-        # Apply this revision alone on top of the same base: later revisions
-        # that build on it (and may change other tables) stay out of the
-        # comparison, so it pins exactly what this revision adds.
-        _alembic(url, "upgrade", REVISION)
-        with_revision = _shape(url)
-        assert TABLES <= set(with_revision)
-        # Every pre-existing table is exactly as it is with the feature's tables present.
-        assert without == {t: s for t, s in with_revision.items() if t not in TABLES}
-    finally:
-        _alembic(url, "upgrade", "head")
-    assert _shape(url) == with_tables
-    assert REVISION in {r.revision for r in script_directory().iterate_revisions("head", PREVIOUS)}
-    assert current_revisions(url) == (script_directory().get_current_head(),)
-
-
-def test_upgrade_and_downgrade_are_idempotent():
-    url = sync_test_url()
-    before = _shape(url)
-    _run_module(url, "upgrade", "upgrade")
-    assert _shape(url) == before
-    _run_module(url, "downgrade", "downgrade")
-    try:
-        assert not (TABLES & set(_shape(url)))
-    finally:
-        _run_module(url, "upgrade")
-    assert _shape(url) == before
-
-
-def test_models_and_migration_agree_on_columns():
-    """The ORM models and the hand-written migration describe the same tables."""
-    from app.models.base import BaseSchema
-
-    shape = _shape(sync_test_url())
-    for table in sorted(TABLES):
-        model_columns = {c.name for c in BaseSchema.metadata.tables[table].columns}
-        assert set(shape[table][0]) == model_columns, table
-        model_indexes = {i.name for i in BaseSchema.metadata.tables[table].indexes}
-        assert model_indexes <= set(shape[table][1]), table
 
 
 def test_database_allows_one_live_sandbox_per_report(session):

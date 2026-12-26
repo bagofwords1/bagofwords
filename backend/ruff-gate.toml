@@ -1,0 +1,25 @@
+# The lint gate CI enforces on backend/app (cleanup plan, P1.12).
+#
+# Deliberately narrow: only the categories the cleanup brought to zero, so a
+# red check always means "you added one of these", never a style opinion.
+#   F401  imported but unused
+#   F811  redefinition of an unused name
+#   F821  undefined name
+#
+# Run it the way CI does:
+#   cd backend && ruff check --config ruff-gate.toml app
+#
+# Keep this file in backend/: the per-file patterns below are resolved
+# relative to the directory the config file is in.
+#
+# An import that looks unused but is needed (it registers a SQLAlchemy model,
+# or a test reaches a name through the module) gets `# noqa: F401` and the
+# reason on its own line. Do not add a file here for that.
+target-version = "py313"
+
+[lint]
+select = ["F401", "F811", "F821"]
+
+[lint.per-file-ignores]
+# Generated protobuf code: its imports register descriptor dependencies.
+"app/services/sandbox/sandboxd_proto/*_pb2*.py" = ["F401"]

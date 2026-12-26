@@ -102,6 +102,31 @@ for spec in "${FONT_SPECS[@]}"; do
   curl -sL "$url" -o "$FONTS_DIR/$stem.woff2"
   printf '@font-face {\n%s\n}\n' "$(printf '%s\n' "$block" | grep -v '@font-face' | grep -v '^}' | sed "s#url([^)]*)#url(/libs/fonts/$stem.woff2)#")" >> "$FONTS_CSS"
 done
+# Brand fonts: the faces an organization can pick in Settings → Branding
+# (THEME_FONTS in backend/app/schemas/org_theme_schema.py), so a dashboard
+# that carries the organization's branding is set in the same face as the app
+# around it. Unlike the faces above these keep their Hebrew subset as well as
+# the Latin one — each covers both scripts, which is why they were chosen.
+BRAND_FONT_SPECS=(
+  "heebo|Heebo:wght@300..800"
+  "assistant|Assistant:wght@300..800"
+  "rubik|Rubik:wght@300..800"
+  "noto-sans-hebrew|Noto+Sans+Hebrew:wght@300..800"
+  "open-sans|Open+Sans:wght@300..800"
+  "frank-ruhl-libre|Frank+Ruhl+Libre:wght@300..900"
+)
+for spec in "${BRAND_FONT_SPECS[@]}"; do
+  stem="${spec%%|*}"; fam="${spec#*|}"
+  css="$(curl -sL -A "$GF_UA" "https://fonts.googleapis.com/css2?family=${fam}&display=swap" || true)"
+  for subset in hebrew latin; do
+    block="$(printf '%s\n' "$css" | awk -v s="/* $subset */" '$0==s{f=1; next} f && /^}/{print; exit} f{print}')"
+    url="$(printf '%s\n' "$block" | grep -o 'https://[^)]*' | head -1)"
+    if [ -z "$url" ]; then echo "WARN: no $subset face for $fam (skipped)"; continue; fi
+    file="$stem-$subset.woff2"
+    curl -sL "$url" -o "$FONTS_DIR/$file"
+    printf '@font-face {\n%s\n}\n' "$(printf '%s\n' "$block" | grep -v '@font-face' | grep -v '^}' | sed "s#url([^)]*)#url(/libs/fonts/$file)#")" >> "$FONTS_CSS"
+  done
+done
 echo "Vendored fonts:"; ls -lh "$FONTS_DIR"
 
 echo "Vendored JS libraries downloaded:"

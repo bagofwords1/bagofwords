@@ -12,12 +12,9 @@ import uuid
 
 import pytest
 from sqlalchemy import create_engine, text
+from tests.fixtures.http import auth_headers as _hdr
 
 QUERY = "SELECT id, total FROM orders WHERE total > 10"
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _tool_execution_id(report_id):

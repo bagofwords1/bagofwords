@@ -395,7 +395,15 @@
                     <!-- Connectors: the user's own accounts/tools (mail, Teams,
                          Drive, MCP apps). Not agents — never pinned or picked
                          by Auto; used whenever the user is connected. -->
-                    <ConnectorsMenu v-if="!foldRare" />
+                    <!-- ...and the conversation's harness, in the same menu:
+                         pick a harness, switch connectors on or off. -->
+                    <PromptSetupMenu
+                        v-if="!foldRare"
+                        v-model="selectedHarness"
+                        :data-source-ids="harnessAgentIds"
+                        :compact="isCompactPrompt"
+                        @pick="persistHarness"
+                    />
 
                     <!-- Mode selector. Chat is the only mode left once training
                          is unavailable, so the picker would be a one-item menu. -->
@@ -807,6 +815,7 @@
                                 :model-value="selectedModel"
                                 :effort="selectedEffort"
                                 show-auto
+                                :auto-label="autoLabel"
                                 :auto-hint="routingOn ? $t('prompt.modelAutoHint') : $t('prompt.modelAutoDefaultHint')"
                                 @update:model-value="(v) => selectModel(v || AUTO)"
                                 @update:effort="selectEffort"
@@ -891,6 +900,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, getCurrentI
 import { useRouter } from 'vue-router'
 
 import DataSourceSelector from '@/components/prompt/DataSourceSelector.vue'
+import PromptSetupMenu from '@/components/prompt/PromptSetupMenu.vue'
 import ConnectorsMenu from '~/components/connectors/ConnectorsMenu.vue'
 import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import LLMProviderIcon from '@/components/LLMProviderIcon.vue'
@@ -991,6 +1001,8 @@ const props = defineProps({
     projectSelectable: { type: Boolean, default: false },
     // Initial model to pre-select
     initialModel: { type: String, default: '' },
+    // The conversation's harness pick (report.harness_id); '' = Automatic
+    initialHarness: { type: String, default: '' },
     // Initial reasoning level (report.reasoning_effort); '' = Default
     initialEffort: { type: String, default: '' },
     // Initial permission mode (report.permission_mode); '' = the org default
@@ -1055,13 +1067,6 @@ const pickProject = async (proj: any | null, close: () => void) => {
         isMovingProject.value = false
     }
 }
-
-// Whether the current user may publish/resolve instruction changes. Gates the
-// batch Accept/Reject controls; the server enforces the real permission.
-// Resource-scoped to the selected agent(s): an agent admin (per-DS `manage`,
-// which implies manage_instructions) can approve their own agent's build, not
-// just org admins.
-const canCreateInstructions = computed(() => canManageInstructionsForSelectedAgents.value)
 
 const { t, locale } = useI18n()
 const toast = useToast()
@@ -1364,13 +1369,6 @@ const hiddenQuotaConnectionCount = computed(() => {
     return Math.max((usageQuota.value?.connections || []).length - quotaConnections.value.length, 0)
 })
 
-function formatBytes(value: number): string {
-    if (value < 1024) return `${value} B`
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
-    if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
-    return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`
-}
-
 function formatQuotaMetric(metric: any, kind: 'count' | 'bytes' = 'count'): string {
     const used = kind === 'bytes' ? formatBytes(metric?.used || 0) : numberFormatter.format(metric?.used || 0)
     if (metric?.limit === null || metric?.limit === undefined) {
@@ -1400,8 +1398,6 @@ const contextIndicatorIcon = computed(() => {
 })
 
 // Popover state
-const showModeMenu = ref(false)
-const showModelMenu = ref(false)
 
 // Mode computed properties
 const modeLabel = computed(() => {
@@ -1449,8 +1445,16 @@ const selectedModel = ref<string>('')
 // It's truthy so canSubmit passes; payloads map it back to null (see modelIdForPayload).
 const AUTO = 'auto'
 const routingOn = ref(false)
+// What the unpinned pick is called. With the router off it always runs the
+// caller's default, so name that model; "Auto" is kept for the router, and for
+// when the settings could not be loaded and we don't know which applies.
+const autoLabel = computed(() => {
+    if (routingOn.value || permissionSettingsFailed.value) return t('prompt.modelAuto')
+    const def = models.value.find(m => m.is_user_default) || models.value.find(m => m.is_inherited_default)
+    return def?.name ? t('prompt.modelDefaultNamed', { name: def.name }) : t('prompts.modelDefault')
+})
 const selectedModelLabel = computed(() => {
-    if (selectedModel.value === AUTO) return t('prompt.modelAuto')
+    if (selectedModel.value === AUTO) return autoLabel.value
     const model = models.value.find(m => m.id === selectedModel.value)
     return model?.name || t('prompt.selectModel')
 })
@@ -1737,6 +1741,12 @@ async function permissionModeSettled(): Promise<boolean> {
 // Use absolute strategy so transforms from split-screen don't affect placement
 const popperLegacy = computed(() => ({ strategy: 'absolute' as const, placement: 'bottom-start' as const, offset: [ 0, 8 ] }))
 
+// The user changed their personal default in the profile window (null = follow
+// the organization), so the Default label must name the new one.
+function onDefaultModelChanged(e: Event) {
+    const id = (e as CustomEvent).detail?.modelId ?? null
+    models.value = models.value.map(m => ({ ...m, is_user_default: m.id === id }))
+}
 
 async function loadModels() {
     try {
@@ -1769,8 +1779,6 @@ async function loadModels() {
         selectedModel.value = 'default'
     }
 }
-
-
 
 async function hydrateReportDataSources(reportId?: string, { showSpinner = true } = {}) {
     // A box that does not persist its selection (the scheduled-task form)
@@ -2112,6 +2120,28 @@ function selectModel(modelId: string) {
     persistModel()
 }
 
+// ── Harness ────────────────────────────────────────────────────────────────
+// The pick is stored on the conversation (report.harness_id), so every turn
+// uses it without the payload carrying it. Before a report exists it is held
+// here and sent with the report's creation.
+const selectedHarness = ref<string>(props.initialHarness || '')
+watch(() => props.initialHarness, (v) => { selectedHarness.value = v || '' })
+const harnessAgentIds = computed<string[]>(() => (selectedDataSources.value || []).map((ds: any) => String(ds.id)))
+
+async function persistHarness(harnessId: string) {
+    if (!props.report_id || !props.persistSelection) return
+    try {
+        const { error } = await useMyFetch(`/reports/${props.report_id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ harness_id: harnessId || '' })
+        })
+        if (error.value) throw error.value
+    } catch (e) {
+        console.error('Failed to persist harness:', e)
+    }
+}
+
 async function persistModel() {
     // Persist the report-level LLM override. Only for real reports, not the
     // landing page (report_id is empty there). Sends the backend model id;
@@ -2170,23 +2200,8 @@ function selectMode(m: 'chat' | 'training') {
     persistMode()
 }
 
-// Functions to select and close popovers
-function selectModeAndClose(m: 'chat' | 'training') {
-    selectMode(m)
-    showModeMenu.value = false
-}
-
-function selectModelAndClose(modelId: string) {
-    selectModel(modelId)
-    showModelMenu.value = false
-}
-
 function handleMentionsUpdate(mentions: any[]) {
     inlineMentions.value = mentions
-}
-
-function onInput() {
-    emit('update:modelValue', text.value)
 }
 
 // Only count successfully uploaded files for submit eligibility
@@ -2285,6 +2300,9 @@ function buildSubmitPayload() {
         ],
         mode: mode.value,                 // 'chat' | 'training'
         model_id: modelIdForPayload.value,    // backend model id ('auto' → null → router engages)
+        // The pick travels with the prompt too, so whatever stores the prompt
+        // (a schedule, an automation) keeps the harness it was composed with.
+        harness_id: selectedHarness.value || null,
         reasoning_effort: selectedEffort.value,  // null = Default
         permission_mode: permissionMode.value,   // null = the org default
         files: imageFiles                 // image files for immediate display in chat
@@ -2379,7 +2397,6 @@ async function submit() {
         createReport()
     }
 }
-
 
 function onFilesUploaded(files: any[]) {
     const prevPersisted = uploadedFiles.value.filter((f: any) => f?.id).length
@@ -2488,8 +2505,6 @@ const fileUploadRef = ref<any | null>(null)
 const instructionsListModalRef = ref<any | null>(null)
 const imagePreviewModalRef = ref<InstanceType<typeof ImagePreviewModal> | null>(null)
 
-const attrs = useAttrs()
-
 const instance = getCurrentInstance()
 
 function openInstructions() {
@@ -2540,6 +2555,7 @@ function handlePromptPrefill(event: Event) {
 onMounted(async () => {
     // Listen for prompt prefill events
     window.addEventListener('prompt:prefill', handlePromptPrefill)
+    window.addEventListener('default-model:changed', onDefaultModelChanged)
     window.addEventListener('keydown', handleEscKey)
 
     await loadModels()
@@ -2571,6 +2587,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     window.removeEventListener('prompt:prefill', handlePromptPrefill)
+    window.removeEventListener('default-model:changed', onDefaultModelChanged)
     window.removeEventListener('keydown', handleEscKey)
     if (compactRO) { compactRO.disconnect(); compactRO = null }
     closeMore()
@@ -2746,7 +2763,8 @@ async function createReport() {
             // the report loads as chat and the picker snaps back.
             mode: payload.mode,
             ...newReportPayload(selectedDataSources.value?.map((ds: any) => String(ds.id)) || []),
-            ...(folderScope.value.length ? {agent_folder_ids: folderScope.value, data_sources: selectedDataSources.value.map(ds => ds.id)} : {})
+            ...(folderScope.value.length ? {agent_folder_ids: folderScope.value, data_sources: selectedDataSources.value.map(ds => ds.id)} : {}),
+            ...(selectedHarness.value ? { harness_id: selectedHarness.value } : {})
         }
         // And the model, for exactly the same reason the mode is here: the query
         // param steers the first completion only, so without this the report row

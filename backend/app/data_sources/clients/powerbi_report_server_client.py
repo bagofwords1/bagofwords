@@ -987,13 +987,12 @@ class PowerBIReportServerClient(DataSourceClient):
                 logger.warning(f"list_kpis failed: {e}")
                 kpis = []
             try:
-                shared_ds_sources = dsrc_f.result()
+                dsrc_f.result()
             except IndexingCancelled:
                 raise
             except Exception as e:
                 self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                 logger.warning(f"list_shared_data_sources failed: {e}")
-                shared_ds_sources = []
 
         reporter.phase(
             "pbix_reports",
@@ -1536,7 +1535,6 @@ class PowerBIReportServerClient(DataSourceClient):
         max_rows: Optional[int] = None,
     ) -> pd.DataFrame:
         self.connect()
-        export_url = f"{self._report_server_root()}/ReportServer/Pages/ReportViewer.aspx"
         # Try REST v2 export first
         v2_url = f"{self._api_base()}/Reports({report_id})/Export/{fmt}"
         params = {}

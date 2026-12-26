@@ -154,6 +154,11 @@ class CartesianView(BaseView):
     legend: LegendOptions = Field(default_factory=LegendOptions)
     palette: Palette = Field(default_factory=Palette)
     seriesStyles: List[SeriesStyle] = Field(default_factory=list)
+    # Colours for named series (a groupBy value or a measure's label) or, on a
+    # single-series bar chart, for named categories: {"North": "#dc2626"}.
+    valueColors: Optional[Dict[str, str]] = None
+    # Print each value on the chart; None leaves it to the renderer.
+    showValues: Optional[bool] = None
     showGrid: bool = True
     showDataZoom: bool = False
 
@@ -161,6 +166,9 @@ class CartesianView(BaseView):
 class BarChartView(CartesianView):
     type: Literal["bar_chart"] = "bar_chart"
     horizontal: bool = False
+    # The direction the user asked for. None: the renderer picks (`horizontal`
+    # can't say "vertical", its default is False).
+    orientation: Optional[Literal["horizontal", "vertical"]] = None
     barWidth: Optional[int] = None
 
 
@@ -185,6 +193,7 @@ class PieChartView(BaseView):
     donut: bool = False
     innerRadius: float = 0.6
     palette: Palette = Field(default_factory=Palette)
+    valueColors: Optional[Dict[str, str]] = None
     showLabels: bool = True
     legend: LegendOptions = Field(default_factory=lambda: LegendOptions(position="right"))
     aggregation: Optional[AggregationFn] = None

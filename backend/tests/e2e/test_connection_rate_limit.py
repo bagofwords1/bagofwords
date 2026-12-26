@@ -36,10 +36,7 @@ from app.services.connection_rate_limit_service import (
     connection_rate_limit_service,
 )
 from app.services.usage_policy_service import METRIC_DATA_QUERIES
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _headers(token, org_id):

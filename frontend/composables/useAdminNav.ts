@@ -68,6 +68,9 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   // `manage_llm` org-wide, or as the manager of at least one LLM provider.
   { name: 'models', label: 'settings.llm', icon: 'i-heroicons-cpu-chip', permission: 'manage_llm', resourceType: 'llm_provider', description: 'settings.adminPages.models', width: 'wide' },
   { name: 'ai_settings', label: 'settings.aiSettings', icon: 'i-heroicons-adjustments-horizontal', permission: 'manage_settings', description: 'settings.aiSettingsPage.subtitle', width: 'narrow' },
+  // Harnesses: named changes to the AI settings, for all conversations or for
+  // agents. `create_harnesses` (which `manage_harnesses` and admins include).
+  { name: 'harnesses', label: 'nav.harnesses', icon: 'i-heroicons-adjustments-vertical', permission: 'create_harnesses', description: 'harnesses.subtitle', width: 'narrow' },
   // Agent sandboxes. `manage_sandboxes` is its own permission, separate from
   // `manage_settings`.
   {
@@ -84,6 +87,8 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   },
   { name: 'pii', label: 'settings.piiTab', icon: 'i-heroicons-eye-slash', permission: 'manage_settings', feature: 'pii_protection', description: 'settings.pii.subtitle', width: 'narrow' },
   { name: 'general', label: 'settings.general', icon: 'i-heroicons-building-office', permission: 'manage_settings', description: 'settings.subtitle', width: 'narrow' },
+  // The organization's own colours, font and home page (docs/design/org-branding.md).
+  { name: 'branding', label: 'settings.brandingTab', icon: 'i-heroicons-swatch', permission: 'manage_settings', description: 'settings.adminPages.branding', width: 'narrow' },
   { name: 'integrations', label: 'settings.integrations.title', icon: 'i-heroicons-chat-bubble-left-right', permission: 'manage_settings', description: 'settings.integrations.subtitle', width: 'wide' },
   { name: 'audit', label: 'settings.auditLogs', icon: 'i-heroicons-clipboard-document-list', permission: 'view_audit_logs', description: 'settings.audit.subtitle', width: 'wide' },
   { name: 'system-logs', label: 'settings.systemLogsTab', icon: 'i-heroicons-command-line', permission: 'full_admin_access', superuserOnly: true, enabledBySetting: 'system_logs', description: 'settings.systemLogs.subtitle', width: 'wide' },

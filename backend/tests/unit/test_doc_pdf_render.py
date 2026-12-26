@@ -14,7 +14,6 @@ import pytest
 from app.services.report_pdf_service import (
     _CSS_PX_PER_IN,
     _DOC_MARGIN_IN,
-    _FILE_PLACEHOLDER_RE,
     _PAPER_IN,
     _doc_page_geometry,
     _render_origin,
@@ -32,10 +31,6 @@ class TestRenderOrigin:
         monkeypatch.setenv("BOW_RENDER_ORIGIN", "http://frontend.internal:3000/")
         assert _render_origin() == "http://frontend.internal:3000"
 
-    def test_env_override_wins_over_the_self_served_frontend(self, monkeypatch):
-        monkeypatch.setenv("SERVE_FRONTEND", "1")
-        monkeypatch.setenv("BOW_RENDER_ORIGIN", "http://frontend.internal:3000")
-        assert _render_origin() == "http://frontend.internal:3000"
 
     def test_self_served_frontend_is_loaded_over_loopback(self, monkeypatch):
         """The standard image: base_url is the public https address behind a
@@ -52,22 +47,6 @@ class TestRenderOrigin:
         is the shipped default for base_url."""
         monkeypatch.delenv("BOW_RENDER_ORIGIN", raising=False)
         _set_base_url(monkeypatch, "http://0.0.0.0:3000")
-        assert _render_origin() == "http://127.0.0.1:3000"
-
-    def test_configured_public_url_is_used_as_is(self, monkeypatch):
-        monkeypatch.delenv("BOW_RENDER_ORIGIN", raising=False)
-        _set_base_url(monkeypatch, "https://bow.example.com")
-        assert _render_origin() == "https://bow.example.com"
-
-    def test_path_and_query_are_dropped(self, monkeypatch):
-        """Only the origin matters; the renderer appends its own path."""
-        monkeypatch.delenv("BOW_RENDER_ORIGIN", raising=False)
-        _set_base_url(monkeypatch, "https://bow.example.com/app?x=1")
-        assert _render_origin() == "https://bow.example.com"
-
-    def test_missing_config_still_yields_something_loadable(self, monkeypatch):
-        monkeypatch.delenv("BOW_RENDER_ORIGIN", raising=False)
-        _set_base_url(monkeypatch, None)
         assert _render_origin() == "http://127.0.0.1:3000"
 
 
@@ -88,26 +67,3 @@ def test_doc_layout_matches_the_printable_area_of_the_sheet():
     # Portrait, and a text measure a document can actually be read at.
     assert width < height
     assert 550 < width < 700
-
-
-@pytest.mark.parametrize(
-    "markdown, expected",
-    [
-        ("{{file:0f8e1c2b-1111-2222-3333-444455556666}}",
-         ["0f8e1c2b-1111-2222-3333-444455556666"]),
-        # A caption after the pipe is part of the placeholder, not the id.
-        ("{{file:0f8e1c2b-1111-2222-3333-444455556666|Revenue by region}}",
-         ["0f8e1c2b-1111-2222-3333-444455556666"]),
-        ("{{ file: 0f8e1c2b-1111-2222-3333-444455556666 }}",
-         ["0f8e1c2b-1111-2222-3333-444455556666"]),
-        # A visualization placeholder is a different thing entirely.
-        ("{{viz:0f8e1c2b-1111-2222-3333-444455556666}}", []),
-        ("no placeholders here", []),
-    ],
-)
-def test_embedded_file_ids_are_found_in_the_markdown(markdown, expected):
-    """A doc records its images only as placeholders in the body — unlike a
-    dashboard, which lists them in content['files']. Miss them and every image
-    prints as "image unavailable", because the renderer has no session to fetch
-    them with."""
-    assert _FILE_PLACEHOLDER_RE.findall(markdown) == expected

@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._tables_fallback import get_tables_with_fallback
 
 import pandas as pd
 import psycopg2
@@ -10,7 +11,6 @@ from app.ai.prompt_formatters import TableFormatter
 from functools import cached_property
 import logging
 import boto3
-from tenacity import retry, stop_after_attempt, wait_fixed
 import threading
 from datetime import datetime, timedelta, timezone
 import os
@@ -332,14 +332,8 @@ class AwsRedshiftClient(DataSourceClient):
             logger.error(f"Error executing SQL: {e}")
             raise
 
-    def get_tables(self) -> List[Table]:
-        """Get tables with graceful fallback if enriched query fails."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            return self._get_tables_basic()
+    # Enriched catalog query first, the basic listing if it fails.
+    get_tables = get_tables_with_fallback
 
     def _normalize_data_type(self, data_type: str) -> str:
         """Normalize Redshift-specific data types.

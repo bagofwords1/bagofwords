@@ -51,7 +51,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 const { t } = useResponseI18n()
 
@@ -65,7 +65,6 @@ interface ToolExecution {
 }
 const props = defineProps<{ toolExecution: ToolExecution }>()
 
-const isExpanded = ref(true)
 const status = computed<string>(() => props.toolExecution?.status || '')
 const args = computed(() => props.toolExecution?.arguments_json || {})
 const result = computed(() => props.toolExecution?.result_json || {})
@@ -91,7 +90,6 @@ const errorMessage = computed(() => {
   return ''
 })
 
-function toggleExpanded() { if (status.value !== 'running') isExpanded.value = !isExpanded.value }
 function openPrompts() { navigateTo('/prompts') }
 </script>
 

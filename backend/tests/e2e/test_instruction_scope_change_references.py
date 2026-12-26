@@ -15,14 +15,11 @@ from sqlalchemy import update
 
 from app.dependencies import async_session_maker
 from app.models.datasource_table import DataSourceTable
+from tests.fixtures.http import auth_headers as _h
 
 CHINOOK = Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite"
 
 pytestmark = pytest.mark.skipif(not CHINOOK.exists(), reason=f"missing {CHINOOK}")
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _sqlite_connection(test_client, token, org_id):

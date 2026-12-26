@@ -96,7 +96,7 @@
                     <div v-else ref="railEl" class="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
                         <div v-for="(turn, i) in turns" :key="turn.completion_id || i"
                              :data-completion-id="turn.completion_id || ''"
-                             :class="['rounded-lg px-1.5 py-1.5 transition-colors', turn.completion_id === selectedCompletionId ? 'bg-blue-50/40 ring-1 ring-blue-100' : (selectedParentTurn && selectedParentTurn.completion_id === turn.completion_id ? 'ring-1 ring-indigo-100 dark:ring-indigo-500/30' : '')]">
+                             :class="['rounded-lg px-1.5 py-1.5 transition-colors', turn.completion_id === selectedCompletionId ? 'bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-100 dark:ring-blue-900' : (selectedParentTurn && selectedParentTurn.completion_id === turn.completion_id ? 'ring-1 ring-indigo-100 dark:ring-indigo-500/30' : '')]">
                             <!-- Machine turn (e.g. agent check-in): the prompt is the
                                  hidden trigger, not something the user typed. -->
                             <div v-if="turn.trigger_source" class="flex items-center gap-1.5 mb-1.5 text-2xs text-indigo-600 dark:text-indigo-300" :data-testid="`trace-machine-turn-${turn.trigger_source}`">
@@ -114,7 +114,7 @@
                                      :class="[
                                         'rounded-lg border px-3 py-2 cursor-pointer transition-colors',
                                         selectedItem?.id === block.id && turn.completion_id === selectedCompletionId
-                                            ? 'border-blue-300 bg-blue-50/60'
+                                            ? 'border-blue-300 dark:border-blue-700 bg-blue-50/60 dark:bg-blue-950/40'
                                             : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
                                      ]">
                                     <div class="flex items-center gap-1.5">
@@ -131,6 +131,8 @@
                                             v-if="shouldUseToolComponent(block.tool_execution)"
                                             :is="getToolComponent(block.tool_execution.tool_name)"
                                             :tool-execution="block.tool_execution"
+                                            v-bind="block.tool_execution.tool_name === 'decision' ? { showUnchanged: true } : {}"
+                                            @editQuery="openQueryEditor"
                                         />
                                         <GenericTool v-else :tool-execution="block.tool_execution" />
                                     </div>
@@ -191,6 +193,10 @@
                                 <UIcon :name="harnessCollapsed ? 'i-heroicons-chevron-right-20-solid' : 'i-heroicons-chevron-down-20-solid'" class="w-3 h-3 rtl-flip" />
                                 <span>{{ item.title }}</span><span class="text-ink-muted">· {{ harnessCount }}</span>
                             </div>
+                            <div v-else-if="item.kind === 'label'" class="px-1 py-1 flex items-center gap-1 text-2xs text-ink-muted select-none" data-testid="trace-prehook-header">
+                                <UIcon name="i-heroicons-bolt" class="w-3 h-3" />
+                                <span>{{ item.title }}</span><span>· {{ item.count }}</span>
+                            </div>
                             <div v-else-if="item.kind === 'timing'" class="px-2 py-1.5" :data-testid="'timing-row-' + item.id">
                                 <div class="flex items-center gap-1.5">
                                     <UIcon name="i-heroicons-cog-6-tooth" class="w-4 h-4 text-ink-muted" />
@@ -205,7 +211,7 @@
                                 :class="[
                                     'w-full text-start rounded-md px-2 py-1.5 border',
                                     selectedItem?.id === item.id ? 'border-blue-400 bg-blue-50 dark:bg-blue-950' : 'border-transparent hover:bg-gray-50 dark:hover:bg-gray-800/50',
-                                    item.phase === 'knowledge_harness' ? 'ms-3' : ''
+                                    (item.phase === 'knowledge_harness' || item.phase === 'prehook') ? 'ms-3' : ''
                                 ]">
                                 <div class="flex items-center gap-1.5">
                                     <UIcon :name="getLeftItemIcon(item)" :class="getLeftItemIconClass(item)" />
@@ -268,11 +274,12 @@
                         <button v-if="traceData" type="button" data-testid="turn-model"
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-400 disabled:cursor-default"
                                 :disabled="!runModels.length" :aria-expanded="showRunModels"
-                                :title="primaryModelId ? $t('traceModal.modelsHeading') : $t('traceModal.modelUnknownTooltip')"
+                                :title="noAgentStep ? $t('traceModal.noAgentStepTooltip') : primaryModelId ? $t('traceModal.modelsHeading') : $t('traceModal.modelUnknownTooltip')"
                                 @click="showRunModels = !showRunModels">
                             <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
-                            <span class="font-mono" dir="ltr">{{ primaryModelId || $t('traceModal.modelUnknown') }}</span>
-                            <span v-if="runModels.length > 1" class="text-ink-muted">{{ $t('traceModal.modelsMore', { count: runModels.length - 1 }) }}</span>
+                            <span v-if="noAgentStep">{{ $t('traceModal.noAgentStep') }}</span>
+                            <span v-else class="font-mono" dir="ltr">{{ primaryModelId || $t('traceModal.modelUnknown') }}</span>
+                            <span v-if="!noAgentStep && runModels.length > 1" class="text-ink-muted">{{ $t('traceModal.modelsMore', { count: runModels.length - 1 }) }}</span>
                             <span v-if="traceData.auto_routed" class="px-1.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-2xs font-medium"
                                   :title="routedModel ? $t('traceModal.autoRoutedTooltip', { model: routedModel.model_id, baseline: routedModel.baseline_model_id || '—' }) : $t('traceModal.autoRoutedRunTooltip')"
                                   data-testid="turn-model-routed">{{ $t('traceModal.autoRouted') }}</span>
@@ -309,7 +316,7 @@
                         <div v-for="m in runModels" :key="m.model_id + (m.provider || '')" class="flex items-center gap-2 text-2xs text-ink-2 py-0.5 nums">
                             <span class="font-mono text-ink truncate min-w-0" dir="ltr" :title="m.model_id">{{ m.model_id }}</span>
                             <span v-if="m.provider" class="text-ink-muted flex-shrink-0">{{ m.provider }}</span>
-                            <span v-if="m.model_id === primaryModelId" class="flex-shrink-0 px-1.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300">{{ $t('traceModal.primaryModel') }}</span>
+                            <span v-if="!noAgentStep && m.model_id === primaryModelId" class="flex-shrink-0 px-1.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300">{{ $t('traceModal.primaryModel') }}</span>
                             <span v-if="m.routed" class="flex-shrink-0 px-1.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300" :title="$t('traceModal.autoRoutedTooltip', { model: m.model_id, baseline: m.baseline_model_id || '—' })">{{ $t('traceModal.autoRouted') }}</span>
                             <span class="ms-auto flex-shrink-0">{{ $t('traceModal.modelCalls', { count: m.calls }, m.calls) }}</span>
                             <span class="font-mono flex-shrink-0">{{ $t('traceModal.tokensInOut', { input: formatTokens(m.input_tokens), output: formatTokens(m.output_tokens) }) }}</span>
@@ -566,6 +573,8 @@
                                                 v-if="shouldUseToolComponent(selectedItem.tool_execution)"
                                                 :is="getToolComponent(selectedItem.tool_execution.tool_name)"
                                                 :tool-execution="selectedItem.tool_execution"
+                                                v-bind="selectedItem.tool_execution.tool_name === 'decision' ? { showUnchanged: true } : {}"
+                                                @editQuery="openQueryEditor"
                                             />
                                             <!-- Fallback to generic tool display -->
                                             <GenericTool
@@ -752,6 +761,35 @@
                 </div><!-- /pane C -->
             </div><!-- /content flex -->
         </UCard>
+        <!-- A result card's Edit opens the query editor here, to debug: edit
+             and run, never Save, for everyone including the report's owner.
+             The trace is a record of the run; changing the query belongs in
+             the report.
+             Kept inside the trace's dialog (nested): as a sibling, a click in
+             the editor counts as outside the trace and closes it as well. -->
+        <QueryCodeEditorModal
+            :visible="showQueryEditor"
+            :query-id="queryEditorProps.queryId"
+            :step-id="queryEditorProps.stepId"
+            :initial-code="queryEditorProps.initialCode"
+            :title="queryEditorProps.title"
+            :preview-only="true"
+            @close="showQueryEditor = false"
+        />
+        <!-- A viewer who cannot open the report's query (an agent manager
+             seeing someone else's run) gets its code as a new saved query
+             instead: the agent panel's "New query" form, prefilled. Run there
+             executes as the viewer on agents they can use; Save makes their
+             own query. The original is never touched. -->
+        <EntityEditModal
+            v-if="canRunCustomCode"
+            v-model="showNewQuery"
+            :entity-id="null"
+            :detail="null"
+            :initial-code="newQueryProps.code"
+            :initial-title="newQueryProps.title"
+            :ds-ids="newQueryProps.dsIds"
+        />
     </UModal>
 </template>
 
@@ -768,6 +806,7 @@ import InspectDataTool from '../tools/InspectDataTool.vue'
 import CreateInstructionTool from '../tools/CreateInstructionTool.vue'
 import EditInstructionTool from '../tools/EditInstructionTool.vue'
 import SendEmailTool from '../tools/SendEmailTool.vue'
+import ReactToMessageTool from '../tools/ReactToMessageTool.vue'
 import CreateNoteTool from '../tools/CreateNoteTool.vue'
 import SubmitListTool from '../tools/SubmitListTool.vue'
 import EditNoteTool from '../tools/EditNoteTool.vue'
@@ -777,7 +816,12 @@ import DataSourceIcon from '../DataSourceIcon.vue'
 import Spinner from '../Spinner.vue'
 import CheckinTraceCard from './CheckinTraceCard.vue'
 import DelegateTool from '../tools/DelegateTool.vue'
+import DecisionTool from '../tools/DecisionTool.vue'
+import RouteModelTool from '../tools/RouteModelTool.vue'
 import SubAgentRecord from '../report/SubAgentRecord.vue'
+import QueryCodeEditorModal from '../tools/QueryCodeEditorModal.vue'
+import EntityEditModal from '../entity/EntityEditModal.vue'
+import { QUERY_EDIT_MODE, useCanRunCustomCode } from '~/composables/usePermissions'
 import type { CheckinTrace } from './CheckinTraceCard.vue'
 // Render load_mode via the shared label map — the UI calls 'intelligent' mode "Smart".
 const { getLoadModeLabel } = useInstructionHelpers()
@@ -787,6 +831,9 @@ const { t } = useI18n()
 interface ToolExecutionUI {
     tool_name: string
     tool_action?: string
+    // 'decision' for a decision model's choice; trigger 'prehook' when it ran before the first step.
+    kind?: string | null
+    trigger?: string | null
     result_json?: any
     error_message?: string | null
     duration_ms?: number
@@ -916,58 +963,13 @@ interface AgentExecutionTraceResponse {
     completion_blocks: CompletionBlockV2[]
     models?: RunModelUsage[]
     auto_routed?: boolean
+    agent_ran?: boolean | null
     agents?: Array<{ id: string, name: string, type?: string | null, connector_key?: string | null, icon?: string | null }>
     head_prompt_snippet?: string
     head_context_snapshot?: any
     latest_feedback?: CompletionFeedbackUI | null
     build?: InstructionBuild
     timing_breakdown?: TimingBreakdown | null
-}
-
-interface TraceCompletionData {
-    completion_id: string
-    role: string
-    content?: string
-    reasoning?: string
-    created_at: string
-    status?: string
-    has_issue: boolean
-    issue_type?: string
-    instructions_effectiveness?: number
-    context_effectiveness?: number
-    response_score?: number
-}
-
-interface TraceStepData {
-    step_id: string
-    title: string
-    status: string
-    code?: string
-    data_model?: any
-    data?: any
-    created_at: string
-    completion_id: string
-    has_issue: boolean
-}
-
-interface TraceFeedbackData {
-    feedback_id: string
-    direction: number
-    message?: string
-    created_at: string
-    completion_id: string
-}
-
-interface TraceData {
-    report_id: string
-    head_completion: TraceCompletionData
-    completions: TraceCompletionData[]
-    steps: TraceStepData[]
-    feedbacks: TraceFeedbackData[]
-    issue_completion_id: string
-    issue_type: string
-    user_name: string
-    user_email?: string
 }
 
 interface ConversationTurn {
@@ -1009,6 +1011,7 @@ interface ConversationTraceResponse {
     report_title?: string
     user_name?: string
     user_email?: string
+    viewer_can_read_queries?: boolean
     external_platform?: string | null
     total_turns: number
     failed_turns: number
@@ -1041,6 +1044,32 @@ const isLoading = ref(false)
 const isConvLoading = ref(false)
 const traceData = ref<AgentExecutionTraceResponse | null>(null)
 const conversation = ref<ConversationTraceResponse | null>(null)
+
+// Query editor opened by a result card's Edit (see the template's note).
+const showQueryEditor = ref(false)
+const queryEditorProps = ref<{ queryId: string | null; stepId: string | null; initialCode: string; title: string }>({
+    queryId: null, stepId: null, initialCode: '', title: '',
+})
+// A viewer who can read the report edits the query itself (run only); anyone
+// else (the query routes 404 for an agent manager seeing someone else's run)
+// opens its code as a new saved query of their own.
+const showNewQuery = ref(false)
+// Same gate as the agent panel's "New query": its Run and Save need it.
+const canRunCustomCode = useCanRunCustomCode()
+const newQueryProps = ref<{ code: string; title: string; dsIds: string[] }>({ code: '', title: '', dsIds: [] })
+// Until the conversation says which (or if it failed to load), no button.
+provide(QUERY_EDIT_MODE, computed(() => !conversation.value ? 'none' : conversation.value.viewer_can_read_queries ? 'edit' : 'copy'))
+function openQueryEditor(payload: { queryId: string; stepId: string | null; initialCode: string; title: string; dataSourceIds?: string[] }) {
+    if (!conversation.value) return
+    if (conversation.value.viewer_can_read_queries) {
+        const { dataSourceIds: _ds, ...editor } = payload
+        queryEditorProps.value = { ...editor }
+        showQueryEditor.value = true
+        return
+    }
+    newQueryProps.value = { code: payload.initialCode || '', title: payload.title || '', dsIds: payload.dataSourceIds || [] }
+    showNewQuery.value = true
+}
 const selectedCompletionId = ref<string | null>(null)
 const activeTab = ref<'trace' | 'context'>('trace')
 const selectedItem = ref<any>(null)
@@ -1218,6 +1247,9 @@ const selectedTurnSplit = computed(() => {
 // planner's usage record). No usage records → unknown, never a guess.
 const runModels = computed(() => traceData.value?.models || [])
 const primaryModelId = computed<string | null>(() => traceData.value?.agent_execution?.primary_model_id || null)
+// A run stopped before the agent's first step (a check blocked it): the models
+// it did call answered the check or named the chat, so none is the agent's.
+const noAgentStep = computed(() => traceData.value?.agent_ran === false)
 // A model that ran instead of the baseline (not the baseline after escalation).
 const routedModel = computed(() => runModels.value.find(m => m.routed) || null)
 const showRunModels = ref(false)
@@ -1276,7 +1308,13 @@ const platformBadge = computed(() => {
     }
 })
 
-const systemCompletions = computed(() => [])
+// A tool's name with its action. "tool_call" is what the planner records when
+// the tool has no action of its own, so it says nothing.
+const toolCallName = (te: any): string => {
+    if (!te?.tool_name) return ''
+    return te.tool_action && te.tool_action !== 'tool_call' ? `${te.tool_name}.${te.tool_action}` : te.tool_name
+}
+
 const harnessCollapsed = ref(true)
 const toggleHarnessCollapsed = () => { harnessCollapsed.value = !harnessCollapsed.value }
 const harnessCount = computed(() => blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness').length)
@@ -1291,15 +1329,27 @@ const leftItems = computed(() => {
         items.push({ id: 'timing_setup', kind: 'timing', title: t('traceModal.setup'), durationMs: setupMs.value, segments: setupSegments.value })
     }
     // 2) Decisions (blocks) — main-loop first, then knowledge harness
-    const mainBlocks = blocks.value.filter((b: any) => (b as any).phase !== 'knowledge_harness')
+    // Choices a decision model made before the agent's first step
+    // (tool_execution.trigger === 'prehook'), in their own group.
+    const isPrehook = (b: any) => (b as any).tool_execution?.trigger === 'prehook' && (b as any).tool_execution?.kind === 'decision'
+    const prehookBlocks = blocks.value.filter((b: any) => (b as any).phase !== 'knowledge_harness' && isPrehook(b))
+    const mainBlocks = blocks.value.filter((b: any) => (b as any).phase !== 'knowledge_harness' && !isPrehook(b))
     const harnessBlocks = blocks.value.filter((b: any) => (b as any).phase === 'knowledge_harness')
     const pushBlock = (b: any, phase?: string) => {
         const te = (b as any).tool_execution
-        const action = te?.tool_action ? te.tool_action : undefined
-        const tool_call_name = action ? `${te.tool_name}.${action}` : te?.tool_name
         const data_sources = te?.data_sources || (b as any).tool_execution?.data_sources || []
-        const title = tool_call_name ? t('traceModal.decision', { name: tool_call_name }) : (b.title || t('traceModal.decision', { name: '' }).replace(/:\s*$/, ''))
+        // A decision model's choice carries its own name ("Agents", "Saved
+        // query"); "decision.pick_agents" would read as an internal id.
+        // Only those are labelled a decision: a tool call or a planning step is
+        // the agent's work, not a decision model's answer.
+        const title = (te?.kind === 'decision' && b.title)
+            ? t('traceModal.decision', { name: b.title })
+            : toolCallName(te) || b.title || 'Step'
         items.push({ id: b.id, kind: 'decision', title, subtitle: undefined, ref: b, data_sources, phase })
+    }
+    if (prehookBlocks.length) {
+        items.push({ id: 'prehook_header', kind: 'label', title: t('traceModal.preHook'), count: prehookBlocks.length })
+        for (const b of prehookBlocks) pushBlock(b, 'prehook')
     }
     for (const b of mainBlocks) pushBlock(b)
     if (harnessBlocks.length) {
@@ -1316,7 +1366,7 @@ const leftItems = computed(() => {
     // 3) Analysis completed marker (if any block has analysis_complete)
     const hasFinal = blocks.value.some((b: any) => b?.plan_decision?.analysis_complete)
     if (hasFinal) {
-        items.push({ id: 'analysis_completed', kind: 'final', title: t('traceModal.decisionAnalysisCompleted') })
+        items.push({ id: 'analysis_completed', kind: 'final', title: t('traceModal.analysisCompleted') })
     }
     return items
 })
@@ -1387,7 +1437,9 @@ const chatBlocks = (turn: ConversationTurn) =>
 const chatBlockTitle = (block: any) => {
     if (block.tool_execution) {
         const te = block.tool_execution
-        return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
+        // A decision model's choice is named by its block ("Agents", "Saved query").
+        if (te.kind === 'decision' && block.title) return t('traceModal.decision', { name: block.title })
+        return toolCallName(te)
     }
     return block.title || 'Step'
 }
@@ -1721,13 +1773,6 @@ const statusChipClass = (status: string) => {
     return 'bg-green-50 text-green-700'
 }
 
-const assistantSnippet = (turn: ConversationTurn) => {
-    const raw = (turn.assistant_content || '').replace(/[*#`>_]/g, '').replace(/\s+/g, ' ').trim()
-    if (raw) return raw
-    if (turn.status === 'in_progress') return 'Running…'
-    return '—'
-}
-
 const hasTurnScores = (turn: ConversationTurn) => {
     return turn.instructions_effectiveness != null || turn.context_effectiveness != null || turn.response_score != null
 }
@@ -1758,10 +1803,6 @@ const assessmentRows = computed(() => {
     return rows
 })
 
-const selectItem = (item: any) => {
-    selectedItem.value = { ...item, id: item.completion_id || item.step_id || item.feedback_id }
-}
-
 const selectBlock = (block: any) => {
     selectedItem.value = { ...block, id: block.id }
     selectedItemType.value = 'block'
@@ -1784,7 +1825,6 @@ const selectLeftItem = (item: any) => {
     }
 }
 
-
 // Step duration = planner LLM + tool. Falls back to the block's own span for
 // blocks without planner/tool timing.
 function getItemDurationMs(item: any): number | null {
@@ -1793,12 +1833,6 @@ function getItemDurationMs(item: any): number | null {
     const block = item?.ref || item
     if (typeof block?.duration_ms === 'number') return block.duration_ms
     return null
-}
-
-function getTopStages(subTimings: any): Array<{ stage: string; ms: number }> {
-    const stages = subTimings?.stages
-    if (!Array.isArray(stages) || !stages.length) return []
-    return [...stages].sort((a, b) => b.ms - a.ms).slice(0, 2)
 }
 
 function humanizeStage(stage: string): string {
@@ -1816,50 +1850,7 @@ function formatCost(usd: number): string {
     return `$${usd.toFixed(2)}`
 }
 
-function formatDuration(ms: number): string {
-    if (ms < 1000) return `${Math.round(ms)} ms`
-    const seconds = ms / 1000
-    if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`
-    const minutes = seconds / 60
-    return `${minutes.toFixed(1)} m`
-}
-
-const getStepsForCompletion = (_completionId: string) => []
-const getFeedbackForCompletion = (_completionId: string) => []
-
-const getCompletionIcon = (completion: TraceCompletionData) => {
-    if (completion.has_issue) return 'i-heroicons-exclamation-triangle'
-    return completion.role === 'user' ? 'i-heroicons-user' : 'i-heroicons-cpu-chip'
-}
-
-const getCompletionIconClass = (completion: TraceCompletionData) => {
-    if (completion.has_issue) return 'w-4 h-4 text-red-600 mr-2'
-    return completion.role === 'user' ? 'w-4 h-4 text-blue-600 mr-2' : 'w-4 h-4 text-gray-600 mr-2'
-}
-
-const getCompletionLabel = (completion: TraceCompletionData) => {
-    if (completion.role === 'user') return 'User Input'
-    return 'System Response'
-}
-
-const getStepIcon = (step: TraceStepData) => {
-    if (step.has_issue) return 'i-heroicons-x-circle'
-    return step.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-clock'
-}
-
-const getStepIconClass = (step: TraceStepData) => {
-    if (step.has_issue) return 'w-3 h-3 text-red-600'
-    return step.status === 'success' ? 'w-3 h-3 text-green-600' : 'w-3 h-3 text-yellow-600'
-}
-
-const getIssueLabel = (issueType?: string) => {
-    switch (issueType) {
-        case 'failed_step': return 'Failed Step'
-        case 'negative_feedback': return 'Negative Feedback'
-        case 'both': return 'Multiple Issues'
-        default: return 'Issue'
-    }
-}
+const { durationMs: formatDuration } = useFormatDuration()
 
 const getSelectedItemIcon = () => 'i-heroicons-cog-6-tooth'
 
@@ -1875,15 +1866,6 @@ const getStatusIconClass = (status: string) => {
     if (status === 'error') return 'w-3 h-3 text-red-600'
     if (status === 'success' || status === 'completed') return 'w-3 h-3 text-green-600'
     return 'w-3 h-3 text-gray-500'
-}
-
-const getBlockTitle = (block: CompletionBlockV2) => {
-    if (block.title) return block.title
-    if ((block as any)?.tool_execution) {
-        const te = (block as any).tool_execution
-        return `${te.tool_name}${te.tool_action ? ' → ' + te.tool_action : ''}`
-    }
-    return 'Block'
 }
 
 const getLeftItemIcon = (item: any) => {
@@ -1906,25 +1888,9 @@ const getLeftItemIconClass = (item: any) => {
     return getStatusIconClass(status || '')
 }
 
-const truncateText = (text: string, maxLength: number) => {
-    if (!text) return ''
-    if (text.length <= maxLength) return text
-    return text.slice(0, maxLength) + '…'
-}
-
 const _df = useFormatDate()
 const formatDate = (dateString: string) => {
     return _df.formatDateTime(dateString)
-}
-
-const hasAnyScores = (item: any) => {
-    return item.instructions_effectiveness || item.context_effectiveness || item.response_score
-}
-
-const hasAnyCompletionScores = (completion: any) => {
-    return completion.instructions_effectiveness !== null || 
-           completion.context_effectiveness !== null || 
-           completion.response_score !== null
 }
 
 // Tool component helpers (matching index.vue)
@@ -1945,6 +1911,8 @@ function getToolComponent(toolName: string) {
             return EditInstructionTool
         case 'send_email':
             return SendEmailTool
+        case 'react_to_message':
+            return ReactToMessageTool
         case 'create_note':
             return CreateNoteTool
         case 'submit_list':
@@ -1957,6 +1925,10 @@ function getToolComponent(toolName: string) {
             return ReadInstructionTool
         case 'delegate':
             return DelegateTool
+        case 'decision':
+            return DecisionTool
+        case 'route_model':
+            return RouteModelTool
         default:
             return null
     }
@@ -1976,6 +1948,10 @@ watch(() => props.modelValue, (newValue) => {
         document.body.style.overflow = 'hidden'
     } else {
         document.body.style.overflow = ''
+        // The editors live inside this dialog: don't let one come back with
+        // the next run's trace.
+        showQueryEditor.value = false
+        showNewQuery.value = false
     }
 })
 

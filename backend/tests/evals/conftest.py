@@ -249,7 +249,7 @@ def _install_llm_provider_from_detail(
     provider_type = model_detail["provider_type"]
 
     # Judge model: becomes the org's small default, which ALSO runs the
-    # knowledge harness (PlannerV2 JSON-envelope path) — so prefer models
+    # knowledge harness (JSON-envelope path) — so prefer models
     # validated on that path. Sonnet 5 emits thinking-first replies that the
     # v2 envelope/plain-inference paths handle poorly, so for anthropic we
     # prefer Sonnet 4.6. Order: explicit preference → provider small default

@@ -25,16 +25,13 @@ import pytest
 from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.user import User
+from tests.fixtures.http import auth_headers as _hdr
 
 CODE = """
 def generate_df(ds_clients, excel_files):
     client = ds_clients[sorted(ds_clients)[0]]
     return client.execute_query("SELECT label, value FROM readings ORDER BY label")
 """
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _set_value(path, value):

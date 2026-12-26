@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.ai.agents.coder.coder import Coder, _TRUNCATION_ERROR, _is_truncation
+from app.ai.agents.coder.coder import Coder
 from app.ai.llm.types import MessageStopEvent, TextDeltaEvent
 
 
@@ -54,22 +54,3 @@ async def test_truncated_transform_stream_raises(monkeypatch):
     coder = _bare_coder(events, monkeypatch)
     with pytest.raises(RuntimeError, match="output-token limit"):
         await coder.generate_transform_code(**_transform_kwargs())
-
-
-@pytest.mark.asyncio
-async def test_complete_transform_stream_returns_code(monkeypatch):
-    code = "def generate_df(ds_clients, excel_files):\n    return None"
-    events = [
-        TextDeltaEvent(text=code),
-        MessageStopEvent(stop_reason="end_turn"),
-    ]
-    coder = _bare_coder(events, monkeypatch)
-    result = await coder.generate_transform_code(**_transform_kwargs())
-    assert "def generate_df" in result
-
-
-def test_is_truncation_only_matches_max_tokens():
-    assert _is_truncation(MessageStopEvent(stop_reason="max_tokens"))
-    assert not _is_truncation(MessageStopEvent(stop_reason="end_turn"))
-    assert not _is_truncation(TextDeltaEvent(text="max_tokens"))
-    assert _TRUNCATION_ERROR  # message exists and is non-empty

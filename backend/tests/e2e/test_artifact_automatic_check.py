@@ -23,6 +23,7 @@ from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
+from tests.fixtures.http import auth_headers as _headers
 
 ROOT_WAIT_MESSAGE = (
     'Frame.wait_for_selector: Timeout 20000ms exceeded.\nCall log:\n'
@@ -366,10 +367,6 @@ def stub_render(monkeypatch):
 
     monkeypatch.setattr(CreateArtifactTool, "_validate_and_repair_stream", clean)
     monkeypatch.setattr(CreateArtifactTool, "_take_preview_screenshot", no_screenshot)
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

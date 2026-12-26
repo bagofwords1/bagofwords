@@ -36,16 +36,40 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 # ---------------------------------------------------------------------------
 
 
+class NewTableRule(BaseModel):
+    """Which tables found later on one connection the agent activates by
+    itself. Patterns match the table name as the Tables page shows it, with
+    ``*`` for any run of characters; exclude wins and an empty ``include``
+    means every new table."""
+
+    include: List[str] = Field(default_factory=list)
+    exclude: List[str] = Field(default_factory=list)
+
+    @field_validator("include", "exclude")
+    @classmethod
+    def _patterns(cls, v: List[str]) -> List[str]:
+        from app.services.new_table_policy import MAX_PATTERN_LENGTH, MAX_PATTERNS, clean_patterns
+        out = clean_patterns(v)
+        if len(out) > MAX_PATTERNS or any(len(p) > MAX_PATTERN_LENGTH for p in out):
+            raise ValueError(f"at most {MAX_PATTERNS} patterns of {MAX_PATTERN_LENGTH} characters")
+        return out
+
+
 class TableRules(BaseModel):
     """Include/exclude rules applied against ``{connection}.{schema}.{table}``.
 
     Supports ``*`` as a wildcard segment. ``include`` defaults to ``["*"]``
     (all tables) when omitted; ``exclude`` defaults to empty. A table is
     active iff it matches *any* include and *no* exclude.
+
+    ``auto_activate_new`` is keyed by connection name: the tables that
+    connection gains later join the agent active, per the rule given. A
+    connection left out does not activate new tables (the default).
     """
 
     include: Optional[List[str]] = None
     exclude: List[str] = Field(default_factory=list)
+    auto_activate_new: Dict[str, NewTableRule] = Field(default_factory=dict)
 
 
 class ToolsOverlay(BaseModel):
@@ -106,6 +130,13 @@ class AgentManifest(BaseModel):
             raise ValueError("duplicate entries in 'connections'")
         return v
 
+    @model_validator(mode="after")
+    def _new_table_rules_name_linked_connections(self) -> "AgentManifest":
+        unknown = sorted(set(self.tables.auto_activate_new if self.tables else {}) - set(self.connections))
+        if unknown:
+            raise ValueError(f"tables.auto_activate_new names connections not in 'connections': {', '.join(unknown)}")
+        return self
+
 
 # ---------------------------------------------------------------------------
 # Error / response envelope
@@ -130,6 +161,7 @@ class ApplyWarningCode(str, Enum):
     CONNECTION_INDEXING_PENDING = "connection_indexing_pending"
     TABLES_FILTER_EMPTY = "tables_filter_empty"
     GLOB_OVERLAP = "glob_overlap"
+    NEW_TABLES_UNSUPPORTED = "new_tables_unsupported"
 
 
 class ApplyError(BaseModel):

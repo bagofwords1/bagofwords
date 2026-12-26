@@ -1,13 +1,9 @@
-import asyncio
 import pytest
 from pathlib import Path
+from tests.fixtures.aio import run as _run
 
 
 DATA_SOURCE_TEST_DB_PATH = (Path(__file__).resolve().parent.parent / "config" / "chinook.sqlite").resolve()
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 @pytest.mark.e2e

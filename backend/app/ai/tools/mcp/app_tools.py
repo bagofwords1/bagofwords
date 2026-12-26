@@ -8,7 +8,7 @@ visualization and artifact data from the server.
 import logging
 from typing import Dict, Any, List, Optional
 
-from sqlalchemy import select, desc
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 

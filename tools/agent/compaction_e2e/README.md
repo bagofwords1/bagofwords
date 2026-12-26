@@ -1,7 +1,7 @@
 # Context compaction — live UI loop
 
 Drives the real UI as a user against a real LLM to verify the context budget
-ladder and `/compact`. Report: `docs/feedback-loops/context-compaction.md`.
+ladder and `/compact`.
 
 ```bash
 # stack: backend (uvicorn without --reload, BOW_ENCRYPTION_KEY pinned) + frontend dev

@@ -852,9 +852,6 @@ const instructionsList = computed(() => {
   return list
 })
 
-const resourcesContent = computed(() => props.contextData?.static?.resources?.content || '')
-const metadataResources = computed<any[]>(() => [])
-
 const observations = computed(() => props.contextData?.warm?.observations || null)
 
 // Parsed observations data
@@ -1017,15 +1014,6 @@ function formatMetricsList(metrics: Record<string, any>): Array<{ key: string, l
   return entries
 }
 
-function formatMetricsBadges(metrics: Record<string, any>): Array<{ key: string, label: string, value: any, class: string }> {
-  const base = formatMetricsList(metrics)
-  // Convert class variants to bordered badge styles
-  return base.map(m => ({
-    ...m,
-    class: m.class.replace('text-', 'border-').replace('600', '300') + ' ' + m.class
-  }))
-}
-
 // Score helpers for headline dot and formatting
 function scoreDotClass(score: number | undefined): string {
   if (score === undefined || score === null) return 'bg-gray-300'
@@ -1053,14 +1041,8 @@ function formatPrimitive(v: any): string {
   return String(v)
 }
 
-function formatNumber(value: number | null): string {
-  if (value === null || value === undefined) return '—'
-  try {
-    return value.toLocaleString()
-  } catch {
-    return String(value)
-  }
-}
+const { formatNumber: formatPlainNumber } = useFormatNumber()
+const formatNumber = (value: number | null): string => formatPlainNumber(value) || '—'
 
 function formatJson(v: any): string {
   try {
@@ -1097,12 +1079,6 @@ function formatObservationTime(timestamp: string): string {
   } catch {
     return timestamp
   }
-}
-
-function truncateText(text: string, maxLength: number): string {
-  if (!text) return ''
-  if (text.length <= maxLength) return text
-  return text.slice(0, maxLength) + '…'
 }
 
 function getOtherInputFields(input: any): Array<[string, any]> {

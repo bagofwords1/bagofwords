@@ -8,7 +8,8 @@ Two cases (docs/design/broadcasts-plan.md §3b):
   theirs to discuss; any new query runs as them, with their own access.
 - The conversation **owns broadcasts** (the author's report): their ids,
   status and last run, so the agent can revise one (create_broadcast with
-  broadcast_id) or run it again (run_broadcast) instead of creating another.
+  broadcast_id), run it again (run_broadcast) or schedule it
+  (schedule_broadcast) instead of creating another.
 """
 import json
 from typing import Any, Dict, List, Optional
@@ -24,6 +25,7 @@ class BroadcastItem(BaseModel):
     status: str
     recipients_step_id: Optional[str] = None
     last_run: Optional[str] = None
+    schedule: Optional[str] = None
 
 
 class ReceivedBroadcast(BaseModel):
@@ -71,6 +73,8 @@ class BroadcastSection(ContextSection):
                 inner.append(xml_tag("recipients_step_id", b.recipients_step_id))
             if b.last_run:
                 inner.append(xml_tag("last_run", xml_escape(b.last_run)))
+            inner.append(xml_tag("schedule", xml_escape(b.schedule) if b.schedule else
+                                 "none (to send it on a schedule, use schedule_broadcast)"))
             parts.append(xml_tag("broadcast", "\n".join(inner), {"id": b.id}))
         if not parts:
             return ""

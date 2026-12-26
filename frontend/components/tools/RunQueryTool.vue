@@ -1,12 +1,12 @@
 <template>
   <div class="min-w-0">
     <!-- Status header (always collapsible, collapsed by default) -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-chart-bar" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-chart-bar" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'running'">{{ runningLabel }}</template>
       <template v-else>{{ statusLabel }}</template></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
 
     <!-- Result preview. Rendered from THIS run's rows, and kept that way:
          the preview recognises a run_query execution and re-requests the same
@@ -44,7 +44,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 
 interface ToolExecution {
@@ -68,16 +68,11 @@ defineEmits(['editQuery', 'openDataPanel'])
 
 const { t } = useResponseI18n()
 
-// Always collapsed by default — the header line carries the values, the data
-// is one click away.
-const detailsCollapsed = ref(true)
-
 const status = computed<string>(() => props.toolExecution?.status || '')
 const rj = computed<any>(() => props.toolExecution?.result_json || {})
 const args = computed<any>(() => props.toolExecution?.arguments_json || {})
 
 const isSuccess = computed<boolean>(() => rj.value.success === true)
-const isCached = computed<boolean>(() => rj.value.cached === true)
 const errorMessage = computed<string>(() => rj.value.error || '')
 const hasError = computed<boolean>(() => !!errorMessage.value)
 const missingParams = computed<any[]>(() => rj.value.missing_params || [])
@@ -127,6 +122,8 @@ const hasData = computed<boolean>(() => {
   const p = rj.value.data_preview || {}
   return !!(d.rows || d.columns || p.rows || p.columns)
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => (isSuccess.value && hasData.value) || missingParams.value.length > 0 || hasError.value)
 
 /**
  * ToolWidgetPreview renders from a step, but this run deliberately created

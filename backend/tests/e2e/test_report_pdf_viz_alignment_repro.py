@@ -48,7 +48,6 @@ Run:
 import re
 import json
 import uuid
-import asyncio
 
 import pytest
 
@@ -64,10 +63,6 @@ from app.models.widget import Widget
 from app.services.report_pdf_service import ReportPdfService
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 async def _seed():

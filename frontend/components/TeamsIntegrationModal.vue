@@ -156,128 +156,23 @@
   const toast = useToast()
   const { t } = useI18n()
 
-  // Conversation session staleness (org setting, hours). Default mirrors the
-  // backend schema default (120h = 5 days).
-  const sessionMaxAgeHours = ref<number>(120)
-  const savingSessionMaxAge = ref(false)
-
-  // "New conversation report" announcement (org setting, per platform).
-  // Default mirrors the backend schema default (on).
-  const announceNewReport = ref<boolean>(true)
-  const savingAnnounce = ref(false)
-
-  async function loadSessionMaxAge() {
-    const res = await useMyFetch('/api/organization/settings')
-    if (res.status.value === 'success') {
-      const v = (res.data.value as any)?.config?.teams_session_max_age_hours
-      if (typeof v === 'number' && v > 0) sessionMaxAgeHours.value = v
-      const a = (res.data.value as any)?.config?.teams_announce_new_report
-      if (typeof a === 'boolean') announceNewReport.value = a
-    }
-  }
-
-  async function saveAnnounceNewReport() {
-    savingAnnounce.value = true
-    const res = await useMyFetch('/api/organization/settings', {
-      method: 'PUT',
-      body: { config: { teams_announce_new_report: announceNewReport.value } },
-    })
-    savingAnnounce.value = false
-    if (res.status.value === 'success') {
-      toast.add({
-        title: announceNewReport.value ? t('settings.integrations.channels.common.announceNewReportEnabled') : t('settings.integrations.channels.common.announceNewReportDisabled'),
-        color: 'green',
-      })
-    } else {
-      announceNewReport.value = !announceNewReport.value
-      toast.add({
-        title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-        description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-        color: 'red',
-      })
-    }
-  }
-
-  async function saveSessionMaxAge() {
-    const v = sessionMaxAgeHours.value
-    if (!Number.isInteger(v) || v < 1 || v > 720) {
-      toast.add({ title: t('settings.integrations.channels.common.sessionStalenessInvalid'), color: 'amber' })
-      return
-    }
-    savingSessionMaxAge.value = true
-    const res = await useMyFetch('/api/organization/settings', {
-      method: 'PUT',
-      body: { config: { teams_session_max_age_hours: v } },
-    })
-    savingSessionMaxAge.value = false
-    if (res.status.value === 'success') {
-      toast.add({ title: t('settings.integrations.channels.common.sessionStalenessSaved'), color: 'green' })
-    } else {
-      toast.add({
-        title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-        description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-        color: 'red',
-      })
-    }
-  }
+  // Organization settings, per platform: announce a new conversation report,
+  // and how long a conversation session stays fresh (hours).
+  const {
+    announceNewReport, savingAnnounce, sessionMaxAgeHours, savingSessionMaxAge,
+    loadOrgSettings, saveAnnounceNewReport, saveSessionMaxAge,
+  } = useChannelOrgSettings('teams')
 
   onMounted(() => {
-    if (props.integrated) loadSessionMaxAge()
+    if (props.integrated) loadOrgSettings()
   })
-  watch(() => props.integrated, (v) => { if (v) loadSessionMaxAge() })
+  watch(() => props.integrated, (v) => { if (v) loadOrgSettings() })
 
   const appId = ref('')
   const clientSecret = ref('')
   const tenantId = ref('')
-  // Default ON for new connections; reflects stored config for existing ones.
-  const autoLinkByEmail = ref<boolean>(
-    props.integrationData?.platform_config?.auto_link_by_email ?? true
-  )
-  const savingAutoLink = ref(false)
-
-  watch(() => props.integrationData?.platform_config?.auto_link_by_email, (v) => {
-    if (v !== undefined) autoLinkByEmail.value = !!v
-  })
-
-  async function saveAutoLinkByEmail() {
-    if (!props.integrationData?.id) return
-    savingAutoLink.value = true
-    const nextConfig = {
-      ...(props.integrationData?.platform_config || {}),
-      auto_link_by_email: autoLinkByEmail.value,
-    }
-    const res = await useMyFetch(`/api/settings/integrations/${props.integrationData.id}`, {
-      method: 'PUT',
-      body: { platform_config: nextConfig },
-    })
-    savingAutoLink.value = false
-    if (res.status.value === 'success') {
-      toast.add({
-        title: autoLinkByEmail.value ? t('settings.integrations.channels.common.autoLinkEnabled') : t('settings.integrations.channels.common.autoLinkDisabled'),
-        color: 'green',
-      })
-      emit('updated')
-    } else {
-      autoLinkByEmail.value = !autoLinkByEmail.value
-      toast.add({
-        title: t('settings.integrations.channels.common.failedToUpdateSetting'),
-        description: (res.error.value as any)?.data?.detail || (res.error.value as any)?.message,
-        color: 'red',
-      })
-    }
-  }
-
-  const _df = useFormatDate()
-  function formatDate(dateString: string | undefined) {
-    if (!dateString) return t('settings.integrations.channels.common.na')
-    return _df.format(dateString, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  }
+  const { autoLinkByEmail, savingAutoLink, saveAutoLinkByEmail } = useChannelAutoLink(props, () => emit('updated'))
+  const formatDate = useChannelDateFormat()
 
   async function connect() {
       const res = await useMyFetch('/api/settings/integrations/teams', {

@@ -966,12 +966,7 @@ function getProviderIcon(provider: string) {
 
 const _df = useFormatDate()
 function formatDate(dateStr: string) {
-    return _df.format(dateStr, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    })
+    return _df.formatDateTime(dateStr)
 }
 
 const { relativeTime: formatTimeAgo } = useRelativeTime()
@@ -1068,7 +1063,6 @@ async function saveAndIndex() {
         if ((response.status as any).value === 'success') {
             // Store the new repo ID for polling before connectedRepo updates
             pendingRepoId.value = response.data.value?.id || null
-            console.log('[GitRepo] Saved repo, pendingRepoId:', pendingRepoId.value)
 
             justSaved.value = true // Preserve form settings when connectedRepo updates
             currentStep.value = 3
@@ -1173,16 +1167,12 @@ async function reindexRepository() {
     indexingPhase.value = 'starting'
 
     try {
-        console.log('[GitRepo] Starting reindex...')
         const response = await useMyFetch(`/git/${connectedRepo.value.id}/index`, {
             method: 'POST'
         })
 
-        console.log('[GitRepo] Reindex response:', response)
-
         if ((response.status as any).value === 'success') {
             toast.add({ title: 'Sync started', color: 'green' })
-            console.log('[GitRepo] Starting polling...')
             startPolling()
         } else {
             console.error('[GitRepo] Reindex failed - status:', response.status)
@@ -1200,12 +1190,10 @@ async function pollJobStatus() {
     const repoId = connectedRepo.value?.id || pendingRepoId.value
 
     if (!repoId) {
-        console.log('[GitRepo] Polling skipped - no repo. repoId:', repoId)
         return
     }
 
     try {
-        console.log('[GitRepo] Polling job status for repo:', repoId)
         const { data, error } = await useMyFetch<{
             status: string
             phase: string | null
@@ -1223,12 +1211,10 @@ async function pollJobStatus() {
         }
 
         if (!data.value) {
-            console.log('[GitRepo] No data in response')
             return
         }
 
         const jobData = data.value
-        console.log('[GitRepo] Job status:', jobData)
 
         // Handle different phases
         const phase = jobData.phase || ''
@@ -1256,7 +1242,6 @@ async function pollJobStatus() {
         if (jobData.status === 'completed') {
             indexingProgress.value = 100
             indexingPhase.value = 'Completed'
-            console.log('[GitRepo] Indexing completed, stopping polling')
             stopPolling()
             // Keep showing progress for a moment before hiding
             setTimeout(() => {
@@ -1265,7 +1250,6 @@ async function pollJobStatus() {
             }, 1500)
             toast.add({ title: 'Indexing completed', color: 'green' })
         } else if (jobData.status === 'failed') {
-            console.log('[GitRepo] Indexing failed, stopping polling')
             stopPolling()
             isReindexing.value = false
             toast.add({ title: jobData.error_message || 'Indexing failed', color: 'red' })
@@ -1276,17 +1260,14 @@ async function pollJobStatus() {
 }
 
 function startPolling() {
-    console.log('[GitRepo] startPolling called')
     stopPolling() // Clear any existing interval
     // Poll immediately, then every 1 second
     pollJobStatus()
     pollInterval = setInterval(pollJobStatus, 1000)
-    console.log('[GitRepo] Polling started, interval:', pollInterval)
 }
 
 function stopPolling() {
     if (pollInterval) {
-        console.log('[GitRepo] Stopping polling')
         clearInterval(pollInterval)
         pollInterval = null
     }

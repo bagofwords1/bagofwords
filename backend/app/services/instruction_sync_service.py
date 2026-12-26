@@ -28,7 +28,6 @@ from app.models.metadata_indexing_job import MetadataIndexingJob
 from app.models.instruction_build import InstructionBuild
 from app.models.datasource_table import DataSourceTable
 from app.models.instruction_reference import InstructionReference
-from app.schemas.organization_settings_schema import OrganizationSettingsConfig
 
 logger = logging.getLogger(__name__)
 
@@ -437,7 +436,6 @@ class InstructionSyncService:
         """Create a pending version of a published instruction."""
         formatted_text = self._format_resource_as_text(resource)
         structured_data = self._build_structured_data(resource)
-        load_mode = self._get_load_mode_for_resource(resource, None)
         
         new_version = Instruction(
             text=formatted_text,

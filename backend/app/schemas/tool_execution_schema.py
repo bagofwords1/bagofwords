@@ -1,6 +1,5 @@
 from pydantic import BaseModel
 from typing import Optional, Any, Dict
-from datetime import datetime
 from app.schemas.base import OptionalUTCDatetime, UTCDatetime
 
 
@@ -10,6 +9,8 @@ class ToolExecutionSchema(BaseModel):
     plan_decision_id: Optional[str]
     tool_name: str
     tool_action: Optional[str]
+    kind: Optional[str] = None
+    trigger: Optional[str] = None
     arguments_json: Dict[str, Any]
     status: str
     success: bool

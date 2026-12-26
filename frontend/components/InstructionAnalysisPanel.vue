@@ -143,10 +143,7 @@ const showImpact = ref(true)
 const expandedInstructionId = ref<string | null>(null)
 
 const _df = useFormatDate()
-const formatDate = (d: string | Date | null | undefined) => {
-    if (!d) return ''
-    return _df.format(d, { year: 'numeric', month: 'short', day: 'numeric' })
-}
+const formatDate = (d: string | Date | null | undefined) => _df.formatDate(d)
 </script>
 
 <style scoped>

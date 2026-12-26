@@ -28,12 +28,9 @@ from app.dependencies import async_session_maker
 from app.models.completion import Completion
 from app.models.completion_block import CompletionBlock
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _h
 
 BASE_TIME = datetime(2026, 3, 1, 9, 0, 0)
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _owner(create_user, login_user, whoami):

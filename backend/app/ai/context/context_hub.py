@@ -58,8 +58,7 @@ from .context_specs import (
     ContextMetadata, ContextSnapshot, ContextBuildSpec,
     ContextObjectsSnapshot,
     SchemaContextConfig, MessageContextConfig, 
-    WidgetContextConfig, InstructionContextConfig, CodeContextConfig,
-    ResourceContextConfig
+    WidgetContextConfig, InstructionContextConfig
 )
 from .builders.schema_context_builder import SchemaContextBuilder
 from .builders.files_context_builder import FilesContextBuilder
@@ -71,11 +70,6 @@ from .builders.code_context_builder import CodeContextBuilder
 from .builders.resource_context_builder import ResourceContextBuilder
 from .builders.observation_context_builder import ObservationContextBuilder
 from .context_view import ContextView, StaticSections, WarmSections
-from .sections.messages_section import MessagesSection
-from .sections.widgets_section import WidgetsSection
-from .sections.observations_section import ObservationsSection
-from .sections.resources_section import ResourcesSection
-from .sections.code_section import CodeSection
 from .builders.mention_context_builder import MentionContextBuilder
 from .builders.entity_context_builder import EntityContextBuilder
 from app.models.report import report_folder_ids
@@ -88,7 +82,8 @@ from app.ai.utils.token_counter import count_tokens
 # which folds older turns into the rolling summary well before 40 heavy turns.
 DEFAULT_CONTEXT_LIMITS = {
     "messages_max": 40,        # last N messages
-    "observations_max": 8    # last N observations
+    "observations_max": 8,   # last N observations
+    "entities_max": 5,       # saved queries shown in full per turn (the rest by title)
 }
 
 # Hard ceiling for the assembled prompt (tokens).  Bedrock Sonnet caps at
@@ -149,6 +144,16 @@ def _trim_text_tail(text: str, keep_ratio: float, label: str = "") -> str:
     trimmed = text[-char_limit:]
     prefix = f"... ({label} trimmed to fit context budget)\n" if label else "... (trimmed)\n"
     return prefix + trimmed
+
+
+def _trim_text_head(text: str, keep_ratio: float, label: str = "") -> str:
+    """Trim text keeping its start, on a line break: for a section that lists
+    the most relevant entries first."""
+    kept = (text or "")[:int(len(text or "") * keep_ratio)]
+    if not text or len(kept) == len(text):
+        return text
+    kept = kept.rsplit("\n", 1)[0]
+    return f"{kept}\n... ({label} trimmed to fit context budget)" if label else f"{kept}\n... (trimmed)"
 
 
 def _trim_messages_keep_pinned(text: str, keep_ratio: float) -> str:
@@ -247,7 +252,7 @@ def trim_context_to_budget(
     Mutates *planner_input* in place. Unlike the previous ratio-based
     best-effort (one fixed cut per section, then give up), this ENFORCES the
     budget: each section in ``_TRIM_STAGES`` is halved repeatedly — keeping
-    the tail, newest content — until the total estimate fits or the section
+    the tail, newest content (the head, best matches, for entities) — until the total estimate fits or the section
     hits the floor, then the next section is attacked. A prompt only stays
     over budget when every section is already at its floor, which is logged
     as a warning instead of silently sending a prompt the provider will
@@ -313,7 +318,9 @@ def trim_context_to_budget(
                     break  # only the pinned summary/opening exchange is left
                 setattr(planner_input, field, trimmed)
                 continue
-            setattr(planner_input, field, _trim_text_tail(text, 0.5, field))
+            # Saved queries that match the ask come first, the index after.
+            trim = _trim_text_head if field == "entities_context" else _trim_text_tail
+            setattr(planner_input, field, trim(text, 0.5, field))
         if cut_from is not None and field == "instructions":
             # Cutting into admin-authored instructions is a last resort the
             # org should hear about — it means the always-load corpus (or the
@@ -359,6 +366,7 @@ class ContextHub:
         organization_settings=None,
         build_id: Optional[str] = None,
         mode: Optional[str] = None,
+        channel: Optional[str] = None,
     ):
         self.db = db
         # Guards `self.db` across the context builders. Every builder here is
@@ -370,14 +378,9 @@ class ContextHub:
         self.data_sources = data_sources
         self.report = report
         self.mode = mode if mode is not None else getattr(report, "mode", None)
-        # The connected application this conversation came through: the
-        # report's stamp (so follow-ups and background runs keep it), else the
-        # app the current request came through (MCP tools without a report).
-        self.application_id = getattr(report, "origin_app_id", None) if report is not None else None
-        if not self.application_id:
-            from app.core.request_origin import current as _request_origin
-            _origin = _request_origin()
-            self.application_id = _origin[1] if _origin else None
+        from app.core.request_origin import conversation_application_id
+        self.application_id = conversation_application_id(report)
+        self._surface = channel
         self.user = user
         self.head_completion = head_completion
         self.widget = widget
@@ -390,6 +393,11 @@ class ContextHub:
         # by id. Handed to tool-less consumers via InstructionsSection.read_items.
         self.read_instruction_items = {}
         self._prior_reads_loaded = False
+        # Instructions a decision found not to apply to this request, by id:
+        # tool-less consumers stop getting them. Reading one again brings it
+        # back for the rest of the run (kept_instruction_ids).
+        self.cleared_instruction_ids = set()
+        self.kept_instruction_ids = set()
         # Whether the org runs smart instructions on demand (set from the built
         # instructions section in prime_static). The read hand-off only runs
         # when it's on; off keeps the previous behavior unchanged.
@@ -423,8 +431,14 @@ class ContextHub:
         # chat, which we represent as the 'app' channel.
         _mode = self.mode
         _external_platform = getattr(self.head_completion, 'external_platform', None) if self.head_completion else None
-        _channel = _external_platform or 'app'
+        # MCP tools have no head completion and name their channel instead.
+        _channel = self._surface or _external_platform or 'app'
         self.instruction_channel = _channel
+        # The connection the conversation arrived on. A web turn in a WhatsApp
+        # conversation is an 'app' turn, not one on that number.
+        self.instruction_platform_id = (
+            getattr(self.report, 'external_platform_id', None) if _channel != 'app' else None
+        )
         self.instruction_builder = InstructionContextBuilder(
             self.db,
             self.organization,
@@ -438,6 +452,7 @@ class ContextHub:
             mode=_mode,
             channel=_channel,
             application_id=self.application_id,
+            platform_id=self.instruction_platform_id,
         )
         self.code_builder = CodeContextBuilder(self.db, self.organization)
         self.resource_builder = ResourceContextBuilder(self.db, self.data_sources, self.organization, self.prompt_content)
@@ -857,7 +872,7 @@ class ContextHub:
         *,
         user_text: str | None = None,
         data_source_ids: Optional[List[str]] = None,
-        top_k: int = 5,
+        top_k: int = DEFAULT_CONTEXT_LIMITS["entities_max"],
     ) -> None:
         """Build the saved-queries (entities) section on its own.
 
@@ -895,6 +910,18 @@ class ContextHub:
             self.metadata.entities_count = len(getattr(section, "items", []) or [])
         except Exception:
             pass
+
+    def _settings_variant_key(self) -> Optional[str]:
+        """What a harness changes about this run's settings, for the process
+        caches: None without one, else its overrides (so an edit to the harness
+        applies on the next turn instead of when the entry expires)."""
+        overrides = getattr(self.organization_settings, "overrides", None)
+        if not overrides:
+            return None
+        try:
+            return json.dumps(overrides, sort_keys=True, default=str)
+        except Exception:
+            return str(getattr(self.organization_settings, "harness_id", "") or "")
 
     async def prime_static(self, query: str | None = None) -> None:
         """Build and cache static sections once (schemas, instructions, code, resources).
@@ -942,6 +969,9 @@ class ContextHub:
             # A request that disabled execute_mcp builds its sections without
             # MCP tools; it must neither be served nor seed the shared entry.
             self.schema_builder.hide_mcp_tools,
+            # A harness can change how much schema is rendered, so a run with
+            # one must not share an entry with a run without it.
+            self._settings_variant_key(),
         )
         now = time.monotonic()
         held = getattr(self.organization, "withhold_unverified_company_content", False) is True
@@ -985,12 +1015,14 @@ class ContextHub:
             # Flipping the on-demand setting must apply on the next turn, not
             # after the cache entry expires.
             smart_instructions_on_demand(self.organization_settings),
-            # Instructions are scoped by mode, channel and connected app, so
+            # Instructions are scoped by mode, channel, connection and app, so
             # an in-app turn and a Slack or embedded-app turn with the same
             # prompt must not share an entry.
             getattr(self.instruction_builder, "mode", None),
             getattr(self.instruction_builder, "channel", None),
             getattr(self.instruction_builder, "application_id", None),
+            getattr(self.instruction_builder, "platform_id", None),
+            self._settings_variant_key(),
         )
         exact_folder = getattr(self.instruction_builder, "folder_id", None)
         instr_cached = None if exact_folder else _INSTRUCTIONS_CACHE.get(instr_key)
@@ -1028,7 +1060,7 @@ class ContextHub:
         # A per-hub copy: the built section may be shared through
         # _INSTRUCTIONS_CACHE, and read_items belong to this run's report only.
         self._static_cache["instructions"] = (
-            instructions.model_copy(update={"read_items": []})
+            instructions.model_copy(update={"read_items": [], "cleared_ids": []})
             if instructions is not None and not isinstance(instructions, Exception)
             else None
         )
@@ -1047,6 +1079,11 @@ class ContextHub:
     def record_instruction_read(self, item) -> None:
         """Remember a smart instruction the agent read via read_instruction, so
         tool-less consumers (coder, chart step) get its full text."""
+        if item is not None and str(getattr(item, "id", "") or "") in self.cleared_instruction_ids:
+            # The agent wants it after all.
+            self.cleared_instruction_ids.discard(str(item.id))
+            self.kept_instruction_ids.add(str(item.id))
+            self._attach_read_instructions()
         if not self.smart_on_demand or item is None or not getattr(item, "id", None):
             return
         self.read_instruction_items[str(item.id)] = item
@@ -1066,6 +1103,17 @@ class ContextHub:
         section = self._static_cache.get("instructions")
         if section is not None:
             section.read_items = list(self.read_instruction_items.values())
+            section.cleared_ids = sorted(self.cleared_instruction_ids)
+
+    def set_instructions_cleared(self, ids, cleared: bool = True) -> None:
+        """Stop (or resume) handing these instructions to the tool-less
+        consumers. The items stay known, so resuming needs no reload."""
+        ids = {str(i) for i in ids or []}
+        if cleared:
+            self.cleared_instruction_ids |= ids - self.kept_instruction_ids
+        else:
+            self.cleared_instruction_ids -= ids
+        self._attach_read_instructions()
 
     async def _load_prior_instruction_reads(self) -> None:
         """Seed read_instruction_items with smart instructions read earlier in
@@ -1222,7 +1270,7 @@ class ContextHub:
             ("queries", lambda: _timed("queries", self.query_builder.build(max_queries=5, include_data_preview=allow_llm_see_data))),
             ("mentions", lambda: _timed("mentions", self.mention_builder.build())),
             ("entities", lambda: _timed("entities", self.entity_builder.build_for_turn(
-                top_k=5,
+                top_k=DEFAULT_CONTEXT_LIMITS["entities_max"],
                 require_source_assoc=True,
                 user_text=user_text,
                 allow_llm_see_data=allow_llm_see_data,
@@ -1309,8 +1357,15 @@ class ContextHub:
             run = (await self.db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
                                          .order_by(BroadcastRun.created_at.desc()).limit(1))).scalars().first()
             last = f"{run.status}: {run.sent}/{run.to_send} sent, {run.failed} failed" if run else None
+            schedule = None
+            if b.scheduled_prompt_id:
+                from app.models.scheduled_prompt import ScheduledPrompt
+                sp = await self.db.get(ScheduledPrompt, b.scheduled_prompt_id)
+                if sp is not None and sp.deleted_at is None and sp.cron_schedule:
+                    how = "agent redoes the analysis" if sp.target_type == "prompt" else "reruns saved queries"
+                    schedule = f"{sp.cron_schedule} ({how}; org timezone)" + ("" if sp.is_active else " [paused]")
             items.append(BroadcastItem(id=b.id, title=b.title, status=b.status,
-                                       recipients_step_id=b.recipients_step_id, last_run=last))
+                                       recipients_step_id=b.recipients_step_id, last_run=last, schedule=schedule))
         if received is None and not items:
             return None
         return BroadcastSection(received=received, items=items)

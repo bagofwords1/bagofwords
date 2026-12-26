@@ -1,9 +1,9 @@
 import asyncio
+import contextlib
 import os
 
 from fastapi import UploadFile
-from sqlalchemy.orm import Session
-from app.schemas.file_schema import FileSchema, FileSchemaWithMetadata, FileSchemaWithCompletionId
+from app.schemas.file_schema import FileSchema, FileSchemaWithCompletionId
 from app.models.file import File
 import uuid
 from app.models.report import Report
@@ -19,6 +19,7 @@ from app.models.file_tag import FileTag
 from sqlalchemy.ext.asyncio import AsyncSession
 import aiofiles
 from sqlalchemy import select, exists, or_
+from sqlalchemy.exc import IntegrityError
 from app.core.telemetry import telemetry
 from app.services.file_preview import generate_file_preview
 from app.data_sources.clients._file_source_common import storage_safe_name
@@ -83,7 +84,10 @@ class FileService:
         report_id: Optional[str] = None,
         data_source_id: Optional[str] = None,
         folder_id: Optional[str] = None,
+        file_id: Optional[str] = None,
     ) -> FileSchema:
+        """`file_id`: store the file under this id (an upload link's). Raises
+        409, keeping nothing, when a file already has it."""
         # Generate a unique filename to prevent overwriting existing files.
         # The multipart name is scrubbed first: it reaches us as whatever the
         # client's Content-Disposition header decoded to, and a name carrying
@@ -110,6 +114,7 @@ class FileService:
 
         # Create the database entry
         db_file = File(
+            **({"id": file_id} if file_id else {}),
             owner_folder_id=folder_id,
             filename=filename,
             content_type=file.content_type,
@@ -123,7 +128,17 @@ class FileService:
             from app.models.folder import folder_files
             await db.flush()
             await db.execute(folder_files.insert().values(folder_id=folder_id, file_id=db_file.id))
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            if not file_id:
+                raise
+            # Two uploads raced on one link: the other one won.
+            await db.rollback()
+            await storage.adiscard(file_location)
+            with contextlib.suppress(OSError):
+                os.remove(file_location)
+            raise HTTPException(status_code=409, detail="This upload link was already used.")
         await db.refresh(db_file)
 
         # Telemetry: file uploaded (minimal fields only)
@@ -739,15 +754,15 @@ class FileService:
                 db.add(report) # Add the modified report to the session if needed
                 await db.commit()
                 await db.refresh(report) # Refresh report to potentially load the updated relationship
-                print(f"Association created between Report {report_id} and File {file_id}")
+                logger.info(f"Association created between Report {report_id} and File {file_id}")
                 return True # Indicate association was created
             except Exception as e:
                 await db.rollback()
-                print(f"Error creating association: {e}") # Log the specific error
+                logger.info(f"Error creating association: {e}") # Log the specific error
                 # Consider raising a specific exception or HTTPException
                 raise HTTPException(status_code=500, detail=f"Failed to create association: {e}")
         else:
-            print(f"Association already exists between Report {report_id} and File {file_id}")
+            logger.info(f"Association already exists between Report {report_id} and File {file_id}")
             return False # Indicate association already existed
         
 

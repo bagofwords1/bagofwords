@@ -1,7 +1,6 @@
 from sqlalchemy import Column, String, ForeignKey, Boolean, DateTime, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
-from datetime import datetime
 
 class ExternalUserMapping(BaseSchema):
     __tablename__ = "external_user_mappings"
@@ -17,6 +16,9 @@ class ExternalUserMapping(BaseSchema):
     verification_token = Column(String, nullable=True, unique=True)
     verification_expires_at = Column(DateTime, nullable=True)
     last_verified_at = Column(DateTime, nullable=True)
+    # When the person last wrote to the bot here. On WhatsApp this opens the
+    # 24-hour window in which a business may send them free text.
+    last_inbound_at = Column(DateTime, nullable=True)
     
     # Relationships
     organization = relationship("Organization", back_populates="external_user_mappings")

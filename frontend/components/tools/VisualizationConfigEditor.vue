@@ -640,13 +640,6 @@ const typeOptionsFromMeta = computed<string[]>(() => {
   // Fallback to hardcoded type options
   return typeOptions
 })
-const capsForType = computed<Record<string, any>>(() => {
-  const t = String(local.type || '').toLowerCase()
-  const m = meta.value || {}
-  // Try nested capabilities first, then direct type key
-  const caps = m.capabilities?.[t] || m[t]
-  return caps || { axes: false, legend: false, grid: false, labels: true, encodings: [] }
-})
 
 const saving = ref(false)
 const error = ref('')
@@ -865,14 +858,6 @@ const dimensions = computed<string[]>({
   set: (v: string[]) => { encoding.dimensions = v }
 })
 
-const isAreaVariant = computed<boolean>({
-  get: () => local.variant === 'area',
-  set: (v: boolean) => { local.variant = v ? 'area' : (local.variant === 'area' ? null : local.variant) }
-})
-const isSmoothVariant = computed<boolean>({
-  get: () => local.variant === 'smooth',
-  set: (v: boolean) => { local.variant = v ? 'smooth' : (local.variant === 'smooth' ? null : local.variant) }
-})
 
 const showEncoding = computed(() => !isType(['table']))
 function isType(types: string[]): boolean { return types.includes(local.type) }
@@ -943,7 +928,6 @@ function removeDimension(idx: number) {
 
 function toViewPayload() {
   const t = local.type
-  const caps = capsForType.value || {}
 
   // Base view with type
   const view: any = { type: t }

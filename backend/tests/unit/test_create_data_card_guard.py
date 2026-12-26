@@ -5,7 +5,6 @@ Covers the production failure class: a count/metric_card over a melted
 pre-formatted as strings) must never render an arbitrary cell — the guard
 repairs what it can deterministically and demotes to table otherwise.
 """
-import pytest
 
 from app.ai.tools.implementations.create_data import (
     build_view_from_data_model,

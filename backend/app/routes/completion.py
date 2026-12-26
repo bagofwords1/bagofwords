@@ -1,23 +1,15 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 from typing import Optional
-from app.dependencies import get_db
 from app.services.completion_service import CompletionService
 from app.schemas.completion_v2_schema import CompletionCreate, CompletionV2Schema, CompletionContextEstimateSchema, CompactContextRequest, CompletionSearchHit
-from app.schemas.sse_schema import SSEEvent, format_sse_event
-from app.streaming.completion_stream import CompletionEventQueue
-from app.streaming.completion_event_bus import websocket_manager
 from app.models.user import User
 from app.core.auth import current_user
-from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db
-import json
 import asyncio
 from fastapi import Request
 from fastapi.responses import StreamingResponse
-import time
 from app.core.permissions_decorator import requires_permission
 from app.models.organization import Organization
 from app.dependencies import get_current_organization
@@ -398,6 +390,26 @@ async def get_completion_v2(
     return await completion_service.get_completion_v2(
         db, report_id, completion_id, organization, current_user
     )
+
+
+@router.post("/api/reports/{report_id}/completions/stop")
+@requires_permission('create_reports', model=Report, owner_only=True)
+async def stop_report_completions(
+    report_id: str,
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Stop the agent run in progress in this report.
+
+    Same effect as `POST /api/completions/{id}/sigkill`, for callers that only
+    know the report: a non-streaming `POST .../completions` returns the
+    completion id only after the run has ended. Also stops the report's active
+    sub-agent waves. Returns `{"stopped": [...], "stopped_waves": [...]}`.
+    An empty `stopped` means no turn was running yet or any more: a stop sent
+    the instant a run is submitted can precede its row, so retry it then.
+    """
+    return await completion_service.stop_report_runs(db, report_id, current_user, organization)
 
 
 @router.post("/api/completions/{completion_id}/sigkill")

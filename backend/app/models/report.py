@@ -1,11 +1,10 @@
 from datetime import datetime
 from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, DateTime, Table
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from app.models.base import Base, BaseSchema
 
 
-from app.models.report_data_source_association import report_data_source_association
+from app.models.report_data_source_association import report_data_source_association  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (report_data_source_association)
 from app.models.dashboard_layout_version import DashboardLayoutVersion  # noqa: F401
 from app.models.report_share import ReportShare  # noqa: F401
 from app.models.report_star import ReportStar  # noqa: F401
@@ -59,6 +58,12 @@ class Report(BaseSchema):
     # stored beside it. null = Default (the model's own default / trigger
     # words). Each turn also records its effort on completion.prompt.
     reasoning_effort = Column(String(16), nullable=True)
+    # The harness picked for this conversation (app/models/harness.py). Soft
+    # reference like model_id: a deleted or no longer usable harness is
+    # ignored at run time and the run falls back to the one that applies.
+    # Precedence: prompt.harness_id > report.harness_id > the agents' harness
+    # > the organization's default harness.
+    harness_id = Column(String(36), nullable=True)
     # Permission mode for tool calls in this report's runs (auto | ask |
     # allow_all); null = the org default. See app/services/tool_permission_mode.py.
     permission_mode = Column(String(16), nullable=True)
@@ -75,6 +80,10 @@ class Report(BaseSchema):
     # 'none' = only owner, 'shared' = specific users, 'internal' = org, 'public' = anyone
     artifact_visibility = Column(String, nullable=False, default='none', server_default='none')
     conversation_visibility = Column(String, nullable=False, default='none', server_default='none')
+    # Whether the shared conversation /c/{token} carries the code its data steps
+    # ran and the rows they returned. Unlike include_data_tab this is a data
+    # boundary: off, the public payload is built without them.
+    conversation_include_data = Column(Boolean, nullable=False, default=False, server_default='0')
 
     # Agent focus (subset of the attached data_sources whose FULL schema is
     # rendered into the planner context). null/empty = no explicit focus: the

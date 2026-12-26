@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -25,7 +25,10 @@ MAX_FILE_ROWS = 1000
 MAX_INLINE_ROWS = 10
 SAMPLE_COUNT = 4
 
-_MERGE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_ .\-]*)\s*\}\}")
+# Any letter, not only ASCII: column names are often Hebrew or Arabic
+# ({{סוכן}}, {{top1_לקוח}}), and an ASCII-only pattern left them unfilled
+# without unknown_fields noticing.
+_MERGE = re.compile(r"\{\{\s*([^\W\d][\w .\-]*)\s*\}\}")
 AI_SLOT = "ai"
 
 
@@ -375,6 +378,101 @@ def markdown_table(rows: List[Dict[str, Any]], limit: int = MAX_INLINE_ROWS) -> 
     return "\n".join(lines)
 
 
+# ── WhatsApp ──────────────────────────────────────────────────────────────
+
+# A business may send free text only within 24 hours of the person's last
+# message to it; outside that window the copy waits, at most this long.
+WHATSAPP_WINDOW = timedelta(hours=24)
+WHATSAPP_WAIT_DAYS = 7        # org setting broadcast_whatsapp_wait_days, 1..30
+WHATSAPP_WAIT_BOUNDS = (1, 30)
+
+
+def whatsapp_wait(days) -> timedelta:
+    """How long a WhatsApp copy waits for the person to write: the org's
+    setting, kept within bounds; the default when unset or not a number."""
+    try:
+        n = int(days)
+    except (TypeError, ValueError):
+        n = WHATSAPP_WAIT_DAYS
+    if isinstance(days, bool):
+        n = WHATSAPP_WAIT_DAYS
+    lo, hi = WHATSAPP_WAIT_BOUNDS
+    return timedelta(days=min(max(n, lo), hi))
+WHATSAPP_MAX_CHARS = 4096
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+
+
+def in_whatsapp_window(last_inbound_at: Optional[datetime], now: datetime) -> bool:
+    return bool(last_inbound_at and now - last_inbound_at < WHATSAPP_WINDOW)
+
+
+_RLM = "\u200f"  # right-to-left mark: invisible, a strong RTL character
+_RTL_LETTER = re.compile(r"[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
+_LATIN_LETTER = re.compile(r"[A-Za-z]")
+_LIST_ITEM = re.compile(r"^\s*[-*•]\s+(?=\S)")
+
+
+def _is_rtl(text: str) -> bool:
+    """Mostly Hebrew/Arabic letters (more than Latin ones)."""
+    rtl = len(_RTL_LETTER.findall(text))
+    return rtl > 0 and rtl >= len(_LATIN_LETTER.findall(text))
+
+
+def _rtl_lines(text: str) -> str:
+    """Make a right-to-left message read right to left on the phone.
+
+    WhatsApp lays out each line by its first strong character and leaves the
+    rest to the Unicode bidi algorithm, so in a Hebrew message:
+    - a line opening with Latin or a symbol ("*[Test] ...", "— Test of ...")
+      runs left to right;
+    - a number after a Latin word ("Model AB12 · 53,925") joins that word's
+      left-to-right run and the two swap places;
+    - "- item" becomes WhatsApp's own list, laid out left to right with the
+      bullet on the wrong side.
+    Every Hebrew/Arabic line starts with a right-to-left mark, list items
+    become "• " lines, and the " · " separator is fenced with marks so each
+    value keeps its place. A line that is mostly Latin (an English footer)
+    is left as it is.
+    """
+    out = []
+    for line in text.split("\n"):
+        if not line.strip():
+            out.append(line)
+            continue
+        if _LATIN_LETTER.search(line) and not _is_rtl(line):
+            out.append(line)
+            continue
+        if _LIST_ITEM.match(line):
+            line = "• " + _LIST_ITEM.sub("", line, count=1)
+        line = line.replace(" · ", f" {_RLM}·{_RLM} ")
+        out.append(_RLM + line.lstrip())
+    return "\n".join(out)
+
+
+def whatsapp_text(subject: Optional[str], body: Optional[str]) -> str:
+    """The message as WhatsApp shows it: no tables (each row becomes a line of
+    values), *single-asterisk* bold, the subject in bold on top, at most
+    4,096 characters. A mostly Hebrew/Arabic message is laid out right to
+    left (see _rtl_lines)."""
+    lines = []
+    for line in (body or "").splitlines():
+        if _TABLE_RULE.match(line):
+            continue
+        if line.count("|") >= 1 and line.strip():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            line = " · ".join(c for c in cells if c)
+        lines.append(line)
+    text = re.sub(r"\*\*(.+?)\*\*", r"*\1*", "\n".join(lines)).strip()
+    subject = re.sub(r"\*+", "", subject or "").strip()
+    if subject:
+        text = f"*{subject}*\n\n{text}" if text else f"*{subject}*"
+    if _is_rtl(text):
+        text = _rtl_lines(text)
+    if len(text) > WHATSAPP_MAX_CHARS:
+        text = text[: WHATSAPP_MAX_CHARS - 1].rstrip() + "…"
+    return text
+
+
 def in_send_window(window: Optional[str], now: datetime) -> bool:
     """``window`` is "HH-HH" in UTC (wrapping past midnight allowed)."""
     if not window or not str(window).strip():
@@ -385,3 +483,22 @@ def in_send_window(window: Optional[str], now: datetime) -> bool:
     a, b = int(m.group(1)) % 24, int(m.group(2)) % 24
     h = now.hour
     return (a <= h < b) if a < b else (h >= a or h < b) if a != b else True
+
+
+def channel_counts(rows) -> Dict[str, Dict[str, Any]]:
+    """Per channel, how many messages were sent, are waiting, failed, or ran
+    out of WhatsApp wait. ``rows`` are (channel_results, queued_until) of the
+    run's deliveries. ``until`` is when the last waiting message stops
+    waiting (UTC ISO)."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for results, until in rows:
+        for channel, r in (results or {}).items():
+            status = (r or {}).get("status")
+            if status not in ("sent", "queued", "failed", "expired"):
+                continue
+            c = out.setdefault(channel, {"sent": 0, "queued": 0, "failed": 0, "expired": 0, "until": None})
+            c[status] += 1
+            if status == "queued" and until is not None:
+                iso = until.isoformat()
+                c["until"] = max(c["until"] or iso, iso)
+    return out

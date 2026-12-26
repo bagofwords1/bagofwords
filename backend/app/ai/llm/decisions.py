@@ -377,6 +377,21 @@ async def close_pooled_clients() -> None:
             pass
 
 
+def error_text(resp: httpx.Response) -> str:
+    """What a provider said went wrong: under ``error`` (OpenAI) or ``detail``
+    (TypeSafe), as text, an object with a message, or a list of problems."""
+    try:
+        body = resp.json()
+        said = body.get("error") or body.get("detail") or body.get("message")
+    except Exception:
+        return resp.text[:200].strip()
+    if isinstance(said, list) and said:
+        said = said[0]
+    if isinstance(said, dict):
+        said = said.get("message") or said.get("msg")
+    return str(said or "")[:200].strip()
+
+
 class DecisionClient:
     """One provider endpoint. ``base_url`` is the API root including its
     version segment (``https://api.openai.com/v1``); the format's path is
@@ -423,15 +438,9 @@ class DecisionClient:
             raise DecisionError(f"Decision request failed: {exc.__class__.__name__}", transient=transient) from exc
         latency_ms = int((time.monotonic() - started) * 1000)
         if resp.status_code >= 400:
-            msg = ""
-            try:
-                err = resp.json().get("error")
-                msg = err.get("message") if isinstance(err, dict) else str(err or "")
-            except Exception:
-                msg = resp.text[:200]
-            status = resp.status_code
+            status, msg = resp.status_code, error_text(resp)
             raise DecisionError(
-                f"Decision provider returned {status}: {msg}".strip(), status_code=status,
+                f"Decision provider returned {status}" + (f": {msg}" if msg else ""), status_code=status,
                 retry_after=parse_retry_after(resp.headers.get("retry-after")),
                 transient=status in (408, 409, 425, 429) or status >= 500,
             )

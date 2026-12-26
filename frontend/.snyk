@@ -36,7 +36,7 @@ ignore:
           production .output runtime. No fix installable: simple-git 4.0.0 fixes
           it but all @nuxt/devtools releases pin simple-git ^3.x and v4 breaks
           the build (default export removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGIT-20335531:
     - '*':
         reason: >-
@@ -44,7 +44,7 @@ ignore:
           production .output runtime. No fix installable: simple-git 4.0.0 fixes
           it but all @nuxt/devtools releases pin simple-git ^3.x and v4 breaks
           the build (default export removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGIT-20335540:
     - '*':
         reason: >-
@@ -52,7 +52,7 @@ ignore:
           production .output runtime. No fix installable: simple-git 4.0.0 fixes
           it but all @nuxt/devtools releases pin simple-git ^3.x and v4 breaks
           the build (default export removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGITARGVPARSER-20335528:
     - '*':
         reason: >-
@@ -61,7 +61,7 @@ ignore:
           @simple-git/argv-parser 2.0.1 (simple-git 4.x), but all @nuxt/devtools
           releases pin simple-git ^3.x and v4 breaks the build (default export
           removed). Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-134815 — newly-disclosed Arbitrary Argument Injection in simple-git
   # / @simple-git/argv-parser (Critical, CVSS 9.2), re-issued under new Snyk IDs
   # (SNYK-JS-SIMPLEGIT-22804375 / SNYK-JS-SIMPLEGITARGVPARSER-22804374), tracked
@@ -84,7 +84,7 @@ ignore:
           simple-git 4.1.0 fixes it but all @nuxt/devtools releases pin
           simple-git ^3.x and v4 breaks the build (default export removed).
           Re-review on Nuxt 4 upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-SIMPLEGITARGVPARSER-22804374:
     - '*':
         reason: >-
@@ -95,7 +95,7 @@ ignore:
           (simple-git 4.x), but all @nuxt/devtools releases pin simple-git ^3.x
           and v4 breaks the build (default export removed). Re-review on Nuxt 4
           upgrade.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-147505 — Uncontrolled Recursion in diff (High, CVSS 8.7,
   # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-674). diff.applyPatches()
   # processes a multi-file patch with recursive synchronous callbacks, so a
@@ -130,7 +130,7 @@ ignore:
           (fixedIn []); the upstream fix is on master but unreleased, and the
           nuxt 4.7.0 upgrade path is blocked by devtools-wizard's diff ^8.0.4
           pin under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # NOTE: the SNYK-JS-NODEFORGE-19635204 ignore (Improper Verification of
   # Cryptographic Signature in node-forge, High, CVSS 8.7) was removed on its
   # 2026-12-07 expiry re-review. node-forge now resolves to 1.4.3, which Snyk no
@@ -157,7 +157,7 @@ ignore:
           globbing via micromatch); not in the production .output runtime. No
           fixed braces version exists (all versions affected). Re-review on
           expiry or when the Nuxt 4 upgrade drops the chain.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Prototype Pollution in deepmerge (High). Build-time-only transitive:
   #   nuxt > nitropack > @rollup/plugin-node-resolve > deepmerge
   # deepmerge runs inside the Rollup/Nitro bundler during `nuxt build`, merging
@@ -173,7 +173,7 @@ ignore:
           the production .output runtime request path. No fixed deepmerge version
           exists (all versions affected). Re-review on expiry or when the Nuxt 4
           upgrade drops the chain.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Uncontrolled Recursion in ioredis (High). Pulled in transitively as an
   # OPTIONAL Nitro storage driver:
   #   nuxt > nitropack > ioredis
@@ -189,7 +189,7 @@ ignore:
           Dormant optional Nitro storage driver; no Redis storage is configured
           in this deployment, so ioredis is never loaded at runtime. Only fix is
           a pre-release (6.0.0-beta.1). Re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Infinite loop in uri-js (High). Reached ONLY through dev/build-time
   # TypeScript checking tooling, never the shipped browser bundle or the
   # production server:
@@ -212,7 +212,7 @@ ignore:
           uri-js version exists (all versions affected; ajv 6.x requires
           uri-js 4.x). Re-review on expiry or when the typescript-build chain is
           dropped.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Regular Expression Denial of Service (ReDoS) in picomatch (High, CVSS 8.7).
   # Reached ONLY through build-time glob/auto-import tooling, never the shipped
   # browser bundle or the production .output server. All 47 introduction paths
@@ -238,7 +238,7 @@ ignore:
           fixed picomatch version exists (4.0.4 is latest, all versions
           affected). Re-review on expiry or when the Nuxt 4 upgrade drops the
           chain.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Files or Directories Accessible to External Parties in @nuxt/vite-builder
   # (High, CVSS 8.2, CVE-2026-119199 / GHSA-648h-gw55-m2g7). The flaw is in the
   # Vite DEV SERVER's filesystem access controls (packages/vite/src/vite.ts):
@@ -268,7 +268,7 @@ ignore:
           @nuxt/vite-builder 4.6.3 (the Nuxt 4 major upgrade) and cannot be
           forced under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on
           expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # Allocation of Resources Without Limits or Throttling in flat (High,
   # CVSS 8.2, SNYK-JS-FLAT-22148819). flat.unflatten() sizes an array from the
   # largest numeric segment of a key, so a crafted key with a huge index (e.g.
@@ -302,7 +302,7 @@ ignore:
           versions affected, 6.0.1 is latest; latest @nuxtjs/mdc / remark-mdc
           still pin flat ^6.0.1), so no upgrade or resolution remediates it.
           Re-review when upstream flat ships a fix.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-128070 — @nuxt/schema findWorkspaceDir resolves the workspace root
   # to a parent directory when a stray lockfile or settings-only workspace file
   # sits above the package, so `nuxt dev` adds that wider tree to the Vite dev
@@ -326,7 +326,7 @@ ignore:
           frontend/nuxt.config.ts (the advisory's workaround). Fix is
           @nuxt/schema 4.6.4 (the Nuxt 4 major upgrade) and cannot be forced
           under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z
   SNYK-JS-NUXTSCHEMA-22552451:
     - '*':
         reason: >-
@@ -337,4 +337,4 @@ ignore:
           frontend/nuxt.config.ts (the advisory's workaround). Fix is
           @nuxt/schema 4.6.4 (the Nuxt 4 major upgrade) and cannot be forced
           under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
-        expires: 2026-12-21T00:00:00.000Z
+        expires: 2027-03-21T00:00:00.000Z

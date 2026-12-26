@@ -184,12 +184,9 @@ function phaseLabel(phase?: string | null): string {
   const key = `data.setupPhases.${phase}`
   return te(key) ? t(key) : String(phase).replace(/_/g, ' ')
 }
+const { durationSeconds } = useFormatDuration()
 function duration(seconds: number | null | undefined): string {
-  if (seconds == null) return '—'
-  if (seconds < 60) return t('connectionIndexing.seconds', { n: seconds < 10 ? Math.round(seconds * 10) / 10 : Math.round(seconds) })
-  const m = Math.floor(seconds / 60)
-  if (m < 60) return t('connectionIndexing.minutes', { m, s: Math.round(seconds - m * 60) })
-  return t('connectionIndexing.hours', { h: Math.floor(m / 60), m: m % 60 })
+  return durationSeconds(seconds) || '—'
 }
 // A run in flight keeps counting between polls.
 function liveSeconds(run: IndexingRun): number | null {

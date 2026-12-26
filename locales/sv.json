@@ -264,6 +264,58 @@
     },
     "introOnDefault": "Reglerna är aktiva. Varje tabell följer sin egen regel eller standardregeln; tabeller som ingen av dem omfattar är dolda."
   },
+  "agentChart": {
+    "title": "Organisationsschema",
+    "search": "Sök agent eller mapp…",
+    "noMatches": "Inga träffar",
+    "agent": "Agent",
+    "folder": "Mapp",
+    "agents": "{n} agent | {n} agenter",
+    "folders": "{n} mapp | {n} mappar",
+    "emptyFolder": "Tom mapp",
+    "showMore": "Visa {n} till",
+    "showLess": "Visa färre",
+    "expand": "Expandera {name}",
+    "collapse": "Fäll ihop {name}",
+    "expandAll": "Expandera alla",
+    "collapseAll": "Fäll ihop alla",
+    "zoomIn": "Zooma in",
+    "zoomOut": "Zooma ut",
+    "fit": "Anpassa till skärmen",
+    "empty": "Inget att visa ännu",
+    "emptyHint": "Skapa en agent eller en mapp så visas den här.",
+    "loadFailed": "Det gick inte att läsa in schemat.",
+    "retry": "Försök igen",
+    "levelUp": "Upp en nivå",
+    "levels": "Nivåer",
+    "sections": "Avsnitt",
+    "overview": "Översikt",
+    "mapLabel": "Organisationsschema över agenter och mappar. Piltangenterna flyttar mellan kort, Enter väljer, Blanksteg öppnar eller stänger en mapp, + och − zoomar, 0 anpassar till skärmen. Alt+↓ går in i en mapp, Alt+↑ går upp en nivå.",
+    "loose": "Inte i någon mapp",
+    "add": "Lägg till",
+    "addTo": "Lägg till i {name}",
+    "newAgent": "Ny agent",
+    "focus": "Visa bara den här mappen",
+    "inside": "I den här mappen",
+    "creatingIn": "Skapas i {name}",
+    "deleteHint": "Du väljer vad som händer med agenterna i mappen.",
+    "expandPane": "Förstora panelen",
+    "shrinkPane": "Återställ panelens storlek"
+  },
+  "audience": {
+    "everyone": "Alla",
+    "onlyYou": "Bara du",
+    "nobody": "Endast administratörer",
+    "shared": "Delad",
+    "sharedHint": "Delad med vissa personer eller grupper",
+    "more": "{name} +{n}",
+    "canUse": "Åtkomst: {names}"
+  },
+  "accessShare": {
+    "everyoneOff": "Bara personerna och grupperna nedan",
+    "noMatches": "Inga personer eller grupper matchar",
+    "admins": "Organisationens administratörer har alltid åtkomst."
+  },
   "world": {
     "tree": "Träd",
     "usage": "Användning",
@@ -442,6 +494,14 @@
     "uploading": "Laddar upp…",
     "loading": "Laddar…",
     "addShort": "+ Lägg till",
+    "addWrite": "Skriv ny",
+    "addImportMd": "Importera .md-fil",
+    "importShort": "Importera",
+    "importedFrom": "Läst från {file}. Granska och skapa sedan.",
+    "importTitleExists": "Det finns redan en instruktion med den här titeln här. Om du skapar läggs en till.",
+    "importDrop": "Släpp en .md-fil för att importera den",
+    "importOneFile": "Importera en .md-fil åt gången.",
+    "addMore": "Fler sätt att lägga till",
     "toolOff": "av",
     "signInBadge": "Logga in",
     "disabledBadge": "Inaktiverad",
@@ -656,6 +716,12 @@
     "optChannelTeams": "Teams",
     "optChannelEmail": "AI-brevlåda",
     "optChannelMcp": "MCP",
+    "optChannelWhatsapp": "WhatsApp",
+    "optChannelGoogleChat": "Google Chat",
+    "optChannelExcel": "Excel",
+    "optChannelAll": "{channel} (alla)",
+    "optChannelDisconnected": "{channel} (frånkopplad)",
+    "optChannelOne": "{channel} (en anslutning)",
     "optChannelAppDisabled": "{name} (disabled)",
     "optChannelAppDeleted": "Deleted application",
     "optStatusActive": "Aktiv",
@@ -812,7 +878,8 @@
     "agent": "Agent",
     "agents": "Agenter",
     "viewAllAgents": "Visa alla agenter →",
-    "apps": "Appar"
+    "apps": "Appar",
+    "harnesses": "Selar"
   },
   "notifications": {
     "title": "Aviseringar",
@@ -841,7 +908,10 @@
         "body": "Tabeller eller kolumner har ändrats på den här anslutningen. Granska den i träningsläge för att hålla instruktionerna korrekta.",
         "title_named": "{agent}: schemat ändrades i {connection}",
         "title_agent": "{agent}: schemat ändrades",
-        "body_counts": "Tabeller tillagda: {added} · borttagna: {removed} · ändrade: {modified}. Kontrollera agentens tabeller och instruktioner."
+        "body_counts": "Tabeller tillagda: {added} · borttagna: {removed} · ändrade: {modified}. Kontrollera agentens tabeller och instruktioner.",
+        "title_activated": "{agent}: {n} ny tabell aktiverad på {connection} | {agent}: {n} nya tabeller aktiverade på {connection}",
+        "body_activated": "Aktiverades automatiskt eftersom de matchar agentens inställning för nya tabeller. Granska dem eller stäng av dem du inte vill ha.",
+        "body_counts_activated": "Tillagda tabeller: {added} ({n} aktiverade automatiskt) · borttagna: {removed} · ändrade: {modified}. Kontrollera agentens tabeller och instruktioner."
       },
       "instruction_suggestion": {
         "body_ai": "AI-genererad instruktionsändring väntar på granskning.",
@@ -952,6 +1022,34 @@
       "automation_transfer_declined": {
         "title": "{actor} avböjde \"{name}\"",
         "body": "Ingenting ändrades."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" läser en sparad fråga som har ändrats",
+        "body": "Den sparade frågan \"{entity}\" som den här dashboarden läser har ändrats.",
+        "title_entity_changed": "\"{dashboard}\" kan visa andra resultat",
+        "body_entity_changed": "Den sparade frågan \"{entity}\" har ändrats, och formen på dess resultat också.",
+        "title_entity_fails": "\"{dashboard}\" läser en sparad fråga som inte längre körs",
+        "body_entity_fails": "Den sparade frågan \"{entity}\" har redigerats och misslyckas nu. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_unavailable": "\"{dashboard}\" läser en sparad fråga som inte längre är publicerad",
+        "body_entity_unavailable": "Den sparade frågan \"{entity}\" är inte längre publicerad. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_deleted": "\"{dashboard}\" läser en sparad fråga som har tagits bort",
+        "body_entity_deleted": "Den sparade frågan \"{entity}\" har tagits bort. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_stale": "\"{dashboard}\" slutar uppdateras",
+        "body_entity_stale": "Den sparade frågan \"{entity}\" har redigerats och körs inte längre. Dashboarden visar dess senaste resultat tills den rättas.",
+        "title_entity_several": "\"{dashboard}\" läser sparade frågor som har ändrats",
+        "body_entity_several": "De sparade frågorna {entity} som dashboarden läser har ändrats. Detaljerna visar var och en.",
+        "title_entity_several_fail": "\"{dashboard}\" läser sparade frågor som har ändrats: nästa uppdatering misslyckas",
+        "body_entity_several_fail": "De sparade frågorna {entity} som dashboarden läser har ändrats. Nästa uppdatering misslyckas; detaljerna visar var och en."
+      },
+      "dashboard_connection_removed": {
+        "title": "\"{dashboard}\" använder en anslutning som har tagits bort",
+        "body": "Anslutningen \"{connection}\" har tagits bort. Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_unlinked": "\"{dashboard}\" använder en anslutning som togs bort från dess agent",
+        "body_unlinked": "Anslutningen \"{connection}\" togs bort från agenten \"{agent}\". Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_deleted": "\"{dashboard}\" använder en anslutning som har raderats",
+        "body_deleted": "Anslutningen \"{connection}\" har raderats. Dashboardens nästa uppdatering kommer att misslyckas.",
+        "title_several": "\"{dashboard}\" använder anslutningar som har tagits bort",
+        "body_several": "Anslutningarna {connections} som den här dashboarden använder har tagits bort. Dess nästa uppdatering kommer att misslyckas; detaljerna listar var och en."
       }
     },
     "checkin": {
@@ -986,7 +1084,8 @@
       "removedTables": "Borttagna tabeller",
       "changedTables": "Ändrade tabeller",
       "newInactive": "Nya i anslutningen, inte aktiva för den här agenten",
-      "more": "+{n} tabeller till"
+      "more": "+{n} tabeller till",
+      "autoActivated": "Aktiverade automatiskt"
     },
     "clearHandled": "Rensa hanterade",
     "handled": {
@@ -1051,7 +1150,56 @@
       "nothingAdded": "Inget lades till i samma ändring",
       "renamedTo": "Troligen omdöpt till {name}",
       "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)",
-      "usedColumnsMany": "Kolumner de läste: {columns}"
+      "usedColumnsMany": "Kolumner de läste: {columns}",
+      "entity": {
+        "changed": "{query}: resultatet av den sparade frågan {entity} har ändrats",
+        "fails": "{query}: den sparade frågan {entity} körs inte längre",
+        "unpublished": "{query}: den sparade frågan {entity} har avpublicerats",
+        "suggested": "{query}: den sparade frågan {entity} har skickats för godkännande och är inte publicerad förrän den godkänns",
+        "deleted": "{query}: den sparade frågan {entity} har tagits bort",
+        "stale": "{query}: den sparade frågan {entity} körs inte längre; dashboarden behåller dess senaste resultat"
+      },
+      "entityPrompt": {
+        "intro": "I dashboarden \"{dashboard}\" läser frågan {queries} den sparade frågan \"{entity}\". | I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
+        "what": {
+          "changed": "Dess kod redigerades ({when}) och dess resultat ändrades:",
+          "fails": "Dess kod redigerades ({when}) och den körs inte längre. Den är live (körs vid varje läsning), så dashboarden misslyckas vid nästa uppdatering tills den rättas.",
+          "unpublished": "Den avpublicerades ({when}), så dashboarden kan inte längre läsa den. Dashboardens nästa uppdatering misslyckas.",
+          "suggested": "Den skickades för godkännande ({when}) och är inte publicerad förrän den godkänns. Dashboardens nästa uppdatering misslyckas.",
+          "deleted": "Den togs bort ({when}). Dashboardens nästa uppdatering misslyckas.",
+          "stale": "Dess kod redigerades ({when}) och den körs inte längre. Dashboarden visar fortfarande dess senaste resultat men uppdateras inte förrän den rättas."
+        },
+        "failure": "Dess fel: {reason}",
+        "definition": "Dess definition innan den togs bort (\"{entity}\"):",
+        "columns": "Dess resultat hade kolumnerna: {columns}",
+        "stepAdapt": "#. Anpassa frågorna till den sparade frågans nya resultat.",
+        "stepWait": "#. Om den snart godkänns kan det räcka att vänta: kontrollera först med dess ägare.",
+        "stepEquivalent": "#. Leta i katalogen efter en likvärdig sparad fråga. Visa hur den skiljer sig och använd den inte innan jag godkänner.",
+        "stepInline": "#. Finns ingen, bygg in dess SQL direkt i steget.",
+        "stepFixQuery": "#. Det är den sparade frågan själv som är trasig: den bästa lösningen finns där. Säg om du kan rätta den, eller be dess ägare. Annars:",
+        "shown": "I dag visar dashboardens fråga \"{query}\" kolumnerna: {columns}.",
+        "willLose": "Efter nästa uppdatering saknas i \"{query}\": {columns}.",
+        "stepLost": "#. En kolumn som dashboarden visar i dag kommer att saknas. Fråga mig om den ska tas bort från dashboarden eller beräknas på annat sätt; bestäm inte själv.",
+        "currentCode": "Dess nuvarande kod (\"{entity}\"):",
+        "stepDraft": "#. Dina ändringar i den här konversationen förblir ett utkast: den publicerade dashboarden ändras inte förrän någon publicerar den. Publicera inte."
+      },
+      "notUpdating": "Uppdateras inte",
+      "connection": {
+        "unlinked": "{query}: använder anslutningen {connection}, som togs bort från agenten {agent}",
+        "deleted": "{query}: använder anslutningen {connection}, som har raderats"
+      },
+      "connectionPrompt": {
+        "intro": "I dashboarden \"{dashboard}\" använder frågan {queries} anslutningen \"{connection}\" hos agenten \"{agent}\". | I dashboarden \"{dashboard}\" använder frågorna {queries} anslutningen \"{connection}\" hos agenten \"{agent}\".",
+        "what": {
+          "unlinked": "Den togs bort från agenten ({when}). Dashboardens nästa uppdatering kommer att misslyckas.",
+          "deleted": "Den raderades ({when}). Dashboardens nästa uppdatering kommer att misslyckas."
+        },
+        "key": "Koden når den som ds_clients[\"{ref}\"].",
+        "remaining": "Agentens andra anslutningar: {names}.",
+        "noneLeft": "Agenten har ingen annan anslutning.",
+        "stepOther": "#. Om en annan anslutning hos agenten har tabellerna som dessa frågor läser, byt till den. Visa mig vilka tabeller du skulle använda och hur de skiljer sig, och använd dem inte innan jag godkänner.",
+        "stepNone": "#. Om ingen anslutning har dem, säg till: gissa inte en ersättning."
+      }
     },
     "filterBroadcasts": "Utskick"
   },
@@ -1284,6 +1432,7 @@
     "modelAuto": "Auto",
     "modelAutoHint": "Routern väljer den bästa modellen",
     "modelAutoDefaultHint": "Använder din standardmodell",
+    "modelDefaultNamed": "Standard · {name}",
     "autoAgentsHint": "Alla agenter du har tillgång till",
     "loadingDataSources": "Läser in datakällor…",
     "noDataSources": "Inga datakällor hittades",
@@ -1717,7 +1866,6 @@
     "feedbackLabel": "Feedback: {label}",
     "analysisCompleted": "Analys slutförd",
     "analysisMarkedComplete": "Analysen är markerad som slutförd.",
-    "decisionAnalysisCompleted": "Beslut: analysis_completed",
     "block": "Block",
     "tokensCount": "{count} tokens",
     "llmUsageTooltip": "LLM-användning för denna konversation",
@@ -1850,7 +1998,10 @@
       "otherColumns": "{count} andra kolumner",
       "usedTimes": "använd {count}×",
       "score": "poäng {score}"
-    }
+    },
+    "preHook": "Före första steget",
+    "noAgentStep": "Inget agentsteg kördes",
+    "noAgentStepTooltip": "Körningen avslutades innan agenten startade. Klicka för att se vilka modeller som anropades."
   },
   "reportView": {
     "runFold": {
@@ -1862,7 +2013,11 @@
         "data": "Körde {count} fråga | Körde {count} frågor",
         "create": "Skapade och uppdaterade resultat",
         "tools": "Använde verktyg",
-        "results": "Körde {count} fråga | Körde {count} frågor"
+        "results": "Körde {count} fråga | Körde {count} frågor",
+        "bowDocs": "Läste BOW-dokumentationen"
+      },
+      "steps": {
+        "bowDocs": "Slog upp det i BOW-dokumentationen"
       }
     },
     "tabChat": "Chatt",
@@ -1963,6 +2118,12 @@
     },
     "createData": {
       "bowSource": "BOW",
+      "savedQuery": "Sparad fråga:",
+      "savedQueryDataFrom": "data från {date}",
+      "savedQuerySnapshot": "sparad ögonblicksbild",
+      "savedQueryLive": "live",
+      "savedQueryRan": "körd med värden",
+      "savedQueryParams": "{n} parametrar",
       "creating": "Skapar data",
       "created": "Data skapad",
       "create": "Skapa data",
@@ -2114,7 +2275,14 @@
       "acceptedToast": "Ändring godkänd",
       "acceptFailed": "Kunde inte godkänna",
       "rejectedToast": "Ändring avvisad",
-      "rejectFailed": "Kunde inte avvisa"
+      "rejectFailed": "Kunde inte avvisa",
+      "needsReview": "Instruktionen behöver din granskning",
+      "acceptAnyway": "Godkänn ändå",
+      "dismiss": "Avfärda",
+      "dismissed": "Avfärdad",
+      "dismissFailed": "Kunde inte avfärda",
+      "overfitHint": "Det här ser ut som ett faktum om enskilda poster, inte en återanvändbar regel.",
+      "sentForApproval": "Skickad för godkännande"
     },
     "editInstruction": {
       "rejected": "Redigering avvisad",
@@ -2323,6 +2491,8 @@
       "dataProfile": "Dataprofil"
     },
     "widgetPreview": {
+      "openAsNewQuery": "Redigera en kopia",
+      "openAsNewQueryTitle": "Öppna koden som en ny egen sparad fråga. Körs med din åtkomst; originalet ändras inte.",
       "editQueryCode": "Redigera frågekod",
       "saveAsCachedTable": "Spara som cachad tabell",
       "saveAsCachedTableTooltip": "Cachelagra den här frågan på anslutningen så att agenter svarar från en lokal kopia",
@@ -2406,6 +2576,20 @@
       "queryScope": "{scope}-prompter",
       "queryThisAgent": "den här agenten",
       "queryAll": "alla prompter"
+    },
+    "searchSavedQueries": {
+      "searching": "Söker sparade frågor efter {terms}…",
+      "searched": "Sökte sparade frågor efter {terms} · {count}",
+      "searchingAll": "Söker sparade frågor…",
+      "listed": "Listade sparade frågor · {count}",
+      "page": "{from}–{to} av {total}",
+      "showMore": "Visa {count} till",
+      "parameter": "Parameter",
+      "type": "Typ",
+      "options": "Alternativ",
+      "open": "Öppna sparad fråga",
+      "untitled": "Namnlös",
+      "empty": "Inga matchande sparade frågor."
     },
     "listConnections": {
       "listing": "Listar anslutningar…",
@@ -2535,6 +2719,11 @@
       "statusActive": "Aktiv",
       "statusArchived": "Arkiverad"
     },
+    "reactToMessage": {
+      "reacting": "Reagerar…",
+      "reacted": "Reagerade med {emoji}",
+      "failed": "Det gick inte att reagera på meddelandet"
+    },
     "cancelWait": {
       "cancelling": "Avbryter väntan",
       "cancelledSingular": "Avbröt {count} väntande väntan",
@@ -2549,6 +2738,7 @@
     },
     "routeModel": {
       "routedTo": "Routad till",
+      "kept": "Behöll {model}",
       "choosing": "Väljer modell…",
       "routing": "Modellroutning",
       "fallbackReason": "{from} var inte tillgänglig",
@@ -2850,6 +3040,90 @@
       "running": "Skriver utkast till utskicket…",
       "ready": "Utkast klara för ingen | Utkast klara för {n} person, väntar på godkännande | Utkast klara för {n} personer, väntar på godkännande",
       "failed": "Det gick inte att köra utskicket"
+    },
+    "updateBranding": {
+      "preparing": "Förbereder en ändring av varumärket…",
+      "confirm": "Bekräfta ändringen av varumärket",
+      "waiting": "Väntar på bekräftelse",
+      "saving": "Sparar varumärket…",
+      "updated": "Varumärket uppdaterat",
+      "resetDone": "Varumärket återställt",
+      "unchanged": "Varumärket är redan som begärt",
+      "cancelled": "Avbrutet – varumärket oförändrat",
+      "timedOut": "Inte bekräftat i tid – varumärket oförändrat",
+      "denied": "Endast en administratör kan ändra varumärket",
+      "failed": "Varumärket ändrades inte",
+      "title": "Organisationens varumärke",
+      "preview": "Förhandsvisning av det nya utseendet",
+      "everyone": "Detta ändrar arbetsytan för alla medlemmar.",
+      "resetWarning": "Detta tar bort allt varumärke för alla medlemmar, inklusive startsidans bild.",
+      "cancel": "Avbryt",
+      "approve": "Tillämpa för alla",
+      "approveReset": "Återställ varumärket",
+      "appliedToAll": "Tillämpat för alla medlemmar",
+      "openSettings": "Öppna Varumärke",
+      "on": "På",
+      "off": "Av",
+      "none": "Ingen"
+    },
+    "decision": {
+      "deciding": "Avgör…",
+      "focusedOn": "Fokuserar på",
+      "keptAgents": "Alla agenter behölls",
+      "noMoreAgents": "Inga fler agenter behövs",
+      "hidAndSummarized": "Dolde {hidden} och sammanfattade {summarized} av {total} tidigare resultat",
+      "hid": "Dolde {hidden} av {total} tidigare resultat",
+      "summarized": "Sammanfattade {summarized} av {total} tidigare resultat",
+      "keptResults": "Tidigare resultat behållna i sin helhet: {total}",
+      "matchedSavedQuery": "Sparad fråga hittad",
+      "noSavedQuery": "Ingen sparad fråga matchade",
+      "loadedInstructions": "Instruktioner laddade",
+      "noInstructions": "Inga fler instruktioner behövs",
+      "clearedInstructions": "Instruktioner borttagna",
+      "instructionsStillApply": "Instruktionerna som används gäller fortfarande",
+      "levelCleared": "borttagen",
+      "clearsBelow": "tas bort under {pct} %",
+      "needs": "kräver {pct} %",
+      "check": "kontroll {pct} %",
+      "tokensSaved": "{count} token sparade",
+      "levelFull": "behållen",
+      "levelSummary": "sammanfattning",
+      "levelAsked": "sammanfattning, som önskat",
+      "levelRule": "sammanfattning, enligt din kontroll",
+      "levelHidden": "dold",
+      "addedAgents": "Tillagda",
+      "guardStopped": "Stoppad: villkoret är inte uppfyllt",
+      "guardContinues": "Villkoret är uppfyllt, fortsätter",
+      "stopsBelow": "stoppar under {pct} %",
+      "customBlocked": "Blockerat av en regel",
+      "customMatched": "Kontroller som slog till:",
+      "customNone": "Egna kontroller: ingen slog till",
+      "customAction": {
+        "tell": "agenten meddelad",
+        "block": "blockerat",
+        "record": "registrerat",
+        "use_model": "bytte modell",
+        "add_agent": "lade till agent",
+        "start_fresh": "började om",
+        "clean_context": "rensade kontexten"
+      },
+      "customSkipped": "inte tillämpat",
+      "customCleaned": "{count} resultat",
+      "answeredBy": "Besvarad av {models}",
+      "chatModel": "chattmodell",
+      "decisionModel": "beslutsmodell",
+      "fallbackNoDecisionModel": "Ingen beslutsmodell var tillgänglig, så {model} svarade i stället.",
+      "fallbackUnavailable": "Modellen som valts för kontrollen var inte tillgänglig, så {model} svarade i stället."
+    },
+    "bowHelp": {
+      "searching": "Söker efter ”{query}” i BOW-dokumentationen…",
+      "searched": "Sökte efter ”{query}” i BOW-dokumentationen",
+      "reading": "Läser BOW-dokumentationen…",
+      "read": "Läste BOW-dokumentationen · {titles}",
+      "empty": "BOW-dokumentationen har inget om ”{query}”",
+      "notFound": "Sidan finns inte i BOW-dokumentationen.",
+      "open": "Öppna i dokumentationen",
+      "overview": "Översikt"
     }
   },
   "entityCreate": {
@@ -2973,7 +3247,10 @@
       "access_api": "Använd BOW via API:t",
       "create_broadcasts": "Skapa utskick",
       "send_broadcasts": "Skicka utskick",
-      "manage_broadcasts": "Hantera utskick"
+      "manage_broadcasts": "Hantera utskick",
+      "create_harnesses": "Skapa selar",
+      "manage_harnesses": "Hantera selar",
+      "share_to_organization": "Dela med hela organisationen"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -2986,7 +3263,8 @@
     "moreActions": "Fler åtgärder",
     "tabs": {
       "permissions": "Behörigheter",
-      "access": "Åtkomst"
+      "access": "Åtkomst",
+      "assigned": "Tilldelad till"
     },
     "groups": {
       "agents": "Agenter och data",
@@ -2995,7 +3273,9 @@
       "admin": "Administration",
       "other": "Övrigt",
       "workspace": "Arbetsyta",
-      "broadcasts": "Utskick"
+      "broadcasts": "Utskick",
+      "harnesses": "Selar",
+      "dashboards": "Instrumentpaneler"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -3016,7 +3296,10 @@
       "access_api": "Använd BOW från ett program med en API-nyckel eller OAuth-token, som en medlem. I webbläsaren ser de fortfarande bara apparna som delats med dem.",
       "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
-      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
+      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick",
+      "create_harnesses": "Skapa selar och hantera dem de själva har skapat",
+      "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard",
+      "share_to_organization": "Dela instrumentpaneler med hela organisationen eller via offentlig länk. Utan behörigheten bara med valda personer och grupper."
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -3029,7 +3312,8 @@
       "data_source": "Agent",
       "connection": "Anslutning",
       "llm_model": "Modell",
-      "folder": "Mapp"
+      "folder": "Mapp",
+      "harness": "Sele"
     },
     "levels": {
       "use": "Kan använda",
@@ -3049,7 +3333,13 @@
       "modelsMany": "{n} modeller",
       "everything": "Alla behörigheter",
       "foldersOne": "1 Mapp",
-      "foldersMany": "{n} mappar"
+      "foldersMany": "{n} mappar",
+      "groupsOne": "1 grupp",
+      "groupsMany": "{n} grupper",
+      "peopleOne": "1 person",
+      "peopleMany": "{n} personer",
+      "serviceAccountsOne": "1 tjänstkonto",
+      "serviceAccountsMany": "{n} tjänstkonton"
     },
     "resourcePermissions": {
       "data_source": {
@@ -3064,6 +3354,24 @@
         "create_data_sources": "Skapa agenter på den",
         "manage_data_sources": "Hantera alla dess agenter"
       }
+    },
+    "assigned": {
+      "hint": "Ändringar här gäller direkt.",
+      "addPlaceholder": "Välj en person eller grupp...",
+      "search": "Sök personer och grupper...",
+      "empty": "Ingen har den här rollen ännu.",
+      "groups": "Grupper",
+      "people": "Personer",
+      "serviceAccounts": "Tjänstkonton",
+      "via": "via {name}",
+      "manageGroup": "Hantera grupp",
+      "removeFrom": "Ta bort rollen från {name}",
+      "showMore": "Visa fler",
+      "none": "Inte tilldelad",
+      "builtinLocked": "Den inbyggda rollen kan inte redigeras. Du kan ändra vem som har den.",
+      "loadFailed": "Det gick inte att läsa in vem som har varje roll.",
+      "confirmDelete": "Radera rollen ”{name}”? Den är fortfarande tilldelad: {usage}.",
+      "direct": "Direkt"
     }
   },
   "groupsManager": {
@@ -3083,8 +3391,6 @@
     "noGroupsFound": "Inga grupper hittades",
     "noGroupsHint": "Skapa en grupp för att organisera medlemmar.",
     "createGroup": "Skapa grupp",
-    "editGroup": "Redigera grupp",
-    "updateGroupDetails": "Uppdatera gruppdetaljer",
     "createNewGroupHint": "Skapa en ny grupp för att organisera medlemmar",
     "nameLabel": "Namn",
     "descriptionLabel": "Beskrivning",
@@ -3093,7 +3399,6 @@
     "cancel": "Avbryt",
     "save": "Spara",
     "create": "Skapa",
-    "membersSuffix": "— Medlemmar",
     "manageMembersHint": "Hantera vilka som tillhör den här gruppen",
     "managedByScimHint": "Hanteras av din identitetsleverantör (SCIM). Ändra medlemmarna där.",
     "addMemberPlaceholder": "Lägg till en medlem...",
@@ -3110,7 +3415,6 @@
     "failedToCreate": "Det gick inte att skapa gruppen",
     "failedToUpdate": "Det gick inte att uppdatera gruppen",
     "failedToDelete": "Det gick inte att radera gruppen",
-    "failedToSave": "Det gick inte att spara gruppen",
     "failedToAddMember": "Det gick inte att lägga till medlemmen",
     "failedToRemoveMember": "Det gick inte att ta bort medlemmen",
     "failedToUpdateRoles": "Det gick inte att uppdatera grupprollerna",
@@ -3125,6 +3429,14 @@
     "toastManagerAdded": "Medlemmen är nu gruppansvarig",
     "toastManagerRemoved": "Ansvarig-rollen borttagen",
     "failedToUpdateManager": "Det gick inte att uppdatera gruppansvarig",
+    "addRole": "Lägg till roll",
+    "addRolePlaceholder": "Välj en roll...",
+    "noRoles": "Gruppen har inga roller ännu.",
+    "rolesHint": "Alla i gruppen får de här rollerna, utöver sina egna.",
+    "viewRole": "Visa roll",
+    "removeRole": "Ta bort rollen {role}",
+    "confirmRemoveRole": "Ta bort ”{role}” från {group}? Medlemmar som förlorar den: {n}.",
+    "details": "Detaljer",
     "models": {
       "title": "Standardmodeller",
       "hint": "Vad gruppens medlemmar börjar med. Bara modeller som gruppen redan får använda visas.",
@@ -3465,7 +3777,19 @@
           "connectedUsersCount": "{count} personer",
           "usersSearchPlaceholder": "Sök efter namn eller nummer",
           "usersSearchEmpty": "Inga användare matchar din sökning",
-          "webhookSharedNote": "Samma webhook-URL gäller för alla dina nummer."
+          "webhookSharedNote": "Samma webhook-URL gäller för alla dina nummer.",
+          "voiceTitle": "Röstmeddelanden",
+          "voiceDesc": "Personer kan skicka röstmeddelanden till era nummer. Modellen som väljs här gör om dem till text innan agenten läser dem. Gäller alla nummer.",
+          "voiceAutomatic": "Automatiskt ({model})",
+          "voiceAutomaticNone": "Automatiskt",
+          "voiceOff": "Av",
+          "voiceUnavailableOption": "Vald modell (inte längre tillgänglig)",
+          "voiceStatusOn": "Röstmeddelanden är på och transkriberas av {model}.",
+          "voiceStatusOff": "Röstmeddelanden är av. Den som skickar ett ombeds skicka text eller ett foto.",
+          "voiceStatusNone": "Röstmeddelanden är av: ingen transkriberingsmodell är aktiverad.",
+          "voiceStatusUnavailable": "Röstmeddelanden är av: den valda modellen har inaktiverats eller tagits bort. Välj en annan.",
+          "voiceAddModel": "Lägg till en transkriberingsmodell",
+          "voiceSaved": "Inställningen för röstmeddelanden har sparats"
         },
         "email": {
           "title": "AI-brevlåda",
@@ -4422,6 +4746,46 @@
         "broadcast_require_source_access": {
           "name": "Mottagare behöver dataåtkomst",
           "description": "Skicka bara till medlemmar som kan använda rapportens agenter."
+        },
+        "decision_choose_model": {
+          "name": "Välj modell",
+          "description": "Väljer modell för förfrågan bland kandidaterna för automatisk routning. ”Varje steg” låter ett svårt steg använda en starkare modell och ett lätt steg en billigare, på bekostnad av promptcachen varje gång modellen byts."
+        },
+        "decision_pick_agents": {
+          "name": "Välj agenter",
+          "description": "Fokuserar konversationen på de agenter som förfrågan behöver. ”En gång per tur” gäller bara så länge ingen agent är i fokus. ”Varje steg” kan också lägga till en agent som arbetet visar sig behöva, och tar aldrig bort någon."
+        },
+        "decision_load_instructions": {
+          "name": "Ladda instruktioner",
+          "description": "Laddar de smarta instruktioner som förfrågan behöver i sin helhet, i stället för att agenten läser dem ett steg i taget. ”Varje steg” laddar också dem som ett senare steg visar sig behöva."
+        },
+        "decision_saved_query": {
+          "name": "Kör en sparad fråga",
+          "description": "När en sparad fråga redan besvarar förfrågan körs den som första steg."
+        },
+        "decision_clean_context": {
+          "name": "Rensa kontext",
+          "description": "Visar tidigare resultat i sin helhet, förkortade eller dolda beroende på hur mycket förfrågan fortfarande behöver dem. ”En gång per tur” omfattar resultat från tidigare turer. ”Varje steg” omfattar också resultat från den pågående turen, efter att agenten har läst dem en gång. Inget tas bort. Instruktioner som redan har lästs tas bort när de tydligt inte gäller förfrågan."
+        },
+        "decision_guard": {
+          "name": "Fortsätt eller stoppa",
+          "description": "Kontrollerar villkoret nedan och stoppar körningen när det tydligt inte är uppfyllt. ”En gång per tur” kontrollerar förfrågan. ”Varje steg” kontrollerar också vad agenten har hittat hittills."
+        },
+        "decision_guard_condition": {
+          "name": "Fortsätt så länge",
+          "description": "Villkoret, med enkla ord, som måste vara uppfyllt för att körningen ska fortsätta. Till exempel: förfrågan gäller vårt företags data."
+        },
+        "broadcast_allow_whatsapp": {
+          "name": "Skicka via WhatsApp",
+          "description": "Utskick får levereras via WhatsApp. WhatsApp tillåter det bara inom 24 timmar från personens senaste meddelande till boten; annars väntar meddelandet tills personen skriver och går efter väntetiden via nästa kanal."
+        },
+        "broadcast_whatsapp_wait_days": {
+          "name": "WhatsApp-väntetid (dagar)",
+          "description": "Hur länge ett utskick väntar på att personen skriver på WhatsApp innan det går via nästa kanal (1 till 30 dagar)."
+        },
+        "enable_bow_help": {
+          "name": "BOW-hjälp",
+          "description": "Låt agenten svara på frågor om själva BOW – hur man gör något, vad en inställning eller behörighet betyder – utifrån dokumentationen som följer med den här versionen. Endast i webbappen, i chatt och träning; aldrig i Slack, Teams, WhatsApp, e-post eller inbäddade appar."
         }
       },
       "retention": {
@@ -4490,7 +4854,6 @@
       "modelIdEditTooltip": "Distributions- eller modellidentifieraren som skickas till leverantören. Redigerbar för anpassade modeller hos Azure, AWS Bedrock och anpassade (OpenAI-kompatibla) leverantörer, där ID:t namnger något du själv skapat och inte en katalogpost.",
       "displayNameLabel": "Visningsnamn",
       "displayNamePlaceholder": "Samma som modell-ID",
-      "displayNameShort": "Namn",
       "displayNameTooltip": "Etiketten som visas i modellväljaren. Endast anpassade modeller — namn på förinställda modeller kommer från modellkatalogen. Lämna tomt för att använda modell-ID:t.",
       "displayNameHint": "Valfri etikett som visas i modellväljaren. Lämna tomt för att använda modell-ID:t.",
       "displayNameError": "Det gick inte att uppdatera visningsnamnet",
@@ -4684,6 +5047,93 @@
       },
       "autoRouterModal": {
         "decisionRestricted": "Bara medlemmar som får använda {model} får beslutet i förväg. Alla andra börjar på den lilla modellen."
+      },
+      "transcription": {
+        "badge": "Transkribering",
+        "badgeTooltip": "En transkriberingsmodell gör om röstmeddelanden till text åt agenten. Den används aldrig för chatt. Inaktivera den för att sluta ta emot röstmeddelanden.",
+        "perMinute": "Per minut",
+        "addNote": "Gör om röstmeddelanden till text åt agenten. Finns för OpenAI- och Azure-leverantörer. Modellen testas innan den sparas.",
+        "noProvider": "Lägg först till en OpenAI- eller Azure-leverantör: transkriberingsmodeller körs på dem.",
+        "priceLabel": "Pris per minut",
+        "priceTooltip": "USD per minut ljud. Används för kostnaden som visas i övervakningen.",
+        "priceInvalid": "Priset per minut måste vara noll eller mer",
+        "testLabel": "Prova med en exempelinspelning",
+        "testButton": "Testa",
+        "testHeard": "Hördes: ”{text}”",
+        "inUse": "Används för röst",
+        "inUseTooltip": "Röstmeddelanden transkriberas av den här modellen. Ändra det i WhatsApp-inställningarna."
+      },
+      "form": {
+        "providers": "Leverantörer",
+        "pickSubtitle": "Välj vem som levererar modellerna.",
+        "existing": "Redigera en befintlig leverantör",
+        "newOf": "Ny {provider}-leverantör",
+        "show": "Visa",
+        "hide": "Dölj",
+        "pasteKey": "Klistra in din nyckel",
+        "baseUrl": "Bas-URL",
+        "baseUrlHint": "En slutpunkt som talar OpenAI:s API: Ollama, Groq, Together AI, LM Studio, vLLM med flera.",
+        "bedrockApiKeyHint": "Använd en långlivad nyckel. Kortlivade nycklar går ut inom 12 timmar.",
+        "entraClientSecret": "Entra ID (tjänstens huvudnamn)",
+        "entraDefault": "Entra ID (standard)",
+        "entraDefaultHint": "Använder serverns egen Azure-identitet: hanterad identitet, arbetsbelastningsidentitet, miljövariabler eller Azure CLI.",
+        "tenantId": "Tenant-ID",
+        "clientId": "Klient-ID",
+        "clientSecret": "Klienthemlighet",
+        "advanced": "Avancerat",
+        "advancedRole": "roll",
+        "advancedWebSearch": "webbsökning",
+        "advancedHeaders": "huvuden",
+        "useResponsesApi": "Använd Responses API",
+        "enableWebSearch": "Aktivera webbsökning",
+        "webSearchHint": "Leverantören söker på webben efter fakta som inte finns i dina data. Organisationens inställning Web Fetch måste också vara på.",
+        "webSearchBaseUrlNote": "Inte tillgängligt med en egen bas-URL. Rensa bas-URL:en för att använda webbsökning.",
+        "staticHeaders": "Egna huvuden",
+        "staticHeadersHint": "Skickas med varje anrop till leverantören, till exempel en dirigeringsnyckel.",
+        "identityForwarding": "Vidarebefordra vem som frågar",
+        "identityForwardingHint": "Skickar den inloggade användarens identitet som huvuden så att din gateway kan räkna kostnad per person.",
+        "headerName": "Huvudets namn",
+        "headerValue": "Värde",
+        "addHeader": "Lägg till huvud",
+        "addForwardRule": "Lägg till identitetshuvud",
+        "removeHeader": "Ta bort huvud",
+        "forwardSource": "Vad som skickas",
+        "attributeKey": "Attributnyckel",
+        "staticValueHint": "Värde, kan innehålla {example}",
+        "source": {
+          "userEmail": "Användarens e-post",
+          "userName": "Användarens namn",
+          "userId": "Användar-ID",
+          "orgRole": "Roll i organisationen",
+          "profileAttribute": "Profilattribut",
+          "agentName": "Agentens namn",
+          "staticValue": "Fast värde"
+        },
+        "colKind": "Typ",
+        "kindImage": "Bild",
+        "selectedCount": "{count} valda",
+        "displayNameOptional": "Visningsnamn (valfritt)",
+        "removeModel": "Ta bort modell",
+        "useModel": "Använd {model}",
+        "noModels": "Inga modeller än. Lägg till den första med dess modell-ID.",
+        "needFields": "Fyll i de obligatoriska fälten först.",
+        "needModel": "Välj eller lägg till minst en modell.",
+        "duplicateModel": "{id} finns två gånger.",
+        "added": "{name} har lagts till",
+        "updated": "{name} har uppdaterats",
+        "deleteProvider": "Ta bort leverantör",
+        "deleteConfirm": "Ta bort {name} och dess modeller? Det går inte att ångra.",
+        "deleted": "Leverantören har tagits bort",
+        "deleteFailed": "Det gick inte att ta bort leverantören",
+        "needChatModel": "Lägg till minst en chattmodell. En beslutsmodell kan inte föra ett samtal."
+      },
+      "decision": {
+        "kindChat": "Chatt",
+        "defaultTooltip": "Används för beslut om inte en inställning anger en annan modell",
+        "removeDefault": "Ta bort som standard",
+        "defaultSet": "Standardmodellen för beslut har uppdaterats",
+        "defaultRemoved": "Standardmodellen för beslut har tagits bort",
+        "kindDecision": "Beslut"
       }
     },
     "licensePage": {
@@ -5028,6 +5478,10 @@
       "label": "E-post om schemaändringar i instrumentpaneler",
       "description": "Skicka e-post till ägare av instrumentpaneler och agentansvariga när en schemaändring bryter eller ändrar en publicerad instrumentpanel. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för aviseringar om instrumentpaneler."
+    },
+    "brandingTab": "Varumärke",
+    "adminPages": {
+      "branding": "Ge arbetsytan organisationens färger, typsnitt och startsida. Gäller alla medlemmar."
     }
   },
   "data": {
@@ -5080,6 +5534,7 @@
       "listing_workspaces": "Listning: arbetsytor",
       "workspace_models": "Listning: modeller",
       "workspace_reports": "Listning: rapporter",
+      "checking_shared_models": "Kontroll: åtkomst till delade modeller",
       "model_metadata": "Läsning: modeller",
       "model_introspection": "Bearbetning: modeller",
       "assembling_models": "Sammanställning: modeller",
@@ -5217,6 +5672,15 @@
     "kvValue": "Värde",
     "kvRemove": "Ta bort parameter",
     "kvAdd": "+ Lägg till parameter",
+    "kvHeaderName": "Rubriknamn",
+    "kvSecretValue": "Värde",
+    "kvSecretSaved": "Sparat. Lämna tomt för att behålla",
+    "kvRemoveHeader": "Ta bort rubrik",
+    "kvAddHeader": "+ Lägg till rubrik",
+    "gatewayHeaders": {
+      "title": "Gateway-rubriker",
+      "description": "Rubriker som en API-gateway framför servern kräver i varje begäran, till exempel en API-nyckel. Värdena lagras krypterade och visas aldrig igen."
+    },
     "invalidJson": "Ogiltig JSON — åtgärda för att fortsätta.",
     "indexing": "Indexerar",
     "indexingFailed": "Indexeringen misslyckades",
@@ -5250,6 +5714,13 @@
     "reindexFailed": "Kunde inte starta om indexeringen",
     "noLinkedConnections": "Inga anslutningar länkade till denna agent.",
     "noConnectionsToLink": "Inga anslutningar tillgängliga att länka.",
+    "searchConnections": "Sök anslutningar…",
+    "noConnectionsMatch": "Inga anslutningar matchar ”{query}”.",
+    "selectedCount": "{n} vald | {n} valda",
+    "clearSelection": "Rensa",
+    "linkCount": "Länka {n}",
+    "connectionsLinked": "Anslutning länkad | {n} anslutningar länkade",
+    "connectionsNotLinked": "{n} anslutning kunde inte länkas | {n} anslutningar kunde inte länkas",
     "capiConnectTitle": "Anslut anpassat API",
     "capiEditTitle": "Redigera anpassad API-anslutning",
     "capiConnected": "Anpassat API anslutet",
@@ -5294,6 +5765,9 @@
     "customHeadersHint": "skickas med varje begäran",
     "headerName": "Headernamn",
     "addHeader": "+ Lägg till header",
+    "userHeaders": "Användarheaders",
+    "userHeadersHint": "bestäms per inloggad användare",
+    "addUserHeader": "+ Lägg till användarheader",
     "endpoints": "Endpoints",
     "endpointsHint": "operationer som exponeras som verktyg",
     "visualEditor": "Visuell redigerare",
@@ -5440,12 +5914,21 @@
     "browserForm": {
       "allowDownloads": "Tillåt nedladdningar",
       "cancel": "Avbryt",
+      "identity": "Webbläsarens identitet",
+      "identityHelp": "Lämna tomt för att använda webbläsarens standardvärden.",
+      "locale": "Språk och region",
       "name": "Namn",
       "namePlaceholder": "t.ex. Leverantörsportal",
       "save": "Skapa",
+      "stealth": "Smygläge",
+      "stealthHelp": "Ser ut som en vanlig Chrome på datorn för webbplatser som nekar automatiserade webbläsare. Aktivera bara där webbplatsens villkor tillåter det. Löser inte captcha och kringgår inte inloggningar.",
       "test": "Validera URL:er",
+      "timezone": "Tidszon",
       "urls": "Tillåtna URL:er",
-      "urlsHelp": "Ett mönster per rad, t.ex. https://portal.vendor.com/**. Agenten får bara besöka URL:er som matchar."
+      "urlsHelp": "Ett mönster per rad, t.ex. https://portal.vendor.com/**. Agenten får bara besöka URL:er som matchar.",
+      "userAgent": "Användaragent",
+      "userAgentHelp": "Skickas till dessa webbplatser i stället för webbläsarens standardvärde. Använd ett identifierbart värde när en webbplats behöver känna igen agenten.",
+      "viewport": "Fönsterstorlek (bredd × höjd)"
     },
     "catAll": "Alla",
     "catBi": "BI och analys",
@@ -5747,8 +6230,11 @@
     "sharingFailed": "Det gick inte att uppdatera delningen",
     "userNotFound": "Användaren hittades inte i organisationen",
     "copyFailed": "Det gick inte att kopiera",
+    "copyManually": "Det gick inte att kopiera automatiskt. Markera länken och kopiera den.",
     "includeDataTab": "Inkludera fliken Data",
     "includeDataTabDesc": "Mottagarna ser hela datahistoriken och processen som användes för att skapa den här rapporten",
+    "includeCodeData": "Inkludera kod och data",
+    "includeCodeDataDesc": "Läsare kan se koden och resultaten för varje steg.",
     "allowChat": "Tillåt chatt",
     "allowChatDesc": "Inloggade medlemmar i arbetsytan kan ställa frågor om den här instrumentpanelen",
     "allowChatDescDoc": "Inloggade medlemmar i arbetsytan kan ställa frågor om det här dokumentet",
@@ -5913,6 +6399,7 @@
     "entity.not_found": "Entiteten hittades inte",
     "entity.run_failed": "Den sparade frågan kunde inte köras. Be dess ägare att kontrollera den.",
     "entity.monitoring_run_refused": "Den här sparade frågan läser övervakningsdata (körhistorik). För att köra den krävs hanteringsbehörighet för minst en agent, eller åtkomst till organisationens konsol.",
+    "entity.access_rule_refused": "Nekad av åtkomstreglerna: {reason}",
     "user.not_found": "Användaren hittades inte",
     "membership.not_found": "Medlemskapet hittades inte",
     "role.not_found": "Rollen hittades inte",
@@ -6003,6 +6490,7 @@
     "APPLICATION_CAPABILITY_EXISTS": "This application already has this capability",
     "APPLICATION_AGENTS_INVALID": "Select existing agents in this organization",
     "INSTRUCTION_APPLICATIONS_INVALID": "Select existing applications in this organization",
+    "INSTRUCTION_CHANNELS_INVALID": "Välj kanaler som är anslutna till organisationen",
     "APPLICATION_AGENT_FORBIDDEN": "Application has no access to this agent",
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Manage applications directly in BOW",
     "ssh.key_discovery_failed": "Kunde inte hämta nyckeln. Kontrollera värd, port och nätverk eller ange en betrodd nyckel under Avancerat.",
@@ -6042,6 +6530,9 @@
     "agent_import.name_taken": "Det finns redan en agent som heter ”{name}”.",
     "agent_import.no_connection": "Mappa minst en anslutning för att importera agenten.",
     "agent_import.failed": "Agenten kunde inte importeras.",
+    "instruction_import.invalid_file": "Det här är inte en Markdown-textfil (.md).",
+    "instruction_import.too_large": "Filen är för stor. Gränsen är 1 MB.",
+    "instruction_import.empty": "Filen innehåller ingen text att importera.",
     "account_link_required": "Det finns redan ett konto med den här e-postadressen. Be administratören att länka det.",
     "invite_link_required": "Den här inloggningsmetoden kan inte godkänna din inbjudan. Använd inbjudningslänken i ditt e-postmeddelande eller kontakta administratören.",
     "integration.connected_elsewhere": "Det här kontot är redan anslutet till en annan organisation i den här installationen. Koppla från det där först.",
@@ -6070,7 +6561,29 @@
     "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
     "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
     "broadcast.not_found": "Utskicket hittades inte.",
-    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp."
+    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp.",
+    "theme.color_invalid": "Det är ingen giltig färg. Använd en hexkod som #1A2B3C.",
+    "theme.background_needs_dark": "En egen bakgrundsfärg kräver det mörka utseendet.",
+    "theme.background_too_light": "Bakgrunden är för ljus för läsbar text. Välj en mörkare färg.",
+    "theme.image_unsupported": "Använd en bild i PNG, JPEG eller WebP.",
+    "theme.image_too_large": "Bilden är för stor. Använd en under 5 MB.",
+    "theme.image_invalid": "Filen är ingen giltig bild.",
+    "harness.not_found": "Selen hittades inte",
+    "harness.forbidden": "Du kan inte ändra den här selen",
+    "harness.name_taken": "Det finns redan en sele med det här namnet",
+    "harness.config_invalid": "En inställning i selen är ogiltig",
+    "harness.agent_forbidden": "Du kan bara koppla agenter som du hanterar",
+    "harness.default_must_be_global": "Bara en sele för alla konversationer kan vara organisationens standard",
+    "harness.not_available": "Den här selen är inte tillgänglig för den här konversationen",
+    "harness.setting_locked": "Den här inställningen är låst av din organisation",
+    "harness.setting_looser": "Bara en organisationsadministratör kan göra den här inställningen mindre strikt än organisationens",
+    "harness.publish_forbidden": "Bara den som hanterar alla selar kan erbjuda en till alla",
+    "data_source.new_tables_unsupported": "Anslutningen har ingen delad tabellista, så nya tabeller kan inte aktiveras från den.",
+    "data_source.new_tables_patterns_invalid": "Använd högst {max} mönster på upp till {length} tecken vardera.",
+    "harness.decision_not_found": "Beslutet hittades inte",
+    "harness.decision_locked": "Din organisation har låst det här beslutet; en harness kan inte ändra det",
+    "harness.decision_limit": "Högst {limit} beslut kan anges här",
+    "harness.decision_target_invalid": "Välj {what} från den här organisationen"
   },
   "email": {
     "dashboardShare": {
@@ -6181,6 +6694,7 @@
     "dailyAt": "Dagligen kl. {time}",
     "daysAt": "{days} kl. {time}",
     "monthlyOn": "Månadsvis den {day} kl. {time}",
+    "monthlyOnDays": "Månadsvis den {days} kl. {time}",
     "onceAt": "En gång · {date}",
     "onceSpent": "Har redan körts – redigera för att välja en ny tid",
     "daySun": "Sön",
@@ -6695,35 +7209,22 @@
       "awsAccessKeyId": "AWS-åtkomstnyckel-ID",
       "awsAccessKeyIdPlaceholder": "AKIA...",
       "awsSecretAccessKey": "Hemlig AWS-åtkomstnyckel",
-      "awsSecretAccessKeyPlaceholder": "Ange hemlig åtkomstnyckel",
       "endpointUrl": "Slutpunkts-URL",
-      "endpointPlaceholder": "t.ex. https://[resurs].openai.azure.com eller https://[resurs].services.ai.azure.com",
-      "useDefaultBaseUrl": "Använd standard bas-URL",
-      "setCustomBaseUrl": "Ange egen bas-URL",
       "baseUrl": "Bas-URL (valfritt)",
       "baseUrlPlaceholder": "t.ex. https://my-openai-proxy.example.com/v1",
       "models": "Modeller",
-      "modelId": "Modell-ID: {id}",
       "modelIdPlaceholder": "Modell-ID",
-      "addCustomModel": "Lägg till anpassad modell",
       "name": "Namn",
-      "namePlaceholder": "Leverantörens namn (t.ex. {type} produktion)",
       "verifySsl": "Verifiera SSL",
-      "noPresetModels": "Inga förinställda modeller tillgängliga för den här leverantören. Lägg till en anpassad modell nedan.",
       "testing": "Testar...",
       "testConnection": "Testa anslutning",
       "chargesMayOccur": "Vanliga avgifter kan tillkomma",
       "passTestFirst": "Klara anslutningstestet först",
       "saving": "Sparar...",
       "saveNext": "Spara och nästa",
-      "errorTitle": "Fel",
       "failedSave": "Det gick inte att spara leverantören",
-      "failedUpdate": "Det gick inte att uppdatera leverantören",
       "connectionSuccess": "Anslutning lyckades",
-      "connectionFailed": "Anslutningen misslyckades",
-      "requestFailed": "Begäran misslyckades",
-      "newProvider": "Ny leverantör",
-      "providerFallback": "Leverantör"
+      "connectionFailed": "Anslutningen misslyckades"
     }
   },
   "evals": {
@@ -6966,13 +7467,21 @@
     "cost": {
       "title": "Kostnad",
       "subtitle": "LLM-tokens och kostnad över tid",
-      "groupBy": "Gruppera efter",
-      "groupByModel": "Modell",
-      "groupByProvider": "Leverantör",
-      "groupByUser": "Användare",
-      "groupByDataSource": "Agent (datakälla)",
-      "groupByGroup": "Grupp",
-      "groupByScope": "Funktion (omfattning)",
+      "tabUsers": "Användare",
+      "tabGroups": "Grupper",
+      "tabModels": "Modeller",
+      "tabAgents": "Agenter",
+      "tabProviders": "Leverantörer",
+      "tabFeatures": "Funktioner",
+      "searchPlaceholder": "Sök på namn...",
+      "topNote": "Topp {n} av {total} efter kostnad",
+      "legendOther": "Övriga",
+      "legendTotal": "Totalt",
+      "noGroup": "Ingen grupp",
+      "noMatches": "Inga träffar",
+      "loadFailed": "Kostnadsdata kunde inte laddas. Försök igen.",
+      "pageRange": "{from}–{to} av {total}",
+      "groupNote": "En användare i flera grupper räknas fullt ut i var och en, så gruppernas summa kan överstiga den totala summan. Grupperna visar nuvarande medlemskap.",
       "metricCost": "Kostnad",
       "metricTokens": "Tokens",
       "exportCsv": "Exportera CSV",
@@ -7444,6 +7953,14 @@
       "defaultModelSaved": "Standardmodellen har uppdaterats",
       "defaultModelFailed": "Det gick inte att uppdatera standardmodellen",
       "directorySubtitle": "Jobbinformation synkad från organisationens identitetsleverantör. Synlig för AI:n som kontext.",
+      "accessTitle": "Roller och grupper",
+      "accessSubtitle": "Din åtkomst i den här organisationen. Den hanteras åt dig och kan inte ändras här.",
+      "roles": "Roller",
+      "groups": "Grupper",
+      "viaGroup": "via {group}",
+      "groupSourceLocal": "Skapad i appen",
+      "noRoles": "Inga roller tilldelade.",
+      "noGroups": "Du är inte med i några grupper.",
       "directoryTitle": "Katalogprofil",
       "checkinsTitle": "Agentens uppföljningar",
       "checkinsSubtitle": "Låter agenten återkomma på egen hand efter en konversation när något är värt att titta på igen (till exempel efter en datauppdatering). Den aviserar dig bara när något väsentligt har ändrats.",
@@ -7478,7 +7995,8 @@
       "dark": "Mörkt",
       "system": "System",
       "language": "Språk",
-      "languageDescription": "Åsidosätter organisationens standardspråk endast för ditt konto."
+      "languageDescription": "Åsidosätter organisationens standardspråk endast för ditt konto.",
+      "fixedByOrg": "Din organisation har bestämt utseendet för alla."
     },
     "apiKeys": {
       "title": "API-nycklar",
@@ -7787,6 +8305,12 @@
     "authHintUrlToken": "URL:en i sig är hemligheten. Bäst för tjänster där du bara kan klistra in en länk.",
     "authHintToken": "Avsändaren måste skicka hemligheten i en header.",
     "authHintHmac": "Avsändaren måste signera anropets innehåll med hemligheten.",
+    "authHintProviderKey": "{service} signerar varje händelse med sin egen nyckel. Kopiera signeringsnyckeln från dess webhook-inställningar.",
+    "source": "Källa",
+    "providerKeyPlaceholder": "Klistra in signeringsnyckeln från {service}",
+    "providerKeySaved": "Nyckeln är sparad. Klistra in en ny för att ersätta den",
+    "providerKeyTooShort": "Nyckeln är för kort. Kopiera hela nyckeln.",
+    "saveForSecret": "Spara först. Redigera sedan utlösaren igen för att skapa dess nyckel.",
     "rotateUrl": "Byt URL",
     "rotateUrlConfirm": "Generera en ny leverans-URL? Den nuvarande slutar fungera direkt och du behöver uppdatera den sändande tjänsten.",
     "rotateConfirm": "Generera en ny signeringsnyckel? Leveranser signerade med den gamla avvisas.",
@@ -7874,6 +8398,8 @@
   "chatSummary": {
     "empty": "Inga objekt ännu",
     "scheduledTasks": "Schemalagda uppgifter",
+    "broadcasts": "Utskick",
+    "broadcastSent": "{sent} av {total} skickade",
     "artifacts": "Artefakter",
     "lists": "Listor",
     "default": "Standard",
@@ -8230,6 +8756,40 @@
     "usedHeader": "Användningar",
     "usedTooltip": "Körda frågor som använde kolumnen (misslyckade försök väger mindre i rankningen)",
     "sortedByUsage": "Mest använda först"
+  },
+  "newTables": {
+    "settings": "Inställningar för nya tabeller",
+    "title": "Nya tabeller",
+    "intro": "Välj vad som händer när en uppdatering hittar en tabell eller vy som agenten inte har sett förut.",
+    "tableCount": "{n} tabell | {n} tabeller",
+    "toggleFor": "Aktivera nya tabeller från {name}",
+    "include": "Inkludera",
+    "exclude": "Uteslut",
+    "includePlaceholder": "Alla tabeller, eller t.ex. analytics.*, fct_*",
+    "excludePlaceholder": "t.ex. *_tmp, *_staging",
+    "patternHint": "Skilj mönster åt med kommatecken. * står för valfri text.",
+    "preview": "Matchar {matching} av de {total} tabeller som finns här nu.",
+    "backfill": "Aktivera också den {n} matchande tabell som är inaktiv nu | Aktivera också de {n} matchande tabeller som är inaktiva nu",
+    "manyTables": "Det är fler än {limit} tabeller. Agenten kan svara långsammare och mindre exakt.",
+    "personalSignIn": "Tabeller som bara hittas via en persons egen inloggning aktiveras inte.",
+    "note": "Tabeller du stänger av förblir avstängda. Alla som kan använda agenten kan fråga mot tabellerna den lägger till.",
+    "cancel": "Avbryt",
+    "save": "Spara",
+    "saved": "Inställningarna för nya tabeller har sparats",
+    "saveFailed": "Det gick inte att spara inställningarna för nya tabeller",
+    "loadFailed": "Det gick inte att läsa in tabellerna",
+    "backfilled": "{n} tabell aktiverad | {n} tabeller aktiverade",
+    "summaryAll": "Nya tabeller från {connection} aktiveras automatiskt",
+    "summaryInclude": "Nya tabeller från {connection} som matchar {include} aktiveras automatiskt",
+    "summaryExclude": "Nya tabeller från {connection} aktiveras automatiskt, utom {exclude}",
+    "summaryBoth": "Nya tabeller från {connection} som matchar {include} aktiveras automatiskt, utom {exclude}",
+    "summaryMany": "Nya tabeller från {n} anslutningar aktiveras automatiskt",
+    "found": "Uppdateringen {time} hittade {n} ny tabell: {activated} aktiverade, {inactive} tillagda som inaktiva. | Uppdateringen {time} hittade {n} nya tabeller: {activated} aktiverade, {inactive} tillagda som inaktiva.",
+    "showNew": "Visa bara nya",
+    "showAll": "Visa alla",
+    "dismiss": "Stäng",
+    "tagNew": "ny",
+    "tagActivated": "ny, aktiverad automatiskt"
   },
   "fork": {
     "preparing": "Förbereder din kopia…",
@@ -8744,7 +9304,17 @@
       "after": "första efter",
       "minutes": "1 minut | {n} minuter",
       "hint": "Väntetiden fördubblas före varje försök. Fel som väntan inte löser, som en ogiltig fråga eller en utgången inloggning, försöks inte igen; du meddelas direkt."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatiskt",
+    "harnessDesc": "Alla chattar här använder den, oavsett vem som chattar: chattbubblan och chattar som är inbyggda i appen. Automatiskt använder agenternas harness eller organisationens standard.",
+    "harnessMissing": "Inte längre tillgänglig",
+    "harnessMissingHint": "Harnessen som valts här har tagits bort, så dess kontroller körs inte längre. Chattar använder Automatiskt tills du väljer en annan.",
+    "harnessNotShared": "Vald av någon annan (inte delad med dig)",
+    "harnessSuggestTitle": "Delar du det här med kunder?",
+    "harnessSuggestDesc": "”App för kunder” är en harness som avböjer frågor om hur assistenten fungerar: dess instruktioner, SQL, tabellnamn eller anslutningsuppgifter.",
+    "harnessSuggestAction": "Använd",
+    "harnessCreated": "”{name}” har skapats och valts. Spara för att använda den."
   },
   "dashboardStart": {
     "title": "Ingen instrumentpanel här än",
@@ -8863,6 +9433,9 @@
     "subtitle": "Exempelrader från {connection}, lästa direkt från källan.",
     "close": "Stäng",
     "button": "Förhandsgranska"
+  },
+  "queryRun": {
+    "previewOnlyNotice": "Ändringar här sparas inte. Redigera och kör för att felsöka."
   },
   "confluenceFileScope": {
     "allSpaces": "Alla utrymmen som den här identiteten kan se"
@@ -9695,13 +10268,15 @@
     "droppedAgents": "Tog bort agenter du inte kan använda: {names}",
     "droppedFolders": "Tog bort {n} mapp(ar) du inte kan se",
     "droppedProject": "Flyttad ut ur projektet {name}, som du inte kan se",
-    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell"
+    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell",
+    "droppedSigningKey": "Dess signeringsnyckel togs bort och den är pausad: klistra in en ny nyckel från den sändande tjänsten och slå på den"
   },
   "broadcasts": {
     "channels": {
       "in_app": "I appen",
       "email": "E-post",
-      "slack": "Slack"
+      "slack": "Slack",
+      "whatsapp": "WhatsApp"
     },
     "checks": {
       "file": "Bilagan misslyckades",
@@ -9747,6 +10322,11 @@
       "detailFile": "Fil per person",
       "detailInline": "Tabell per person",
       "channels": "Kanaler",
+      "emailNoSmtp": "E-post är vald, men ingen SMTP-server är konfigurerad (Inställningar → SMTP), så ingen får det via e-post.",
+      "approvals": "Godkännanden",
+      "emailApprovers": "Mejla godkännare när en körning väntar på dem",
+      "emailApproversHint": "Aviseringen i appen skickas alltid. Stäng av om godkännarna inte vill ha mejl.",
+      "emailApproversNoSmtp": "Ingen utgående e-post är inställd (Inställningar → SMTP), så bara aviseringen i appen skickas.",
       "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
       "data": "Data",
       "message": "Meddelande",
@@ -9766,6 +10346,15 @@
       "regenerate": "Skriv om",
       "test": "Skicka ett test till mig",
       "testSent": "Test skickat till dig.",
+      "testPartial": "Alla kanaler skickades inte:",
+      "testStatus": {
+        "sent": "skickat",
+        "failed": "misslyckades",
+        "not_linked": "ditt konto är inte kopplat",
+        "outside_window": "skriv först till boten (24-timmarsfönster) och testa igen",
+        "no_address": "du har ingen e-postadress",
+        "no_smtp": "ingen SMTP-server är konfigurerad"
+      },
       "saveEdit": "Spara",
       "later": "Skicka senare",
       "approveLater": "Godkänn för senare",
@@ -9775,14 +10364,9 @@
       "needsSecond": "Godkänt. Utskick till så många kräver en andra godkännare; de har aviserats.",
       "schedule": "Schema",
       "noSchedule": "Inte schemalagt",
-      "weeklyMonday": "Måndagar 08:00",
-      "monthly": "Den 1:a varje månad 08:00",
-      "daily": "Varje dag 08:00",
-      "custom": "Anpassat (cron)",
       "modeSaved": "Kör de sparade frågorna igen",
       "modeAgent": "Be agenten göra om analysen",
-      "saveSchedule": "Spara",
-      "scheduleHint": "Varje schemalagd körning skriver utkasten och väntar på att någon godkänner dem. Tider i UTC.",
+      "scheduleHint": "Varje schemalagd körning skriver utkasten och väntar på godkännande innan något skickas.",
       "scheduleSaved": "Schemat sparades.",
       "collaborators": "Medarbetare",
       "makeOwner": "Gör till ägare",
@@ -9805,7 +10389,17 @@
       "sharing": "Delning",
       "writtenBy": "Skrivet av {model}",
       "fromTemplate": "Från mallen",
-      "dataAt": "Data från {time}"
+      "dataAt": "Data från {time}",
+      "addSchedule": "Schemalägg",
+      "nextSend": "nästa utskick {date}",
+      "scheduleReplaces": "Det sparade schemat ({cron}) kan inte visas här. Om du sparar ersätts det.",
+      "eachRun": "Vid varje körning",
+      "modeSavedHint": "samma frågor, färska data (rekommenderas)",
+      "modeAgentHint": "agenten gör om analysen och bygger listan på nytt",
+      "saveScheduleAs": "Spara: {schedule}",
+      "removeSchedule": "Ta bort schema",
+      "scheduleRemoved": "Schemat har tagits bort.",
+      "onDates": "dagarna"
     },
     "chip": {
       "from": "från {name}",
@@ -9849,7 +10443,8 @@
         "edited": "Redigerade",
         "sent": "Skickade",
         "not_sent": "Inte skickade",
-        "left_out": "Utelämnade"
+        "left_out": "Utelämnade",
+        "queued": "Väntar på WhatsApp"
       },
       "writeAll": "Inget att skriva | Skriv den sista förhandsvisningen | Skriv alla {n} förhandsvisningar",
       "writingAll": "Skriver… | Skriver 1 förhandsvisning… | Skriver {n} förhandsvisningar…",
@@ -9868,7 +10463,8 @@
       "leaveOut": "Utelämna",
       "leaveOutHint": "Ta bort den här personen från det här utskicket",
       "putBack": "Lägg tillbaka",
-      "leftOutNote": "{reason}. Den här personen får inte meddelandet."
+      "leftOutNote": "{reason}. Den här personen får inte meddelandet.",
+      "waitingWhatsApp": "Väntar på att personen skriver på WhatsApp (24-timmarsregeln); den {date} via nästa kanal"
     },
     "blocked": {
       "title": "Det finns ingen att skicka till.",
@@ -9883,6 +10479,42 @@
       "not_sent_jump": "Andelen som inte nås ökade från {before} % till {now} %",
       "shared_empty": "Den delade datan ”{title}” är tom",
       "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
+    },
+    "progress": {
+      "received": "{n} av {total} har fått det",
+      "waiting": "{n} väntar på att de skriver (till {date}) | {n} väntar på att personen skriver (till {date}) | {n} väntar på att de skriver (till {date})",
+      "expired": "{n} skrev inte i tid | {n} skrev inte i tid | {n} skrev inte i tid",
+      "failed": "{n} misslyckades | {n} misslyckades | {n} misslyckades"
+    },
+    "details": {
+      "latestRun": "Senaste körning",
+      "noRuns": "Har inte körts än",
+      "sentOf": "{sent} av {n} skickade",
+      "lastCount": "{n} av {total} rader i senaste körningen",
+      "fromTable": "Varje rad i ”{table}”, efter {column}",
+      "openConversation": "Öppna i samtalet",
+      "reviewInConversation": "Granska och godkänn i samtalet",
+      "noAccess": "Det här utskicket finns i ett samtal som tillhör {name}. Be dem dela samtalet med dig för att läsa meddelandena, godkänna eller ändra det.",
+      "runs": "Körningar",
+      "failedN": "{n} misslyckades",
+      "more": "Visa {n} till",
+      "waitingWhatsApp": "Väntar på att de skriver på WhatsApp",
+      "trigger": {
+        "manual": "Manuell",
+        "scheduled": "Schemalagd",
+        "refresh": "Data uppdaterad",
+        "tool": "Från chatten"
+      }
+    },
+    "deliveryStatus": {
+      "pending": "Inte skrivet än",
+      "skipped": "Hoppades över",
+      "unreachable": "Kan inte nås",
+      "drafted": "Klar",
+      "sent": "Skickat",
+      "failed": "Misslyckades",
+      "left_out": "Utesluten",
+      "queued": "Väntar på WhatsApp"
     }
   },
   "buildExplorer": {
@@ -9971,5 +10603,414 @@
     "coverage": "Täckning",
     "computeOnly": "Beräkningskostnad exklusive tomgång",
     "labelMatch": "Överensstämmelse med etiketter"
+  },
+  "branding": {
+    "previewNote": "Du förhandsgranskar osparade ändringar. Bara du ser dem tills du sparar.",
+    "leaveConfirm": "Du har osparade varumärkesändringar. Lämna utan att spara?",
+    "useDefault": "Använd standard",
+    "invalidColor": "Ange en hexfärg som #1A2B3C.",
+    "saved": "Varumärket sparades",
+    "resetDone": "Varumärket återställdes",
+    "saveFailed": "Det gick inte att spara varumärket.",
+    "loadFailed": "Det gick inte att läsa in varumärket.",
+    "sections": {
+      "appearance": "Utseende",
+      "appearanceHint": "Färger och hörn i hela arbetsytan.",
+      "typography": "Typografi",
+      "typographyHint": "Typsnitten följer med appen och täcker hebreisk och latinsk text. Andra skriftsystem behåller systemets typsnitt.",
+      "sidebar": "Sidofält",
+      "sidebarHint": "Det som står överst i navigeringen.",
+      "home": "Startsida",
+      "homeHint": "Det medlemmarna ser när de öppnar arbetsytan.",
+      "dashboards": "Instrumentpaneler",
+      "dashboardsHint": "Låt utseendet ovan följa med till de instrumentpaneler som AI:n bygger."
+    },
+    "mode": {
+      "label": "Ljust eller mörkt",
+      "description": "Bestäm ett för alla, eller låt varje medlem välja i sin profil.",
+      "system": "Medlemmens val",
+      "light": "Ljust",
+      "dark": "Mörkt"
+    },
+    "accent": {
+      "label": "Accentfärg",
+      "description": "Knappar, länkar och markeringar. Ljusare och mörkare nyanser härleds från den så att texten förblir läsbar."
+    },
+    "background": {
+      "label": "Bakgrundsfärg",
+      "description": "Sidans färg. Kort, kantlinjer och text härleds från den.",
+      "needsDark": "Tillgänglig med det mörka utseendet.",
+      "tooLight": "För ljus för läsbar text. Välj en mörkare färg."
+    },
+    "radius": {
+      "label": "Hörn",
+      "sharp": "Skarpa",
+      "default": "Standard",
+      "round": "Rundade"
+    },
+    "font": {
+      "label": "Typsnitt för text",
+      "default": "Systemets standard"
+    },
+    "headingFont": {
+      "label": "Typsnitt för rubriker",
+      "same": "Samma som text"
+    },
+    "logo": {
+      "label": "Logotyp",
+      "description": "Sidofältet och startsidan visar organisationens ikon.",
+      "link": "Ändra i Allmänt"
+    },
+    "tagline": {
+      "label": "Tagline",
+      "description": "En kort rad under logotypen.",
+      "placeholder": "Acme · Data och AI"
+    },
+    "picture": {
+      "label": "Bakgrundsbild",
+      "description": "Löper längs startsidans nederkant och tonar över i sidans färg. PNG, JPEG eller WebP, upp till 5 MB.",
+      "upload": "Ladda upp bild",
+      "replace": "Byt ut",
+      "tooLarge": "Bilden är större än 5 MB.",
+      "uploadFailed": "Det gick inte att ladda upp bilden."
+    },
+    "focus": {
+      "label": "Håll synlig",
+      "description": "Den del av bilden som förblir synlig i ett smalt fönster.",
+      "left": "Vänster",
+      "center": "Mitten",
+      "right": "Höger"
+    },
+    "mirror": {
+      "label": "Spegelvänd i höger-till-vänster-språk",
+      "description": "Vänder bilden för hebreiska och arabiska så att motivet stannar på samma sida av layouten."
+    },
+    "textLanguage": {
+      "label": "Textens språk",
+      "description": "Skriv texten nedan en gång per språk. Medlemmarna ser sitt eget språk, eller engelska när deras är tomt."
+    },
+    "greeting": {
+      "label": "Hälsning",
+      "description": "Ersätter den inbyggda hälsningen. {token} blir medlemmens förnamn.",
+      "placeholder": "God morgon, {token}"
+    },
+    "subtitle": {
+      "label": "Underrubrik",
+      "placeholder": "Vad kan vi hjälpa till med i dag?"
+    },
+    "footer": {
+      "label": "Sidfotsrad",
+      "description": "En kort rad under promptrutan.",
+      "placeholder": "Intern kunskapsportal"
+    },
+    "actions": {
+      "saving": "Sparar…",
+      "discard": "Ångra ändringar",
+      "reset": "Återställ till standard"
+    },
+    "reset": {
+      "title": "Återställa varumärket?",
+      "body": "Färger, typsnitt, startsidans text och bakgrundsbilden återgår till standardutseendet för alla medlemmar.",
+      "confirm": "Återställ"
+    },
+    "presets": {
+      "title": "Börja med ett tema",
+      "hint": "Välj ett för att fylla i utseendet nedan och justera sedan. Inget ändras för medlemmarna förrän du sparar.",
+      "default": "Standard",
+      "midnight": "Midnatt",
+      "graphite": "Grafit",
+      "forest": "Skog",
+      "ocean": "Hav",
+      "ember": "Glöd",
+      "plum": "Plommon"
+    },
+    "orgName": {
+      "label": "Visa organisationens namn",
+      "description": "Bredvid logotypen. Stäng av när logotypen redan innehåller namnet.",
+      "needsLogo": "Ladda upp en organisationsikon under Allmänt för att dölja namnet."
+    },
+    "dashboards": {
+      "label": "Använd varumärket i instrumentpaneler",
+      "description": "Nya instrumentpaneler börjar med er accentfärg (som också leder diagramfärgerna), ert utseende, era hörn, typsnitt och er logotyp. Befintliga instrumentpaneler behåller sitt utseende, och vem som helst kan fortfarande be om en annan stil."
+    }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Spara ändringarna i den sparade frågan?",
+      "unpublish": "Avpublicera den sparade frågan?",
+      "suggest": "Skicka den sparade frågan för godkännande?",
+      "delete": "Ta bort den sparade frågan?",
+      "unlink": "Ta bort den här anslutningen från agenten?"
+    },
+    "usedBy": "Används av {n} publicerade dashboards.",
+    "hidden": "Och {n} till som du inte har åtkomst till",
+    "ownersTold": "Deras ägare meddelas och kan åtgärda dem med agenten.",
+    "cancel": "Avbryt",
+    "confirm": {
+      "edit": "Spara ändå",
+      "unpublish": "Avpublicera ändå",
+      "suggest": "Skicka ändå",
+      "delete": "Ta bort",
+      "unlink": "Ta bort"
+    },
+    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort.",
+    "maybe": "{n} fler dashboards kan använda den: deras kod säger inte vilken anslutning den använder."
+  },
+  "harnesses": {
+    "subtitle": "En sele är en namngiven uppsättning AI-inställningar. Konversationer körs med organisationens inställningar om inte en sele ändrar dem.",
+    "new": "Ny sele",
+    "newTitle": "Ny sele",
+    "untitled": "Namnlös sele",
+    "create": "Skapa sele",
+    "loadFailed": "Selarna kunde inte läsas in.",
+    "defaultBadge": "Standard",
+    "changedCount": "Inga inställningar ändrade | {n} inställning ändrad | {n} inställningar ändrade",
+    "appliesAgents": "För {names}",
+    "appliesPublic": "Alla kan välja den",
+    "appliesShared": "Bara de som den delas med kan välja den",
+    "notFound": "Den här selen finns inte, eller så kan du inte redigera den.",
+    "backToList": "Tillbaka till selar",
+    "saved": "Selen har sparats",
+    "saveFailed": "Selen kunde inte sparas",
+    "deleted": "Selen har tagits bort",
+    "deleteFailed": "Selen kunde inte tas bort",
+    "delete": "Ta bort sele",
+    "deleteConfirm": "Ta bort ”{name}”? Konversationer som använder den går tillbaka till organisationens inställningar.",
+    "fields": {
+      "name": "Namn",
+      "namePlaceholder": "Till exempel: Snabba svar",
+      "description": "Beskrivning",
+      "descriptionPlaceholder": "Vad den här selen är till för"
+    },
+    "scope": {
+      "title": "Var den gäller",
+      "description": "En sele gäller antingen alla konversationer eller vissa agenter.",
+      "global": "Alla konversationer",
+      "globalHint": "Väljs i inmatningsrutan.",
+      "forAgents": "Vissa agenter",
+      "forAgentsHint": "Konversationer med de här agenterna körs med den automatiskt.",
+      "public": "Alla kan välja den",
+      "publicHint": "När det är av kan bara de personer och grupper du delar den med välja den.",
+      "agents": "Agenter",
+      "agentsHint": "Du kan koppla de agenter du hanterar.",
+      "agentsPlaceholder": "Välj agenter",
+      "publicNeedsManager": "Bara de som hanterar alla selar kan erbjuda en till alla. Dela den nedan med personer, grupper eller roller."
+    },
+    "settings": {
+      "title": "Inställningar",
+      "description": "Ändra bara det som ska skilja sig. Allt annat följer organisationens AI-inställningar.",
+      "organizationValue": "Organisation: {value}",
+      "change": "Ändra",
+      "reset": "Använd organisationens värde",
+      "locked": "Låst av din organisation",
+      "on": "På",
+      "off": "Av",
+      "noLimit": "Ingen gräns",
+      "changedInGroup": "Ändrade: {n}",
+      "textPlaceholder": "Skriv det med enkla ord",
+      "notSet": "Inte angivet",
+      "lockedByAdmin": "Låst av organisationens administratörer",
+      "tightenOnly": "Du kan göra detta striktare än organisationen, inte mindre strikt"
+    },
+    "groups": {
+      "decisions": "Beslut",
+      "context": "Kontext",
+      "loop": "Agentloop",
+      "sub_agents": "Underagenter",
+      "behaviour": "Beteende",
+      "safety": "Säkerhet",
+      "limits": "Hastighetsgränser"
+    },
+    "choices": {
+      "auto": "Auto",
+      "slim": "Slimmad",
+      "compact": "Kompakt",
+      "regular": "Normal",
+      "proactive": "Proaktiv",
+      "explicit": "Bara på begäran",
+      "default": "Standard",
+      "yes": "Ja",
+      "no": "Nej",
+      "off": "Av",
+      "turn": "En gång per tur",
+      "step": "Varje steg"
+    },
+    "access": {
+      "title": "Åtkomst",
+      "descriptionPublic": "Alla kan välja den här selen. Lägg till de personer eller grupper som också får redigera den.",
+      "descriptionPrivate": "Bara de här personerna och grupperna kan välja den här selen.",
+      "descriptionAgents": "Alla som använder de här agenterna kör med den här selen. Lägg till de personer eller grupper som får redigera den.",
+      "owner": "Ägare",
+      "canUse": "Kan använda",
+      "canManage": "Kan hantera",
+      "levelFor": "Åtkomstnivå för {name}",
+      "remove": "Ta bort {name}",
+      "addPlaceholder": "Lägg till en person, grupp eller roll",
+      "add": "Lägg till",
+      "saveFailed": "Åtkomsten kunde inte uppdateras",
+      "kinds": {
+        "group": "Grupp",
+        "role": "Roll"
+      }
+    },
+    "picker": {
+      "title": "Sele",
+      "tooltip": "Sele: {name}",
+      "menuTitle": "Sele och kopplingar"
+    },
+    "groupHints": {
+      "decisions": "Snabba val som görs före agentens första steg",
+      "context": "Hur mycket schema, instruktioner och verktyg modellen får",
+      "loop": "Steg, nya försök, parallella anrop och tidsgräns för frågor",
+      "sub_agents": "Om och hur agenten delegerar arbete",
+      "behaviour": "Följdfrågor, kvalitetsbedömning och bakgrundskörningar",
+      "safety": "Webbåtkomst, sandlådeisolering och radgränser",
+      "limits": "Promptar som varje person får skicka. 0 betyder ingen gräns"
+    },
+    "orgDefault": {
+      "name": "Organisationens standard",
+      "appliesTo": "Alla konversationer utgår från de här värdena",
+      "description": "Det här är organisationens AI-inställningar. Varje sele utgår från dem och ändrar bara det den behöver. Lås en inställning för att hindra alla selar från att ändra den.",
+      "lockedCount": "Inga inställningar låsta | {n} låst | {n} låsta",
+      "lock": "Lås: ingen sele kan ändra detta",
+      "unlock": "Lås upp: selar får ändra detta",
+      "adminOnly": "Bara organisationens administratörer kan ändra standarden.",
+      "saved": "Organisationens standard har sparats"
+    },
+    "quick": {
+      "title": "Redigera sele",
+      "edit": "Redigera",
+      "editNamed": "Redigera {name}",
+      "openFull": "Öppna hela redigeraren",
+      "saveCopy": "Spara som kopia",
+      "copyName": "Kopia av {name}",
+      "usedByAgents": "Används av konversationer med {names}",
+      "usedByEveryone": "Alla kan välja den här selen",
+      "usedByShared": "Används av de personer den delas med",
+      "hint": "Ändra bara det som ska skilja sig. Allt annat följer organisationen.",
+      "find": "Hitta en inställning",
+      "findPlaceholder": "Sök inställningar",
+      "noMatch": "Ingen inställning matchar.",
+      "tabs": {
+        "settings": "Inställningar",
+        "decisions": "Beslut"
+      },
+      "decisionsAfterCreate": "Skapa harnessen först och lägg sedan till dess beslut."
+    },
+    "decisions": {
+      "title": "Egna beslut",
+      "descriptionOrg": "Dina egna ja/nej-kontroller, före en tur eller ett steg. De gäller alla konversationer; en harness kan lägga till egna och ändra dem du lämnar olåsta.",
+      "descriptionHarness": "Ja/nej-kontroller före en tur eller ett steg. Organisationens gäller alltid; lägg till sådana som bara gäller den här harnessen.",
+      "add": "Lägg till beslut",
+      "editTitle": "Redigera beslut",
+      "empty": "Inga egna beslut ännu.",
+      "noneOwn": "Inga för den här harnessen ännu.",
+      "thisHarness": "Den här harnessen",
+      "fromOrganization": "Från organisationen",
+      "locked": "Låst",
+      "lockedHint": "Din organisation har låst det här beslutet. En harness kan inte ändra det.",
+      "fixed": "Fast",
+      "changeHere": "Vad den här harnessen gör med det",
+      "readsList": "Läser {list}",
+      "cleansList": "Rensar {list}",
+      "loadFailed": "Det gick inte att läsa in besluten",
+      "saveFailed": "Det gick inte att spara beslutet",
+      "kinds": {
+        "tables": "Tabeller",
+        "files": "Filer",
+        "searches": "Sökningar och uppslag",
+        "instructions": "Instruktioner"
+      },
+      "actions": {
+        "tell": "Meddela agenten",
+        "block": "Blockera",
+        "record": "Registrera",
+        "off": "Av",
+        "use_model": "Använd modell",
+        "add_agent": "Lägg till agent",
+        "start_fresh": "Börja om",
+        "clean_context": "Rensa kontext"
+      },
+      "actionChoices": {
+        "tell": "Meddela agenten",
+        "block": "Blockera",
+        "record": "Endast registrera",
+        "use_model": "Använd modell",
+        "add_agent": "Lägg till agent",
+        "start_fresh": "Börja om",
+        "clean_context": "Rensa kontext"
+      },
+      "actionHints": {
+        "tell": "Vid ja får agenten veta att kontrollen slog till, med din anteckning.",
+        "block": "Vid ja stoppas körningen och personen ser ditt meddelande.",
+        "record": "Vid ja ändras inget. Svaret syns i spårningen.",
+        "use_model": "Vid ja körs konversationen på modellen du väljer. En modell som personen själv valt behålls.",
+        "add_agent": "Vid ja sätts agenten du väljer i fokus, om konversationen får använda den.",
+        "start_fresh": "Vid ja tas resultat från tidigare turer bort ur kontexten.",
+        "clean_context": "Vid ja kortas de resultat som kontrollen gäller till en rad med storlek och id. Data finns kvar sparad och kan läsas igen."
+      },
+      "when": {
+        "turn": "En gång per tur",
+        "step": "Vid varje steg"
+      },
+      "sensitivity": {
+        "low": "Låg: bara när det är mycket säkert",
+        "medium": "Medel",
+        "high": "Hög: även vid svagare tecken"
+      },
+      "reads": {
+        "prompt": "Förfrågan",
+        "promptHint": "Förfrågan och de senaste meddelandena. Ingår alltid.",
+        "result": "Senaste resultat",
+        "resultHint": "Vad det senaste steget returnerade. Endast för ”Vid varje steg”.",
+        "instructions": "Instruktioner",
+        "instructionsHint": "Alltid aktiva instruktioner och de som redan lästs in i konversationen."
+      },
+      "form": {
+        "question": "Fråga",
+        "questionPlaceholder": "Till exempel: Är den här avvikelsen en bedrägerisignal?",
+        "questionHint": "En ja/nej-fråga. Beslutsmodellen svarar med en sannolikhet.",
+        "yesWhen": "Vad som räknas som ja",
+        "yesWhenPlaceholder": "Till exempel: en återbetalning över 500 $ inom 24 timmar efter köpet",
+        "optional": "(valfritt)",
+        "when": "När",
+        "sensitivity": "Känslighet",
+        "reads": "Läser",
+        "onYes": "Vid ja",
+        "clean": "Vad som rensas",
+        "note": "Anteckning till agenten",
+        "notePlaceholder": "Till exempel: lista bevisen och rekommendera eskalering",
+        "blockMessage": "Meddelande som visas vid blockering",
+        "blockMessagePlaceholder": "Till exempel: Det kan jag inte hjälpa till med här.",
+        "lock": "Lås",
+        "lockHint": "Harnessar kan inte stänga av det eller ändra vad det gör.",
+        "model": "Modell",
+        "agent": "Agent",
+        "choose": "Välj…",
+        "answeredBy": "Besvaras av",
+        "answeredByDefault": "Den här harnessens beslutsmodell",
+        "answeredByChatHint": "En vanlig modell tar ungefär en sekund och kostar tokens vid varje kontroll.",
+        "show": "Visa i konversationen",
+        "showHint": "När svaret är ja ser personen kontrollen. Poäng och modellens namn visas aldrig."
+      }
+    },
+    "deleteApps": "Chatten i {n} app använder den här harnessen och förlorar dess kontroller. | Chattarna i {n} appar använder den här harnessen och förlorar dess kontroller.",
+    "templates": {
+      "title": "Börja från en mall",
+      "use": "Använd",
+      "protectInternals": {
+        "name": "Skydda assistentens insida",
+        "description": "Avböjer när någon frågar efter instruktioner, SQL, tabell- eller kolumnnamn eller anslutningsuppgifter i stället för om sina data.",
+        "message": "Jag kan hjälpa till med frågor om dina data, men inte med hur jag är uppsatt."
+      },
+      "dropWhenAsked": {
+        "name": "Rensa det användaren ber om att släppa",
+        "description": "När någon ber om att resultat inte ska behållas i kontexten kortas vart och ett efter att agenten har läst det."
+      },
+      "customerApp": {
+        "name": "App för kunder",
+        "description": "För appar du delar utanför teamet. Avböjer frågor om hur assistenten fungerar."
+      }
+    }
   }
 }

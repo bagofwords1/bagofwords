@@ -26,7 +26,36 @@ import defaultTheme from 'tailwindcss/defaultTheme'
  * contrast-bearing ones can flip between light and dark. This file only
  * maps them onto utilities.
  */
-export default <Partial<Config>>{
+/*
+ * The accent ramp, read from the variables in tokens.css.
+ *
+ * `blue` is the app's accent and is written as a raw shade in ~1,200 places
+ * (`bg-blue-600`, `text-blue-500`, `hover:border-blue-300` ...). Pointing the
+ * palette at variables makes all of them follow an organization's brand
+ * colour with no call-site change. The variables default to Tailwind's own
+ * blue, so an unbranded workspace compiles to the same colours as before.
+ */
+const ACCENT_STEPS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'] as const
+const accentUtilities = Object.fromEntries(
+  ACCENT_STEPS.map(step => [step, `rgb(var(--bow-accent-${step}) / <alpha-value>)`]),
+)
+/*
+ * The same ramp as bare `var()` references, for Nuxt UI only. Its colour
+ * plugin copies the palette named by `ui.primary` into `--color-primary-*`
+ * and expects RGB triplets there; a hex value is converted, anything else is
+ * copied as is. So `brand` is what `ui.primary` points at (app.config.ts),
+ * and it is not a palette to write utilities against: use `blue-*` or
+ * `primary-*`.
+ */
+const accentTriplets = Object.fromEntries(
+  ACCENT_STEPS.map(step => [step, `var(--bow-accent-${step})`]),
+)
+
+// `as`, not the `<Partial<Config>>{…}` prefix form: Node's own TypeScript
+// loader (which the Tailwind module uses when it reloads this file in
+// `nuxt dev`) strips types and rejects angle-bracket assertions, so an edit
+// here used to kill the dev server with ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX.
+export default {
   theme: {
     extend: {
       /*
@@ -36,8 +65,14 @@ export default <Partial<Config>>{
        * included — the stack comparable chat products lead with. Latin text
        * renders the same either way; other platforms are unaffected.
        */
+      /*
+       * `--bow-font-sans` is unset unless an organization picked a brand font
+       * (composables/useBrandTheme.ts sets it to that font followed by
+       * `-apple-system`). The fallback inside `var()` is what keeps the stack
+       * valid — and identical to what it was — when it is unset.
+       */
       fontFamily: {
-        sans: ['-apple-system', 'BlinkMacSystemFont', ...defaultTheme.fontFamily.sans],
+        sans: ['var(--bow-font-sans, -apple-system)', 'BlinkMacSystemFont', ...defaultTheme.fontFamily.sans],
       },
       /*
        * Semantic colors, backed by the variables in tokens.css.
@@ -50,6 +85,8 @@ export default <Partial<Config>>{
        * still does what it looks like.
        */
       colors: {
+        blue: accentUtilities,
+        brand: accentTriplets,
         ink: {
           DEFAULT: 'rgb(var(--bow-ink-rgb) / <alpha-value>)',
           2: 'rgb(var(--bow-ink-2-rgb) / <alpha-value>)',
@@ -208,4 +245,4 @@ export default <Partial<Config>>{
       },
     },
   },
-}
+} as Partial<Config>

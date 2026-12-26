@@ -9,7 +9,6 @@ Proves the LLM-independent machinery:
 - end-to-end execution of generate_df that calls load_step / load_entity
 """
 
-import asyncio
 import uuid
 
 import pandas as pd
@@ -30,12 +29,9 @@ from app.models.widget import Widget
 from app.models.query import Query
 from app.models.step import Step
 from app.models.entity import Entity
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _grid(rows, fields):
@@ -324,7 +320,6 @@ def test_resolve_entity_denied_when_no_ds_access(monkeypatch):
             db.add(entity)
             await db.commit()
 
-            import app.ai.code_execution.loadables as loadables_mod
 
             async def _deny(*args, **kwargs):
                 return False

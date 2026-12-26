@@ -9,7 +9,10 @@ widget updates here, and a same-worker agent run subscribes to catch steering
 messages instantly; the agent's per-iteration DB poll remains the
 cross-worker fallback, exactly as before.
 """
+import logging
 from typing import Callable, List
+
+logger = logging.getLogger(__name__)
 
 
 class CompletionEventBus:
@@ -27,7 +30,7 @@ class CompletionEventBus:
             try:
                 await handler(message)
             except Exception as e:
-                print(f"Error notifying message handler: {e}")
+                logger.info(f"Error notifying message handler: {e}")
 
     def add_handler(self, handler: Callable):
         if handler not in self.message_handlers:

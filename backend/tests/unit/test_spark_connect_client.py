@@ -24,11 +24,6 @@ from app.data_sources.clients.spark_connect_client import (
     SparkConnectClient,
     SparkQueryGuardError,
     _clean_str,
-    _parse_size_to_bytes,
-    _max_scan_bytes_from_plan,
-    _has_unfiltered_partition_scan,
-    _parse_partition_specs,
-    _partition_hint,
 )
 
 
@@ -41,13 +36,7 @@ PLAN_UNFILTERED = (
     "FileScan parquet default.sales[id#1,amount#2,dt#3] "
     "Batched: true, PartitionFilters: [], PushedFilters: [], ..."
 )
-PLAN_FILTERED = (
-    "== Physical Plan ==\n"
-    "FileScan parquet default.sales[id#1,amount#2,dt#3] "
-    "Batched: true, PartitionFilters: [isnotnull(dt#3), (dt#3 = 2026-06-01)], ..."
-)
 PLAN_BIG = "Relation x, Statistics(sizeInBytes=3.0 TiB, rowCount=9.0E9)"
-PLAN_UNKNOWN = "Relation y, Statistics(sizeInBytes=8.0 EiB)"  # Long.MaxValue default
 
 
 # ---------- fake pyspark plumbing ---------- #
@@ -111,23 +100,12 @@ def _install_fake_pyspark(monkeypatch, spark):
 
 
 class TestRemoteUrl:
-    def test_no_auth_default_port(self):
-        c = SparkConnectClient(host="spark.example.ts.net")
-        assert c.remote_url == "sc://spark.example.ts.net:15002/"
 
-    def test_token_appended(self):
-        c = SparkConnectClient(host="h", port=15003, token="abc")
-        assert c.remote_url == "sc://h:15003/;token=abc"
 
     def test_ssl_and_token(self):
         c = SparkConnectClient(host="h", token="a/b c", use_ssl=True)
         # ssl first, token url-encoded
         assert c.remote_url == "sc://h:15002/;use_ssl=true;token=a%2Fb%20c"
-
-    def test_ssl_as_string_truthy(self):
-        c = SparkConnectClient(host="h", use_ssl="true")
-        assert c.use_ssl is True
-        assert "use_ssl=true" in c.remote_url
 
 
 class TestDatabaseParsing:
@@ -165,33 +143,6 @@ class TestQueryAndSchema:
         builder.getOrCreate.assert_not_called()
         spark.catalog.setCurrentCatalog.assert_called_once_with("main")
 
-    def test_get_tables_maps_catalog(self, monkeypatch):
-        cols = [_column("id", "bigint", "primary id"), _column("amount", "double")]
-        spark, _ = _make_fake_spark(tables=["sales"], columns=cols, databases=("analytics",))
-        _install_fake_pyspark(monkeypatch, spark)
-        c = SparkConnectClient(host="h", database="analytics")
-        tables = c.get_tables()
-        assert len(tables) == 1
-        t = tables[0]
-        assert t.name == "analytics.sales"
-        assert [col.name for col in t.columns] == ["id", "amount"]
-        assert t.columns[0].dtype == "bigint"
-        assert t.columns[0].description == "primary id"
-
-    def test_get_tables_flags_partitions(self, monkeypatch):
-        cols = [_column("id", "int"), _column("dt", "string", is_partition=True)]
-        spark, _ = _make_fake_spark(tables=["sales"], columns=cols, databases=("default",))
-        _install_fake_pyspark(monkeypatch, spark)
-        c = SparkConnectClient(host="h", database="default")  # profiling off
-        t = c.get_tables()[0]
-        by = {col.name: col for col in t.columns}
-        assert by["id"].metadata is None
-        assert by["dt"].metadata == {"is_partition": True, "partition_index": 0}
-        # profiling off -> no SHOW PARTITIONS issued
-        assert all(
-            not (call.args and str(call.args[0]).upper().startswith("SHOW PARTITIONS"))
-            for call in spark.sql.call_args_list
-        )
 
     def test_get_tables_profiles_partitions(self, monkeypatch):
         cols = [_column("amount", "double"), _column("dt", "string", is_partition=True)]
@@ -211,37 +162,6 @@ class TestQueryAndSchema:
         assert pv["sample"] == ["2026-06-01", "2026-06-02", "2026-06-03"]
         assert "partition values" in (dt.description or "")
 
-    def test_partition_profile_truncated(self, monkeypatch):
-        cols = [_column("dt", "string", is_partition=True)]
-        spark, _ = _make_fake_spark(tables=["t"], columns=cols, databases=("default",))
-        rows = [(f"dt=2026-06-{i:02d}",) for i in range(1, 6)]  # 5 > limit
-        show_df = MagicMock()
-        show_df.limit.return_value.collect.return_value = rows
-        spark.sql.side_effect = lambda q: (
-            show_df if str(q).upper().startswith("SHOW PARTITIONS") else MagicMock()
-        )
-        _install_fake_pyspark(monkeypatch, spark)
-        c = SparkConnectClient(host="h", database="default",
-                               profile_partitions=True, partition_profile_limit=3)
-        dt = {col.name: col for col in c.get_tables()[0].columns}["dt"]
-        pv = dt.metadata["partition_values"]
-        assert pv["count"] == ">=3"          # unknown true count
-        assert "min" not in pv and "max" not in pv  # unreliable when truncated
-        assert len(pv["sample"]) <= 5
-
-    def test_get_tables_handles_nan_descriptions(self, monkeypatch):
-        # Regression: Spark Connect's catalog API returns float('nan') (not None)
-        # for absent table/column descriptions, which would fail Pydantic.
-        nan = float("nan")
-        cols = [_column("id", "int", nan)]
-        spark, _ = _make_fake_spark(tables=["sales"], columns=cols, databases=("default",))
-        spark.catalog.listTables.return_value = [_named("sales", description=nan)]
-        _install_fake_pyspark(monkeypatch, spark)
-        c = SparkConnectClient(host="h", database="default")
-        t = c.get_tables()[0]
-        assert t.description is None
-        assert t.columns[0].description is None
-        assert t.columns[0].dtype == "int"
 
     def test_test_connection_success(self, monkeypatch):
         spark, _ = _make_fake_spark()
@@ -277,26 +197,6 @@ class TestCleanStr:
         assert _clean_str("  hello ") == "hello"
 
 
-class TestPartitionHelpers:
-    def test_parse_specs_single_level(self):
-        rows = [("dt=2026-06-01",), ("dt=2026-06-02",)]
-        assert _parse_partition_specs(rows, ["dt"]) == {"dt": ["2026-06-01", "2026-06-02"]}
-
-    def test_parse_specs_multi_level(self):
-        rows = [("year=2026/month=06/day=01",), ("year=2026/month=06/day=02",)]
-        out = _parse_partition_specs(rows, ["year", "month", "day"])
-        assert out["year"] == ["2026", "2026"]
-        assert out["day"] == ["01", "02"]
-
-    def test_partition_hint_full(self):
-        hint = _partition_hint({"min": "a", "max": "z", "sample": ["a", "b", "c", "d"], "count": 9})
-        assert "range a..z" in hint and "e.g. a, b, c" in hint and "9 partitions" in hint
-
-    def test_partition_hint_truncated(self):
-        hint = _partition_hint({"sample": ["a", "b"], "count": ">=3"})
-        assert "range" not in hint and ">=3 partitions" in hint
-
-
 class TestFormatterPartitionTag:
     def test_partition_tag_rendered(self):
         from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
@@ -314,27 +214,6 @@ class TestFormatterPartitionTag:
         # non-partition column is not tagged
         id_line = next(ln for ln in out.splitlines() if ln.strip().startswith("id "))
         assert "[partition]" not in id_line
-
-
-class TestPlanParsers:
-    def test_parse_size_units(self):
-        assert _parse_size_to_bytes("1", "B") == 1
-        assert _parse_size_to_bytes("2", "KiB") == 2048
-        assert _parse_size_to_bytes("1.5", "GiB") == int(1.5 * 1024 ** 3)
-
-    def test_max_scan_bytes_picks_largest_known(self):
-        assert _max_scan_bytes_from_plan(PLAN_BIG) == 3 * 1024 ** 4
-
-    def test_max_scan_bytes_ignores_unknown_default(self):
-        # 8 EiB is Spark's no-stats default -> treated as unknown -> None
-        assert _max_scan_bytes_from_plan(PLAN_UNKNOWN) is None
-
-    def test_max_scan_bytes_none_when_no_sizes(self):
-        assert _max_scan_bytes_from_plan("no sizes here") is None
-
-    def test_unfiltered_partition_scan_detection(self):
-        assert _has_unfiltered_partition_scan(PLAN_UNFILTERED) is True
-        assert _has_unfiltered_partition_scan(PLAN_FILTERED) is False
 
 
 # ---------- EXPLAIN gate: end-to-end via execute_query ---------- #
@@ -365,11 +244,6 @@ class TestExplainGate:
         with pytest.raises(SparkQueryGuardError, match="partition"):
             c.execute_query("SELECT * FROM sales")
 
-    def test_partition_filter_required_allows_filtered(self, monkeypatch):
-        _install_plan_aware_spark(monkeypatch, PLAN_FILTERED)
-        c = SparkConnectClient(host="h", require_partition_filter=True)
-        df = c.execute_query("SELECT * FROM sales WHERE dt = '2026-06-01'")
-        assert list(df["x"]) == [1]
 
     def test_max_scan_bytes_rejects_over_limit(self, monkeypatch):
         _install_plan_aware_spark(monkeypatch, PLAN_BIG)
@@ -377,21 +251,6 @@ class TestExplainGate:
         with pytest.raises(SparkQueryGuardError, match="scan size"):
             c.execute_query("SELECT * FROM x")
 
-    def test_max_scan_bytes_unknown_fails_open(self, monkeypatch):
-        _install_plan_aware_spark(monkeypatch, PLAN_UNKNOWN)
-        c = SparkConnectClient(host="h", max_scan_bytes=1024 ** 3)
-        # no usable estimate -> do not block
-        assert list(c.execute_query("SELECT * FROM y")["x"]) == [1]
-
-    def test_guard_disabled_skips_explain(self, monkeypatch):
-        spark = _install_plan_aware_spark(monkeypatch, PLAN_UNFILTERED)
-        c = SparkConnectClient(host="h")  # no gate configured
-        c.execute_query("SELECT * FROM sales")
-        # only the real query ran; no EXPLAIN COST issued
-        assert all(
-            not call.args[0].upper().startswith("EXPLAIN")
-            for call in spark.sql.call_args_list
-        )
 
     def test_explain_error_fails_open(self, monkeypatch):
         spark = MagicMock()

@@ -1,7 +1,7 @@
 <template>
   <div class="w-full">
     <!-- Header -->
-    <div v-if="showHeader" class="mb-4 flex items-center justify-between">
+    <div v-if="showHeader" class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div>
         <h1 class="text-lg font-semibold">External Tools</h1>
         <p class="text-gray-500 dark:text-gray-400 text-sm">External tools available to the AI agent for this data source.</p>

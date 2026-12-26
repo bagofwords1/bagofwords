@@ -265,9 +265,7 @@ function kindClass(kind: string) {
     }[kind] || 'bg-surface-muted text-ink-2';
 }
 
-function fmtMs(ms: number) {
-    return ms >= 1000 ? `${(ms / 1000).toFixed(ms >= 10000 ? 0 : 1)} s` : `${Math.round(ms)} ms`;
-}
+const { durationMs: fmtMs } = useFormatDuration();
 
 // The time of day; with its date when it was not today, so a log spanning
 // days still reads newest-first at a glance.

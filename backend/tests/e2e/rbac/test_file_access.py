@@ -20,10 +20,7 @@ import pytest
 
 from app.dependencies import async_session_maker
 from tests.fixtures.artifact import seed_artifact
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _h
 
 
 def _upload(client, token, org_id, *, report_id=None, data_source_id=None, body=None):

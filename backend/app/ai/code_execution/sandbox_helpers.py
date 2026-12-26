@@ -257,9 +257,12 @@ class SandboxBrowser:
 
     def __init__(self, loop: asyncio.AbstractEventLoop, *, patterns: List[str],
                  allow_mutating_requests: bool, max_pages: int,
-                 page_texts: Optional[PageTextStore] = None):
+                 page_texts: Optional[PageTextStore] = None, connections: Optional[list] = None):
         self._loop = loop
         self._patterns = list(patterns or [])
+        # The report's browser connections (allowlist + identity each). The
+        # page opens on the one that allows the first URL the code visits.
+        self._connections = list(connections or [])
         self._allow_mutating = bool(allow_mutating_requests)
         self._max_pages = int(max_pages)
         self._texts = page_texts
@@ -290,12 +293,16 @@ class SandboxBrowser:
             logger.warning("sandbox browser: close failed: %s", e)
 
     # ── loop side ───────────────────────────────────────────────────────
-    async def _page(self):
+    async def _page(self, url: Optional[str] = None):
         if self._session is None:
-            from app.ai.tools.implementations._browser_common import session_manager
+            from app.ai.tools.implementations._browser_common import connection_for_url, session_manager
 
+            conn = (connection_for_url(self._connections, str(url)) if url else None) or (
+                self._connections[0] if self._connections else None)
+            if conn is not None:
+                self._patterns = list(conn.patterns)
             self._session_id = f"sandbox-{uuid.uuid4()}"
-            self._session = await session_manager.open(self._session_id, self._patterns, False)
+            self._session = await session_manager.open(self._session_id, self._patterns, False, connection=conn)
             if not self._allow_mutating:
                 await self._session.context.route("**/*", self._block_mutating)
             page = self._session.page
@@ -341,7 +348,7 @@ class SandboxBrowser:
 
     async def _op_goto(self, url, timeout=None):
         self._check_budget()
-        page = await self._page()
+        page = await self._page(url)
         try:
             resp = await page.goto(str(url), wait_until="domcontentloaded", timeout=self._timeout(timeout))
         except Exception as e:
@@ -554,15 +561,14 @@ def build_sandbox_helpers(organization_settings, data_sources, *, rerun: bool,
     page_texts = PageTextStore()
     browser = None
     if sb.browser:
-        from app.ai.tools.implementations._browser_common import browser_connection_for
+        from app.ai.tools.implementations._browser_common import browser_connections_for
 
-        conn = browser_connection_for(data_sources)
-        if conn is not None:
-            patterns, _allow_downloads = conn
+        connections = browser_connections_for(data_sources)
+        if connections:
             browser = SandboxBrowser(
-                asyncio.get_running_loop(), patterns=patterns,
+                asyncio.get_running_loop(), patterns=list(connections[0].patterns),
                 allow_mutating_requests=sb.allow_mutating_requests,
-                max_pages=sb.max_pages, page_texts=page_texts,
+                max_pages=sb.max_pages, page_texts=page_texts, connections=connections,
             )
     lists = ReplayLists() if rerun else lists_sink
     llm = None

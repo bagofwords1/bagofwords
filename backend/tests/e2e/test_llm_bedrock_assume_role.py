@@ -5,13 +5,10 @@ token is a secret (stored encrypted, never returned)."""
 import asyncio
 
 import pytest
+from tests.fixtures.http import auth_headers as _headers
 
 ROLE = "arn:aws:iam::123456789012:role/bedrock-role-dev"
 TOKEN = "IQoJb3JpZ2luX2VjEXAMPLE-session-token-SECRET"
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _stored_provider(pid):

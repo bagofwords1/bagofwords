@@ -20,7 +20,9 @@ that.
 
 - `--db=sqlite` (default, fast) / `--db=postgres` (testcontainers) /
   `--db=external` (pre-set `TEST_DATABASE_URL`, for sandboxes without Docker).
-  CI runs **both** sqlite and postgres — your test must pass on both; never
+  CI runs sqlite on pull requests and **both** sqlite and postgres on main —
+  your test must pass on both, and a Postgres-only failure shows up after the
+  merge, so run `--db=postgres` yourself when a change touches SQL; never
   rely on sqlite quirks (case-insensitive LIKE, loose typing, insertion order).
   **DevBox (`BOW_SANDBOX_DEVBOX=1`):** `TEST_DATABASE_URL` is pre-set to the
   running app's own database there, and both `--db=postgres` and `--db=external`
@@ -113,6 +115,29 @@ that.
 9. **Snapshot/golden assertions need review.** Never paste actual output into
    the expected value without verifying by hand that the output is *correct*,
    not merely *current*.
+
+## Keeping the suite small
+
+The suite grew faster than the code it tests, mostly one new file per change.
+Every test is code somebody has to keep passing.
+
+- **Extend before you add.** Find the test file that already covers the
+  module or route (`grep -rl "<module>" tests/`) and add to it. Create a file
+  only for a module or flow that has none.
+- **One test per behavior, not per input.** If two cases run the same lines
+  and can only fail together, keep one. Use `parametrize` for inputs that hit
+  different branches, and keep a product of lists (every function × every
+  spelling) for where the product is the contract: pull requests run only a
+  sample of those (`--sample-params`, see `tests/param_sample.py`).
+- **No test for one alembic revision.** A test that upgrades, downgrades or
+  backfills revision X is dead weight once X is merged. Migrations as a whole
+  are covered by the fixtures that build every test database from the chain.
+- **No assertions on source text.** `inspect.getsource`, reading a `.py`,
+  `.vue` or `.ts` file and matching a regex: these pin the spelling, not the
+  behavior. A check that two real lists agree (permissions used in the
+  frontend exist in the registry) is fine.
+- **Delete with the code.** When a change removes or replaces behavior, remove
+  its tests in the same change.
 
 ## Placement guide
 

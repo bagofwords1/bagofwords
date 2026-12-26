@@ -24,7 +24,6 @@ renderers (Chromium for dashboards, LibreOffice for decks). The renderer stub
 writes the payload it was handed into the "PDF", so an attachment's bytes are
 exactly the rows that file would contain.
 """
-import asyncio
 import io
 import json
 import re
@@ -40,12 +39,9 @@ from app.models.step import Step
 from app.models.visualization import Visualization
 from app.models.widget import Widget
 from tests.fixtures.artifact import seed_artifact
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _headers(token, org_id=None):

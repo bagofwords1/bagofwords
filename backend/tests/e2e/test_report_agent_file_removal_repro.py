@@ -26,7 +26,6 @@ Run:
       python -m pytest tests/e2e/test_report_agent_file_removal_repro.py -v -s
 """
 import uuid
-import asyncio
 
 import pytest
 from sqlalchemy import select
@@ -40,10 +39,7 @@ from app.models.report import Report
 from app.models.data_source_file_association import data_source_file_association
 from app.models.report_file_association import report_file_association
 from app.services.report_service import ReportService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_user_org(db, suffix):

@@ -60,7 +60,6 @@ const toolHeaderExpanded = activityRef(false)
 import { computed, ref } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 import ToolCallParams from '~/components/tools/ToolCallParams.vue'
-import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { useToolConnectionIcon, FILE_SOURCE_TYPES } from '~/composables/useToolConnectionIcon'
 
 const { t } = useResponseI18n()
@@ -76,7 +75,7 @@ interface ToolExecution {
 
 const props = defineProps<{ toolExecution: ToolExecution; dataSources?: any[] }>()
 
-const connIcon = useToolConnectionIcon(
+useToolConnectionIcon(
   () => props.toolExecution,
   () => props.dataSources,
   { connectionTypes: FILE_SOURCE_TYPES },
@@ -118,7 +117,6 @@ const skipSummary = computed(() => {
 })
 const errorMessage = computed(() => rj.value.error || '')
 
-const expanded = ref(false)
 
 const expandedItems = ref<Set<number>>(new Set())
 function toggleItem(i: number) {

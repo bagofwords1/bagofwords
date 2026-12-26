@@ -494,13 +494,6 @@ function formatUsdLimit(value: number | null | undefined): string {
     return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value)
 }
 
-function formatBytes(value: number): string {
-    if (value < 1024) return `${value} B`
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
-    if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
-    return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`
-}
-
 function connectionName(id: string): string {
     return connections.value.find(connection => connection.id === id)?.name || id
 }

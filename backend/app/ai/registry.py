@@ -1,4 +1,4 @@
-from typing import Dict, Callable, List, Optional, Set, Type
+from typing import Dict, Callable, List, Optional, Set
 from dataclasses import dataclass
 import importlib
 import inspect

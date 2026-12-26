@@ -1,3 +1,4 @@
+import { hasInjectionContext, inject, type InjectionKey, type Ref } from 'vue'
 export const usePermissions = () => {
   return useState<string[]>('permissions', () => [])
 }
@@ -19,6 +20,8 @@ const ORG_PERM_IMPLIES_RESOURCE: Record<string, Record<string, string[]>> = {
   manage_evals:        { data_source: ['manage_evals'] },
   // Org connection-admin: manage every connection's config + create agents on any.
   manage_connections:  { connection: ['manage_connection', 'create_data_sources'] },
+  // Org harness-admin: manage and use every harness.
+  manage_harnesses:    { harness: ['manage', 'use'] },
 }
 
 // Mirror of backend ORG_PERM_IMPLIES_ORG in app/core/permission_resolver.py.
@@ -29,6 +32,7 @@ const ORG_PERM_IMPLIES_ORG: Record<string, string[]> = {
   run_custom_code: ['view_code'],
   // The org connection admin can create connections too.
   manage_connections: ['create_connections'],
+  manage_harnesses: ['create_harnesses'],
 }
 
 const isImpliedByOrgPerm = (
@@ -48,6 +52,9 @@ const isImpliedByOrgPerm = (
 // management permissions — so an agent owner/manager sees the same edit
 // affordances (instructions, entities, evals, members) the backend allows.
 const RESOURCE_PERM_IMPLIES: Record<string, Record<string, string[]>> = {
+  harness: {
+    manage: ['use'],
+  },
   data_source: {
     manage: ['manage_instructions', 'create_entities', 'manage_evals', 'manage_members', 'view', 'view_schema'],
   },
@@ -242,8 +249,29 @@ export const useCanAny = (permission: string, resourceType?: string) => {
 // Returned as computeds, matching the convention elsewhere: `useCan` reads
 // permission state that loads asynchronously, so a value captured once in
 // `<script setup>` would be stuck at whatever it was before whoami resolved.
-export const useCanViewCode = () => computed(() => useCan('view_code'))
+// The Harnesses page: anyone who may create harnesses, plus anyone who manages
+// at least one (a `manage` grant on a harness). Keep in step with the page's
+// route guard in pages/harnesses/*.vue.
+export const useCanAccessHarnesses = () => useCan('create_harnesses') || useCanAny('manage', 'harness')
+
+// A page showing content under someone else's rules (a shared conversation, whose
+// viewer may have no session) provides the server's own decision, which replaces
+// the viewer's role in their active org.
+export const CODE_VISIBILITY: InjectionKey<Ref<boolean>> = Symbol('code-visibility')
+
+export const useCanViewCode = () => {
+  const provided = hasInjectionContext() ? inject(CODE_VISIBILITY, null) : null
+  return computed(() => (provided ? provided.value : useCan('view_code')))
+}
 
 // Editing and executing caller-supplied code. Enforced server-side on the
 // query run/preview routes; `run_custom_code` implies `view_code`.
 export const useCanRunCustomCode = () => computed(() => useCan('run_custom_code'))
+
+// What a result card's Edit means, set by its host. 'edit' opens the query
+// itself. 'copy' offers to open its code as a new saved query instead: the
+// run trace shows runs of reports the viewer may not read (an agent manager
+// in monitoring), where the query routes 404. 'none' hides it (the host does
+// not know yet). Not provided = 'edit'.
+export type QueryEditMode = 'edit' | 'copy' | 'none'
+export const QUERY_EDIT_MODE: InjectionKey<Ref<QueryEditMode>> = Symbol('bowQueryEditMode')

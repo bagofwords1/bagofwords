@@ -27,6 +27,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Type
 
 from pydantic import BaseModel
 
+import app.core.mime_types  # noqa: F401  registers .xlsx/.docx/.pptx
+
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import ToolEndEvent, ToolEvent, ToolProgressEvent, ToolStartEvent, ToolStdoutEvent
@@ -377,7 +379,12 @@ A non-zero exit_code is a normal result: read stderr and fix the code.
         # The saved files are sources of the answer (app/ai/citations.py): say
         # so where the model reads its result, or it tells the reader it can't
         # show them. Surfaces that render no marker strip it.
-        if any(a.file_id for a in output.artifacts):
+        if any(a.file_id for a in output.artifacts) and runtime_ctx.get("platform") == "whatsapp":
+            notes = list(notes) + [
+                "The user is on WhatsApp and has NOT received these files. Call attach_file with the file_id "
+                "(no connection_id) of each file they asked for; do not attach intermediate files."
+            ]
+        elif any(a.file_id for a in output.artifacts):
             notes = list(notes) + [
                 "The reader can open these files from your final chat answer (never put these markers in a doc "
                 "or app): cite one with {{cite:<first 8 characters of "

@@ -53,16 +53,9 @@ from app.models.custom_table_run import (
     STATUS_RUNNING,
 )
 from app.services import custom_table_runs as runs
+from app.utils.env import env_seconds as _env_seconds
 
 logger = logging.getLogger(__name__)
-
-
-def _env_seconds(name: str, default: float) -> float:
-    try:
-        value = float(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return value if value > 0 else default
 
 
 def _env_delays(name: str, default: tuple) -> tuple:

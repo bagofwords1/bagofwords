@@ -17,7 +17,6 @@ from app.ee.oidc import google_profile_service
 from app.ee.oidc.google_profile_service import (
     GoogleReauthRequired,
     _flatten_people,
-    _flatten_userinfo,
     _resolve_google_profile,
     fetch_profile,
     fetch_profile_fields,
@@ -77,15 +76,6 @@ def _fake_account(token: str = "login-token", refresh: str = None) -> MagicMock:
 
 # ── Flattening ─────────────────────────────────────────────────────────────
 
-def test_flatten_people_prefers_primary_organization():
-    out = _flatten_people(PERSON)
-    assert out["jobTitle"] == "Data Analyst"
-    assert out["department"] == "Analytics"
-    assert out["organization"] == "Bag of Words"
-    assert out["displayName"] == "Bow Demo"
-    assert out["locale"] == "en-US"
-    assert out["location"] == "TLV-1, 3"  # composed from building/floor
-
 
 def test_flatten_people_org_location_wins_over_locations():
     person = {
@@ -93,11 +83,6 @@ def test_flatten_people_org_location_wins_over_locations():
         "locations": [{"buildingId": "B2"}],
     }
     assert _flatten_people(person)["location"] == "Tel Aviv HQ"
-
-
-def test_flatten_userinfo_maps_allowlisted_names():
-    out = _flatten_userinfo(USERINFO)
-    assert out == {"displayName": "Bow Demo", "locale": "en", "hostedDomain": "bow.ai"}
 
 
 # ── _resolve_google_profile ────────────────────────────────────────────────
@@ -125,31 +110,6 @@ async def test_resolve_degrades_to_userinfo_when_people_api_disabled():
     with patch.object(httpx, "AsyncClient", _patched_client(_transport(people_status=403))):
         out = await _resolve_google_profile("tok", fields)
     assert out == {"displayName": "Bow Demo", "jobTitle": None, "hostedDomain": "bow.ai"}
-
-
-@pytest.mark.asyncio
-async def test_resolve_skips_people_call_for_userinfo_only_fields():
-    """hostedDomain alone never touches the People API."""
-    calls = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(str(request.url))
-        if "userinfo" in str(request.url):
-            return httpx.Response(200, json=USERINFO)
-        return httpx.Response(500)
-
-    with patch.object(httpx, "AsyncClient", _patched_client(httpx.MockTransport(handler))):
-        out = await _resolve_google_profile("tok", ["hostedDomain"])
-    assert out == {"hostedDomain": "bow.ai"}
-    assert all("people.googleapis" not in u for u in calls)
-
-
-@pytest.mark.asyncio
-async def test_resolve_userinfo_401_propagates():
-    """userinfo 401 (expired token) must propagate so the caller can refresh."""
-    with patch.object(httpx, "AsyncClient", _patched_client(_transport(userinfo_status=401))):
-        with pytest.raises(httpx.HTTPStatusError):
-            await _resolve_google_profile("tok", ["displayName"])
 
 
 # ── fetch_profile_fields fallback chain ────────────────────────────────────

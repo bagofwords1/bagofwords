@@ -5,7 +5,7 @@
 
 * the ciphertext is *smaller* than the plaintext it replaces (compressed before
   encryption), so the database stores and ships less;
-* serialization uses orjson, which is enough faster than the stdlib encoder that
+* serialization uses a Rust writer, which is enough faster than the stdlib encoder that
   it pays for the compression and the cipher.
 
 Thresholds here are deliberately loose — this guards against an order-of-

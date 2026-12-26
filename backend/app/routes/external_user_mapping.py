@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Optional
+from typing import List
 
 from app.dependencies import get_async_db
 from app.models.user import User
@@ -15,7 +15,6 @@ from app.schemas.external_user_mapping_schema import (
     ExternalUserMappingUpdate,
     ExternalUserMappingSchema
 )
-from app.models.external_user_mapping import ExternalUserMapping
 
 router = APIRouter(tags=["organization_settings"])
 external_user_mapping_service = ExternalUserMappingService()
@@ -155,7 +154,9 @@ async def verify_integration_user_token(
     # This would be handled by your frontend
     return {
         "token": token,
-        "verification_url": f"/settings/integrations/verify/{token}/complete"
+        "verification_url": f"/settings/integrations/verify/{token}/complete",
+        # Lets the verify page show the right channel when completing fails.
+        "platform_type": mapping.platform_type,
     }
 
 # Protected endpoint to complete verification after sign-in

@@ -12,7 +12,6 @@ import re
 from contextlib import contextmanager
 from typing import Generator, List
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
-import urllib.parse
 
 # Characters that make a URI a glob pattern to DuckDB. In an http(s) URL `?`
 # starts the query string and `[` is an ordinary character: only `*` globs.

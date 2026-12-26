@@ -19,7 +19,6 @@ Run:
     BOW_DATABASE_URL=sqlite:///db/app.db \
       python -m pytest tests/e2e/test_file_agent_tables_view.py -v -s
 """
-import asyncio
 import uuid
 
 import pytest
@@ -33,10 +32,7 @@ from app.models.domain_connection import domain_connection
 from app.models.organization import Organization
 from app.models.user import User
 from app.services.data_source_service import DataSourceService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed(conn_type, *, linked: bool, extra_conn_type=None):

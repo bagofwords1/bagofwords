@@ -5,14 +5,11 @@ Tests the full OAuth sign-in flow using MockOAuthProvider from
 tests/mocks/mock_oauth_provider.py. Verifies credential storage, overlay sync,
 multi-provider support, token refresh, and re-sign-in behavior.
 """
-import json
 import time
 import urllib.parse
-from datetime import datetime, timedelta, timezone
-from unittest.mock import patch, AsyncMock, MagicMock
+from unittest.mock import patch, AsyncMock
 
 import pytest
-import httpx
 
 from tests.mocks.mock_oauth_provider import MockOAuthProvider, patch_oauth_for_tests
 from app.services.connection_oauth_service import auto_provision_connection_credentials
@@ -116,6 +113,46 @@ class TestOAuthAuthorizeRoute:
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         assert query.get("access_type") == ["offline"]
         assert query.get("prompt") == ["consent"]
+
+    @pytest.mark.parametrize("preset_key,expected", [
+        ("google_calendar", {"access_type": ["offline"], "prompt": ["consent"]}),
+        ("dropbox", {"token_access_type": ["offline"]}),
+        ("asana", {}),
+    ])
+    def test_authorize_mcp_preset_requests_a_refresh_token(
+        self, preset_key, expected, test_client, login_user, create_connection, create_user, whoami
+    ):
+        """Google and Dropbox return a refresh token only when the authorize
+        URL asks for one in their own spelling; without it every user has to
+        sign in again within hours. Other providers get no unknown params."""
+        from app.schemas.data_source_registry import mcp_preset
+
+        user = create_user()
+        token = login_user(user["email"], user["password"])
+        org_id = whoami(token)["organizations"][0]["id"]
+        preset = mcp_preset(preset_key)
+        defaults = {k: v for k, v in preset.oauth_defaults.model_dump().items() if v}
+        conn = create_connection(
+            name=preset.title,
+            type="mcp",
+            config={"server_url": preset.server_url, "transport": preset.transport, "auth_type": "oauth_app"},
+            credentials={**defaults, "client_id": "c1", "client_secret": "s1"},
+            auth_policy="user_required",
+            allowed_user_auth_modes=["oauth"],
+            user_token=token,
+            org_id=org_id,
+        )
+
+        response = test_client.get(
+            f"/api/connections/{conn['id']}/oauth/authorize",
+            headers={"Authorization": f"Bearer {token}", "X-Organization-Id": org_id},
+        )
+
+        assert response.status_code == 200, response.text
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(response.json()["authorization_url"]).query)
+        offline = {k: v for k, v in query.items() if k in ("access_type", "prompt", "token_access_type")}
+        assert offline == expected
+        assert ("scope" in query) is bool(preset.oauth_defaults.scopes)
 
     def test_authorize_microsoft_omits_google_only_params(
         self, test_client, login_user, create_connection, create_user, whoami

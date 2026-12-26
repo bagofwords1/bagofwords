@@ -10,7 +10,6 @@ explicit `withheld` flag. Creator mode, where the owner opts to share their
 view, serves it again. The identity-parameter cases are in
 tests/e2e/test_mcp_app_tools_viewer_data.py.
 """
-import asyncio
 import json
 
 import pytest
@@ -24,10 +23,7 @@ from tests.e2e.rbac.test_viewer_run_shared_artifacts import (
     _set_artifact_visibility,
     _shared_report,
 )
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _call(test_client, api_key, name, arguments) -> dict:

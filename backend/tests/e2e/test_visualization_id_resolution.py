@@ -13,7 +13,6 @@ Run:
     cd backend
     TESTING=true uv run pytest tests/e2e/test_visualization_id_resolution.py --db=sqlite
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -34,10 +33,7 @@ from app.models.visualization import Visualization
 from app.models.widget import Widget
 from sqlalchemy import select
 from tests.fixtures.artifact import seed_artifact
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _insert_char(vid):

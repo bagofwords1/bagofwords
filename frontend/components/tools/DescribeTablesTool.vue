@@ -1,10 +1,10 @@
 <template>
   <div class="min-w-0">
     <!-- Status header (click to expand/collapse results) -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-table-cells" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-table-cells" :expanded="toolHeaderExpanded" :expandable="hasDetails" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>{{ headerLabel }}</template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+    <div v-show="toolHeaderExpanded && hasDetails" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="status === 'running'"></template>
       <template v-else>
@@ -107,7 +107,6 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
 
-import { isFastConnectionName } from '~/composables/useFastTable'
 import { computed, ref } from 'vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 
@@ -166,6 +165,8 @@ const topTables = computed<any[]>(() => {
   const tt = Array.isArray(rj.top_tables) ? rj.top_tables : []
   return tt
 })
+// The chevron shows only when there is something behind it.
+const hasDetails = computed<boolean>(() => topTables.value.length > 0)
 
 const relatedInstructions = computed<any[]>(() => {
   const rj: any = props.toolExecution?.result_json || {}
@@ -173,14 +174,6 @@ const relatedInstructions = computed<any[]>(() => {
 })
 
 const showInstructions = ref(false)
-
-// Whole result list collapsed by default; header shows table names + icons
-const isCollapsed = ref(true)
-function toggleCollapsed() {
-  isCollapsed.value = !isCollapsed.value
-}
-
-const hasContent = computed<boolean>(() => topTables.value.length > 0 || relatedInstructions.value.length > 0)
 
 // Deduped tables for the compact header line
 const HEADER_MAX_TABLES = 6

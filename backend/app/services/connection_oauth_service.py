@@ -14,13 +14,13 @@ import time
 import weakref
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
 from app.core.egress import Policy, pinned_async_client, tls_kwargs
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.models.connection import Connection
 from app.models.data_source import DataSource

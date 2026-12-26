@@ -4,18 +4,26 @@ This avoids having to manually update this file whenever a new tool is added.
 """
 
 import importlib
+import logging
 import pkgutil
 import sys
 import inspect
 
 from app.ai.tools.base import Tool
 
+logger = logging.getLogger(__name__)
+
 # Import all submodules to ensure classes are loaded
 for module_info in pkgutil.iter_modules(__path__, __name__ + "."):
     try:
         importlib.import_module(module_info.name)
-    except Exception:
-        # Skip modules that fail to import
+    except Exception as exc:
+        # A module that fails to import is skipped, so its tools are simply
+        # absent from the registry. Say so: a silent skip hides a broken tool.
+        logger.warning(
+            "Tool module %s failed to import and is skipped: %s: %s",
+            module_info.name, type(exc).__name__, exc,
+        )
         continue
 
 # Build __all__ dynamically from loaded modules

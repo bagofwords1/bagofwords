@@ -45,6 +45,7 @@ from app.data_sources.clients.mail_common import (
     parse_mail_datetime,
     strip_html,
 )
+from app.utils.one_line import one_line as _short
 
 _MESSAGE_SELECT = "id,subject,from,receivedDateTime,webLink,isRead,bodyPreview,parentFolderId"
 # What the index crawl lists per message: enough to tell whether the stored
@@ -129,11 +130,6 @@ def _recipients(addrs) -> list:
     if isinstance(addrs, str):
         addrs = [a for a in addrs.replace(";", ",").split(",")]
     return [{"emailAddress": {"address": a.strip()}} for a in (addrs or []) if str(a).strip()]
-
-
-def _short(text, n=80) -> str:
-    t = " ".join(str(text or "").split())
-    return t if len(t) <= n else t[: n - 1] + "…"
 
 
 def _body(text: str) -> dict:

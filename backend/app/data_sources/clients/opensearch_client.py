@@ -1,15 +1,19 @@
+import logging
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.elasticsearch_guardrails import parse_duration_seconds
 from app.data_sources.clients.search_frames import SEARCH_KEYS, SEARCH_GUIDE, reject_unknown, search_body, search_frame
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients.elasticsearch_client import ElasticsearchClient
 from app.ai.code_execution.sql_guard import ReadOnlyViolation, check_one_select
-from app.ai.prompt_formatters import Table, TableColumn, ServiceFormatter
+from app.ai.prompt_formatters import Table, ServiceFormatter
 
 import json
 import re
 import pandas as pd
 from app.core.egress import pinned_request
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class OpenSearchClient(DataSourceClient):
@@ -136,83 +140,14 @@ class OpenSearchClient(DataSourceClient):
             return "array"
         return "object"
 
-    def _flatten_properties(self, props: Dict[str, Any], prefix: str = "",
-                            raw_types: Optional[Dict[str, str]] = None) -> List[TableColumn]:
-        """Flatten a mapping's `properties` tree into dot-path columns.
+    # Same mapping walk as Elasticsearch: one implementation, in ElasticsearchClient.
+    _flatten_properties = ElasticsearchClient._flatten_properties
 
-        Conventions match the MongoDB client: `object` fields recurse with a
-        dot path (`customer.tier`); `nested` fields (arrays of objects) get an
-        `array` column plus their children under the `[]` marker. Multi-fields
-        (e.g. a `text` field's `.keyword` subfield) surface as columns too, so
-        the coder can see the aggregatable variant.
-        """
-        columns: List[TableColumn] = []
-        for name, defn in (props or {}).items():
-            full = f"{prefix}.{name}" if prefix else name
-            if not isinstance(defn, dict):
-                continue
-            child_props = defn.get("properties")
-            mtype = defn.get("type")
-            if child_props and (mtype is None or mtype == "object"):
-                columns.extend(self._flatten_properties(child_props, full, raw_types))
-                continue
-            if mtype == "nested":
-                columns.append(TableColumn(name=full, dtype="array"))
-                if raw_types is not None:
-                    raw_types[full] = "nested"
-                if child_props:
-                    columns.extend(self._flatten_properties(child_props, f"{full}[]", raw_types))
-                continue
-            dtype = self._dtype_for(mtype or "object")
-            if mtype in self._ANALYZED_TEXT_TYPES:
-                kw = next(
-                    (f"{full}.{sub}" for sub, sub_defn in (defn.get("fields") or {}).items()
-                     if (sub_defn or {}).get("type") == "keyword"),
-                    None,
-                )
-                dtype = (f"string (full-text; aggregate/sort on {kw})" if kw
-                         else "string (full-text; NOT aggregatable/sortable)")
-            columns.append(TableColumn(name=full, dtype=dtype))
-            if raw_types is not None and mtype:
-                raw_types[full] = mtype
-            for sub_name, sub_defn in (defn.get("fields") or {}).items():
-                sub_full = f"{full}.{sub_name}"
-                sub_type = (sub_defn or {}).get("type", "keyword")
-                columns.append(TableColumn(name=sub_full, dtype=self._dtype_for(sub_type)))
-                if raw_types is not None:
-                    raw_types[sub_full] = sub_type
-        return columns
+    # Same mapping-to-table conversion as Elasticsearch.
+    _table_from_mapping = ElasticsearchClient._table_from_mapping
 
-    def _table_from_mapping(self, name: str, mappings: Dict[str, Any],
-                            kind: str) -> Table:
-        raw_types: Dict[str, str] = {}
-        columns = self._flatten_properties(mappings.get("properties") or {}, "", raw_types)
-        return Table(
-            name=name,
-            columns=columns,
-            pks=[TableColumn(name="_id", dtype="string")],
-            fks=[],
-            metadata_json={"type": kind, "raw_types": raw_types},
-        )
-
-    @staticmethod
-    def _union_table(name: str, members: List[Table], kind: str,
-                     member_names: List[str]) -> Table:
-        """A table whose columns are the union of several member tables'
-        columns (aliases and data streams span multiple backing indices)."""
-        seen: Dict[str, TableColumn] = {}
-        raw_types: Dict[str, str] = {}
-        for member in members:
-            for col in member.columns:
-                seen.setdefault(col.name, col)
-            raw_types.update((member.metadata_json or {}).get("raw_types") or {})
-        return Table(
-            name=name,
-            columns=list(seen.values()),
-            pks=[TableColumn(name="_id", dtype="string")],
-            fks=[],
-            metadata_json={"type": kind, "indices": member_names, "raw_types": raw_types},
-        )
+    # Same mapping walk as Elasticsearch: one implementation, in ElasticsearchClient.
+    _union_table = staticmethod(ElasticsearchClient._union_table)
 
     def _discover_data_streams(self) -> List[Dict[str, Any]]:
         """Data streams visible to the connection.
@@ -256,7 +191,7 @@ class OpenSearchClient(DataSourceClient):
             raise
         except Exception as e:
             self.mark_discovery_incomplete("opensearch catalog", e)
-            print(f"Error retrieving OpenSearch mappings: {e}")
+            logger.info(f"Error retrieving OpenSearch mappings: {e}")
             return []
 
         streams = self._discover_data_streams()

@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
-from uuid import UUID
 from app.dependencies import get_async_db, ensure_path_organization_matches
 from app.services.organization_service import OrganizationService
 from app.schemas.organization_schema import OrganizationCreate, OrganizationSchema, OrganizationAndRoleSchema, OrganizationUpdate

@@ -79,6 +79,12 @@ class AgentExecution(BaseSchema):
     cache_read_tokens = Column(Integer, nullable=True)  # subset of prompt_tokens; NULL = no per-call usage
     tool_count = Column(Integer, nullable=True)
     failed_tool_count = Column(Integer, nullable=True)
+    # Monitoring outcome (rollup): did the run answer the request?
+    # answered | partial | unanswered; outcome_source judge | rules.
+    outcome = Column(String(16), nullable=True, index=True)
+    outcome_source = Column(String(16), nullable=True)
+    step_error_count = Column(Integer, nullable=True)  # steps whose outcome is error
+    step_empty_count = Column(Integer, nullable=True)  # steps whose outcome is empty
     turn_index = Column(Integer, nullable=True)        # 1-based position of the run in its report
     cost_is_partial = Column(Boolean, nullable=True)   # cost attributed by report+window, not by run id
     rollup_at = Column(DateTime, nullable=True)

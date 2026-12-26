@@ -50,9 +50,12 @@ class ConnectionTable(BaseSchema):
 
     # Refresh schedule. Field names mirror the reindex_* block on Connection so
     # the UI and scheduler patterns carry over.
-    refresh_schedule_mode = Column(String, nullable=True)      # 'interval' | 'time'
+    # 'interval' | 'time' | 'cron' | 'none' ('none': loaded once, refreshed
+    # only on demand -- no scheduler job).
+    refresh_schedule_mode = Column(String, nullable=True)
     refresh_interval_minutes = Column(Integer, nullable=True)
     refresh_at_time = Column(String, nullable=True)            # "HH:MM" (24h)
+    refresh_cron = Column(String, nullable=True)               # 5-field cron, org timezone
 
     last_refreshed_at = Column(DateTime, nullable=True)
     last_refresh_status = Column(String, nullable=True)        # ok | error | running

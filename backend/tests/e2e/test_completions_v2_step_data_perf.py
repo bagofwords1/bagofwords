@@ -23,7 +23,6 @@ Run:
 
 Tune dataset size with BOW_REPRO_ROWS (rows per step, default 15000).
 """
-import asyncio
 import json
 import os
 import uuid
@@ -47,14 +46,11 @@ from app.serializers.completion_v2 import PREVIEW_ROWS
 from app.ai.persisted_summary import UI_FILE_PREVIEW_CHARS
 from app.schemas.report_summary_schema import ReportSummaryResponse
 from app.schemas.step_schema import StepSchema
+from tests.fixtures.aio import run as _run
 
 
 ROWS_PER_STEP = int(os.environ.get("BOW_REPRO_ROWS", "15000"))
 N_COMPLETIONS = 6  # a handful of recent turns, each having created a dataset
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _make_rows(n):

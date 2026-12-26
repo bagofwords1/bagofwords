@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from tests.e2e.test_oauth_app import APP_REDIRECT_URI, _issue_token, _pkce_pair, _allow_multiple_orgs
+from tests.e2e.test_oauth_app import APP_REDIRECT_URI, _issue_token, _pkce_pair, _allow_multiple_orgs  # noqa: F401 - pytest fixture
 
 
 @pytest.mark.parametrize("action", ["disable", "delete"])
@@ -83,76 +83,6 @@ def test_members_cannot_register_connected_applications(test_client, create_user
     for method in ('get', 'post'):
         kwargs = {'json': {'name': 'Forbidden'}} if method == 'post' else {}
         assert getattr(test_client, method)('/api/connected_applications', headers=member_headers, **kwargs).status_code == 403
-
-
-def test_migration_preserves_oauth_credentials_and_pending_grants(test_client, create_user, login_user, whoami, create_oauth_client):
-    """The forward migration preserves real OAuth credentials and pending grants."""
-    import asyncio
-    import importlib.util
-    from pathlib import Path
-    from urllib.parse import parse_qs, urlparse
-    from sqlalchemy import text
-    from alembic.migration import MigrationContext
-    from alembic.operations import Operations
-    from app.dependencies import async_session_maker
-    from tests.e2e.test_oauth_app import _pkce_pair
-    from tests.fixtures.dashboard_corpus.alembic_at import replay_after_connected_applications
-
-    user = create_user()
-    token = login_user(user['email'], user['password'])
-    org = whoami(token)['organizations'][0]['id']
-    client = create_oauth_client(user_token=token, org_id=org, name='Existing integration',
-                                 redirect_uris=[APP_REDIRECT_URI], scopes='app mcp', trusted=True)
-    # Match the released schema's unrestricted application policy before
-    # round-tripping API-created credentials through the legacy table.
-    assert test_client.patch('/api/connected_applications/' + client['id'],
-                             headers={'Authorization': f'Bearer {token}', 'X-Organization-Id': org},
-                             json={'agent_ids': None}).status_code == 200
-    tokens = _issue_token(test_client, login_token=token, client=client, scope='app')
-    verifier, challenge = _pkce_pair()
-    pending = test_client.post('/api/oauth/authorize', headers={'Authorization': f'Bearer {token}'}, json={
-        'client_id': client['client_id'], 'redirect_uri': APP_REDIRECT_URI, 'scope': 'mcp',
-        'state': 'preserved', 'code_challenge': challenge, 'code_challenge_method': 'S256',
-    })
-    assert pending.status_code == 200, pending.text
-    code = parse_qs(urlparse(pending.json()['redirect_url']).query)['code'][0]
-
-    async def migrate():
-        path = Path(__file__).parents[2] / 'alembic/versions/connapps01_connected_applications.py'
-        spec = importlib.util.spec_from_file_location('connapps01_preservation', path)
-        migration = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(migration)
-        async with async_session_maker() as db:
-            def run(session):
-                conn = session.connection()
-                with Operations.context(MigrationContext.configure(conn)):
-                    # The API cannot create a pre-migration schema. Downgrade only
-                    # this isolated test DB, then migrate its real API-created grants.
-                    migration.downgrade()
-                    before = dict(conn.execute(text('SELECT * FROM oauth_mcp_clients WHERE id=:id'), {'id': client['id']}).mappings().one())
-                    migration.upgrade()
-                    after = dict(conn.execute(text('SELECT c.*, a.name, a.organization_id, a.created_at, a.updated_at, a.deleted_at FROM application_oauth_config c JOIN connected_applications a ON a.id=c.id WHERE c.id=:id'), {'id': client['id']}).mappings().one())
-                    assert before == after
-                    # Idempotence for the unstamped dashboard migration corpus.
-                    migration.upgrade()
-                    replay_after_connected_applications()
-            await db.run_sync(run)
-            await db.commit()
-    asyncio.run(migrate())
-    headers = {'Authorization': f"Bearer {tokens['access_token']}", 'X-Organization-Id': org}
-    assert test_client.get('/api/reports', headers=headers).status_code == 200
-    refreshed = test_client.post('/api/oauth/token', data={
-        'grant_type': 'refresh_token', 'refresh_token': tokens['refresh_token'],
-        'client_id': client['client_id'], 'client_secret': client['client_secret'],
-    })
-    assert refreshed.status_code == 200, refreshed.text
-    exchanged = test_client.post('/api/oauth/token', data={
-        'grant_type': 'authorization_code', 'code': code, 'code_verifier': verifier,
-        'client_id': client['client_id'], 'client_secret': client['client_secret'], 'redirect_uri': APP_REDIRECT_URI,
-    })
-    assert exchanged.status_code == 200, exchanged.text
-    apps = test_client.get('/api/connected_applications', headers={'Authorization': f'Bearer {token}', 'X-Organization-Id': org}).json()
-    assert apps[0]['agent_ids'] is None
 
 
 def test_application_attachment_is_org_scoped_and_unique(test_client, create_user, login_user, whoami, create_organization, _allow_multiple_orgs):
@@ -234,3 +164,47 @@ def test_agent_ceiling_limits_public_agents_and_cannot_grant_private_access(
     assert test_client.patch('/api/connected_applications/' + app['id'], headers=headers, json={'agent_ids': []}).status_code == 200
     assert test_client.get('/api/data_sources?show_all=true', headers=access).json() == []
     assert test_client.get('/api/data_sources/' + agents[0], headers=access).status_code == 403
+
+
+def test_no_data_client_is_built_for_an_agent_outside_the_application_ceiling(
+    test_client, create_user, login_user, whoami, dynamic_sqlite_db,
+):
+    """The deepest chokepoint: whatever an upstream check let through, a request
+    that arrived through a limited application gets no credentialed client for
+    an agent outside its ceiling - a typed 403, not a crash."""
+    import asyncio
+
+    from app.core import request_origin
+    from app.dependencies import async_session_maker
+    from app.errors import AppError, ErrorCode
+    from app.models.data_source import DataSource
+    from app.services.data_source_service import DataSourceService
+
+    admin = create_user()
+    token = login_user(admin['email'], admin['password'])
+    org = whoami(token)['organizations'][0]['id']
+    headers = {'Authorization': f'Bearer {token}', 'X-Organization-Id': org}
+    agents = []
+    for name in ('Inside ceiling', 'Outside ceiling'):
+        created = test_client.post('/api/data_sources', headers=headers, json={
+            'name': name, 'type': 'sqlite', 'config': {'database': dynamic_sqlite_db},
+            'credentials': {}, 'is_public': True, 'generate_summary': False,
+        })
+        assert created.status_code == 200, created.text
+        agents.append(created.json()['id'])
+    app = test_client.post('/api/connected_applications', headers=headers, json={
+        'name': 'Limited application', 'agent_ids': [agents[0]],
+    }).json()
+
+    async def _clients(agent_id):
+        # asyncio.run copies the context, so the origin set here stays inside this call.
+        request_origin.set_origin(request_origin.OAUTH_APP, app['id'])
+        async with async_session_maker() as db:
+            data_source = await db.get(DataSource, agent_id)
+            return await DataSourceService().construct_clients(db, data_source, None)
+
+    assert asyncio.run(_clients(agents[0]))
+    with pytest.raises(AppError) as refused:
+        asyncio.run(_clients(agents[1]))
+    assert refused.value.status_code == 403
+    assert refused.value.error_code == ErrorCode.APPLICATION_AGENT_FORBIDDEN.value

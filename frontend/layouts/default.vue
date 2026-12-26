@@ -122,14 +122,14 @@
                 <UIcon v-if="item.isCurrent" name="i-heroicons-check" class="w-4 h-4 shrink-0 ms-auto text-ink-muted" />
               </template>
               <button :class="workspaceButtonClass" :aria-label="$t('nav.switchOrganization')">
-                <img :src="workspaceIconUrl || '/assets/logo-128.png'" alt="BOW" :class="isCollapsed ? 'w-8 object-contain' : 'max-h-6 max-w-[84px] object-contain shrink-0'" />
-                <span v-if="showText && organization?.name" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
+                <img :src="workspaceIconUrl || '/assets/logo-128.png'" :alt="logoAlt" :title="hideOrgName ? organization?.name : undefined" :class="isCollapsed ? 'w-8 object-contain' : workspaceLogoClass" />
+                <span v-if="showText && organization?.name && !hideOrgName" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
                 <UIcon v-if="showText" name="i-heroicons-chevron-up-down" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
               </button>
             </UDropdown>
             <button v-else @click="router.push('/')" :class="workspaceButtonClass">
-              <img :src="workspaceIconUrl || '/assets/logo-128.png'" alt="BOW" :class="isCollapsed ? 'w-8 object-contain' : 'max-h-6 max-w-[84px] object-contain shrink-0'" />
-              <span v-if="showText && organization?.name" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
+              <img :src="workspaceIconUrl || '/assets/logo-128.png'" :alt="logoAlt" :title="hideOrgName ? organization?.name : undefined" :class="isCollapsed ? 'w-8 object-contain' : workspaceLogoClass" />
+              <span v-if="showText && organization?.name && !hideOrgName" class="text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{{ organization.name }}</span>
             </button>
             <div class="flex items-center gap-0.5" :class="isCollapsed ? 'flex-col' : ''">
               <!-- Search (opens the ⌘K command palette) -->
@@ -153,6 +153,12 @@
                 </button>
               </UTooltip>
             </div>
+        </li>
+        <!-- The organization's tagline (Settings → Branding), under its logo.
+             Only in the expanded sidebar: the collapsed rail has no room for
+             a line of text. Absent unless one is set. -->
+        <li v-if="brandTagline && showText" class="-mt-1.5 mb-3 px-1" data-testid="sidebar-tagline">
+          <p v-text-dir class="truncate text-2xs font-medium uppercase tracking-widest text-blue-600 dark:text-blue-400" :title="brandTagline">{{ brandTagline }}</p>
         </li>
 
       </ul>
@@ -863,7 +869,6 @@
 <script setup lang="ts">
 import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   import { markRaw } from 'vue'
-  import Spinner from '~/components/Spinner.vue'
   import McpIcon from '~/components/icons/McpIcon.vue'
   import GithubIcon from '~/components/icons/GithubIcon.vue'
   import ActivityIcon from '~/components/icons/ActivityIcon.vue'
@@ -960,6 +965,8 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     'manage_llm',
     'view_audit_logs',
     'manage_identity_providers',
+    // Harness builders manage their harnesses under Admin > Harnesses.
+    'create_harnesses',
   ]
   const canAccessAdminArea = computed(() =>
     adminAreaPermissions.some(permission => useCan(permission)) || isScopedManagerOnly.value
@@ -1003,7 +1010,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   })
   
   // Agent management
-  const { initAgent, initAgentPreference, agents, hasAgents } = useAgent()
+  const { initAgent, initAgentPreference } = useAgent()
 
   // Projects (shared folders) shown above the recent reports list.
   const { projects, fetchProjects, createProject, updateProject, deleteProject, moveReport } = useProjects()
@@ -1011,12 +1018,27 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   const { fetchActivity, sortByActivity, openStream } = useReportActivity()
 
 
+  // The organization's branding is painted by plugins/brand-theme.client.ts;
+  // the layout only needs the one piece that is text.
+  const { tagline: brandTagline, showOrgName: brandShowOrgName } = useBrandTheme()
   const workspaceIconUrl = computed<string | null>(() => {
     const orgId = organization.value?.id
     const orgs = (currentUser.value as any)?.organizations || []
     const org = orgs.find((o: any) => o.id === orgId) || orgs[0]
     return org?.icon_url || null
   })
+  /*
+   * A logo that already spells the organization's name does not need the name
+   * printed beside it (Settings → Branding, "Show organization name"). The
+   * option only bites when there IS a logo: with the stock mark, the name is
+   * the one thing that says whose workspace this is. The logo then takes the
+   * room the name gave up, and carries the name as its alt text and tooltip.
+   */
+  const hideOrgName = computed(() => !brandShowOrgName.value && !!workspaceIconUrl.value)
+  const workspaceLogoClass = computed(() => hideOrgName.value
+    ? 'max-h-12 max-w-[156px] object-contain shrink-0'
+    : 'max-h-6 max-w-[84px] object-contain shrink-0')
+  const logoAlt = computed(() => (hideOrgName.value && organization.value?.name) || 'BOW')
 
   // Shared by both workspace-header variants (plain home link vs. org-switcher
   // trigger) so their styling can't drift apart.
@@ -1024,7 +1046,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     'flex items-center text-gray-700 group min-w-0 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors',
     isCollapsed.value ? 'justify-center p-1' : 'gap-2 px-2.5 py-1',
   ])
-  const { signIn, signOut, token, data: currentUser, status, lastRefreshedAt, getSession } = useAuth()
+  const { signOut, data: currentUser, status } = useAuth()
   const { organization, setOrganization } = useOrganization()
   const { onboarding, fetchOnboarding } = useOnboarding()
   const canModifySettings = computed(() => useCan('manage_settings'))
@@ -1057,7 +1079,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
 
   // License expiry countdown banner. Shown to everyone (an expired license affects the
   // whole org), but only admins get the clickable link to the license settings page.
-  const { isExpired: licenseExpired, isExpiringSoon, daysUntilExpiry } = useEnterprise()
+  const { isExpired: licenseExpired, daysUntilExpiry } = useEnterprise()
   const licenseBannerText = computed<string>(() => {
     if (licenseExpired.value) return t('settings.licensePage.banner.expired')
     return t('settings.licensePage.banner.expiring', { days: daysUntilExpiry.value ?? 0 })
@@ -1066,7 +1088,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   const { isExcel } = useExcel()
   const { isMobile } = useMobile()
   const router = useRouter()
-  const { $intercom } = useNuxtApp()
+  const { $intercom, $applyOrgLocale } = useNuxtApp() as any
 
   onMounted(async () => {
     openStream() // live badge/sort updates for every list surface
@@ -1088,23 +1110,13 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       }
     } catch {}
 
-    // Hydrate locale from org config. Runs once per full page load —
-    // the user's personal choice (stored under `bow.locale`) always
-    // wins; we only apply the org override when they haven't picked
-    // anything. Executes here rather than in the i18n plugin because
-    // useMyFetch needs the session + org state that are only ready
-    // after mount.
+    // Follow the org's language. Asked on every full page load, so a change by
+    // an admin reaches everyone; a personal pick still wins. Executes here
+    // rather than in the i18n plugin because useMyFetch needs the session +
+    // org state that are only ready after mount.
     try {
-      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('bow.locale') : null
-      if (!stored) {
-        const resp = await useMyFetch('/api/organization/locale')
-        const body = resp.data?.value as any
-        const effective = body?.effective_locale
-        // Awaited: $setLocale resolves once the catalogue chunk has loaded and
-        // the locale is actually applied, so failures surface in the catch.
-        const setLocale = (useNuxtApp() as any).$setLocale as ((c: string) => Promise<void>) | undefined
-        if (effective && typeof setLocale === 'function') await setLocale(effective)
-      }
+      const resp = await useMyFetch('/api/organization/locale')
+      await $applyOrgLocale(resp.data?.value)
     } catch {
       // non-fatal; user can still pick manually via the settings picker
     }
@@ -1997,7 +2009,7 @@ const createNewReport = () => {
   scrollbar-color: rgb(209 213 219) transparent; /* gray-300 */
 }
 .dark .sidebar-scroll {
-  scrollbar-color: rgb(55 65 81) transparent; /* gray-700 */
+  scrollbar-color: rgb(var(--color-gray-700, 55 65 81)) transparent; /* gray-700 */
 }
 
 /* Reveal the report title when the server-generated one streams in over the

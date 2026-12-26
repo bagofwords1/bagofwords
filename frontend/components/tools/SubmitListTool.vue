@@ -135,7 +135,6 @@ const emit = defineEmits<{ (e: 'openListPanel', p: { listId: string; dsId: strin
 const { t } = useResponseI18n()
 const route = useRoute()
 
-const isExpanded = ref(false)
 const openIdx = ref<number | null>(null)
 const status = computed(() => props.toolExecution.status)
 const res = computed(() => props.toolExecution.result_json || {})
@@ -153,13 +152,6 @@ const canOpenPane = computed(() => !!props.canExpand && !!listId.value && !!dsId
 function openPane() {
   if (!canOpenPane.value) return
   emit('openListPanel', { listId: listId.value, dsId: dsId.value, name: listName.value })
-}
-// Clicking the list name opens the list in the side pane (like a file or a
-// result); the rest of the header still toggles the inline record table.
-function onNameClick(e: MouseEvent) {
-  if (!canOpenPane.value) return
-  e.stopPropagation()
-  openPane()
 }
 const errors = computed(() => res.value.errors || [])
 const reportId = computed(() => (route.params as any)?.id as string | undefined)

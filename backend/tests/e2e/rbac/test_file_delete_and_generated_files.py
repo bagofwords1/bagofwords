@@ -28,6 +28,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
 
@@ -123,10 +124,6 @@ def org(test_client, bootstrap_admin, invite_user_to_org, create_llm_provider_an
     member = invite_user_to_org(org_id=org_id, admin_token=token)
     return {"admin": admin, "member": member, "org_id": org_id, "tool": f"mcp__{slug}__cost_report",
             "ds_id": str(ds["id"])}
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def _report(test_client, user, org):

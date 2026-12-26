@@ -49,6 +49,15 @@ class CreateScheduledTaskInput(BaseModel):
     )
 
 
+    not_a_broadcast: bool = Field(
+        False,
+        description=(
+            "Set true only when this conversation has broadcasts (see <broadcasts>) and this task is NOT about "
+            "sending one of them. To send a broadcast on a schedule use schedule_broadcast, never this tool."
+        ),
+    )
+
+
 class CreateScheduledTaskOutput(BaseModel):
     """Output schema for the create_scheduled_task tool."""
 

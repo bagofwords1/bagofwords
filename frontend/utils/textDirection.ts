@@ -329,6 +329,26 @@ export function decideMessageDir(input: MessageDirInput): TextDir {
   return decideDir(counts) ?? input.fallback ?? 'ltr'
 }
 
+/**
+ * The direction most replies of a transcript read in; null with no replies.
+ * A tie goes to the newest reply.
+ */
+export function transcriptDir(replies: MessageDirInput[]): TextDir | null {
+  if (!replies.length) return null
+  const dirs = replies.map(decideMessageDir)
+  const rtl = dirs.filter(d => d === 'rtl').length
+  if (rtl * 2 === dirs.length) return dirs[dirs.length - 1]
+  return rtl * 2 > dirs.length ? 'rtl' : 'ltr'
+}
+
+/** The text a chat message's direction is voted by: every answer block the
+    reader sees as markdown (reasoning excluded). */
+export function answerBlockTexts(blocks: any[] | null | undefined): string[] {
+  return (blocks || [])
+    .filter(b => b && b.phase !== 'knowledge_harness' && b.status !== 'error' && b.tool_execution?.tool_name !== 'clarify')
+    .map(b => b.content || b.plan_decision?.final_answer || b.plan_decision?.assistant || '')
+}
+
 // Locales whose UI direction is RTL — used as the direction fallback for empty
 // inputs, where there is no content to derive a direction from (same set as
 // PromptBoxV2's MentionInput).

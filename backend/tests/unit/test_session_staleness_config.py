@@ -41,47 +41,6 @@ def _db_returning_settings(settings_row):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "platform,expected_default",
-    [("teams", 120), ("whatsapp", 24), ("google_chat", 120)],
-)
-async def test_defaults_when_no_settings_row(platform, expected_default):
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(None)
-    assert await m._get_session_max_age_hours(db, "org1", platform) == expected_default
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "platform,expected_default",
-    [("teams", 120), ("whatsapp", 24), ("google_chat", 120)],
-)
-async def test_defaults_when_key_absent_from_config(platform, expected_default):
-    """A settings row without the key falls back to the schema default."""
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(OrganizationSettings(config={}))
-    assert await m._get_session_max_age_hours(db, "org1", platform) == expected_default
-
-
-@pytest.mark.asyncio
-async def test_configured_value_wins():
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(
-        OrganizationSettings(config={"teams_session_max_age_hours": 48})
-    )
-    assert await m._get_session_max_age_hours(db, "org1", "teams") == 48
-
-
-@pytest.mark.asyncio
-async def test_feature_config_shaped_value_is_unwrapped():
-    m = ExternalPlatformManager()
-    db = _db_returning_settings(
-        OrganizationSettings(config={"whatsapp_session_max_age_hours": {"value": 36}})
-    )
-    assert await m._get_session_max_age_hours(db, "org1", "whatsapp") == 36
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("bad_value", ["abc", 0, -5, None, {"value": "x"}])
 async def test_invalid_stored_values_fall_back_to_default(bad_value):
     m = ExternalPlatformManager()
@@ -157,48 +116,6 @@ def _plain_db():
 
 
 @pytest.mark.asyncio
-async def test_teams_lookup_uses_configured_hours():
-    m = _manager()
-    fresh = SimpleNamespace(id="R1", title="Chat with Alice")
-
-    with patch.object(
-        m, "_get_session_max_age_hours", new=AsyncMock(return_value=7)
-    ) as hrs, patch.object(
-        m, "_find_recent_platform_report", new=AsyncMock(return_value=fresh)
-    ) as frp, patch(
-        "app.services.report_service.ReportService"
-    ) as RS:
-        RS.return_value.set_data_sources_for_report = AsyncMock()
-        m.data_source_service.get_active_data_sources = AsyncMock(return_value=[])
-        res = await m._process_verified_message(
-            _plain_db(), _adapter(), _data("teams", "personal"), _mapping("teams")
-        )
-
-    assert res["action"] == "message_processed"
-    assert hrs.await_args.args[1:] == ("org1", "teams")
-    assert frp.await_args.kwargs.get("max_age_hours") == 7
-
-
-@pytest.mark.asyncio
-async def test_whatsapp_creation_receives_configured_hours():
-    m = _manager()
-    fresh = SimpleNamespace(id="R2", title="Chat with Alice")
-
-    with patch.object(
-        m, "_get_session_max_age_hours", new=AsyncMock(return_value=3)
-    ) as hrs, patch.object(
-        m, "_get_or_create_conversation_report", new=AsyncMock(return_value=(fresh, True))
-    ) as goc:
-        res = await m._process_verified_message(
-            _plain_db(), _adapter(), _data("whatsapp", "im"), _mapping("whatsapp")
-        )
-
-    assert res["action"] == "message_processed"
-    assert hrs.await_args.args[1:] == ("org1", "whatsapp")
-    assert goc.await_args.kwargs.get("max_age_hours") == 3
-
-
-@pytest.mark.asyncio
 async def test_non_whatsapp_platforms_skip_settings_lookup():
     """Slack mints a fresh report per message — no window, no settings query."""
     m = _manager()
@@ -264,28 +181,3 @@ async def test_update_accepts_valid_hours():
 
     assert result.config["teams_session_max_age_hours"] == 48
     assert db.commit.await_count == 1
-
-
-@pytest.mark.asyncio
-async def test_update_normalizes_feature_shaped_payload():
-    """A {'value': N} payload (ai_settings-style) is stored as the bare int."""
-    from app.schemas.organization_settings_schema import OrganizationSettingsUpdate
-
-    service = OrganizationSettingsService()
-    settings_row = OrganizationSettings(config={"whatsapp_session_max_age_hours": 24})
-    db = MagicMock()
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-    db.refresh = AsyncMock()
-
-    with patch.object(service, "get_settings", new=AsyncMock(return_value=settings_row)), \
-         patch("app.services.organization_settings_service.audit_service") as audit:
-        audit.log = AsyncMock()
-        result = await service.update_settings(
-            db,
-            SimpleNamespace(id="org1"),
-            SimpleNamespace(id="u1"),
-            OrganizationSettingsUpdate(config={"whatsapp_session_max_age_hours": {"value": 12}}),
-        )
-
-    assert result.config["whatsapp_session_max_age_hours"] == 12

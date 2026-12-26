@@ -183,7 +183,7 @@ watch(isOpen, (open) => {
 <style scoped>
 .changelog-entry :deep(strong) {
   font-weight: 600;
-  color: #111827;
+  color: rgb(var(--color-gray-900, 17 24 39));
 }
 .changelog-entry :deep(code) {
   background: #f3f4f6;
@@ -191,7 +191,7 @@ watch(isOpen, (open) => {
   border-radius: 4px;
   font-family: ui-monospace, monospace;
   font-size: 0.85em;
-  color: #374151;
+  color: rgb(var(--color-gray-700, 55 65 81));
 }
 .changelog-entry :deep(a) {
   color: #2563eb;
@@ -205,6 +205,6 @@ watch(isOpen, (open) => {
    class. A `:global(.dark) .changelog-entry` prefix compiles to an invalid
    selector and silently drops, leaving bold text near-black on a dark bg. */
 :global(.dark .changelog-entry strong) { color: #f3f4f6; }
-:global(.dark .changelog-entry code) { background: #374151; color: #e5e7eb; }
+:global(.dark .changelog-entry code) { background: rgb(var(--color-gray-700, 55 65 81)); color: #e5e7eb; }
 :global(.dark .changelog-entry a) { color: #60a5fa; }
 </style>

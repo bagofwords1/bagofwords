@@ -435,10 +435,7 @@ const activeFilterCount = computed(() => {
 })
 
 const _df = useFormatDate()
-const formatDate = (iso?: string) => {
-    if (!iso) return ''
-    return _df.format(iso, { month: 'short', day: 'numeric', year: 'numeric' }) || ''
-}
+const formatDate = (iso?: string) => _df.formatDate(iso)
 
 const goToProject = (project: Project) => {
     router.push(`/projects/${project.id}`)

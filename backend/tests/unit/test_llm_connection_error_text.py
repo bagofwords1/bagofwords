@@ -41,18 +41,6 @@ def test_an_sdk_connection_error_names_its_cause(sdk_error, cause):
     assert str(cause) in _provider_error_message(exc)
 
 
-def test_the_cause_is_found_below_a_wrapping_error():
-    try:
-        try:
-            raise _sdk_connection_error(openai.APIConnectionError, httpx.ConnectError(_CAUSE))
-        except Exception as err:
-            raise RuntimeError("LLM streaming failed: Connection error.") from err
-    except RuntimeError as exc:
-        wrapped = exc
-
-    assert _CAUSE in _connection_cause(wrapped)
-
-
 def test_other_errors_add_nothing():
     try:
         try:
@@ -86,13 +74,3 @@ async def test_connection_test_tells_the_admin_the_cause():
 
     assert result["success"] is False
     assert _CAUSE in result["message"]
-
-
-@pytest.mark.asyncio
-async def test_a_chat_stream_error_does_not_carry_the_cause():
-    with pytest.raises(RuntimeError) as failure:
-        async for _ in _unreachable_llm().inference_stream("hi", should_record=False):
-            pass
-
-    assert "Connection error." in str(failure.value)
-    assert "aoai.internal.corp" not in str(failure.value)

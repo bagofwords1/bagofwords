@@ -23,6 +23,7 @@ from app.dependencies import async_session_maker
 from app.models.completion import Completion
 from app.models.eval import TestResult, TestRun
 from app.models.report import Report
+from tests.fixtures.http import auth_headers as _hdr
 
 
 
@@ -73,10 +74,6 @@ def _seed_run(case_id, org_id, user_id):
             return str(run.id)
 
     return asyncio.run(_go())
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

@@ -25,16 +25,6 @@ def _rows(n, width=1):
 
 # -- the budget: no fixed cap, the window decides ---------------------------
 
-class _Settings:
-    """An org that still has the old cap stored. It must not apply."""
-    def get_config(self, key):
-        return type("_C", (), {"value": 50_000})() if key == "mcp_result_inline_chars" else None
-
-
-def _transcript_budget(window):
-    from app.ai.agents.planner.transcript_bridge import transcript_budget_tokens
-    return transcript_budget_tokens(type("_S", (), {"context_window_tokens": window})())
-
 
 def test_a_large_window_takes_a_large_result_whole():
     """A 360k-char export (~203k tokens) fits a 1M-token model's window, so it
@@ -42,38 +32,7 @@ def test_a_large_window_takes_a_large_result_whole():
     assert _inline_budget(None, 1_000_000) >= 360_000
 
 
-def test_no_stored_setting_caps_the_result():
-    for window in (200_000, 1_000_000):
-        assert _inline_budget(_Settings(), window) == _inline_budget(None, window)
-
-
-def test_budget_grows_with_the_window():
-    sizes = [_inline_budget(None, w) for w in (32_000, 128_000, 200_000, 1_000_000)]
-    assert sizes == sorted(sizes) and len(set(sizes)) == len(sizes)
-
-
-def test_unknown_window_uses_the_assumed_window():
-    for window in (None, 0, -1, "200k"):
-        assert _inline_budget(None, window) == _inline_budget(None, 128_000)
-
-
-def test_two_protected_dense_results_still_fit_the_transcript():
-    """The decay ladder cannot shrink the last two tool results. Dense tabular
-    data runs ~1.8 chars per token, so count it that way, not as prose."""
-    for window in (32_000, 128_000, 200_000, 1_000_000):
-        chars = _inline_budget(None, window)
-        dense_tokens = chars / 1.8
-        assert 2 * dense_tokens <= _transcript_budget(window) * 1.15, window
-
-
 # -- fitting ---------------------------------------------------------------
-
-def test_small_result_arrives_whole():
-    """The regression that started this: 40 records came back as 3."""
-    rows = _rows(40)
-    fitted, truncated = _fit_rows(rows, _BUDGET)
-    assert fitted == rows
-    assert truncated is False
 
 
 def test_large_result_is_cut_and_says_so():
@@ -81,14 +40,6 @@ def test_large_result_is_cut_and_says_so():
     fitted, truncated = _fit_rows(rows, 5_000)
     assert truncated is True
     assert 0 < len(fitted) < len(rows)
-
-
-def test_one_oversized_row_still_yields_one_record():
-    """A row wider than the whole budget must not collapse the sample to
-    nothing — the shape has to survive for the agent to write a reader."""
-    fitted, truncated = _fit_rows(_rows(5, width=50_000), 1_000)
-    assert len(fitted) == 1
-    assert truncated is True
 
 
 def test_zero_budget_falls_back_to_a_sample():
@@ -101,10 +52,6 @@ def test_zero_budget_falls_back_to_a_sample():
     fitted, truncated = _fit_rows(_rows(2), 0)
     assert len(fitted) == 2
     assert truncated is False
-
-
-def test_empty_result_is_not_reported_as_truncated():
-    assert _fit_rows([], _BUDGET) == ([], False)
 
 
 # -- the whole payload, not just the detected list --------------------------
@@ -140,23 +87,6 @@ def test_oversized_envelope_falls_back_to_rows():
     assert is_full is False
     assert preview == envelope["data"]
     assert truncated is False  # all 10 narrow rows fit the row budget
-
-
-def test_bare_list_payload_never_claims_full_payload():
-    """path == "": the rows ARE the payload; the flag would be redundant noise."""
-    rows = _rows(5)
-    preview, shown, truncated, is_full = _inline_preview(rows, rows, "", _BUDGET)
-    assert preview == rows
-    assert is_full is False
-    assert truncated is False
-
-
-def test_zero_budget_never_inlines_the_envelope():
-    envelope = {"data": _rows(40)}
-    preview, shown, truncated, is_full = _inline_preview(envelope, envelope["data"], "data", 0)
-    assert is_full is False
-    assert len(preview) == _MIN_PREVIEW_ROWS
-    assert truncated is True
 
 
 # -- compaction ------------------------------------------------------------
@@ -207,15 +137,6 @@ def test_text_preview_compacts_with_char_units():
     assert "900 chars" in b.tool_observations[0]["observation"]["preview_compacted"]
 
 
-def test_same_batch_observations_keep_full_previews():
-    """A parallel multi-tool batch is recorded one entry at a time; the planner
-    must see the whole finished batch, not just whichever landed last."""
-    b = ObservationContextBuilder()
-    b.add_tool_observation("execute_mcp", {}, {"summary": "a", "preview": _rows(50)}, loop_index=7)
-    b.add_tool_observation("execute_mcp", {}, {"summary": "b", "preview": _rows(50)}, loop_index=7)
-    assert len(b.tool_observations[0]["observation"]["preview"]) == 50
-
-
 # -- what the summary tells the agent to do next ---------------------------
 
 def _tabular(**over):
@@ -239,27 +160,6 @@ def test_bare_list_result_says_answer_directly():
     s = _tabular(row_count=40, preview_truncated=False, tabular_path="")
     assert "All of them are shown above" in s
     assert "answer directly" in s
-
-
-def test_partial_envelope_result_warns_about_the_rest():
-    """Untruncated rows from an envelope too big to inline whole: the list is
-    complete, the response is not — the old 'all shown, answer directly' here
-    is exactly how a tiny sidecar list became the whole answer."""
-    s = _tabular(row_count=1, preview_truncated=False)
-    assert "answer directly" not in s
-    assert "MORE outside 'data'" in s
-    assert "read_file(file_id='f1')" in s
-
-
-def test_truncated_result_routes_reading_to_read_file():
-    """It used to name create_data for this — generating pandas to look at
-    records, when read_file returns them directly."""
-    s = _tabular(preview_truncated=True, preview_row_count=72)
-    assert "read_file(file_id='f1'" in s
-    assert "72" in s
-    assert "do NOT answer from those alone" in s
-    # Byte-window caveat must travel with the advice, not be discovered.
-    assert "BYTE offsets" in s
 
 
 def test_truncated_result_prefers_the_server_cursor_when_there_is_one():

@@ -15,23 +15,16 @@ Usage rows are written with the real ``LLMUsageRecorderService`` — the same
 call every LLM inference makes — because producing them through the API would
 need a live LLM provider.
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
 import pytest
 
 from app.dependencies import async_session_maker
+from tests.fixtures.http import auth_headers as _headers
+from tests.fixtures.aio import run as _run
 
 pytestmark = pytest.mark.e2e
-
-
-def _headers(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _last_used(test_client, token, org_id):

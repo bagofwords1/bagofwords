@@ -230,7 +230,7 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
                 verify_pg_session_after(conn)
             return df
         except Exception as e:
-            print(f"Error executing SQL: {e}")
+            logger.info(f"Error executing SQL: {e}")
             raise
 
     # Unread schemas are reported as table-name prefixes: tables are named

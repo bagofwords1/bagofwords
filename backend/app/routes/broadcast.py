@@ -6,7 +6,6 @@ create/send/manage_broadcasts permissions); routes only shape the I/O.
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -62,6 +61,7 @@ class BroadcastCreate(BaseModel):
     channels: Optional[List[str]] = None
     llm_model_id: Optional[str] = None
     auto_send: bool = False
+    email_approvers: bool = True
     sample: bool = True
 
 
@@ -79,6 +79,7 @@ class BroadcastUpdate(BaseModel):
     channels: Optional[List[str]] = None
     llm_model_id: Optional[str] = None
     auto_send: Optional[bool] = None
+    email_approvers: Optional[bool] = None
 
 
 class SampleInput(BaseModel):
@@ -129,7 +130,9 @@ def run_out(r: Optional[BroadcastRun]) -> Optional[Dict[str, Any]]:
     return {
         "id": r.id, "broadcast_id": r.broadcast_id, "version": r.version, "trigger": r.trigger,
         "status": r.status, "total": r.total, "to_send": r.to_send, "written": r.written, "sent": r.sent,
-        "failed": r.failed, "skipped": r.skipped, "unreachable": r.unreachable, "warnings": r.warnings or [],
+        "failed": r.failed, "skipped": r.skipped, "unreachable": r.unreachable, "queued": r.queued or 0,
+        "channel_counts": r.channel_counts or {},
+        "warnings": r.warnings or [],
         "approvals": approvals, "approved_by_user_id": r.approved_by_user_id, "approved_at": _iso(r.approved_at),
         "send_at": _iso(r.send_at), "expires_at": _iso(r.expires_at), "data_at": _iso(r.data_at),
         "stale": bool(r.data_at and datetime.utcnow() - r.data_at > STALE_DATA),
@@ -147,6 +150,7 @@ def delivery_out(d: BroadcastDelivery, *, full: bool = True) -> Dict[str, Any]:
         "attachments": [{"filename": a.get("filename"), "rows": a.get("rows"), "size": a.get("size")}
                         for a in (d.attachments or [])],
         "channel_results": d.channel_results or {}, "sent_at": _iso(d.sent_at), "error": d.error,
+        "queued_until": _iso(d.queued_until), "whatsapp_sent_at": _iso(d.whatsapp_sent_at),
     }
     if full:
         out.update({"body": d.body, "facts": d.facts or {}, "detail_rows": d.detail_rows or {}})
@@ -173,6 +177,7 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
         "audience_group_ids": b.audience_group_ids or [], "audience_user_ids": b.audience_user_ids or [],
         "shared_step_ids": b.shared_step_ids or [], "details": b.details or [], "message": b.message or {},
         "channels": b.channels or [], "llm_model_id": b.llm_model_id, "auto_send": b.auto_send,
+        "email_approvers": b.email_approvers is not False,
         "version": b.version, "approved_version": b.approved_version, "consecutive_expired": b.consecutive_expired,
         "schedule": await svc.schedule_of(db, b), "latest_run": run_out(run),
         "created_at": _iso(b.created_at), "updated_at": _iso(b.updated_at),
@@ -206,6 +211,10 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
                 t = await db.scalar(select(Step.title).where(Step.id == sid))
                 steps[sid] = t or "data"
         out["step_titles"] = steps
+        rep = await svc.report_brief(db, b, user)
+        if rep is not None:
+            rep["owner"] = await _user_brief(db, rep.pop("owner_id"))
+        out["report"] = rep
     return out
 
 
@@ -241,7 +250,11 @@ async def broadcast_permissions(
         "can_send": perms.has_org_permission("send_broadcasts"),
         "can_manage": perms.has_org_permission("manage_broadcasts"),
         "channels": {"email": bool(_cfg(settings, "broadcast_allow_email", True)),
-                     "slack": bool(_cfg(settings, "broadcast_allow_slack", True))},
+                     "slack": bool(_cfg(settings, "broadcast_allow_slack", True)),
+                     "whatsapp": bool(_cfg(settings, "broadcast_allow_whatsapp", True))},
+        # Email allowed but nothing to send it with (no SMTP / mailbox): the
+        # panel warns instead of letting Email look like it works.
+        "email_configured": await svc.email_available(db, organization.id),
     }
 
 
@@ -309,7 +322,8 @@ async def run_deliveries(
     organization: Organization = Depends(get_current_organization),
 ):
     """The run's recipients a page at a time, for the review list. ``filter``
-    is one of all, ready, failed, pending, sent, not_sent, left_out, edited;
+    is one of all, ready, failed, pending, sent, not_sent, left_out, edited,
+    queued (waiting for the person's WhatsApp window);
     ``q`` searches name, email and key."""
     from sqlalchemy import func, or_
     run = await svc.get_run(db, run_id, organization.id)
@@ -320,6 +334,8 @@ async def run_deliveries(
         query = query.where(BroadcastDelivery.status.in_(status.split(",")))
     if filter == "edited":
         query = query.where(BroadcastDelivery.edited.is_(True))
+    elif filter == "queued":
+        query = query.where(BroadcastDelivery.queued_until.isnot(None))
     elif filter == "all":
         query = query.where(BroadcastDelivery.status.notin_(DELIVERY_HELD))
     elif filter in _DELIVERY_FILTERS:

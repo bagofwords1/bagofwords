@@ -152,6 +152,35 @@
       </div>
     </div>
 
+    <!-- Voice messages (org-wide): which transcription model reads them -->
+    <div v-if="instances.length" class="bg-gray-50 dark:bg-gray-900 rounded-lg p-4 mb-4" data-testid="whatsapp-voice">
+      <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.integrations.channels.whatsapp.voiceTitle') }}</h3>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">{{ $t('settings.integrations.channels.whatsapp.voiceDesc') }}</p>
+      <div v-if="voiceLoading" class="text-xs text-ink-muted">{{ $t('settings.integrations.channels.common.loading') }}</div>
+      <template v-else>
+        <div class="flex items-center gap-2">
+          <select
+            v-model="voiceChoice"
+            class="border rounded px-2 py-1 text-sm bg-white dark:bg-gray-900 min-w-[16rem] max-w-full"
+            :disabled="savingVoice"
+            data-testid="whatsapp-voice-select"
+          >
+            <option value="">{{ voiceAutomaticLabel }}</option>
+            <option v-for="m in voice.models" :key="m.id" :value="m.id">{{ m.name }} · {{ m.provider_name }}</option>
+            <option v-if="voice.setting_unavailable && voice.setting" :value="voice.setting" disabled>{{ $t('settings.integrations.channels.whatsapp.voiceUnavailableOption') }}</option>
+            <option value="off">{{ $t('settings.integrations.channels.whatsapp.voiceOff') }}</option>
+          </select>
+          <UButton size="xs" color="gray" :loading="savingVoice" :disabled="voiceChoice === (voice.setting || '')" data-testid="whatsapp-voice-save" @click="saveVoice">
+            {{ $t('settings.integrations.channels.common.save') }}
+          </UButton>
+        </div>
+        <p class="text-xs mt-2" :class="voiceStatus.ok ? 'text-gray-600 dark:text-gray-400' : 'text-amber-700 dark:text-amber-400'" data-testid="whatsapp-voice-status">
+          {{ voiceStatus.text }}
+          <NuxtLink v-if="voiceStatus.link" to="/settings/models?add=transcription" class="text-blue-600 hover:underline">{{ $t('settings.integrations.channels.whatsapp.voiceAddModel') }}</NuxtLink>
+        </p>
+      </template>
+    </div>
+
     <!-- Connect a (new) number -->
     <div>
       <button
@@ -312,32 +341,52 @@ async function loadUsers(id: string) {
   }
 }
 
-// ---- Session staleness (org-wide) ----
-const sessionMaxAgeHours = ref<number>(24)
-const savingSessionMaxAge = ref(false)
+// ---- Session staleness (org-wide; the backend default for WhatsApp is 24 h) ----
+const { sessionMaxAgeHours, savingSessionMaxAge, loadOrgSettings, saveSessionMaxAge } = useChannelOrgSettings('whatsapp', 24)
 
-async function loadSessionMaxAge() {
-  const res = await useMyFetch('/api/organization/settings')
+// ---- Voice messages (org-wide): the transcription model, "off", or automatic ----
+const K = 'settings.integrations.channels.whatsapp'
+type VoiceModel = { id: string; name: string; model_id: string; provider_name: string }
+const voice = ref<{
+  setting: string | null; effective_model_id: string | null; automatic_model_id: string | null;
+  setting_unavailable: boolean; models: VoiceModel[];
+}>({ setting: null, effective_model_id: null, automatic_model_id: null, setting_unavailable: false, models: [] })
+const voiceChoice = ref<string>('')
+const voiceLoading = ref(true)
+const savingVoice = ref(false)
+
+const voiceModelName = (id: string | null) => voice.value.models.find(m => m.id === id)?.name || ''
+const voiceAutomaticLabel = computed(() => voice.value.automatic_model_id
+  ? t(`${K}.voiceAutomatic`, { model: voiceModelName(voice.value.automatic_model_id) })
+  : t(`${K}.voiceAutomaticNone`))
+// What is in force now (the saved choice, not the draft in the select).
+const voiceStatus = computed(() => {
+  const v = voice.value
+  if (v.setting === 'off') return { ok: true, link: false, text: t(`${K}.voiceStatusOff`) }
+  if (v.setting_unavailable) return { ok: false, link: false, text: t(`${K}.voiceStatusUnavailable`) }
+  if (v.effective_model_id) return { ok: true, link: false, text: t(`${K}.voiceStatusOn`, { model: voiceModelName(v.effective_model_id) }) }
+  return { ok: false, link: true, text: t(`${K}.voiceStatusNone`) }
+})
+
+async function loadVoice() {
+  const res = await useMyFetch('/api/llm/voice')
+  voiceLoading.value = false
   if (res.status.value === 'success') {
-    const v = (res.data.value as any)?.config?.whatsapp_session_max_age_hours
-    if (typeof v === 'number' && v > 0) sessionMaxAgeHours.value = v
+    voice.value = res.data.value as any
+    voiceChoice.value = voice.value.setting || ''
   }
 }
 
-async function saveSessionMaxAge() {
-  const v = sessionMaxAgeHours.value
-  if (!Number.isInteger(v) || v < 1 || v > 720) {
-    toast.add({ title: t('settings.integrations.channels.common.sessionStalenessInvalid'), color: 'amber' })
-    return
-  }
-  savingSessionMaxAge.value = true
+async function saveVoice() {
+  savingVoice.value = true
   const res = await useMyFetch('/api/organization/settings', {
     method: 'PUT',
-    body: { config: { whatsapp_session_max_age_hours: v } },
+    body: { config: { whatsapp_voice_model_id: voiceChoice.value || null } },
   })
-  savingSessionMaxAge.value = false
+  savingVoice.value = false
   if (res.status.value === 'success') {
-    toast.add({ title: t('settings.integrations.channels.common.sessionStalenessSaved'), color: 'green' })
+    await loadVoice()
+    toast.add({ title: t(`${K}.voiceSaved`), color: 'green' })
   } else {
     toast.add({
       title: t('settings.integrations.channels.common.failedToUpdateSetting'),
@@ -348,7 +397,10 @@ async function saveSessionMaxAge() {
 }
 
 onMounted(() => {
-  if (instances.value.length) loadSessionMaxAge()
+  if (instances.value.length) {
+    loadOrgSettings()
+    loadVoice()
+  }
 })
 
 // ---- Connect a new number ----

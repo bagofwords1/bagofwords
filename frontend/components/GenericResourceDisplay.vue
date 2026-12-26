@@ -103,9 +103,4 @@ const keyRawDataFields = computed(() => {
   return fields.slice(0, 3); // Limit to 3 fields to keep it minimal
 });
 
-function truncateText(text: string, maxLength: number): string {
-  if (!text) return '';
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '...';
-}
 </script>

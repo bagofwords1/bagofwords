@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional, Set, Tuple
 
-from sqlalchemy import select, or_
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, lazyload
 
@@ -142,24 +142,13 @@ async def analyze_code_taint(
             result.fold(sub)
 
     if entity_refs and organization_id:
-        from app.models.entity import Entity
+        # Resolved exactly as the run resolves load_entity (id, slug, title,
+        # a former name, then a partial match): the taint must follow the
+        # saved query the run reads, no other.
+        from app.services.entity_former_names import resolve_entity_ref
         for ref in entity_refs:
             key = str(ref)
-            ent = (await db.execute(
-                select(Entity)
-                .options(lazyload("*"))
-                .where(
-                    Entity.organization_id == str(organization_id),
-                    Entity.status == "published",
-                    Entity.deleted_at.is_(None),
-                    or_(
-                        Entity.id == key,
-                        Entity.slug.ilike(key),
-                        Entity.title.ilike(key),
-                    ),
-                )
-                .limit(1)
-            )).scalar_one_or_none()
+            ent = await resolve_entity_ref(db, str(organization_id), key)
             if ent is None:
                 continue
             vkey = f"entity:{ent.id}"

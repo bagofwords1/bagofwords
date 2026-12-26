@@ -20,6 +20,7 @@ import zipfile
 from typing import Optional
 
 from app.data_sources.clients._bi_file_text import BI_EXTS, extract_bi_text
+from app.utils.json_sanitize import sanitize_utf8 as sanitize_extracted_text
 
 logger = logging.getLogger(__name__)
 
@@ -152,28 +153,6 @@ _PDF_MAX_PAGES = 200
 
 def _ext(name: str) -> str:
     return name.rsplit(".", 1)[-1].lower() if name and "." in name else ""
-
-
-def sanitize_extracted_text(text: str) -> str:
-    """Make extractor output safe to persist and serialize.
-
-    pypdf passes lone UTF-16 surrogates (U+D800–DFFF) straight through from
-    broken/hostile ToUnicode CMaps. Python strings hold them happily, so the
-    text survives all the way into stored JSON — and then every later
-    serialization (`json.dumps(...).encode("utf-8")` in the API response)
-    raises `surrogates not allowed`, 500ing the report permanently. NUL is
-    stripped for the same reason (Postgres JSONB rejects it). This is THE
-    chokepoint: every document extractor returns through here.
-    """
-    if not text:
-        return text
-    # Fast path: already clean (the overwhelmingly common case).
-    try:
-        text.encode("utf-8")
-        clean = text
-    except UnicodeEncodeError:
-        clean = text.encode("utf-8", errors="replace").decode("utf-8")
-    return clean.replace("\x00", "") if "\x00" in clean else clean
 
 
 def extract_document_text(path: str, name: Optional[str] = None,

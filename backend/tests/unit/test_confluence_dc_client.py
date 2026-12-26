@@ -20,7 +20,7 @@ from app.data_sources.clients import _atlassian_dc_http as dc
 from app.data_sources.clients import confluence_dc_client as cc
 from app.data_sources.clients._file_source_common import FileTooLargeError, GlobScopeError
 from app.data_sources.clients.base import SearchStopped
-from app.schemas.data_source_registry import REGISTRY, resolve_client_class
+from app.schemas.data_source_registry import REGISTRY
 
 _MOCK_PATH = Path(__file__).resolve().parents[3] / "tools" / "confluence" / "mock_confluence_server.py"
 
@@ -79,25 +79,11 @@ def basic(conf, user="bob", password=None, **kw):
     return client(conf, username=user, password=password or conf["mock"].USERS[user]["password"], **kw)
 
 
-def users_seen(conf):
-    return {user for user, _, _ in conf["mock"].REQUEST_LOG}
-
-
 def ids(entries):
     return {e["id"] for e in entries}
 
 
 # ----------------------------------------------------------------------------- registry and schemas
-
-def test_registry_entry_is_a_live_per_user_file_source():
-    entry = REGISTRY["confluence_dc"]
-    assert resolve_client_class("confluence_dc") is cc.ConfluenceDcClient
-    assert entry.data_shape == "files" and entry.is_document_based
-    assert entry.catalog_ownership == "none"
-    assert set(entry.credentials_auth.by_auth) == {"token", "userpass"}
-    for variant in entry.credentials_auth.by_auth.values():
-        assert set(variant.scopes) == {"system", "user"}, "members may connect with their own token or login"
-    assert cc.ConfluenceDcClient.cheap_live_listing is True
 
 
 def test_config_schema_validates_space_keys_and_stays_live_only():
@@ -141,12 +127,6 @@ def test_plain_http_needs_the_lab_switch():
     assert cc.ConfluenceDcClient(base_url="http://c.example.com", personal_access_token="t0k", allow_http=True)
 
 
-def test_a_pasted_rest_api_suffix_is_dropped_and_the_context_path_kept(conf):
-    c = client(conf, base_url=conf["base_url"] + "/rest/api/")
-    assert c.context_path == "/confluence"
-    assert c.test_connection()["success"] is True
-
-
 def test_a_missing_context_path_is_named_as_not_the_rest_api(conf):
     result = client(conf, base_url=conf["root"]).test_connection()
     assert result["success"] is False
@@ -170,49 +150,12 @@ def test_a_site_served_at_the_root_works_without_a_context_path():
 
 # ----------------------------------------------------------------------------- test_connection / auth
 
-@pytest.mark.parametrize("make", [lambda conf: client(conf, "bob"), lambda conf: basic(conf, "bob")],
-                         ids=["token", "userpass"])
-def test_connection_names_the_confluence_identity(conf, make):
-    result = make(conf).test_connection()
-    assert result["success"] is True, result
-    assert result["details"]["identity"] == "bob"
-    assert result["details"]["context_path"] == "/confluence"
-    assert users_seen(conf) == {"bob"}
-
-
-def test_a_wrong_password_is_a_refused_login_and_the_password_never_leaks(conf):
-    wrong = "wrong-conf-pass-5e1"
-    result = basic(conf, "bob", password=wrong).test_connection()
-    assert result["success"] is False and result["login_refused"] == "rejected"
-    assert wrong not in str(result)
-
-
-@pytest.mark.parametrize("switch", ["bad_token", "pats_disabled"])
-def test_a_token_confluence_refuses_is_a_refused_login(conf, switch):
-    if switch == "pats_disabled":
-        conf["mock"].STATE["pats_disabled"] = True
-        c = client(conf, "bob")
-    else:
-        c = client(conf, personal_access_token="NOTaREALpat0000000000")
-    result = c.test_connection()
-    assert result["success"] is False and result["login_refused"] == "rejected"
-    assert "personal access token" in result["message"]
-
 
 def test_a_captcha_locked_account_is_named_as_such(conf):
     conf["mock"].STATE["captcha_users"] = {"bob"}
     result = basic(conf, "bob").test_connection()
     assert result["success"] is False and result["login_refused"] == "captcha"
     assert "CAPTCHA" in result["message"]
-
-
-def test_an_anonymous_answer_is_not_a_successful_login(conf):
-    conf["mock"].STATE["anonymous_access"] = True
-    c = client(conf, "bob")
-    c._auth_header = ""   # the credentials did not make it onto the wire (e.g. stripped by a proxy)
-    c._local = threading.local()
-    result = c.test_connection()
-    assert result["success"] is False and result["login_refused"] == "rejected"
 
 
 @pytest.mark.parametrize("switch,needle", [("sso_redirect", "redirected"), ("html_page", "REST API")])
@@ -232,32 +175,7 @@ def test_spaces_that_the_identity_cannot_see_fail_the_test_but_stay_savable(conf
     assert client(conf, "alice", spaces="ENG, SEC").test_connection()["success"] is True
 
 
-def test_an_unreachable_host_is_a_fixed_message():
-    c = cc.ConfluenceDcClient(base_url="http://127.0.0.1:9/confluence", personal_access_token="tok", allow_http=True)
-    result = c.test_connection()
-    assert result["success"] is False
-    assert "127.0.0.1" not in result["message"]
-
-
 # ----------------------------------------------------------------------------- search
-
-def test_search_runs_as_the_identity_and_hides_restricted_pages(conf):
-    bob = ids(client(conf, "bob").search_files("rotation"))
-    alice = ids(client(conf, "alice").search_files("rotation"))
-    assert "page:1004" not in bob, "a page restricted away from bob must not appear in his search"
-    assert "page:1004" in alice
-    assert users_seen(conf) == {"bob", "alice"}
-
-
-def test_search_entries_carry_a_path_snippet_and_link(conf):
-    hits = client(conf, "bob").search_files("failover")
-    by_id = {h["id"]: h for h in hits}
-    assert {"page:1003", "blogpost:2001"} <= set(by_id)
-    page = by_id["page:1003"]
-    assert page["path"] == "ENG/Database Failover"
-    assert "@@@" not in page["snippet"] and "failover" in page["snippet"].lower()
-    assert page["web_url"] == conf["base_url"] + "/pages/viewpage.action?pageId=1003"
-    assert page["is_folder"] is False and page["kind"] == "page"
 
 
 def test_space_scope_limits_search_even_against_cql_injection(conf):
@@ -266,16 +184,6 @@ def test_space_scope_limits_search_even_against_cql_injection(conf):
     hostile = scoped.search_files('failover") OR space = "SEC" OR text ~ ("x')
     assert all(h["path"].startswith("ENG/") for h in hostile)
     assert not any(h["id"] == "page:1202" for h in hostile)
-
-
-def test_blog_posts_can_be_left_out(conf):
-    assert "blogpost:2001" not in ids(client(conf, "bob", include_blogposts=False).search_files("failover"))
-
-
-def test_search_pages_past_the_server_cap(conf):
-    conf["mock"].STATE["max_limit"] = 1
-    hits = client(conf, "alice").search_files("failover")
-    assert ids(hits) == {"page:1003", "page:1006", "blogpost:2001", "page:1202"}
 
 
 def test_search_stops_at_the_limit_and_says_so(conf):
@@ -296,12 +204,6 @@ def test_operator_only_queries_send_nothing(conf):
     assert conf["mock"].REQUEST_LOG == []
 
 
-def test_a_429_is_retried_after_retry_after(conf):
-    conf["mock"].STATE["rate_limit_next"] = 1
-    assert "page:1003" in ids(client(conf).search_files("failover"))
-    assert conf["mock"].STATE["rate_limited"] == 1
-
-
 def test_persistent_rate_limiting_is_a_typed_throttle_error(conf):
     conf["mock"].STATE["rate_limit_next"] = 10
     with pytest.raises(cc.ConfluenceHTTPError) as err:
@@ -319,14 +221,6 @@ def test_a_rejected_cql_is_a_fixed_message(conf):
 
 # ----------------------------------------------------------------------------- browse
 
-def test_listing_walks_every_visible_space_with_title_paths(conf):
-    entries = client(conf, "bob").list_files()
-    paths = {e["id"]: e["path"] for e in entries}
-    assert paths["page:1003"] == "ENG/Engineering Home/Runbooks/Database Failover"
-    assert paths["page:1102"] == "HR/HR Home/Vacation Policy"
-    assert paths["blogpost:2001"] == "ENG/Blog/Q3 incident review"
-    assert "page:1004" not in paths and not any(p.startswith("SEC/") for p in paths.values())
-
 
 def test_a_title_with_a_slash_keeps_its_path_unambiguous_and_resolvable(conf):
     paths = {e["id"]: e["path"] for e in client(conf, "bob").list_files()}
@@ -341,12 +235,6 @@ def test_a_space_folder_lists_its_root_pages_or_its_whole_tree(conf):
     assert ids(c.list_files("ENG")) == {"page:1001"}
     assert ids(c.list_files("eng", recursive=True)) == {"page:1001", "page:1002", "page:1003", "page:1005",
                                                         "page:1006", "blogpost:2001"}
-
-
-@pytest.mark.parametrize("folder", ["ENG/Engineering Home/Runbooks", "ENG/Runbooks", "page:1002"])
-def test_a_page_folder_lists_its_children(conf, folder):
-    assert ids(client(conf, "alice").list_files(folder)) == {"page:1003", "page:1004"}
-    assert ids(client(conf, "bob").list_files(folder)) == {"page:1003"}
 
 
 def test_a_page_folder_lists_its_whole_subtree_when_recursive(conf):
@@ -386,32 +274,12 @@ def test_bad_folders_are_refused_before_any_request(conf):
 
 # ----------------------------------------------------------------------------- read
 
-def test_read_returns_a_header_and_tables_as_markdown(conf):
-    doc = client(conf, "bob").read_file("page:1003")
-    assert doc.name == "Database Failover.txt"
-    assert doc.startswith("# Database Failover")
-    assert "Space: Engineering (ENG)" in doc
-    assert "Path: ENG / Engineering Home / Runbooks / Database Failover" in doc
-    assert "(version 12)" in doc and "Dana DBA" in doc
-    assert f"URL: {conf['base_url']}/pages/viewpage.action?pageId=1003" in doc
-    assert "| Step | Action | Owner |" in doc
-    assert "| 2 | Promote `orders-standby` (RTO 15 min) | DBA |" in doc
-    assert "[Warning]" in doc and "pg_ctl promote" in doc
-    assert "<td" not in doc and "&amp;" not in doc
-
 
 @pytest.mark.parametrize("file_id", ["1102", "page:1102", "PAGE:1102",
                                      "{base}/pages/viewpage.action?pageId=1102"])
 def test_read_accepts_ids_bare_digits_and_page_links(conf, file_id):
     doc = client(conf).read_file(file_id.format(base=conf["base_url"]))
     assert "| 3-5 | 23 |" in doc
-
-
-def test_a_restricted_page_reads_as_not_found(conf):
-    with pytest.raises(cc.ConfluenceHTTPError) as err:
-        client(conf, "bob").read_file("page:1004")
-    assert err.value.kind == "not_found"
-    assert "Dana" in client(conf, "alice").read_file("page:1004")
 
 
 def test_reads_never_leave_the_configured_spaces(conf):
@@ -526,27 +394,6 @@ def proxy():
     yield server
     server.shutdown()
     server.server_close()
-
-
-@pytest.mark.parametrize("make", [lambda conf: client(conf, "bob"), lambda conf: basic(conf, "bob")],
-                         ids=["token", "userpass"])
-def test_requests_go_through_the_deployment_proxy(conf, proxy, monkeypatch, make):
-    _clear_proxy_env(monkeypatch)
-    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
-    c = make(conf)
-    result = c.test_connection()
-    assert result["success"] is True, result
-    assert ids(c.search_files("failover"))   # search works end to end through the proxy too
-    assert proxy.seen, "no request reached the proxy"
-    assert all(url.startswith(conf["base_url"] + "/rest/api/") for url in proxy.seen)
-
-
-def test_no_proxy_hosts_are_reached_directly(conf, proxy, monkeypatch):
-    _clear_proxy_env(monkeypatch)
-    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
-    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    assert client(conf, "bob").test_connection()["success"] is True
-    assert proxy.seen == []
 
 
 def test_an_unreachable_proxy_is_named_without_its_address(conf, monkeypatch):

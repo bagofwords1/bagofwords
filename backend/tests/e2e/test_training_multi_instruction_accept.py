@@ -23,7 +23,6 @@ a clean sandbox. ``_seed_training_draft`` mirrors what the ``create_instruction`
 tool does: a shared draft build with several new (not-in-main) instructions
 staged at ``version_status_override='published'`` and ``auto_finalize=False``.
 """
-import asyncio
 import uuid
 
 import pytest
@@ -37,14 +36,8 @@ from app.models.instruction import Instruction
 from app.services.build_service import BuildService
 from app.services.instruction_service import InstructionService
 from app.schemas.instruction_schema import InstructionCreate
-
-
-def _run(coro):
-    return asyncio.run(coro)
-
-
-def _hdr(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+from tests.fixtures.http import auth_headers as _hdr
+from tests.fixtures.aio import run as _run
 
 
 async def _seed_training_draft(n_instructions=3):

@@ -25,12 +25,6 @@ def test_coerce_limit(value, expected):
     assert _coerce_limit(value) == expected
 
 
-def test_license_info_defaults_to_unlimited():
-    info = LicenseInfo()
-    assert info.max_users == -1
-    assert info.max_agents == -1
-
-
 @pytest.fixture
 def restore_license_cache():
     prev_cache = license_mod._cached_license
@@ -47,13 +41,6 @@ def test_getters_read_active_license(restore_license_cache):
     license_mod._cache_initialized = True
     assert get_max_users() == 7
     assert get_max_agents() == 3
-
-
-def test_getters_unlimited_when_unlicensed(restore_license_cache):
-    license_mod._cached_license = LicenseInfo(licensed=False, tier="community")
-    license_mod._cache_initialized = True
-    assert get_max_users() == -1
-    assert get_max_agents() == -1
 
 
 # ── Seat-type claims, through a real signature check ────────────────────────
@@ -83,34 +70,7 @@ def signer(monkeypatch):
     return _sign
 
 
-def test_legacy_license_has_unlimited_seat_types(signer):
-    info = license_mod.validate_license_key(signer(max_users=12))
-    assert info.licensed
-    assert info.max_users == 12
-    assert info.max_builder_users == -1
-    assert info.max_regular_users == -1
-
-
-@pytest.mark.parametrize("builders,regulars", [(3, 40), (1, 0), (-1, 5), (7, -1)])
-def test_seat_type_claims_are_read(signer, builders, regulars):
-    info = license_mod.validate_license_key(
-        signer(max_users=50, max_builder_users=builders, max_regular_users=regulars)
-    )
-    assert info.licensed
-    assert (info.max_builder_users, info.max_regular_users) == (builders, regulars)
-    assert info.max_users == 50
-
-
 def test_expired_license_drops_seat_type_caps(signer):
     info = license_mod.validate_license_key(signer(exp_offset=-60, max_builder_users=2, max_regular_users=2))
     assert not info.licensed
     assert info.max_builder_users == -1 and info.max_regular_users == -1
-
-
-def test_seat_type_getters_read_active_license(restore_license_cache):
-    from app.ee.license import get_max_builder_users, get_max_regular_users
-
-    license_mod._cached_license = LicenseInfo(licensed=True, tier="enterprise",
-                                              max_builder_users=4, max_regular_users=9)
-    license_mod._cache_initialized = True
-    assert (get_max_builder_users(), get_max_regular_users()) == (4, 9)

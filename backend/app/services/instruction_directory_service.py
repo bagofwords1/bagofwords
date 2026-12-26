@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from sqlalchemy import and_, or_, func, delete as sa_delete, select
+from sqlalchemy import and_, func, delete as sa_delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError, ErrorCode
@@ -228,7 +228,7 @@ class InstructionDirectoryService:
         None, remove it from any directory in the given scope). Enforces one
         placement per (instruction, scope). Returns the refreshed tree for the
         affected scope so the caller can reconcile without a second round-trip."""
-        instruction = await self._get_instruction(db, organization, instruction_id)
+        await self._get_instruction(db, organization, instruction_id)
 
         if directory_id:
             directory = await self._get_directory(db, organization, directory_id)

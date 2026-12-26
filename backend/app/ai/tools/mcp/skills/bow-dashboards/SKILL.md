@@ -1,15 +1,15 @@
 ---
 name: bow-dashboards
-description: Build, change, read and share Bag of Words (BOW) dashboards and slide decks from tracked visualizations. Use when the user asks for a dashboard, a deck, a report page, or a change to an existing one.
+description: Build, change, find, publish and share Bag of Words (BOW) dashboards, slide decks and written documents. Use when the user asks for a dashboard, a deck, a report page, a memo, a link to share, or a change to an existing one.
 metadata:
-  version: "1.0"
+  version: "1.1"
 ---
 
-# BOW dashboards and decks
+# BOW dashboards, decks and documents
 
-A BOW artifact is a dashboard (`mode: "page"`) or a slide deck
-(`mode: "slides"`, exportable to PowerPoint), built from visualizations in a
-report. You need a `report_id` (from `create_report` or a `run_completion`
+A BOW artifact is a dashboard (`mode: "page"`), a slide deck
+(`mode: "slides"`, exportable to PowerPoint) or a written document
+(`mode: "doc"`), built from visualizations in a report. You need a `report_id` (from `create_report` or a `run_completion`
 result) and visualizations made with `create_data`.
 
 ## Ids: one artifact, many versions
@@ -22,6 +22,10 @@ result) and visualizations made with `create_data`.
 
 ## Pick the tool
 
+- `list_artifacts` finds existing ones: the user's own, those shared with them
+  (`scope: "shared"`), or those of one report. Look here first when the user
+  names a dashboard. Only items with `can_edit` can be changed; for the rest,
+  give the user the `url`.
 - `create_artifact` makes a **new** artifact every time. Use it only for a
   first dashboard, or when the user asks to start over.
 - `edit_artifact` changes an existing one: any tweak, restyle, added chart or
@@ -62,6 +66,30 @@ chat:
 - Keep the title unless the user asked to rename it.
 - Without `code`, BOW writes the code from your `prompt`: describe the purpose,
   layout, charts, filters and style in it.
+
+## Documents
+
+For a report, memo or analysis in prose, write the markdown yourself and pass it
+to `create_artifact` with `mode: "doc"` (no `prompt` needed).
+
+- Create the data first, then embed each chart live with
+  `{{viz:<visualization_id>}}` on its own line. Do not paste its rows as a table.
+- Name the table, filters and time range behind every number.
+- To change one, read its `markdown` with `get_artifact`, then call
+  `edit_artifact` with find/replace `edits`, or with the full `markdown` for a
+  rewrite. `edit_instruction` does not apply to documents.
+
+## Publish and share
+
+`artifact_settings` publishes an artifact, sets who can open its link and
+refreshes its data on a schedule. With only `report_id` and `artifact_id` it
+reads the current state.
+
+- Publish or share only when the user asked for it. Ask who should see it if
+  they did not say: named people (`share_with`) or everyone in the organization
+  (`visibility: "internal"`).
+- The link serves the published version: after an edit, publish again.
+- Public links are made in BOW itself, not here. Say so if the user wants one.
 
 ## After saving
 

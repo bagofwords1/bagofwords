@@ -21,6 +21,7 @@ import pytest
 
 from app.services import app_log_service
 from app.settings.config import settings as bow_settings
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
 
@@ -44,10 +45,6 @@ def log_dir(tmp_path, monkeypatch):
     app_log_service.configure(config)
     yield config.directory
     app_log_service.reset()
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

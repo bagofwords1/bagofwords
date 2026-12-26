@@ -5,7 +5,6 @@ can be capped per day, per month, both, or neither. A request is blocked when
 any cap it would pass is reached. The day is midnight to midnight in the
 organization's timezone, so yesterday's usage never counts against today.
 """
-import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -32,10 +31,7 @@ from app.services.usage_policy_service import (
     daily_metric,
     usage_policy_service,
 )
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 def _headers(token, org_id):

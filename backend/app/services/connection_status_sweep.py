@@ -36,11 +36,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+
+from app.utils.env import env_int
 
 logger = logging.getLogger(__name__)
 
@@ -59,13 +60,6 @@ _DEFAULT_BATCH = 200
 _DEFAULT_CONCURRENCY = 8
 
 
-def _env_int(name: str, default: int, minimum: int = 1) -> int:
-    try:
-        return max(minimum, int(os.environ.get(name, default)))
-    except (TypeError, ValueError):
-        return default
-
-
 async def sweep_stale_connection_status() -> None:
     """Scheduled entrypoint: re-test every system_only connection whose cached
     status is stale past the TTL. Safe on a short APScheduler interval."""
@@ -79,9 +73,9 @@ async def sweep_stale_connection_status() -> None:
     from app.models.organization import Organization
     from app.services.connection_service import ConnectionService
 
-    ttl = _env_int("BOW_CONN_STATUS_TTL", _DEFAULT_TTL_SECONDS)
-    batch = _env_int("BOW_CONN_STATUS_SWEEP_BATCH", _DEFAULT_BATCH)
-    concurrency = _env_int("BOW_CONN_STATUS_SWEEP_CONCURRENCY", _DEFAULT_CONCURRENCY)
+    ttl = env_int("BOW_CONN_STATUS_TTL", _DEFAULT_TTL_SECONDS, 1)
+    batch = env_int("BOW_CONN_STATUS_SWEEP_BATCH", _DEFAULT_BATCH, 1)
+    concurrency = env_int("BOW_CONN_STATUS_SWEEP_CONCURRENCY", _DEFAULT_CONCURRENCY, 1)
     cutoff = datetime.utcnow() - timedelta(seconds=ttl)
     t0 = time.perf_counter()
 

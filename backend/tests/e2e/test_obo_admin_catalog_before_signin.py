@@ -26,7 +26,6 @@ Run:
       python -m pytest tests/e2e/test_obo_admin_catalog_before_signin.py -v -s
 """
 import uuid
-import asyncio
 
 import pytest
 
@@ -39,10 +38,7 @@ from app.models.connection_table import ConnectionTable
 from app.models.datasource_table import DataSourceTable
 from app.models.domain_connection import domain_connection
 from app.services.data_source_service import DataSourceService
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 async def _seed():

@@ -14,12 +14,9 @@ import pytest
 
 from app.ai.data_preview import resolve_preview_cell_chars
 from app.models.organization_settings import OrganizationSettings
+from tests.fixtures.http import auth_headers as _h
 
 KEY = "llm_preview_max_cell_chars"
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 @pytest.fixture

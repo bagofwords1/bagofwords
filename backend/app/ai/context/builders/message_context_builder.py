@@ -15,7 +15,6 @@ from sqlalchemy.orm import lazyload
 from app.models.completion import Completion
 from app.models.widget import Widget
 from app.models.step import Step
-from app.models.organization import Organization
 from app.ai.context.sections.messages_section import MessagesSection, MessageItem
 from app.models.entity import Entity
 from app.models.mention import Mention, MentionType
@@ -1050,6 +1049,10 @@ def _digest_notification_tool(tool_execution) -> str:
         if rj.get('error'):
             parts.append(f"error: {rj.get('error')}")
         return "; ".join(parts) if parts else "notified"
+    if name == 'react_to_message':
+        if rj.get('success'):
+            return f"reacted {rj.get('emoji')} to the user's message"
+        return f"error: {rj.get('error')}"
     return ""
 
 
@@ -1394,6 +1397,7 @@ class MessageContextBuilder:
             ToolExecution.id,
             ToolExecution.tool_name,
             ToolExecution.tool_action,
+            ToolExecution.kind,
             ToolExecution.arguments_json,
             ToolExecution.agent_execution_id,
             ToolExecution.plan_decision_id,
@@ -1436,6 +1440,9 @@ class MessageContextBuilder:
                 id=row.id,
                 tool_name=row.tool_name,
                 tool_action=row.tool_action,
+                # Decision steps are not tool calls: build_durable_transcript
+                # leaves them out by it.
+                kind=row.kind,
                 arguments_json=_json_value(row.arguments_json) or {},
                 agent_execution_id=row.agent_execution_id,
                 plan_decision_id=row.plan_decision_id,
@@ -2046,7 +2053,7 @@ class MessageContextBuilder:
                                     digest = _digest_artifact_settings_tool(tool_execution)
                                     if digest:
                                         tool_info += " - " + digest
-                                elif tool_execution.tool_name in ('send_email', 'notify') and tool_execution.result_json:
+                                elif tool_execution.tool_name in ('send_email', 'notify', 'react_to_message') and tool_execution.result_json:
                                     digest = _digest_notification_tool(tool_execution)
                                     if digest:
                                         tool_info += " - " + digest
@@ -2832,7 +2839,7 @@ class MessageContextBuilder:
                                 digest = _digest_artifact_settings_tool(tool_execution)
                                 if digest:
                                     tool_info += " - " + digest
-                            elif tool_execution.tool_name in ('send_email', 'notify') and tool_execution.result_json:
+                            elif tool_execution.tool_name in ('send_email', 'notify', 'react_to_message') and tool_execution.result_json:
                                 digest = _digest_notification_tool(tool_execution)
                                 if digest:
                                     tool_info += " - " + digest

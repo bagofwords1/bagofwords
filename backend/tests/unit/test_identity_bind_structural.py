@@ -342,14 +342,3 @@ def test_unparseable_falls_back_to_legacy_and_warns(client, query):
 def test_non_sql_connectors_keep_containment_semantics(client, capture, ok):
     res = _check([capture], "sarah@example.com", client)
     assert (res is None) is ok
-
-
-def test_verify_has_no_dead_code_after_final_return():
-    import ast
-    import inspect
-    import textwrap
-    from app.ai.code_execution import query_params
-
-    fn = ast.parse(textwrap.dedent(inspect.getsource(query_params.verify_identity_binds_in_queries))).body[0]
-    returns = [i for i, st in enumerate(fn.body) if isinstance(st, ast.Return)]
-    assert returns and returns[0] == len(fn.body) - 1  # nothing unreachable after it

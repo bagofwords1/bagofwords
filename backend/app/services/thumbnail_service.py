@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+from app.services.artifact_brand import logo_data_uri
 from app.services.artifact_libs import get_inline_scripts, get_ui_script
 from app.services.artifact_payload import ordered_visualizations, row_count_fields
 
@@ -322,6 +323,7 @@ class ThumbnailService:
                     mode=artifact.mode or "page",
                     runtime_version=int((artifact.content or {}).get("runtime_version") or 0),
                     ui_version=(artifact.content or {}).get("ui_version"),
+                    org_logo=await logo_data_uri(db, artifact_code),
                 )
 
                 # Delete old thumbnail if exists
@@ -411,6 +413,7 @@ class ThumbnailService:
                     mode="page",
                     runtime_version=int(content.get("runtime_version") or 0),
                     ui_version=content.get("ui_version"),
+                    org_logo=await logo_data_uri(db, content.get("code", "")),
                 )
                 self.delete_thumbnail(stem)
                 thumbnail_path = await self.generate_thumbnail(artifact_id=stem, html_content=html_content,
@@ -438,9 +441,13 @@ class ThumbnailService:
         mode: str = "page",
         runtime_version: int = 0,
         ui_version: int | None = None,
+        org_logo: Optional[str] = None,
     ) -> str:
         """Build HTML for thumbnail screenshot."""
         artifact_data = {
+            # The organization's logo as a data URI, for a page that carries
+            # its branding: this render has no network to fetch it with.
+            **({"org": {"logo": org_logo}} if org_logo else {}),
             "report": {
                 "id": report_id,
                 "title": report_title,

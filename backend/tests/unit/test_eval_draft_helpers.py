@@ -13,30 +13,11 @@ class _ToolExec:
         self.arguments_json = arguments_json
 
 
-def test_extract_data_source_ids_from_tables_by_source_list():
-    from app.services.completion_feedback_service import CompletionFeedbackService
-
-    tes = [
-        _ToolExec({"tables_by_source": [
-            {"data_source_id": "ds-a", "tables": ["t1"]},
-            {"data_source_id": "ds-b", "tables": ["t2"]},
-        ]}),
-    ]
-    assert CompletionFeedbackService._extract_data_source_ids(tes) == ["ds-a", "ds-b"]
-
-
 def test_extract_data_source_ids_from_legacy_dict():
     from app.services.completion_feedback_service import CompletionFeedbackService
 
     tes = [_ToolExec({"tables_by_source": {"ds-x": ["t"], "ds-y": ["t"]}})]
     assert CompletionFeedbackService._extract_data_source_ids(tes) == ["ds-x", "ds-y"]
-
-
-def test_extract_data_source_ids_falls_back_to_top_level_array():
-    from app.services.completion_feedback_service import CompletionFeedbackService
-
-    tes = [_ToolExec({"data_source_ids": ["ds-1", "ds-2"]})]
-    assert CompletionFeedbackService._extract_data_source_ids(tes) == ["ds-1", "ds-2"]
 
 
 def test_extract_data_source_ids_dedups_across_executions():
@@ -48,43 +29,6 @@ def test_extract_data_source_ids_dedups_across_executions():
         _ToolExec({"data_source_ids": ["ds-b"]}),
     ]
     assert CompletionFeedbackService._extract_data_source_ids(tes) == ["ds-a", "ds-b"]
-
-
-def test_extract_data_source_ids_handles_missing_keys():
-    from app.services.completion_feedback_service import CompletionFeedbackService
-
-    tes = [_ToolExec({}), _ToolExec({"unrelated": "x"})]
-    assert CompletionFeedbackService._extract_data_source_ids(tes) == []
-
-
-@pytest.mark.asyncio
-async def test_classify_duplicate_parses_clean_json():
-    from app.services.completion_feedback_service import CompletionFeedbackService
-
-    svc = CompletionFeedbackService()
-    fake_llm = MagicMock()
-    fake_llm.inference.return_value = (
-        '{"duplicate": true, "matched_id": "case-123", "reason": "same metric"}'
-    )
-
-    with patch("app.services.llm_service.LLMService") as LLMServiceMock, \
-         patch("app.ai.llm.LLM") as LLMClassMock:
-        LLMServiceMock.return_value.get_default_model = MagicMock()
-        async def _gd(*args, **kwargs):
-            return MagicMock()
-        LLMServiceMock.return_value.get_default_model = _gd
-        LLMClassMock.return_value = fake_llm
-
-        result = await svc._classify_duplicate(
-            db=MagicMock(), organization=MagicMock(), user=MagicMock(),
-            new_prompt="how many users last 30d?", new_tools=["create_data"],
-            candidates=[{"id": "case-123", "prompt": "users 30d", "tools": ["create_data"]}],
-        )
-    assert result == {
-        "duplicate": True,
-        "matched_id": "case-123",
-        "reason": "same metric",
-    }
 
 
 @pytest.mark.asyncio

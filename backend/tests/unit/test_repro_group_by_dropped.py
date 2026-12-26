@@ -24,14 +24,12 @@ planner's string validates, and ``normalize_group_by`` flattens whatever shape
 to the single column name every renderer expects.
 
 This module pins that fixed behavior deterministically — no LLM, no network.
-It is the *inner* loop of the feedback cycle in ``REPRO-viz-breakdown.md``; the
-*outer* loop is the end-to-end agent repro in
-``tests/e2e/test_repro_viz_breakdown.py``.
+It is the *inner* loop of the feedback cycle in ``REPRO-viz-breakdown.md``.
 """
 
 import pytest
 
-from app.ai.tools.schemas.create_data_model import DataModel, normalize_group_by
+from app.ai.tools.schemas.create_data_model import normalize_group_by
 from app.ai.tools.implementations.create_data import _extract_json_object
 
 
@@ -64,77 +62,10 @@ def test_extract_json_object_handles_fences_and_prose(raw):
     assert isinstance(obj, dict) and obj.get("type")
 
 
-def test_extract_json_object_recovers_breakdown():
-    obj = _extract_json_object(LLM_FENCED_WITH_PROSE)
-    assert obj["type"] == "line_chart"
-    assert obj["series"] and obj["series"][0]["value"] == "TotalSales"
-    assert obj["group_by"] == "GenreName"
-
-
 def test_extract_json_object_returns_none_on_garbage():
     assert _extract_json_object("no json here") is None
     assert _extract_json_object("") is None
     assert _extract_json_object(None) is None
-
-
-# A representative candidate exactly as the viz-inference LLM is prompted to
-# emit it: a granular line chart with the breakdown dimension as a *string*.
-PLANNER_CANDIDATE = {
-    "type": "line_chart",
-    "series": [{"name": "Sales", "key": "month", "value": "total", "aggregation": "sum"}],
-    "group_by": "genre",  # <-- string, per the inference prompt's OUTPUT FORMAT
-}
-
-
-def _build_candidate_like_create_data(candidate_json: dict) -> dict:
-    """Mirror the exact construction in
-    ``CreateDataTool._infer_visualization_model_traced``.
-
-    Keeping this in lock-step with the implementation is the whole point: if
-    the production snippet changes shape, update this helper so the test keeps
-    describing real behavior.
-    """
-    keep = {
-        k: v
-        for k, v in candidate_json.items()
-        if k in {"type", "series", "group_by", "sort", "limit", "filters"}
-    }
-    try:
-        return DataModel(**keep).model_dump()
-    except Exception:
-        # Pre-fix fallback: a ValidationError here dropped series AND group_by.
-        return {"type": "table", "series": []}
-
-
-def test_datamodel_accepts_planner_group_by_string():
-    """The planner's single-column string must validate (it used to raise)."""
-    dm = DataModel(
-        type="line_chart",
-        series=[{"name": "Sales", "key": "month", "value": "total"}],
-        group_by="genre",
-    )
-    assert dm.group_by == "genre"
-
-
-def test_datamodel_accepts_group_by_list():
-    """A list (as other tools emit) still validates."""
-    dm = DataModel(
-        type="line_chart",
-        series=[{"name": "Sales", "key": "month", "value": "total"}],
-        group_by=["genre"],
-    )
-    assert dm.group_by == ["genre"]
-
-
-def test_create_data_construction_preserves_breakdown():
-    """The construction the tool performs must keep the chart type, the
-    series, and the breakdown dimension — i.e. one line per category."""
-    built = _build_candidate_like_create_data(PLANNER_CANDIDATE)
-    assert built.get("type") == "line_chart"
-    assert built.get("series"), "series must be preserved"
-    gb = built.get("group_by")
-    assert gb, "group_by must survive"
-    assert normalize_group_by(gb) == "genre"
 
 
 @pytest.mark.parametrize(

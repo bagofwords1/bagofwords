@@ -34,10 +34,7 @@ from app.models.data_source import DataSource
 from app.models.datasource_table import DataSourceTable
 from app.models.organization import Organization
 from app.models.user import User
-
-
-def _run(coro):
-    return asyncio.run(coro)
+from tests.fixtures.aio import run as _run
 
 
 @pytest.fixture(scope="module")

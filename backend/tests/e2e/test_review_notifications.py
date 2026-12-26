@@ -17,7 +17,6 @@ import uuid
 from datetime import datetime
 
 import pytest
-from sqlalchemy import select
 
 from app.data_sources.clients.sqlite_client import SqliteClient
 from app.dependencies import async_session_maker
@@ -30,12 +29,9 @@ from app.models.review_item import (
     TYPE_INSTRUCTION_SUGGESTION, TYPE_LOW_CONFIDENCE, SEVERITY_WARNING,
 )
 from app.services.connection_service import ConnectionService
+from tests.fixtures.http import auth_headers as _h
 
 pytestmark = pytest.mark.e2e
-
-
-def _h(token, org_id):
-    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
 
 
 def table(name, *columns):

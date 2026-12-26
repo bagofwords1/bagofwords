@@ -87,15 +87,17 @@ class SandboxExecutionError(Exception):
 
 
 CONFINEMENT_REMEDY = (
-    "Upgrade the host kernel to Linux 6.7 or later (Landlock ABI 4), or set "
-    "BOW_SANDBOX_REQUIRE_LANDLOCK=0 to run generated code with the confinement "
-    "this host supports (see docs/design/code-execution-sandbox.md)."
+    "Upgrade the host kernel to Linux 6.7 or later (Landlock ABI 4), set "
+    "BOW_SANDBOX_REQUIRE_LANDLOCK=0, or set the organization's AI setting "
+    "'Landlock' to No to run generated code with the "
+    "confinement this host supports (see docs/design/code-execution-sandbox.md)."
 )
 
 
 class SandboxUnavailableError(SandboxExecutionError):
-    """The host cannot provide the confinement BOW_SANDBOX_REQUIRE_LANDLOCK
-    requires, so nothing was executed. Regenerating the code cannot fix that:
+    """The host cannot provide the confinement this run requires
+    (BOW_SANDBOX_REQUIRE_LANDLOCK, or the organization's
+    landlock setting), so nothing was executed. Regenerating the code cannot fix that:
     it is terminal for the retry loop, and the message tells the operator what
     to change."""
 
@@ -161,7 +163,9 @@ def required_confinement_problem(limits: Optional[SandboxLimits] = None) -> str:
 
 def startup_sandbox_problem() -> tuple[str, str]:
     """What startup should report about code execution on this host, as
-    (problem, remedy), or ("", "") when code can run. The remedy matches the
+    (problem, remedy), or ("", "") when code can run. Covers organizations
+    that follow the host's rule (the default); one set to No can still
+    run. The remedy matches the
     problem, so the in-process refusal never gets kernel advice."""
     from app.ai.code_execution.sandbox.config import inprocess_refusal_reason
 
