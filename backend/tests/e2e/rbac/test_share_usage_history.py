@@ -20,6 +20,7 @@ def bow(request: str) -> str:
 
 USAGE = bow('{"dataset":"runs","group_by":["user_name"],"metrics":[{"op":"count","name":"runs"}]}')
 PROMPTS = bow('{"dataset":"runs","columns":["user_name","prompt"]}')
+DASHBOARDS = bow('{"dataset":"artifacts","columns":["title","owner_email"]}')  # organization admins only
 # The prompt leaves the source here too, whatever the chart then calls it.
 RENAMED = ('def generate_df(ds_clients, excel_files):\n'
            '    df = ds_clients["bow"].execute_query({"dataset":"runs","columns":["prompt"]})\n'
@@ -52,9 +53,9 @@ class World:
     def h(self, who):
         return auth_headers(self.people[who]["token"], self.org)
 
-    def dashboard(self, charts: dict) -> str:
-        """The creator's published dashboard with these charts {title: code}."""
-        h, c = self.h("creator"), self.client
+    def dashboard(self, charts: dict, by="creator") -> str:
+        """`by`'s published dashboard with these charts {title: code}."""
+        h, c = self.h(by), self.client
         report = c.post("/api/reports", headers=h, json={"title": "Usage", "mode": "training",
                                                          "data_sources": [self.agent]}).json()["id"]
         c.put(f"/api/reports/{report}", headers=h, json={"mode": "training"})
@@ -75,8 +76,8 @@ class World:
         assert latest["status"] == "ready", latest
         return aid
 
-    def share(self, aid, *who, **extra):
-        out = self.client.put(f"/api/artifacts/{aid}/sharing", headers=self.h("creator"), json={
+    def share(self, aid, *who, by="creator", **extra):
+        out = self.client.put(f"/api/artifacts/{aid}/sharing", headers=self.h(by), json={
             "visibility": "shared", "user_ids": [self.people[w]["user_id"] for w in who], **extra})
         drain(self.spawned)
         return out
@@ -313,3 +314,20 @@ def test_a_refresh_keeps_it_shared_but_never_opens_an_older_release(world):
     refresh()
     assert world.opens(aid, "viewer") == 403
     assert world.opens(aid, "manager") == 200
+
+
+def test_the_admins_list_of_dashboards_is_not_shared_with_the_usage(world):
+    """bow.artifacts is for organization admins, whoever shares a chart of it."""
+    aid = world.dashboard({"Usage": USAGE, "Dashboards": DASHBOARDS}, by="admin")
+    shared = world.share(aid, "viewer", "manager", by="admin")
+    assert shared.status_code == 200, shared.text
+    assert shared.json()["usage_history"]["viewers_see"] == "some"
+    assert world.charts(aid, "admin")["Dashboards"] is not None
+    for who in ("viewer", "manager"):
+        charts = world.charts(aid, who)
+        assert charts["Usage"], who
+        assert charts["Dashboards"] is None, who
+
+    only = world.dashboard({"Dashboards": DASHBOARDS}, by="admin")
+    assert world.share(only, "viewer", by="admin").json()["usage_history"]["viewers_see"] == "none"
+    assert world.opens(only, "viewer") == 403

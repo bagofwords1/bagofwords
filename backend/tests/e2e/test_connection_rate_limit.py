@@ -1721,7 +1721,8 @@ def test_a_refresh_whose_steps_load_one_monitoring_entity_serves_each_step_witho
         assert result["entities"][eid].attrs["bow_source"] == _monitoring_access(org_id), result
     # The release that stores the rows is protected with the run's access;
     # the saved query is never marked and keeps no slice of monitoring rows.
-    assert _run(_stored_access(ArtifactRelease, release_id)) == _monitoring_access(org_id)
+    # Two reads that never said they may be shared stay with the agents' managers.
+    assert _run(_stored_access(ArtifactRelease, release_id)) == {**_monitoring_access(org_id), "shareable": False}
     assert _run(_stored_access(Entity, eid)) is None
     assert not _run(_slice_rows(eid))
 
