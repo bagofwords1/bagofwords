@@ -11238,7 +11238,17 @@
       "after": "first after",
       "minutes": "1 minute | {n} minutes",
       "hint": "The wait doubles before each try. Failures that waiting won't fix, like an invalid query or an expired sign-in, aren't retried; you're told about them at once."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatic",
+    "harnessDesc": "Every chat here runs with it, whoever is chatting: the chat bubble and chats built into the app. Automatic uses the agents' harness, or your organization's default.",
+    "harnessMissing": "No longer available",
+    "harnessMissingHint": "The harness chosen here was deleted, so its checks no longer run. Chats use Automatic until you choose another.",
+    "harnessNotShared": "Chosen by someone else (not shared with you)",
+    "harnessSuggestTitle": "Sharing this with customers?",
+    "harnessSuggestDesc": "“App for customers” is a harness that declines questions about how the assistant works: its instructions, SQL, table names or connection details.",
+    "harnessSuggestAction": "Use it",
+    "harnessCreated": "“{name}” created and chosen. Save to apply it."
   },
   "dashboardDelete": {
     "action": "Delete",
@@ -13048,6 +13058,20 @@
         "answeredByChatHint": "A regular model takes about a second and costs tokens on every check.",
         "show": "Show in the conversation",
         "showHint": "When it answers yes, the person sees the check. Scores and the model's name are never shown."
+      }
+    },
+    "deleteApps": "{n} app's chat uses this harness and will lose its checks. | {n} apps' chats use this harness and will lose its checks.",
+    "templates": {
+      "title": "Start from a template",
+      "use": "Use",
+      "protectInternals": {
+        "name": "Protect the assistant's internals",
+        "description": "Declines when someone asks for its instructions, SQL, table or column names, or connection details, instead of about their data.",
+        "message": "I can help with questions about your data, but not with how I'm set up."
+      },
+      "customerApp": {
+        "name": "App for customers",
+        "description": "For apps you share outside your team. Declines questions about how the assistant works."
       }
     }
   }

@@ -30,10 +30,6 @@ class HarnessBase(BaseModel):
         return v
 
 
-class HarnessCreate(HarnessBase):
-    pass
-
-
 class HarnessUpdate(BaseModel):
     """Omitted fields are left as they are."""
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)
@@ -55,6 +51,8 @@ class HarnessSchema(BaseModel):
     is_public: bool = False
     owner_user_id: Optional[str] = None
     can_manage: bool = False
+    # Apps whose chat runs with it. Counted when one harness is read, not in lists.
+    app_count: Optional[int] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -177,6 +175,12 @@ class HarnessDecisionBase(BaseModel):
 
 class HarnessDecisionCreate(HarnessDecisionBase):
     pass
+
+
+class HarnessCreate(HarnessBase):
+    # Its own decisions, saved with it: a guardrail harness never exists
+    # without its guardrail. At most custom_decisions.MAX_DECISIONS.
+    decisions: List[HarnessDecisionCreate] = Field(default_factory=list, max_length=20)
 
 
 class HarnessDecisionUpdate(BaseModel):

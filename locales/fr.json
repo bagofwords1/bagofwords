@@ -9296,7 +9296,17 @@
       "after": "la première après",
       "minutes": "1 minute | {n} minutes",
       "hint": "L'attente double avant chaque essai. Les échecs qu'attendre ne corrige pas, comme une requête invalide ou une connexion expirée, ne sont pas réessayés : vous êtes prévenu tout de suite."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automatique",
+    "harnessDesc": "Tous les chats ici l'utilisent, quelle que soit la personne : la bulle de chat et les chats intégrés à l'application. Automatique utilise le harness des agents, ou celui par défaut de votre organisation.",
+    "harnessMissing": "N'est plus disponible",
+    "harnessMissingHint": "Le harness choisi ici a été supprimé : ses vérifications ne s'exécutent plus. Les chats utilisent Automatique jusqu'à ce que vous en choisissiez un autre.",
+    "harnessNotShared": "Choisi par quelqu'un d'autre (non partagé avec vous)",
+    "harnessSuggestTitle": "Vous partagez ceci avec des clients ?",
+    "harnessSuggestDesc": "« Application pour clients » est un harness qui refuse les questions sur le fonctionnement de l'assistant : ses instructions, le SQL, les noms de tables ou les informations de connexion.",
+    "harnessSuggestAction": "L'utiliser",
+    "harnessCreated": "« {name} » créé et choisi. Enregistrez pour l'appliquer."
   },
   "dashboardStart": {
     "title": "Pas encore de tableau de bord ici",
@@ -10881,6 +10891,20 @@
         "answeredByChatHint": "Un modèle classique prend environ une seconde et consomme des jetons à chaque vérification.",
         "show": "Afficher dans la conversation",
         "showHint": "Quand la réponse est oui, la personne voit la vérification. Les scores et le nom du modèle ne sont jamais affichés."
+      }
+    },
+    "deleteApps": "Le chat de {n} application utilise ce harness et perdra ses vérifications. | Les chats de {n} applications utilisent ce harness et perdront ses vérifications.",
+    "templates": {
+      "title": "Partir d'un modèle",
+      "use": "Utiliser",
+      "protectInternals": {
+        "name": "Protéger le fonctionnement interne de l'assistant",
+        "description": "Refuse quand quelqu'un demande ses instructions, le SQL, des noms de tables ou de colonnes, ou des informations de connexion, au lieu de poser une question sur ses données.",
+        "message": "Je peux répondre aux questions sur vos données, mais pas sur la façon dont je suis configuré."
+      },
+      "customerApp": {
+        "name": "Application pour clients",
+        "description": "Pour les applications partagées hors de votre équipe. Refuse les questions sur le fonctionnement de l'assistant."
       }
     }
   }

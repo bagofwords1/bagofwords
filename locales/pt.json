@@ -9296,7 +9296,17 @@
       "after": "a primeira após",
       "minutes": "1 minuto | {n} minutos",
       "hint": "A espera dobra antes de cada tentativa. Falhas que esperar não resolve, como uma consulta inválida ou um login expirado, não são repetidas; você é avisado na hora."
-    }
+    },
+    "harnessLabel": "Harness",
+    "harnessAutomatic": "Automático",
+    "harnessDesc": "Todos os chats aqui usam este harness, seja quem for que esteja conversando: a bolha de chat e os chats integrados ao app. Automático usa o harness dos agentes ou o padrão da sua organização.",
+    "harnessMissing": "Não está mais disponível",
+    "harnessMissingHint": "O harness escolhido aqui foi excluído, então as verificações dele não são mais executadas. Os chats usam Automático até você escolher outro.",
+    "harnessNotShared": "Escolhido por outra pessoa (não compartilhado com você)",
+    "harnessSuggestTitle": "Vai compartilhar isto com clientes?",
+    "harnessSuggestDesc": "“App para clientes” é um harness que recusa perguntas sobre como o assistente funciona: instruções, SQL, nomes de tabelas ou dados de conexão.",
+    "harnessSuggestAction": "Usar",
+    "harnessCreated": "“{name}” criado e escolhido. Salve para aplicá-lo."
   },
   "dashboardStart": {
     "title": "Ainda não há um painel aqui",
@@ -10881,6 +10891,20 @@
         "answeredByChatHint": "Um modelo normal demora cerca de um segundo e gasta tokens em cada verificação.",
         "show": "Mostrar na conversa",
         "showHint": "Quando responde sim, a pessoa vê a verificação. As pontuações e o nome do modelo nunca são mostrados."
+      }
+    },
+    "deleteApps": "O chat de {n} app usa este harness e perderá as verificações dele. | Os chats de {n} apps usam este harness e perderão as verificações dele.",
+    "templates": {
+      "title": "Começar com um modelo",
+      "use": "Usar",
+      "protectInternals": {
+        "name": "Proteger os detalhes internos do assistente",
+        "description": "Recusa quando alguém pede instruções, SQL, nomes de tabelas ou colunas, ou dados de conexão, em vez de perguntar sobre os próprios dados.",
+        "message": "Posso ajudar com perguntas sobre os seus dados, mas não sobre como fui configurado."
+      },
+      "customerApp": {
+        "name": "App para clientes",
+        "description": "Para apps que você compartilha fora da sua equipe. Recusa perguntas sobre como o assistente funciona."
       }
     }
   }

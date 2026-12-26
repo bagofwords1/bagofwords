@@ -271,6 +271,9 @@
             <div class="p-6" data-testid="harness-delete-modal">
                 <h3 class="text-base font-semibold text-ink">{{ $t('harnesses.delete') }}</h3>
                 <p class="mt-2 text-sm text-ink-muted leading-relaxed">{{ $t('harnesses.deleteConfirm', { name: form.name }) }}</p>
+                <p v-if="appCount" class="mt-2 text-sm text-amber-700 dark:text-amber-400 leading-relaxed" data-testid="harness-delete-apps">
+                    {{ $t('harnesses.deleteApps', { n: appCount }, appCount) }}
+                </p>
                 <div class="mt-6 flex justify-end gap-2">
                     <UButton color="gray" variant="ghost" @click="showDelete = false">{{ $t('common.cancel') }}</UButton>
                     <UButton color="red" :loading="deleting" data-testid="harness-confirm-delete" @click="confirmDelete">{{ $t('common.delete') }}</UButton>
@@ -320,6 +323,8 @@ const deleting = ref(false)
 const showDelete = ref(false)
 const canManage = ref(true)
 const ownerId = ref<string | null>(null)
+// Apps whose chat runs with it: deleting it takes its checks off them.
+const appCount = ref(0)
 
 const form = reactive({
     name: '',
@@ -429,6 +434,7 @@ async function load() {
             const { data, error } = await useMyFetch(`/harnesses/${harnessId.value}`, { method: 'GET' })
             if (error.value || !data.value) { notFound.value = true; return }
             apply(data.value)
+            appCount.value = (data.value as any).app_count || 0
             openGroups.value = groups.value.filter(g => groupCount(g.settings)).map(g => g.key)
             if (canManage.value) await loadAccess()
         }
