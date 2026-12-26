@@ -31,12 +31,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import harness as harness_rules
 from app.errors import AppError, ErrorCode
 from app.models.harness import Harness
+from app.models.report_data_source_association import report_data_source_association
 from app.schemas.harness_schema import (
     HarnessAccess, HarnessAgentRef, HarnessAvailable, HarnessCreate, HarnessGrant,
     HarnessOption, HarnessOrgDefault, HarnessOrgDefaultUpdate, HarnessPrincipal, HarnessSchema, HarnessUpdate,
@@ -521,13 +522,19 @@ class HarnessService:
     # ── which harness a conversation uses ────────────────────────────────
 
     @staticmethod
-    def _report_agent_ids(report, data_source_ids: Optional[Sequence[str]] = None) -> List[str]:
-        if data_source_ids is not None:
-            return [str(i) for i in data_source_ids if i]
-        try:
-            return [str(d.id) for d in (getattr(report, "data_sources", None) or [])]
-        except Exception:
+    async def _report_agent_ids(db: AsyncSession, report) -> List[str]:
+        """The ids of the agents selected on this conversation. A streamed
+        turn loads its report without relationships, and an async session
+        cannot load one on access, so the ids are then read directly. An
+        error is the caller's to log: "no agents" would silently drop the
+        agents' harness and its checks."""
+        if report is None:
             return []
+        if "data_sources" not in inspect(report).unloaded:
+            return [str(d.id) for d in report.data_sources]
+        link = report_data_source_association
+        rows = await db.execute(select(link.c.data_source_id).where(link.c.report_id == str(report.id)))
+        return [str(i) for i in rows.scalars().all()]
 
     @staticmethod
     def _fits(harness: Harness, agent_ids: Sequence[str]) -> bool:
@@ -598,7 +605,7 @@ class HarnessService:
         deleted, lost its access or no longer fits is skipped, as a stale
         model id is."""
         try:
-            agent_ids = self._report_agent_ids(report)
+            agent_ids = await self._report_agent_ids(db, report)
             if getattr(report, "report_type", None) == "artifact_chat":
                 # The app's owner decides. The thread belongs to the viewer, so
                 # neither the message nor the thread's own choice is read.
@@ -657,7 +664,7 @@ class HarnessService:
         decides a run's behaviour, but an agent's guardrails hold whichever
         harness that is. Never raises."""
         try:
-            agent_ids = set(self._report_agent_ids(report)) if report is not None else set()
+            agent_ids = set(await self._report_agent_ids(db, report))
             if not agent_ids:
                 return {}
             others = [h for h in await self._all(db, organization)
