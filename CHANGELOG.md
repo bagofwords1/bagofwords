@@ -1,5 +1,24 @@
 # Release Notes
 
+## Version 0.0.663 (December 26, 2026)
+- Added a Dashboards tab to Monitoring: dashboards created, shared and public, with views and last viewed (#2321) — full admins only
+- Added "Who viewed it" to a dashboard's Analytics, with viewers' names (#2321) — full admins only
+- Added answers about the organization's dashboards in Training-mode chat and over MCP (#2321) — full admins only
+- Added choosing the harness an app's chat runs with (#2318) — app Settings → Viewers → Harness
+- Added "Clean context" to custom decisions: your own rule for what leaves the agent's context (#2320)
+- Added "Use model", "Add agent" and "Start fresh" to custom decisions, and a Decisions tab in the prompt box's harness window (#2305)
+- Added encrypted gateway headers to KMS Lighthouse connections behind an API gateway (#2312) — Advanced → Gateway headers
+- Added a Kind to each model of an LLM provider, so decision models can be tested and saved (#2316)
+- Added API key, session token and role sign-in for AWS Bedrock to onboarding (#2316)
+- Added the model that answered each check to the run trace (#2316)
+- Changed "Clean context" to cover every tool's results and instructions that do not apply, not only tables (#2318)
+- Changed decision steps in a conversation to hide scores and model names; people who manage settings or harnesses still see them (#2305)
+- Changed onboarding to require a passing model test and at least one chat model (#2316)
+- Fixed long results staying in the agent's context during a run after it had read them, or when asked not to keep them (#2317, #2319)
+- Fixed the default decision model not being clearable (#2317)
+- Fixed "New harness" missing from the prompt box when no harness exists (#2314)
+- Fixed adding an LLM provider again after deleting it (#2316)
+
 ## Version 0.0.662 (December 25, 2026)
 - Added Grafana Loki as a data source: search and count logs with LogQL (#2289)
 - Added Grafana Tempo as a data source: search traces and measure latency with TraceQL (#2290)
