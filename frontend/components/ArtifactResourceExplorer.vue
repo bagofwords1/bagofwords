@@ -4,7 +4,8 @@
     <section :class="embedded ? 'space-y-4' : 'p-4 sm:p-5 space-y-4 rounded-lg bg-white dark:bg-gray-900 max-h-[85vh] overflow-y-auto'" aria-labelledby="artifact-data-title">
       <header v-if="!embedded" class="flex items-center justify-between gap-4">
         <div><h2 id="artifact-data-title" class="text-base font-semibold">{{ t(view === 'analytics' ? 'artifactResources.analytics' : 'artifactResources.inspect') }}</h2>
-          <p class="text-xs text-ink-muted mt-0.5">{{ t(view === 'resources' ? 'artifactResources.readOnlyLabel' : 'artifactResources.readOnly') }}</p></div>
+          <p v-if="title" class="text-xs text-ink-muted mt-0.5"><bdi>{{ title }}</bdi></p>
+          <p v-else class="text-xs text-ink-muted mt-0.5">{{ t(view === 'resources' ? 'artifactResources.readOnlyLabel' : 'artifactResources.readOnly') }}</p></div>
         <UButton icon="i-heroicons-x-mark" color="gray" variant="ghost" :aria-label="t('common.close')" @click="$emit('close')" />
       </header>
       <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
@@ -60,15 +61,33 @@
         <div v-if="analytics?.daily?.length" class="space-y-2"><div v-for="day in analytics.daily" :key="day.date" class="flex items-center gap-3 text-xs"><span class="w-24">{{ day.date }}</span><div class="bg-blue-500 rounded h-4" :style="{width: `${Math.max(1, day.views / maxViews * 65)}%`}"/><span>{{ day.views }}</span></div></div>
         <p v-else class="text-sm text-ink-muted">{{ t('artifactResources.empty') }}</p>
         <dl v-if="analytics" class="flex gap-6 text-sm"><div v-for="surface in ['embedded','standalone']" :key="surface"><dt class="text-ink-muted">{{ t(`artifactResources.${surface}`) }}</dt><dd>{{ analytics.surfaces[surface] || 0 }}</dd></div></dl>
+        <!-- By name: the organization's admins only (the server decides). -->
+        <div v-if="analytics?.canSeeViewers" class="space-y-2" data-testid="analytics-viewers">
+          <h3 class="text-sm font-medium text-ink">{{ t('artifactResources.whoViewed') }}</h3>
+          <div v-if="viewers.length" class="border border-line rounded-lg overflow-hidden">
+            <table class="w-full text-sm nums">
+              <thead class="bg-surface-subtle text-xs text-ink-muted"><tr><th class="px-3 py-2 text-start font-medium">{{ t('artifactResources.person') }}</th><th class="px-3 py-2 text-end font-medium">{{ t('artifactResources.visits') }}</th><th class="px-3 py-2 text-start font-medium">{{ t('monitoring.dashboards.colLastViewed') }}</th></tr></thead>
+              <tbody class="divide-y divide-line"><tr v-for="viewer in viewers" :key="viewer.id">
+                <td class="px-3 py-2"><div class="text-ink">{{ viewer.name || viewer.email }}</div><div v-if="viewer.name" class="text-xs text-ink-muted">{{ viewer.email }}</div></td>
+                <td class="px-3 py-2 text-end text-ink">{{ n(viewer.visits) }}</td>
+                <td class="px-3 py-2 text-ink-2" :title="new Date(viewer.last_visited_at).toLocaleString()">{{ relativeTime(viewer.last_visited_at) }}</td>
+              </tr></tbody>
+            </table>
+          </div>
+          <p v-else-if="viewersLoaded" class="text-sm text-ink-muted">{{ t('artifactResources.noViewers') }}</p>
+          <UButton v-if="viewers.length < viewersTotal" size="xs" color="gray" variant="solid" :loading="viewersLoading" data-testid="analytics-viewers-more" @click="loadViewers">{{ t('artifactResources.moreViewers', { count: n(viewersTotal - viewers.length) }) }}</UButton>
+          <p class="text-xs text-ink-muted">{{ t('artifactResources.viewersNote') }}</p>
+        </div>
       </div>
     </section>
   </component>
 </template>
 <script setup lang="ts">
-const props = withDefaults(defineProps<{artifactId: string; view?: 'resources' | 'analytics'; embedded?: boolean}>(), {view: 'resources', embedded: false})
+const props = withDefaults(defineProps<{artifactId: string; view?: 'resources' | 'analytics'; embedded?: boolean; title?: string}>(), {view: 'resources', embedded: false, title: ''})
 const UModal = resolveComponent('UModal')
 defineEmits(['close'])
-const {t} = useI18n()
+const {t, n} = useI18n()
+const {relativeTime} = useRelativeTime()
 const {token} = useAuth()
 const {getErrorMessage} = useErrorMessage()
 const collection = ref(''), days = ref(30), filterField = ref(''), filterValue = ref('')
@@ -113,6 +132,23 @@ async function loadRows(cursor:string | null = null) {
   finally {if(request===generation)loading.value=false}
 }
 async function loadAnalytics(){const request=++analyticsGeneration;error.value='';analytics.value=null;try{const result=await api(`/analytics?days=${days.value}`);if(request===analyticsGeneration)analytics.value=result}catch(e:any){if(request===analyticsGeneration){analytics.value=null;error.value=getErrorMessage(e, t('artifactResources.failed'))}}}
+const viewers = ref<any[]>([]), viewersTotal = ref(0), viewersLoading = ref(false), viewersLoaded = ref(false)
+async function loadViewers() {
+  if (viewersLoading.value) return
+  viewersLoading.value = true
+  try {
+    const size = viewers.value.length ? 50 : 10
+    const result: any = await api(`/viewers?limit=${size}&offset=${viewers.value.length}`)
+    // Someone's visit may have moved them between pages: never list them twice.
+    const listed = new Set(viewers.value.map(v => v.id))
+    viewers.value = [...viewers.value, ...result.items.filter((v: any) => !listed.has(v.id))]
+    viewersTotal.value = result.items.length ? result.total_items : viewers.value.length
+    viewersLoaded.value = true
+  } catch (e: any) { error.value = getErrorMessage(e, t('artifactResources.failed')) }
+  finally { viewersLoading.value = false }
+}
+// The list is not bound to the chosen days: loaded once.
+watch(() => !!analytics.value?.canSeeViewers, allowed => { if (allowed && !viewersLoaded.value) loadViewers() })
 watch(order,()=>loadRows())
 watch(filterField,()=>{filterValue.value=''})
 watch(collection,()=>{filterField.value='';filterValue.value='';appliedField.value='';appliedValue.value=null;filterOpen.value=false;schemaOpen.value=false;nextCursor.value=null;rows.value=[];loadRows()})

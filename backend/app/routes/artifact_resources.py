@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from app.dependencies import get_async_db
 from app.models.artifact_resource import ArtifactView, ArtifactViewDay
 from app.schemas.artifact_resource_schema import ResourceChange, RecordRequest
+from app.schemas.dashboard_monitoring_schema import DashboardViewersPage
 from app.services.artifact_resource_service import ArtifactResources, fail, seal, unseal, digest
 from app.services.artifact_file_service import ArtifactFiles
 from app.services.artifact_admission import admit
@@ -326,6 +327,12 @@ async def _dashboard_editor(service) -> bool:
         return False
 
 
+async def _org_admin(service) -> bool:
+    from app.services.dashboard_access import is_org_admin
+
+    return bool(service.user) and await is_org_admin(service.db, service.artifact, service.user)
+
+
 @router.post("/views")
 async def view(payload: ViewInput, service=Depends(visibility_access)):
     if not service.owner and await _dashboard_editor(service):
@@ -397,7 +404,8 @@ async def view(payload: ViewInput, service=Depends(visibility_access)):
 
 @router.get("/analytics")
 async def analytics(days: int = Query(default=30, ge=1, le=366), service=Depends(visibility_access)):
-    if not service.owner and not await _dashboard_editor(service):
+    admin = await _org_admin(service)
+    if not admin and not service.owner and not await _dashboard_editor(service):
         fail("FORBIDDEN", "Only the report owner can inspect analytics", 403)
     since = (datetime.utcnow() - timedelta(days=days - 1)).date().isoformat()
     clause = (ArtifactViewDay.artifact_id == service.artifact.id, ArtifactViewDay.day >= since)
@@ -425,7 +433,23 @@ async def analytics(days: int = Query(default=30, ge=1, le=366), service=Depends
         "authenticatedViewers": viewers,
         "daily": [{"date": str(day), "views": count} for day, count in daily],
         "surfaces": dict(surfaces),
+        # Who the viewers are is for the organization's admins (GET /viewers).
+        "canSeeViewers": admin,
     }
+
+
+@router.get("/viewers", response_model=DashboardViewersPage)
+async def viewers(
+    limit: int = Query(default=10, ge=1, le=100), offset: int = Query(default=0, ge=0),
+    service=Depends(visibility_access),
+):
+    """Who opened the dashboard, by name: the organization's admins only, not
+    its owner or editors."""
+    from app.services.dashboard_monitoring import dashboard_viewers
+
+    if not await _org_admin(service):
+        fail("FORBIDDEN", "Only an organization admin can see who viewed a dashboard", 403)
+    return await dashboard_viewers(service.db, service.artifact.id, limit=limit, offset=offset)
 
 
 @router.get("/context")
