@@ -87,6 +87,9 @@ async def scores(db, run):
     results = []
     for entry in entries:
         evaluation = await db.get(TestRun, entry["eval_run_id"])
+        if evaluation is None:
+            results.append({**entry, "status": "error", "settled": True})
+            continue
         rows = (
             await db.execute(
                 select(
@@ -125,7 +128,7 @@ async def scores(db, run):
         )
     metrics["benchmarks"] = results
     candidate = results[0]
-    if candidate["status"] != "in_progress" and candidate["verified"] == candidate["total"] and candidate["cost_usd"]:
+    if candidate["status"] != "in_progress" and candidate["verified"] == candidate["total"] and candidate.get("cost_usd"):
         unit = candidate["cost_usd"] / candidate["total"]
         metrics["cost_per_1000_usd"] = unit * 1000
         volume, baseline = metrics.get("monthly_cases"), metrics.get("baseline_cost_per_case_usd")

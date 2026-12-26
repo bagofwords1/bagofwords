@@ -9,7 +9,7 @@
       <span class="ms-auto tabular-nums text-ink-muted">{{ t('traceModal.subAgents.steps') }} · {{ active.step }} / {{ last.total_steps }}</span>
     </figcaption>
     <div class="relative ms-11 me-3 h-36 cursor-crosshair outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-      role="slider" tabindex="0" :aria-label="t('modelTraining.loss')" :aria-valuemin="1"
+      role="slider" tabindex="0" :aria-label="t('modelTraining.loss')" :aria-valuemin="first"
       :aria-valuemax="last.step" :aria-valuenow="active.step" :aria-valuetext="active.step + ' · ' + format(active.loss)"
       @pointermove="inspect" @pointerleave="index = null" @blur="index = null"
       @keydown.left.prevent="shift(-1)" @keydown.right.prevent="shift(1)">
@@ -52,11 +52,15 @@ const interval = computed(() => {
   return Math.max(0.001, Number(((span || Math.max(...values.value) * .2) / 3).toPrecision(2)))
 })
 const upper = computed(() => Math.max(4, Math.ceil(Math.max(...values.value) / interval.value)) * interval.value)
-const x = (d: any) => 100 * (d.step - 1) / Math.max(1, (last.value.total_steps || last.value.step) - 1)
+// Decision runs record the untrained loss as step 0.
+const first = computed(() => props.curve[0].step)
+const x = (d: any) => 100 * (d.step - first.value) / Math.max(1, (last.value.total_steps || last.value.step) - first.value)
 const y = (loss: number) => 25 * (upper.value - loss) / interval.value
 const ticks = computed(() => {
   const n = last.value.total_steps || last.value.step
-  return Array.from({ length: Math.min(6, n) }, (_, i) => 1 + Math.round(i * (n - 1) / Math.max(1, Math.min(5, n - 1))))
+  const start = first.value
+  const gaps = Math.min(5, n - start)
+  return Array.from({ length: gaps + 1 }, (_, i) => start + Math.round(i * (n - start) / Math.max(1, gaps)))
 })
 const series = computed(() => [
   { key: 'loss', name: t('modelTraining.train'), color: '#2563eb', border: 'border-blue-600', dash: undefined },

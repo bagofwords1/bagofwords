@@ -1,8 +1,8 @@
 <template>
-  <section class="space-y-3 rounded-xl border border-line bg-surface p-4 text-sm">
+  <section class="space-y-3 border-t border-line pt-4 text-sm" data-testid="model-scope">
     <header class="flex flex-wrap items-center gap-2">
       <span class="font-medium text-ink">{{ t('agentsPage.title') }}</span>
-      <span v-if="ready" class="text-xs text-ink-muted">{{ t(run.general ? 'modelTraining.tuned' : 'modelTraining.scoped') }}</span>
+      <span v-if="ready && run.general" class="text-xs text-ink-muted">{{ t('modelTraining.tuned') }}</span>
       <div class="ms-auto flex gap-2" v-if="run.can_manage && run.recipe.provider === 'tinker'">
         <UButton v-if="['trained','retired'].includes(run.status)" color="blue" size="xs" @click="choose('deploy')">{{ t('modelTraining.deploy') }}</UButton>
         <template v-if="ready">
@@ -23,7 +23,6 @@
         <UIcon v-else-if="ready && run.can_manage && item.can_manage !== false" name="i-heroicons-plus" class="size-3 shrink-0" />
       </button>
     </div>
-    <p v-if="run.trained_at" class="text-xs text-ink-muted">{{ t('modelTraining.lastTrain') }} · {{ trainingTime(run.trained_at) }}</p>
     <UModal v-model="open" :prevent-close="busy">
       <div class="space-y-4 p-6">
         <h3 class="text-base font-semibold text-ink">{{ title }}</h3>
@@ -41,8 +40,6 @@
 </template>
 
 <script setup lang="ts">
-import { useTrainingTime } from '~/composables/useTrainingTime'
-const trainingTime = useTrainingTime()
 const { t } = useI18n()
 const props = defineProps<{run: any}>()
 const emit = defineEmits(['changed'])

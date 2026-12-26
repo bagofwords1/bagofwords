@@ -3,6 +3,9 @@
 import asyncio
 from unittest.mock import AsyncMock
 
+from fastapi import HTTPException
+
+from app.ai.model_router import assigned_agent_model
 from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.report import Report
@@ -111,6 +114,9 @@ def test_inherited_model_scope(
     path = f"model-training/runs/{rid}"
     original = request(trainer, "GET", path)
     assert original["can_train"] and not original["can_manage"]
+    # The rows are the trainer's own conversations: an administrator with every grant cannot read them.
+    assert request(trainer, "GET", path + "/examples")
+    request(admin, "GET", path + "/examples", 403)
     request(trainer, "POST", path + "/deploy", 403)
     request(trainer, "GET", path + "/adapter", 403)
     request(admin, "PUT", roles + "/" + role, resource_grants=[dict(grant, permissions=["view", "manage_models"])])
@@ -120,6 +126,30 @@ def test_inherited_model_scope(
     request(trainer, "POST", path + "/deploy")
     request(trainer, "POST", path + "/assignments", folder_ids=[root])
     request(trainer, "POST", path + "/promotion", 403, general=True)
+
+    # Viewers get the specialist on the agents they can open, and only there.
+    viewer, outsider = (invite_member(org_id=org, admin_token=admin) for _ in range(2))
+    reader = request(admin, "POST", roles, name="Readers", resource_grants=[dict(grant, permissions=["view"])])["id"]
+    request(
+        admin,
+        "POST",
+        f"organizations/{org}/role-assignments",
+        role_id=reader,
+        principal_type="user",
+        principal_id=viewer["user_id"],
+    )
+
+    async def routed(member):
+        async with async_session_maker() as db:
+            report = await db.get(Report, report_id)
+            report.mode, report.agent_folder_id, report.focused_data_source_ids = "chat", None, None
+            model = await assigned_agent_model(
+                db, await db.get(Organization, org), await db.get(User, member["user_id"]), report
+            )
+            return model and model.id
+
+    assert asyncio.run(routed(viewer)) == rid
+    assert asyncio.run(routed(outsider)) is None
     request(admin, "POST", path + "/promotion", general=True)
     request(admin, "POST", path + "/assignments", agent_ids=[eu])
     assignments = {row["agent_id"]: row["inherited"] for row in request(trainer, "GET", "model-training/assignments")}
@@ -138,13 +168,47 @@ def test_inherited_model_scope(
     request(admin, "GET", path, 403)
     assert rid not in {m["id"] for m in request(admin, "GET", "llm/models")}
     request(admin, "PUT", "organization/settings", config=preview)
-    asyncio.run(tinker.flag_unavailable(rid, org))
+
+    def health():
+        return {row["health"] for row in request(admin, "GET", "model-training/assignments")}
+
+    # A failed request disables the adapter only when it stays unreachable.
+    asyncio.run(tinker._confirm(rid, org, delay=0))
+    assert health() == {"healthy"}
+    with monkeypatch.context() as patch:
+        patch.setattr(tinker, "probe", AsyncMock(return_value={"health": "unavailable"}))
+        asyncio.run(tinker._confirm(rid, org, delay=0))
     assert {r["health"] for r in request(admin, "GET", "model-training/assignments")} == {"unavailable"}
     request(admin, "POST", path + "/deploy")
     assert {r["health"] for r in request(admin, "GET", "model-training/assignments")} == {"healthy"}
     request(admin, "POST", path + "/promotion", general=False)
     request(admin, "POST", path + "/undeploy")
     assert not request(admin, "GET", "model-training/assignments")
+
+
+def test_pii_policy_blocks_training_uploads(test_client, create_user, login_user, whoami):
+    """Uploads never pass the prompt redactor, so a policy that applies must stop them."""
+    identity = create_user()
+    token = login_user(identity["email"], identity["password"])
+    org = whoami(token)["organizations"][0]["id"]
+
+    def allowed(**policy):
+        response = test_client.put(
+            "/api/organization/settings",
+            headers={"Authorization": "Bearer " + token, "X-Organization-Id": org},
+            json={"config": {"pii_protection": policy}},
+        )
+        assert response.status_code == 200, response.text
+        try:
+            asyncio.run(service.check_privacy(org, "training-provider", ["agent"]))
+        except HTTPException as error:
+            assert error.status_code == 409
+            return False
+        return True
+
+    assert allowed(enabled=False)
+    assert not allowed(enabled=True)
+    assert allowed(enabled=False)
 
 
 def test_training_completion_delivery(

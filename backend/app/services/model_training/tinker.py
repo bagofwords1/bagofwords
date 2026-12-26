@@ -249,8 +249,38 @@ async def probe(provider, run):
         return {"health": "unavailable", "probe_ms": None, "probe_tokens_per_second": None}
 
 
+_confirming = set()
+
+
+def confirm_unavailable(model_id, org_id):
+    """Check in the background, so a brief outage does not retire the adapter."""
+    if model_id in _confirming:
+        return
+    _confirming.add(model_id)
+    task = asyncio.create_task(_confirm(model_id, org_id))
+    jobs._tasks.add(task)
+    task.add_done_callback(jobs._tasks.discard)
+    task.add_done_callback(lambda _: _confirming.discard(model_id))
+
+
+async def _confirm(model_id, org_id, attempts=2, delay=30):
+    from app.dependencies import async_session_maker
+
+    try:
+        for _ in range(attempts):
+            await asyncio.sleep(delay)
+            async with async_session_maker() as db:
+                run = await db.scalar(select(Run).where(Run.id == model_id, Run.organization_id == org_id))
+                provider = await db.get(LLMProvider, run.provider_id) if run else None
+            if not provider or (await probe(provider, run))["health"] == "healthy":
+                return
+        await flag_unavailable(model_id, org_id)
+    except Exception:
+        logging.getLogger(__name__).warning("Could not check adapter %s", model_id, exc_info=True)
+
+
 async def flag_unavailable(model_id, org_id):
-    """Stop new automatic requests after retries fail. Re-deploy probes before re-enabling."""
+    """Stop new automatic requests to a confirmed failure. Re-deploy probes before re-enabling."""
     from app.dependencies import async_session_maker
     from app.models.llm_model import LLMModel
 
@@ -268,5 +298,5 @@ async def flag_unavailable(model_id, org_id):
         await db.execute(update(LLMModel).where(LLMModel.id == model_id).values(is_enabled=False))
         run.status = "trained"
         run.metrics = {**run.metrics, "health": "unavailable"}
-        run.failure = "Inference unavailable after retries. Deploy again to check this adapter."
+        run.failure = "Inference unavailable. Deploy again to check this adapter."
         await db.commit()

@@ -1868,6 +1868,7 @@ class TestRunService:
         user_id: str,
         model_pk: Optional[str],
         small_model_pk: Optional[str],
+        routing_meta: Dict[str, Any],
         prompt_mode: Optional[str],
     ) -> None:
         """Run one eval case's agent to completion and evaluate its result.
@@ -1952,6 +1953,7 @@ class TestRunService:
                     clients=clients,
                     data_sources=run_agents,
                     build_id=str(build_id) if build_id else None,
+                    routing_meta=routing_meta,
                 )
                 await agent.main_execution()
 
@@ -2035,6 +2037,7 @@ class TestRunService:
                         clients=clients,
                         data_sources=run_agents,
                         build_id=str(build_id) if build_id else None,
+                        routing_meta=routing_meta,
                     )
                     await turn_agent.main_execution()
                     prev_system = next_system
@@ -2213,9 +2216,10 @@ class TestRunService:
                     model = await self.completions.llm_service.get_default_model_for_user(db, organization, current_user)
                 if prompt.model_id:
                     small_model = await self.completions.llm_service.get_default_model(db, organization, current_user, is_small=True)
+                    routing_meta = {}
                 else:
                     report = await db.get(Report, str(head.report_id))
-                    model, small_model, _ = await self.completions._resolve_completion_models(
+                    model, small_model, routing_meta = await self.completions._resolve_completion_models(
                         db, organization, current_user, report, None
                     )
                 if not model:
@@ -2401,6 +2405,7 @@ class TestRunService:
                     user_id=str(current_user.id),
                     model_pk=str(model.id) if model else None,
                     small_model_pk=str(small_model.id) if small_model else None,
+                    routing_meta=routing_meta,
                     prompt_mode=prompt.mode,
                 ))
                 watches.append({

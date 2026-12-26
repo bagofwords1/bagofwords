@@ -207,8 +207,9 @@ async def examples(
     current_user: User = Depends(current_user),
 ):
     run = await service.get_run(db, organization, current_user, run_id, with_dataset=True, permission=scope.TRAIN)
-    if run.recipe.get("step_id") and run.created_by != current_user.id:
-        raise HTTPException(403, "Only the training author may review Step examples")
+    # Every row comes from the author's own conversations or results.
+    if run.created_by != current_user.id:
+        raise HTTPException(403, "Only the training author may review examples")
     if run.recipe.get("model_type") == "decision":
         import json
 

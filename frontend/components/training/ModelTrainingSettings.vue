@@ -16,16 +16,16 @@
           :class="current?.id === r.id ? 'border-blue-200 bg-blue-50/70 dark:border-blue-800 dark:bg-blue-950/40' : 'border-transparent hover:bg-surface-subtle'"
           :aria-pressed="current?.id === r.id" @click="emit('select', r.id)">
           <bdi class="line-clamp-2 text-sm font-medium leading-5 text-ink">{{ r.name }}</bdi>
-          <div class="my-1.5 truncate text-xs text-ink-muted">{{ r.recipe?.model_type === 'decision' ? t('modelTraining.decision') : r.recipe?.base_model?.split('/').pop() }}</div>
-          <div class="flex items-center gap-1.5 text-xs text-ink-2">
+          <div class="mt-1.5 flex items-center gap-1.5 text-xs text-ink-2">
             <span class="size-1.5 rounded-full" :class="dot(r.status)" />{{ t('modelTraining.' + r.status) }}
             <time v-if="r.created_at" class="ms-auto text-ink-muted">{{ trainingTime(r.created_at, true) }}</time>
           </div>
         </button>
       </div>
       <div v-if="current" :key="current.id" class="min-w-0 space-y-4">
-        <ModelScope :run="current" @changed="reload(); emit('changed')" />
-        <ModelTrainingCard :initial="current" />
+        <ModelTrainingCard :initial="current">
+          <ModelScope :run="current" @changed="reload(); emit('changed')" />
+        </ModelTrainingCard>
       </div>
     </div>
     <div v-else-if="loaded && !error" class="grid justify-items-center gap-3 rounded-xl border border-dashed border-line py-16 text-sm text-ink-muted">

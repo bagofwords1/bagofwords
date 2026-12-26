@@ -206,6 +206,8 @@ async def prepare(db, org, user, report, spec):
             "context_window": cfg.get("context_window", 2048),
         }
     )
+    if provider:
+        await check_privacy(org.id, provider.id, agents)
     recipe.update(model_type=spec.model_type, folder_ids=folders, selected_agent_ids=sorted(set(spec.agent_ids)))
     if remote:
         recipe.update(
@@ -382,6 +384,7 @@ def view(run):
             "metrics",
             "failure",
             "output_model_id",
+            "started_at",
             "trained_at",
             "created_at",
             "updated_at",
@@ -389,7 +392,22 @@ def view(run):
     }
 
 
+async def check_privacy(org_id, provider_id, agents):
+    """Training uploads bypass the LLM client, where PII policies redact prompts."""
+    from app.ai.llm.pii.loader import load_policies_for_org, load_redactor_for_org_checked
+    from app.dependencies import async_session_maker
+
+    _, known = await load_redactor_for_org_checked(org_id, async_session_maker)
+    policies = await load_policies_for_org(org_id, async_session_maker)
+    if not known or (policies and policies.for_call(provider_id, tuple(agents))):
+        raise HTTPException(
+            409, "A PII policy covers this data, and training uploads are not redacted. Exempt the provider and agents first."
+        )
+
+
 async def submit(db, run):
+    if run.status == "draft" and run.recipe.get("model_type") != "decision":
+        await check_privacy(run.organization_id, run.provider_id, run.agent_ids)
     if run.recipe.get("provider") == "tinker":
         return await tinker.start(db, run)
     if run.recipe.get("model_type") == "decision":

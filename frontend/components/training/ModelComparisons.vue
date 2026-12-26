@@ -67,7 +67,7 @@
           <tr>
             <th class="py-2 text-start font-medium">{{ t('modelTraining.model') }}</th>
             <th
-              v-for="title in [metric, 'coverage', 'latency', 'perThousand']"
+              v-for="title in columns"
               :key="title"
               class="ps-3 text-end font-medium"
             >
@@ -88,6 +88,7 @@
             <template v-if="row.status === 'complete'">
               <td class="ps-3 text-end">{{ pct(row.correct / total) }}</td>
               <td
+                v-if="incomplete"
                 class="ps-3 text-end"
                 :class="{ 'font-medium text-amber-700 dark:text-amber-400': row.answered < total }"
               >
@@ -98,24 +99,18 @@
               </td>
               <td class="ps-3 text-end">{{ money(row.cost_per_1000_usd) }}</td>
             </template>
-            <td v-else colspan="4" role="status" class="ps-3 text-end text-ink-2">
+            <td v-else :colspan="columns.length" role="status" class="ps-3 text-end text-ink-2">
               {{ t('modelTraining.' + row.status) }}
               <bdi v-if="row.status === 'running'">{{ num(row.processed || 0) }}/{{ num(total) }}</bdi>
             </td>
           </tr>
         </tbody>
       </table>
-      <p class="mt-1 text-xs text-ink-muted">{{ t('modelTraining.compareNote') }}</p>
+      <p v-if="incomplete" class="mt-1 text-xs text-ink-muted">{{ t('modelTraining.compareNote') }}</p>
     </div>
     <div v-for="row in finished" :key="row.id" class="space-y-1 text-xs text-ink-2">
       <div class="flex flex-wrap items-center gap-2">
         <bdi class="font-medium">{{ row.name }}</bdi>
-        <span v-if="row.answered < total" class="text-amber-700 dark:text-amber-400">{{
-          t('modelTraining.partial')
-        }}</span>
-        <span v-if="row.estimated_usd != null"
-          >{{ t('modelTraining.cost') }} · {{ money(row.estimated_usd) }}</span
-        >
         <span v-if="row.projected_monthly_savings_usd != null"
           >{{ t('modelTraining.monthlySavings') }} · {{ money(row.projected_monthly_savings_usd) }}</span
         >
@@ -185,7 +180,12 @@ const results = computed(() => Object.values<any>(props.run.metrics.comparisons 
 const planned = computed(() =>
   ['draft', 'training'].includes(props.run.status) ? props.run.metrics.comparison_estimates || [] : [],
 )
-const finished = computed(() => results.value.filter((row) => row.status === 'complete'))
+const complete = computed(() => results.value.filter((row) => row.status === 'complete'))
+const finished = computed(() =>
+  complete.value.filter((row) => (row.disagreements && props.run.is_author) || row.projected_monthly_savings_usd != null),
+)
+const incomplete = computed(() => complete.value.some((row) => row.answered < total.value))
+const columns = computed(() => [metric.value, ...(incomplete.value ? ['coverage'] : []), 'latency', 'perThousand'])
 const busy = computed(() => results.value.some((row) => ['queued', 'running'].includes(row.status)))
 const student = computed(() => ({
   ...props.run.metrics.evaluation,

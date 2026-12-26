@@ -1792,11 +1792,8 @@ class LLM:
                         await asyncio.sleep(delay)
                         continue
                     if self.provider == "tinker" and _is_transient_llm_error(e, provider=self.provider, model=target_model_id):
-                        from app.services.model_training.tinker import flag_unavailable
-                        try:
-                            await flag_unavailable(self.model.id, self.model.organization_id)
-                        except Exception:
-                            logger.warning("Could not update adapter health")
+                        from app.services.model_training.tinker import confirm_unavailable
+                        confirm_unavailable(self.model.id, self.model.organization_id)
                     span.set_status(StatusCode.ERROR, str(e))
                     span.record_exception(e)
                     raise RuntimeError(
