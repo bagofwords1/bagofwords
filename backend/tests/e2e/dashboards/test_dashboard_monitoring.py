@@ -194,3 +194,109 @@ def test_the_agent_filter_narrows_the_totals_and_the_rows_alike(corpus, corpus_r
         page = _page(test_client, corpus, data_source_ids=agent)
         assert (sales in {i["id"] for i in page["items"]}) is listed
         assert page["totals"]["published"] == page["total_items"]
+
+
+def _bow(corpus, corpus_rows, person="admin", **request):
+    """bow.artifacts, asked as chat's generated code asks it."""
+    import asyncio
+
+    from app.dependencies import async_session_maker
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.bow_source_service import BowSourceService
+
+    async def go():
+        async with async_session_maker() as db:
+            return await BowSourceService().query(
+                db, await db.get(Organization, corpus.cast.org_id), await db.get(User, corpus.cast.id(person)),
+                {"dataset": "artifacts", **request})
+    return asyncio.run(go())
+
+
+@pytest.mark.e2e
+def test_chat_reads_the_same_dashboards_as_the_tab(corpus, corpus_rows, test_client):
+    sales, stock, deck = (own(corpus_rows, corpus, k) for k in (SALES, STOCK, DECK))
+    publish(sales)
+    publish(stock)
+    assert share(test_client, corpus, stock, "public").status_code == 200
+    _past_views(corpus_rows, sales, days_ago=2, views=5)
+    _past_views(corpus_rows, sales, days_ago=29, views=3)
+    _past_views(corpus_rows, sales, days_ago=30, views=100)  # the day before a 30-day window
+
+    df = _bow(corpus, corpus_rows, columns=["artifact_id", "title", "reach", "views"])
+    rows = {r["artifact_id"]: r for r in df.to_dict("records")}
+    today = datetime.utcnow().date()
+    tab = _rows(test_client, corpus, start_date=(today - timedelta(days=29)).isoformat(), end_date=today.isoformat())
+    assert {i: (r["title"], r["reach"], r["views"]) for i, r in rows.items()} == {
+        i: (r["title"], r["shared_with"]["kind"], r["views"]) for i, r in tab.items()}
+    assert deck not in rows and "draft" in df.attrs["bow_notice"]
+    assert rows[sales]["views"] == 8
+
+    by_reach = _bow(corpus, corpus_rows, group_by=["reach"], sort=[{"field": "views"}],
+                    metrics=[{"op": "count", "name": "n"}, {"op": "sum", "field": "views", "name": "views"}])
+    counted = {r["reach"]: r["n"] for r in by_reach.to_dict("records")}
+    assert counted == {kind: sum(r["reach"] == kind for r in rows.values()) for kind in counted}
+    assert by_reach["views"].sum() == sum(r["views"] for r in rows.values())
+    assert list(by_reach["views"]) == sorted(by_reach["views"], reverse=True)
+
+    nothing = _bow(corpus, corpus_rows, query="no dashboard is called this")
+    assert nothing.empty and "0 rows" in nothing.attrs["bow_notice"]
+    total = _bow(corpus, corpus_rows, query="no dashboard is called this", metrics=[{"op": "count", "name": "n"}])
+    assert total.to_dict("records") == [{"n": 0}]
+    with pytest.raises(ValueError, match="Available"):
+        _bow(corpus, corpus_rows, columns=["viewer_name"])
+
+
+@pytest.mark.e2e
+def test_chat_shows_dashboards_to_full_admins_only(corpus, corpus_rows, test_client):
+    from tests.mocks.bow_mcp_client import BowMCPClient
+
+    publish(own(corpus_rows, corpus, SALES))
+    _bow(corpus, corpus_rows)
+    # bow_scoped may read runs, so it is this table's own rule that refuses it.
+    with pytest.raises(PermissionError, match="admins only"):
+        _bow(corpus, corpus_rows, "bow_scoped")
+    for person, allowed in (("admin", True), ("bow_scoped", False)):
+        headers = as_(corpus, person)
+        c = BowMCPClient(test_client, bearer=headers["Authorization"].removeprefix("Bearer "), org_id=corpus.cast.org_id)
+        report = c.call("create_report", {"title": "Dashboards"})
+        assert report.ok, report.summary()
+        found = c.call("get_context", {"report_id": report.payload["report_id"], "patterns": ["bow\\."]})
+        assert found.ok, found.summary()
+        names = {t["name"] for s in found.payload["data_sources"] if s["id"] == "builtin:bow" for t in s["tables"]}
+        assert "bow.runs" in names, person
+        assert ("bow.artifacts" in names) is allowed, person
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("person,allowed", [("admin", True), ("bow_scoped", False)])
+def test_chat_saves_a_table_of_dashboards(
+    corpus, corpus_rows, test_client, monkeypatch, create_llm_provider_and_models, person, allowed,
+):
+    from app.ai.llm import LLM
+    from app.ai.llm.types import TextDeltaEvent
+    from tests.mocks.bow_mcp_client import BowMCPClient
+
+    sales = own(corpus_rows, corpus, SALES)
+    publish(sales)
+    # Only the model is scripted; the context, the code's run, the access
+    # check and the saved table are the real ones.
+    monkeypatch.setenv("OPENAI_API_KEY_TEST", "test-provider-key")
+    token = as_(corpus, "admin")["Authorization"].removeprefix("Bearer ")
+    create_llm_provider_and_models(user_token=token, org_id=corpus.cast.org_id)
+    request = {"dataset": "artifacts", "columns": ["artifact_id", "title", "created_at", "reach", "views", "last_viewed_at"]}
+    code = f'def generate_df(ds_clients, excel_files):\n    return ds_clients["bow"].execute_query({request!r})\n'
+
+    async def scripted_llm(self, *args, **kwargs):
+        yield TextDeltaEvent(text=code)
+    monkeypatch.setattr(LLM, "inference_stream_v2", scripted_llm)
+
+    c = BowMCPClient(test_client, bearer=as_(corpus, person)["Authorization"].removeprefix("Bearer "),
+                     org_id=corpus.cast.org_id)
+    report = c.call("create_report", {"title": "Dashboards"})
+    assert report.ok, report.summary()
+    result = c.call("create_data", {"report_id": report.payload["report_id"], "prompt": "Which dashboards are shared?",
+                                    "tables": [{"data_source_id": "builtin:bow", "tables": ["bow.artifacts"]}]})
+    assert result.ok is allowed, result.summary()
+    if allowed:
+        assert sales in {row["artifact_id"] for row in result.payload["data_preview"]["rows"]}

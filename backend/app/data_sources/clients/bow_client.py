@@ -131,7 +131,8 @@ class BowClient:
     relative_date_hint = "BOW: time_range={'relative':'7d'} is resolved on each execution; do not freeze today's date."
     description = '''BOW internal training data. Use ONLY execute_query with a Python dict (never SQL).
 Example: ds_clients["bow"].execute_query({"dataset":"runs", "query":"tool:create_data tool.status:error", "time_range":{"relative":"7d"}}).
-Datasets: runs (one row/run), tool_calls (one row/call). query uses the Diagnosis grammar: status:error, feedback:negative,
+Datasets: runs (one row/run), tool_calls (one row/call), artifacts (one row/published dashboard, organization admins only;
+its own rules are in the bow.artifacts table description). For runs and tool_calls, query uses the Diagnosis grammar: status:error, feedback:negative,
 judge.confidence:<3, agent:"Name", tool:create_data tool.status:error, table:customers, tool.args:region.
 Bare words search the prompt and error messages only; a bare id (uuid) searches the ids (see the id entry below).
 columns selects fields; omit it for defaults. Select only relevant columns, not the entire schema catalog.

@@ -570,6 +570,9 @@ class BowSourceService:
             start, end = _utc_naive(r.start), _utc_naive(r.end)
         if not timedelta(0) < end - start <= timedelta(days=366):
             raise ValueError("Time range must be positive and at most 366 days")
+        if q.dataset == "artifacts":
+            from app.services.bow_artifacts import query_artifacts
+            return await query_artifacts(db, organization, user, q, start, end)
         p = RunQueryParams(q=q.query, start=start, end=end, tz_offset_minutes=q.tz_offset_minutes)
         p.folder_report_ids = await readable_reports(db, organization, user, scope.data_source_ids)
         assoc = execution_links()

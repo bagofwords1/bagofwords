@@ -92,7 +92,8 @@ class CreateDataMCPTool(MCPTool):
         "Use this for final results you want to save. "
         "Tables are auto-discovered from prompt if not provided. "
         "Authorized agent managers can query builtin:bow tables bow.runs and bow.tool_calls "
-        "for historical questions, usage metrics, and tool execution evidence. Discover them "
+        "for historical questions, usage metrics, and tool execution evidence; organization admins also "
+        "bow.artifacts for dashboards, their sharing and views. Discover them "
         "with get_context; access is scoped to the caller. "
         "Call create_report first if no report_id is available."
     )

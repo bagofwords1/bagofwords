@@ -1174,15 +1174,21 @@ class SchemaContextBuilder:
             if bow_allowed and (not ds_filter or SOURCE_ID in ds_filter):
                 bow_tables = []
                 bow_patterns = compile_bounded_all(name_patterns)
-                for name, columns in catalog().items():
+                from app.services import bow_artifacts
+                tables = catalog()
+                if await bow_artifacts.may_read(self.db, self.organization, self.user):
+                    tables["bow.artifacts"] = list(bow_artifacts.COLUMNS)
+                for name, columns in tables.items():
                     if table_names and name not in table_names:
                         continue
                     if name_patterns and not any(p.search(name) for p in bow_patterns):
                         continue
+                    artifacts = name == "bow.artifacts"
                     bow_tables.append(PromptTable(
-                        name=name, columns=[PromptTableColumn(name=c, dtype=column_type(c)) for c in columns],
+                        name=name, columns=[PromptTableColumn(name=c, dtype=bow_artifacts.COLUMNS[c] if artifacts else column_type(c))
+                                            for c in columns],
                         pks=[], fks=[], connection_name="bow", connection_type="bow",
-                        description="One row per " + ("run" if name == "bow.runs" else "tool call") + ". " + BowClient.description,
+                        description=bow_artifacts.DESCRIPTION if artifacts else "One row per " + ("run" if name == "bow.runs" else "tool call") + ". " + BowClient.description,
                     ))
                 ds_sections.append(TablesSchemaContext.DataSource(
                     info=DataSourceSummarySchema(id=SOURCE_ID, name="BOW", type="bow", context=BowClient.description_for(getattr(self.report, "id", None))),

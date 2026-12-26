@@ -121,7 +121,8 @@ class GetContextTool(MCPTool):
         "Useful for searching or explaining metadata. "
         "Optionally filter by regex patterns. Authorized agent managers also see builtin:bow "
         "tables bow.runs and bow.tool_calls for usage, historical prompts, and execution analysis "
-        "through create_data, scoped to their management permissions. "
+        "through create_data, scoped to their management permissions; organization admins also see "
+        "bow.artifacts (published dashboards, their sharing and views). "
         "Agents may also expose external tools (MCP servers / custom APIs), listed here by name only — "
         "call list_agent_tools to get their full input schemas before invoking them with execute_mcp."
     )
