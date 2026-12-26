@@ -611,12 +611,13 @@ async def run_publish(release_id: str, *, keep_failed: bool = False) -> None:
 
     failures: list[StepFailure] = []
     done: set[str] = set()
+    history: dict[str, str] = {}  # what each copy read of the run history (usage_sharing)
     beating = asyncio.create_task(_keep_beating(str(release_id)))
     try:
         while True:
             async with async_session_maker() as db:
                 outcome = await _run_copies(db, str(release_id), failures=failures, done=done,
-                                            keep_failed=keep_failed)
+                                            keep_failed=keep_failed, history=history)
             if outcome is not _NEXT_SESSION:
                 break
         if outcome is None:
@@ -632,7 +633,7 @@ async def run_publish(release_id: str, *, keep_failed: bool = False) -> None:
     recorded = [f.as_dict() for f in failures] or None
     async with async_session_maker() as db:
         if outcome is None:
-            if await _go_live(db, str(release_id), step_failures=recorded):
+            if await _go_live(db, str(release_id), step_failures=recorded, history=history):
                 return
             outcome = _ABANDONED
         await _fail(db, str(release_id), None if outcome is _ABANDONED else outcome, step_failures=recorded)
@@ -666,7 +667,7 @@ async def _beat(db, release_id: str) -> bool:
 
 
 async def _run_copies(db, release_id: str, *, failures: list | None = None, done: set | None = None,
-                      keep_failed: bool = False):
+                      keep_failed: bool = False, history: dict | None = None):
     """None when every copy ran, else the reason (or _ABANDONED, or
     _NEXT_SESSION: see run_release_copies). Each step commits as it goes:
     nothing reads a release before it goes live, and a failure deletes every
@@ -709,13 +710,14 @@ async def _run_copies(db, release_id: str, *, failures: list | None = None, done
                                    user_id=publisher_id)
 
     return await run_release_copies(db, release, publisher, organization, before_step=beat, after_step=write,
-                                    failures=failures, done=done, keep_failed=keep_failed, record_usage=record)
+                                    failures=failures, done=done, keep_failed=keep_failed, record_usage=record,
+                                    history=history)
 
 
 async def run_release_copies(db, release: ArtifactRelease, run_user: User, organization, *,
                              after_step, before_step=None, failures: list | None = None,
                              done: set | None = None, keep_failed: bool = False, record_usage=None,
-                             only_steps: set | None = None):
+                             only_steps: set | None = None, history: dict | None = None):
     """Run every copied default step of `release` with `run_user`'s
     credentials, what a step loads first: Publish's run, and a refresh's
     (phase 6). `after_step(step, data, params)` is handed each result --
@@ -736,7 +738,10 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     writes it, so the tables it read are recorded in the same commit.
 
     `only_steps`, when given, runs just those steps (still in dependency
-    order); a step they load that is not among them is read as stored."""
+    order); a step they load that is not among them is read as stored.
+
+    `history`, when given, is filled with what each executed step read of the
+    run history: {step id: kind} (usage_sharing.classify_step)."""
     from app.ai.code_execution.query_params import missing_required_inputs
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
     from app.services.dashboard_runs import (in_dependency_order, loaded_input_wait, needs_input_frame,
@@ -745,6 +750,7 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     from app.services.data_source_service import DataSourceService
     from app.services.exec_context import ExecContext
     from app.services.step_service import StepService
+    from app.services.usage_sharing import classify_step, start_step
 
     release_id = str(release.id)
     org_settings = await organization.get_settings(db)
@@ -835,8 +841,12 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
                     db, step, stored=step.applied_params, run_user=run_user,
                     organization_id=str(release.organization_id), specs=specs)
                 queries: list | None = [] if record_usage is not None else None
+                if history is not None:
+                    start_step(release)
                 data = await service._execute_step_code(db, step, ctx, db_clients=clients, params=params,
                                                         param_specs=specs, captured_queries=queries)
+                if history is not None:
+                    classify_step(release, step, history, lookup)
                 if queries:
                     await record_usage(step, queries, [str(ds.id) for ds in sources])
         except Exception as e:
@@ -903,7 +913,8 @@ async def _frozen_rows_producer(db, release: ArtifactRelease) -> str | None:
     return str(report.user_id) if report is not None and report.user_id else None
 
 
-async def _go_live(db, release_id: str, *, step_failures: list | None = None) -> bool:
+async def _go_live(db, release_id: str, *, step_failures: list | None = None,
+                   history: dict | None = None) -> bool:
     """The switch: this release live, every other one of the dashboard gone,
     in one transaction under the dashboard's row lock -- so a publish that
     goes live right after never deletes this one, nor this one it. False
@@ -930,6 +941,9 @@ async def _go_live(db, release_id: str, *, step_failures: list | None = None) ->
         await _fail(db, release_id, "A public dashboard cannot show monitoring data; change its sharing and "
                                     "publish again.")
         return True
+
+    from app.services.usage_sharing import with_kinds
+    release.bow_source_access = with_kinds(release.bow_source_access, history)
 
     # Whose run the stored rows are (collab01): a page reran every copy as
     # the publisher; a deck is frozen -- nothing ran, its rows stay the run

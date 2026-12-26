@@ -162,11 +162,11 @@ async def per_reader(db, artifact: Artifact, release) -> bool:
 # ── who ──────────────────────────────────────────────────────────────────
 
 async def _can_open(db, artifact: Artifact, release, user: User) -> bool:
-    from app.services.bow_source_access import assert_read
     from app.services.dashboard_access import can_edit, check_visibility
+    from app.services.usage_sharing import assert_open
 
     try:
-        await assert_read(db, release.bow_source_access, user)
+        await assert_open(db, release, user)
         if not await can_edit(db, artifact, user):
             await check_visibility(db, artifact, user)
         return True

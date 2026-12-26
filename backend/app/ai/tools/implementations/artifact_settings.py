@@ -454,7 +454,7 @@ class ArtifactSettingsTool(Tool):
                 try:
                     shared = await dashboard_settings_service.dashboard_for(
                         db, str(artifact.id), user, organization, dashboard_access.CAP_SHARE)
-                    await dashboard_settings_service.set_sharing(
+                    saved = await dashboard_settings_service.set_sharing(
                         db, shared, visibility=visibility, user_ids=viewer_ids, group_ids=None,
                         current_user=user, organization=organization, before_publish=publishing)
                 except Exception as e:
@@ -463,6 +463,14 @@ class ArtifactSettingsTool(Tool):
                     raise _Refused(_words(e, "share")) from e
                 if visibility != current:
                     changed.append(f"visibility -> {visibility}")
+                usage = saved.get("usage_history")
+                if usage and visibility != "none":
+                    agents = ", ".join(usage["agents"]) or "the agents"
+                    notes.append({
+                        "all": f"Viewers will see usage of {agents}.",
+                        "some": f"Viewers will see usage of {agents}, without the charts that hold prompts or answers.",
+                        "none": f"Only managers of {agents} can open this version.",
+                    }[usage["viewers_see"]])
                 if added:
                     changed.append("shared with " + ", ".join(added))
 

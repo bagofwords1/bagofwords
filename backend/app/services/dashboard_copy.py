@@ -453,6 +453,8 @@ async def copy_dashboard(db, version, release) -> CopyResult:
     release); its status is the caller's. Copied files are not removed if the
     caller rolls back. An exception carries the step it failed at
     (`copy_stage`)."""
+    from app.services.usage_sharing import with_kinds
+
     with copy_stage("collect_charts"):
         deps = await collect_dashboard_deps(db, version)
     with copy_stage("copy_queries"):
@@ -484,7 +486,8 @@ async def copy_dashboard(db, version, release) -> CopyResult:
         release.source_version_id = str(version.id)
         release.theme_name = report.theme_name
         release.theme_overrides = copy.deepcopy(report.theme_overrides)
-        release.bow_source_access = copy.deepcopy(report.bow_source_access)
+        # What each chart read is recorded as this release's copies run.
+        release.bow_source_access = with_kinds(copy.deepcopy(report.bow_source_access), None)
         release.pptx_path = _copy_deck(version.pptx_path, f"release-{release.id}")
     with copy_stage("copy_thumbnail"):
         if version.thumbnail_path in copied_previews:

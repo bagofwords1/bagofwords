@@ -286,7 +286,7 @@ async def check_visibility(db, artifact: Artifact, user) -> None:
 
 async def open_published(db, ref: str, user, *, live_company_view=False, viewer_layout=False) -> tuple[Artifact, ArtifactRelease]:
     """The dashboard and its live release, or the error `user` should get."""
-    from app.services.bow_source_access import assert_read
+    from app.services.usage_sharing import assert_open
 
     artifact = await resolve(db, ref)
     editor = await can_edit(db, artifact, user)
@@ -296,7 +296,7 @@ async def open_published(db, ref: str, user, *, live_company_view=False, viewer_
         if editor or await is_org_admin(db, artifact, user):
             raise AppError.not_found(ErrorCode.DASHBOARD_NOT_PUBLISHED)
         raise _not_found()
-    await assert_read(db, release.bow_source_access, user)
+    await assert_open(db, release, user)
     if not editor:
         await check_visibility(db, artifact, user)
     from app.services.dashboard_data import release_has_company_policy
@@ -356,17 +356,18 @@ async def admit_reader(db, artifact: Artifact, user) -> None:
 async def admit_reader_in_visible_org(db, artifact: Artifact, user) -> None:
     """Apply dashboard-specific checks after checking the workspace hold."""
     from app.services.bow_source_access import assert_read, report_access
+    from app.services.usage_sharing import assert_open
 
     release = await published_release(db, artifact)
     if await can_edit(db, artifact, user):
         # As the doors do: /d checks the release's monitoring access, the
         # draft its conversation's.
         if release is not None:
-            await assert_read(db, release.bow_source_access, user)
+            await assert_open(db, release, user)
         elif artifact.report_id:
             await assert_read(db, await report_access(db, artifact.report_id), user)
         return
     if release is None:
         raise _not_found()
-    await assert_read(db, release.bow_source_access, user)
+    await assert_open(db, release, user)
     await check_visibility(db, artifact, user)

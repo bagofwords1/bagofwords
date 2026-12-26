@@ -219,7 +219,12 @@ The current conversation (current_report_id) is excluded unless query names it a
                         # Agent Lists: access follows the owning agent and is
                         # re-checked here on every execution (incl. refresh).
                         from app.services.agent_lists.bow_lists import query_list
-                        return await query_list(db, org, user, request)
+                        df = await query_list(db, org, user, request)
+                        if self._release_id:
+                            from app.services.usage_sharing import note_read
+                            async with _writer_guard(self._writer_lock):
+                                note_read(await self._writer_db.get(ArtifactRelease, self._release_id), None)
+                        return df
                     if not self._allow_history:
                         raise PermissionError(
                             "BOW run history (runs/tool_calls) requires an authorized training or MCP context"

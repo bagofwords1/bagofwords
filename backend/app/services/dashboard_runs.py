@@ -515,6 +515,9 @@ async def viewer_run(db, artifact: Artifact, release: ArtifactRelease, caller) -
     identity, credential_user, ctx = setup.identity, setup.credential_user, setup.ctx
     sources, db_clients, errors = setup.sources, setup.db_clients, setup.errors
     targets, unrunnable = await ReportService()._rerun_target_steps(db, await _needed_query_ids(db, release))
+    from app.services.usage_sharing import runnable_step_ids
+    runnable = await runnable_step_ids(db, release, caller, [sid for sid, _ in targets])
+    targets = [t for t in targets if str(t[0]) in runnable]
     # What a chart loads runs first, so it loads the reader's fresh rows.
     targets = await in_dependency_order(db, release, targets)
     # Both caches belong to this reader's run only. Each stored result above
@@ -587,6 +590,9 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
     step = await default_step(db, query)
     if step is None or not (step.code or "").strip():
         raise AppError.not_found(ErrorCode.ARTIFACT_NOT_FOUND)
+    from app.services.usage_sharing import runnable_step_ids
+    if not await runnable_step_ids(db, release, caller, [step.id]):
+        raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
     service = QueryService()
     specs = parse_param_specs(getattr(query, "parameters", None))
     try:
@@ -734,7 +740,11 @@ async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale
     from app.services.identity_taint import release_step_lookup
     from app.services.rls_identity_service import resolve_identity
 
+    from app.services.usage_sharing import runnable_step_ids
+
     targets, _unrunnable = await reader_targets(db, release)
+    runnable = await runnable_step_ids(db, release, caller, [sid for sid, _ in targets])
+    targets = [t for t in targets if str(t[0]) in runnable]
     lookup = await release_step_lookup(db, str(release.id))
     step_ids = [sid for sid, _ in targets]
     steps = {str(row.id): row for row in (await db.execute(

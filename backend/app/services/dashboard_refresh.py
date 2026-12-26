@@ -321,7 +321,11 @@ async def _run_and_write(db, artifact_id: str, release: ArtifactRelease, run_use
     # A reader's own result written while this ran is newer than its rows
     # (a slow source: minutes), so it must not be marked stale by them.
     started = datetime.utcnow()
-    outcome = await run_release_copies(db, release, run_user, organization, after_step=keep)
+    # A refresh records again what the charts it shares read, but never starts
+    # sharing them: that takes a Publish (usage_sharing).
+    shares = "steps" in (release.bow_source_access or {})
+    history: dict[str, str] = {}
+    outcome = await run_release_copies(db, release, run_user, organization, after_step=keep, history=history)
     if outcome is _ABANDONED:
         return _result("skipped", reason="stopped")
     if outcome is not None:
@@ -360,6 +364,9 @@ async def _run_and_write(db, artifact_id: str, release: ArtifactRelease, run_use
     # The stored rows are this runner's now (collab01): only they read them
     # unconditionally; anyone else gets them only where the policy allows.
     release.run_by = str(run_user.id)
+    if release.bow_source_access:
+        from app.services.usage_sharing import with_kinds
+        release.bow_source_access = with_kinds(release.bow_source_access, history if shares else None)
     await db.commit()
     return _result("success", last_run_at=now, steps=len(results), waiting=waiting)
 

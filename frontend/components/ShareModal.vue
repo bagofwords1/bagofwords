@@ -278,6 +278,13 @@
                     </div>
                 </section>
 
+                <!-- The dashboard shows an agent's run history. -->
+                <p v-if="usageNotice" class="text-xs text-amber-700 dark:text-amber-400 mt-3 mb-2 flex items-start gap-1.5"
+                    data-testid="share-usage-notice">
+                    <Icon name="heroicons:exclamation-triangle" class="w-4 h-4 flex-shrink-0" />
+                    <span>{{ usageNotice }}</span>
+                </p>
+
                 <!-- What a shared conversation carries. The server builds the
                      link's payload from it, so off means not sent. -->
                 <section v-if="shareType === 'conversation' && isShared" class="mt-4 mb-2">
@@ -394,6 +401,17 @@ const conversationShareToken = ref<string | null>(null)
 // data per signed-in viewer, which the general-access note says.
 const hasRls = ref(false)
 const hasUserScoped = ref(false)
+
+// Whose run history the published dashboard shows, and how much of it people
+// who don't manage those agents see (GET /artifacts/{id}/sharing).
+const usageHistory = ref<{ agents: string[]; viewers_see: 'all' | 'some' | 'none' } | null>(null)
+const usageNotice = computed(() => {
+    if (!dashboardMode.value || !usageHistory.value) return ''
+    const agents = usageHistory.value.agents.join(', ') || t('dashboardCollab.share.usageYourAgents')
+    if (usageHistory.value.viewers_see === 'none') return t('dashboardCollab.share.usageManagersOnly', { agents })
+    if (usageHistory.value.viewers_see === 'some') return t('dashboardCollab.share.usageSomeVisible', { agents })
+    return t('dashboardCollab.share.usageVisible', { agents })
+})
 
 const heading = computed(() => (props.itemName ? t('dashboardCollab.share.shareNamed', { name: props.itemName }) : props.title))
 
@@ -641,6 +659,7 @@ function applyDashboardSharing(sh: any) {
     dashboardGrants.value = { user_ids: sh.user_ids || [], group_ids: sh.group_ids || [] }
     editorGrants.value = { user_ids: sh.editor_user_ids || [], group_ids: sh.editor_group_ids || [] }
     ownerId.value = sh.owner_id || null
+    usageHistory.value = sh.usage_history || null
     if (projectId.value !== (sh.project_id || null)) {
         projectId.value = sh.project_id || null
         projectName.value = null
