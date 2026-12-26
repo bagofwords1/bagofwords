@@ -34,7 +34,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 SETTING_KEY = "enable_prehook_decisions"
 USAGE_SCOPE = "prehook.decision"
@@ -203,6 +203,8 @@ class ResultCandidate:
     recoverable: bool = True
     # A table whose rows are stored under a step or query id.
     saved: bool = False
+    # What sort of result it is (KINDS), for rules that only cover some.
+    kind: str = "other"
     # What the agent said and reasoned when it made the call, and right after
     # it saw the result ("not in this file, next one").
     why: Optional[str] = None
@@ -327,6 +329,45 @@ def level_for(probability: Optional[float], *, keep_at: float = CONTEXT_KEEP_AT,
     return LEVEL_SUMMARY if probability >= hide_at else LEVEL_HIDDEN
 
 
+# What a "clean context" rule can be limited to (app/ai/custom_decisions.py).
+KIND_TABLES = "tables"              # query results
+KIND_FILES = "files"                # what a file said
+KIND_SEARCHES = "searches"          # searches, lists, lookups, web pages
+KIND_INSTRUCTIONS = "instructions"  # instructions the agent read
+KINDS = (KIND_TABLES, KIND_FILES, KIND_SEARCHES, KIND_INSTRUCTIONS)
+_TABLE_TOOLS = frozenset({"create_data", "read_query", "inspect_data", "run_query"})
+_LOOKUP_PREFIXES = ("search_", "list_", "grep_", "describe_", "web_", "get_")
+
+
+def result_kind(tool_name: str, digest: str = "") -> str:
+    """One of KINDS, or "other": only a rule about everything covers that."""
+    if tool_name in _TABLE_TOOLS or "step_id: " in digest or "query_id: " in digest:
+        return KIND_TABLES
+    if tool_name.startswith(_LOOKUP_PREFIXES):
+        return KIND_SEARCHES
+    if tool_name in ("read_file", "read_excel_range", "read_excel_as_csv") or "file_id: " in digest:
+        return KIND_FILES
+    return "other"
+
+
+def rule_covers(candidate_kind: str, kinds: Optional[Sequence[str]]) -> bool:
+    """Whether a rule limited to ``kinds`` (none = everything) is about it."""
+    return not kinds or candidate_kind in kinds
+
+
+def rule_cleans(about_all: Optional[float], about_this: Optional[float], *, yes_at: float,
+                this_at: float = ASKED_OUT_RESULT_AT, recoverable: bool = True) -> bool:
+    """Whether a rule takes one result out of the context. Two answers: the
+    rule's question as it stands, and whether it holds for this result. A rule
+    about the request ("the user asked to drop it") needs both; one about the
+    result itself ("already summarized") is settled by a sure second answer,
+    which is also what a result nothing can bring back takes."""
+    this = about_this or 0.0
+    if this >= yes_at:
+        return True
+    return recoverable and (about_all or 0.0) >= yes_at and this >= this_at
+
+
 def classify_results(
     candidates: List[ResultCandidate], answers: Dict[str, dict], *, during_turn: bool = False,
     only_asked_out: bool = False,
@@ -352,10 +393,11 @@ def classify_results(
 
 def asked_out_results(candidates: List[ResultCandidate], answers: Dict[str, dict]) -> set:
     """Keys of the saved results the user asked not to keep in context."""
-    if (_probability(answers.get("asked_out")) or 0.0) < ASKED_OUT_AT:
-        return set()
+    asked = _probability(answers.get("asked_out"))
+    if (asked or 0.0) < ASKED_OUT_AT:
+        return set()  # this rule is about the request: a result alone never settles it
     return {c.key for i, c in enumerate(candidates[:MAX_CONTEXT_RESULTS])
-            if c.saved and (_probability(answers.get(f"out_{i}")) or 0.0) >= ASKED_OUT_RESULT_AT}
+            if c.saved and rule_cleans(asked, _probability(answers.get(f"out_{i}")), yes_at=ASKED_OUT_AT)}
 
 
 # Arguments that only name or describe a call: the same thing opened under

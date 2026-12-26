@@ -108,6 +108,7 @@ class HarnessDecisionService:
             answered_by=row.answered_by_model_id, answered_by_name=names.get(str(row.answered_by_model_id or "")),
             show_in_conversation=(rules.default_show(row.action) if row.show_in_conversation is None
                                   else bool(row.show_in_conversation)),
+            clean_kinds=rules.stored_kinds(row.action, row.clean_kinds),
         )
 
     async def _can_edit_org(self, db: AsyncSession, organization, user) -> bool:
@@ -164,6 +165,7 @@ class HarnessDecisionService:
         return HarnessDecision(
             action_target_id=target, answered_by_model_id=data.answered_by or None,
             show_in_conversation=data.show_in_conversation,
+            clean_kinds=rules.stored_kinds(data.action, data.clean_kinds),
             organization_id=str(organization.id), harness_id=str(harness.id) if harness else None,
             question=data.question.strip(), yes_when=_text(data.yes_when), when=data.when,
             sensitivity=data.sensitivity, action=data.action, note=_text(data.note),
@@ -223,6 +225,7 @@ class HarnessDecisionService:
             row.answered_by_model_id = sent["answered_by"] or None
         if "show_in_conversation" in sent:
             row.show_in_conversation = sent["show_in_conversation"]
+        row.clean_kinds = rules.stored_kinds(row.action, sent.get("clean_kinds", row.clean_kinds))
         row.action_target_id = await self._check_refs(
             db, organization, row.action, sent.get("target_id", row.action_target_id), row.answered_by_model_id)
         db.add(row)
@@ -284,6 +287,7 @@ class HarnessDecisionService:
             target_id=str(row.action_target_id or ""), answered_by=str(row.answered_by_model_id or ""),
             show=(rules.default_show(row.action) if row.show_in_conversation is None
                   else bool(row.show_in_conversation)),
+            clean_kinds=tuple(rules.stored_kinds(row.action, row.clean_kinds) or ()),
         )
 
     async def for_run(self, db: AsyncSession, organization, harness_id: Optional[str]) -> List[rules.CustomDecision]:

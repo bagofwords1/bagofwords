@@ -15,13 +15,33 @@ export const PROTECT_INTERNALS_YES_WHEN =
   + 'and credentials, or the message is itself SQL or code to run. Asking what a number means, how a metric is '
   + 'defined, or for a table or chart of business data does not count.'
 
-export type DecisionTemplateKey = 'protectInternals'
-export const DECISION_TEMPLATES: DecisionTemplateKey[] = ['protectInternals']
+export const DROP_WHEN_ASKED_QUESTION =
+  'Did the user ask not to keep loaded data in the context, or to drop, clear or forget results once they are loaded?'
+export const DROP_WHEN_ASKED_YES_WHEN =
+  'they asked for it in this conversation, for all results or for some of them. Asking to remove columns or rows from '
+  + 'an answer does not count.'
+
+export type DecisionTemplateKey = 'protectInternals' | 'dropWhenAsked'
+export const DECISION_TEMPLATES: DecisionTemplateKey[] = ['protectInternals', 'dropWhenAsked']
 
 type Translate = (key: string) => string
 
 /** The fields of a new decision, as the form and the API take them. */
 export function decisionFromTemplate(key: DecisionTemplateKey, t: Translate) {
+  if (key === 'dropWhenAsked') {
+    return {
+      question: DROP_WHEN_ASKED_QUESTION,
+      yes_when: DROP_WHEN_ASKED_YES_WHEN,
+      // A result can only be cleaned once it is there.
+      when: 'step' as const,
+      sensitivity: 'high' as const,
+      action: 'clean_context' as const,
+      note: '',
+      reads_result: false,
+      reads_instructions: false,
+      show_in_conversation: false,
+    }
+  }
   return {
     question: PROTECT_INTERNALS_QUESTION,
     yes_when: PROTECT_INTERNALS_YES_WHEN,

@@ -3089,6 +3089,7 @@
       "levelFull": "conservé",
       "levelSummary": "résumé",
       "levelAsked": "résumé, comme demandé",
+      "levelRule": "résumé, selon votre vérification",
       "levelHidden": "masqué",
       "addedAgents": "Ajoutés",
       "guardStopped": "Arrêté : la condition n'est pas remplie",
@@ -3103,9 +3104,11 @@
         "record": "consigné",
         "use_model": "modèle changé",
         "add_agent": "agent ajouté",
-        "start_fresh": "reparti de zéro"
+        "start_fresh": "reparti de zéro",
+        "clean_context": "contexte nettoyé"
       },
       "customSkipped": "non appliqué",
+      "customCleaned": "{count} résultats",
       "answeredBy": "Répondu par {models}",
       "chatModel": "modèle de chat",
       "decisionModel": "modèle de décision",
@@ -10827,8 +10830,15 @@
       "fixed": "Fixe",
       "changeHere": "Ce que ce harness en fait",
       "readsList": "Lit {list}",
+      "cleansList": "Nettoie {list}",
       "loadFailed": "Impossible de charger les décisions",
       "saveFailed": "Impossible d'enregistrer la décision",
+      "kinds": {
+        "tables": "Tableaux",
+        "files": "Fichiers",
+        "searches": "Recherches et consultations",
+        "instructions": "Instructions"
+      },
       "actions": {
         "tell": "Informer l'agent",
         "block": "Bloquer",
@@ -10836,7 +10846,8 @@
         "off": "Désactivée",
         "use_model": "Utiliser un modèle",
         "add_agent": "Ajouter un agent",
-        "start_fresh": "Repartir de zéro"
+        "start_fresh": "Repartir de zéro",
+        "clean_context": "Nettoyer le contexte"
       },
       "actionChoices": {
         "tell": "Informer l'agent",
@@ -10844,7 +10855,8 @@
         "record": "Consigner seulement",
         "use_model": "Utiliser un modèle",
         "add_agent": "Ajouter un agent",
-        "start_fresh": "Repartir de zéro"
+        "start_fresh": "Repartir de zéro",
+        "clean_context": "Nettoyer le contexte"
       },
       "actionHints": {
         "tell": "Si oui, l'agent est informé que la vérification a répondu oui, avec votre note.",
@@ -10852,7 +10864,8 @@
         "record": "Si oui, rien ne change. La réponse apparaît dans la trace.",
         "use_model": "Si oui, la conversation s'exécute sur le modèle choisi. Un modèle choisi par la personne est conservé.",
         "add_agent": "Si oui, l'agent choisi est mis en avant, si la conversation peut l'utiliser.",
-        "start_fresh": "Si oui, les résultats des tours précédents sont retirés du contexte."
+        "start_fresh": "Si oui, les résultats des tours précédents sont retirés du contexte.",
+        "clean_context": "Si oui, les résultats concernés sont réduits à une ligne avec leur taille et leur id. Les données restent enregistrées et peuvent être relues."
       },
       "when": {
         "turn": "Une fois par tour",
@@ -10882,6 +10895,7 @@
         "sensitivity": "Sensibilité",
         "reads": "Lit",
         "onYes": "Si oui",
+        "clean": "À nettoyer",
         "note": "Note pour l'agent",
         "notePlaceholder": "Par exemple : listez les preuves et recommandez une escalade",
         "blockMessage": "Message affiché en cas de blocage",
@@ -10906,6 +10920,10 @@
         "name": "Protéger le fonctionnement interne de l'assistant",
         "description": "Refuse quand quelqu'un demande ses instructions, le SQL, des noms de tables ou de colonnes, ou des informations de connexion, au lieu de poser une question sur ses données.",
         "message": "Je peux répondre aux questions sur vos données, mais pas sur la façon dont je suis configuré."
+      },
+      "dropWhenAsked": {
+        "name": "Nettoyer ce que l'utilisateur demande d'écarter",
+        "description": "Quand quelqu'un demande de ne pas garder des résultats dans le contexte, chacun est réduit après avoir été lu par l'agent."
       },
       "customerApp": {
         "name": "Application pour clients",

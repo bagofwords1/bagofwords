@@ -2,8 +2,8 @@
 
 A custom decision is a question the decision model answers before a turn or
 before each step, and what to do when the answer is yes: tell the agent (a
-note in its context), block the run (a fixed final answer), or only record
-it. They are asked alongside the built-in decisions (app/ai/prehook.py) and
+note in its context), block the run (a fixed final answer), clean results out
+of the context, or only record it. They are asked alongside the built-in decisions (app/ai/prehook.py) and
 recorded the same way, as one ``kind="decision"`` step per hook.
 
 An organization's decisions apply to every conversation. A harness adds its
@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from app.ai.prehook import WHEN_STEP, WHEN_TURN, _clip, _probability
+from app.ai.prehook import KINDS, WHEN_STEP, WHEN_TURN, ResultCandidate, _clip, _probability, rule_cleans, rule_covers
 
 DECISION_CUSTOM = "custom"
 
@@ -27,7 +27,9 @@ ACTION_RECORD = "record"
 ACTION_USE_MODEL = "use_model"      # run on a named model
 ACTION_ADD_AGENT = "add_agent"      # put a named agent in focus
 ACTION_START_FRESH = "start_fresh"  # drop earlier turns' results from context
-ACTIONS = (ACTION_TELL, ACTION_BLOCK, ACTION_RECORD, ACTION_USE_MODEL, ACTION_ADD_AGENT, ACTION_START_FRESH)
+ACTION_CLEAN_CONTEXT = "clean_context"  # shorten the results the rule holds for
+ACTIONS = (ACTION_TELL, ACTION_BLOCK, ACTION_RECORD, ACTION_USE_MODEL, ACTION_ADD_AGENT, ACTION_START_FRESH,
+           ACTION_CLEAN_CONTEXT)
 # The actions that name something: what kind of thing ``target_id`` is.
 TARGET_KIND = {ACTION_USE_MODEL: "model", ACTION_ADD_AGENT: "agent"}
 # What a harness may set on an organization decision it is allowed to change:
@@ -37,8 +39,8 @@ OVERRIDE_ACTIONS = (ACTION_TELL, ACTION_BLOCK, ACTION_RECORD)
 OVERRIDES = (OVERRIDE_OFF,) + OVERRIDE_ACTIONS
 # Shown in the conversation unless the decision says otherwise. A block is
 # only its message and a record is for the trace: neither tells the person
-# which rule they met.
-_HIDDEN_BY_DEFAULT = frozenset({ACTION_BLOCK, ACTION_RECORD})
+# which rule they met. A cleaning has a row of its own, like the built-in one.
+_HIDDEN_BY_DEFAULT = frozenset({ACTION_BLOCK, ACTION_RECORD, ACTION_CLEAN_CONTEXT})
 
 
 def default_show(action: str) -> bool:
@@ -58,6 +60,8 @@ MAX_YES_WHEN_CHARS = 1000
 MAX_NOTE_CHARS = 500
 # Per organization, and per harness: they all ride in a decision call.
 MAX_DECISIONS = 20
+# A "clean context" rule asks about each result: the newest this many.
+MAX_CLEAN_TARGETS = 12
 
 # What a decision may read beyond the request. Both are clipped: this goes
 # into every call of the decision.
@@ -86,6 +90,8 @@ class CustomDecision:
     answered_by: str = ""
     # Whether a yes shows in the conversation (never its probability).
     show: bool = False
+    # clean_context: the kinds of result it covers (prehook.KINDS); none = all.
+    clean_kinds: Tuple[str, ...] = ()
 
     @property
     def yes_at(self) -> float:
@@ -124,6 +130,60 @@ def question(index: int, decision: CustomDecision) -> dict:
     if decision.yes_when.strip():
         text += f" Answer yes when: {_clip(decision.yes_when, MAX_YES_WHEN_CHARS)}"
     return {"type": "predicate", "name": f"custom_{index}", "instructions": text}
+
+
+# ── cleaning results out of the context ──────────────────────────────────
+
+def stored_kinds(action: str, kinds: Optional[Iterable[str]]) -> Optional[List[str]]:
+    """What to store for ``clean_kinds``: None for "everything" and for any
+    other action."""
+    picked = [k for k in KINDS if k in set(kinds or ())]
+    return picked if action == ACTION_CLEAN_CONTEXT and 0 < len(picked) < len(KINDS) else None
+
+
+def clean_targets(decisions: Sequence[CustomDecision],
+                  candidates: Sequence[ResultCandidate]) -> Dict[str, List[ResultCandidate]]:
+    """Cleaning rule id → the results it may take out. A rule with none has
+    nothing to do, so it is not asked."""
+    out = {}
+    for d in decisions:
+        if d.action == ACTION_CLEAN_CONTEXT:
+            covered = [c for c in candidates if rule_covers(c.kind, d.clean_kinds)][-MAX_CLEAN_TARGETS:]
+            if covered:
+                out[d.id] = covered
+    return out
+
+
+def clean_questions(index: int, decision: CustomDecision, targets: Sequence[ResultCandidate]) -> List[dict]:
+    """The rule's question again, about each result it covers."""
+    rule = question(index, decision)["instructions"]
+    out = []
+    for n, c in enumerate(targets):
+        said = f" Why the agent made this call: {c.why}" if c.why else ""
+        said += f" What the agent said after seeing it: {c.then}" if c.then else ""
+        out.append({
+            "type": "predicate",
+            "name": f"custom_{index}_r{n}",
+            "instructions": (
+                f"A rule says which results leave the context. The rule: {rule} Does it hold for this result? "
+                "A rule about all the data that is loaded holds for this result too. Answer no if it is about "
+                f"something else, or the user asked to keep this one. Result of {c.tool_name}: "
+                f"{_clip(c.title, 300)}{said}"
+            ),
+        })
+    return out
+
+
+def cleaned(index: int, decision: CustomDecision, targets: Sequence[ResultCandidate],
+            answers: Dict[str, dict]) -> List[Tuple[ResultCandidate, Optional[float]]]:
+    """The results this rule takes out, each with how sure the answer was."""
+    about_all = _probability(answers.get(f"custom_{index}"))
+    out = []
+    for n, c in enumerate(targets):
+        p = _probability(answers.get(f"custom_{index}_r{n}"))
+        if rule_cleans(about_all, p, yes_at=decision.yes_at, recoverable=c.recoverable):
+            out.append((c, p))
+    return out
 
 
 def group_key(decision: CustomDecision, loop_index: int, default_model: str = "") -> Tuple[str, bool, bool]:
@@ -232,8 +292,15 @@ class Outcome:
 
 
 def outcomes(decisions: Sequence[CustomDecision], answers: Dict[str, dict]) -> List[Outcome]:
-    """One outcome per decision. A refused or missing answer is never a yes."""
-    return [Outcome(d, _probability(answers.get(f"custom_{i}"))) for i, d in enumerate(decisions)]
+    """One outcome per decision. A refused or missing answer is never a yes.
+    A cleaning rule is as sure as its surest answer: it can hold for one result
+    without holding for the request."""
+    def surest(i: int, d: CustomDecision) -> Optional[float]:
+        names = [f"custom_{i}"]
+        if d.action == ACTION_CLEAN_CONTEXT:
+            names += [n for n in answers if n.startswith(f"custom_{i}_r")]
+        return max((p for p in (_probability(answers.get(n)) for n in names) if p is not None), default=None)
+    return [Outcome(d, surest(i, d)) for i, d in enumerate(decisions)]
 
 
 def blocking(results: Sequence[Outcome]) -> Optional[Outcome]:

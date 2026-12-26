@@ -177,7 +177,8 @@ const rows = computed<Row[]>(() => {
       text: c.question || '',
       strong: c.yes !== false,
       tag: c.yes === false ? undefined
-        : [t(`tools.decision.customAction.${c.action}`), c.target, c.applied === false ? t('tools.decision.customSkipped') : '']
+        : [t(`tools.decision.customAction.${c.action}`), c.target,
+            c.cleaned ? t('tools.decision.customCleaned', { count: c.cleaned }) : '', c.applied === false ? t('tools.decision.customSkipped') : '']
             .filter(Boolean).join(' · '),
       // One model for all of them is already named above.
       model: answerers.value.length > 1 ? c.answered_by : undefined,
@@ -190,6 +191,7 @@ const rows = computed<Row[]>(() => {
       text: it.title || it.tool || '',
       strong: it.level === 'full',
       tag: it.user_asked ? t('tools.decision.levelAsked')
+        : it.by_rule ? t('tools.decision.levelRule')
         : it.level === 'hidden' ? t('tools.decision.levelHidden')
         : it.level === 'summary' ? t('tools.decision.levelSummary') : t('tools.decision.levelFull'),
     }))

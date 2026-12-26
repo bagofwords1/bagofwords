@@ -3089,6 +3089,7 @@
       "levelFull": "behalten",
       "levelSummary": "Zusammenfassung",
       "levelAsked": "Zusammenfassung, wie gewünscht",
+      "levelRule": "Zusammenfassung, durch Ihre Prüfung",
       "levelHidden": "ausgeblendet",
       "addedAgents": "Hinzugefügt",
       "guardStopped": "Gestoppt: Die Bedingung ist nicht erfüllt",
@@ -3103,9 +3104,11 @@
         "record": "aufgezeichnet",
         "use_model": "Modell gewechselt",
         "add_agent": "Agent hinzugefügt",
-        "start_fresh": "neu begonnen"
+        "start_fresh": "neu begonnen",
+        "clean_context": "Kontext bereinigt"
       },
       "customSkipped": "nicht angewendet",
+      "customCleaned": "{count} Ergebnisse",
       "answeredBy": "Beantwortet von {models}",
       "chatModel": "Chat-Modell",
       "decisionModel": "Entscheidungsmodell",
@@ -10827,8 +10830,15 @@
       "fixed": "Fest",
       "changeHere": "Was dieses Harness damit macht",
       "readsList": "Liest {list}",
+      "cleansList": "Bereinigt {list}",
       "loadFailed": "Entscheidungen konnten nicht geladen werden",
       "saveFailed": "Entscheidung konnte nicht gespeichert werden",
+      "kinds": {
+        "tables": "Tabellen",
+        "files": "Dateien",
+        "searches": "Suchen und Abfragen",
+        "instructions": "Anweisungen"
+      },
       "actions": {
         "tell": "Agent informieren",
         "block": "Blockieren",
@@ -10836,7 +10846,8 @@
         "off": "Aus",
         "use_model": "Modell verwenden",
         "add_agent": "Agent hinzufügen",
-        "start_fresh": "Neu beginnen"
+        "start_fresh": "Neu beginnen",
+        "clean_context": "Kontext bereinigen"
       },
       "actionChoices": {
         "tell": "Agent informieren",
@@ -10844,7 +10855,8 @@
         "record": "Nur aufzeichnen",
         "use_model": "Modell verwenden",
         "add_agent": "Agent hinzufügen",
-        "start_fresh": "Neu beginnen"
+        "start_fresh": "Neu beginnen",
+        "clean_context": "Kontext bereinigen"
       },
       "actionHints": {
         "tell": "Bei Ja erfährt der Agent, dass die Prüfung zutraf, mit Ihrer Notiz.",
@@ -10852,7 +10864,8 @@
         "record": "Bei Ja ändert sich nichts. Die Antwort erscheint im Trace.",
         "use_model": "Bei Ja läuft die Unterhaltung mit dem gewählten Modell. Ein von der Person selbst gewähltes Modell bleibt.",
         "add_agent": "Bei Ja rückt der gewählte Agent in den Fokus, sofern die Unterhaltung ihn nutzen darf.",
-        "start_fresh": "Bei Ja werden Ergebnisse früherer Züge aus dem Kontext entfernt."
+        "start_fresh": "Bei Ja werden Ergebnisse früherer Züge aus dem Kontext entfernt.",
+        "clean_context": "Bei Ja werden die betroffenen Ergebnisse auf eine Zeile mit Größe und ID gekürzt. Die Daten bleiben gespeichert und können erneut gelesen werden."
       },
       "when": {
         "turn": "Einmal pro Zug",
@@ -10882,6 +10895,7 @@
         "sensitivity": "Empfindlichkeit",
         "reads": "Liest",
         "onYes": "Bei Ja",
+        "clean": "Was bereinigt wird",
         "note": "Notiz an den Agenten",
         "notePlaceholder": "Zum Beispiel: Belege auflisten und Eskalation empfehlen",
         "blockMessage": "Nachricht beim Blockieren",
@@ -10906,6 +10920,10 @@
         "name": "Interna des Assistenten schützen",
         "description": "Lehnt ab, wenn jemand nach Anweisungen, SQL, Tabellen- oder Spaltennamen oder Verbindungsdaten fragt statt nach den eigenen Daten.",
         "message": "Ich helfe gern bei Fragen zu Ihren Daten, aber nicht dazu, wie ich eingerichtet bin."
+      },
+      "dropWhenAsked": {
+        "name": "Bereinigen, was nicht behalten werden soll",
+        "description": "Wenn jemand bittet, Ergebnisse nicht im Kontext zu behalten, wird jedes gekürzt, nachdem der Agent es gelesen hat."
       },
       "customerApp": {
         "name": "App für Kunden",

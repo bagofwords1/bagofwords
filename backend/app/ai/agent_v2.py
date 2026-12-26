@@ -5584,7 +5584,7 @@ class AgentV2:
                     # A saved result or file can be read back by its id.
                     recoverable=str(part.tool_name).startswith(("read_", "describe_", "search_", "list_", "grep_", "web_"))
                     or stored or "file_id: " in (part.digest or ""),
-                    saved=stored,
+                    saved=stored, kind=prehook.result_kind(str(part.tool_name), part.digest or ""),
                     why=getattr(call, "why", None) if current_turn else None,
                     then=said_next.get(str(part.call_id))))
         return out[-prehook.MAX_CONTEXT_RESULTS:]
@@ -5644,7 +5644,7 @@ class AgentV2:
             return None
         return {"id": str(ref["id"]), "title": str(ref.get("title") or ""), "text": str(body.get("text") or "")}
 
-    def _read_instructions_to_check(self, current_turn: bool = False) -> list:
+    def _read_instructions_to_check(self, current_turn: bool = False, asked_before: bool = False) -> list:
         """Instructions in use that may not apply to this request.
 
         Default (a new message): what was read earlier in this conversation.
@@ -5652,7 +5652,8 @@ class AgentV2:
         asked about when it appears, before any code is written with it, and
         once more when the agent has read it and its own copy is long enough to
         be worth shortening. Never asked about: always-on instructions, skills,
-        and anything the agent opened again after it was cleared."""
+        and anything the agent opened again after it was cleared.
+        ``asked_before``: also those already asked about."""
         from app.ai import prehook
         from app.ai.context.parts import Tier, ToolCallPart, ToolResultPart, estimate_tokens
         hub = getattr(self, "context_hub", None)
@@ -5695,7 +5696,7 @@ class AgentV2:
             if iid in standing or iid in kept:
                 continue
             times = asked.get(iid, 0)
-            if current_turn and times and not (read.parts and times < 2):
+            if current_turn and times and not asked_before and not (read.parts and times < 2):
                 continue
             out.append(read)
         return out[: prehook.MAX_READ_INSTRUCTIONS]
@@ -6294,10 +6295,24 @@ class AgentV2:
             latency_ms,
         )
 
+    def _shorten_result(self, cand, tier) -> int:
+        """Show one result in its short form, or not at all. Returns the
+        tokens saved."""
+        from app.ai import prehook
+        from app.ai.context.parts import estimate_tokens
+        part = cand.part
+        before = int(part.tokens or cand.tokens)
+        part.tier = tier
+        if part.digest and not part.digest.endswith(prehook.SHORT_FORM_NOTE):
+            part.digest = f"{part.digest} {prehook.SHORT_FORM_NOTE}"
+        part.tokens = estimate_tokens(part.model_text())
+        self.__dict__.setdefault("_shortened", {})[str(part.call_id)] = len(self.transcript.turns)
+        return max(0, before - int(part.tokens))
+
     async def _apply_prehook_context(self, results: list, answers: dict, latency_ms: int,
                                      loop_index: int = 0, only_asked_out: bool = False) -> None:
         from app.ai import prehook
-        from app.ai.context.parts import Tier, estimate_tokens
+        from app.ai.context.parts import Tier
         asked_out = prehook.asked_out_results(results, answers) if loop_index else set()
         if only_asked_out and not asked_out:
             return  # nothing was up for cleaning, so there is no decision to show
@@ -6305,21 +6320,10 @@ class AgentV2:
         hidden = summarized = saved = 0
         for cand, prob, level in prehook.classify_results(
                 results, answers, during_turn=bool(loop_index), only_asked_out=only_asked_out):
-            part = cand.part
-            before = int(part.tokens or cand.tokens)
-            if level == prehook.LEVEL_HIDDEN:
-                part.tier = Tier.DROPPED
-            elif level == prehook.LEVEL_SUMMARY and part.digest:
-                part.tier = Tier.DIGEST
-            else:
-                # No shorter form to show: a result with no digest stays whole.
-                level = prehook.LEVEL_FULL
+            if level == prehook.LEVEL_SUMMARY and not cand.part.digest:
+                level = prehook.LEVEL_FULL  # no shorter form to show: it stays whole
             if level != prehook.LEVEL_FULL:
-                if part.digest and not part.digest.endswith(prehook.SHORT_FORM_NOTE):
-                    part.digest = f"{part.digest} {prehook.SHORT_FORM_NOTE}"
-                part.tokens = estimate_tokens(part.model_text())
-                self.__dict__.setdefault("_shortened", {})[str(part.call_id)] = len(self.transcript.turns)
-                saved += max(0, before - int(part.tokens))
+                saved += self._shorten_result(cand, Tier.DROPPED if level == prehook.LEVEL_HIDDEN else Tier.DIGEST)
                 hidden += level == prehook.LEVEL_HIDDEN
                 summarized += level == prehook.LEVEL_SUMMARY
             items.append({"tool": cand.tool_name, "title": cand.title[:160], "probability": prob, "level": level,
@@ -6530,6 +6534,10 @@ class AgentV2:
             from app.ai import custom_decisions as custom, prehook
             from app.ai.model_router import default_decision_model_id
             wanted = custom.for_hook(await self._custom_decisions(), loop_index)
+            targets: dict = {}
+            if any(d.action == custom.ACTION_CLEAN_CONTEXT for d in wanted):
+                targets = custom.clean_targets(wanted, self._custom_clean_candidates(loop_index))
+                wanted = [d for d in wanted if d.action != custom.ACTION_CLEAN_CONTEXT or d.id in targets]
             if not wanted:
                 return None
             if loop_index > 0:
@@ -6567,6 +6575,8 @@ class AgentV2:
                     state = custom.build_state(
                         base, result=result if key[1] else "", instructions=instructions if key[2] else "")
                     questions = [custom.question(i, d) for i, d in members]
+                    for i, d in members:
+                        questions += custom.clean_questions(i, d, targets.get(d.id, []))
                     if answerer.kind == "decision":
                         res = await llm.decide(state, questions, usage_scope=prehook.USAGE_SCOPE)
                         return res.by_name(), int(res.latency_ms or 0)
@@ -6586,7 +6596,7 @@ class AgentV2:
                     answers.update(got)
                     latency = max(latency, ms)
                     answered_by.update({d.id: answerers[key][1] for _, d in grouped[key]})
-                return wanted, answers, latency, answered_by
+                return wanted, answers, latency, answered_by, targets
 
             return asyncio.create_task(ask())
         except Exception:
@@ -6651,6 +6661,53 @@ class AgentV2:
         return {"applied": bool(dropped), "dropped": dropped,
                 **({} if dropped else {"reason": "there were no earlier results"})}
 
+    def _custom_clean_candidates(self, loop_index: int) -> list:
+        """What a "clean context" rule may take out: before a turn, the earlier
+        turns' results; before a step, this turn's that the agent has read."""
+        from app.ai import prehook
+        from app.ai.context.parts import estimate_tokens
+        out = [c for c in self._prehook_result_candidates(current_turn=loop_index > 0) if c.part.digest]
+        for read in self._read_instructions_to_check(current_turn=loop_index > 0, asked_before=True):
+            if read.parts:
+                out.append(prehook.ResultCandidate(
+                    key=read.id, tool_name="read_instruction", title=f"{read.title}. {read.text[:240]}",
+                    tokens=sum(int(p.tokens or estimate_tokens(p.content or "")) for p in read.parts),
+                    part=read, kind=prehook.KIND_INSTRUCTIONS, why=read.why))
+        return out
+
+    def _custom_clean(self, picked: list) -> tuple:
+        """Shorten these results: ``(rows for the record, tokens saved)``. One
+        that another decision cleaned in the meantime is left out."""
+        from app.ai import prehook
+        from app.ai.context.parts import Tier
+        items, saved = [], 0
+        for cand, prob in picked:
+            if cand.kind == prehook.KIND_INSTRUCTIONS:
+                open_parts = [p for p in cand.part.parts if p.tier is Tier.FULL]
+                if not open_parts:
+                    continue
+                self.context_hub.set_instructions_cleared([cand.part.id])
+                saved += sum(self._shorten_instruction(cand.part, p) for p in open_parts)
+            else:
+                if cand.part.tier is not Tier.FULL or not cand.part.digest:
+                    continue
+                saved += self._shorten_result(cand, Tier.DIGEST)
+            items.append({"tool": cand.tool_name, "title": cand.title[:160], "probability": prob,
+                          "level": prehook.LEVEL_SUMMARY, "by_rule": True})
+        return items, saved
+
+    @staticmethod
+    def _custom_kept(targets: dict) -> list:
+        """Rows for the results the rules were asked about and left whole."""
+        from app.ai import prehook
+        from app.ai.context.parts import Tier
+        rows = {}
+        for cand in (c for asked in targets.values() for c in asked):
+            parts = cand.part.parts if cand.kind == prehook.KIND_INSTRUCTIONS else [cand.part]
+            if any(p.tier is Tier.FULL for p in parts):
+                rows[cand.key] = {"tool": cand.tool_name, "title": cand.title[:160], "level": prehook.LEVEL_FULL}
+        return list(rows.values())
+
     async def _finish_custom_decisions(self, pending, loop_index: int) -> None:
         """Apply the answers: a blocking yes ends the run with its message; a
         "tell the agent" yes becomes a note in the planner's context; a model,
@@ -6659,13 +6716,14 @@ class AgentV2:
         if pending is None:
             return
         try:
-            wanted, answers, latency_ms, answered_by = await pending
-            from app.ai import custom_decisions as custom
+            wanted, answers, latency_ms, answered_by, targets = await pending
+            from app.ai import custom_decisions as custom, prehook
             results = custom.outcomes(wanted, answers)
             if not hasattr(self, "_decision_notes"):
                 self._decision_notes = {}
             blocked = custom.blocking(results)
             effects: dict = {}
+            clean_items, clean_saved = [], 0
             if blocked is not None:
                 from app.schemas.ai.planner import PlannerDecision
                 # A block wins over anything the built-in decisions queued.
@@ -6690,9 +6748,29 @@ class AgentV2:
                 fresh = custom.starts_fresh(results)
                 if fresh is not None:
                     effects[fresh.decision.id] = self._custom_start_fresh()
+                for index, decision in enumerate(wanted):
+                    if decision.id not in targets:
+                        continue
+                    done, saved = self._custom_clean(custom.cleaned(index, decision, targets[decision.id], answers))
+                    clean_items += done
+                    clean_saved += saved
+                    effects[decision.id] = {
+                        "applied": bool(done), "cleaned": len(done), "tokens_saved": saved,
+                        **({} if done else {"reason": "it held for none of the results still shown in full"})}
             await self._record_prehook_decision(
                 custom.DECISION_CUSTOM, custom.summary(results),
                 custom.to_json(results, blocked, effects, answered_by), latency_ms, loop_index=loop_index)
+            if clean_items:
+                # The same row as the built-in cleaning, what was kept
+                # included. It does not name the rule: that is the trace's.
+                n = len(clean_items)
+                kept = self._custom_kept(targets)
+                await self._record_prehook_decision(
+                    prehook.DECISION_CONTEXT, f"Summarized {n} of {n + len(kept)} earlier result{'s' if n + len(kept) != 1 else ''}",
+                    {"changed": True, "hidden": 0, "summarized": n, "kept": len(kept), "tokens_saved": clean_saved,
+                     "items": clean_items + kept, "decision_model": ", ".join(dict.fromkeys(
+                         answered_by[i].name for i in targets if i in answered_by)) or None},
+                    0, loop_index=loop_index)
         except Exception:
             logger.warning("[custom decisions] could not apply", exc_info=True)
 

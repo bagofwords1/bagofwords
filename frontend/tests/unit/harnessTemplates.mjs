@@ -21,7 +21,8 @@ for (const locale of LOCALES) {
       const d = decisionFromTemplate(key, t)
       assert.ok(d.question.length >= 3 && d.question.length <= 300)
       assert.ok(d.yes_when.length <= 1000)
-      assert.ok(d.note.trim() && d.note.length <= 500, 'the message is translated and fits')
+      assert.ok(d.note.length <= 500)
+      if (d.action === 'block') assert.ok(d.note.trim(), 'the message people see is translated')
       for (const field of ['name', 'description']) assert.ok(t(`harnesses.templates.${key}.${field}`))
     }
     const harness = customerAppHarness(t)
@@ -34,4 +35,9 @@ test('the customer app harness blocks, is private and changes nothing else', () 
   assert.equal(harness.is_public, false)
   assert.deepEqual(harness.config, {})
   assert.deepEqual(harness.decisions.map(d => [d.action, d.when, d.reads_instructions]), [['block', 'turn', false]])
+})
+
+test('cleaning what the user asks to drop is checked at every step, on every kind of result', () => {
+  const d = decisionFromTemplate('dropWhenAsked', translate('en'))
+  assert.deepEqual([d.action, d.when, d.sensitivity, 'clean_kinds' in d], ['clean_context', 'step', 'high', false])
 })

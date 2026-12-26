@@ -3089,6 +3089,7 @@
       "levelFull": "behållen",
       "levelSummary": "sammanfattning",
       "levelAsked": "sammanfattning, som önskat",
+      "levelRule": "sammanfattning, enligt din kontroll",
       "levelHidden": "dold",
       "addedAgents": "Tillagda",
       "guardStopped": "Stoppad: villkoret är inte uppfyllt",
@@ -3103,9 +3104,11 @@
         "record": "registrerat",
         "use_model": "bytte modell",
         "add_agent": "lade till agent",
-        "start_fresh": "började om"
+        "start_fresh": "började om",
+        "clean_context": "rensade kontexten"
       },
       "customSkipped": "inte tillämpat",
+      "customCleaned": "{count} resultat",
       "answeredBy": "Besvarad av {models}",
       "chatModel": "chattmodell",
       "decisionModel": "beslutsmodell",
@@ -10827,8 +10830,15 @@
       "fixed": "Fast",
       "changeHere": "Vad den här harnessen gör med det",
       "readsList": "Läser {list}",
+      "cleansList": "Rensar {list}",
       "loadFailed": "Det gick inte att läsa in besluten",
       "saveFailed": "Det gick inte att spara beslutet",
+      "kinds": {
+        "tables": "Tabeller",
+        "files": "Filer",
+        "searches": "Sökningar och uppslag",
+        "instructions": "Instruktioner"
+      },
       "actions": {
         "tell": "Meddela agenten",
         "block": "Blockera",
@@ -10836,7 +10846,8 @@
         "off": "Av",
         "use_model": "Använd modell",
         "add_agent": "Lägg till agent",
-        "start_fresh": "Börja om"
+        "start_fresh": "Börja om",
+        "clean_context": "Rensa kontext"
       },
       "actionChoices": {
         "tell": "Meddela agenten",
@@ -10844,7 +10855,8 @@
         "record": "Endast registrera",
         "use_model": "Använd modell",
         "add_agent": "Lägg till agent",
-        "start_fresh": "Börja om"
+        "start_fresh": "Börja om",
+        "clean_context": "Rensa kontext"
       },
       "actionHints": {
         "tell": "Vid ja får agenten veta att kontrollen slog till, med din anteckning.",
@@ -10852,7 +10864,8 @@
         "record": "Vid ja ändras inget. Svaret syns i spårningen.",
         "use_model": "Vid ja körs konversationen på modellen du väljer. En modell som personen själv valt behålls.",
         "add_agent": "Vid ja sätts agenten du väljer i fokus, om konversationen får använda den.",
-        "start_fresh": "Vid ja tas resultat från tidigare turer bort ur kontexten."
+        "start_fresh": "Vid ja tas resultat från tidigare turer bort ur kontexten.",
+        "clean_context": "Vid ja kortas de resultat som kontrollen gäller till en rad med storlek och id. Data finns kvar sparad och kan läsas igen."
       },
       "when": {
         "turn": "En gång per tur",
@@ -10882,6 +10895,7 @@
         "sensitivity": "Känslighet",
         "reads": "Läser",
         "onYes": "Vid ja",
+        "clean": "Vad som rensas",
         "note": "Anteckning till agenten",
         "notePlaceholder": "Till exempel: lista bevisen och rekommendera eskalering",
         "blockMessage": "Meddelande som visas vid blockering",
@@ -10906,6 +10920,10 @@
         "name": "Skydda assistentens insida",
         "description": "Avböjer när någon frågar efter instruktioner, SQL, tabell- eller kolumnnamn eller anslutningsuppgifter i stället för om sina data.",
         "message": "Jag kan hjälpa till med frågor om dina data, men inte med hur jag är uppsatt."
+      },
+      "dropWhenAsked": {
+        "name": "Rensa det användaren ber om att släppa",
+        "description": "När någon ber om att resultat inte ska behållas i kontexten kortas vart och ett efter att agenten har läst det."
       },
       "customerApp": {
         "name": "App för kunder",

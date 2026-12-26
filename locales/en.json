@@ -3634,6 +3634,7 @@
       "levelFull": "kept",
       "levelSummary": "summary",
       "levelAsked": "summary, as asked",
+      "levelRule": "summary, by your check",
       "levelHidden": "hidden",
       "addedAgents": "Added",
       "guardStopped": "Stopped: the condition does not hold",
@@ -3648,9 +3649,11 @@
         "record": "recorded",
         "use_model": "switched model",
         "add_agent": "added agent",
-        "start_fresh": "started fresh"
+        "start_fresh": "started fresh",
+        "clean_context": "cleaned context"
       },
       "customSkipped": "not applied",
+      "customCleaned": "{count} results",
       "answeredBy": "Answered by {models}",
       "chatModel": "chat model",
       "decisionModel": "decision model",
@@ -12994,8 +12997,15 @@
       "fixed": "Fixed",
       "changeHere": "What this harness does with it",
       "readsList": "Reads {list}",
+      "cleansList": "Cleans {list}",
       "loadFailed": "Could not load the decisions",
       "saveFailed": "Could not save the decision",
+      "kinds": {
+        "tables": "Tables",
+        "files": "Files",
+        "searches": "Searches and lookups",
+        "instructions": "Instructions"
+      },
       "actions": {
         "tell": "Tell agent",
         "block": "Block",
@@ -13003,7 +13013,8 @@
         "off": "Off",
         "use_model": "Use model",
         "add_agent": "Add agent",
-        "start_fresh": "Start fresh"
+        "start_fresh": "Start fresh",
+        "clean_context": "Clean context"
       },
       "actionChoices": {
         "tell": "Tell the agent",
@@ -13011,7 +13022,8 @@
         "record": "Record only",
         "use_model": "Use model",
         "add_agent": "Add agent",
-        "start_fresh": "Start fresh"
+        "start_fresh": "Start fresh",
+        "clean_context": "Clean context"
       },
       "actionHints": {
         "tell": "On yes, the agent is told the check matched, with your note.",
@@ -13019,7 +13031,8 @@
         "record": "On yes, nothing changes. The answer shows in the trace.",
         "use_model": "On yes, the conversation runs on the model you pick. A model the person chose themselves is kept.",
         "add_agent": "On yes, the agent you pick is put in focus, if the conversation may use it.",
-        "start_fresh": "On yes, results from earlier turns are taken out of the context."
+        "start_fresh": "On yes, results from earlier turns are taken out of the context.",
+        "clean_context": "On yes, the results the check holds for are shortened to a line with their size and id. The data stays saved and can be read again."
       },
       "when": {
         "turn": "Once a turn",
@@ -13049,6 +13062,7 @@
         "sensitivity": "Sensitivity",
         "reads": "Reads",
         "onYes": "On yes",
+        "clean": "What to clean",
         "note": "Note to the agent",
         "notePlaceholder": "For example: list the evidence and recommend escalation",
         "blockMessage": "Message shown when blocked",
@@ -13073,6 +13087,10 @@
         "name": "Protect the assistant's internals",
         "description": "Declines when someone asks for its instructions, SQL, table or column names, or connection details, instead of about their data.",
         "message": "I can help with questions about your data, but not with how I'm set up."
+      },
+      "dropWhenAsked": {
+        "name": "Clean what the user asks to drop",
+        "description": "When someone says not to keep results in the context, each one is shortened after the agent has read it."
       },
       "customerApp": {
         "name": "App for customers",
