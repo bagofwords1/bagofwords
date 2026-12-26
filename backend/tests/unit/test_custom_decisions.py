@@ -2,7 +2,7 @@
 which ones it asks, what counts as a yes, and what a yes does."""
 import pytest
 
-from app.ai import custom_decisions as cd
+from app.ai import custom_decisions as cd, prehook
 from app.ai.prehook import WHEN_STEP, WHEN_TURN
 
 
@@ -287,3 +287,64 @@ def test_an_unreadable_reply_answers_nothing_so_nothing_matches(text):
     d = _d(action=cd.ACTION_BLOCK, sensitivity=cd.SENSITIVITY_HIGH)
     answers = cd.parse_chat_answers(text, [cd.question(0, d)])
     assert answers == {} and cd.blocking(cd.outcomes([d], answers)) is None
+
+
+# ── cleaning results out of the context ──────────────────────────────────
+
+def _result(key, tool="create_data", digest="step_id: s", recoverable=True):
+    return prehook.ResultCandidate(key=key, tool_name=tool, title=key, tokens=5000, recoverable=recoverable,
+                                   kind=prehook.result_kind(tool, digest))
+
+
+@pytest.mark.parametrize("tool,digest,kind", [
+    ("create_data", "step_id: 1", "tables"), ("execute_mcp", "query_id: 1", "tables"),
+    ("read_file", "", "files"), ("execute_mcp", "file_id: 1", "files"),
+    ("search_files", "", "searches"), ("web_fetch", "", "searches"), ("describe_tables", "", "searches"),
+    ("execute_mcp", "", "other"),
+])
+def test_what_sort_of_result_a_tool_returns(tool, digest, kind):
+    assert prehook.result_kind(tool, digest) == kind
+
+
+def test_a_cleaning_rule_asks_only_about_the_kinds_it_covers():
+    results = [_result("table"), _result("file", "read_file", ""), _result("mcp", "execute_mcp", "")]
+    rules = [_d("files", action=cd.ACTION_CLEAN_CONTEXT, clean_kinds=("files",)),
+             _d("all", action=cd.ACTION_CLEAN_CONTEXT), _d("tell", action=cd.ACTION_TELL),
+             _d("nothing", action=cd.ACTION_CLEAN_CONTEXT, clean_kinds=("instructions",))]
+    got = {k: [c.key for c in v] for k, v in cd.clean_targets(rules, results).items()}
+    assert got == {"files": ["file"], "all": ["table", "file", "mcp"]}
+
+
+def test_a_long_run_asks_about_its_newest_results():
+    results = [_result(str(i)) for i in range(cd.MAX_CLEAN_TARGETS + 3)]
+    [asked] = cd.clean_targets([_d("a", action=cd.ACTION_CLEAN_CONTEXT)], results).values()
+    assert [c.key for c in asked] == [str(i) for i in range(3, cd.MAX_CLEAN_TARGETS + 3)]
+
+
+@pytest.mark.parametrize("about_all,about_this,recoverable,gone", [
+    (0.9, 0.5, True, True),     # the request asks for it, and it covers this one
+    (0.9, 0.2, True, False),    # ...but not this one
+    (0.3, 0.5, True, False),    # nobody asked
+    (0.3, 0.8, True, True),     # the rule is about the result itself
+    (0.9, 0.5, False, False),   # nothing could bring it back: only a sure answer
+    (0.9, 0.8, False, True),
+    (None, None, True, False),  # no answer is never a yes
+])
+def test_when_a_rule_takes_a_result_out(about_all, about_this, recoverable, gone):
+    d = _d("a", action=cd.ACTION_CLEAN_CONTEXT, sensitivity="medium")
+    targets = [_result("r", recoverable=recoverable)]
+    answers = {k: _yes(p) for k, p in (("custom_0", about_all), ("custom_0_r0", about_this)) if p is not None}
+    assert bool(cd.cleaned(0, d, targets, answers)) is gone
+
+
+def test_a_rule_that_held_for_one_result_counts_as_matched():
+    rules = [_d("a", action=cd.ACTION_CLEAN_CONTEXT), _d("b", action=cd.ACTION_TELL)]
+    got = cd.outcomes(rules, {"custom_0": _yes(0.1), "custom_0_r0": _yes(0.9), "custom_1": _yes(0.1)})
+    assert [o.yes for o in got] == [True, False]
+
+
+def test_all_kinds_are_stored_as_everything_and_other_actions_store_none():
+    assert cd.stored_kinds(cd.ACTION_CLEAN_CONTEXT, ["files", "tables"]) == ["tables", "files"]
+    for action, kinds in ((cd.ACTION_CLEAN_CONTEXT, prehook.KINDS), (cd.ACTION_CLEAN_CONTEXT, []),
+                          (cd.ACTION_TELL, ["files"])):
+        assert cd.stored_kinds(action, kinds) is None

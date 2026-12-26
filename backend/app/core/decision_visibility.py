@@ -22,7 +22,7 @@ _detail_visible: ContextVar[bool] = ContextVar("decision_detail_visible", defaul
 _HIDDEN_KEYS = frozenset({
     "probability", "probabilities", "confidence", "decision_model", "latency_ms", "yes_at",
     "stop_below", "clear_below", "threshold", "options", "asked", "min_confidence", "answered_by", "answered_by_kind",
-    "answered_by_fallback", "answerers",
+    "answered_by_fallback", "answerers", "by_rule",
 })
 
 

@@ -444,3 +444,19 @@ def test_a_harness_may_name_its_decision_model(world, models):
     assert setting["picker"] == "decision_model" and setting["group"] == "decisions"
     made = api.harness(world["admin"], config={"default_decision_model_id": models["decision"]})
     assert made["config"] == {"default_decision_model_id": models["decision"]}
+
+
+@pytest.mark.e2e
+def test_a_cleaning_rule_keeps_the_kinds_it_covers(world):
+    api, admin = world["api"], world["admin"]
+    made = api.created(admin, action="clean_context", when="step", clean_kinds=["files", "tables"])
+    assert made["clean_kinds"] == ["tables", "files"] and made["show_in_conversation"] is False
+    [listed] = [d for d in api.listed(admin)["own"] if d["id"] == made["id"]]
+    assert listed["clean_kinds"] == ["tables", "files"]
+    # Something else edited: the kinds stay. All four: everything. Another action: none.
+    assert api.update(admin, made["id"], sensitivity="high").json()["clean_kinds"] == ["tables", "files"]
+    every = ["tables", "files", "searches", "instructions"]
+    assert api.update(admin, made["id"], clean_kinds=every).json()["clean_kinds"] is None
+    api.update(admin, made["id"], clean_kinds=["files"])
+    assert api.update(admin, made["id"], action="tell").json()["clean_kinds"] is None
+    assert api.create(admin, action="clean_context", clean_kinds=["emails"]).status_code == 422

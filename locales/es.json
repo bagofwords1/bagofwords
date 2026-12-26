@@ -3593,6 +3593,7 @@
       "levelFull": "conservado",
       "levelSummary": "resumen",
       "levelAsked": "resumen, como se pidió",
+      "levelRule": "resumen, por tu comprobación",
       "levelHidden": "oculto",
       "addedAgents": "Añadidos",
       "guardStopped": "Detenido: la condición no se cumple",
@@ -3607,9 +3608,11 @@
         "record": "registrado",
         "use_model": "cambió de modelo",
         "add_agent": "añadió un agente",
-        "start_fresh": "empezó de cero"
+        "start_fresh": "empezó de cero",
+        "clean_context": "contexto limpiado"
       },
       "customSkipped": "no aplicado",
+      "customCleaned": "{count} resultados",
       "answeredBy": "Respondió {models}",
       "chatModel": "modelo de chat",
       "decisionModel": "modelo de decisión",
@@ -12976,8 +12979,15 @@
       "fixed": "Fija",
       "changeHere": "Qué hace este harness con ella",
       "readsList": "Lee {list}",
+      "cleansList": "Limpia {list}",
       "loadFailed": "No se pudieron cargar las decisiones",
       "saveFailed": "No se pudo guardar la decisión",
+      "kinds": {
+        "tables": "Tablas",
+        "files": "Archivos",
+        "searches": "Búsquedas y consultas",
+        "instructions": "Instrucciones"
+      },
       "actions": {
         "tell": "Avisar al agente",
         "block": "Bloquear",
@@ -12985,7 +12995,8 @@
         "off": "Desactivada",
         "use_model": "Usar modelo",
         "add_agent": "Añadir agente",
-        "start_fresh": "Empezar de cero"
+        "start_fresh": "Empezar de cero",
+        "clean_context": "Limpiar contexto"
       },
       "actionChoices": {
         "tell": "Avisar al agente",
@@ -12993,7 +13004,8 @@
         "record": "Solo registrar",
         "use_model": "Usar modelo",
         "add_agent": "Añadir agente",
-        "start_fresh": "Empezar de cero"
+        "start_fresh": "Empezar de cero",
+        "clean_context": "Limpiar contexto"
       },
       "actionHints": {
         "tell": "Si es sí, se avisa al agente de que la comprobación coincidió, con tu nota.",
@@ -13001,7 +13013,8 @@
         "record": "Si es sí, nada cambia. La respuesta aparece en la traza.",
         "use_model": "Si es sí, la conversación se ejecuta con el modelo que elijas. Se respeta el modelo que la persona haya elegido.",
         "add_agent": "Si es sí, el agente que elijas pasa a estar en foco, si la conversación puede usarlo.",
-        "start_fresh": "Si es sí, los resultados de turnos anteriores se quitan del contexto."
+        "start_fresh": "Si es sí, los resultados de turnos anteriores se quitan del contexto.",
+        "clean_context": "Si la respuesta es sí, los resultados a los que se aplica se acortan a una línea con su tamaño e id. Los datos siguen guardados y se pueden volver a leer."
       },
       "when": {
         "turn": "Una vez por turno",
@@ -13031,6 +13044,7 @@
         "sensitivity": "Sensibilidad",
         "reads": "Lee",
         "onYes": "Si es sí",
+        "clean": "Qué limpiar",
         "note": "Nota para el agente",
         "notePlaceholder": "Por ejemplo: enumera las pruebas y recomienda escalar",
         "blockMessage": "Mensaje que se muestra al bloquear",
@@ -13055,6 +13069,10 @@
         "name": "Proteger los detalles internos del asistente",
         "description": "Rechaza cuando alguien pide sus instrucciones, SQL, nombres de tablas o columnas, o datos de conexión, en lugar de preguntar por sus datos.",
         "message": "Puedo ayudarte con preguntas sobre tus datos, pero no con cómo estoy configurado."
+      },
+      "dropWhenAsked": {
+        "name": "Limpiar lo que el usuario pide descartar",
+        "description": "Cuando alguien pide no conservar resultados en el contexto, cada uno se acorta después de que el agente lo haya leído."
       },
       "customerApp": {
         "name": "App para clientes",

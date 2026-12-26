@@ -86,3 +86,9 @@ def test_detail_is_hidden_unless_this_request_was_allowed_it():
         assert dv.decision_detail_visible() is True
     finally:
         dv.set_decision_detail_visible(False)
+
+
+def test_the_conversation_is_not_told_that_a_cleaning_came_from_a_rule():
+    row = {"decision": "trim_context", "changed": True, "summarized": 1,
+           "items": [{"tool": "read_file", "title": "Contract", "probability": 0.9, "level": "summary", "by_rule": True}]}
+    assert dv.public_result(row)["items"] == [{"tool": "read_file", "title": "Contract", "level": "summary"}]

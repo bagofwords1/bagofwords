@@ -858,3 +858,119 @@ async def test_only_results_with_saved_data_are_asked_about():
     agent, model, _ = _agent_mid_turn(0.5, load_step=True)
     await agent._run_prestep_decisions(2, "load both, join them")
     assert [q["name"] for q in model.asked] == ["ctx_0", "ctx_1", "asked_out", "out_0"]
+
+
+# ── an organization's own cleaning rules ─────────────────────────────────
+
+def _with_rules(agent, rules, answers):
+    """Run the agent's custom decisions against canned answers (by question
+    name prefix, longest first). Returns the question names asked."""
+    asked = []
+
+    class Model:
+        async def decide(self, state, questions, **_):
+            asked.extend(q["name"] for q in questions)
+            return SimpleNamespace(latency_ms=5, by_name=lambda: {
+                q["name"]: _yes(q["name"], next((answers[k] for k in sorted(answers, key=len, reverse=True)
+                                                 if q["name"].startswith(k)), 0.0)) for q in questions})
+
+    async def custom_llm(model_id):
+        return Model(), True, "Decider"
+
+    async def loaded():
+        return rules
+
+    agent._custom_llm, agent._custom_decisions = custom_llm, loaded
+    agent.report = agent.report or SimpleNamespace(id="r")
+    agent.organization, agent.db, agent.mode, agent._is_sub_agent = SimpleNamespace(id="o"), object(), "chat", False
+    return asked
+
+
+def _rule(**kw):
+    from app.ai import custom_decisions as cd
+    return cd.CustomDecision(**{"id": "rule", "question": "Is it done with?", "when": "step",
+                                "action": cd.ACTION_CLEAN_CONTEXT, **kw})
+
+
+async def _step(agent, loop_index):
+    pending = await agent._start_custom_decisions(loop_index, "compare them")
+    await agent._finish_custom_decisions(pending, loop_index)
+
+
+@pytest.mark.asyncio
+async def test_a_rule_cleans_the_result_it_holds_for_and_shows_it_as_a_cleaning():
+    agent, _, recorded = _agent(0.9)
+    asked = _with_rules(agent, [_rule(clean_kinds=("files",))], {"custom_0": 0.1, "custom_0_r0": 0.9})
+    _reads(agent, [_file("a", "file-a"), _file("b", "file-b"), _table("t", "all events")], [_file("new", "file-new")])
+    await _step(agent, 2)
+    shown = _shown(agent)
+    assert len(shown["a"]) < 1000 < min(len(shown["b"]), len(shown["t"]), len(shown["new"]))
+    assert asked == ["custom_0", "custom_0_r0", "custom_0_r1"]  # not the table, nor what the agent has yet to read
+    (custom, trace, _), (action, row, _) = recorded
+    assert (custom, action) == ("custom", prehook.DECISION_CONTEXT)
+    assert trace["checks"][0]["cleaned"] == 1 and trace["checks"][0]["tokens_saved"] == row["tokens_saved"] > 0
+    assert (row["summarized"], row["kept"]) == (1, 1) and [i["level"] for i in row["items"]] == ["summary", "full"]
+    assert "Is it done with?" not in str(row)
+
+
+@pytest.mark.asyncio
+async def test_a_rule_cleans_an_instruction_the_agent_read():
+    agent, _, _ = _agent(0.9)
+    _with_rules(agent, [_rule(clean_kinds=("instructions",))], {"custom_0": 0.9})
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a", "instr-0001")], [_file("b", "file-b")])
+    await _step(agent, 2)
+    assert "rule rule" not in _shown(agent)["a"] and "text of instr-0001" not in _code_writer_gets(agent)
+
+
+@pytest.mark.asyncio
+async def test_a_rule_with_nothing_to_clean_is_not_asked():
+    agent, _, recorded = _agent(0.9)
+    asked = _with_rules(agent, [_rule(clean_kinds=("files",))], {"custom_0": 0.9})
+    _reads(agent, [_table("t", "all events")], [_file("new", "file-new")])
+    await _step(agent, 2)
+    assert asked == [] and recorded == []
+
+
+@pytest.mark.asyncio
+async def test_a_result_opened_again_after_a_rule_cleaned_it_stays():
+    agent, _, _ = _agent(0.9)
+    _with_rules(agent, [_rule()], {"custom_0": 0.9})
+    _reads(agent, [_file("a", "file-a")], [_file("b", "file-b")])
+    await _step(agent, 2)
+    assert len(_shown(agent)["a"]) < 1000
+    _reads(agent, [_file("again", "file-a")], [_file("c", "file-c")])
+    await _step(agent, 4)
+    assert len(_shown(agent)["again"]) > 1000 > len(_shown(agent)["b"])
+
+
+@pytest.mark.asyncio
+async def test_what_the_built_in_cleaning_already_took_is_not_counted_twice():
+    agent, _, recorded = _agent(0.1)
+    _with_rules(agent, [_rule()], {"custom_0": 0.9})
+    _reads(agent, [_file("a", "file-a")], [_file("b", "file-b")])
+    pending = await agent._start_custom_decisions(2, "compare them")
+    await agent._run_prestep_decisions(2, "compare them")
+    await agent._finish_custom_decisions(pending, 2)
+    cleanings = [r for r in recorded if r[0] == prehook.DECISION_CONTEXT]
+    assert len(cleanings) == 1
+    assert recorded[-1][1]["checks"][0]["applied"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_block_wins_over_a_cleaning():
+    from app.ai import custom_decisions as cd
+    agent, _, _ = _agent(0.9)
+    _with_rules(agent, [_rule(), _rule(id="stop", action=cd.ACTION_BLOCK)], {"custom_": 0.95})
+    _reads(agent, [_file("a", "file-a")], [_file("b", "file-b")])
+    await _step(agent, 2)
+    assert agent._prehook_pending_decision.analysis_complete and len(_shown(agent)["a"]) > 1000
+
+
+@pytest.mark.asyncio
+async def test_before_a_message_a_rule_cleans_what_earlier_ones_left():
+    agent, _, _ = _agent(0.9, history=[[_file("a", "file-a")]])
+    _with_rules(agent, [_rule(when="turn")], {"custom_0": 0.9})
+    agent._prehook_state = lambda text: text
+    await _step(agent, 0)
+    assert len(_shown(agent)["a"]) < 1000

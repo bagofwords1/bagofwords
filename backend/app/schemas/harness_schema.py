@@ -149,7 +149,8 @@ class HarnessOrgDefaultUpdate(BaseModel):
 
 DecisionWhen = Literal["turn", "step"]
 DecisionSensitivity = Literal["low", "medium", "high"]
-DecisionAction = Literal["tell", "block", "record", "use_model", "add_agent", "start_fresh"]
+DecisionAction = Literal["tell", "block", "record", "use_model", "add_agent", "start_fresh", "clean_context"]
+CleanKind = Literal["tables", "files", "searches", "instructions"]
 
 
 class HarnessDecisionBase(BaseModel):
@@ -171,6 +172,8 @@ class HarnessDecisionBase(BaseModel):
     # Whether a yes shows in the conversation; None = the action's default
     # (a block or a record stays out of it).
     show_in_conversation: Optional[bool] = None
+    # clean_context: the kinds of result it covers; None or all four = everything.
+    clean_kinds: Optional[List[CleanKind]] = Field(default=None, max_length=4)
 
 
 class HarnessDecisionCreate(HarnessDecisionBase):
@@ -196,6 +199,8 @@ class HarnessDecisionUpdate(BaseModel):
     target_id: Optional[str] = Field(default=None, max_length=36)
     answered_by: Optional[str] = Field(default=None, max_length=36)
     show_in_conversation: Optional[bool] = None
+    # clean_context: the kinds of result it covers; None or all four = everything.
+    clean_kinds: Optional[List[CleanKind]] = Field(default=None, max_length=4)
 
 
 class HarnessDecisionSchema(HarnessDecisionBase):
@@ -206,7 +211,7 @@ class HarnessDecisionSchema(HarnessDecisionBase):
     # On a harness, for an organization decision: what this harness changed
     # it to ("off" or an action), and the action it runs with here.
     override: Optional[Literal["off", "tell", "block", "record"]] = None
-    effective_action: Optional[Literal["off", "tell", "block", "record", "use_model", "add_agent", "start_fresh"]] = None
+    effective_action: Optional[Literal["off", "tell", "block", "record", "use_model", "add_agent", "start_fresh", "clean_context"]] = None
 
 
 class HarnessDecisionOverride(BaseModel):

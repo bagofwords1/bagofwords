@@ -68,6 +68,8 @@ class HarnessDecision(BaseSchema):
     action = Column(String(16), nullable=False, default="record")
     # use_model: an LLM model id. add_agent: a data source (agent) id.
     action_target_id = Column(String(36), nullable=True)
+    # clean_context: the kinds of result it covers; NULL = all of them.
+    clean_kinds = Column(JSON(none_as_null=True), nullable=True)
     # The model that answers this decision; NULL = the run's decision model.
     answered_by_model_id = Column(String(36), nullable=True)
     # Whether a yes shows in the conversation; NULL = the action's default.

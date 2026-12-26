@@ -161,6 +161,12 @@
                         </div>
                     </div>
                     <p class="!mt-1 text-xs text-ink-muted">{{ $t(`harnesses.decisions.actionHints.${form.action}`) }}</p>
+                    <div v-if="form.action === 'clean_context'">
+                        <span class="block text-xs font-medium text-ink mb-1">{{ $t('harnesses.decisions.form.clean') }}</span>
+                        <div class="rounded-md border border-line-subtle bg-surface-subtle/50 px-3 py-2 grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="harness-decision-kinds">
+                            <UCheckbox v-for="k in kinds" :key="k" v-model="form.clean_kinds" :value="k" :label="$t(`harnesses.decisions.kinds.${k}`)" :data-testid="`harness-decision-kind-${k}`" />
+                        </div>
+                    </div>
                     <div v-if="form.action === 'tell' || form.action === 'block'">
                         <label for="decision-note" class="block text-xs font-medium text-ink mb-1">
                             {{ $t(form.action === 'block' ? 'harnesses.decisions.form.blockMessage' : 'harnesses.decisions.form.note') }}
@@ -196,7 +202,7 @@
                     <span v-else />
                     <div class="flex items-center gap-2">
                         <UButton color="gray" variant="ghost" size="sm" :disabled="!!saving" @click="showForm = false">{{ $t('common.cancel') }}</UButton>
-                        <UButton type="submit" size="sm" :loading="saving === 'save'" :disabled="!!saving || form.question.trim().length < 3 || (needsTarget && !form.target_id)" data-testid="harness-decision-save">
+                        <UButton type="submit" size="sm" :loading="saving === 'save'" :disabled="!!saving || form.question.trim().length < 3 || (needsTarget && !form.target_id) || (form.action === 'clean_context' && !form.clean_kinds.length)" data-testid="harness-decision-save">
                             {{ $t(editing ? 'common.save' : 'harnesses.decisions.add') }}
                         </UButton>
                     </div>
@@ -209,7 +215,8 @@
 <script setup lang="ts">
 import { DECISION_TEMPLATES, decisionFromTemplate, type DecisionTemplateKey } from '~/utils/harnessTemplates'
 
-type Action = 'tell' | 'block' | 'record' | 'use_model' | 'add_agent' | 'start_fresh'
+type Action = 'tell' | 'block' | 'record' | 'use_model' | 'add_agent' | 'start_fresh' | 'clean_context'
+type Kind = 'tables' | 'files' | 'searches' | 'instructions'
 type Shown = Action | 'off'
 interface Decision {
     id: string
@@ -229,6 +236,7 @@ interface Decision {
     target_name: string | null
     answered_by: string | null
     show_in_conversation: boolean
+    clean_kinds: Kind[] | null
 }
 
 // 'default' is the organization's own decisions; anything else is a harness.
@@ -246,10 +254,11 @@ const canEdit = ref(false)
 const limit = ref(20)
 
 const whens = ['turn', 'step'] as const
-const actions: Action[] = ['tell', 'block', 'record', 'use_model', 'add_agent', 'start_fresh']
+const actions: Action[] = ['tell', 'block', 'record', 'use_model', 'add_agent', 'start_fresh', 'clean_context']
+const kinds: Kind[] = ['tables', 'files', 'searches', 'instructions']
 // A block is only its message and a record is for the trace: neither shows
-// in the conversation unless someone asks for it.
-const showsByDefault = (a: Action) => a !== 'block' && a !== 'record'
+// in the conversation unless someone asks for it. A cleaning has its own row.
+const showsByDefault = (a: Action) => a !== 'block' && a !== 'record' && a !== 'clean_context'
 
 const { decisionModels, chatModels, agents, load: loadModels } = useHarnessModels()
 onMounted(loadModels)
@@ -265,13 +274,18 @@ const sections = computed(() => {
 
 const shown = (d: Decision): Shown => (d.source === 'organization' && !isOrg.value ? (d.effective_action || d.action) : d.action)
 const actionColor = (a: Shown) =>
-    ({ block: 'red', tell: 'blue', record: 'amber', off: 'gray', use_model: 'violet', add_agent: 'violet', start_fresh: 'violet' } as const)[a]
+    ({ block: 'red', tell: 'blue', record: 'amber', off: 'gray', use_model: 'violet', add_agent: 'violet', start_fresh: 'violet', clean_context: 'violet' } as const)[a]
 
 function rowDetail(d: Decision): string {
     const reads = [t('harnesses.decisions.reads.prompt')]
     if (d.reads_result) reads.push(t('harnesses.decisions.reads.result'))
     if (d.reads_instructions) reads.push(t('harnesses.decisions.reads.instructions'))
     const parts = [t(`harnesses.decisions.when.${d.when}`), t('harnesses.decisions.readsList', { list: reads.join(', ') })]
+    if (shown(d) === 'clean_context') {
+        parts.push(t('harnesses.decisions.cleansList', {
+            list: (d.clean_kinds || kinds).map(k => t(`harnesses.decisions.kinds.${k}`)).join(', '),
+        }))
+    }
     if (d.yes_when) parts.push(d.yes_when)
     return parts.join(' · ')
 }
@@ -311,7 +325,7 @@ async function load() {
 const blank = () => ({
     question: '', yes_when: '', when: 'turn' as 'turn' | 'step', sensitivity: 'medium' as 'low' | 'medium' | 'high',
     action: 'tell' as Action, note: '', reads_result: false, reads_instructions: true, is_locked: false,
-    target_id: '', answered_by: '', show_in_conversation: true,
+    target_id: '', answered_by: '', show_in_conversation: true, clean_kinds: [...kinds] as Kind[],
 })
 const form = reactive(blank())
 const editing = ref<Decision | null>(null)
@@ -324,6 +338,7 @@ function openForm(d?: Decision) {
         question: d.question, yes_when: d.yes_when || '', when: d.when, sensitivity: d.sensitivity, action: d.action,
         note: d.note || '', reads_result: d.reads_result, reads_instructions: d.reads_instructions, is_locked: d.is_locked,
         target_id: d.target_id || '', answered_by: d.answered_by || '', show_in_conversation: d.show_in_conversation,
+        clean_kinds: [...(d.clean_kinds || kinds)],
     } : {})
     showForm.value = true
 }
@@ -341,6 +356,9 @@ function pickAction(a: Action) {
     // belongs to the action it was picked for.
     form.show_in_conversation = showsByDefault(a)
     form.target_id = ''
+    // Results come in during a turn: checked once at its start, a rule would
+    // only ever reach the earlier messages'.
+    if (!editing.value && a === 'clean_context') form.when = 'step'
     form.action = a
 }
 
@@ -355,6 +373,7 @@ async function save() {
             note: form.action === 'tell' || form.action === 'block' ? form.note : '',
             target_id: needsTarget.value ? form.target_id : null,
             answered_by: form.answered_by || null,
+            clean_kinds: form.action === 'clean_context' && form.clean_kinds.length < kinds.length ? form.clean_kinds : null,
         }
         const { error } = editing.value
             ? await useMyFetch(`/harnesses/decisions/${editing.value.id}`, { method: 'PUT', body })
