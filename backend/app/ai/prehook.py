@@ -207,12 +207,14 @@ class InstructionCandidate:
 class ReadInstruction:
     """An instruction in use that the request may not need: the agent read it,
     or a decision loaded it. ``parts`` are the agent's own copies that may be
-    shortened (the transcript's ToolResultParts)."""
+    shortened (the transcript's ToolResultParts); ``unread`` are those the
+    agent has not seen yet, shortened one step later."""
     id: str
     title: str
     text: str = ""
     why: Optional[str] = None
     parts: List[Any] = field(default_factory=list, repr=False)
+    unread: List[Any] = field(default_factory=list, repr=False)
 
 
 @dataclass

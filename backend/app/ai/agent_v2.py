@@ -5670,9 +5670,8 @@ class AgentV2:
                     id=ref["id"], title=ref["title"], text=ref["text"],
                     why=getattr(calls.get(str(part.call_id)), "why", None) if current_turn else None))
                 # The newest batch has not been read by the agent yet.
-                if not (current_turn and index == last) and int(
-                        part.tokens or estimate_tokens(part.content or "")) >= prehook.MIN_RESULT_TOKENS:
-                    read.parts.append(part)
+                if int(part.tokens or estimate_tokens(part.content or "")) >= prehook.MIN_RESULT_TOKENS:
+                    (read.unread if current_turn and index == last else read.parts).append(part)
         given = dict(getattr(hub, "read_instruction_items", None) or {})
         if current_turn:
             given = {i: item for i, item in given.items() if i in reads}
@@ -5691,15 +5690,31 @@ class AgentV2:
             out.append(read)
         return out[: prehook.MAX_READ_INSTRUCTIONS]
 
+    def _shorten_instruction(self, read, part) -> int:
+        """Replace the agent's copy of a cleared instruction by one line.
+        Returns the tokens saved."""
+        from app.ai.context.parts import Tier, estimate_tokens
+        before = int(part.tokens or estimate_tokens(part.model_text()))
+        part.digest = (f"read_instruction — \"{read.title}\" (short_id {read.id[:8]}): checked, does not apply "
+                       "to this request, so its text is not shown. If it does apply, read it again.")
+        part.tier = Tier.DIGEST
+        part.tokens = estimate_tokens(part.model_text())
+        self.__dict__.setdefault("_shortened", {})[str(part.call_id)] = len(self.transcript.turns)
+        return max(0, before - int(part.tokens))
+
     async def _apply_read_instructions(self, reads: list, answers: dict, latency_ms: int, loop_index: int = 0) -> None:
         """Clear the instructions that do not apply: the code writer stops
-        getting them, and the agent's own copy becomes one line it can reopen."""
+        getting them, and the agent's own copy becomes one line it can reopen.
+
+        One cleared in the step the agent read it is asked about once more,
+        now with what the agent said about it. When that only confirms it, the
+        run shows no second step: the first one named it and counted its text."""
         from app.ai import prehook
-        from app.ai.context.parts import Tier, estimate_tokens
         asked = self.__dict__.setdefault("_instruction_asks", {})
-        shortened = self.__dict__.setdefault("_shortened", {})
+        from app.ai.context.parts import estimate_tokens
         cleared, saved = [], 0
         scored = prehook.classify_read_instructions(reads, answers)
+        before = set(getattr(self.context_hub, "cleared_instruction_ids", None) or ())
         for read, prob, clear in scored:
             asked[read.id] = asked.get(read.id, 0) + 1
             if not clear:
@@ -5707,15 +5722,13 @@ class AgentV2:
                     self.context_hub.set_instructions_cleared([read.id], False)
                 continue
             self.context_hub.set_instructions_cleared([read.id])
-            cleared.append(read)
-            for part in read.parts:
-                before = int(part.tokens or estimate_tokens(part.model_text()))
-                part.digest = (f"read_instruction — \"{read.title}\" (short_id {read.id[:8]}): checked, does not apply "
-                               "to this request, so its text is not shown. If it does apply, read it again.")
-                part.tier = Tier.DIGEST
-                part.tokens = estimate_tokens(part.model_text())
-                saved += max(0, before - int(part.tokens))
-                shortened[str(part.call_id)] = len(self.transcript.turns)
+            shortened = sum(self._shorten_instruction(read, part) for part in read.parts)
+            if read.id not in before:
+                cleared.append(read)
+                saved += shortened + sum(int(p.tokens or estimate_tokens(p.model_text())) for p in read.unread)
+        scored = [x for x in scored if not (x[2] and x[0].id in before)]
+        if not scored:
+            return
         names = [r.title for r in cleared]
         await self._record_prehook_decision(
             prehook.DECISION_CLEAR_INSTRUCTIONS,

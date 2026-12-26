@@ -189,7 +189,9 @@ const rows = computed<Row[]>(() => {
   if (decision.value === 'clear_instructions') {
     // What stayed is the strong row: the opposite of a pick.
     const cleared = new Set((r.picked || []).map((p: any) => p.name))
-    return (r.options || []).slice(0, 12).map((o: any) => ({
+    // The conversation gets no scores: it lists what was cleared.
+    const asked = r.options || (r.picked || []).map((p: any) => ({ value: p.name }))
+    return asked.slice(0, 12).map((o: any) => ({
       pct: pct(o.probability),
       text: String(o.value ?? ''),
       strong: !cleared.has(o.value),

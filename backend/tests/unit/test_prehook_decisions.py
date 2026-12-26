@@ -722,6 +722,20 @@ async def test_a_shortened_result_says_its_contents_are_not_shown():
     assert all(m.count(prehook.SHORT_FORM_NOTE) == 1 for m in shown)
 
 
+@pytest.mark.asyncio
+async def test_a_clear_the_second_look_confirms_is_shown_once():
+    agent, _, recorded = _agent(0.05)
+    agent.context_hub.record_instruction_read(_item("instr-0001"))
+    _reads(agent, [_instruction("a", "instr-0001")])
+    await agent._run_prestep_decisions(1, "seats per country")
+    _reads(agent, [_file("b", "file-b", "The helpdesk rule does not apply")])
+    await agent._run_prestep_decisions(2, "seats per country")
+    clears = [r for r in recorded if r[0] == prehook.DECISION_CLEAR_INSTRUCTIONS]
+    assert len(clears) == 1
+    assert clears[0][1]["tokens_saved"] > 0
+    assert "rule rule" not in _shown(agent)["a"]
+
+
 def test_code_drafted_in_the_reasoning_is_not_a_reason_to_see_the_data():
     reasoning = """The user wants them joined.
 ```python
