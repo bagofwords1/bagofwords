@@ -138,8 +138,8 @@ and BOW signs each person in with it, by the email they log in to BOW with.
 - **A member KMS does not know** reads nothing. KMS answers a refused hash with a
   bare 400, so the message names every cause: no KMS user with that email, a
   wrong secret key, or a wrong hash formula. The refusal is remembered for 15
-  minutes on a status-only row (no secret); **Check access** on the connection
-  retries at once.
+  minutes on a status-only row (no secret); **Check access** in the connection's
+  detail dialog retries at once.
 - **Hash formula** (`hash_formula`). The PDF does not give the formula, so the
   connection offers six: HMAC-MD5 or HMAC-SHA256 keyed with the secret key over
   `secret key + email + timestamp` or `email + timestamp`, HMAC-MD5 over
@@ -481,7 +481,8 @@ network is unknown until then. Run it once the connection is saved: first as the
 installer, and again after any failure is fixed. Run it a second time as a
 restricted KMS user if a restricted account is available (item 12 below).
 
-**How.** On the connection page of the agent, press **Run diagnostics**. It is
+**How.** On the Agents page, open the connection (its detail dialog) and press
+**Run diagnostics**. It is
 shown for KMS connections to people who can manage the connection (`manage_connection`).
 A run takes up to 90 s. The API call is
 `POST /api/connections/{connection_id}/kms-diagnostics`. Credentials come from

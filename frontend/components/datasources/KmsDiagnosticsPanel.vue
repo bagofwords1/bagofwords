@@ -1,5 +1,5 @@
 <template>
-    <div class="mt-4 ms-11" data-testid="kms-diagnostics">
+    <div data-testid="kms-diagnostics">
         <div class="flex flex-wrap items-center gap-2">
             <UButton size="xs" color="gray" variant="soft" :loading="isRunning" data-testid="kms-diagnostics-run" @click="runDiagnostics">
                 {{ $t('kmsDiagnostics.run') }}

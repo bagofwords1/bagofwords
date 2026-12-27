@@ -43,7 +43,7 @@
                 This dashboard loads data from {{ sourceNames }} using your account.
             </p>
             <div class="flex items-center justify-center gap-2">
-                <a v-if="connectSourceId" :href="`/integrations/${connectSourceId}/connection`"
+                <a v-if="connectSourceId" :href="`/agents/${connectSourceId}/connections`"
                     class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">
                     Connect
                 </a>
