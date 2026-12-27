@@ -5282,6 +5282,24 @@
       "htmlTooLarge": "Le fichier est trop long (plus de 100 000 caractères).",
       "htmlReadFailed": "Impossible de lire le fichier."
     },
+    "notifyRecipients": {
+      "heading": "Envoyer des e-mails hors de l'organisation",
+      "description": "Par défaut, l'IA ne notifie que les membres de cette organisation. Approuvez un domaine de messagerie pour qu'elle puisse aussi écrire aux personnes de ce domaine qui n'ont pas de compte ici, par exemple des collègues qui n'utilisent pas BOW.",
+      "enableLabel": "Autoriser les domaines approuvés",
+      "enableOn": "Lorsqu'un membre le demande, l'IA peut écrire à toute personne des domaines ci-dessous.",
+      "enableOff": "L'IA ne notifie que les membres et les invitations en attente.",
+      "domainsLabel": "Domaines approuvés",
+      "domainsHint": "Correspondance exacte uniquement : pas de caractères génériques, et les sous-domaines ne sont pas inclus. Les personnes de ces domaines reçoivent l'e-mail et les données jointes, sans lien vers BOW ni notification dans l'application.",
+      "domainPlaceholder": "acme.com",
+      "add": "Ajouter",
+      "removeDomainAria": "Retirer {domain}",
+      "invalidDomain": "« {domain} » n'est pas un domaine valide.",
+      "addDomainFirst": "Ajoutez au moins un domaine avant d'activer cette option.",
+      "note": "Chaque message envoyé à une personne extérieure à l'organisation est consigné dans le journal d'audit.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saveFailed": "Impossible d'enregistrer les domaines approuvés."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Utilisé pour interpréter les tâches planifiées (p. ex. les heures de réindexation) et pour afficher les horodatages. Les données sont toujours stockées en UTC.",
@@ -6588,7 +6606,9 @@
     "harness.decision_not_found": "Décision introuvable",
     "harness.decision_locked": "Votre organisation a verrouillé cette décision ; un harness ne peut pas la modifier",
     "harness.decision_limit": "Au plus {limit} décisions peuvent être définies ici",
-    "harness.decision_target_invalid": "Choisissez {what} de cette organisation"
+    "harness.decision_target_invalid": "Choisissez {what} de cette organisation",
+    "organization.notify_domain_invalid": "« {domain} » n'est pas un domaine valide.",
+    "organization.notify_domains_required": "Ajoutez au moins un domaine avant d'activer cette option."
   },
   "email": {
     "dashboardShare": {

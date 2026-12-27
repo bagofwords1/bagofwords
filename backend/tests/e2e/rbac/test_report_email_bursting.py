@@ -99,7 +99,7 @@ def _cast(test_client, create_report, bootstrap_admin, invite_user_to_org):
         title=f"Accounts {uuid.uuid4().hex[:6]}", user_token=owner["token"],
         org_id=org_id, data_sources=[],
     )
-    return {"org_id": org_id, "owner": owner, "a": a, "b": b, "c": outsider_member,
+    return {"org_id": org_id, "admin": admin, "owner": owner, "a": a, "b": b, "c": outsider_member,
             "report_id": report["id"], "external": f"partner-{uuid.uuid4().hex[:6]}@outside.example"}
 
 
@@ -530,6 +530,54 @@ def test_notify_attachment_of_identity_rows_is_rendered_per_recipient(
     assert mail.to(cast["c"]["email"]), "the message itself still reaches a member"
     # The sender (owner) keeps the stored snapshot.
     assert _csv_accounts(cast["owner"]["email"]) == set(book[cast["owner"]["email"]])
+
+
+@pytest.mark.parametrize("identity", [True, False])
+def test_notify_attachment_for_an_approved_outside_address_never_carries_identity_rows(
+    test_client, create_report, bootstrap_admin, invite_user_to_org, mail, renderers, identity,
+):
+    """An address on an approved domain has no account to scope rows by: it
+    gets a plain result as the members do, and nothing of an identity-scoped one."""
+    from app.ai.tools.schemas.send_email import EmailAttachmentSpec
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.notify_service import notify_service
+
+    cast = _cast(test_client, create_report, bootstrap_admin, invite_user_to_org)
+    book = _book(cast)
+    seeded = _run(_seed_graph(cast["report_id"], identity=identity, book=book))
+    _share(test_client, cast)
+    outsider = cast["external"]
+    approved = test_client.put(
+        "/api/organization/notify-recipients",
+        json={"enabled": True, "allowed_domains": [outsider.split("@")[1]]},
+        headers=_headers(cast["admin"]["token"], cast["org_id"]),
+    )
+    assert approved.status_code == 200, approved.text
+
+    async def _go():
+        async with async_session_maker() as db:
+            return await notify_service.notify(
+                db, sender=await db.get(User, cast["owner"]["user_id"]),
+                organization=await db.get(Organization, cast["org_id"]),
+                report=await db.get(Report, cast["report_id"]),
+                subject="Accounts", body="Attached.",
+                attachment_specs=[EmailAttachmentSpec(ref_type="visualization",
+                                                      ref_id=seeded["viz_id"], format="csv")],
+                recipient_emails=[outsider, cast["b"]["email"]],
+            )
+    _run(_go())
+
+    def _attached(email):
+        (msg,) = mail.to(email)
+        return [a.decode("utf-8-sig") for a in msg["attachments"]]
+
+    if identity:
+        assert _attached(outsider) == []
+    else:
+        # Not identity-scoped: one result, the same for every reader.
+        assert _attached(outsider) and _attached(outsider) == _attached(cast["owner"]["email"])
+        assert _attached(outsider) == _attached(cast["b"]["email"])
 
 
 def test_link_only_report_run_email_skips_non_members_without_running_queries(
