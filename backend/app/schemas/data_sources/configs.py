@@ -425,6 +425,15 @@ class CognosConfig(BaseModel):
         description="Path of the REST service under the server URL. The default suits standard installations.",
         json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 10},
     )
+    mashup_path: str = Field(
+        "/bi/v1/disp/rds",
+        title="Mashup Service path",
+        description=(
+            "Path of the Mashup Service (report data service) under the server URL. Reports are run through it "
+            "on servers whose REST service has no report execution, such as Cognos Analytics 11.x and 12.0.x."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+    )
     report_spec_version: str = Field(
         "14.3",
         title="Report specification version",
@@ -432,7 +441,7 @@ class CognosConfig(BaseModel):
             "Schema version written into the temporary report of a model query. Servers accept their own "
             "version and older ones; raise it only if the server asks for a newer one."
         ),
-        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 12},
     )
 
 
