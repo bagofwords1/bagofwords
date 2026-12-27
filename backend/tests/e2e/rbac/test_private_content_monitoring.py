@@ -542,8 +542,17 @@ def test_owner_is_told_which_of_their_conversations_became_private(test_client, 
     private connection, and none on an ordinary one."""
     w = world
     headers = _headers(w["owner"]["token"], w["org_id"])
-    assert test_client.get(f"/api/reports/{w['private_report']}", headers=headers).json()["monitoring_private"] is True
-    assert test_client.get(f"/api/reports/{w['public_report']}", headers=headers).json()["monitoring_private"] is False
+    private = test_client.get(f"/api/reports/{w['private_report']}/monitoring-privacy", headers=headers)
+    assert private.status_code == 200 and private.json() == {"private": True}
+    public = test_client.get(f"/api/reports/{w['public_report']}/monitoring-privacy", headers=headers)
+    assert public.status_code == 200 and public.json() == {"private": False}
+    # The report itself reads as it always did: no new field for its other readers.
+    assert "monitoring_private" not in test_client.get(f"/api/reports/{w['private_report']}", headers=headers).json()
+    # Not for the people the content is withheld from.
+    for who in OTHERS:
+        resp = test_client.get(f"/api/reports/{w['private_report']}/monitoring-privacy",
+                               headers=_headers(w[who]["token"], w["org_id"]))
+        assert resp.status_code in (403, 404), (who, resp.status_code)
 
 
 @pytest.mark.parametrize("who", ["settings", "manager"])

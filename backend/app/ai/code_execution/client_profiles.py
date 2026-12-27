@@ -264,7 +264,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("qlik_sense_client", "QlikSenseClient", f"{_ID} (app), qlik_sense_client.py:559"),
     _refused("qlik_sense_onprem_client", "QlikSenseOnPremClient",
              f"{_ID} (app), the Engine query it shares with the cloud client, _qix_catalog.py:1158"),
-    _refused("tableau_client", "TableauClient", f"{_ID} (datasource_luid), tableau_client.py:898"),
+    _refused("tableau_client", "TableauClient", f"{_ID} (datasource_luid), tableau_client.py:896"),
     _refused("aws_cost_client", "AwsCostClient", f"{_ID} (operation_name), aws_cost_client.py:149"),
     _refused("neo4j_client", "Neo4jClient",
              "native params: passed to the driver, never rendered into the text, neo4j_client.py:316"),

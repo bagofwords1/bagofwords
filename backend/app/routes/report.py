@@ -221,12 +221,8 @@ async def get_report(report_id: str, db: AsyncSession = Depends(get_async_db), c
     # The debugger button, decided by the trace routes' own rules: the page
     # cannot reproduce them for folder conversations (no pinned agents).
     from app.core.console_access import can_view_report_trace
-    from app.services import private_content
-    result = ReportDetailSchema(
-        **dict(result),
-        viewer_can_view_trace=await can_view_report_trace(db, organization, current_user, report_id),
-        monitoring_private=await private_content.report_is_private(db, report_id),
-    )
+    result = ReportDetailSchema(**dict(result), viewer_can_view_trace=await can_view_report_trace(
+        db, organization, current_user, report_id))
     # Data access evidence: the server served the report to this principal.
     # "served" is the strongest observation available here; client display
     # is not confirmed by a fetch.
@@ -236,6 +232,17 @@ async def get_report(report_id: str, db: AsyncSession = Depends(get_async_db), c
         details={"title": getattr(result, "title", None), "observation": "served", "access_scope": "member"},
     )
     return result
+
+
+@router.get("/reports/{report_id}/monitoring-privacy")
+@requires_permission('view_reports', model=Report, owner_only=True)
+async def get_report_monitoring_privacy(report_id: str, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(current_user), organization: Organization = Depends(get_current_organization)):
+    """Whether a run of this conversation used a private connection (a
+    personal connector): Monitoring then shows other people that it ran, not
+    what it said. The report page shows its owner a lock. Its own endpoint, so
+    the report's body stays what every other reader of it already gets."""
+    from app.services import private_content
+    return {"private": await private_content.report_is_private(db, report_id)}
 
 
 @router.delete("/reports/{report_id}", response_model=ReportSchema)
