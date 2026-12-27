@@ -4274,21 +4274,6 @@ class GatewayHeadersConfig(BaseModel):
 
 
 # KMS Lighthouse (knowledge articles and decision-tree scenarios, read-only file connector).
-# The hash login (POST /freshdesk/login) of the KMS Public API takes a hash
-# whose formula KMS has not published. These are the candidates an admin can
-# choose between; the id names the algorithm and the order of the hashed parts
-# (the keyed ones use the secret key as the HMAC key).
-KMS_HASH_FORMULAS = {
-    "hmac_md5_secret_email_ts": "HMAC-MD5: secret key + email + timestamp",
-    "hmac_md5_name_secret_email_ts": "HMAC-MD5: name + secret key + email + timestamp",
-    "hmac_md5_email_ts": "HMAC-MD5: email + timestamp",
-    "hmac_sha256_secret_email_ts": "HMAC-SHA256: secret key + email + timestamp",
-    "hmac_sha256_email_ts": "HMAC-SHA256: email + timestamp",
-    "md5_email_secret_ts": "MD5: email + secret key + timestamp",
-}
-KMS_DEFAULT_HASH_FORMULA = "hmac_md5_secret_email_ts"
-
-
 class KmsLighthouseConfig(GatewayHeadersConfig):
     base_url: str = Field(
         ...,
@@ -4329,14 +4314,15 @@ class KmsLighthouseConfig(GatewayHeadersConfig):
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.",
         json_schema_extra={"ui:type": "boolean"})
     # --- Secret key sign-in only (``auth_type == "secret_key"``) ---
-    hash_formula: str = Field(
-        KMS_DEFAULT_HASH_FORMULA, title="Hash formula",
+    token_placement: str = Field(
+        "header", title="Send token as",
         description=(
-            "How the login hash is built for each person. Change it only if Test connection is refused: "
-            "each test sends one login."
+            "Where the token KMS issues goes on later calls. Change it only if Test connection says KMS "
+            "accepted the login but refused its session."
         ),
         json_schema_extra={
-            "ui:type": "select", "enum": list(KMS_HASH_FORMULAS), "ui:enumLabels": dict(KMS_HASH_FORMULAS),
+            "ui:type": "select", "enum": ["header", "url"],
+            "ui:enumLabels": {"header": "Authorization header (Bearer)", "url": "URL parameter (token)"},
             "ui:showWhen": {"auth_type": "secret_key"},
         },
     )
@@ -4388,11 +4374,11 @@ class KmsLighthouseConfig(GatewayHeadersConfig):
             raise ValueError("KMS Lighthouse connections index nothing (live only) or the file list.")
         return value
 
-    @field_validator("hash_formula")
+    @field_validator("token_placement")
     @classmethod
-    def _known_hash_formula(cls, value):
-        if value not in KMS_HASH_FORMULAS:
-            raise ValueError("Unknown KMS hash formula.")
+    def _known_token_placement(cls, value):
+        if value not in ("header", "url"):
+            raise ValueError("Send the token as the Authorization header or as a URL parameter.")
         return value
 
     @field_validator("catalog_build")

@@ -568,7 +568,7 @@ class _Run:
         if failure.kind == "auth":
             if self.client.auth_method == "secret_key":
                 return "fail", ("KMS rejected the hash login. KMS may have no user with this person's email, or "
-                                "the secret key or the hash formula is wrong. A device in front of KMS may also "
+                                "the secret key is wrong. A device in front of KMS may also "
                                 "have answered."), {**observed, "reason": "rejected"}
             return "fail", ("KMS rejected the login. Check the username and password. If they are right, a device in "
                             "front of KMS may have answered, or the login has an unexpected shape."), {
