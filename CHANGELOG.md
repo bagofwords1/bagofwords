@@ -1,10 +1,12 @@
 # Release Notes
 
+## Version 0.0.664 (December 27, 2026)
+- Added sharing a dashboard of an agent's usage with people who don't manage the agent; prompts, answers and code stay with its managers (#2324) — publish older dashboards again first
+
 ## Version 0.0.663 (December 26, 2026)
 - Added a Dashboards tab to Monitoring: dashboards created, shared and public, with views and last viewed (#2321) — full admins only
 - Added "Who viewed it" to a dashboard's Analytics, with viewers' names (#2321) — full admins only
 - Added answers about the organization's dashboards in Training-mode chat and over MCP (#2321) — full admins only
-- Added sharing a dashboard of an agent's usage with people who don't manage the agent; prompts, answers and code stay with its managers (#2324) — publish older dashboards again first
 - Added choosing the harness an app's chat runs with (#2318) — app Settings → Viewers → Harness
 - Added "Clean context" to custom decisions: your own rule for what leaves the agent's context (#2320)
 - Added "Use model", "Add agent" and "Start fresh" to custom decisions, and a Decisions tab in the prompt box's harness window (#2305)
