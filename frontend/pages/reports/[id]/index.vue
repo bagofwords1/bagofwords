@@ -948,6 +948,16 @@
 				</span>
 			</div>
 		</div>
+		<!-- A run here used a private connection (a personal connector): tell
+		     its owner what Monitoring shows other people about it. -->
+		<div v-if="monitoringPrivate && isReportOwner" class="mx-auto px-4 mt-2 mb-2 max-w-chat w-full" data-testid="report-private-lock">
+			<div class="text-xs flex items-center">
+				<span class="font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 px-3 py-2 rounded-md flex items-center gap-2" :title="$t('reportPrivacy.lockHint')">
+					<UIcon name="i-heroicons-lock-closed" class="w-4 h-4 shrink-0" />
+					<span>{{ $t('reportPrivacy.lock') }}</span>
+				</span>
+			</div>
+		</div>
 		<div v-if="report.external_platform?.platform_type === 'excel' && !isExcel" class="mx-auto px-4 mt-2 mb-2 max-w-chat w-full">
 			<div class="text-xs flex items-center">
 				<span class="font-medium bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300 px-3 py-2 rounded-md flex items-center gap-2">
@@ -5995,6 +6005,18 @@ function onScroll() {
     lastScrollTop = top
 }
 
+// Whether a run of this conversation used one of the owner's private
+// connections (Monitoring then shows others that it ran, not what was said).
+// Asked again after each run: a conversation becomes private while it runs.
+const monitoringPrivate = ref(false)
+async function loadMonitoringPrivacy() {
+	if (!isReportOwner.value) return
+	try {
+		const { data, error } = await useMyFetch(`/api/reports/${report_id}/monitoring-privacy`)
+		if (!error.value && data.value) monitoringPrivate.value = (data.value as any).private === true
+	} catch {}
+}
+
 async function loadReport() {
 	const { data, error } = await useMyFetch(`/api/reports/${report_id}`)
 	if (error.value || !data.value) {
@@ -6004,6 +6026,7 @@ async function loadReport() {
 	}
 	report.value = data.value
 	reportLoaded.value = true
+	loadMonitoringPrivacy()
 	// Notify the sidebar (layouts/default.vue) so it can refresh this report's
 	// title in its recent-reports list without a route change. The title is
 	// generated server-side after the agent finishes, so loadReport() (called

@@ -75,6 +75,21 @@ async def _visible_project_ids(
     return await project_service.get_visible_project_ids(db, user, organization)
 
 
+def _private_report_files(user: User):
+    """Ids of files attached to a report that holds a run private to someone
+    other than ``user`` (a personal mailbox's attachments, say)."""
+    from app.models.agent_execution import AgentExecution
+    from app.services.private_content import hidden_clause
+
+    return (
+        select(report_file_association.c.file_id)
+        .where(report_file_association.c.report_id.in_(
+            select(AgentExecution.report_id).where(
+                AgentExecution.report_id.is_not(None), hidden_clause(str(user.id), AgentExecution))
+        ))
+    )
+
+
 async def visible_files_clause(
     db: AsyncSession, user: User, organization: Organization
 ):
@@ -86,7 +101,9 @@ async def visible_files_clause(
     else:
         ordinary = or_(File.source_kind.is_(None), File.source_kind != "artifact_resource")
     if await is_full_admin(db, user, organization):
-        return ordinary
+        # Every file in the org, except those of a conversation that used
+        # someone else's private connection (app/services/private_content.py).
+        return ordinary & or_(File.user_id == str(user.id), File.id.notin_(_private_report_files(user)))
 
     conditions = [(File.user_id == str(user.id)) & File.owner_folder_id.is_(None)]
 
@@ -131,7 +148,9 @@ async def user_can_view_report(
     if str(report.user_id) == str(user.id):
         return True
     if await is_full_admin(db, user, organization):
-        return True
+        from app.services import private_content
+        if not await private_content.admin_read_blocked(db, report.id, user):
+            return True
     from app.services.report_service import ReportService
     checker = ReportService()
     for field in surfaces:
@@ -183,7 +202,10 @@ async def user_can_view_file(
     if not file.owner_folder_id and str(file.user_id or "") == str(user.id):
         return True
     if await is_full_admin(db, user, organization):
-        return True
+        in_private_report = await db.scalar(
+            select(File.id).where(File.id == str(file.id), File.id.in_(_private_report_files(user))))
+        if in_private_report is None:
+            return True
     if await _reachable_without_embeds(db, user, organization, file):
         return True
     # 5. Embedded in an artifact of a report the user can view.

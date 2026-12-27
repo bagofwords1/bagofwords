@@ -1966,6 +1966,10 @@
       "rowsPerPage": "Rows per page"
     }
   },
+  "reportPrivacy": {
+    "lock": "Private conversation",
+    "lockHint": "This conversation used one of your personal connections. Monitoring shows other people that it ran, not what was said."
+  },
   "traceModal": {
     "title": "Agent Execution",
     "reportId": "Report ID: {id}",
@@ -2123,6 +2127,16 @@
       "failed": "Couldn't export the trace"
     },
     "hiddenTurns": "{count} later turn hidden: it or an earlier turn reached an agent you don't manage | {count} later turns hidden: they or an earlier turn reached an agent you don't manage",
+    "privateContent": {
+      "title": "Content hidden: private connection",
+      "turnHint": "This turn used a private connection. Only the person who ran it can read it.",
+      "traceHint": "You can see which tools ran, their status, timing and cost. The prompt, answer, tool inputs and results are visible only to the person who ran it.",
+      "reveal": "Reveal content",
+      "revealHint": "Shows this run's content and writes an audit entry",
+      "revealed": "Revealed until you close this window. The reveal was written to the audit log.",
+      "revealFailed": "Couldn't reveal this run.",
+      "conversationTitle": "Private conversation"
+    },
     "contextColumns": {
       "ofTotal": "{shown} of {total} columns",
       "allColumns": "{total} columns",
@@ -5354,6 +5368,14 @@
           "name": "Public link sharing",
           "description": "Allow dashboards and conversations to be shared with anyone who has the link, including people outside the organization. When off, links that are already public only open for signed-in members of this organization; turning it back on restores them."
         },
+        "allow_admin_private_content": {
+          "name": "Full admins can view private content",
+          "description": "Runs that use a private connection (a personal mailbox, chat or drive) show their prompt, answer and tool results in Monitoring only to the person who ran them. Turn this on to let full admins reveal such a run, one at a time. Every reveal is written to the audit log, and people see this setting when they sign in to a private connection."
+        },
+        "enforce_private_connectors": {
+          "name": "Keep personal connectors private in Monitoring",
+          "description": "Personal connectors (a mailbox, chat, drive or app that each person signs in to themselves) start private: Monitoring shows other people that a conversation ran, not what it said. Turn this on to enforce that for every personal connector and lock the setting on each connection. Conversations that already used one become private too."
+        },
         "mcp_enabled": {
           "name": "MCP",
           "description": "Enable Model Context Protocol (MCP) endpoint for integration with AI assistants like Cursor, Claude, or others"
@@ -7956,6 +7978,23 @@
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
     },
+    "monitoringLevel": {
+      "title": "Monitoring",
+      "full": "Full content",
+      "fullHint": "Admins and the agent's managers can open these conversations in Monitoring.",
+      "metadata": "Metadata only",
+      "metadataHint": "Monitoring shows who ran it, when, the tools used, status and cost. The prompt, answer and tool results stay with the person who ran it.",
+      "revealOff": "Full admins cannot open these conversations. A full admin can change that in Settings → AI.",
+      "revealOn": "Full admins can reveal one of these conversations at a time. Every reveal is written to the audit log.",
+      "futureRuns": "Applies to conversations from now on. Conversations that are already private stay private.",
+      "enforced": "Your organization keeps personal connectors private. A full admin can change that in Settings → AI.",
+      "saveFailed": "Couldn't save the monitoring setting."
+    },
+    "privacyNote": {
+      "full": "Admins and this agent's managers can see conversations that use this connection in Monitoring.",
+      "metadata": "Private: only you can read conversations that use this connection. Monitoring shows others that a conversation ran, not what was said.",
+      "metadataReveal": "Private: Monitoring shows others that a conversation ran, not what was said. Full admins can reveal one when needed, and every reveal is logged."
+    },
     "stopFailed": "Couldn't stop indexing",
     "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
     "indexingUnitsReused": "{n} reused from the previous attempt",
@@ -9372,6 +9411,9 @@
       "expandRow": "Show tool calls",
       "pivotReport": "Show this conversation",
       "openReport": "Open report",
+      "privateContent": "Private content",
+      "privateContentHelp": "This run used a private connection. Only the person who ran it can read the prompt and results.",
+      "privateConversation": "Private conversation",
       "turnOf": "turn {n} of {m}",
       "nFailed": "{n} failed",
       "feedbackPositive": "Positive",
