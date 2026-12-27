@@ -8,8 +8,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SDK_VERSION = '6';
-const SDK_SHA256 = 'ce4a446c14260a61008cf2c172387dd588bc0f1c3a0fd5b14734b7785920d67e';
+const SDK_VERSION = '7';
+const SDK_SHA256 = '4b4f036d7983e9b6c0e0295cbfb52a3394f20bb77267a92f14c6f286c601a701';
 const BUMP = 'artifact-sdk.js changed: bump v= in utils/artifactIframe.ts and update SDK_SHA256 and the v= pin here';
 
 const frontend = new URL('../../', import.meta.url);

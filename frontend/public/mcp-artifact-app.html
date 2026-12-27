@@ -419,11 +419,11 @@
             runtime: data.runtime || { version: 0 }
           });
 
-          await loadLib('/libs/artifact-globals.js', '/libs/artifact-globals.js?v=11&revision=ui-3', 'Artifact runtime could not load');
+          await loadLib('/libs/artifact-globals.js', '/libs/artifact-globals.js?v=11&revision=ui-4', 'Artifact runtime could not load');
 
           if (data.runtime && data.runtime.ui_version != null) {
             if (data.runtime.ui_version !== 1) throw new Error('Artifact UI version unavailable');
-            await loadLib('/libs/artifact-ui-v1.js', '/libs/artifact-ui-v1.js?revision=ui-3', 'Artifact UI could not load');
+            await loadLib('/libs/artifact-ui-v1.js', '/libs/artifact-ui-v1.js?revision=ui-4', 'Artifact UI could not load');
           }
 
           // Inject the LLM-generated artifact code
