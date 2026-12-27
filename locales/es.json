@@ -7372,6 +7372,7 @@
     "change": "Cambiar",
     "requireUserAuth": "Requerir autenticación del usuario",
     "signInOnlyHint": "Cada usuario inicia sesión con su propia cuenta. El agente actúa con sus permisos.",
+    "memberEmailHint": "Cada miembro inicia sesión con su propio correo de acceso a BOW. Nadie introduce una contraseña y el agente actúa con sus permisos.",
     "userAuthNoSystemCredentialsHint": "No se necesita una cuenta compartida: cada miembro inicia sesión con su propia cuenta y la conexión lee con sus permisos.",
     "oauthCredentialsOptional": "Credenciales OAuth (opcional)",
     "oauthCredentialsHint": "Solo es necesario si el inicio de sesión del usuario usa un registro de aplicación distinto del principal de servicio anterior.",
@@ -7651,6 +7652,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "No se guarda ninguna clave. Las consultas se ejecutan con la identidad de Google configurada en el servidor: una cuenta de servicio asociada o una configuración de Workload Identity Federation."
+      },
+      "kms_lighthouse": {
+        "secret_key": "Una clave secreta para toda la organización. Cada miembro inicia sesión en KMS con su propio correo de acceso a BOW; nadie introduce una contraseña de KMS."
       }
     },
     "setupGuides": {
@@ -8202,6 +8206,7 @@
     "member_identity.invalid": "Asignación de identidad por miembro no válida.",
     "member_identity.not_configured": "Un administrador aún no ha elegido qué atributo de miembro identifica a los miembros en esta conexión.",
     "member_identity.unresolved": "Tu cuenta en esta conexión aún no está configurada. Pide a un administrador que defina tus atributos de miembro ({attributes}).",
+    "member_identity.email_unverified": "Esta conexión inicia tu sesión con tu correo de acceso a BOW, y ese correo aún no está verificado. Verifica tu correo o pide ayuda a un administrador.",
     "dashboard.public_owner_only": "Solo el propietario puede hacer público este panel.",
     "dashboard.transfer_not_editor": "La propiedad solo puede pasar a alguien que pueda editar este panel.",
     "dashboard.release_not_kept": "Esa versión ya no se conserva, así que los lectores no pueden volver a ella.",
@@ -10837,6 +10842,16 @@
     "loadFailed": "No se pudo cargar la conexión. Inténtalo de nuevo más tarde.",
     "connected": "Conectado",
     "connectedAs": "Conectado como {identity}"
+  },
+  "memberEmail": {
+    "connected": "Sesión iniciada automáticamente como {email}",
+    "ready": "Tu sesión se inicia automáticamente como {email} cuando usas esta conexión",
+    "refused": "No se encontró ninguna cuenta para {email}, así que no se lee nada para ti. Pide al administrador del origen que te añada y vuelve a intentarlo.",
+    "unverified": "Tu correo de BOW aún no está verificado, así que no se puede iniciar tu sesión. Verifica tu correo o pide ayuda a un administrador.",
+    "checkAccess": "Comprobar acceso",
+    "tryAgain": "Reintentar",
+    "checking": "Comprobando…",
+    "checkFailed": "No se pudo hacer la comprobación. Inténtalo de nuevo."
   },
   "dashboardCollab": {
     "presence": {

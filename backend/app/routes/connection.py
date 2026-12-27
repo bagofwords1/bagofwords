@@ -812,6 +812,7 @@ async def test_connection_params(
         credentials=data.credentials,
         shared_credentials=getattr(data, "auth_policy", None) != "user_required",
         form_config=True,
+        current_user=current_user,
     )
     return result
 

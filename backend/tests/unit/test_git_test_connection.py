@@ -124,3 +124,36 @@ async def test_explicit_access_token_username_is_used(repo_url):
     parsed = urlparse(ls.call_args.args[0])
     assert (parsed.username, parsed.password) == (None, None)
     assert _header_creds(ls.call_args.kwargs["env"]) == ("someone", "app-password-xyz")
+
+
+@pytest.mark.asyncio
+async def test_connection_does_not_hold_the_event_loop():
+    """Git is a blocking subprocess. While it waits on the remote, the worker
+    must keep serving: here the fake remote only answers once the event loop
+    has run another task, which a call made on the loop could never allow."""
+    import asyncio
+    import threading
+
+    loop_ran = threading.Event()
+    seen = {}
+
+    def slow_ls_remote(*args, **kwargs):
+        seen.update(kwargs)
+        seen["loop_ran"] = loop_ran.wait(timeout=10)
+        return _ls_remote_output("refs/heads/main")
+
+    async def other_request():
+        loop_ran.set()
+
+    repo = GitRepositoryCreate(
+        provider="github", repo_url="https://github.com/example/repo.git", branch="main",
+    )
+    with patch("git.cmd.Git.ls_remote", side_effect=slow_ls_remote):
+        result, _ = await asyncio.gather(
+            GitService().test_connection(db=None, git_repo=repo, organization=None),
+            other_request(),
+        )
+
+    assert result["success"] is True
+    assert seen["loop_ran"], "the event loop was blocked while git ran"
+    assert seen.get("kill_after_timeout"), "the git command ran without a deadline"

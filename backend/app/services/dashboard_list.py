@@ -167,6 +167,10 @@ class ReaderScope:
         self.folder_names = dict(folder_names or {})
         self.folder_ids = tuple(sorted(self.folder_roles))
         self.folder_edit_ids = tuple(sorted(f for f, r in self.folder_roles.items() if r in ("edit", "manage")))
+        # The dashboards whose monitoring marker the reader may not read
+        # (admit_monitoring): left out before counting, as admit_reader
+        # would leave them out of the page.
+        self.monitoring_denied: tuple[str, ...] = ()
 
     def _share(self, *where):
         return exists(select(ArtifactShare.id).where(ArtifactShare.artifact_id == Artifact.id, *where))
@@ -440,6 +444,41 @@ def _admit_attention(scope: ReaderScope, query: ListQuery) -> None:
         raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Needs attention is for the organization's admins")
 
 
+async def admit_monitoring(db, scope: ReaderScope, user) -> None:
+    """Leave out, before counting and paging, the dashboards admit_reader
+    would refuse for their monitoring marker: the live release's, else (a
+    draft, for its editors) its conversation's. As visible_reports_clause
+    does for conversations, so a count never names a dashboard its list
+    cannot show. Only marked dashboards are asked, each distinct marker once."""
+    import json
+
+    from app.models.report import Report
+    from app.services.bow_source_access import can_read
+
+    rows = (await db.execute(
+        select(Artifact.id, ArtifactRelease.bow_source_access, ArtifactRelease.status,
+               ArtifactRelease.deleted_at, Report.bow_source_access)
+        .select_from(Artifact)
+        .outerjoin(ArtifactRelease, ArtifactRelease.id == Artifact.published_release_id)
+        .outerjoin(Report, Report.id == Artifact.report_id)
+        .where(Artifact.organization_id == scope.organization_id, Artifact.deleted_at.is_(None),
+               or_(ArtifactRelease.bow_source_access.isnot(None), Report.bow_source_access.isnot(None)))
+    )).all()
+    answers: dict[str, bool] = {}
+    denied = []
+    for artifact_id, on_release, status, release_deleted, on_report in rows:
+        live = status == "ready" and release_deleted is None  # dashboard_access.is_live
+        access = on_release if live else on_report
+        if not access:
+            continue
+        key = json.dumps(access, sort_keys=True, default=str)
+        if key not in answers:
+            answers[key] = await can_read(db, access, user)
+        if not answers[key]:
+            denied.append(str(artifact_id))
+    scope.monitoring_denied = tuple(sorted(denied))
+
+
 def _admit_folder(scope: ReaderScope, query: ListQuery) -> None:
     """A folder's list is for whoever holds a role on it; to anyone else the
     folder does not exist."""
@@ -493,6 +532,8 @@ def conditions(scope: ReaderScope, query: ListQuery, *, ignore: str | None = Non
 
     where = [Artifact.organization_id == scope.organization_id, Artifact.deleted_at.is_(None),
              Artifact.owner_id.isnot(None), not_an_older_legacy_version(), not_only_failed()]
+    if scope.monitoring_denied:
+        where.append(Artifact.id.notin_(scope.monitoring_denied))
     if query.folder and query.folder != "root":
         # What is in the folder, whoever owns it (the routes checked the
         # reader holds a role on it): mine, or what its sharing lets me open.
@@ -912,8 +953,9 @@ async def _without_jit(db) -> None:
 async def list_dashboards(db, user, organization, query: ListQuery) -> dict:
     """One tab of the dashboards page. `meta.total` is an upper bound: it
     counts the SQL narrowing, and admit_reader can still leave a card out of
-    its page (a release not ready yet, a monitoring dashboard the reader
-    lacks the scope for), so a page may hold fewer than `limit` cards."""
+    its page (a release not ready yet), so a page may hold fewer than `limit`
+    cards. A monitoring dashboard the reader lacks the scope for is left out
+    before counting (admit_monitoring)."""
     from app.services import dashboard_access
     from app.services.dashboard_collab import my_conversation
 
@@ -921,12 +963,13 @@ async def list_dashboards(db, user, organization, query: ListQuery) -> dict:
     scope = await reader_scope(db, user, organization, new_since=query.new_since)
     _admit_attention(scope, query)
     _admit_folder(scope, query)
+    await admit_monitoring(db, scope, user)
     where = conditions(scope, query)
     page, limit = query.page, query.limit
     # The SQL narrows to what admit_reader can let in, counts and pages; the
     # check then guards only the cards returned (a card it refuses -- a
-    # monitoring dashboard the reader lacks the scope for, a release not
-    # ready -- is left out of this page).
+    # release not ready -- is left out of this page; monitoring refusals
+    # were already left out of the count by admit_monitoring).
     from app.services.viewer_data_policy import org_has_company_policy
     if await org_has_company_policy(db, str(organization.id)):
         total, candidates = 0, []
@@ -1044,9 +1087,10 @@ async def list_facets(db, user, organization, query: ListQuery) -> dict:
 
     Known limitation 3, plainly: these counts and meta.total are upper
     bounds. Both count the SQL candidates; admit_reader runs only on the
-    page shown, so a candidate it later refuses -- mostly a monitoring
-    dashboard whose access lineage the reader cannot read, or a release not
-    ready yet -- is counted here and never listed. The response itself never
+    page shown, so a candidate it later refuses -- a release not ready yet --
+    is counted here and never listed. A monitoring dashboard whose access
+    lineage the reader cannot read is not: admit_monitoring leaves it out
+    before counting, so the Can edit chip never counts what it cannot show. The response itself never
     carries a dashboard's title or id; the owners facet names owners (name,
     else email), and only owners of dashboards the SQL admits. But a refused
     candidate is still counted, so by probing -- narrowing the search, the
@@ -1057,6 +1101,7 @@ async def list_facets(db, user, organization, query: ListQuery) -> dict:
     scope = await reader_scope(db, user, organization, new_since=query.new_since)
     _admit_attention(scope, query)
     _admit_folder(scope, query)
+    await admit_monitoring(db, scope, user)
     queries = facet_queries(scope, query)
 
     async def one(name):

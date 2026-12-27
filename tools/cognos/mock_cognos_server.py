@@ -22,6 +22,16 @@ query engine that really evaluates the report specifications it is sent.
   GET    /api/v1/executions/events/{id}      status + outputs of an async run
   GET    /api/v1/reports/outputs/{id}/content
 
+The Mashup Service (report data service), which is how Cognos Analytics 11.x
+and 12.0.x run a report over HTTP: set SYNC_EXECUTE_AVAILABLE = False (or
+COGNOS_MOCK_VERSION=12.0 when run standalone) to take the three routes above
+away, as on those versions.
+
+  POST   /bi/v1/disp/rds/auth/logon          xmlData=<credentials>: sign in
+  GET|POST /bi/v1/disp/rds/outputFormat/report/{id}/{XML|CSV}
+  GET|POST /bi/v1/disp/rds/reportData/report/{id}?fmt=DataSet[&rowLimit=]
+  GET    /bi/v1/disp/rds/sessionOutput/conversationID/{id}
+
 Behaviour kept on purpose:
   - Every call but session creation needs the session key in
     `IBM-BA-Authorization` (or the `cam_passport` cookie); every write also
@@ -53,6 +63,7 @@ import random
 import re
 import secrets
 import threading
+from html import unescape as html_unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 from xml.etree import ElementTree as ET
@@ -79,6 +90,12 @@ PACKAGE_METADATA = False        # True: /modules/{id}/metadata also answers for 
 SPECIFICATION_READABLE = True   # False: report specifications cannot be read
 ALLOW_CONTENT_CREATE = True     # False: nobody may save into My content
 SYNC_EXECUTE_AVAILABLE = True   # False: the reports/execute route does not exist (404)
+MASHUP_AVAILABLE = True         # False: nothing answers under /bi/v1/disp/rds (404)
+MASHUP_XML_OUTPUT = True        # False: outputFormat serves no XML/CSV (only reportData works)
+MASHUP_ASYNC = "receipt"        # async=MANUAL answers a "receipt" (202) or a "redirect" (303)
+MASHUP_OWN_LOGON = False        # True: the service wants its own auth/logon, not the REST session
+RDS = "/bi/v1/disp/rds"
+CONVERSATIONS: dict = {}        # conversation id -> {"user":, "polls_left":, "output": (type, bytes)}
 FAIL_METADATA_IDS: set = set()  # model ids whose metadata read answers 503 (a busy server)
 REQUEST_LOG: list = []
 _LOCK = threading.RLock()
@@ -1186,6 +1203,39 @@ def render_csv(columns, rows) -> bytes:
     return b"\xff\xfe" + ("\r\n".join(lines) + "\r\n").encode("utf-16-le")
 
 
+def _dataset_name(title):
+    """A column title as the DataSet format spells it in an element name."""
+    name = "".join("__" if ch == " " else ch if (ch.isalnum() or ch in "_.") else f"_x{ord(ch):04x}_"
+                   for ch in str(title))
+    return "e" + name if name[:1].isdigit() else name
+
+
+def render_dataset(columns, rows) -> bytes:
+    """The Mashup Service DataSet format: untyped, one element per cell."""
+    names = [_dataset_name(name) for name, _ in columns]
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           '<dataSet xmlns="http://www.ibm.com/xmlns/prod/cognos/DataSet/201006"><dataTable><id>List1</id>']
+    for row in rows:
+        out.append("<row>" + "".join(
+            f"<{n}/>" if v is None else f"<{n}>{xml_escape(_text(v))}</{n}>"
+            for n, v in zip(names, row, strict=True)) + "</row>")
+    out.append("</dataTable></dataSet>")
+    return "".join(out).encode("utf-8")
+
+
+def _prompt_answers(options):
+    """Prompt values of a Mashup Service request: a promptAnswers document in
+    xmlData, and the p_<name>=<value> shorthand."""
+    values = {}
+    for name, body in re.findall(r"<promptValues>\s*<name>([^<]*)</name>(.*?)</promptValues>",
+                                 options.get("xmlData") or "", re.S):
+        values[html_unescape(name)] = [html_unescape(v) for v in re.findall(r"<useValue>([^<]*)</useValue>", body)]
+    for key, value in options.items():
+        if key.startswith("p_"):
+            values.setdefault(key[2:], []).append(value)
+    return values
+
+
 def _text(value):
     if isinstance(value, float):
         return repr(round(value, 6))
@@ -1254,9 +1304,16 @@ class Handler(BaseHTTPRequestHandler):
         token = key[4:] if key.startswith("CAM ") else self._cookies().get("cam_passport")
         return token, SESSIONS.get(token or "")
 
+    def _raw(self):
+        """The request body, read once: a body left unread would be taken
+        for the next request on a kept-alive connection."""
+        if self._raw_body is None:
+            length = int(self.headers.get("Content-Length") or 0)
+            self._raw_body = self.rfile.read(length) if length else b""
+        return self._raw_body
+
     def _body(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length else b""
+        raw = self._raw()
         if not raw:
             return {}
         try:
@@ -1276,10 +1333,18 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- routing ------------------------------------------------------------
     def _route(self):
+        self._raw_body = None
+        self._raw()
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
         REQUEST_LOG.append((self.command, path, dict(query)))
+        if path.startswith(RDS + "/"):
+            with _LOCK:
+                try:
+                    return self._mashup(path[len(RDS):].rstrip("/"), query)
+                except QueryError as exc:
+                    return self._rds_error(500, str(exc))
         if not path.startswith(API):
             return self._error(404, "Not found.")
         rest = path[len(API):].rstrip("/")
@@ -1400,6 +1465,121 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, output[1], content_type=output[0])
 
         return self._error(404, "Not found.")
+
+    # -- Mashup Service -----------------------------------------------------
+    def _rds_error(self, status, message):
+        self._send(status, ('<rds:error xmlns:rds="http://developer.cognos.com/schemas/rds/types/2">'
+                            f"<rds:message>{xml_escape(message)}</rds:message></rds:error>").encode(),
+                   content_type="text/xml; charset=utf-8")
+
+    def _form(self):
+        return {k: v[0] for k, v in parse_qs(self._raw().decode("utf-8", "replace")).items()}
+
+    def _mashup(self, rest, query):
+        method = self.command
+        if not MASHUP_AVAILABLE:
+            return self._error(404, "Not found.")
+        form = self._form() if method == "POST" else {}
+        options = {**query, **form}
+        if rest == "/auth/logon":
+            return self._mashup_logon(options.get("xmlData") or "")
+        # The classic dispatcher knows the passport cookie, not the REST header.
+        token = self._cookies().get("cam_passport")
+        session = SESSIONS.get(token or "")
+        if session is None or (MASHUP_OWN_LOGON and not session.get("rds")):
+            return self._rds_error(403, "RDS-ERR-1020 The currently provided credentials are invalid. "
+                                        "Please provide the logon credentials.")
+        if method != "GET" and ENFORCE_XSRF and self.headers.get("X-XSRF-Token") != session["xsrf"]:
+            return self._rds_error(403, "XSRF token validation failed.")
+        user = session["user"]
+
+        m = re.fullmatch(r"/sessionOutput/conversationID/([^/]+)", rest)
+        if m and method == "GET":
+            run = CONVERSATIONS.get(m.group(1))
+            if run is None or run["user"] != user:
+                return self._rds_error(404, "RDS-ERR-1021 The conversation is not known to the report data service.")
+            if run["polls_left"] > 0:
+                run["polls_left"] -= 1
+                return self._mashup_working(m.group(1))
+            del CONVERSATIONS[m.group(1)]
+            if run.get("error"):
+                return self._rds_error(500, run["error"])
+            return self._send(200, run["output"][1], content_type=run["output"][0])
+
+        m = (re.fullmatch(r"/outputFormat/report/([^/]+)/([^/]+)", rest)
+             or re.fullmatch(r"/reportData/report/([^/]+)", rest))
+        if not m:
+            return self._rds_error(404, "RDS-ERR-1000 The resource type is not known to the report data service.")
+        found = self._report(user, m.group(1))
+        if found is None:
+            return self._rds_error(404, f"RDS-ERR-1018 The report '{m.group(1)}' could not be found or run.")
+        report, saved = found
+        if rest.startswith("/outputFormat"):
+            fmt = m.group(2)
+            if fmt not in ("XML", "CSV") or not MASHUP_XML_OUTPUT:
+                return self._rds_error(400, f"RDS-ERR-1016 The output format '{fmt}' is not available for "
+                                            "this report.")
+        else:
+            fmt = options.get("fmt") or "layoutDataXML"
+            if fmt != "DataSet":
+                return self._rds_error(400, f"RDS-ERR-1016 The output format '{fmt}' is not served by this "
+                                            "simulator.")
+        params = {**saved, **_prompt_answers(options)}
+        row_limit = int(options.get("rowLimit") or 0)
+
+        def produce():
+            columns, rows = run_specification(report["specification"], params, user)
+            if fmt == "XML":
+                return "text/xml; charset=utf-8", render_xml(columns, rows)
+            if fmt == "CSV":
+                return "text/csv; charset=utf-16le", render_csv(columns, rows)
+            return "text/xml; charset=utf-8", render_dataset(columns, rows[:row_limit] if row_limit else rows)
+
+        mode = (options.get("async") or "AUTO").upper()
+        if mode == "OFF":
+            content_type, payload = produce()
+            return self._send(200, payload, content_type=content_type)
+        conversation = "i" + secrets.token_hex(16).upper()
+        run = {"user": user, "polls_left": 2 if report.get("simulated_seconds") else 1, "output": None,
+               "error": None}
+        try:
+            run["output"] = produce()
+        except QueryError as exc:
+            run["error"] = str(exc)
+        CONVERSATIONS[conversation] = run
+        return self._mashup_working(conversation, redirect=mode == "AUTO" or MASHUP_ASYNC == "redirect")
+
+    def _mashup_working(self, conversation, redirect=None):
+        # The address a real server hands out is its internal dispatcher's.
+        url = f"http://dispatcher.internal:9300/p2pd/servlet/dispatch/rds/sessionOutput/conversationID/{conversation}"
+        if redirect or (redirect is None and MASHUP_ASYNC == "redirect"):
+            return self._send(303, b"", headers=[("Location", url)])
+        return self._send(202, ('<rds:receipt xmlns:rds="http://developer.cognos.com/schemas/rds/types/2">'
+                                f"<rds:status>working</rds:status><rds:url>{url}</rds:url>"
+                                f"<rds:conversationID>{conversation}</rds:conversationID></rds:receipt>").encode(),
+                          content_type="text/xml; charset=utf-8")
+
+    def _mashup_logon(self, xml_data):
+        given = dict(re.findall(r"<name>([^<]*)</name>.*?<actualValue>([^<]*)</actualValue>", xml_data, re.S))
+        user = None
+        if given.get("CAMAPILoginKey"):
+            user = API_KEYS.get(given["CAMAPILoginKey"])
+        elif given.get("CAMNamespace") in NAMESPACES and PASSWORD_LOGIN_ENABLED:
+            name = given.get("CAMUsername")
+            if name in USERS and USERS[name]["password"] == given.get("CAMPassword"):
+                user = name
+        if user is None:
+            return self._send(200, b'<auth:credentialPrompt xmlns:auth="http://developer.cognos.com/schemas/ccs/auth/'
+                                   b'types/1"><auth:missingValue>CAMPassword</auth:missingValue>'
+                                   b"</auth:credentialPrompt>", content_type="text/xml; charset=utf-8")
+        token = secrets.token_hex(16)
+        xsrf = self._cookies().get("XSRF-TOKEN") or secrets.token_hex(12)
+        SESSIONS[token] = {"user": user, "xsrf": xsrf, "rds": True}
+        return self._send(200, ('<auth:accountInfo xmlns:auth="http://developer.cognos.com/schemas/ccs/auth/types/1">'
+                                f"<auth:accountID>{user}</auth:accountID><auth:displayName>{user}</auth:displayName>"
+                                "</auth:accountInfo>").encode(), content_type="text/xml; charset=utf-8",
+                          headers=[("Set-Cookie", f"cam_passport={token}; Path=/; HttpOnly"),
+                                   ("Set-Cookie", f"XSRF-TOKEN={xsrf}; Path=/")])
 
     # -- session ------------------------------------------------------------
     def _session_route(self, method):
@@ -1523,6 +1703,9 @@ def reset() -> None:
     """Back to the shipped state: content, switches, sessions and logs."""
     global PASSWORD_LOGIN_ENABLED, SSO_ENABLED, ENFORCE_XSRF, FLAT_FIELDS, SYNC_ENVELOPE
     global PACKAGE_METADATA, SPECIFICATION_READABLE, ALLOW_CONTENT_CREATE, SYNC_EXECUTE_AVAILABLE
+    global MASHUP_AVAILABLE, MASHUP_XML_OUTPUT, MASHUP_ASYNC, MASHUP_OWN_LOGON
+    MASHUP_AVAILABLE = MASHUP_XML_OUTPUT = True
+    MASHUP_ASYNC, MASHUP_OWN_LOGON = "receipt", False
     PASSWORD_LOGIN_ENABLED = SSO_ENABLED = ENFORCE_XSRF = True
     FLAT_FIELDS = SYNC_ENVELOPE = PACKAGE_METADATA = False
     SPECIFICATION_READABLE = ALLOW_CONTENT_CREATE = SYNC_EXECUTE_AVAILABLE = True
@@ -1531,6 +1714,7 @@ def reset() -> None:
     with _LOCK:
         SESSIONS.clear()
         EXECUTIONS.clear()
+        CONVERSATIONS.clear()
         OUTPUTS.clear()
         REQUEST_LOG.clear()
 
@@ -1544,5 +1728,8 @@ def make_server(port: int = 0, host: str = "127.0.0.1") -> ThreadingHTTPServer:
 if __name__ == "__main__":
     port = int(os.environ.get("COGNOS_MOCK_PORT", "9300"))
     srv = make_server(port, os.environ.get("COGNOS_MOCK_HOST", "0.0.0.0"))
+    if os.environ.get("COGNOS_MOCK_VERSION", "").startswith(("11.", "12.0")):
+        # Those versions run reports through the Mashup Service only.
+        SYNC_EXECUTE_AVAILABLE = False
     print(f"Cognos simulator on http://localhost:{port}{API}  (admin/admin123, namespace CognosEx)", flush=True)
     srv.serve_forever()

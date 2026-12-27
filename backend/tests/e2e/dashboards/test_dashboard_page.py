@@ -14,7 +14,7 @@ whoever the dashboard lets in, and the owner is the dashboard's.
 """
 import pytest
 
-from tests.e2e.dashboards.dashboard_setup import as_, own, publish, share
+from tests.e2e.dashboards.dashboard_setup import as_, own, publish, reads_monitoring, share
 
 CONV = "conv_three_dash"
 DASH = f"{CONV}/dash_sales"
@@ -208,6 +208,7 @@ def test_an_editor_without_monitoring_access_does_not_reach_the_runtime(corpus, 
     refuses them too."""
     corpus_rows.update("reports", corpus.reports["bow_source"], artifact_visibility="none")
     aid = own(corpus_rows, corpus, "bow_source/dash", owner="bow_scoped", project="private")
+    reads_monitoring(corpus_rows, corpus)
     assert test_client.get(f"/api/d/{aid}/draft", headers=as_(corpus, "proj_viewer")).status_code == 403
     assert _runtime(test_client, corpus, aid, "proj_viewer") == 404  # refused like an unknown id (#1304)
     publish(aid)

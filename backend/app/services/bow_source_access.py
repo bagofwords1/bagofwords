@@ -32,6 +32,11 @@ async def can_read(db, access, user, *, check_revision=True, owner_id=None):
     org = await db.get(Organization, access.get("organization_id"))
     if org is None:
         return False
+    if access.get(TEXT_ONLY):
+        # A release whose charts hold no monitoring rows (inherited_marker_applies):
+        # past the organization's gates, its sharing decides who reads it.
+        from app.core.console_access import passes_org_gates
+        return await passes_org_gates(db, org, user)
     try:
         # The organization's gates first, for everyone: company-content
         # withholding, email verification, membership.
@@ -80,9 +85,11 @@ def merge_access(old, new):
     a, b = old.get("scope_ids"), new.get("scope_ids")
     result["scope_ids"] = sorted(set(a) | set(b)) if a is not None and b is not None else None
     result["report_ids"] = sorted(set(old.get("report_ids", [])) | set(new.get("report_ids", [])))
-    # Shareable (usage_sharing) only when every read behind it was.
-    if not (old.get("shareable") and new.get("shareable")):
-        result.pop("shareable", None)
+    # Shareable (usage_sharing) only when every read behind it was; text
+    # only while nothing merged into it read monitoring rows.
+    for flag in ("shareable", TEXT_ONLY):
+        if not (old.get(flag) and new.get(flag)):
+            result.pop(flag, None)
     return result
 
 
@@ -244,6 +251,57 @@ def code_reads_bow(code) -> bool:
         return False
     from app.services.client_keys import client_reach
     return "bow" in client_reach(code).keys
+
+
+# On a release's marker: inherited from its conversation, and no chart of it
+# may hold monitoring rows (inherited_marker_applies). The marker stays, so
+# every gate that asks whether a release holds monitoring content -- a public
+# link, the thumbnail, a refresh recording what it reads -- still sees one;
+# only who may read it (can_read) follows the dashboard's sharing.
+TEXT_ONLY = "text_only"
+
+
+def code_may_read_monitoring(code) -> bool:
+    """Whether a chart's code may hold monitoring rows: it reads the BOW
+    client, reaches the data-source clients any way other than literal keys,
+    or loads another step or saved query (literal or not). No code at all
+    counts as may: nothing then says where its rows came from."""
+    if not code or not code.strip():
+        return True
+    from app.services.client_keys import client_reach
+    reach = client_reach(code)
+    if reach.other or "bow" in reach.keys:
+        return True
+    return "load_step" in code or "load_entity" in code
+
+
+def inherited_marker_applies(access, codes) -> bool:
+    """Whether a release keeps the monitoring marker it copied from its
+    conversation, given its charts' code.
+
+    The conversation is marked once any of its runs read run history, and
+    publishing used to copy that marker onto every dashboard made from it,
+    whatever the dashboard's charts read -- so a sales dashboard from a
+    conversation that once looked at usage was refused to everyone without
+    monitoring scope. A release now keeps it only where a chart may hold
+    monitoring rows (code_may_read_monitoring), or a chart recorded reading
+    run history when it ran (`steps` kinds), or it has no chart at all (all
+    its content is text written in the conversation). Otherwise the marker
+    is kept flagged TEXT_ONLY.
+
+    Accepted limit: text written in the conversation (a title, a number in a
+    paragraph) is not checked; a dashboard whose charts read no monitoring
+    is read by whoever its sharing names. It still never goes public or gets
+    a thumbnail, as before."""
+    if not access:
+        return False
+    codes = list(codes)
+    if not codes:
+        return True
+    from app.services.usage_sharing import NO_HISTORY
+    if any(kind != NO_HISTORY for kind in (access.get("steps") or {}).values()):
+        return True
+    return any(code_may_read_monitoring(code) for code in codes)
 
 
 def entity_marker(entity):
