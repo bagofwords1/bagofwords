@@ -470,16 +470,32 @@ def test_role_report_id_and_thumbnail_unchanged(corpus, corpus_rows, test_client
 
 # ── cost ──────────────────────────────────────────────────────────────────
 
+def _is_framing_sites_refresh() -> bool:
+    """Whether the current task is the security-headers middleware's
+    background read of the allowed framing sites. Whichever request comes
+    after that list turns stale (REFRESH_SECONDS) starts it, so it lands in a
+    measured request by the clock alone. It runs in a task of its own."""
+    from app.services.frame_ancestors_service import _refresh
+
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:  # no running loop on this thread
+        return False
+    return task is not None and getattr(task.get_coro(), "cr_code", None) is _refresh.__code__
+
+
 def _statements(test_client, corpus, person, **params) -> tuple[dict, int]:
     """The SQL statements the app runs for one list request: an observation
-    on the app's own engine, not a mock."""
+    on the app's own engine, not a mock. The request's own statements only,
+    see _is_framing_sites_refresh."""
     from app.dependencies import async_session_maker
 
     engine = async_session_maker.kw["bind"].sync_engine
     statements = []
 
     def count(conn, cursor, statement, parameters, context, executemany):
-        statements.append(statement)
+        if not _is_framing_sites_refresh():
+            statements.append(statement)
 
     event.listen(engine, "before_cursor_execute", count)
     try:
