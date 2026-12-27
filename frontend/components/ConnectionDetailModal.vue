@@ -42,10 +42,15 @@
                   <Spinner v-if="accessStatus === 'indexing'" class="w-3 h-3" />
                   <span v-else class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(accessStatus)" />
                   <span :class="{ 'text-red-600 dark:text-red-400': accessStatus === 'error' }">{{ $t(statusLabelKey(accessStatus)) }}</span>
+                  <span v-if="connectedLabel && hasUserCredentials && !signedInByEmail" class="inline-flex items-center gap-1.5" data-testid="connection-account"><span aria-hidden="true">·</span><span>{{ connectedLabel }}</span></span>
                   <span v-if="personalCheckedDisplay" class="inline-flex items-center gap-1.5" data-testid="connection-last-checked"><span aria-hidden="true">·</span><span>{{ $t('data.lastCheckedRelative', { time: personalCheckedDisplay }) }}</span></span>
                 </div>
+                <MemberEmailAccess v-if="signedInByEmail" class="mt-3" :connection-id="connection?.id" :user-status="userStatus" @checked="onAccessChecked" />
                 <div class="flex flex-wrap items-center gap-3 mt-3">
-                  <button v-if="needsSignIn" @click="openCredentialsModal" :disabled="connecting || switchingIdentity" class="access-button bg-blue-600 text-white hover:bg-blue-700"><Spinner v-if="connecting" class="w-3.5 h-3.5" />{{ $t('data.signIn') }}</button>
+                  <template v-if="signedInByEmail">
+                    <button v-if="hasUserCredentials && keepsFileList" @click="reloadMySchema" :disabled="reloadingMySchema || isIndexingActive(indexingState) || switchingIdentity" class="access-button border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"><Spinner v-if="reloadingMySchema || isIndexingActive(indexingState)" class="w-3.5 h-3.5" />{{ reloadingMySchema || isIndexingActive(indexingState) ? $t('data.refreshing') : $t('data.refreshAccess') }}</button>
+                  </template>
+                  <button v-else-if="needsSignIn" @click="openCredentialsModal" :disabled="connecting || switchingIdentity" class="access-button bg-blue-600 text-white hover:bg-blue-700"><Spinner v-if="connecting" class="w-3.5 h-3.5" />{{ $t('data.signIn') }}</button>
                   <template v-else>
                     <button @click="reloadMySchema" :disabled="reloadingMySchema || isIndexingActive(indexingState) || switchingIdentity" class="access-button border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"><Spinner v-if="reloadingMySchema || isIndexingActive(indexingState)" class="w-3.5 h-3.5" />{{ reloadingMySchema || isIndexingActive(indexingState) ? $t('data.refreshing') : $t('data.refreshAccess') }}</button>
                     <button @click="disconnect" :disabled="disconnecting || switchingIdentity" class="access-meta font-medium text-ink-muted hover:text-red-600 disabled:opacity-50">{{ disconnecting ? $t('data.disconnecting') : $t('data.signOut') }}</button>
@@ -56,8 +61,13 @@
           </div>
         </fieldset>
         <p v-if="personalRefreshError" role="alert" class="access-meta mt-3 text-red-600">{{ personalRefreshError }}</p>
-        <ConnectionIndexingProgress v-if="personalAccess && indexingState && indexingState.status !== 'completed'" class="mt-3" :indexing="indexingState" compact allow-cancel :cancelling="stoppingMySync" @cancel="stopMySync" />
+        <ConnectionIndexingProgress v-if="personalAccess && indexingState && indexingState.status !== 'completed' && !(signedInByEmail && !hasUserCredentials)" class="mt-3" :indexing="indexingState" compact allow-cancel :cancelling="stoppingMySync" @cancel="stopMySync" />
         <p v-for="(problem, i) in personalWarnings" :key="i" class="access-meta mt-3 text-amber-700 whitespace-pre-wrap break-words" role="status">{{ problem.message }}</p>
+      </section>
+
+      <!-- KMS on-site diagnostics: same permission as managing the connection. -->
+      <section v-if="canUpdateDataSource && connection?.type === 'kms_lighthouse'" class="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800">
+        <KmsDiagnosticsPanel :key="connection.id" :connection-id="String(connection.id)" />
       </section>
 
       <footer v-if="canUpdateDataSource" class="flex mt-5 pt-4 border-t border-gray-100 dark:border-gray-800">
@@ -156,6 +166,8 @@ import Spinner from '~/components/Spinner.vue'
 import EditConnectionModal from '~/components/EditConnectionModal.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
 import ConnectionIndexingProgress from '~/components/ConnectionIndexingProgress.vue'
+import MemberEmailAccess from '~/components/datasources/MemberEmailAccess.vue'
+import KmsDiagnosticsPanel from '~/components/datasources/KmsDiagnosticsPanel.vue'
 import AddMCPModal from '~/components/AddMCPModal.vue'
 import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
@@ -176,6 +188,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
 const signIn = useConnectionSignIn()
 // True while awaiting the OAuth authorize redirect; spins the Connect button.
 const connecting = ref(false)
@@ -323,6 +336,17 @@ watch(() => [props.modelValue, props.connection?.id], async () => {
 }, { immediate: true })
 const personalAccess = computed(() => requiresUserAuth.value && (canSwitchIdentity.value ? queryIdentity.value === 'self' : !usesServiceAccount.value))
 const needsSignIn = computed(() => personalAccess.value && !hasUserCredentials.value)
+// The account the source reported when the member's login was checked (KMS
+// Lighthouse); never the BOW user's own name, which is not the source account.
+const connectedLabel = computed(() => {
+  const identity = userStatus.value?.account_identity
+  return identity ? t('integrationConnection.connectedAs', { identity }) : ''
+})
+// Signed in by their own login email (KMS secret key): no sign-in, no sign-out.
+const signedInByEmail = computed(() => requiresUserAuth.value && userStatus.value?.auth_mode === 'member_email')
+// Their own file list exists only when the connection indexes one.
+const keepsFileList = computed(() => (detail.value?.config || props.connection?.config || {})?.index_mode === 'metadata')
+async function onAccessChecked() { await fetchDetail(); emit('updated') }
 const accessStatus = computed(() => getEffectiveStatus({
   ...props.connection, ...detail.value,
   user_status: personalAccess.value ? userStatus.value : { connection: detail.value?.last_connection_status || detail.value?.user_status?.connection || props.connection?.last_connection_status || userStatus.value?.connection },
@@ -532,7 +556,12 @@ async function disconnect() {
   if (!props.connection?.id || disconnecting.value) return
   disconnecting.value = true
   try {
-    await useMyFetch(`/connections/${props.connection.id}/my-credentials`, { method: 'DELETE' })
+    const { error } = await useMyFetch(`/connections/${props.connection.id}/my-credentials`, { method: 'DELETE' })
+    // A failed sign-out says so instead of closing as if it had worked.
+    if (error.value) {
+      toast.add({ title: getErrorMessage(error.value, t('data.failed')), color: 'red' })
+      return
+    }
     emit('updated')
     isOpen.value = false
   } finally {

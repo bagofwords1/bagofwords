@@ -5652,6 +5652,7 @@
     "change": "Ändern",
     "requireUserAuth": "Benutzerauthentifizierung erforderlich",
     "signInOnlyHint": "Jeder Benutzer meldet sich mit seinem eigenen Konto an. Der Agent handelt mit dessen Berechtigungen.",
+    "memberEmailHint": "Jedes Mitglied wird mit seiner eigenen BOW-Anmelde-E-Mail-Adresse angemeldet. Niemand gibt ein Passwort ein, und der Agent handelt mit den Berechtigungen des Mitglieds.",
     "userAuthNoSystemCredentialsHint": "Kein gemeinsames Konto nötig: Jedes Mitglied meldet sich mit seinem eigenen Konto an, und die Verbindung liest mit dessen Berechtigungen.",
     "oauthCredentialsOptional": "OAuth-Zugangsdaten (optional)",
     "oauthCredentialsHint": "Nur nötig, wenn die Benutzeranmeldung eine andere App-Registrierung als der obige Dienstprinzipal verwendet.",
@@ -5996,6 +5997,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "Es wird kein Schlüssel gespeichert. Abfragen laufen mit der auf dem Server konfigurierten Google-Identität: einem angehängten Dienstkonto oder einer Workload-Identity-Federation-Konfiguration."
+      },
+      "kms_lighthouse": {
+        "secret_key": "Ein geheimer Schlüssel für die gesamte Organisation. Jedes Mitglied wird mit seiner eigenen BOW-Anmelde-E-Mail-Adresse bei KMS angemeldet; niemand gibt ein KMS-Passwort ein."
       }
     },
     "setupGuides": {
@@ -6479,6 +6483,7 @@
     "member_identity.invalid": "Ungültige Identitätszuordnung pro Mitglied.",
     "member_identity.not_configured": "Ein Admin hat noch nicht festgelegt, welches Mitgliedsattribut Mitglieder auf dieser Verbindung identifiziert.",
     "member_identity.unresolved": "Ihr Konto für diese Verbindung ist noch nicht eingerichtet. Bitten Sie einen Admin, Ihre Mitgliedsattribute ({attributes}) festzulegen.",
+    "member_identity.email_unverified": "Diese Verbindung meldet Sie mit Ihrer BOW-Anmelde-E-Mail-Adresse an, und diese Adresse ist noch nicht bestätigt. Bestätigen Sie Ihre E-Mail-Adresse oder wenden Sie sich an einen Administrator.",
     "dashboard.public_owner_only": "Nur der Eigentümer kann dieses Dashboard öffentlich machen.",
     "dashboard.transfer_not_editor": "Das Eigentum kann nur an jemanden gehen, der dieses Dashboard bearbeiten kann.",
     "dashboard.release_not_kept": "Diese Version wird nicht mehr aufbewahrt, daher können Leser nicht zu ihr zurückkehren.",
@@ -8896,6 +8901,16 @@
     "loadFailed": "Die Verbindung konnte nicht geladen werden. Versuchen Sie es später erneut.",
     "connected": "Verbunden",
     "connectedAs": "Verbunden als {identity}"
+  },
+  "memberEmail": {
+    "connected": "Automatisch angemeldet als {email}",
+    "ready": "Sie werden automatisch als {email} angemeldet, wenn Sie diese Verbindung verwenden",
+    "refused": "Für {email} wurde kein Konto gefunden, daher wird nichts für Sie gelesen. Bitten Sie den Administrator der Quelle, Sie hinzuzufügen, und versuchen Sie es erneut.",
+    "unverified": "Ihre BOW-E-Mail-Adresse ist noch nicht bestätigt, daher können Sie nicht angemeldet werden. Bestätigen Sie Ihre E-Mail-Adresse oder wenden Sie sich an einen Administrator.",
+    "checkAccess": "Zugriff prüfen",
+    "tryAgain": "Erneut versuchen",
+    "checking": "Wird geprüft…",
+    "checkFailed": "Die Prüfung konnte nicht ausgeführt werden. Versuchen Sie es erneut."
   },
   "trackedChanges": {
     "noChanges": "Keine Änderungen"

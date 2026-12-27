@@ -153,6 +153,9 @@
                                 <div v-if="connectionCounts(conn).length" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
                                     <span v-for="count in connectionCounts(conn)" :key="count.key">{{ $t(count.key, { n: count.value }, count.value) }}</span>
                                 </div>
+                                <!-- Signed in by email (KMS secret key): who the person reads as, or that the
+                                     source does not know them, and a check they can run. Nothing to sign in to. -->
+                                <MemberEmailAccess v-if="isSignedInByEmail(conn)" class="mt-2" :connection-id="conn.id" :user-status="conn.user_status" @checked="emit('changed')" />
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-[45%]">
@@ -255,6 +258,7 @@ import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentia
 import { useConnectionSignIn } from '~/composables/useConnectionSignIn'
 import Spinner from '~/components/Spinner.vue'
 import EditConnectionModal from '~/components/EditConnectionModal.vue'
+import MemberEmailAccess from '~/components/datasources/MemberEmailAccess.vue'
 import ConnectionIndexingProgress from '~/components/ConnectionIndexingProgress.vue'
 import AddMCPModal from '~/components/AddMCPModal.vue'
 import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
@@ -266,6 +270,7 @@ import {
     statusDotClass,
     statusLabelKey,
     needsConnectionSignIn,
+    isSignedInByEmail,
     stopConnectionIndexing,
 } from '~/composables/useConnectionStatus'
 import type { Ref } from 'vue'

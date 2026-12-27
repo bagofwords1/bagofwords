@@ -566,6 +566,10 @@ class _Run:
             return "fail", summary, {**observed, "failure": failure.transport, "verify_code": failure.verify_code}, (
                 _transport_stage(failure.transport))
         if failure.kind == "auth":
+            if self.client.auth_method == "secret_key":
+                return "fail", ("KMS rejected the hash login. KMS may have no user with this person's email, or "
+                                "the secret key or the hash formula is wrong. A device in front of KMS may also "
+                                "have answered."), {**observed, "reason": "rejected"}
             return "fail", ("KMS rejected the login. Check the username and password. If they are right, a device in "
                             "front of KMS may have answered, or the login has an unexpected shape."), {
                 **observed, "reason": "rejected"}
@@ -1275,7 +1279,7 @@ def failure_report(config: dict, *, stage: str, reason: str, error_type: str, en
     """The same report when no client could be built, so the installer always gets something to send."""
     prefix = config.get("api_prefix")
     prefix = prefix if isinstance(prefix, str) and kc._PREFIX_RE.fullmatch(prefix) else kc._DEFAULT_PREFIX
-    auth_method = "token" if config.get("auth_type") == "token" else "userpass"
+    auth_method = config.get("auth_type") if config.get("auth_type") in ("token", "secret_key") else "userpass"
     summary = _NO_CLIENT_SUMMARIES.get(reason, "The connection's credentials could not be used.")
     target = "network" if stage == "network" else "login"
     rows = []

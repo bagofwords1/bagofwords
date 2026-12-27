@@ -5161,6 +5161,16 @@ const restoreFromRoute = () => {
     openReview(agentId, itemId)
     return
   }
+  // /agents/<id>/connections — the agent with its connections open, where a
+  // person connects or checks their own access (a dashboard's "Connect" lands here).
+  if (seg[1] === 'connections') {
+    if (agentView.value?.agentId !== agentId) {
+      expand('agent:' + agentId, true)
+      openAgent(agentId)
+    }
+    openConnModal(agentId)
+    return
+  }
   // /agents/<id>/<panel>
   if (panel && ((PANEL_KINDS as readonly string[]).includes(panel) || (isChart.value && ['instructions', 'files'].includes(panel)))) {
     if (panel === 'lists') { listView.value = seg[2] || null; listRowView.value = seg[3] || null }
