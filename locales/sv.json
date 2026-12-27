@@ -7460,7 +7460,8 @@
       "openCall": "Öppna detta anrop i spårningen",
       "tableTitle": "Filtrera till körningar som frågade {table}",
       "triedAgent": "Försökt, inte tillskriven körningen: {failed} av {calls} anrop misslyckades eller kom tillbaka tomma",
-      "pivotFolder": "Visa körningar från den här mappen"
+      "pivotFolder": "Visa körningar från den här mappen",
+      "triedAgentNoFailure": "Inte tillskriven körningen: inget av dess {calls} anrop misslyckades, men en anslutning som flera agenter delar kan inte tillskrivas en av dem"
     },
     "title": "Övervakning",
     "tabExplore": "Utforska",

@@ -9371,7 +9371,8 @@
       "viaOauthApp": "Through an OAuth app",
       "removedApp": "Removed app",
       "triedAgent": "Tried, not credited to the run: {failed} of {calls} calls failed or came back empty",
-      "pivotFolder": "Show runs from this folder"
+      "pivotFolder": "Show runs from this folder",
+      "triedAgentNoFailure": "Not credited to the run: none of its {calls} calls failed, but a connection several agents share cannot be credited to one"
     },
     "title": "Monitoring",
     "tabExplore": "Explore",

@@ -56,6 +56,11 @@ class CompileContext:
     # (app/core/decision_visibility.py). Without it tool.output never matches
     # one: a hit would tell what the hidden text says.
     decision_detail: bool = False
+    # The agents a scoped reader manages (None = org-wide). agent: and folder:
+    # find a run by a call's agent only within them: a call on any other agent
+    # is not shown on the row (service.tried_agents_for_runs), so the search
+    # must not confirm it either.
+    scope_ids: Optional[List[str]] = None
 
 
 def _escape_like(s: str) -> str:
@@ -289,7 +294,7 @@ def _named(col, op: str, values: List[dict]):
     return or_(*[_ci_eq(col, v["s"]) for v in values])
 
 
-def _call_on_agent(agent_condition):
+def _call_on_agent(agent_condition, ctx: CompileContext):
     """The run made a call on an agent ``agent_condition`` selects
     (``DataSource`` columns), by the agents each call records (agent_ids).
 
@@ -299,10 +304,12 @@ def _call_on_agent(agent_condition):
     none: agent: and folder: also read the calls themselves (the run list
     shows those agents as "tried").
     Correlated on the run, so it reads only the calls of the runs the query's
-    window already admitted."""
+    window already admitted. For a scoped reader, only their own agents."""
     pattern = literal('%"') + DataSource.id + literal('"%')
     q = (select(TE.id).join(DataSource, cast(TE.agent_ids, String).like(pattern))
          .where(TE.agent_execution_id == AE.id, TE.agent_ids.isnot(None), agent_condition))
+    if ctx.scope_ids is not None:
+        q = q.where(DataSource.id.in_([str(i) for i in ctx.scope_ids]))
     return exists(q.correlate(AE))
 
 
@@ -310,7 +317,9 @@ def _folder_tree(op: str, values: List[dict]):
     """The folders a folder: term names, with all of their subfolders."""
     from app.models.folder import Folder
     roots = select(Folder.id.label("id")).where(_named(Folder.name, op, values), Folder.deleted_at.is_(None))
-    tree = roots.cte("folder_tree", recursive=True)
+    # Unnamed: each folder: term of a query gets a tree of its own, and two
+    # CTEs of one name cannot share a statement.
+    tree = roots.cte(recursive=True)
     return tree.union_all(select(Folder.id).where(Folder.parent_id == tree.c.id, Folder.deleted_at.is_(None)))
 
 
@@ -336,7 +345,7 @@ def _run_term(node: dict, ctx: CompileContext):
             return AE.id.in_(select(assoc.c.execution_id))
         named = _named(DataSource.name, op, values)
         sub = select(assoc.c.execution_id).join(DataSource, DataSource.id == assoc.c.data_source_id).where(named)
-        return or_(AE.id.in_(sub), _call_on_agent(DataSource.id.in_(select(DataSource.id).where(named))))
+        return or_(AE.id.in_(sub), _call_on_agent(DataSource.id.in_(select(DataSource.id).where(named)), ctx))
 
     if field == "folder":
         if op == "has":
@@ -345,7 +354,10 @@ def _run_term(node: dict, ctx: CompileContext):
         in_tree = select(tree.c.id)
         agents_in = select(DataSource.id).where(DataSource.folder_id.in_(in_tree))
         linked = select(assoc.c.execution_id).where(assoc.c.data_source_id.in_(agents_in))
-        return or_(AE.starting_folder_id.in_(in_tree), AE.id.in_(linked), _call_on_agent(DataSource.id.in_(agents_in)))
+        # IS NOT NULL first: a run that started in no folder is then false, not
+        # unknown, so -folder: keeps it.
+        started_in = and_(AE.starting_folder_id.isnot(None), AE.starting_folder_id.in_(in_tree))
+        return or_(started_in, AE.id.in_(linked), _call_on_agent(DataSource.id.in_(agents_in), ctx))
 
     if field == "platform":
         if op == "has":

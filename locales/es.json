@@ -9276,7 +9276,8 @@
       "viaOauthApp": "A través de una aplicación OAuth",
       "removedApp": "Aplicación eliminada",
       "triedAgent": "Intentado, no atribuido a la ejecución: {failed} de {calls} llamadas fallaron o volvieron vacías",
-      "pivotFolder": "Mostrar ejecuciones de esta carpeta"
+      "pivotFolder": "Mostrar ejecuciones de esta carpeta",
+      "triedAgentNoFailure": "No atribuido a la ejecución: ninguna de sus {calls} llamadas falló, pero una conexión compartida por varios agentes no puede atribuirse a uno"
     },
     "title": "Monitoreo",
     "tabExplore": "Explorar",

@@ -7460,7 +7460,8 @@
       "openCall": "Abrir esta chamada no rastreamento",
       "tableTitle": "Filtrar execuções que consultaram {table}",
       "triedAgent": "Tentado, não atribuído à execução: {failed} de {calls} chamadas falharam ou voltaram vazias",
-      "pivotFolder": "Mostrar execuções desta pasta"
+      "pivotFolder": "Mostrar execuções desta pasta",
+      "triedAgentNoFailure": "Não atribuído à execução: nenhuma das suas {calls} chamadas falhou, mas uma conexão partilhada por vários agentes não pode ser atribuída a um só"
     },
     "title": "Monitoramento",
     "tabExplore": "Explorar",

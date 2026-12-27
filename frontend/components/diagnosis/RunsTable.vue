@@ -84,7 +84,7 @@
                                         :key="a.id"
                                         type="button"
                                         class="inline-flex items-center gap-1 min-w-0 hover:underline"
-                                        :class="item.agents.length > 1 ? 'max-w-[72px]' : 'max-w-full'"
+                                        :class="item.agents.length + (item.tried_agents?.length || 0) > 1 ? 'max-w-[72px]' : 'max-w-full'"
                                         :title="a.name"
                                         data-testid="agent-chip"
                                         @click.stop="$emit('pivot', `agent:${quote(a.name)}`)"
@@ -98,7 +98,7 @@
                                         type="button"
                                         class="inline-flex items-center gap-1 min-w-0 text-ink-muted hover:underline"
                                         :class="item.agents.length + item.tried_agents.length > 1 ? 'max-w-[72px]' : 'max-w-full'"
-                                        :title="`${a.name} · ${$t('monitoring.diagnosis.triedAgent', { failed: a.failed, calls: a.calls })}`"
+                                        :title="`${a.name} · ${$t(a.failed ? 'monitoring.diagnosis.triedAgent' : 'monitoring.diagnosis.triedAgentNoFailure', { failed: a.failed, calls: a.calls })}`"
                                         data-testid="tried-agent-chip"
                                         @click.stop="$emit('pivot', `agent:${quote(a.name)}`)"
                                     >

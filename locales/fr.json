@@ -7460,7 +7460,8 @@
       "openCall": "Ouvrir cet appel dans la trace",
       "tableTitle": "Filtrer les exécutions ayant interrogé {table}",
       "triedAgent": "Essayé, non attribué à l'exécution : {failed} appels sur {calls} ont échoué ou sont revenus vides",
-      "pivotFolder": "Afficher les exécutions de ce dossier"
+      "pivotFolder": "Afficher les exécutions de ce dossier",
+      "triedAgentNoFailure": "Non attribué à l'exécution : aucun de ses {calls} appels n'a échoué, mais une connexion partagée par plusieurs agents ne peut pas être attribuée à un seul"
     },
     "title": "Supervision",
     "tabExplore": "Explorer",

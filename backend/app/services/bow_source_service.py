@@ -440,8 +440,9 @@ async def _infer_step_agents(db, call_ids):
     empty."""
     from app.services.step_outcome import owner_queries, pick_owner, step_agent_ids
     out, owners_of, unplaced = {}, {}, 0
-    for start in range(0, min(len(call_ids), MAX_INFERRED_AGENTS), 500):
-        batch = call_ids[start:start + 500]
+    within = call_ids[:MAX_INFERRED_AGENTS]
+    for start in range(0, len(within), 500):
+        batch = within[start:start + 500]
         for row in (await db.execute(
                 select(TE.id, TE.tool_name, TE.arguments_json, TE.result_json, TE.agent_execution_id)
                 .where(TE.id.in_(batch), TE.agent_ids.is_(None)))).all():
@@ -459,7 +460,7 @@ async def _infer_step_agents(db, call_ids):
                 out[str(row.id)] = [str(i) for i in ids]
             elif conn_id:
                 unplaced += 1
-    return out, unplaced
+    return out, unplaced, len(call_ids) - len(within)
 
 
 async def _fill_derived(db, dataset, derived, records):
@@ -470,12 +471,17 @@ async def _fill_derived(db, dataset, derived, records):
         return notes
     if dataset == "tool_calls":
         ids = [r["_call_id"] for r in records if r.get("_call_id")]
-        agent_ids = {str(i): (a or []) for i, a in (await db.execute(
+        recorded = {str(i): a for i, a in (await db.execute(
             select(TE.id, TE.agent_ids).where(TE.id.in_(ids)))).all()} if ids else {}
+        agent_ids = {i: (a or []) for i, a in recorded.items()}
         if {"step_agent_ids", "step_agent_names"} & derived:
-            missing = [i for i in ids if not agent_ids.get(str(i))]
-            inferred, unplaced = await _infer_step_agents(db, missing)
+            missing = [i for i in ids if recorded.get(str(i)) is None]
+            inferred, unplaced, skipped = await _infer_step_agents(db, missing)
             agent_ids.update(inferred)
+            if skipped:
+                notes.append(f"Note: {skipped:,} of these calls have no recorded step agent and it was not worked out "
+                             f"(only the first {MAX_INFERRED_AGENTS:,} such calls are). Their step agent is unknown, "
+                             "not none: narrow the time window or the query to have it worked out.")
             if unplaced:
                 notes.append(f"Note: {unplaced} of these calls have no step agent: each went through a connection "
                              "several agents share, in a conversation that pinned none of them, so the call alone "
@@ -694,6 +700,7 @@ class BowSourceService:
         # author exemption of the console views does not widen what a query
         # can read, so its access stays within the reader's scope).
         scope_ids = None if scope.is_org_wide else list(scope.data_source_ids)
+        ctx.scope_ids = scope_ids
         base = diagnosis_service._base_where(str(organization.id), scope_ids, p, parsed.ast)
         if not scope.is_org_wide:
             # Whole reports only: results are revalidated per contributing

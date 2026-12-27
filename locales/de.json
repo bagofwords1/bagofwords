@@ -7460,7 +7460,8 @@
       "openCall": "Diesen Aufruf im Trace öffnen",
       "tableTitle": "Auf Läufe filtern, die {table} abgefragt haben",
       "triedAgent": "Versucht, dem Lauf nicht zugerechnet: {failed} von {calls} Aufrufen fehlgeschlagen oder leer",
-      "pivotFolder": "Läufe aus diesem Ordner anzeigen"
+      "pivotFolder": "Läufe aus diesem Ordner anzeigen",
+      "triedAgentNoFailure": "Dem Lauf nicht zugerechnet: Keiner seiner {calls} Aufrufe ist fehlgeschlagen, aber eine von mehreren Agenten geteilte Verbindung lässt sich keinem einzelnen zurechnen"
     },
     "title": "Überwachung",
     "tabExplore": "Erkunden",

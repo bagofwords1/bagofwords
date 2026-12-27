@@ -160,9 +160,9 @@ class DiagnosisService:
             clauses.append(AE.is_eval_run == False)  # noqa: E712
         return clauses
 
-    def _ctx(self, p: RunQueryParams) -> CompileContext:
+    def _ctx(self, p: RunQueryParams, scope_ids: Optional[List[str]] = None) -> CompileContext:
         return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0),
-                              decision_detail=p.decision_detail)
+                              decision_detail=p.decision_detail, scope_ids=scope_ids)
 
     def _from(self, stmt):
         return stmt.select_from(AE).outerjoin(User, User.id == AE.user_id).outerjoin(Report, Report.id == AE.report_id)
@@ -190,7 +190,7 @@ class DiagnosisService:
     ) -> Dict[str, Any]:
         parsed = self._parse(p.q)
         ast = parsed.ast
-        ctx = self._ctx(p)
+        ctx = self._ctx(p, scope_ids)
         base = self._base_where(organization_id, scope_ids, p, ast)
         q_clause = compile_query(ast, ctx)
         out: Dict[str, Any] = {"query": {"q": p.q or "", "canonical": parsed.canonical}}
@@ -387,7 +387,9 @@ class DiagnosisService:
         )).all()}
 
     async def _agent_cards(self, db, ds_ids) -> Dict[str, Dict[str, Any]]:
-        """Agents by id, as the UI renders them (see agents_for_runs)."""
+        """Agents by id, as the UI renders them: name plus what the
+        DataSourceIcon needs (type of the first connection, connector key,
+        custom icon). A data source with several connections keeps the first."""
         from app.schemas.data_source_schema import _connector_key_from_config
         out: Dict[str, Dict[str, Any]] = {}
         if not ds_ids:
@@ -408,33 +410,18 @@ class DiagnosisService:
         return out
 
     async def agents_for_runs(self, db, run_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
-        """Agents per report as the UI renders them: name plus what the
-        DataSourceIcon needs (type of the first connection, connector key,
-        custom icon). One query; a data source with several connections
-        keeps the first."""
-        from app.schemas.data_source_schema import _connector_key_from_config
-        rows = (await db.execute(
-            select(run_agents.c.execution_id, DataSource.id, DataSource.name, DataSource.icon, Connection.type, Connection.config)
-            .join(DataSource, DataSource.id == run_agents.c.data_source_id)
-            .outerjoin(domain_connection, domain_connection.c.data_source_id == DataSource.id)
-            .outerjoin(Connection, Connection.id == domain_connection.c.connection_id)
-            .where(run_agents.c.execution_id.in_(run_ids))
-            .order_by(DataSource.name, Connection.created_at)
+        """Agents per run as the UI renders them (see _agent_cards), by name."""
+        pairs = (await db.execute(
+            select(run_agents.c.execution_id, run_agents.c.data_source_id)
+            .where(run_agents.c.execution_id.in_(run_ids)).distinct()
         )).all()
+        cards = await self._agent_cards(db, {str(ds_id) for _, ds_id in pairs})
         out: Dict[str, List[Dict[str, Any]]] = {}
-        seen: Set[Tuple[str, str]] = set()
-        for rid, ds_id, name, icon, ctype, config in rows:
-            key = (str(rid), str(ds_id))
-            if key in seen:
-                continue
-            seen.add(key)
-            try:
-                connector_key = _connector_key_from_config(config) if config else None
-            except Exception:  # noqa: BLE001
-                connector_key = None
-            out.setdefault(str(rid), []).append({
-                "id": str(ds_id), "name": name, "type": ctype, "connector_key": connector_key, "icon": icon,
-            })
+        for rid, ds_id in pairs:
+            if str(ds_id) in cards:
+                out.setdefault(str(rid), []).append(cards[str(ds_id)])
+        for listed in out.values():
+            listed.sort(key=lambda a: a["name"] or "")
         return out
 
     @staticmethod
@@ -664,7 +651,7 @@ class DiagnosisService:
         parsed = self._parse(p.q)
         ast = parsed.ast
         base = self._base_where(organization_id, scope_ids, p, ast)
-        q_clause = compile_query(ast, self._ctx(p))
+        q_clause = compile_query(ast, self._ctx(p, scope_ids))
         matched = self._matched_ids(base, q_clause)
         prefix = (prefix or "").strip()
 

@@ -7460,7 +7460,8 @@
       "openCall": "Apri questa chiamata nella traccia",
       "tableTitle": "Filtra le esecuzioni che hanno interrogato {table}",
       "triedAgent": "Tentato, non attribuito all'esecuzione: {failed} chiamate su {calls} non riuscite o vuote",
-      "pivotFolder": "Mostra le esecuzioni di questa cartella"
+      "pivotFolder": "Mostra le esecuzioni di questa cartella",
+      "triedAgentNoFailure": "Non attribuito all'esecuzione: nessuna delle sue {calls} chiamate è fallita, ma una connessione condivisa da più agenti non può essere attribuita a uno solo"
     },
     "title": "Monitoraggio",
     "tabExplore": "Esplora",

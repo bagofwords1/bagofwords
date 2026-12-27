@@ -248,10 +248,49 @@ def test_a_credited_agent_is_not_shown_again_as_tried(world):
     assert row["tried_agents"] == []
 
 
+def _finance_run_also_calls_the_folder_agent(world):
+    """A run the scoped manager may see (credited to their agent) with a call
+    recorded on an agent outside their scope. Written directly: the call's
+    agent is recorded by the server as a call runs, which seeding does not do."""
+    mfg_id = _sql("SELECT id FROM data_sources WHERE name = :n", n=world["mfg"])[0][0]
+    _sql("UPDATE tool_executions SET agent_ids = :a WHERE agent_execution_id = :r",
+         a=f'["{mfg_id}"]', r=world["runs"]["finance"])
+    return [r[0] for r in _sql("SELECT id FROM data_sources WHERE name = :n", n=world["other"])]
+
+
 def test_tried_agents_stay_within_a_scoped_readers_agents(world):
-    ids = {r[0] for r in _sql("SELECT id FROM data_sources WHERE name = :n", n=world["other"])}
-    for item in _list(world, scope_ids=list(ids))["items"]:
-        assert all(a["name"] == world["other"] for a in item["tried_agents"])
+    scope = _finance_run_also_calls_the_folder_agent(world)
+    tried = lambda items: {a["name"] for i in items if i["id"] == world["runs"]["finance"] for a in i["tried_agents"]}
+    assert tried(_list(world)["items"]) == {world["mfg"]}
+    assert tried(_list(world, scope_ids=scope)["items"]) == set()
+
+
+@pytest.mark.parametrize("term", ['agent:"{mfg}"', 'agent:{mfg_prefix}*', 'folder:"{folder}"'])
+def test_a_scoped_reader_cannot_search_by_an_agent_outside_their_scope(world, term):
+    """A call on an agent the reader does not manage is not something their
+    search can find a run by, in the list or from the chat."""
+    scope = _finance_run_also_calls_the_folder_agent(world)
+    q = term.format(mfg=world["mfg"], mfg_prefix=world["mfg"].split()[0], folder=world["folder"])
+    assert world["runs"]["finance"] in {i["id"] for i in _list(world, q)["items"]}
+    assert _list(world, q, scope_ids=scope)["items"] == []
+    assert world["calls"]["finance"] in _ids(_calls(world, q))
+    assert _ids(_calls(world, q, actor="manager")) == set()
+
+
+@pytest.mark.parametrize("query, expected", [
+    ('folder:"{folder}" OR folder:"{sub}"', ("failed", "empty", "sub", "old")),
+    ('folder:"{folder}" -folder:"{sub}"', ("failed", "empty", "old")),
+    ('folder:"{sub}" folder:"{folder}"', ("sub",)),
+    # A run that started in no folder is not in the folder either.
+    ('-folder:"{folder}"', ("finance",)),
+])
+def test_a_query_can_name_more_than_one_folder(world, query, expected):
+    """Two folder: terms in one query (as the folder chip adds to a query that
+    already has one), in the list and from the chat."""
+    q = query.format(folder=world["folder"], sub=world["sub"])
+    assert {i["id"] for i in _list(world, q)["items"]} == {world["runs"][k] for k in expected}
+    runs = _service(world, "admin", {"dataset": "runs", "query": q, "columns": ["run_id"], "time_range": {"relative": "30d"}})
+    assert set(runs.run_id) == {world["runs"][k] for k in expected}
 
 
 def test_the_folder_chip_query_returns_the_folder_runs(world):
@@ -274,6 +313,16 @@ def test_a_call_that_cannot_be_placed_is_reported_not_dropped(world):
     assert rows[world["calls"]["empty"]] == []
     assert "1 of these calls have no step agent" in df.attrs["bow_notice"]
     assert "unattributed" in df.attrs["bow_notice"]
+
+
+def test_calls_past_the_inference_limit_are_reported(world, monkeypatch):
+    """Working out old calls' agents stops at a limit; the calls past it are
+    counted in a note, not left looking like calls with no agent."""
+    from app.services import bow_source_service
+    monkeypatch.setattr(bow_source_service, "MAX_INFERRED_AGENTS", 0)
+    df = _calls(world, f"call_id:{world['calls']['old']}", columns=("call_id", "step_agent_names"))
+    assert list(df.step_agent_names) == [[]]
+    assert "1 of these calls" in df.attrs["bow_notice"] and "not worked out" in df.attrs["bow_notice"]
 
 
 def test_agent_names_how_many_calls_predate_per_call_agents(world):
