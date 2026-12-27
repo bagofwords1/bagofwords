@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.embed_auth import viewer_optional
@@ -42,13 +42,15 @@ class ConversationRename(BaseModel):
 
 class MessageCreate(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
-    # The app's chat shows tool approvals (the SDK's ChatMessages does). Used
-    # only where the viewer's session may answer them (artifact_approvals).
+    # The page hosting the app can ask the viewer for a tool approval (set by
+    # the runtime broker, not by the app). Used only where the viewer's
+    # session may answer them (artifact_approvals).
     approvals: bool = False
 
 
 class ApprovalAnswer(BaseModel):
-    approved: bool
+    # Exactly true or false: nothing else ("false", 0, null) may read as a yes.
+    approved: StrictBool
 
 
 def _approvals(request: Request) -> bool:

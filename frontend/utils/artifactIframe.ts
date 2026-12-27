@@ -173,7 +173,7 @@ export function artifactPageLibs(opts: { reactBuild?: 'production' | 'developmen
     libUrl('lucide.min.js'),
     ...(opts.pdf === false ? [] : [libUrl('pdf.min.js')]),
     libUrl('artifact-globals.js', `v=${ARTIFACT_GLOBALS_VERSION}&revision=ui-4`),
-    libUrl('artifact-sdk.js', 'v=7'),
+    libUrl('artifact-sdk.js', 'v=6'),
   ];
 }
 

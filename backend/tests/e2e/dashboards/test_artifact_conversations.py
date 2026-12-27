@@ -849,8 +849,9 @@ def test_a_viewer_answers_only_the_connector_approvals_of_their_own_conversation
     # A built-in tool's review is not an app's to answer, nor is an unknown id.
     for confirmation_id in (review, str(uuid.uuid4())):
         assert _answer(test_client, aid, mine["id"], confirmation_id, member).status_code == 404
-    # A body without a decision decides nothing.
-    assert test_client.post(f"{base(aid)}/{mine['id']}/approvals/{asked}", json={}, headers=member).status_code == 422
+    # Only a real true or false is a decision: nothing else may read as a yes.
+    for body in ({}, {"approved": None}, {"approved": "false"}, {"approved": "true"}, {"approved": 0}, {"approved": 1}):
+        assert test_client.post(f"{base(aid)}/{mine['id']}/approvals/{asked}", json=body, headers=member).status_code == 422, body
     assert {_decision(corpus_rows, c)["status"] for c in (asked, review)} == {"pending"}
 
     # The asker's own answer is for this one call, whatever else the body says.

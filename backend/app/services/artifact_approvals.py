@@ -1,12 +1,16 @@
 """Tool approvals in an app's own chat (``bow.conversations``).
 
 A connector tool whose policy is "ask" pauses for an Allow / Deny. The report
-page shows that card; an app's chat shows it when all of these hold:
+page shows that card; for an app's chat the page that hosts the app shows it
+(frontend ArtifactApprovalPrompt), when all of these hold:
 
-* the app's chat says it renders approvals (``approvals: true`` on the
-  message, which the SDK's ``ChatMessages`` sends). An app that draws its own
-  messages and never opted in keeps the old behaviour: nobody can answer, so
-  the tool follows the organization's unattended setting (refused by default);
+* the hosting page says it can ask (``approvals: true`` on the message, set
+  by the runtime broker, frontend/composables/useArtifactRuntime.ts, never by
+  the app). The question is drawn and answered outside the app's sandboxed
+  frame: the app is code its viewer did not write, so it is told that a tool
+  waits but is given no way to answer. A client that does not say so keeps
+  the old behaviour: nobody can answer, so the tool follows the
+  organization's unattended setting (refused by default);
 * for a viewer signed in through a host application (an embedded app), that
   application allows it (``HostApplication.allow_tool_approvals``, off by
   default). An app opened inside BOW needs no setting;
@@ -47,41 +51,61 @@ def run_shows_approvals(platform, platform_context) -> bool:
             and platform_context.get(CONTEXT_KEY) is True)
 
 
-def _details(arguments, redaction, tool_execution_id) -> Optional[str]:
-    """The call's arguments as the viewer may read them: JSON text, without
-    internal keys, display-redacted (None when it cannot be), bounded."""
-    if not isinstance(arguments, dict):
-        return None
+def _details(arguments, redaction, tool_execution_id) -> tuple[Optional[str], bool]:
+    """(the call's arguments as the viewer may read them, whether they were
+    cut): JSON text without internal keys, display-redacted (None when it
+    cannot be), then bounded. Redacted whole before the cut: a value split by
+    the cut would no longer match its rule and its head would be shown."""
     shown = {k: v for k, v in arguments.items() if not str(k).startswith("_")}
     if not shown:
+        return "", False
+    text = redaction.title(json.dumps(shown, ensure_ascii=False, indent=2, default=str), tool_execution_id)
+    if not isinstance(text, str):
+        return None, False
+    return (text, False) if len(text) <= MAX_DETAILS else (text[:MAX_DETAILS] + "\n…", True)
+
+
+def _target(arguments) -> Optional[str]:
+    """Where a remote call runs (``user@server:port, shell``), which is part
+    of what the viewer allows; None for a call with no such target."""
+    target = arguments.get("_execution_target")
+    if not isinstance(target, dict) or not target.get("server"):
         return None
-    text = json.dumps(shown, ensure_ascii=False, indent=2, default=str)
-    if len(text) > MAX_DETAILS:
-        text = text[:MAX_DETAILS] + "\n…"
-    return redaction.title(text, tool_execution_id)
+    where = f"{target.get('username') or '?'}@{target['server']}:{target.get('port') or 22}"
+    return f"{where}, {target['shell']}" if target.get("shell") else where
 
 
 def public(payload, redaction, *, tool_id=None) -> Optional[dict]:
     """A confirmation (the ``tool.confirmation`` payload, live or rebuilt from
-    its row) as an app is told about it, or None when an app may not answer
-    it. ``tool_id`` is the id of the ``tool`` line it belongs to."""
+    its row) as an app's page is told about it, or None when it may not be
+    answered there: a kind an app cannot answer, or a call that cannot be
+    shown (the display redaction is unavailable). Nobody is asked to allow
+    what they cannot read; such a call ends unanswered. ``tool_id`` is the id
+    of the ``tool`` line it belongs to."""
     if not isinstance(payload, dict) or payload.get("kind") != KIND_MCP_TOOL_POLICY:
         return None
     confirmation_id = payload.get("confirmation_id")
     if not confirmation_id:
         return None
     te_id = payload.get("tool_execution_id")
+    arguments = payload.get("arguments") if isinstance(payload.get("arguments"), dict) else {}
     display = payload.get("display") if isinstance(payload.get("display"), dict) else {}
     name = str(payload.get("tool_name") or "Tool")
     title = name.replace("_", " ").strip().capitalize()
     if payload.get("connection_name"):
         title += f" · {payload['connection_name']}"
-    preview = display.get("preview")
+    title = redaction.title(title, te_id)
+    details, truncated = _details(arguments, redaction, te_id)
+    target = _target(arguments)
+    shown_target = redaction.title(target, te_id) if target else None
+    preview = display.get("preview") if isinstance(display.get("preview"), str) and display.get("preview") else None
+    summary = redaction.title(preview, te_id) if preview else None
+    if not title or details is None or (target and not shown_target) or (preview and not summary):
+        return None
     return {
         "id": str(confirmation_id), "tool": str(tool_id) if tool_id else None, "name": name,
-        "title": redaction.title(title, te_id),
-        "summary": redaction.title(preview, te_id) if isinstance(preview, str) and preview else None,
-        "details": _details(payload.get("arguments"), redaction, te_id),
+        "title": title, "summary": summary, "details": details or None, "details_truncated": truncated,
+        "target": shown_target,
         "effect": display.get("effect") if isinstance(display.get("effect"), str) else None,
     }
 

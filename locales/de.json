@@ -10144,11 +10144,24 @@
       "doc": "Noch keine Dokumente mit Ihnen geteilt."
     }
   },
+  "artifactApproval": {
+    "target": "Läuft auf",
+    "truncated": "Der Aufruf ist länger als hier angezeigt. Lehnen Sie ihn ab, wenn Sie nicht erkennen können, was er tut.",
+    "title": "Genehmigung erforderlich",
+    "more": "{count} weitere warten",
+    "unnamed": "Ein Tool-Aufruf",
+    "destructive": "Diese Aktion löscht oder überschreibt etwas.",
+    "external": "Diese Aktion ist außerhalb von BOW sichtbar.",
+    "details": "Details",
+    "once": "Ihre Antwort gilt nur für diesen einen Aufruf.",
+    "allow": "Erlauben",
+    "deny": "Ablehnen"
+  },
   "hostApps": {
     "newUserRole": "Neue Personen treten bei als",
     "newUserRoleHelp": "Für Konten, die bei der Anmeldung über diese Anwendung erstellt werden. Wer bereits ein Konto hat, behält seine Rolle.",
     "toolApprovals": "Nutzer können Tool-Aufrufe genehmigen",
-    "toolApprovalsHelp": "Wenn ein Tool vor der Ausführung nachfragt, sieht die Person in einer eingebetteten App Erlauben / Ablehnen im Chat der App und entscheidet nur für diesen einen Aufruf. Aus: Tools, die nachfragen, werden in eingebetteten Apps abgelehnt.",
+    "toolApprovalsHelp": "Wenn ein Tool vor der Ausführung nachfragt, fragt BOW die Person in einer eingebetteten App über der App, und die Entscheidung gilt nur für diesen einen Aufruf. Aus: Tools, die nachfragen, werden in eingebetteten Apps abgelehnt.",
     "newUserRoleApp": "App-Benutzer",
     "newUserRoleAppHelp": "Kann die mit ihm geteilten Apps nutzen, nicht den Arbeitsbereich.",
     "newUserRoleMember": "Mitglied",

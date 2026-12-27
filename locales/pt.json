@@ -10144,11 +10144,24 @@
       "doc": "Nenhum documento foi compartilhado com você ainda."
     }
   },
+  "artifactApproval": {
+    "target": "Executa em",
+    "truncated": "A chamada é mais longa do que o que é mostrado aqui. Recuse-a se não conseguir perceber o que faz.",
+    "title": "Aprovação necessária",
+    "more": "mais {count} em espera",
+    "unnamed": "Uma chamada de ferramenta",
+    "destructive": "Esta ação elimina ou substitui algo.",
+    "external": "Esta ação é visível fora do BOW.",
+    "details": "Detalhes",
+    "once": "A sua resposta aplica-se apenas a esta chamada.",
+    "allow": "Permitir",
+    "deny": "Recusar"
+  },
   "hostApps": {
     "newUserRole": "Novas pessoas entram como",
     "newUserRoleHelp": "Para contas criadas ao entrar por este aplicativo. Quem já tem uma conta mantém sua função.",
     "toolApprovals": "Os utilizadores podem aprovar chamadas de ferramentas",
-    "toolApprovalsHelp": "Quando uma ferramenta pede autorização antes de ser executada, quem usa uma app incorporada vê Permitir / Recusar no chat da app e decide apenas para essa chamada. Desativado: as ferramentas que pedem autorização são recusadas nas apps incorporadas.",
+    "toolApprovalsHelp": "Quando uma ferramenta pede autorização antes de ser executada, o BOW pergunta a quem usa uma app incorporada, por cima da app, e a decisão vale apenas para essa chamada. Desativado: as ferramentas que pedem autorização são recusadas nas apps incorporadas.",
     "newUserRoleApp": "Usuário de aplicativos",
     "newUserRoleAppHelp": "Pode usar os aplicativos compartilhados com ele, não o espaço de trabalho.",
     "newUserRoleMember": "Membro",

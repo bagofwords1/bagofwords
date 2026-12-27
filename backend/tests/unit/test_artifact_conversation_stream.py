@@ -16,10 +16,13 @@ The contract under test:
 * ``results_for`` never runs without a message or tool-execution filter, and
   returns only the thread's own successful ``create_data`` steps;
 * rows committed after the SSE closed are still looked for until the deadline;
-* with approvals on, a connector tool that asks is sent once as a pending
-  ``approval`` (also when only its keepalive was seen) and closed when the
-  tool moves on; a built-in tool's review, or a stream without approvals,
-  sends none; what the viewer is shown is display-redacted or withheld;
+* with approvals on, a connector tool that asks is sent as a pending
+  ``approval`` (also when only its keepalive was seen), repeated on each
+  keepalive so the stream is never silent for the wait, and closed when the
+  tool moves on; a built-in tool's review, a stream without approvals, or a
+  call that cannot be shown (redaction unavailable) sends none; what the
+  viewer is shown is display-redacted, names where a remote call runs, and
+  says when it was cut;
 * when results could not all be shown (a failed lookup, a result still pending
   at the deadline, one lost to the message budget, one that cannot be shaped,
   or every result withheld because the PII settings could not be read)
@@ -1150,7 +1153,7 @@ async def test_reasoning_stream_and_history_stay_separate_from_answer():
 
 def _confirmation(cid, *, kind="mcp_tool_policy", arguments=None):
     return {"kind": kind, "confirmation_id": cid, "tool_name": "post_message", "connection_name": "Team chat",
-            "arguments": arguments if arguments is not None else {"channel": "ops", "_execution_target": {"server": "x"}},
+            "arguments": arguments if arguments is not None else {"channel": "ops", "_internal": {"k": 1}},
             "display": {"effect": "external", "preview": "Post to ops"}, "timeout_seconds": 240}
 
 
@@ -1174,21 +1177,38 @@ def approvals(events):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("first", [asks, still_asks], ids=["confirmation", "keepalive-only"])
-async def test_a_tool_that_asks_is_sent_once_as_pending_and_closed_when_it_moves_on(first):
+async def test_a_tool_that_asks_stays_pending_through_its_keepalives_and_is_closed_when_it_moves_on(first):
     t = await _thread()
     te, cid = str(uuid.uuid4()), str(uuid.uuid4())
     fake = FakeSSE([started(t), first(te, cid), still_asks(te, cid), still_asks(te, cid),
                     progress(te, "approval_granted"), upsert(te, name="execute_mcp"), finished()])
     async with asyncio.timeout(BOUND):
         events = await read_all(stream(t, fake, approvals=True))
-    pending, closed = approvals(events)
+    *waiting, closed = approvals(events)
+    # One line per frame of the wait (the stream is never silent), all the same question.
+    assert len(waiting) == 3 and all(w == waiting[0] for w in waiting)
+    pending = waiting[0]
     assert pending["status"] == "pending" and pending["id"] == cid and pending["tool"] == f"blk-{te}"
+    assert pending["details_truncated"] is False and pending["target"] is None
     assert pending["name"] == "post_message" and "Team chat" in pending["title"]
     assert pending["summary"] == "Post to ops" and pending["effect"] == "external"
     # The call's own arguments are shown; internal keys are not.
     assert json.loads(pending["details"]) == {"channel": "ops"}
     assert closed == {"type": "approval", "id": cid, "status": "closed"}
     assert events.index(pending) < events.index(closed) and events[-1]["type"] == "completed"
+    assert not approvals(events[events.index(closed) + 1:]), "nothing is asked again once it is closed"
+
+
+@pytest.mark.asyncio
+async def test_a_remote_call_names_where_it_runs():
+    t = await _thread()
+    te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    target = {"server": "db-7.internal", "port": 2222, "username": "deploy", "shell": "bash", "shell_permissions": True}
+    fake = FakeSSE([started(t), asks(te, cid, arguments={"command": "rm -rf build", "_execution_target": target}), finished()])
+    async with asyncio.timeout(BOUND):
+        (pending,) = approvals(await read_all(stream(t, fake, approvals=True)))
+    assert json.loads(pending["details"]) == {"command": "rm -rf build"}
+    assert all(part in pending["target"] for part in ("deploy", "db-7.internal", "2222", "bash"))
 
 
 @pytest.mark.asyncio
@@ -1227,17 +1247,50 @@ async def test_an_approval_is_redacted_for_display(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_an_approval_shows_nothing_of_the_call_when_the_pii_settings_cannot_be_read(pii_unreadable):
+@pytest.mark.parametrize("lead", [0, 3, 9, 20])
+async def test_a_value_crossing_the_details_cutoff_is_masked_whole(monkeypatch, lead):
+    """The arguments are cut to a bound for display. A sensitive value that
+    straddles the cut must not show its head: redaction comes first."""
+    from app.services.artifact_approvals import MAX_DETAILS
+
+    monkeypatch.setattr(pii_loader, "has_feature", lambda feature: True)
+    pii_loader.invalidate()
+    try:
+        t = await _thread()
+        await _pii_on(t)
+        a = _email()
+        # The JSON text opens with '{\n  "note": "'; pad so the address starts
+        # `lead` characters before the bound and ends after it.
+        opening = len(json.dumps({"note": ""}, indent=2)) - len('"\n}')
+        padding = "x " * ((MAX_DETAILS - lead - opening) // 2)
+        padding += "x" * (MAX_DETAILS - lead - opening - len(padding))
+        te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+        fake = FakeSSE([started(t), asks(te, cid, arguments={"note": padding + a + " and more " * 50}), finished()])
+        async with asyncio.timeout(BOUND):
+            raw = [chunk async for chunk in stream(t, fake, approvals=True)]
+        (pending,) = approvals([json.loads(c) for c in raw])
+        local = a.split("@")[0]
+        assert local[:4] not in pending["details"], "no part of the value is shown"
+        assert len(pending["details"]) <= MAX_DETAILS + 2 and pending["details"].endswith("…")
+        assert pending["details_truncated"] is True  # the viewer is told the call is longer
+    finally:
+        pii_loader.invalidate()
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_cannot_be_shown_is_not_offered_for_approval(pii_unreadable):
+    """Nobody is asked to allow what they cannot read: with the display
+    redaction unavailable the call is not offered (it ends unanswered)."""
     t = await _thread()
     await _pii_on(t)
     a = _email()
     te, cid = str(uuid.uuid4()), str(uuid.uuid4())
-    fake = FakeSSE([started(t), asks(te, cid, arguments={"to": a}), finished()])
+    fake = FakeSSE([started(t), asks(te, cid, arguments={"to": a}), still_asks(te, cid, arguments={"to": a}), finished()])
     async with asyncio.timeout(BOUND):
         raw = [chunk async for chunk in stream(t, fake, approvals=True)]
-    assert a not in b"".join(raw).decode()
-    (pending,) = approvals([json.loads(c) for c in raw])
-    assert pending["id"] == cid and pending["title"] is None and pending["details"] is None
+    body = b"".join(raw).decode()
+    assert a not in body and cid not in body
+    assert approvals([json.loads(c) for c in raw]) == []
 
 
 @pytest.mark.asyncio

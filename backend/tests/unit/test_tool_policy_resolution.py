@@ -178,6 +178,11 @@ class TestIsInteractiveRun:
             return ToolPolicyService.is_interactive_run(self._ctx(**ctx))
 
         assert interactive(platform="artifact_chat", platform_context=on) is True
+        # Only the card: the hidden thread's viewer chose no mode and gave no
+        # standing answer, so none of the report's grants (Allow all) apply.
+        app_run = self._ctx(platform="artifact_chat", platform_context=on)
+        assert ToolPolicyService.report_grants_apply(app_run) is False
+        assert ToolPolicyService.is_machine_run(app_run) is False
         assert interactive(platform="artifact_chat", platform_context=app) is False
         # The mark means nothing elsewhere: the dashboard's chat bubble
         # (no app surface), another channel, or a truthy value that is not True.

@@ -138,23 +138,21 @@ until its real integration has been exercised.
 
 ### Tool approvals
 
-A connector tool whose policy is "ask" pauses for the viewer. `ChatMessages`
-shows that as an Allow / Deny card for that one call, with nothing to build,
-when `chat.policy.approvals` is true: always for an app opened inside BOW; for
-an embedded app only after an administrator turns on "Viewers can approve tool
-calls" in the connected application's Embedding settings. Where it is false,
-or the chat has no `ChatMessages`, a tool that asks is refused instead, so say
-that the action needs that setting rather than promising it. Translate
-`labels.approval`, `labels.allow` and `labels.deny`. A custom message
-list opts in with `useConversation({approvals: true})`, renders
-`message.approvals` (`{id, tool, name, title, summary, details, effect}`) of
-the in-progress message, and calls `chat.approve(id, true | false)`. With raw
-`bow.conversations`, send with `{approvals: true}`, handle `approval` events
-(`status: 'pending'` to show, `'closed'` to remove) and answer with
-`bow.conversations.approve(conversationId, id, approved)`. Answer only on the
-viewer's own click: never approve automatically, by default, or on a timer.
-Reviews of built-in tools (lists, broadcasts, sandboxes) have no card in an
-app and end unanswered once their review time passes.
+A connector tool whose policy is "ask" pauses for the viewer. BOW itself asks,
+in a prompt drawn over the app by the page that hosts it; the app cannot draw
+that prompt or answer it, and there is nothing to build. It is offered where
+`chat.policy.approvals` is true: always for an app opened inside BOW; for an
+embedded app only after an administrator turns on "Viewers can approve tool
+calls" in the connected application's Embedding settings. Where it is false, a
+tool that asks is refused, so say that the action needs that setting rather
+than promising it. `ChatMessages` shows "Waiting for your approval" on the
+running answer (translate `labels.approval`); a custom list reads
+`message.approvals` (`{id, tool, name, title, summary, details, effect}`) or
+the stream's `approval` events (`status: 'pending'`, then `'closed'`) to show
+the same. Never build Allow / Deny buttons of your own or tell the viewer the
+app can approve for them. Reviews of built-in tools (lists, broadcasts,
+sandboxes) have no prompt in an app and end unanswered once their review time
+passes.
 
 ### Tool presentation and loading
 

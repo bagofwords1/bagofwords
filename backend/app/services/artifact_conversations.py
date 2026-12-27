@@ -44,9 +44,11 @@ Its messages carry ``surface: "app"`` so the agent is told what the
 app shows; the bubble's do not.
 
 A connector tool that asks before it runs reaches the app as an ``approval``
-event (``status: "pending"``, then ``"closed"`` once the tool moves on), and
+event (``status: "pending"``, repeated while it waits, then ``"closed"`` once
+the tool moves on), and
 as ``approvals`` on the in-progress assistant message in history, when the
-message was sent with approvals on (services/artifact_approvals.py).
+message was sent with approvals on (services/artifact_approvals.py). The app
+only learns that a tool waits; the page hosting it asks the viewer.
 """
 from __future__ import annotations
 
@@ -613,8 +615,11 @@ class _Translator:
 
     def _approval_ops(self, kind, data: dict) -> list:
         """A tool asking for approval (its one-shot ``tool.confirmation``, or
-        the keepalive that repeats it) is sent once as pending; it is closed
-        when that tool moves on: any later progress, its end, its final block."""
+        the keepalive that repeats it) is sent as pending, again on every
+        keepalive: the same line, so the stream is never silent for the whole
+        wait (a proxy's idle timeout would cut it while the viewer reads the
+        question). It is closed when that tool moves on: any later progress,
+        its end, its final block."""
         if not self.approvals:
             return []
         payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
@@ -627,7 +632,7 @@ class _Translator:
             asking = payload.get("confirmation") if isinstance(payload.get("confirmation"), dict) else {}
         if asking is not None:
             confirmation_id = asking.get("confirmation_id")
-            if not confirmation_id or confirmation_id in self.asked:
+            if not confirmation_id:
                 return []
             self.asked[confirmation_id] = te_id
             return [_Approval({**asking, "tool_execution_id": te_id}, data.get("block_id"), te_id)]

@@ -62,7 +62,7 @@ show its reason (auth_required, not_member, no_agents) instead of the composer.
 CHAT BUILDING BLOCKS (sandbox globals): build every chat with the agents from these; do not write the
 send loop, stream handling, composer keys, scrolling or result rendering yourself.
 const chat = useConversation({conversationId, title}); // optional; chat.select(id) switches; omit title: each conversation is named after its first question; call once atop the component; reopens a running answer
-// {messages, conversations, conversationId, policy, loading, sending, answering, error, hasOlder, loadingOlder, send, stop, select, newConversation, reload, loadOlder, rename, archive, approve}
+// {messages, conversations, conversationId, policy, loading, sending, answering, error, hasOlder, loadingOlder, send, stop, select, newConversation, reload, loadOlder, rename, archive}
 // messages: [{id,role:'user'|'assistant',text,thinking,steps,status,created_at,tools:[...],results:[...],results_incomplete}],
 //   live while streaming (status 'in_progress'), then re-read; text is the last block, steps the earlier blocks: custom renderers must show both.
 // conversations: [{id,title,created_at,updated_at,in_progress}]. error: null or {code,message}.
@@ -70,14 +70,14 @@ const chat = useConversation({conversationId, title}); // optional; chat.select(
 // chat.stop() while chat.answering (sending, or an answer left running: only stop() stops it); chat.select(id); chat.newConversation().
 <ChatMessages chat={chat} empty={node}/> // scrolls at the bottom only; jump to latest, older messages, chat.error. Needs a bounded height.
 <ChatComposer chat={chat} placeholder="..."/> // Enter sends, Shift+Enter new line, Stop while answering, the reason when unavailable
-<ChatThreads chat={chat}/> // list: select, new, rename, archive, a spinner while answering; a drawer when narrow
-<ChatSuggestions chat={chat} items={['...']}/> // starter questions: send on click, hidden once messages exist
+<ChatThreads chat={chat}/> // conversation list: select, new, rename, archive, a spinner while answering; a drawer when narrow
+<ChatSuggestions chat={chat} items={['...']}/> // starter questions: send on click, hidden once there are messages
 <ChatMessage message={m}/> // one message (ChatMessages renders them): markdown with dir="auto" per block, its steps collapsed, tools
 //   (showTools={false} hides them, toolLabel={t=>name} renames), each result as a ChatResult, incomplete and running markers.
 // ChatMessages/ChatMessage: showResults={false} hides tables/charts and their incomplete note (Markdown and steps stay).
 <ChatResult result={r}/> // one result alone: table always, chart only for a valid hint, truncation note
 // showThinking={true} shows message.thinking (kept in history if emitted) collapsed; default false. Hiding is not access control.
-// All take labels={{thinking,rowsShown,columnsShown,partial,incomplete,inProgress,steps,failed,toolDetails,stopped,olderMessages,jumpToLatest,send,stop,unavailable,authRequired,conversations,newConversation,rename,archive,archiveConfirm,cancel,approval,allow,deny}}:
+// All take labels={{thinking,rowsShown,columnsShown,partial,incomplete,inProgress,steps,failed,toolDetails,stopped,olderMessages,jumpToLatest,send,stop,unavailable,authRequired,conversations,newConversation,rename,archive,archiveConfirm,cancel,approval}}:
 //   visible texts, English when missing: pass all in the app's language ({shown} and {total} fill rowsShown/columnsShown).
 function App(){const chat=useConversation();
   return <div className="flex h-screen"><ChatThreads chat={chat}/><div className="flex min-w-0 flex-1 flex-col">
