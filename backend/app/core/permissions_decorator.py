@@ -174,6 +174,14 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
                         if not is_owner and _is_view_only_permission(permission):
                             resolved_admin = await resolve_permissions(db, str(user.id), str(organization.id))
                             admin_view = FULL_ADMIN in resolved_admin.org_permissions
+                            if admin_view:
+                                # Not for a report that used someone else's
+                                # private connection (a personal mailbox, chat
+                                # or drive): see app/services/private_content.py.
+                                from app.services import private_content
+                                _report_id = obj.id if type(obj).__name__ == 'Report' else getattr(obj, 'report_id', None)
+                                if _report_id and await private_content.admin_read_blocked(db, _report_id, user):
+                                    admin_view = False
 
                         # Project collaborators may VIEW any report in a project
                         # they can see (a project is a sharing boundary). Same

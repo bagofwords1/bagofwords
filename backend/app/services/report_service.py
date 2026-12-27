@@ -121,7 +121,12 @@ class ReportService:
             and visibility_field == 'artifact_visibility'
             and await self._is_report_org_admin(db, user, report)
         ):
-            return
+            # Except a report that used someone else's private connection
+            # (app/services/private_content.py): its dashboard is built from
+            # what that run read.
+            from app.services import private_content
+            if not await private_content.admin_read_blocked(db, report.id, user):
+                return
 
         # Project membership grants read access to both surfaces (a project is
         # a sharing boundary): anyone who can view the containing project can

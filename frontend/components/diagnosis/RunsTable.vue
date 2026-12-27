@@ -36,11 +36,16 @@
                                                 <img v-if="platformOf(item)!.img" :src="platformOf(item)!.img!" class="h-3.5 w-3.5 inline flex-shrink-0" :alt="platformOf(item)!.label" />
                                                 <UIcon v-else :name="platformOf(item)!.icon!" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted" />
                                             </UTooltip>
-                                            <span v-text-dir class="truncate" :title="item.prompt">{{ item.prompt || '—' }}</span>
+                                            <!-- Private connection, someone else's run: the row stays, the prompt does not. -->
+                                            <span v-if="item.content_withheld" class="inline-flex items-center gap-1 min-w-0 text-ink-muted" :title="$t('monitoring.diagnosis.privateContentHelp')" data-testid="run-private-content">
+                                                <UIcon name="i-heroicons-lock-closed" class="w-3.5 h-3.5 flex-shrink-0" />
+                                                <span class="truncate">{{ $t('monitoring.diagnosis.privateContent') }}</span>
+                                            </span>
+                                            <span v-else v-text-dir class="truncate" :title="item.prompt">{{ item.prompt || '—' }}</span>
                                         </div>
                                         <div class="flex items-center gap-1.5 mt-0.5 text-2xs text-ink-muted truncate">
-                                            <button v-if="item.report.id" type="button" class="text-ink-muted hover:text-blue-600 hover:underline truncate" :title="$t('monitoring.diagnosis.pivotReport')" @click.stop="$emit('pivot', `report_id:${item.report.id}`)">{{ item.report.title || item.report.id }}</button>
-                                            <NuxtLink v-if="item.report.id && isFullAdmin" :to="`/reports/${item.report.id}`" target="_blank" class="flex-shrink-0 inline-flex text-ink-muted hover:text-blue-600" :title="$t('monitoring.diagnosis.openReport')" :aria-label="$t('monitoring.diagnosis.openReport')" data-testid="open-report" @click.stop>
+                                            <button v-if="item.report.id" type="button" class="text-ink-muted hover:text-blue-600 hover:underline truncate" :title="$t('monitoring.diagnosis.pivotReport')" @click.stop="$emit('pivot', `report_id:${item.report.id}`)">{{ item.content_withheld ? $t('monitoring.diagnosis.privateConversation') : (item.report.title || item.report.id) }}</button>
+                                            <NuxtLink v-if="item.report.id && isFullAdmin && !item.content_withheld" :to="`/reports/${item.report.id}`" target="_blank" class="flex-shrink-0 inline-flex text-ink-muted hover:text-blue-600" :title="$t('monitoring.diagnosis.openReport')" :aria-label="$t('monitoring.diagnosis.openReport')" data-testid="open-report" @click.stop>
                                                 <UIcon name="i-heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                                             </NuxtLink>
                                             <template v-if="item.origin_app">
@@ -145,6 +150,7 @@
                                             data-testid="call-table"
                                             @click.stop="$emit('pivot', `table:${quote(tbl)}`)"
                                         ><UIcon name="i-heroicons-table-cells" class="w-3 h-3" />{{ tbl }}</button>
+                                        <span v-if="c.content_withheld" class="inline-flex items-center gap-1 text-2xs text-ink-muted" data-testid="call-private-content"><UIcon name="i-heroicons-lock-closed" class="w-3 h-3" />{{ $t('monitoring.diagnosis.privateContent') }}</span>
                                         <span v-if="c.error" class="font-mono text-2xs text-red-700 dark:text-red-400 truncate" :title="c.error">{{ c.error }}</span>
                                         <span v-else-if="c.output_preview" class="text-2xs text-ink-muted truncate" :title="c.result_summary || c.output_preview" data-testid="call-output">→ {{ c.output_preview }}</span>
                                     </span>

@@ -457,6 +457,12 @@ async def resolve_file_client(
         client._bow_connection = resolved_conn
     except Exception:
         pass
+    try:
+        used_connections = runtime_ctx.get("used_connection_ids")
+        if isinstance(used_connections, set):
+            used_connections.add(str(resolved_conn.id))
+    except Exception:
+        pass
 
     if resolved_ds is not None:
         mark_agent_used(runtime_ctx, resolved_ds)
