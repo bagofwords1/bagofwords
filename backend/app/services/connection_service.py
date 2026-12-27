@@ -1311,7 +1311,16 @@ class ConnectionService:
                 updates.pop("monitoring_level")
             else:
                 updates["monitoring_level"] = private_content.validate_level(updates["monitoring_level"])
-                if updates["monitoring_level"] != connection.monitoring_level:
+                _to_policy = updates.get("auth_policy") or connection.auth_policy
+                _to_type = updates.get("type", connection.type)
+                # Not a choice: the level this update would give it anyway, by
+                # making it a personal connector (see the default below).
+                _the_default = (
+                    updates["monitoring_level"] == private_content.MONITORING_METADATA
+                    and private_content.is_personal_connector(_to_type, _to_policy)
+                    and not private_content.is_personal_connector(connection.type, connection.auth_policy)
+                )
+                if updates["monitoring_level"] != connection.monitoring_level and not _the_default:
                     # Who reads these runs in Monitoring: a full admin's decision,
                     # not one that comes with managing the connection.
                     await private_content.require_level_change(
@@ -1554,11 +1563,18 @@ class ConnectionService:
             _invalidate_engine_pool(connection)
 
         # A connector that becomes a personal one (its sign-in moved to each
-        # person) starts private, as a new one would, unless a level was chosen.
+        # person) starts private, as a new one would. Keeping it open is a
+        # choice of its own, judged against the policy it ends up with: sending
+        # back the level it already had is not a way around the full-admin rule.
+        final_type = updates.get("type", connection.type)
         final_policy = updates.get("auth_policy") or connection.auth_policy
-        if ("monitoring_level" not in updates and final_policy != connection.auth_policy
-                and private_content.is_personal_connector(updates.get("type", connection.type), final_policy)):
-            updates["monitoring_level"] = private_content.MONITORING_METADATA
+        if (private_content.is_personal_connector(final_type, final_policy)
+                and not private_content.is_personal_connector(connection.type, connection.auth_policy)):
+            if "monitoring_level" not in updates:
+                updates["monitoring_level"] = private_content.MONITORING_METADATA
+            elif updates["monitoring_level"] != private_content.MONITORING_METADATA:
+                await private_content.require_level_change(
+                    db, organization, current_user, final_type, final_policy, updates["monitoring_level"])
 
         for field, value in updates.items():
             if value is not None and hasattr(connection, field):
@@ -1592,6 +1608,23 @@ class ConnectionService:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Updated configuration is invalid: {validation_result.get('message')}"
+                )
+
+        # It is private now and was not: the runs that already used it close
+        # too, in the same transaction, so the level is never saved without
+        # them. A failure here saves nothing and the admin can try again.
+        if not was_private and private_content.connection_level(
+            connection, await private_content.connectors_enforced(db, organization.id),
+        ) == private_content.MONITORING_METADATA:
+            try:
+                await db.flush()
+                await private_content.backfill_private_runs(db, organization.id, [str(connection_id)], commit=False)
+            except Exception:
+                logger.exception("stamping past runs of connection %s failed; nothing saved", connection_id)
+                await db.rollback()
+                raise HTTPException(
+                    status_code=503,
+                    detail="Earlier conversations on this connection could not be made private, so nothing was saved. Try again.",
                 )
 
         try:
@@ -1642,16 +1675,6 @@ class ConnectionService:
                     )
                 except Exception:
                     pass
-            # It is private now and was not: the runs that already used it
-            # close too, as they would have had it been private at the time.
-            if not was_private and private_content.connection_level(
-                connection, await private_content.connectors_enforced(db, organization.id),
-            ) == private_content.MONITORING_METADATA:
-                try:
-                    await private_content.backfill_private_runs(db, organization.id, [str(connection_id)])
-                except Exception:
-                    logger.exception("stamping past runs of connection %s failed", connection_id)
-                    await db.rollback()
 
             # Re-fetch with eager loading to avoid lazy load issues in async context
             return await self.get_connection(db, connection_id, organization)

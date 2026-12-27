@@ -1022,6 +1022,8 @@ class DataSourceService:
             existing_count = count_result.scalar() or 0
             connection_name = f"{ds_type}-{existing_count + 1}"
             
+            from app.services.private_content import default_monitoring_level as _default_monitoring_level
+
             # Create the Connection
             new_connection = Connection(
                 name=connection_name,
@@ -1032,6 +1034,9 @@ class DataSourceService:
                 auth_policy=auth_policy,
                 allowed_user_auth_modes=allowed_user_auth_modes,
                 member_bindings=member_bindings or None,
+                # The same default POST /connections applies: a personal
+                # connector starts private in Monitoring (private_content).
+                monitoring_level=_default_monitoring_level(ds_type, auth_policy),
             )
             
             # Encrypt and store credentials on connection

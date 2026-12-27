@@ -619,6 +619,20 @@ class OrganizationSettingsService:
                 flag_modified(settings, "config")
 
                 db.add(settings) # Add settings to session if changed
+                if enforce_before is False and await private_content.connectors_enforced(db, organization.id):
+                    # Enforcement goes on: the runs that already used a personal
+                    # connector become private in the same transaction, so the
+                    # setting is never saved without them.
+                    try:
+                        await db.flush()
+                        await private_content.backfill_private_runs(db, organization.id, commit=False)
+                    except Exception:
+                        logger.exception("stamping past runs for enforced private connectors failed; nothing saved")
+                        await db.rollback()
+                        raise HTTPException(
+                            status_code=503,
+                            detail="Earlier conversations could not be made private, so the setting was not saved. Try again.",
+                        )
                 await db.commit()
                 await db.refresh(settings)
 
@@ -723,10 +737,6 @@ class OrganizationSettingsService:
                                 resource_id=str(settings.id),
                                 details={"from": enforce_before, "to": enforce_after},
                             )
-                            if enforce_after:
-                                # Runs that already used a personal connector
-                                # left open until now become private too.
-                                await private_content.backfill_private_runs(db, organization.id)
                     except Exception:
                         logger.exception("applying the private-connectors setting to past runs failed")
                 # Policies decide what each provider receives, so each change

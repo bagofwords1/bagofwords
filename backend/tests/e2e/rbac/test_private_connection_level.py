@@ -199,6 +199,65 @@ async def test_a_mailbox_moved_to_per_user_sign_in_becomes_private(test_client, 
     assert _level(test_client, admin, shared["id"]) == "metadata"
 
 
+def test_an_agent_created_with_its_connection_gets_the_same_default(test_client, bootstrap_admin, create_connection):
+    """POST /data_sources can create the connection itself; that path and
+    POST /connections must agree on what a personal connector starts at."""
+    admin = bootstrap_admin("level")
+    headers = _headers(admin["token"], admin["org_id"])
+    direct = _mailbox(create_connection, admin, f"Mail {uuid.uuid4().hex[:6]}")
+    inline = test_client.post("/api/data_sources", headers=headers, json={
+        "name": f"Mail agent {uuid.uuid4().hex[:6]}", "type": "outlook_mail", "config": {},
+        "credentials": {"tenant_id": "t1", "client_id": "c1", "client_secret": "s1"},
+        "auth_policy": "user_required", "allowed_user_auth_modes": ["oauth"],
+        "generate_summary": False, "generate_conversation_starters": False, "generate_ai_rules": False})
+    assert inline.status_code == 200, inline.text
+    listed = test_client.get("/api/connections", headers=headers).json()
+    levels = {c["id"]: c["monitoring_level"] for c in listed
+              if c["id"] == direct["id"] or inline.json()["id"] in c["data_source_ids"]}
+    assert len(levels) == 2 and set(levels.values()) == {"metadata"}
+
+
+async def _make_shared(connection_id):
+    """A mailbox on one shared account, fully monitored. Creating one through
+    the API signs in to the mail server, which a test cannot reach."""
+    from sqlalchemy import update
+    from app.dependencies import async_session_maker
+    from app.models.connection import Connection
+
+    async with async_session_maker() as db:
+        await db.execute(update(Connection).where(Connection.id == connection_id)
+                         .values(auth_policy="system_only", monitoring_level="full"))
+        await db.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("level_sent,expected_status,expected_level", [
+    (None, 200, "metadata"),     # left out: it becomes private, as a new one would
+    ("full", 403, "full"),       # sent back as it was: still a choice only a full admin makes
+    ("metadata", 200, "metadata"),
+])
+async def test_a_manager_moving_a_mailbox_to_per_user_sign_in_cannot_keep_it_open(
+        test_client, bootstrap_admin, invite_user_to_org, create_role, assign_role, create_connection,
+        level_sent, expected_status, expected_level):
+    admin = bootstrap_admin("level")
+    org_id = admin["org_id"]
+    manager = _connection_manager(admin, invite_user_to_org, create_role, assign_role)
+    conn = _mailbox(create_connection, admin, f"Mail {uuid.uuid4().hex[:6]}")
+    await _make_shared(conn["id"])
+    body = {"auth_policy": "user_required", "allowed_user_auth_modes": ["oauth"]}
+    if level_sent:
+        body["monitoring_level"] = level_sent
+    resp = _put(test_client, manager, org_id, conn["id"], **body)
+    assert resp.status_code == expected_status, resp.text
+    assert _level(test_client, admin, conn["id"]) == expected_level
+    if expected_status == 403:
+        # Nothing of the refused update was saved, and a full admin may make that choice.
+        assert test_client.get(f"/api/connections/{conn['id']}",
+                               headers=_headers(admin["token"], org_id)).json()["auth_policy"] == "system_only"
+        assert _put(test_client, admin, org_id, conn["id"], **body).status_code == 200
+        assert _level(test_client, admin, conn["id"]) == "full"
+
+
 # ---------------------------------------------------------------------------
 # Enforcement for the whole organization
 # ---------------------------------------------------------------------------
@@ -502,6 +561,40 @@ async def test_closing_a_connection_closes_the_runs_that_already_used_it(test_cl
     w = past_runs
     assert not any((await _private_of(w)).values())
     assert _put(test_client, w["admin"], w["org_id"], w["mailbox"]["id"], monitoring_level="metadata").status_code == 200
+    assert await _private_of(w) == EXPECTED_AFTER_CLOSING
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["connection level", "enforcement"])
+async def test_a_level_is_never_saved_without_closing_the_runs_that_used_it(test_client, past_runs, monkeypatch, how):
+    """If past runs cannot be stamped, the change is refused and nothing is
+    saved, so trying again does the whole thing; it is never left half done."""
+    from app.services import private_content
+
+    w = past_runs
+    admin, org_id, mailbox = w["admin"], w["org_id"], w["mailbox"]["id"]
+
+    def change():
+        if how == "enforcement":
+            return _enforce(test_client, admin, org_id, True)
+        return _put(test_client, admin, org_id, mailbox, monitoring_level="metadata")
+
+    def in_force():
+        return _privacy(test_client, admin, org_id, mailbox)
+
+    real = private_content.backfill_private_runs
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(private_content, "backfill_private_runs", broken)
+    assert change().status_code == 503
+    assert in_force() == "full"
+    assert not any((await _private_of(w)).values())
+
+    monkeypatch.setattr(private_content, "backfill_private_runs", real)
+    assert change().status_code == 200
+    assert in_force() == "metadata"
     assert await _private_of(w) == EXPECTED_AFTER_CLOSING
 
 
