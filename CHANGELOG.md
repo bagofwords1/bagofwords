@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.664 (December 27, 2026)
+- Added sharing a dashboard of an agent's usage with people who don't manage the agent; prompts, answers and code stay with its managers (#2324) — publish older dashboards again first
+
 ## Version 0.0.663 (December 26, 2026)
 - Added a Dashboards tab to Monitoring: dashboards created, shared and public, with views and last viewed (#2321) — full admins only
 - Added "Who viewed it" to a dashboard's Analytics, with viewers' names (#2321) — full admins only

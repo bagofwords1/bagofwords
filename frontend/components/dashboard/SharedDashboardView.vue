@@ -798,7 +798,7 @@ const showViewerGate = computed(() =>
     snapshotWithheld.value && !runJobsActive.value
     && (allWithheld.value || isRunning.value || !hasOwnResult.value));
 const partiallyWithheld = computed(() =>
-    snapshotWithheld.value && !showViewerGate.value && withheldCharts.value.length > 0);
+    !showViewerGate.value && withheldCharts.value.length > 0);
 
 const gateState = computed<'loading' | 'signin' | 'connect' | 'no_access' | 'error' | 'ready'>(() => {
     if (isRunning.value) return 'loading';
@@ -1542,7 +1542,11 @@ async function loadVisualizationData(artifactId?: string, fingerprints?: Record<
                 selectedFilterFingerprints[qid] = vr.params_fingerprint;
             }
             if (vr?.stale) nextStale.add(String((query as any).id));
-            if ((step.value as any)?.snapshot_withheld) {
+            if ((step.value as any)?.no_access) {
+                // Not theirs to see, and no run fills it: named in the banner,
+                // never a reason for the gate or an automatic run.
+                nextWithheldCharts.push({ title: (query as any).title || 'Untitled', noAccess: true });
+            } else if ((step.value as any)?.snapshot_withheld) {
                 anyWithheld = true;
                 if (awaitsViewerInput(vr)) {
                     // Nothing ran: the app gives the value (setParams). Its rows and code stay withheld.

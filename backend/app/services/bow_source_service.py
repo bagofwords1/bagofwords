@@ -19,6 +19,7 @@ from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
 from app.services.diagnosis.compiler import compile_query, not_a_decision, stale_clause, tool_match_conditions
 from app.services.diagnosis.grammar import top_level_terms
 from app.services.memory_privacy import MEMORY_TOOL_NAMES
+from app.services.usage_sharing import is_shareable
 
 
 def _not_memory(expr):
@@ -756,7 +757,8 @@ class BowSourceService:
         df.attrs["bow_source"] = {"version": 1, "source_id": "builtin:bow", "organization_id": str(organization.id),
             "report_ids": [str(r) for r in source_reports],
             "scope_ids": await _contributing_agents(db, base, scope_ids),
-            "principal_id": str(user.id), "request": q.model_dump(mode="json"),
+            "principal_id": str(user.id),
+            "shareable": is_shareable(q.dataset, requested, q.metrics), "request": q.model_dump(mode="json"),
             "start": start.isoformat() + "Z", "end": end.isoformat() + "Z", "complete": True}
         notices = _query_notices(q, parsed.ast)
         if not records:

@@ -199,6 +199,10 @@ async def rows_to_conversation(db, artifact: Artifact, *, queries: list, data_so
 
     from sqlalchemy import select as _select
 
+    from app.services.usage_sharing import with_kinds
+
+    # Which charts a release shares names its own copies; not these.
+    bow_source_access = with_kinds(bow_source_access, None)
     if into is None:
         report = Report(
             title=title, slug=f"{slug_prefix}-{uuid.uuid4().hex[:8]}", status="draft", report_type="regular",
@@ -446,6 +450,9 @@ async def fork_eligibility(db, artifact: Artifact, release: ArtifactRelease, use
     for ds in await release_data_sources(db, release):
         if not await user_can_access_data_source(db, str(user.id), str(artifact.organization_id), ds):
             return no("no_data_source_access")
+    from app.services.usage_sharing import manages_history
+    if not await manages_history(db, release, user):
+        return no("no_data_source_access")  # run history shared to look at, not to take along
     return {"can_fork": True, "reason": None}
 
 

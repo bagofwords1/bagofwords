@@ -47,6 +47,8 @@ class StepDataResolution:
     withheld: bool = False
     viewer_result: Optional[dict] = None
     applied_params: Optional[dict] = None
+    # Withheld for good: running the chart as themselves would not show it.
+    no_access: bool = False
 
 
 async def resolve_step_data(

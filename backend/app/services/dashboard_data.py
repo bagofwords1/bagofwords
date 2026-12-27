@@ -84,6 +84,10 @@ async def release_snapshot_withheld(db, artifact: Artifact, release: ArtifactRel
 
     if await release_has_company_policy(db, release):
         return True
+    if code is None:
+        from app.services.usage_sharing import all_only_usage
+        if await all_only_usage(db, release):
+            return False  # run history only: the attached agents' rules are not about these rows
     ds_ids = await release_copy_data_source_ids(db, release, code)
     if await _any_rls_relation(db, ds_ids):
         return True
@@ -108,6 +112,7 @@ async def snapshot_shown_to_readers(db, artifact: Artifact, release: ArtifactRel
     refresh of the stored rows then shows them nothing."""
     from app.services.identity_taint import step_identity_scope
     from app.services.served_steps import served_steps
+    from app.services.usage_sharing import reads_only_usage
 
     if await release_has_company_policy(db, release):
         return False
@@ -120,7 +125,8 @@ async def snapshot_shown_to_readers(db, artifact: Artifact, release: ArtifactRel
         if step is None:
             continue
         tainted, _ = await step_identity_scope(db, step)
-        if not tainted and not await release_snapshot_withheld(db, artifact, release, code=code):
+        if not tainted and (reads_only_usage(release, step_id)
+                            or not await release_snapshot_withheld(db, artifact, release, code=code)):
             return True
     return False
 
@@ -170,13 +176,13 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
     reader's own run, else the snapshot unless it is one identity's."""
     from app.models.step_user_result import StepUserResult
     from app.services.access_errors import viewer_error_code
-    from app.services.bow_source_access import can_read
     from app.services.dashboard_access import holds_snapshot
     from app.services.dashboard_runs import needs_input_names
     from app.services.identity_taint import step_identity_scope
+    from app.services.usage_sharing import reads_only_usage, step_readable
 
-    if release.bow_source_access and not await can_read(db, release.bow_source_access, user):
-        return StepDataResolution(data={}, withheld=True)
+    if not await step_readable(db, release, step.id, user):
+        return StepDataResolution(data={}, withheld=True, no_access=True)
     if await release_has_company_policy(db, release):
         return StepDataResolution(data={}, withheld=True)
     shared = step.data or {}
@@ -221,7 +227,9 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
                 stale_rows = row.data
 
     tainted, _ = await step_identity_scope(db, step)
-    if fingerprint is not None or tainted or await release_snapshot_withheld(db, artifact, release, code=step.code):
+    if fingerprint is not None or tainted or (
+            not reads_only_usage(release, step.id)
+            and await release_snapshot_withheld(db, artifact, release, code=step.code)):
         if stale_rows is not None:
             # Their own rows, from before the refresh: shown while their
             # new run is on its way, never as fresh.
@@ -315,6 +323,7 @@ async def public_step(db, step: Step, query: Query, resolution: StepDataResoluti
         code="" if resolution.withheld else step.code,
         data_model=step.data_model or {}, data=resolution.data, view=view,
         viewer_result=resolution.viewer_result, snapshot_withheld=resolution.withheld,
+        no_access=resolution.no_access,
         applied_params=redact_applied_params(resolution.applied_params if resolution.applied_params is not None
                                              else getattr(step, "applied_params", None), query.parameters,
                                              withheld=resolution.withheld),
