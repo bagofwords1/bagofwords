@@ -16,7 +16,8 @@ dashboards each filter value would list:
 
 Each count leaves its own filter out and keeps every other, so it equals the
 list's `meta.total` with that value applied. Both count the SQL candidates,
-so both are upper bounds of what the reader can open (Known limitations 3).
+so both are upper bounds of what the reader can open (Known limitations 3) --
+except a monitoring dashboard the reader cannot read, which neither counts.
 
 `attention=true` narrows the list (and the facets) to those dashboards; for
 anyone but an org admin it is a 403, on both routes.
@@ -351,38 +352,46 @@ def test_facets_route_is_not_taken_by_artifact_id(corpus, corpus_rows, test_clie
     assert _facets_resp(test_client, corpus, "owner", sort="newest").status_code == 422
 
 
-# ── upper bounds, together ────────────────────────────────────────────────
+# ── monitoring dashboards: counted only where they are shown ─────────────
 
 @pytest.mark.e2e
-def test_facets_and_total_are_upper_bounds_together(corpus, corpus_rows, test_client):
-    """A monitoring dashboard whose lineage member cannot read (as
-    test_pr1455_monitoring_lineage.py restricts one) is a candidate: counted
-    in meta.total and in the facets alike, never on a page -- and nothing in
-    the facets names it."""
-    hidden, shown = own(corpus_rows, corpus, SALES), own(corpus_rows, corpus, ONE)
+def test_counts_match_the_list_when_monitoring_dashboards_are_refused(corpus, corpus_rows, test_client):
+    """A dashboard whose monitoring lineage the reader cannot read is left out
+    of the counts as it is left out of the page (admit_monitoring), whatever
+    reason lets them in: the organization, an edit grant to their group, or
+    being an editor of a draft whose conversation is marked. A reader with
+    the scope gets it counted and listed. Every chip's count equals what its
+    list shows, and nothing in the facets names a refused dashboard."""
+    hidden, shown, draft = (own(corpus_rows, corpus, key) for key in (SALES, ONE, STOCK))
     releases = {aid: publish(aid) for aid in (hidden, shown)}
     for aid in (hidden, shown):
-        _sharing(test_client, corpus, aid, "internal")
+        _sharing(test_client, corpus, aid, "internal", editor_groups=("analysts",))
+    _sharing(test_client, corpus, draft, "none", editor_groups=("analysts",))  # unpublished: editors only
     secret = f"monitoring board {uuid.uuid4().hex}"
-    # Direct writes: the lineage a monitoring run records on the release
-    # (protect_release), org-wide scope only; and a title to look for.
-    corpus_rows.update("artifact_releases", releases[hidden], bow_source_access={
-        "version": 1, "source_id": "builtin:bow", "organization_id": corpus.cast.org_id,
-        "report_ids": [], "scope_ids": None})
+    # Direct writes, after sharing (the owner here holds no monitoring scope):
+    # the lineage a monitoring run records on a release (protect_release) and
+    # on a conversation (protect_report), org-wide scope only. `draft` is a
+    # dashboard of that conversation never published.
+    org_wide = {"version": 1, "source_id": "builtin:bow", "organization_id": corpus.cast.org_id,
+                "report_ids": [], "scope_ids": None}
+    corpus_rows.update("artifact_releases", releases[hidden], bow_source_access=org_wide)
+    corpus_rows.update("reports", corpus.reports[CONV], bow_source_access=org_wide)
     corpus_rows.update("artifacts", hidden, title=secret)
-    (row,) = _rows(corpus_rows, "SELECT title FROM artifacts WHERE id = :a", a=shown)
 
-    body = _list(test_client, corpus, "member", filter="shared")
-    assert [c["id"] for c in body["dashboards"]] == [shown]
-    assert body["meta"]["total"] == 2
-    resp = _facets_resp(test_client, corpus, "member", filter="shared")
-    assert resp.status_code == 200, resp.text
-    f = resp.json()
-    assert f["tabs"]["shared"] == 2
-    assert f["access"]["all"] == 2 and f["access"]["org"] == 2
-    assert [o["count"] for o in f["owners"]] == [2]
-    chinook = corpus.cast.data_sources["chinook"]
-    assert {a["id"]: a["count"] for a in f["agents"]}.get(chinook) == 2
-    assert _total(test_client, corpus, "member", filter="shared", agent_ids=chinook) == 2
-    for word in (hidden, secret, shown, row["title"]):
-        assert word not in resp.text, word
+    expected = {"member": {shown}, "group_share": {shown}, "bow_scoped": {hidden, shown}}
+    for person, opens in expected.items():
+        f = _facets(test_client, corpus, person, filter="shared")
+        for chip in CHIPS:
+            body = _list(test_client, corpus, person, filter="shared", access=chip)
+            ids = {c["id"] for c in body["dashboards"]}
+            assert f["access"][chip] == body["meta"]["total"] == len(ids), (person, chip)
+            if chip == "all":
+                assert ids & {hidden, shown, draft} == opens, person
+                assert f["tabs"]["shared"] == len(ids), person
+        if hidden not in opens:
+            text_ = _facets_resp(test_client, corpus, person, filter="shared").text
+            for word in (hidden, secret, draft):
+                assert word not in text_, (person, word)
+    # The group's editor is refused the marked ones at the door too.
+    for aid in (hidden, draft):
+        assert test_client.get(f"/api/d/{aid}", headers=as_(corpus, "group_share")).status_code in (403, 404)

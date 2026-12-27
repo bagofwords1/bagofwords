@@ -11,7 +11,7 @@ change in any rule shows up as a named cell.
 """
 import pytest
 
-from tests.e2e.dashboards.dashboard_setup import as_, own, publish, share
+from tests.e2e.dashboards.dashboard_setup import as_, own, publish, reads_monitoring, share
 
 DASH = "conv_three_dash/dash_sales"
 
@@ -166,6 +166,7 @@ def test_monitoring_access_is_checked_against_the_release(corpus, corpus_rows, t
     """A dashboard over run history (bow) stays closed to members without the
     console scope, even when shared with the whole organization."""
     aid = own(corpus_rows, corpus, "bow_source/dash", owner="bow_scoped")  # managing it needs the scope too
+    reads_monitoring(corpus_rows, corpus)
     publish(aid)
     assert share(test_client, corpus, aid, "internal", by="bow_scoped").status_code == 200
     assert test_client.get(f"/api/d/{aid}", headers=as_(corpus, "admin")).status_code == 200

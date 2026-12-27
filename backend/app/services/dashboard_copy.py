@@ -486,8 +486,17 @@ async def copy_dashboard(db, version, release) -> CopyResult:
         release.source_version_id = str(version.id)
         release.theme_name = report.theme_name
         release.theme_overrides = copy.deepcopy(report.theme_overrides)
-        # What each chart read is recorded as this release's copies run.
-        release.bow_source_access = with_kinds(copy.deepcopy(report.bow_source_access), None)
+        # What each chart read is recorded as this release's copies run. The
+        # conversation's marker gates readers only where a chart may hold
+        # monitoring rows (inherited_marker_applies); otherwise it is kept
+        # flagged TEXT_ONLY, and a chart that reads them when it runs drops
+        # the flag (protect_release -> merge_access).
+        from app.services.bow_source_access import TEXT_ONLY, inherited_marker_applies
+        inherited = copy.deepcopy(report.bow_source_access)
+        codes = [getattr(q.default_step, "code", None) for q in queries.values()]
+        if inherited and not inherited_marker_applies(inherited, codes):
+            inherited[TEXT_ONLY] = True
+        release.bow_source_access = with_kinds(inherited, None)
         release.pptx_path = _copy_deck(version.pptx_path, f"release-{release.id}")
     with copy_stage("copy_thumbnail"):
         if version.thumbnail_path in copied_previews:
