@@ -13,8 +13,8 @@ import { catalogMessage } from '../../composables/useErrorMessage.ts'
 // Run: node --test tests/unit/kmsMemberCredentials.mjs
 // A KMS Lighthouse member's login lives on the connection row that runtime
 // reads. The credentials modal saves it there and, for every type, shows the
-// backend's localized reason on a failed save or Test; the integration page's
-// Disconnect clears it there; the file-scope card keeps root folder 0 and says
+// backend's localized reason on a failed save or Test; the connection modal's
+// sign-out clears it there; the file-scope card keeps root folder 0 and says
 // that a KMS root limits browsing, not access. The diagnostics panel shows a
 // refused second run and keeps its download alive.
 // Other connection types keep their endpoints and their silent Disconnect.
@@ -124,58 +124,57 @@ const authWatch = scriptOf(modal).match(/watch\(authMode, \(v\) => \{([\s\S]*?)\
 assert.ok(authWatch, 'the modal watches authMode')
 assert.match(authWatch[1], /saveError\.value = null/, 'an auth-mode change clears the save error')
 
-// ---------------------------------------------------------------- integration page Disconnect
-const page = read('../../pages/integrations/[id]/connection.vue')
-const pageFns = declarations(scriptOf(page))
+// ---------------------------------------------------------------- connection modal: sign out and connected state
+// A member connects and signs out in the connection modal (the old
+// /integrations/<id>/connection page is gone).
+const detail = read('../../components/ConnectionDetailModal.vue')
+const detailFns = declarations(scriptOf(detail))
 
 const toasts = []
-async function disconnect(type, failure = null) {
+async function signOut(failure = null) {
   const calls = []
+  const emitted = []
   toasts.length = 0
+  const isOpen = ref(true)
   const scope = {
-    dsId: ref('ds-1'), connectionId: ref('conn-1'), connectionType: ref(type), t,
+    props: { connection: { id: 'conn-1' } }, disconnecting: ref(false), isOpen, t,
+    emit: (name) => emitted.push(name),
     toast: { add: (n) => toasts.push(n) },
     getErrorMessage: (e, fallback) => catalogMessage(e.data, t, te) ?? e.data?.detail ?? fallback,
-    fetchIntegration: async () => {},
     // useMyFetch never throws: a failed request comes back as { error }.
     useMyFetch: async (url, opts) => { calls.push([url, opts.method]); return { error: ref(failure) } },
   }
   const run = new Function(...Object.keys(scope),
-    `${js([pageFns.get('disconnectUserCredentials')])}\nreturn disconnectUserCredentials`)(...Object.values(scope))
+    `${js([detailFns.get('disconnect')])}\nreturn disconnect`)(...Object.values(scope))
   await run()
-  return calls
+  return { calls, emitted, open: isOpen.value }
 }
 
-assert.deepEqual(await disconnect('kms_lighthouse'), [['/connections/conn-1/my-credentials', 'DELETE']],
-  'KMS Disconnect clears the connection row')
-assert.deepEqual(toasts, [], 'a good Disconnect shows no error')
-assert.deepEqual(await disconnect('postgresql'), [['/data_sources/ds-1/my-credentials', 'DELETE']],
-  'other types keep the legacy Disconnect')
+let out = await signOut()
+assert.deepEqual(out.calls, [['/connections/conn-1/my-credentials', 'DELETE']], 'sign-out clears the connection row')
+assert.deepEqual(toasts, [], 'a good sign-out shows no error')
+assert.deepEqual([out.emitted, out.open], [['updated'], false], 'and closes the modal with fresh state')
 
 const deleteFailed = { statusCode: 404, data: { error_code: 'connection.not_found', detail: 'Connection not found' } }
-await disconnect('kms_lighthouse', deleteFailed)
-assert.equal(toasts.length, 1, 'a failed KMS Disconnect shows one error toast')
+out = await signOut(deleteFailed)
+assert.equal(toasts.length, 1, 'a failed sign-out shows one error toast')
 assert.equal(toasts[0].color, 'red')
 assert.equal(toasts[0].title, en.errors['connection.not_found'], 'the toast carries the localized reason')
-await disconnect('kms_lighthouse', { statusCode: 500, data: {} })
+assert.deepEqual([out.emitted, out.open], [[], true], 'and the modal stays open, still showing the sign-in')
+await signOut({ statusCode: 500, data: {} })
 assert.equal(toasts[0].title, en.data.failed, 'with no reason the toast says the action failed')
-await disconnect('postgresql', deleteFailed)
-assert.deepEqual(toasts, [], 'other types keep the silent Disconnect')
 
-// ---------------------------------------------------------------- integration page connected state
 // The connected line names the account the source reported, never the BOW user.
-assert.ok(pageFns.has('connectedLabel'), 'the page labels the connected state from the member status')
-const connectedLabel = (status) => new Function('computed', 'connectionUserStatus', 't',
-  `${js([pageFns.get('connectedLabel')])}\nreturn connectedLabel`)(Vue.computed, ref(status), t).value
+assert.ok(detailFns.has('connectedLabel'), 'the modal labels the connected account from the member status')
+const connectedLabel = (status) => new Function('computed', 'userStatus', 't',
+  `${js([detailFns.get('connectedLabel')])}\nreturn connectedLabel`)(Vue.computed, ref(status), t).value
 assert.equal(connectedLabel({ has_user_credentials: true, account_identity: 'bob.billing' }),
   t('integrationConnection.connectedAs', { identity: 'bob.billing' }), 'the reported identity is named')
-assert.ok(connectedLabel({ has_user_credentials: true, account_identity: 'bob.billing' }).includes('bob.billing'))
 for (const status of [{ has_user_credentials: true }, { has_user_credentials: true, account_identity: null },
   { has_user_credentials: true, account_identity: '' }]) {
-  assert.equal(connectedLabel(status), en.integrationConnection.connected, 'with no reported identity: no name at all')
+  assert.equal(connectedLabel(status), '', 'with no reported identity: no name at all')
 }
-assert.doesNotMatch(page, /connectedUserDisplay|Connected as \{\{/, 'the BOW user name is not shown as the connected account')
-assert.match(parse(page).descriptor.template.content, /\{\{ connectedLabel \}\}/, 'the connected line renders the label')
+assert.match(parse(detail).descriptor.template.content, /\{\{ connectedLabel \}\}/, 'the status line renders the label')
 
 // ---------------------------------------------------------------- file-scope card
 const scope = read('../../components/datasources/FileSourceScope.vue')

@@ -29,6 +29,10 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("*", "archived_private"): "decision 6",
     ("*", "fork_retired"): "decision 6",
     ("*", "in_project_deleted"): "decision 6",  # archived with its deleted project, never shared
+    # relmark01: its conversation is marked as monitoring-sourced, but its
+    # chart reads no monitoring, so the dashboard is read by its sharing
+    # (bow_source_access.inherited_marker_applies). It still never goes public.
+    ("*", "bow_source"): "relmark01",
 }
 
 

@@ -2309,6 +2309,7 @@ class DataSourceService:
             config_schema = config_schema_for(data_source_type)
             from app.schemas.data_source_registry import credentials_schema_for, get_entry, supports_user_auth
             from app.services.connection_service import sign_in_only_auth
+            from app.schemas.data_source_registry import member_identity_auth
             entry = get_entry(data_source_type)
             # Filter auth variants by policy if provided (system_only vs user_required)
             from app.schemas.data_source_registry import auth_variant_enabled
@@ -2384,6 +2385,9 @@ class DataSourceService:
                 # (an OAuth application only users sign in through): the form
                 # shows them as "each user signs in", without the toggle.
                 "sign_in_only_auth": sorted(sign_in_only_auth(data_source_type)),
+                # Variants that sign each member in by their own BOW identity
+                # (variant -> "email"): nothing for a member to connect.
+                "member_identity_auth": member_identity_auth(data_source_type),
                 # True when per-user authentication needs no shared account:
                 # the form hides the system credentials once the toggle is on.
                 "user_auth_without_system_credentials": bool(entry.user_auth_without_system_credentials),
@@ -2968,6 +2972,10 @@ class DataSourceService:
                 # The payload comes from the form: header values are the typed ones.
                 config = _gateway_headers_config(data_source_type, config, seal=False)
                 credentials = _prepare_auth_credentials(data_source_type, config, credentials) or {}
+                # A variant that signs each member in by their own identity
+                # (KMS secret key) is tested as the admin filling the form.
+                from app.services.member_login_identity import credentials_for_test
+                credentials = credentials_for_test(data_source_type, config, credentials, current_user) or {}
             except HTTPException as e:
                 return {"success": False, "message": e.detail}
             except AppError as e:
@@ -3128,8 +3136,10 @@ class DataSourceService:
 
             raise CredentialsRequiredError("User credentials required")
         from app.services.member_identity import member_mapped
-        if member_mapped(conn):
-            # Admin-mapped identity: stored per-user rows never apply.
+        from app.services.member_login_identity import member_email
+        if member_mapped(conn) or member_email(conn):
+            # Admin-mapped identity, or one taken from the member's own login:
+            # stored per-user rows never apply.
             from app.services.connection_service import ConnectionService
             return await ConnectionService().resolve_credentials(db, conn, current_user)
         row = await db.execute(
@@ -3947,8 +3957,10 @@ class DataSourceService:
 
         # For user_required, resolve per-user credentials.
         from app.services.member_identity import member_mapped
-        if auth_policy == "user_required" and current_user and member_mapped(connection):
-            # Admin-mapped identity: stored per-user rows never apply.
+        from app.services.member_login_identity import member_email
+        if auth_policy == "user_required" and current_user and (member_mapped(connection) or member_email(connection)):
+            # Admin-mapped identity, or one taken from the member's own login:
+            # stored per-user rows never apply.
             from app.services.connection_service import ConnectionService
             return await ConnectionService().resolve_credentials(db, connection, current_user)
         if auth_policy == "user_required" and current_user:

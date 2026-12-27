@@ -5652,6 +5652,7 @@
     "change": "Modifica",
     "requireUserAuth": "Richiedi autenticazione utente",
     "signInOnlyHint": "Ogni utente accede con il proprio account. L'agente agisce con i suoi permessi.",
+    "memberEmailHint": "Ogni membro accede con la propria email di accesso a BOW. Nessuno inserisce una password e l'agente agisce con le autorizzazioni del membro.",
     "userAuthNoSystemCredentialsHint": "Non serve un account condiviso: ogni membro accede con il proprio account e la connessione legge con i suoi permessi.",
     "oauthCredentialsOptional": "Credenziali OAuth (facoltative)",
     "oauthCredentialsHint": "Necessario solo se l'accesso utente usa una registrazione app diversa dal service principal sopra.",
@@ -5996,6 +5997,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "Non viene salvata alcuna chiave. Le query vengono eseguite con l'identità Google configurata sul server: un account di servizio collegato o una configurazione di Workload Identity Federation."
+      },
+      "kms_lighthouse": {
+        "secret_key": "Una sola chiave segreta per tutta l'organizzazione. Ogni membro accede a KMS con la propria email di accesso a BOW; nessuno inserisce una password KMS."
       }
     },
     "setupGuides": {
@@ -6479,6 +6483,7 @@
     "member_identity.invalid": "Associazione dell'identità per membro non valida.",
     "member_identity.not_configured": "Un amministratore non ha ancora scelto quale attributo del membro identifica i membri su questa connessione.",
     "member_identity.unresolved": "Il tuo account su questa connessione non è ancora configurato. Chiedi a un amministratore di impostare i tuoi attributi del membro ({attributes}).",
+    "member_identity.email_unverified": "Questa connessione ti fa accedere con la tua email di accesso a BOW, e quell'email non è ancora verificata. Verifica la tua email o chiedi a un amministratore.",
     "dashboard.public_owner_only": "Solo il proprietario può rendere pubblica questa dashboard.",
     "dashboard.transfer_not_editor": "La proprietà può passare solo a qualcuno che può modificare questa dashboard.",
     "dashboard.release_not_kept": "Quella versione non è più conservata, quindi i lettori non possono tornarci.",
@@ -8896,6 +8901,16 @@
     "loadFailed": "Impossibile caricare la connessione. Riprova più tardi.",
     "connected": "Connesso",
     "connectedAs": "Connesso come {identity}"
+  },
+  "memberEmail": {
+    "connected": "Accesso eseguito automaticamente come {email}",
+    "ready": "L'accesso viene eseguito automaticamente come {email} quando usi questa connessione",
+    "refused": "Non è stato trovato alcun account per {email}, quindi non viene letto nulla per te. Chiedi all'amministratore della sorgente di aggiungerti e riprova.",
+    "unverified": "La tua email BOW non è ancora verificata, quindi non è possibile farti accedere. Verifica la tua email o chiedi a un amministratore.",
+    "checkAccess": "Verifica accesso",
+    "tryAgain": "Riprova",
+    "checking": "Verifica in corso…",
+    "checkFailed": "Impossibile eseguire la verifica. Riprova."
   },
   "trackedChanges": {
     "noChanges": "Nessuna modifica"

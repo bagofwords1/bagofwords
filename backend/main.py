@@ -1001,6 +1001,26 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to schedule schema reindex sweep job: {e}")
 
+    # Member file lists built in advance: connections that sign each member in
+    # themselves (KMS Lighthouse secret key) and are set to build every night.
+    # The sweep spreads the builds over each organization's night.
+    if is_scheduler_leader:
+        try:
+            from app.services.member_file_lists import SWEEP_JOB_ID as _file_list_job, sweep_member_file_lists
+            scheduler.add_job(
+                sweep_member_file_lists,
+                trigger="interval",
+                minutes=10,
+                id=_file_list_job,
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=300,
+            )
+            logger.info("Scheduled job: member_file_list_sweep every 10 minutes")
+        except Exception as e:
+            logger.error(f"Failed to schedule member file list sweep job: {e}")
+
     # Tool-audit spill files left by a database outage: replay them while the
     # service runs, not only at startup. Every worker's scheduler fires it
     # (shared job store); files are claimed by atomic rename, so that is safe.

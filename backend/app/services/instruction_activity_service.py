@@ -244,16 +244,50 @@ class InstructionActivityService:
             "pages": (total + limit - 1) // limit if limit > 0 else 1,
         }
 
+    async def _readable_instruction_ids(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        user: User,
+        instruction_ids: List[str],
+    ) -> Optional[set]:
+        """The subset of ``instruction_ids`` the user may read, or None when
+        they may read every instruction in the organization (org admins and
+        org-level ``manage_instructions`` holders)."""
+        from app.core.permission_resolver import get_accessible_data_source_ids, resolve_permissions
+        from app.models.data_source import DataSource
+        from app.services.build_service import BuildService
+
+        org_id = str(organization.id)
+        is_admin, accessible = await get_accessible_data_source_ids(db, str(user.id), org_id)
+        if is_admin:
+            return None
+        if not instruction_ids:
+            return set()
+        resolved = await resolve_permissions(db, str(user.id), org_id)
+        if "manage_instructions" in resolved.org_permissions:
+            accessible = list(await db.scalars(
+                select(DataSource.id).where(DataSource.organization_id == org_id)
+            ))
+        visible = await BuildService().visible_instruction_ids(
+            db, org_id, str(user.id), instruction_ids, accessible,
+        )
+        return {str(i) for i in visible}
+
     async def get_entry_changes(
         self,
         db: AsyncSession,
         organization: Organization,
         build_id: str,
+        current_user: User,
     ) -> Dict[str, Any]:
         """What one changelog entry actually touched, as instruction titles.
 
         Returns a bounded sample per bucket plus the true totals, so an entry
         that removed hundreds is readable without shipping hundreds of rows.
+
+        Rows and totals cover only the instructions ``current_user`` may read,
+        the same rule the build contents and instruction detail routes apply.
         """
         build = (await db.execute(
             select(InstructionBuild).where(and_(
@@ -281,6 +315,14 @@ class InstructionActivityService:
         added_ids = [i for i in cur if i not in base]
         removed_ids = [i for i in base if i not in cur]
         modified_ids = [i for i in cur if i in base and cur[i] != base[i]]
+
+        readable = await self._readable_instruction_ids(
+            db, organization, current_user, added_ids + removed_ids + modified_ids,
+        )
+        if readable is not None:
+            added_ids = [i for i in added_ids if i in readable]
+            removed_ids = [i for i in removed_ids if i in readable]
+            modified_ids = [i for i in modified_ids if i in readable]
 
         # One lookup for every id we will actually render.
         sample_ids = (added_ids[:CHANGE_SAMPLE] + removed_ids[:CHANGE_SAMPLE]

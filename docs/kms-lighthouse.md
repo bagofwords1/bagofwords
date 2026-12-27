@@ -27,7 +27,9 @@ Create a connection of type **KMS Lighthouse** and fill in:
 | Allow HTTP (test labs only) | `allow_http` | off | Allows plain HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments. |
 | Gateway headers (under Advanced settings) | `gateway_headers` | none | Fixed HTTP headers sent on every request, for a tenant that is reached through an API gateway. See [Behind an API gateway](#behind-an-api-gateway). |
 
-A hidden `index_mode` field accepts only `none` (live only). The base URL goes
+`index_mode` is `none` (live only) for every variant but the secret key, whose
+form shows it together with the hash formula, the token lifetime and when each
+person's file list is built. The base URL goes
 through the platform egress check like every other connector's destination.
 
 **The account.** Ask the KMS administrator for a KMS account that may use the
@@ -35,8 +37,9 @@ KMS public API. For a shared (system) connection this is usually a dedicated
 service account whose KMS permissions cover the content the agents should see.
 Accounts that sign in to KMS only through single sign-on may have no KMS
 password; such a person needs the token variant or a separate API account. KMS
-also has an "API users" area with a secret key, but that key drives a hash login
-that BOW does not support (see [Not supported](#not-supported)).
+also has an "API users" area with a secret key: with it the connection needs no
+account at all, because it signs every member in by their email (see
+[Secret key sign-in](#secret-key-sign-in)).
 
 **Test connection.** For a username and password, the test always logs in fresh
 (it never reuses a pooled session), then reads the session identity (optional)
@@ -65,6 +68,8 @@ more per test when a layout is set.
 
 **Indexing.** The registry declares `catalog_ownership="none"`, so a new KMS
 connection skips the indexing step and the file count shown for it is always 0.
+The secret key variant is the exception: its catalog is per person (see
+[Each person's file list](#each-persons-file-list)).
 
 ## Behind an API gateway
 
@@ -97,7 +102,9 @@ the headers under **Advanced settings → Gateway headers**.
 
 ## Authentication
 
-Two variants, both available for system and per-user connections:
+Three variants. The token and the username/password are available for system
+and per-user connections; the secret key makes the connection per-user by itself
+(see [Secret key sign-in](#secret-key-sign-in)):
 
 | Variant | Fields | What the connector does |
 |---|---|---|
@@ -108,8 +115,71 @@ Two variants, both available for system and per-user connections:
 an undocumented KMS call that sends the password in the URL, so KMS, a web
 application firewall or a TLS-inspecting proxy can write it to a log. BOW never
 logs it, but it cannot stop those systems from doing so. The documented
-alternative, the hash login, stays blocked until KMS publishes its formula (see
-[Not supported](#not-supported)).
+alternative is the hash login of the secret key variant.
+
+### Secret key sign-in
+
+The `secret_key` variant is the login the KMS Public API document describes:
+`POST {prefix}/freshdesk/login?timezone=0&hash=...&email=...&timestamp=...`,
+which answers with `data.token` for the KMS user with that email. The connection
+holds one secret key (from the KMS "API users" area) for the whole organization,
+and BOW signs each person in with it, by the email they log in to BOW with.
+
+- **Per-user by construction.** There is no shared account, so the connection is
+  saved as `user_required` with the single user mode `member_email`, whatever the
+  form or API call sent. The "Require user authentication" toggle is not shown.
+  Changing the connection to a token or a username and password drops that mode.
+- **Nobody signs in.** A member has nothing to connect and stores nothing. Every
+  call runs as the person who makes it; an organization admin reads as
+  themselves too. There is no fallback to another identity.
+- **Which email.** The BOW login email, which a member cannot change themselves
+  (an administrator can), and only when it is verified. An unverified email is
+  refused before any call to KMS. The email must be the one KMS knows the user by.
+- **A member KMS does not know** reads nothing. KMS answers a refused hash with a
+  bare 400, so the message names every cause: no KMS user with that email, a
+  wrong secret key, or a wrong hash formula. The refusal is remembered for 15
+  minutes on a status-only row (no secret); **Check access** in the connection's
+  detail dialog retries at once.
+- **Hash formula** (`hash_formula`). The PDF does not give the formula, so the
+  connection offers six: HMAC-MD5 or HMAC-SHA256 keyed with the secret key over
+  `secret key + email + timestamp` or `email + timestamp`, HMAC-MD5 over
+  `name + secret key + email + timestamp` (the member's BOW display name, also
+  sent as `name`), and plain MD5 over `email + secret key + timestamp`. The parts
+  are joined with no separator, the timestamp is Unix seconds, and the result is
+  lower-case hex. The default is HMAC-MD5 over `secret key + email + timestamp`.
+  None is confirmed by KMS: pick the one a Test connection accepts.
+- **One hash per login.** Every login builds a new hash from a new timestamp (one
+  second later when the same second was already used), so a hash is never sent
+  twice.
+- **Token lifetime** (`token_ttl_hours`, default 24, 1 to 720). A person's token
+  is reused for that long, then BOW logs in again for them. A token KMS refuses
+  sooner costs one new login and one retry. Tokens live in the process's session
+  pool only (see [Sessions and the login hold](#sessions-and-the-login-hold)):
+  nothing is persisted, so each worker process logs a person in once.
+- **Test connection** runs as the admin who presses it, with one login. It proves
+  the key and formula for that one email, not that other members exist in KMS.
+- **With no signed-in person** (a health sweep, shared indexing) there is nobody
+  to sign in as, so no client is built and no call is made.
+
+### Each person's file list
+
+With the secret key, **Indexing** (`index_mode`) can be `metadata` ("File list"):
+each person then has a file list of their own, the titles and folders they can
+see under the root folder, built by a run that logs in as them. It holds no
+article text. `list_files` serves it (filterable and pageable) once it is
+built and reads KMS live before that or with `source='live'`; `search_files` and
+`read_file` are always live, so KMS decides on every hit and read. A list holds
+at most `max_catalog_objects` entries (default 5000) and the walk makes at most
+5000 folder calls. Every other variant stays live only.
+
+**Build each person's file list** (`catalog_build`) says when:
+
+- `first_use` (default): on the person's first file tool call or **Check access**,
+  in the background, and again when their list is older than 20 hours.
+- `nightly`: also in advance. A job that runs every 10 minutes starts builds
+  between 00:00 and 06:00 in the organization's time zone, for every active
+  member with a verified email, at most 20 per tick (`BOW_MEMBER_FILE_LIST_BATCH`).
+  Each build is one login and one tree walk on KMS as that member.
 
 When `auth_type` names a variant whose fields are present, that variant is
 used; otherwise a present token wins, then a username and password. A form or an
@@ -411,7 +481,8 @@ network is unknown until then. Run it once the connection is saved: first as the
 installer, and again after any failure is fixed. Run it a second time as a
 restricted KMS user if a restricted account is available (item 12 below).
 
-**How.** On the connection page of the agent, press **Run diagnostics**. It is
+**How.** On the Agents page, open the connection (its detail dialog) and press
+**Run diagnostics**. It is
 shown for KMS connections to people who can manage the connection (`manage_connection`).
 A run takes up to 90 s. The API call is
 `POST /api/connections/{connection_id}/kms-diagnostics`. Credentials come from
@@ -597,8 +668,9 @@ KMS-specific follow-ups:
 
 ## Not supported
 
-- The hash or secret-key login (`/freshdesk/login`): blocked until KMS publishes
-  the formula. The connector has one place where a login variant plugs in.
+- A hash formula outside the six offered (see
+  [Secret key sign-in](#secret-key-sign-in)): KMS has not published its formula.
+- A content (full-text) index: a person's file list holds titles and folders only.
 - KMS AI answers (`/ai_answers`), suggest, categories, and global filters as a
   search option (Test connection only uses that call to check Layout ID).
 - Glossary terms, related items, attachments, and fetching images.

@@ -6,6 +6,13 @@ No KMS Lighthouse tenant is available, so this simulates the surface
 Public API Documentation 5.0 and the public username/password login:
 
   POST {PREFIX}/login?username&password     cookie and/or token (STATE["login_mode"])
+  POST {PREFIX}/freshdesk/login?timezone&hash&email&timestamp
+                                            the PDF's documented login: data.token for the user with that
+                                            email (EMAILS), when ``hash`` is the STATE["hash_formula"] hash
+                                            of SECRET_KEY, the email and the timestamp. The PDF does not
+                                            give the formula, so the mock accepts one of HASH_FORMULAS at a
+                                            time. A hash is accepted once (STATE["hash_single_use"]) and
+                                            only within STATE["hash_max_age"] seconds of the timestamp.
   GET  {PREFIX}/sessionInfo                 data.userId, data.userFullName, data.username
   GET  {PREFIX}/cm/tree/branch/view         ?parentId; ids and statuses are strings
   GET  {PREFIX}/search/full                 ?query&start&rows[&layoutId] -> regularSearch.results[]
@@ -132,10 +139,13 @@ Run:  python tools/kms_lighthouse/mock_kms_server.py --port 8096
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import re
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -402,6 +412,28 @@ USERS = {
             "session_username": "bow.service", "visible": set(TREE) - _RESTRICTED},
 }
 
+# The hash login (/freshdesk/login): the email KMS knows each user by, the
+# tenant's "API users" secret key, and the formulas the mock can be set to.
+_DEFAULT_EMAILS = {"alice@example.com": "alice", "bob@example.com": "bob", "svc@example.com": "svc"}
+EMAILS = dict(_DEFAULT_EMAILS)     # a test may add an email; reset() restores the defaults
+SECRET_KEY = "mock-kms-secret-key-1"
+
+
+def _hmac(algorithm, parts):
+    return hmac.new(SECRET_KEY.encode("utf-8"), "".join(parts).encode("utf-8"), algorithm).hexdigest()
+
+
+# formula -> hash of (secret, name, email, timestamp); every part is text.
+HASH_FORMULAS = {
+    "hmac_md5_secret_email_ts": lambda secret, name, email, ts: _hmac(hashlib.md5, (secret, email, ts)),
+    "hmac_md5_name_secret_email_ts": lambda secret, name, email, ts: _hmac(hashlib.md5, (name, secret, email, ts)),
+    "hmac_md5_email_ts": lambda secret, name, email, ts: _hmac(hashlib.md5, (email, ts)),
+    "hmac_sha256_secret_email_ts": lambda secret, name, email, ts: _hmac(hashlib.sha256, (secret, email, ts)),
+    "hmac_sha256_email_ts": lambda secret, name, email, ts: _hmac(hashlib.sha256, (email, ts)),
+    "md5_email_secret_ts": lambda secret, name, email, ts: hashlib.md5(
+        (email + secret + ts).encode("utf-8")).hexdigest(),
+}
+
 # Pasted API tokens (the "token" auth variant) -> user.
 TOKENS = {
     "alice-api-token-1": "alice",
@@ -426,12 +458,14 @@ _SWITCHES = {
     "hold_search_after_first": (True, False),
     "plant_sentinels": (True, False),
     "search_requires_layout": (True, False, "error"),
+    "hash_formula": tuple(HASH_FORMULAS),
+    "hash_single_use": (True, False),
 }
 # The odd 200 answers STATE["ai_status"] can name besides an HTTP status.
 _AI_ANSWERS = ("empty", "not_json", "error")
 # Counters and sizes: non-negative integers (bool is not an int here).
 _COUNTERS = ("login_count", "accepted_logins", "hold_stale_401s", "stale_401s", "search_count",
-             "gateway_refused")
+             "gateway_refused", "hash_max_age")
 _DEFAULTS = {
     "required_headers": {},          # header name -> value: a gateway in front of KMS; a request without
                                      # every one of them gets 403 and never reaches KMS (not in REQUEST_LOG)
@@ -479,6 +513,10 @@ _DEFAULTS = {
     "top_level_status": None,        # None | an HTTP status: the tree call with no parentId answers it
     "layout_status": None,           # None | an HTTP status: /search/global/filters answers it, no body
     "last_filters_layout": None,     # the layoutId of the last /search/global/filters call
+    "hash_formula": "hmac_md5_secret_email_ts",   # the one HASH_FORMULAS entry /freshdesk/login accepts
+    "hash_single_use": True,         # True: a hash that was accepted once is refused afterwards
+    "hash_max_age": 300,             # seconds a hash login's timestamp may differ from the server's clock
+    "hash_logins": [],               # {"email", "timestamp", "name", "accepted"} of every /freshdesk/login
 }
 _STEP_ANSWERS = ("error", "wrong_step")
 _STALE = {"barrier": None}           # the barrier for STATE["hold_stale_401s"]
@@ -565,6 +603,7 @@ STATE: dict = _State()
 REQUEST_LOG: list = []
 _SESSIONS: dict = {}        # session cookie value -> user
 _LOGIN_TOKENS: dict = {}    # token issued by /login -> user
+_USED_HASHES: set = set()   # hashes /freshdesk/login has accepted
 _LOCK = threading.Lock()
 
 
@@ -577,6 +616,9 @@ def reset():
         REQUEST_LOG.clear()
         _SESSIONS.clear()
         _LOGIN_TOKENS.clear()
+        _USED_HASHES.clear()
+        EMAILS.clear()
+        EMAILS.update(_DEFAULT_EMAILS)
         for event in HELD.values():
             event.clear()
 
@@ -710,6 +752,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         parts = urlsplit(self.path)
         query = parse_qs(parts.query)
+        if parts.path == PREFIX + "/freshdesk/login":
+            return self._hash_login(parts, query)
         if parts.path != PREFIX + "/login":
             REQUEST_LOG.append((self._identity(), "POST", parts.path))
             return self._send_empty(404)
@@ -748,6 +792,44 @@ class Handler(BaseHTTPRequestHandler):
         if self._body_fault("/login"):
             return None
         return self._send_json(200, {"status": "SUCCESS", "data": data}, headers)
+
+    def _hash_login(self, parts, query):
+        """The documented login: a token for the user with ``email``, for one valid hash."""
+        email = (query.get("email") or [""])[0]
+        stamp = (query.get("timestamp") or [""])[0]
+        sent = (query.get("hash") or [""])[0]
+        name = (query.get("name") or [None])[0]
+        if STATE["hold_login"]:
+            HELD["arrived"].set()
+            if not HELD["release"].wait(5):
+                return self._send_empty(500)
+        with _LOCK:
+            username = EMAILS.get(email)
+            REQUEST_LOG.append((username, "POST", parts.path))
+            STATE["login_count"] += 1
+            forced = STATE["login_status"]
+            accepted, data = False, {}
+            if forced is None and username and stamp.isdigit():
+                record = USERS[username]
+                expected = HASH_FORMULAS[STATE["hash_formula"]](
+                    SECRET_KEY, record["full_name"] if name is None else name, email, stamp)
+                fresh = abs(time.time() - int(stamp)) <= STATE["hash_max_age"]
+                unused = sent not in _USED_HASHES or not STATE["hash_single_use"]
+                if hmac.compare_digest(expected, sent) and fresh and unused:
+                    accepted = True
+                    _USED_HASHES.add(sent)
+                    STATE["accepted_logins"] += 1
+                    token = "lt-" + secrets.token_hex(16)
+                    _LOGIN_TOKENS[token] = username
+                    data = {"token": token, "systemLanguages": "en,es,iw,de", "userLanguages": "\"en,iw\""}
+            STATE["hash_logins"].append({"email": email, "timestamp": stamp, "name": name, "accepted": accepted})
+        if forced is not None:
+            return self._send_empty(forced)
+        if not accepted:
+            return self._send_empty(400)     # the PDF: "No message, only 400 Bad Request error"
+        if self._body_fault("/login"):
+            return None
+        return self._send_json(200, {"status": "SUCCESS", "data": data})
 
     def do_GET(self):
         if self._gateway_refuses():
@@ -991,7 +1073,19 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--require-header", action="append", default=[], metavar="NAME=VALUE",
                         help="act as a gateway: answer 403 unless the request carries this header (repeatable)")
+    parser.add_argument("--user-email", action="append", default=[], metavar="EMAIL=USER",
+                        help="let the hash login sign EMAIL in as mock user USER (repeatable), e.g. to match "
+                             "the emails of a sandbox's BOW users")
+    parser.add_argument("--hash-formula", choices=sorted(HASH_FORMULAS),
+                        help="the hash formula /freshdesk/login accepts (default hmac_md5_secret_email_ts)")
     args = parser.parse_args()
+    for item in args.user_email:
+        email, username = item.split("=", 1)
+        if username not in USERS:
+            parser.error(f"--user-email: no mock user named {username!r} (one of {', '.join(USERS)})")
+        EMAILS[email] = _DEFAULT_EMAILS[email] = username    # survives a reset between runs
+    if args.hash_formula:
+        _DEFAULTS["hash_formula"] = STATE["hash_formula"] = args.hash_formula
     required = dict(item.split("=", 1) for item in args.require_header)
     if required:
         # reset() restores _DEFAULTS, so the gateway survives a reset between runs.

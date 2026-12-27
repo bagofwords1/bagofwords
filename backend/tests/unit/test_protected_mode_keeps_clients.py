@@ -143,3 +143,30 @@ def test_a_later_step_that_skips_bow_is_not_marked_as_bow_data(company_filtered)
 
     assert second["amount"].tolist() == [1, 2]
     assert not second.attrs.get("bow_source")
+
+
+def test_files_are_readable_next_to_a_company_filtered_client(tmp_path):
+    """The run's own files reach the code even when a client is protected.
+
+    They used to be emptied, so code reading excel_files[0] (which the prompt
+    named) failed with a bare IndexError on every attempt.
+    """
+    from types import SimpleNamespace
+
+    path = tmp_path / "targets.csv"
+    path.write_text("agent,target\n107,2210\n115,1880\n", encoding="utf-8")
+    files = [SimpleNamespace(id="f1", path=str(path), filename="targets.csv", content_type="text/csv")]
+    clients = {"sales": _Client({"agent": [107, 115], "net": [5, 6]}, company_filtered=True)}
+    code = (
+        "def generate_df(ds_clients, excel_files):\n"
+        "    targets = pd.read_csv(excel_files[0].path)\n"
+        "    actual = ds_clients['sales'].execute_query('SELECT agent, net FROM t')\n"
+        "    return targets.merge(actual, on='agent')\n"
+    )
+
+    df, _, _ = StreamingCodeExecutor(organization_settings=None).execute_code(
+        code=code, ds_clients=clients, excel_files=files
+    )
+
+    assert df["target"].tolist() == [2210, 1880]
+    assert df["net"].tolist() == [5, 6]

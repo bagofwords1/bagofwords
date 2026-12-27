@@ -7446,6 +7446,7 @@
     "change": "Change",
     "requireUserAuth": "Require user authentication",
     "signInOnlyHint": "Each user signs in with their own account. The agent acts with their permissions.",
+    "memberEmailHint": "Each member is signed in with their own BOW login email. Nobody enters a password, and the agent acts with their permissions.",
     "userAuthNoSystemCredentialsHint": "No shared account is needed: each member signs in with their own account, and the connection reads with their permissions.",
     "oauthCredentialsOptional": "OAuth Credentials (optional)",
     "oauthCredentialsHint": "Only needed if user sign-in uses a different app registration than the service principal above.",
@@ -7706,6 +7707,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "No key is stored. Queries run as the Google identity configured on the server: an attached service account or a Workload Identity Federation configuration."
+      },
+      "kms_lighthouse": {
+        "secret_key": "One secret key for the whole organization. Each member is signed in to KMS with their own BOW login email; nobody enters a KMS password."
       }
     },
     "setupGuides": {
@@ -8238,6 +8242,7 @@
     "member_identity.invalid": "Invalid per-member identity mapping.",
     "member_identity.not_configured": "An admin hasn't chosen which member attribute identifies members on this connection yet.",
     "member_identity.unresolved": "Your account on this connection isn't set up yet. Ask an admin to set your member attributes ({attributes}).",
+    "member_identity.email_unverified": "This connection signs you in with your BOW login email, and that email is not verified yet. Verify your email, or ask an admin.",
     "dashboard.public_owner_only": "Only the owner can make this dashboard public.",
     "dashboard.transfer_not_editor": "Ownership can go only to someone who can edit this dashboard.",
     "dashboard.release_not_kept": "That version is no longer kept, so readers can't go back to it.",
@@ -10813,6 +10818,16 @@
     "loadFailed": "Failed to load the connection. Try again later.",
     "connected": "Connected",
     "connectedAs": "Connected as {identity}"
+  },
+  "memberEmail": {
+    "connected": "Signed in automatically as {email}",
+    "ready": "You are signed in automatically as {email} when you use this connection",
+    "refused": "No account was found for {email}, so nothing is read for you. Ask the administrator of the source to add you, then try again.",
+    "unverified": "Your BOW email is not verified yet, so you cannot be signed in. Verify your email, or ask an admin.",
+    "checkAccess": "Check access",
+    "tryAgain": "Try again",
+    "checking": "Checking…",
+    "checkFailed": "The check could not be run. Try again."
   },
   "dashboardCollab": {
     "presence": {

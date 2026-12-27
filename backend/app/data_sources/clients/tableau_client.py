@@ -127,13 +127,15 @@ def _tableau_error(resp) -> tuple:
 
 # VizQL Data Service says "this feature does not exist here" two ways: an
 # unknown endpoint (a server older than 2025.1) and a switched-off feature.
+_VDS_UNRECOGNIZED_FIELD = "404934"
 _VDS_FEATURE_DISABLED = "403157"
 _VDS_NO_API_ACCESS = "403800"
 
 
 def _vds_unavailable(resp) -> bool:
     if resp.status_code == 404:
-        return True
+        # VizQL also uses 404 for a rejected request field on a working endpoint.
+        return _tableau_error(resp)[0] != _VDS_UNRECOGNIZED_FIELD
     return resp.status_code == 403 and _tableau_error(resp)[0] == _VDS_FEATURE_DISABLED
 
 
@@ -525,11 +527,7 @@ class TableauClient(DataSourceClient):
                     **details,
                 }
 
-            probe = self._request(
-                "POST",
-                f"{base_url}/api/v1/vizql-data-service/read-metadata",
-                json={"datasource": {"datasourceLuid": datasource_id}, "options": {"returnFormat": "OBJECTS", "debug": False}},
-            )
+            probe = self._request_vizql_metadata(datasource_id)
             details["vizql_status"] = probe.status_code
             if probe.status_code < 300:
                 return {"success": True, "message": "Connected; VizQL Data Service is answering.", **details}
@@ -1197,22 +1195,18 @@ Filter relative date periods:
             "Accept": "application/json",
         }
 
+    def _request_vizql_metadata(self, datasource_luid: str):
+        # returnFormat belongs to query-datasource only.
+        return self._request(
+            "POST",
+            f"{self.server_url.rstrip('/')}/api/v1/vizql-data-service/read-metadata",
+            json={"datasource": {"datasourceLuid": datasource_luid}, "options": {"debug": False}},
+        )
+
     def _vizql_read_metadata(self, datasource_luid: str) -> List[Dict]:
-        """
-        Call VizQL Data Service read-metadata for a single datasource and return fields list.
-        """
+        """Return the fields reported by VizQL Data Service."""
         self.connect()
-        url = f"{self.server_url.rstrip('/')}/api/v1/vizql-data-service/read-metadata"
-        body = {
-            "datasource": {
-                "datasourceLuid": datasource_luid,
-            },
-            "options": {
-                "returnFormat": "OBJECTS",
-                "debug": False,
-            },
-        }
-        resp = self._request("POST", url, json=body)
+        resp = self._request_vizql_metadata(datasource_luid)
         if _vds_unavailable(resp):
             # Feature or endpoint may be unavailable; allow fallback to Metadata API
             return []

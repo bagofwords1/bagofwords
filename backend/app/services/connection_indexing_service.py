@@ -1970,6 +1970,7 @@ class ConnectionIndexingService:
                     fresh.error = failure
                     fresh.finished_at = datetime.utcnow()
                     await err_db.commit()
+            await self._record_member_access(new_session, connection_id, user_id, False, failure)
             return
 
         await flush(force=True)
@@ -1999,6 +2000,8 @@ class ConnectionIndexingService:
             await indexing_units.delete_units(fin_db, indexing_id)
             await fin_db.commit()
 
+        await self._record_member_access(new_session, connection_id, user_id, True, None)
+
         if unreadable:
             for diagnostic in unreadable:
                 await append_event(
@@ -2021,6 +2024,24 @@ class ConnectionIndexingService:
                 "elapsed_s": elapsed_s,
             },
         )
+
+    @staticmethod
+    async def _record_member_access(new_session, connection_id: str, user_id: str, success: bool,
+                                    error: Optional[str]) -> None:
+        """A member signed in by their login email has no credential row: what
+        the source answered this run is their status ("Connected", or no
+        account for their email). Never raises: the run's own outcome stands."""
+        try:
+            from app.models.user import User
+            from app.services.member_login_identity import member_email, record_member_email_check
+            async with new_session() as mark_db:
+                conn = await mark_db.get(Connection, connection_id)
+                user = await mark_db.get(User, user_id)
+                if conn is not None and user is not None and member_email(conn):
+                    await record_member_email_check(mark_db, conn, user, success, error)
+        except Exception:
+            logger.warning("indexing.user_catalog.member_access_not_recorded",
+                           extra={"connection_id": connection_id, "user_id": user_id})
 
     @staticmethod
     def _resume_stats(run_state: dict) -> dict:

@@ -5652,6 +5652,7 @@
     "change": "Ändra",
     "requireUserAuth": "Kräv användarautentisering",
     "signInOnlyHint": "Varje användare loggar in med sitt eget konto. Agenten agerar med användarens behörigheter.",
+    "memberEmailHint": "Varje medlem loggas in med sin egen e-postadress för inloggning i BOW. Ingen anger något lösenord, och agenten agerar med medlemmens behörigheter.",
     "userAuthNoSystemCredentialsHint": "Inget delat konto behövs: varje medlem loggar in med sitt eget konto, och anslutningen läser med medlemmens behörigheter.",
     "oauthCredentialsOptional": "OAuth-uppgifter (valfritt)",
     "oauthCredentialsHint": "Behövs bara om användarinloggningen använder en annan appregistrering än tjänstens huvudkonto ovan.",
@@ -5996,6 +5997,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "Ingen nyckel lagras. Frågor körs med den Google-identitet som är konfigurerad på servern: ett kopplat tjänstkonto eller en konfiguration för Workload Identity Federation."
+      },
+      "kms_lighthouse": {
+        "secret_key": "En hemlig nyckel för hela organisationen. Varje medlem loggas in i KMS med sin egen e-postadress för inloggning i BOW; ingen anger något KMS-lösenord."
       }
     },
     "setupGuides": {
@@ -6479,6 +6483,7 @@
     "member_identity.invalid": "Ogiltig identitetskoppling per medlem.",
     "member_identity.not_configured": "En administratör har ännu inte valt vilket medlemsattribut som identifierar medlemmar på den här anslutningen.",
     "member_identity.unresolved": "Ditt konto på den här anslutningen är inte konfigurerat än. Be en administratör ange dina medlemsattribut ({attributes}).",
+    "member_identity.email_unverified": "Den här anslutningen loggar in dig med din e-postadress för inloggning i BOW, och den adressen är inte verifierad än. Verifiera din e-postadress eller be en administratör om hjälp.",
     "dashboard.public_owner_only": "Bara ägaren kan göra den här instrumentpanelen offentlig.",
     "dashboard.transfer_not_editor": "Ägarskapet kan bara gå till någon som kan redigera den här instrumentpanelen.",
     "dashboard.release_not_kept": "Den versionen sparas inte längre, så läsarna kan inte gå tillbaka till den.",
@@ -8896,6 +8901,16 @@
     "loadFailed": "Det gick inte att läsa in anslutningen. Försök igen senare.",
     "connected": "Ansluten",
     "connectedAs": "Ansluten som {identity}"
+  },
+  "memberEmail": {
+    "connected": "Automatiskt inloggad som {email}",
+    "ready": "Du loggas in automatiskt som {email} när du använder den här anslutningen",
+    "refused": "Inget konto hittades för {email}, så inget läses åt dig. Be källans administratör att lägga till dig och försök igen.",
+    "unverified": "Din e-postadress i BOW är inte verifierad än, så du kan inte loggas in. Verifiera din e-postadress eller be en administratör om hjälp.",
+    "checkAccess": "Kontrollera åtkomst",
+    "tryAgain": "Försök igen",
+    "checking": "Kontrollerar…",
+    "checkFailed": "Kontrollen kunde inte köras. Försök igen."
   },
   "trackedChanges": {
     "noChanges": "Inga ändringar"

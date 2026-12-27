@@ -50,7 +50,7 @@ export function useDataSourceConnect() {
     }
     // No connection-level info — fall back to the agent's own status.
     if (ds.auth_policy !== 'user_required') return false
-    if (ds.user_status?.auth_mode === 'member_mapped') return false
+    if (['member_mapped', 'member_email'].includes(ds.user_status?.auth_mode)) return false
     return ds.user_status?.has_user_credentials !== true
       && ds.user_status?.effective_auth !== 'system'
   }

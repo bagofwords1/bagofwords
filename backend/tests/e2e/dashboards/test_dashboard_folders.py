@@ -18,7 +18,7 @@ import uuid
 
 import pytest
 
-from tests.e2e.dashboards.dashboard_setup import as_, own, publish
+from tests.e2e.dashboards.dashboard_setup import as_, own, publish, reads_monitoring
 
 DASH = "conv_three_dash/dash_sales"
 SIBLING = "conv_three_dash/dash_stock"
@@ -835,6 +835,7 @@ def test_a_new_access_request_reaches_a_manager_who_dismissed_the_last_one(corpu
 @pytest.mark.e2e
 def test_moving_a_dashboard_into_a_folder_needs_read_access_to_what_it_is_built_on(corpus, corpus_rows, test_client):
     aid = own(corpus_rows, corpus, "bow_source/dash", owner="bow_unscoped")
+    reads_monitoring(corpus_rows, corpus)
     publish(aid)
     folder = _create(test_client, corpus, by="bow_unscoped")
     r = _move(test_client, corpus, aid, folder["id"], by="bow_unscoped")

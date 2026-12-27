@@ -29,8 +29,10 @@ class ExternalUserMappingMinimalSchema(ExternalUserMappingBase):
 class ExternalUserMappingSchema(ExternalUserMappingBase):
     id: str
     organization_id: str
-    platform_id: str  
-    verification_token: Optional[str] = None
+    platform_id: str
+    # The verification token is a bearer secret for linking the external
+    # identity to an account; it is delivered to that identity only and is
+    # never part of an API response.
     verification_expires_at: OptionalUTCDatetime = None
     last_verified_at: Optional[datetime] = None
     created_at: datetime

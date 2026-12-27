@@ -114,6 +114,7 @@ def ssh_command(key_path: str) -> str:
     learned, pinned = _known_hosts_files()
     return (
         f"ssh -i {key_path} -o IdentitiesOnly=yes -o BatchMode=yes "
+        f"-o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "
         f"-o StrictHostKeyChecking=accept-new "
         f"-o UserKnownHostsFile='{learned} {pinned}' -o GlobalKnownHostsFile=/dev/null"
     )

@@ -63,6 +63,7 @@ from app.schemas.data_sources.configs import (
     OAuthDelegatedCredentials as _DocumentumOAuthCredentials,
     KmsLighthouseConfig,
     KmsLighthouseUserPassCredentials,
+    KmsLighthouseSecretKeyCredentials,
     KmsLighthouseTokenCredentials,
     ConfluenceDcConfig,
     ConfluenceDcTokenCredentials,
@@ -384,6 +385,12 @@ class AuthVariant(BaseModel):
     # in) and a shared mode (one service identity, one admin-side catalog) —
     # e.g. Google Drive via user OAuth vs. a service account.
     catalog_ownership: Optional[str] = None
+    # "email": the connection holds one secret that can act as any account,
+    # and each member acts as the account with their own BOW login email. A
+    # connection saved with this variant is per-user by construction (no
+    # shared identity exists) and no member ever signs in or stores a
+    # credential: see app/services/member_login_identity.py.
+    member_identity: Optional[str] = None
     # One line of help shown under the auth selector when this variant is
     # picked — for variants whose setup happens outside the form. English
     # default; the frontend prefers the locale catalog key
@@ -2664,6 +2671,19 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
                     title="Password in URL (undocumented)",
                     schema=KmsLighthouseUserPassCredentials, scopes=["system", "user"],
                 ),
+                # The documented hash login: one "API users" secret key for the
+                # organization, each member signed in by their BOW login email.
+                # Admin-only to configure; members bring nothing. Each member's
+                # file list is their own (when the connection indexes one).
+                "secret_key": AuthVariant(
+                    title="Secret key (sign-in by email)",
+                    schema=KmsLighthouseSecretKeyCredentials, scopes=["system"],
+                    member_identity="email", catalog_ownership="per_user",
+                    description=(
+                        "One secret key for the whole organization. Each member is signed in to KMS "
+                        "with their own BOW login email; nobody enters a KMS password."
+                    ),
+                ),
             },
         ),
         client_path="app.data_sources.clients.kms_lighthouse_client.KmsLighthouseClient",
@@ -4319,6 +4339,35 @@ def supports_user_auth(ds_type: str) -> bool:
     # Admin-mapped identity: per-user auth binds credential fields to member
     # attributes instead of asking members for credentials.
     return bool(member_bindable_fields(ds_type))
+
+
+def member_identity_auth(ds_type: str) -> dict[str, str]:
+    """Auth variants of ``ds_type`` that sign each member in by their own BOW
+    identity: variant name -> what identifies the member ("email")."""
+    entry = REGISTRY.get(ds_type)
+    if entry is None:
+        return {}
+    return {
+        name: variant.member_identity
+        for name, variant in entry.credentials_auth.by_auth.items()
+        if variant.member_identity
+    }
+
+
+def member_identity_for(ds_type: str, config) -> Optional[str]:
+    """What identifies a member on a connection of ``ds_type`` with ``config``
+    ("email"), or None when its auth variant does not sign members in itself."""
+    variants = member_identity_auth(ds_type)
+    if not variants:
+        return None
+    if isinstance(config, str):
+        try:
+            import json as _json
+            config = _json.loads(config)
+        except ValueError:
+            config = None
+    auth_type = (config or {}).get("auth_type") if isinstance(config, dict) else None
+    return variants.get(auth_type or REGISTRY[ds_type].credentials_auth.default)
 
 
 def member_bindable_fields(ds_type: str, auth_type: Optional[str] = None) -> list[str]:

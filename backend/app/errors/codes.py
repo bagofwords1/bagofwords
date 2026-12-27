@@ -337,6 +337,7 @@ class ErrorCode(str, Enum):
     MEMBER_IDENTITY_INVALID = "member_identity.invalid"
     MEMBER_IDENTITY_NOT_CONFIGURED = "member_identity.not_configured"
     MEMBER_IDENTITY_UNRESOLVED = "member_identity.unresolved"
+    MEMBER_IDENTITY_EMAIL_UNVERIFIED = "member_identity.email_unverified"
 
     # Data execution
     QUERY_TIMEOUT = "query.timeout"

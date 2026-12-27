@@ -8,7 +8,7 @@ the conversation's sharing or another dashboard's.
 import pytest
 from sqlalchemy import text
 
-from tests.e2e.dashboards.dashboard_setup import as_, own, publish, share
+from tests.e2e.dashboards.dashboard_setup import as_, own, publish, reads_monitoring, share
 
 DASH = "conv_three_dash/dash_sales"
 SIBLING = "conv_three_dash/dash_stock"
@@ -165,6 +165,7 @@ def test_the_list_shows_grants_that_still_count_and_saves_back(corpus, corpus_ro
 @pytest.mark.e2e
 def test_an_owner_without_monitoring_access_cannot_manage_a_monitoring_dashboard(corpus, corpus_rows, test_client):
     aid = own(corpus_rows, corpus, "bow_source/dash", owner="bow_unscoped")
+    reads_monitoring(corpus_rows, corpus)
     publish(aid)
     assert _sharing(test_client, corpus, aid, by="bow_unscoped").status_code == 403
     assert share(test_client, corpus, aid, "internal", by="bow_unscoped").status_code == 403
