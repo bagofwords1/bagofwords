@@ -97,3 +97,32 @@ def test_a_suite_of_only_drafts_says_its_cases_are_drafts(test_client, org_with_
     body = response.json()
     assert body["error_code"] == "test_suite.no_active_cases"
     assert body["params"] == {"drafts": 2}
+
+
+@pytest.mark.e2e
+def test_a_streamed_run_keeps_its_routing_context(test_client, org_with_main_build, monkeypatch):
+    """Without it the agent stays on the routed starting model and cannot escalate."""
+    from app.services import test_run_service
+    from app.services.completion_service import CompletionService
+
+    ctx = org_with_main_build
+    routing = {"routed": True, "baseline_model_id": "baseline", "specialist_only": True}
+    resolve = CompletionService._resolve_completion_models
+
+    async def routed(self, *args, **kwargs):
+        model, small, _ = await resolve(self, *args, **kwargs)
+        return model, small, routing
+
+    received = []
+
+    class Agent:
+        def __init__(self, **kwargs):
+            received.append(kwargs.get("routing_meta"))
+            raise RuntimeError("The model is never called here")
+
+    monkeypatch.setattr(CompletionService, "_resolve_completion_models", routed)
+    monkeypatch.setattr(test_run_service, "AgentV2", Agent)
+    run = test_client.post("/api/tests/runs", json={"case_ids": [ctx["case"]["id"]]}, headers=ctx["headers"]).json()
+    response = test_client.post(f"/api/tests/runs/{run['id']}/stream", headers=ctx["headers"])
+    assert response.status_code == 200, response.text
+    assert received == [routing]

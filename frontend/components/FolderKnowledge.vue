@@ -9,7 +9,10 @@
         <UIcon name="i-heroicons-chevron-right" class="size-3 shrink-0 text-ink-muted rtl:rotate-180" />
         <span class="text-ink-muted">{{ $t('agentsPage.' + section) }}</span>
       </template>
-      <UButton v-if="canTrain" class="ms-auto" size="xs" variant="ghost" color="gray"
+      <span class="grow" />
+      <UButton v-if="canModels" size="xs" variant="ghost" color="gray" icon="i-heroicons-cpu-chip"
+        @click="openModels?.(folder.id)">{{ $t('monitoring.cost.tabModels') }}</UButton>
+      <UButton v-if="canTrain" size="xs" variant="ghost" color="gray"
                icon="i-heroicons-academic-cap" :to="{path:'/reports/new', query:{mode:'training', folder:folder.id}}">
         {{ $t('prompt.training') }}
       </UButton>
@@ -100,10 +103,12 @@ const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:s
 const { t } = useI18n()
 const { getErrorMessage } = useErrorMessage()
 const toast = useToast()
-const { isTrainingModeEnabled } = useOrgSettings()
+const openModels = inject<(folder: string) => void>('openModels')
+const { isModelTrainingEnabled, isTrainingModeEnabled } = useOrgSettings()
 const kinds: Kind[] = ['instructions', 'evals', 'files']
 const canEdit = (kind: Kind) => props.folder.capabilities.includes('manage_' + kind)
-const canTrain = computed(() => !props.section && canEdit('instructions') && isTrainingModeEnabled.value)
+const canModels = computed(() => isModelTrainingEnabled.value && props.folder.capabilities.some(p => ['train_models','manage_models'].includes(p)))
+const canTrain = computed(() => !props.section && (canEdit('instructions') || canModels.value) && isTrainingModeEnabled.value)
 const sections = computed(() => kinds.filter(k => (!props.section || props.section === 'settings' || props.section === k) && (canEdit(k) || (props.folder.can_query && k !== 'evals'))))
 const items = reactive<Record<Kind, Item[]>>({instructions: [], files: [], evals: []})
 const loaded = reactive(new Set<Kind>())

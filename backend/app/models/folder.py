@@ -7,6 +7,7 @@ class Folder(BaseSchema):
     __tablename__ = "folders"
 
     organization_id = Column(String(36), ForeignKey("organizations.id"), nullable=False)
+    active_llm_model_id = Column(String(36), ForeignKey("llm_models.id"), nullable=True)
     parent_id = Column(String(36), ForeignKey("folders.id"), nullable=True)
     creator_id = Column(String(36), ForeignKey("users.id"), nullable=False)
     name = Column(String(160), nullable=False)

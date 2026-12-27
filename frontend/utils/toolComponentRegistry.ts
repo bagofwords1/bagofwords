@@ -92,6 +92,8 @@ import WriteCsvTool from '~/components/tools/WriteCsvTool.vue'
 import WriteOfficeJsCodeTool from '~/components/tools/WriteOfficeJsCodeTool.vue'
 import WriteToExcelTool from '~/components/tools/WriteToExcelTool.vue'
 
+import ModelTrainingCard from '~/components/training/ModelTrainingCard.vue'
+
 export function getToolComponent(toolName: string): any {
 	// Native per-list tools (submit_<list>) stream under their own name
 	// before the gateway rewrite to submit_list.
@@ -100,6 +102,11 @@ export function getToolComponent(toolName: string): any {
 	// their own name before the rewrite to execute_mcp.
 	if (toolName?.startsWith('mcp__')) return MCPTool
 	switch (toolName) {
+        case 'train_model':
+        case 'prepare_training':
+        case 'prepare_training_dataset':
+        case 'model_training_run':
+            return ModelTrainingCard
     // 'create_data_model' removed
 		case 'create_widget':
 			return CreateWidgetTool

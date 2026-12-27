@@ -17,6 +17,8 @@ DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW = 200_000
 # agent run excludes them.
 TRANSCRIPTION_KIND = "transcription"
 NON_CHAT_MODEL_KINDS = ("decision", TRANSCRIPTION_KIND)
+# Agent models can chat only through an authorized agent assignment.
+GENERAL_CHAT_EXCLUDED_KINDS = (*NON_CHAT_MODEL_KINDS, "agent")
 
 LLM_MODEL_DETAILS = [
     {
@@ -841,11 +843,11 @@ class LLMModel(BaseSchema):
     # = admin-set (e.g. marking a custom model as an image model), persisted across
     # catalog re-syncs. `supports_image_generation` above is the resolved value.
     supports_image_generation_override = Column(Boolean, nullable=True)
-    # "chat" (default), "decision" or "transcription". Decision models answer
+    # "chat" (default), "agent", "decision" or "transcription". Decision models answer
     # typed questions with calibrated probabilities (POST /v1/decisions or
     # /v1/systemone); transcription models turn speech into text
     # (LLM.transcribe). Neither is ever offered for chat: every chat-model
-    # query filters on NON_CHAT_MODEL_KINDS. Settings for the
+    # query filters on GENERAL_CHAT_EXCLUDED_KINDS. Settings for the
     # decision wire format live in ``config`` (see app.ai.llm.decisions).
     model_kind = Column(String(16), nullable=False, default="chat", server_default="chat")
     # Token limits

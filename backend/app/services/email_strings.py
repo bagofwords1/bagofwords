@@ -49,6 +49,7 @@ DASHBOARD_SCHEMA = "dashboard_schema"
 
 STRINGS: dict[str, dict[Any, dict[str, str]]] = {
     "en": {
+        "model_training": {"trained": "Model training complete", "failed": "Model training failed"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Dashboard shared with you",
             "heading": "{sender_name} shared a dashboard with you",
@@ -136,6 +137,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "es": {
+        "model_training": {"trained": "Entrenamiento del modelo completado", "failed": "Error al entrenar el modelo"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Se ha compartido un panel contigo",
             "heading": "{sender_name} ha compartido un panel contigo",
@@ -223,6 +225,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "he": {
+        "model_training": {"trained": "אימון המודל הושלם", "failed": "אימון המודל נכשל"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - לוח בקרה שותף עמך",
             "heading": "{sender_name} שיתף/ה איתך לוח בקרה",
@@ -310,6 +313,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "fr": {
+        "model_training": {"trained": "Entraînement du modèle terminé", "failed": "Échec de l’entraînement du modèle"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Tableau de bord partagé avec vous",
             "heading": "{sender_name} a partagé un tableau de bord avec vous",
@@ -397,6 +401,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "sv": {
+        "model_training": {"trained": "Modellträningen är klar", "failed": "Modellträningen misslyckades"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Instrumentpanel delad med dig",
             "heading": "{sender_name} delade en instrumentpanel med dig",
@@ -484,6 +489,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "ar": {
+        "model_training": {"trained": "اكتمل تدريب النموذج", "failed": "فشل تدريب النموذج"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - تمت مشاركة لوحة تحكم معك",
             "heading": "{sender_name} شارك معك لوحة تحكم",
@@ -571,6 +577,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "ru": {
+        "model_training": {"trained": "Обучение модели завершено", "failed": "Ошибка обучения модели"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - С вами поделились дашбордом",
             "heading": "{sender_name} поделился с вами дашбордом",
@@ -658,6 +665,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "de": {
+        "model_training": {"trained": "Modelltraining abgeschlossen", "failed": "Modelltraining fehlgeschlagen"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Dashboard mit Ihnen geteilt",
             "heading": "{sender_name} hat ein Dashboard mit Ihnen geteilt",
@@ -745,6 +753,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "pt": {
+        "model_training": {"trained": "Treinamento do modelo concluído", "failed": "Falha no treinamento do modelo"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Painel compartilhado com você",
             "heading": "{sender_name} compartilhou um painel com você",
@@ -832,6 +841,7 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
         },
     },
     "it": {
+        "model_training": {"trained": "Addestramento del modello completato", "failed": "Addestramento del modello non riuscito"},
         NotificationType.SHARE_DASHBOARD: {
             "subject": "{report_title} - Dashboard condivisa con te",
             "heading": "{sender_name} ha condiviso una dashboard con te",

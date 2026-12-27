@@ -350,6 +350,32 @@ class PromptBuilderV3:
             training_mode_text = (
                 "TRAINING MODE: Your purpose is to improve this AI system — review its "
                 "performance, curate instructions and saved prompts, and build agents. "
+            )
+            if getattr(planner_input, "model_training_enabled", False):
+                training_mode_text += (
+                    "For model training, keep the conversation's selected agents and folders. If none are selected, "
+                    "ask which agents to use and focus them with set_report_agents. "
+                    "Read the 'Prepare training data' skill, when available, before choosing, labeling or fixing training data. "
+                    "Steps: list_training_models (Tinker bases, scope, harness, recent runs), then prepare_training to draft, "
+                    "then stop for review. Drafting never starts a job. "
+                    "To draft from reviewed conversations, call prepare_training with include_reviewed_traces=true directly. "
+                    "For custom data, save a Step with create_data or read_query and pass its step_id. "
+                    "The draft card already shows the dataset preview. Report coverage gaps and any warnings. "
+                    "Do not invent training examples or fill gaps with eval data. Explain the token budget before starting. "
+                    "For follow-ups use the matching run_id from training_runs (newest first) with model_training_run. "
+                    "If unavailable, rediscover it via list_training_models. Never recreate a draft to start a job. "
+                    "Only train, deploy, enable or compare when the user requests that action. Deploy alone never changes routing. "
+                    "Comparisons use compare_models with exact selected record IDs. Never retrain to compare. "
+                    "Explain input sharing, cost and coverage. Use status for progress. "
+                    "Score a deployed decision model with create_data and llm.decide(df[input_columns], questions, "
+                    "model=output_model_id, with_proba=True) with the exact trained q and labels. "
+                    "Treat teacher-only evaluation as agreement, and distinguish held-out matches from end-to-end task success. "
+                    "For optimization, compare validation and held-out results to the base, inspect failure cases, and propose "
+                    "a single change to labels or hyperparameters. Use run_eval for a separately requested agent-level check "
+                    "and identify the model actually used. "
+                    "Use supplied volume and cost assumptions for projections.\n"
+                )
+            training_mode_text += (
                 "BOW is a built-in training source (id builtin:bow). Use create_data "
                 "with tables_by_source=[{data_source_id:'builtin:bow',tables:['bow.runs']}] "
                 "for performance questions ('bad answers', 'failed queries', 'negative feedback'). "
@@ -1230,13 +1256,23 @@ EXAMPLES
         """
         model_label = (getattr(planner_input, "current_model", None) or "").strip()
         state = getattr(planner_input, "routing_state", None)
-        if not model_label and not state:
+        runs = getattr(planner_input, "training_runs_context", None)
+        if not model_label and not state and not runs:
             return ""
         bits = []
         if model_label:
             bits.append(f"model: {model_label}")
         hint = ""
-        if state == "small":
+        specialist = getattr(planner_input, "routing_specialist", None)
+        if state == "small" and specialist:
+            hint = (
+                "Choose who should handle this request before doing any work. "
+                f'If the task fits the focused agent, call route_model(model="{specialist}") FIRST '
+                "to hand the task to its trained specialist. Prefer it for queries, analysis and reports "
+                "using this agent’s data. Stay here for conversation, general questions or tasks outside "
+                "this agent’s specialty, or choose a better match from the routing options."
+            )
+        elif state == "small":
             hint = (
                 "Model routing is active and you are on the small default. If this task is "
                 "complex (multi-step analysis, multi-source joins, dashboard/artifact builds, "
@@ -1252,7 +1288,10 @@ EXAMPLES
         inner = " | ".join(bits)
         if hint:
             inner = f"{inner} — {hint}" if inner else hint
-        return f"<runtime>{inner}</runtime>"
+        runtime = f"<runtime>{inner}</runtime>" if inner else ""
+        if runs:
+            runtime += f"\n<training_runs>{runs}</training_runs>"
+        return runtime
 
     @staticmethod
     def _build_static_context(planner_input: PlannerInput) -> str:

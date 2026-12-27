@@ -55,6 +55,7 @@ export const TYPE_ICONS: Record<string, string> = {
 }
 
 export const SOURCE_ICONS: Record<string, string> = {
+  model_training: 'i-heroicons-cpu-chip',
   review: 'i-heroicons-bell-alert',
   share: 'i-heroicons-share',
   schedule: 'i-heroicons-clock',
@@ -76,7 +77,7 @@ export const NOTIFICATION_FILTERS = [
   { value: 'unread', labelKey: 'notifications.filterUnread', sources: null },
   { value: 'agents', labelKey: 'notifications.filterAgents', sources: ['review'] },
   { value: 'shares', labelKey: 'notifications.filterShares', sources: ['share'] },
-  { value: 'runs', labelKey: 'notifications.filterRuns', sources: ['schedule', 'trigger', 'report_tool', 'checkin'] },
+  { value: 'runs', labelKey: 'notifications.filterRuns', sources: ['schedule', 'trigger', 'report_tool', 'checkin', 'model_training'] },
   { value: 'connections', labelKey: 'notifications.filterConnections', sources: ['connection'] },
   { value: 'broadcasts', labelKey: 'notifications.filterBroadcasts', sources: ['broadcast'] },
 ] as const

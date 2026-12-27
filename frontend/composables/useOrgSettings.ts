@@ -90,6 +90,8 @@ export const useOrgSettings = () => {
   const isMcpEnabled = computed(() => featureEnabled(getFeature('mcp_enabled')))
   const isMcpToolsEnabled = computed(() => featureEnabled(getFeature('enable_mcp_tools')))
   const allowLlmSeeData = computed(() => featureEnabled(getFeature('allow_llm_see_data')))
+  const { hasFeature } = useEnterprise()
+  const isModelTrainingEnabled = computed(() => hasFeature('model_training') && getFeature('model_training')?.value === true)
   const isTrainingModeEnabled = computed(() => featureEnabled(getFeature('enable_training_mode')))
   const isDemoDataEnabled = computed(() => isTrainingModeEnabled.value && featureEnabled(getFeature('enable_demo_data_generation')))
   const isFollowUpsEnabled = computed(() => featureEnabled(getFeature('enable_follow_ups')))
@@ -117,6 +119,7 @@ export const useOrgSettings = () => {
     allowLlmSeeData,
     isWorldEnabled: computed(() => !!organization.value?.id && settings.value?.organization_id === organization.value.id && featureEnabled(getFeature('show_world'))),
     isTrainingModeEnabled,
+    isModelTrainingEnabled,
     isDemoDataEnabled,
     isFollowUpsEnabled,
     isCustomQueriesEnabled,

@@ -267,7 +267,7 @@ async def install_bow_client(db, organization, user, report, clients, *, mode=No
     whose access is resolved now and marks nothing; a runner without console
     access still gets the client (Agent Lists), and asking it for run history
     answers why it is refused."""
-    from app.core.console_access import resolve_console_scope
+    from app.core.console_access import training_history_scope as resolve_console_scope
     from app.services.bow_source_access import report_access
     from sqlalchemy.ext.asyncio import async_sessionmaker
     from sqlalchemy import inspect

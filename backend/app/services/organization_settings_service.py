@@ -383,6 +383,10 @@ class OrganizationSettingsService:
                     # Enterprise check for the Auto model router. Enabling it
                     # requires the license; turning it OFF is always allowed so a
                     # lapsed license can't strand an org with routing stuck on.
+                    if key == 'model_training':
+                        flag = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if flag is not False and not has_feature("model_training"):
+                            raise HTTPException(402, "Model training requires the enterprise model training feature")
                     if key == 'model_routing':
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
                         if new_value and not has_feature("model_routing"):

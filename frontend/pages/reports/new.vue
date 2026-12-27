@@ -54,6 +54,8 @@
 					:initialSelectedDataSources="initialAgents"
 					:initialMode="initialMode"
                     :initial-folder-ids="initialFolders"
+					:initialModel="queryId('model')"
+					:initialHarness="queryId('harness')"
 					:textareaContent="prefill"
 					:compact="isExcel"
 					:broadcast-delivery="broadcastDelivery"
@@ -117,6 +119,8 @@ const agentIds = computed(() => {
 	const q = route.query.agents
 	return (typeof q === 'string' ? q : '').split(',').map(s => s.trim()).filter(Boolean)
 })
+// ?model= and ?harness= open the draft on a pick ("Test in chat" on a trained model).
+const queryId = (key: string) => typeof route.query[key] === 'string' ? route.query[key] as string : ''
 const initialMode = computed(() => (route.query.mode === 'training' ? 'training' : 'chat') as 'chat' | 'training')
 const prefill = ref(typeof route.query.prompt === 'string' ? route.query.prompt : '')
 

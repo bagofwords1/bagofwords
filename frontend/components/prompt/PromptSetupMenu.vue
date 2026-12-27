@@ -19,7 +19,8 @@
             >
                 <Icon name="heroicons-adjustments-horizontal" class="w-4 h-4 flex-shrink-0" />
                 <!-- Named only when the person chose a harness for this conversation. -->
-                <span v-if="selected && !onDefault && !compact" class="ms-1 truncate" data-testid="prompt-setup-harness">{{ selected.name }}</span>
+                <span v-if="training && !compact" class="ms-1 truncate" data-testid="training-harness">{{ currentLabel }}</span>
+                <span v-else-if="selected && !onDefault && !compact" class="ms-1 truncate" data-testid="prompt-setup-harness">{{ selected.name }}</span>
                 <span
                     v-if="needsSignInCount"
                     class="absolute top-1 end-1 w-1.5 h-1.5 rounded-full bg-red-500"
@@ -49,6 +50,7 @@
                 >
                     <button
                         type="button"
+                        v-if="!training"
                         data-testid="harness-row"
                         aria-haspopup="menu"
                         :aria-expanded="harnessOpen"
@@ -62,13 +64,14 @@
                         <Icon name="heroicons-chevron-right" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted rtl:rotate-180" />
                     </button>
 
+                    <div v-if="training" class="px-3 py-2 text-xs font-medium text-ink-muted">{{ $t('harnesses.picker.title') }}</div>
                     <div
-                        v-if="harnessOpen"
+                        v-if="training || harnessOpen"
                         role="menu"
                         data-testid="harness-picker-panel"
-                        class="absolute z-popover top-0 start-full w-64 ps-1"
+                        :class="training ? 'max-h-64 overflow-y-auto' : 'absolute z-popover top-0 start-full w-64 ps-1'"
                     >
-                        <div class="rounded-lg border border-line bg-surface-elevated shadow-lg p-1">
+                        <div :class="training ? 'px-1 pb-1' : 'rounded-lg border border-line bg-surface-elevated shadow-lg p-1'">
                             <!-- The harness that applies when nothing is picked, by
                                  name. Choosing it clears the pick. -->
                             <div class="flex items-stretch rounded-md hover:bg-surface-subtle">
@@ -171,6 +174,7 @@ const props = defineProps<{
     modelValue: string
     dataSourceIds: string[]
     compact?: boolean
+    training?: boolean
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void; (e: 'pick', value: string): void }>()
 
@@ -214,7 +218,7 @@ const currentLabel = computed(() => (onDefault.value ? defaultName.value : selec
 // could only be made in Admin > Harnesses). Someone whose only harness is the
 // default and who cannot create one has nothing to do here, so no row.
 const showHarness = computed(() =>
-    !!props.modelValue || canCreate.value || options.value.some(o => o.id !== automatic.value?.id))
+    !!props.training || !!props.modelValue || canCreate.value || options.value.some(o => o.id !== automatic.value?.id))
 const harnessOpen = ref(false)
 const tooltip = computed(() =>
     selected.value && !onDefault.value ? t('harnesses.picker.tooltip', { name: selected.value.name }) : t('harnesses.picker.menuTitle'))

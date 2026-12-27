@@ -1,12 +1,10 @@
 <template>
-    <div>
-        <LLMsComponent :organization="organization" />
-    </div>
+    <LLMsComponent :organization="organization" />
 </template>
 
 <script setup lang="ts">
 const { organization } = useOrganization()
-// Org LLM admins, or managers of at least one provider (the page then shows
-// only their providers; the backend scopes every call).
+const route = useRoute()
+if (route.query.tab === 'training') await navigateTo({ path: '/agents/models', query: { run: route.query.run } }, { replace: true })
 definePageMeta({ auth: true, anyOf: ['manage_llm', { permission: 'manage_llm', resourceType: 'llm_provider' }] })
-</script> 
+</script>

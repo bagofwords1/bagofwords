@@ -5,7 +5,7 @@ import pandas as pd
 from sqlalchemy import and_, case, func, select, cast, String, Integer
 
 from app.ai.custom_decisions import DECISION_CUSTOM
-from app.core.console_access import resolve_console_scope
+from app.core.console_access import training_history_scope as resolve_console_scope
 from app.core.decision_visibility import may_see_decision_detail, public_result
 from app.models.agent_execution import AgentExecution as AE
 from app.models.tool_execution import ToolExecution as TE

@@ -383,7 +383,7 @@
                     </button>
                     <div v-if="showAdvancedPerms" class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                         <label
-                            v-for="perm in dsPermOptions"
+                            v-for="perm in shownPermOptions"
                             :key="perm"
                             class="flex items-center gap-1.5 text-xs cursor-pointer"
                         >
@@ -699,8 +699,10 @@ const { hasFeature } = useEnterprise()
 const isEnterprise = computed(() => hasFeature('custom_roles'))
 
 // Sourced from /permissions/registry to stay in sync with backend (loaded in onMounted)
+const { isModelTrainingEnabled } = useOrgSettings()
+const shownPermOptions = computed(() => dsPermOptions.value.filter(p => isModelTrainingEnabled.value || !['train_models', 'manage_models'].includes(p)))
 const dsPermOptions = ref<string[]>([
-    'manage_instructions', 'create_entities', 'manage_evals', 'manage', 'manage_members'
+    'manage_instructions', 'create_entities', 'manage_evals', 'train_models', 'manage_models', 'manage', 'manage_members'
 ])
 
 async function loadDsPermOptions() {
@@ -890,7 +892,7 @@ function groupMemberCount(m: PrincipalRef): number {
 
 // Reuse the role editor's localized granular permission names.
 const NAMED_PERMISSIONS = new Set([
-    'manage_instructions', 'create_entities', 'manage_evals', 'manage_members', 'view', 'view_schema',
+    'manage_instructions', 'create_entities', 'manage_evals', 'train_models', 'manage_models', 'manage_members', 'view', 'view_schema',
 ])
 
 function formatPermission(perm: string): string {
