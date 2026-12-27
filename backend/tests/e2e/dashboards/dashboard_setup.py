@@ -57,6 +57,19 @@ async def _publish(artifact_id: str, *, status: str) -> str:
 PUBLISHED: list[str] = []
 
 
+BOW_CODE = ("def generate_df(ds_clients, excel_files):\n"
+            "    return ds_clients['bow'].execute_query({'dataset': 'runs', "
+            "'metrics': [{'op': 'count', 'name': 'runs'}]})\n")
+
+
+def reads_monitoring(rows, corpus, step_key="bow_source/q_sales/step"):
+    """Make a corpus chart read run history (the BOW client), as a dashboard
+    over monitoring data does. A direct write: no route writes step code. A
+    marked conversation alone no longer gates a release whose charts read no
+    monitoring (bow_source_access.inherited_marker_applies)."""
+    rows.update("steps", corpus.ids[step_key], code=BOW_CODE)
+
+
 def publish(artifact_id: str, *, status: str = "ready") -> str:
     """Publish the dashboard's newest completed version; returns the release id."""
     release_id = asyncio.run(_publish(artifact_id, status=status))
