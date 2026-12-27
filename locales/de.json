@@ -5282,6 +5282,24 @@
       "htmlTooLarge": "Die Datei ist zu lang (über 100.000 Zeichen).",
       "htmlReadFailed": "Die Datei konnte nicht gelesen werden."
     },
+    "notifyRecipients": {
+      "heading": "E-Mails an Personen außerhalb der Organisation",
+      "description": "Standardmäßig benachrichtigt die KI nur Mitglieder dieser Organisation. Geben Sie eine E-Mail-Domain frei, damit sie auch Personen dieser Domain schreiben kann, die hier kein Konto haben, etwa Kolleginnen und Kollegen, die BOW nicht nutzen.",
+      "enableLabel": "Freigegebene Domains zulassen",
+      "enableOn": "Auf Wunsch eines Mitglieds kann die KI jeder Person auf den folgenden Domains schreiben.",
+      "enableOff": "Die KI benachrichtigt nur Mitglieder und ausstehende Einladungen.",
+      "domainsLabel": "Freigegebene Domains",
+      "domainsHint": "Nur exakte Übereinstimmung: keine Platzhalter, Subdomains sind nicht eingeschlossen. Personen auf diesen Domains erhalten die E-Mail und angehängte Daten, ohne Link zu BOW und ohne Benachrichtigung in der App.",
+      "domainPlaceholder": "acme.com",
+      "add": "Hinzufügen",
+      "removeDomainAria": "{domain} entfernen",
+      "invalidDomain": "„{domain}“ ist keine gültige Domain.",
+      "addDomainFirst": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren.",
+      "note": "Jede Nachricht an eine Person außerhalb der Organisation wird im Audit-Log erfasst.",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "saveFailed": "Die freigegebenen Domains konnten nicht gespeichert werden."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Wird verwendet, um geplante Jobs (z. B. Neuindexierungszeiten) zu interpretieren und Zeitstempel anzuzeigen. Daten werden immer in UTC gespeichert.",
@@ -6588,7 +6606,9 @@
     "harness.decision_not_found": "Entscheidung nicht gefunden",
     "harness.decision_locked": "Ihre Organisation hat diese Entscheidung gesperrt; ein Harness kann sie nicht ändern",
     "harness.decision_limit": "Hier können höchstens {limit} Entscheidungen festgelegt werden",
-    "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation"
+    "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation",
+    "organization.notify_domain_invalid": "„{domain}“ ist keine gültige Domain.",
+    "organization.notify_domains_required": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren."
   },
   "email": {
     "dashboardShare": {

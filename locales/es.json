@@ -6215,6 +6215,24 @@
       "htmlTooLarge": "El archivo es demasiado largo (más de 100.000 caracteres).",
       "htmlReadFailed": "No se pudo leer el archivo."
     },
+    "notifyRecipients": {
+      "heading": "Enviar correos a personas fuera de la organización",
+      "description": "De forma predeterminada, la IA solo notifica a los miembros de esta organización. Aprueba un dominio de correo para que también pueda escribir a personas de ese dominio que no tienen cuenta aquí, como compañeros que no usan BOW.",
+      "enableLabel": "Permitir dominios aprobados",
+      "enableOn": "Cuando un miembro lo pide, la IA puede escribir a cualquier persona de los dominios siguientes.",
+      "enableOff": "La IA solo notifica a miembros e invitaciones pendientes.",
+      "domainsLabel": "Dominios aprobados",
+      "domainsHint": "Solo coincidencia exacta: sin comodines, y los subdominios no están incluidos. Las personas de estos dominios reciben el correo y los datos adjuntos, sin enlace a BOW y sin notificación en la aplicación.",
+      "domainPlaceholder": "acme.com",
+      "add": "Añadir",
+      "removeDomainAria": "Quitar {domain}",
+      "invalidDomain": "«{domain}» no es un dominio válido.",
+      "addDomainFirst": "Añade al menos un dominio antes de activarlo.",
+      "note": "Cada mensaje enviado a alguien de fuera de la organización queda registrado en el registro de auditoría.",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saveFailed": "No se pudieron guardar los dominios aprobados."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "label": "Zona horaria de la organización",
@@ -8314,7 +8332,9 @@
     "harness.decision_not_found": "No se encontró la decisión",
     "harness.decision_locked": "Tu organización bloqueó esta decisión; un harness no puede cambiarla",
     "harness.decision_limit": "Aquí se pueden definir como máximo {limit} decisiones",
-    "harness.decision_target_invalid": "Elige {what} de esta organización"
+    "harness.decision_target_invalid": "Elige {what} de esta organización",
+    "organization.notify_domain_invalid": "«{domain}» no es un dominio válido.",
+    "organization.notify_domains_required": "Añade al menos un dominio antes de activarlo."
   },
   "email": {
     "dashboardShare": {

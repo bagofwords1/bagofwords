@@ -5282,6 +5282,24 @@
       "htmlTooLarge": "Filen är för lång (över 100 000 tecken).",
       "htmlReadFailed": "Det gick inte att läsa filen."
     },
+    "notifyRecipients": {
+      "heading": "Skicka e-post till personer utanför organisationen",
+      "description": "Som standard meddelar AI:n bara medlemmar i den här organisationen. Godkänn en e-postdomän så kan den även skicka e-post till personer på den domänen som inte har något konto här, till exempel kollegor som inte använder BOW.",
+      "enableLabel": "Tillåt godkända domäner",
+      "enableOn": "När en medlem ber om det kan AI:n skicka e-post till vem som helst på domänerna nedan.",
+      "enableOff": "AI:n meddelar bara medlemmar och väntande inbjudningar.",
+      "domainsLabel": "Godkända domäner",
+      "domainsHint": "Endast exakt matchning: inga jokertecken, och underdomäner ingår inte. Personer på dessa domäner får e-postmeddelandet och bifogad data, utan länk till BOW och utan avisering i appen.",
+      "domainPlaceholder": "acme.com",
+      "add": "Lägg till",
+      "removeDomainAria": "Ta bort {domain}",
+      "invalidDomain": "\"{domain}\" är inte en giltig domän.",
+      "addDomainFirst": "Lägg till minst en domän innan du slår på detta.",
+      "note": "Varje meddelande som skickas till någon utanför organisationen registreras i granskningsloggen.",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "saveFailed": "Det gick inte att spara de godkända domänerna."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Används för att tolka schemalagda jobb (t.ex. tider för omindexering) och för att visa tidsstämplar. Data lagras alltid i UTC.",
@@ -6588,7 +6606,9 @@
     "harness.decision_not_found": "Beslutet hittades inte",
     "harness.decision_locked": "Din organisation har låst det här beslutet; en harness kan inte ändra det",
     "harness.decision_limit": "Högst {limit} beslut kan anges här",
-    "harness.decision_target_invalid": "Välj {what} från den här organisationen"
+    "harness.decision_target_invalid": "Välj {what} från den här organisationen",
+    "organization.notify_domain_invalid": "\"{domain}\" är inte en giltig domän.",
+    "organization.notify_domains_required": "Lägg till minst en domän innan du slår på detta."
   },
   "email": {
     "dashboardShare": {

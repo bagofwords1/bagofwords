@@ -18,6 +18,7 @@ from app.schemas.organization_settings_schema import (
     FeatureState,
     SignupPolicySchema,
     DefaultMemberRoleSchema,
+    NotifyRecipientPolicySchema,
 )
 from datetime import datetime
 from typing import Optional
@@ -49,6 +50,9 @@ PROTECTED_CONFIG_KEYS = frozenset({
     # Settings → Branding: written only by org_theme_service, which validates
     # colours and text and owns the background picture.
     "theme",
+    # Which outside domains the agent may notify: validated and audited by its
+    # own endpoint (notify_recipient_policy).
+    "notify_recipients",
 })
 
 
@@ -1752,6 +1756,80 @@ class OrganizationSettingsService:
             except Exception:
                 pass
         return {"email_enabled": value}
+
+    # -- Notify recipients outside the organization ----------------------------
+
+    async def get_notify_recipient_policy(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+    ) -> NotifyRecipientPolicySchema:
+        """Which outside domains the agent may notify (off by default)."""
+        from app.services.notify_recipient_policy import policy_from_config
+
+        settings = await self.get_settings(db, organization, current_user)
+        return NotifyRecipientPolicySchema(**policy_from_config(settings.config))
+
+    async def update_notify_recipient_policy(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        policy: NotifyRecipientPolicySchema,
+    ) -> NotifyRecipientPolicySchema:
+        """Validate and store the domains the agent may notify.
+
+        Domains are lower-cased, trimmed and de-duplicated; an address, a
+        wildcard or a name without a dot is refused. Turning the setting on
+        needs at least one domain. The domains are kept while it is off, so
+        switching it back on restores them.
+        """
+        from app.errors import AppError, ErrorCode
+        from app.services.notify_recipient_policy import (
+            CONFIG_KEY, InvalidDomain, normalize_domains, policy_from_config,
+        )
+
+        try:
+            domains = normalize_domains(policy.allowed_domains)
+        except InvalidDomain as e:
+            raise AppError.bad_request(
+                ErrorCode.ORGANIZATION_NOTIFY_DOMAIN_INVALID,
+                f"Invalid domain: {e.raw!r}",
+                domain=str(e.raw),
+            )
+        enabled = bool(policy.enabled)
+        if enabled and not domains:
+            raise AppError.bad_request(
+                ErrorCode.ORGANIZATION_NOTIFY_DOMAINS_REQUIRED,
+                "Add at least one domain before turning this on.",
+            )
+
+        settings = await self.get_settings(db, organization, current_user)
+        before = policy_from_config(settings.config)
+        after = {"enabled": enabled, "allowed_domains": domains}
+        if before != after:
+            current_config = dict(settings.config or {})
+            current_config[CONFIG_KEY] = after
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.notify_recipients_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    details=after,
+                )
+            except Exception:
+                pass
+        return NotifyRecipientPolicySchema(**after)
 
     # -- Welcome email ---------------------------------------------------------
 

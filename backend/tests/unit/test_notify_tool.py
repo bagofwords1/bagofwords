@@ -73,4 +73,5 @@ async def test_notify_happy_path_delegates_to_service():
     assert {r["email"] for r in out["results"]} == {"me@acme.com", "bob@acme.com"}
     assert out["rejected"] == ["outsider@evil.com"]
     assert payload["observation"]["success"] is True
-    assert "skipped non-members" in payload["observation"]["summary"]
+    # The agent is told who was left out, so it can tell the user.
+    assert "outsider@evil.com" in payload["observation"]["summary"]

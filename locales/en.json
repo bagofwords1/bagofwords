@@ -4919,6 +4919,24 @@
       "htmlTooLarge": "The file is too long (over 100,000 characters).",
       "htmlReadFailed": "Couldn't read the file."
     },
+    "notifyRecipients": {
+      "heading": "Email people outside the organization",
+      "description": "By default the AI only notifies members of this organization. Approve an email domain to let it also email people on that domain who have no account here, such as colleagues who don't use BOW.",
+      "enableLabel": "Allow approved domains",
+      "enableOn": "When a member asks, the AI can email anyone on the domains below.",
+      "enableOff": "The AI only notifies members and pending invites.",
+      "domainsLabel": "Approved domains",
+      "domainsHint": "Exact match only: no wildcards, and subdomains are not included. People on these domains get the email and any attached data, with no link into BOW and no in-app notification.",
+      "domainPlaceholder": "acme.com",
+      "add": "Add",
+      "removeDomainAria": "Remove {domain}",
+      "invalidDomain": "\"{domain}\" isn't a valid domain.",
+      "addDomainFirst": "Add at least one domain before turning this on.",
+      "note": "Every message sent to someone outside the organization is recorded in the audit log.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saveFailed": "Couldn't save the approved domains."
+    },
     "workspacePlaceholder": "Workspace name",
     "changeIcon": "Change Icon",
     "uploadIconButton": "Upload Icon",
@@ -8389,7 +8407,9 @@
     "harness.decision_not_found": "Decision not found",
     "harness.decision_locked": "Your organization locked this decision; a harness cannot change it",
     "harness.decision_limit": "At most {limit} decisions can be set here",
-    "harness.decision_target_invalid": "Choose {what} from this organization"
+    "harness.decision_target_invalid": "Choose {what} from this organization",
+    "organization.notify_domain_invalid": "\"{domain}\" isn't a valid domain.",
+    "organization.notify_domains_required": "Add at least one domain before turning this on."
   },
   "email": {
     "dashboardShare": {

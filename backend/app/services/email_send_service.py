@@ -13,6 +13,8 @@ belonging to that scope; it can never exfiltrate arbitrary objects.
 
 from typing import Any, Dict, List, Optional, Tuple
 from io import BytesIO
+import asyncio
+import html
 import os
 import re
 import tempfile
@@ -177,7 +179,37 @@ def _write_temp(content: bytes, suffix: str) -> str:
 
 
 class EmailSendService:
-    """Resolve report-scoped attachments and send a free-form email."""
+    """Resolve report-scoped attachments and send a free-form email.
+
+    One instance per message by default. A fan-out to many recipients
+    (``NotifyService``) shares one instance built with ``reuse_attachments``:
+    an attachment that is the same for every reader is then rendered once, the
+    files are kept until :meth:`cleanup`, and :meth:`send` may be awaited for
+    several recipients at once on the same session — its database work is
+    serialized by a lock and the transport call does none.
+    """
+
+    # Per-attempt ceiling for the transport, so one hung server cannot hold a
+    # whole fan-out.
+    SEND_TIMEOUT_S = 30.0
+
+    def __init__(self, *, reuse_attachments: bool = False) -> None:
+        self._reuse = reuse_attachments
+        self._db_lock = asyncio.Lock()
+        self._attachments: Dict[Tuple[Any, ...], Tuple[Any, Any]] = {}
+        self._kept_temp_paths: List[str] = []
+        self._preflights: Dict[bool, Any] = {}
+        self._integration: Dict[str, Any] = {}
+
+    def cleanup(self) -> None:
+        """Delete the attachment files a ``reuse_attachments`` instance kept."""
+        for p in self._kept_temp_paths:
+            try:
+                os.unlink(p)
+            except Exception:
+                pass
+        self._kept_temp_paths = []
+        self._attachments = {}
 
     @staticmethod
     async def _claim_agent_delivery(db, agent_execution_id: str, recipient: str) -> bool:
@@ -215,6 +247,7 @@ class EmailSendService:
         user: Any = None,
         agent_execution_id: Optional[str] = None,
         recipient_user: Any = _UNSET,
+        outside_sender: Any = None,
     ) -> SendEmailOutput:
         """Send an email to ``recipient`` with the given attachments.
 
@@ -229,6 +262,11 @@ class EmailSendService:
 
         ``recipient_user`` is who the attachments are rendered for (see
         resolve_attachment); omitted, they export the stored snapshot.
+
+        ``outside_sender`` marks a recipient who is not in the organization
+        (an approved outside address): the user the message is sent for. Such
+        a reader cannot open the report, so the footer names who sent it
+        instead of linking to it.
         """
         attachment_specs = attachment_specs or []
 
@@ -236,24 +274,28 @@ class EmailSendService:
         attachment_dicts: List[Dict[str, Any]] = []
         attachment_results: List[SendEmailAttachmentResult] = []
         try:
-            for spec in attachment_specs:
-                result, att_dict, temp_path = await self.resolve_attachment(
-                    spec, db, report, organization, user=user, recipient=recipient_user,
-                )
-                attachment_results.append(result)
-                if att_dict:
-                    attachment_dicts.append(att_dict)
-                if temp_path:
-                    temp_paths.append(temp_path)
-
             from app.services.notification_service import notification_service
 
             subtype = "html" if body_format == "html" else "plain"
             org_id = getattr(organization, "id", None)
 
-            # Does the org have an Email integration (analyst mailbox)? Drives
-            # the From identity, the reply-to copy, and report re-attachment.
-            integration = await self._email_integration_info(db, org_id)
+            # Everything that touches the database happens under the lock, so
+            # a shared instance can send to several recipients at once.
+            async with self._db_lock:
+                for spec in attachment_specs:
+                    result, att_dict, temp_path = await self.resolve_attachment(
+                        spec, db, report, organization, user=user, recipient=recipient_user,
+                    )
+                    attachment_results.append(result)
+                    if att_dict:
+                        attachment_dicts.append(att_dict)
+                    if temp_path:
+                        temp_paths.append(temp_path)
+
+                # Does the org have an Email integration (analyst mailbox)? Drives
+                # the From identity, the reply-to copy, and report re-attachment.
+                integration = await self._integration_info(db, org_id)
+                preflight = await self._outbound_preflight(db, org_id, bool(attachment_dicts))
 
             # Thread context: reuse this report's existing email root if it has
             # one (the agent is answering an email thread); otherwise start a new
@@ -279,13 +321,18 @@ class EmailSendService:
             # report link is appended so the (LTR) URL stays outside the wrapper.
             body = self._apply_direction(body, subtype)
 
-            body = self._append_report_link(
-                body, subtype, report, can_reply=bool(integration and integration.get("inbound"))
-            )
+            if outside_sender is not None:
+                body = self._append_sender_line(body, subtype, outside_sender)
+            else:
+                body = self._append_report_link(
+                    body, subtype, report, can_reply=bool(integration and integration.get("inbound"))
+                )
 
-            if agent_execution_id and not await self._claim_agent_delivery(
-                db, agent_execution_id, recipient
-            ):
+            claimed = True
+            if agent_execution_id:
+                async with self._db_lock:
+                    claimed = await self._claim_agent_delivery(db, agent_execution_id, recipient)
+            if not claimed:
                 return SendEmailOutput(
                     success=False,
                     recipient=recipient,
@@ -306,6 +353,8 @@ class EmailSendService:
                 message_id=message_id,
                 in_reply_to=in_reply_to,
                 references=references,
+                timeout=self.SEND_TIMEOUT_S,
+                preflight=preflight,
             )
 
             success = send_result.status == "sent"
@@ -337,6 +386,23 @@ class EmailSendService:
                     os.unlink(p)
                 except Exception:
                     pass
+
+    async def _integration_info(self, db, org_id) -> Optional[Dict[str, Any]]:
+        """`_email_integration_info`, read once per instance and organization."""
+        key = str(org_id or "")
+        if key not in self._integration:
+            self._integration[key] = await self._email_integration_info(db, org_id)
+        return self._integration[key]
+
+    async def _outbound_preflight(self, db, org_id, has_attachments: bool) -> Any:
+        """The transport for this organization, resolved once per instance."""
+        if has_attachments not in self._preflights:
+            from app.services.notification_service import notification_service
+
+            self._preflights[has_attachments] = await notification_service.preflight_outbound(
+                db, org_id, purpose="analyst", check_attachments=has_attachments,
+            )
+        return self._preflights[has_attachments]
 
     async def _email_integration_info(self, db, org_id) -> Optional[Dict[str, Any]]:
         """Return {"inbound": bool} if the org has an active Email integration, else None."""
@@ -403,6 +469,22 @@ class EmailSendService:
             )
         return f"{body}\n\n— {hint}\n{url}"
 
+    @staticmethod
+    def _append_sender_line(body: str, subtype: str, sender: Any) -> str:
+        """Footer for a reader outside the organization: who sent this.
+
+        They have no account, so a link into the app would be a dead end; the
+        sender's name and address tell them who to ask instead."""
+        name = (getattr(sender, "name", None) or "").strip()
+        email = (getattr(sender, "email", None) or "").strip()
+        who = f"{name} ({email})" if name and email else (name or email)
+        if not who:
+            return body
+        line = f"Sent on behalf of {who}."
+        if subtype == "html":
+            return f'{body}<hr><p style="color:#888;font-size:12px">{html.escape(line)}</p>'
+        return f"{body}\n\n— {line}"
+
     # ---- attachment resolution ----
 
     async def resolve_attachment(
@@ -423,13 +505,44 @@ class EmailSendService:
         stored snapshot exactly as before.
         """
         viewer = self._attachment_viewer(report, recipient)
+        if not self._reuse:
+            return await self._resolve_one(spec, db, report, organization, user, viewer, {})
+
+        # Reused across recipients: an attachment that does not depend on the
+        # reader is rendered once; one with identity-scoped rows once per
+        # reader. The files live until cleanup(), so no temp path is handed
+        # back for the caller to delete.
+        from app.services.artifact_payload import UNSCOPED
+
+        spec_key = (spec.ref_type, str(spec.ref_id), spec.format, spec.filename)
+        reader_key = "unscoped" if viewer is UNSCOPED else str(getattr(viewer, "id", None))
+        hit = self._attachments.get((spec_key, None)) or self._attachments.get((spec_key, reader_key))
+        if hit is None:
+            meta: Dict[str, Any] = {}
+            res, att_dict, temp_path = await self._resolve_one(
+                spec, db, report, organization, user, viewer, meta,
+            )
+            if temp_path:
+                self._kept_temp_paths.append(temp_path)
+            hit = (res, att_dict)
+            shared = meta.get("identity_scoped") is False
+            self._attachments[(spec_key, None if shared else reader_key)] = hit
+        res, att_dict = hit
+        return res.model_copy(), att_dict, None
+
+    async def _resolve_one(
+        self, spec, db, report, organization, user, viewer, meta: Dict[str, Any],
+    ) -> Tuple[SendEmailAttachmentResult, Optional[Dict[str, Any]], Optional[str]]:
+        """Resolve one spec for one reader. ``meta["identity_scoped"]`` is set
+        to False when the result is the same for every reader."""
         res = SendEmailAttachmentResult(ref_type=spec.ref_type, ref_id=spec.ref_id, success=False)
         try:
             if spec.ref_type in ("visualization", "query"):
-                return await self._resolve_tabular(spec, db, report, organization, res, viewer=viewer)
+                return await self._resolve_tabular(spec, db, report, organization, res, viewer=viewer, meta=meta)
             if spec.ref_type == "artifact":
-                return await self._resolve_artifact(spec, db, report, res, viewer=viewer)
+                return await self._resolve_artifact(spec, db, report, res, viewer=viewer, meta=meta)
             if spec.ref_type == "file":
+                meta["identity_scoped"] = False
                 return await self._resolve_file(spec, db, report, organization, res, user)
             res.error = f"Unknown ref_type '{spec.ref_type}'"
             return res, None, None
@@ -476,7 +589,7 @@ class EmailSendService:
                 cache[key] = False
         return cache[key]
 
-    async def _resolve_tabular(self, spec, db, report, organization, res, viewer: Any = _UNSET):
+    async def _resolve_tabular(self, spec, db, report, organization, res, viewer: Any = _UNSET, meta: Optional[Dict[str, Any]] = None):
         """visualization_id / query_id -> CSV or XLSX of the underlying step data."""
         from sqlalchemy import select
         from app.models.visualization import Visualization
@@ -543,7 +656,12 @@ class EmailSendService:
         from app.services.artifact_payload import UNSCOPED
         from app.services.report_bursting import identity_scoped_step_ids
 
-        if viewer is not UNSCOPED and str(step.id) in await identity_scoped_step_ids(db, [str(step.id)]):
+        scoped = False
+        if viewer is not UNSCOPED or self._reuse:
+            scoped = str(step.id) in await identity_scoped_step_ids(db, [str(step.id)])
+            if meta is not None:
+                meta["identity_scoped"] = scoped
+        if viewer is not UNSCOPED and scoped:
             # Identity-scoped rows: the stored snapshot is the owner's slice.
             from app.services.viewer_data_policy import resolve_step_data
 
@@ -586,7 +704,7 @@ class EmailSendService:
         res.success = True
         return res, _att_dict(temp_path, filename, maintype, subtype), temp_path
 
-    async def _resolve_artifact(self, spec, db, report, res, viewer: Any = _UNSET):
+    async def _resolve_artifact(self, spec, db, report, res, viewer: Any = _UNSET, meta: Optional[Dict[str, Any]] = None):
         """artifact_id -> PPTX (slides) or PDF (page)."""
         from app.models.artifact import ArtifactVersion
 
@@ -608,7 +726,12 @@ class EmailSendService:
 
         from app.services.artifact_payload import UNSCOPED
 
-        personal = viewer is not UNSCOPED and await _artifact_identity_scoped(db, artifact)
+        scoped = False
+        if viewer is not UNSCOPED or self._reuse:
+            scoped = await _artifact_identity_scoped(db, artifact)
+            if meta is not None:
+                meta["identity_scoped"] = scoped
+        personal = viewer is not UNSCOPED and scoped
         if personal and not await self._viewer_copy_ready(db, report, viewer):
             res.error = PERSONAL_DATA_WITHHELD
             return res, None, None

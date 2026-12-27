@@ -6215,6 +6215,24 @@
       "htmlTooLarge": "הקובץ ארוך מדי (יותר מ-100,000 תווים).",
       "htmlReadFailed": "לא ניתן היה לקרוא את הקובץ."
     },
+    "notifyRecipients": {
+      "heading": "שליחת מיילים לאנשים מחוץ לארגון",
+      "description": "כברירת מחדל ה-AI שולח התראות רק לחברי הארגון. אישור דומיין מאפשר לו לשלוח מיילים גם לאנשים בדומיין הזה שאין להם חשבון כאן, למשל עמיתים שלא משתמשים ב-BOW.",
+      "enableLabel": "אפשר דומיינים מאושרים",
+      "enableOn": "כשחבר ארגון מבקש, ה-AI יכול לשלוח מייל לכל כתובת בדומיינים שלמטה.",
+      "enableOff": "ה-AI שולח התראות רק לחברים ולהזמנות ממתינות.",
+      "domainsLabel": "דומיינים מאושרים",
+      "domainsHint": "התאמה מדויקת בלבד: בלי תווים כלליים, ותת-דומיינים אינם כלולים. אנשים בדומיינים האלה מקבלים את המייל ואת הנתונים המצורפים, בלי קישור ל-BOW ובלי התראה באפליקציה.",
+      "domainPlaceholder": "acme.com",
+      "add": "הוסף",
+      "removeDomainAria": "הסר את {domain}",
+      "invalidDomain": "\"{domain}\" אינו דומיין תקין.",
+      "addDomainFirst": "יש להוסיף לפחות דומיין אחד לפני ההפעלה.",
+      "note": "כל הודעה שנשלחת למישהו מחוץ לארגון נרשמת ביומן הביקורת.",
+      "save": "שמור",
+      "saving": "שומר…",
+      "saveFailed": "לא ניתן היה לשמור את הדומיינים המאושרים."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "label": "אזור זמן של הארגון",
@@ -8314,7 +8332,9 @@
     "harness.decision_not_found": "ההחלטה לא נמצאה",
     "harness.decision_locked": "הארגון נעל את ההחלטה הזו; harness לא יכול לשנות אותה",
     "harness.decision_limit": "אפשר להגדיר כאן עד {limit} החלטות",
-    "harness.decision_target_invalid": "בחרו {what} מהארגון הזה"
+    "harness.decision_target_invalid": "בחרו {what} מהארגון הזה",
+    "organization.notify_domain_invalid": "\"{domain}\" אינו דומיין תקין.",
+    "organization.notify_domains_required": "יש להוסיף לפחות דומיין אחד לפני ההפעלה."
   },
   "email": {
     "dashboardShare": {

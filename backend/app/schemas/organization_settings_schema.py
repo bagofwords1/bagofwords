@@ -692,6 +692,16 @@ class OrgSmtpSchema(BaseModel):
     global_configured: bool = False
 
 
+class NotifyRecipientPolicySchema(BaseModel):
+    """Read/write shape for who the agent may notify outside the org's members.
+
+    While ``enabled``, an address on one of ``allowed_domains`` is accepted as a
+    ``notify`` recipient even though it has no account here (exact domain match).
+    """
+    enabled: bool = False
+    allowed_domains: List[str] = []
+
+
 class ConnectionAlertsUpdate(BaseModel):
     """Body for ``PUT /organization/connection-alerts``."""
     email_enabled: bool

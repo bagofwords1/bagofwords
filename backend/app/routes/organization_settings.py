@@ -22,6 +22,7 @@ from app.schemas.organization_settings_schema import (
     OrganizationSettingsUpdate,
     SignupPolicySchema,
     DefaultMemberRoleSchema,
+    NotifyRecipientPolicySchema,
     WelcomeEmailDraft,
     WelcomeEmailRendered,
     WelcomeEmailSettings,
@@ -368,6 +369,30 @@ async def update_signup_policy(
     organization: Organization = Depends(get_current_organization),
 ):
     return await settings_service.update_signup_policy(db, organization, current_user, policy)
+
+
+@router.get("/organization/notify-recipients", response_model=NotifyRecipientPolicySchema)
+@requires_permission('manage_settings')
+async def get_notify_recipient_policy(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Which outside email domains the agent may notify (off by default)."""
+    return await settings_service.get_notify_recipient_policy(db, organization, current_user)
+
+
+@router.put("/organization/notify-recipients", response_model=NotifyRecipientPolicySchema)
+@requires_permission('manage_settings')
+async def update_notify_recipient_policy(
+    policy: NotifyRecipientPolicySchema,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Set the outside domains the agent may notify.
+    Pass {"enabled": true, "allowed_domains": ["acme.com"]}."""
+    return await settings_service.update_notify_recipient_policy(db, organization, current_user, policy)
 
 
 @router.get("/organization/default-member-role", response_model=DefaultMemberRoleSchema)
