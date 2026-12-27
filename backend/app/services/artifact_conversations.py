@@ -42,6 +42,13 @@ outcome alone: a failure that a later lookup recovers, or a failed final sweep
 after every result was already sent whole, is not one.
 Its messages carry ``surface: "app"`` so the agent is told what the
 app shows; the bubble's do not.
+
+A connector tool that asks before it runs reaches the app as an ``approval``
+event (``status: "pending"``, repeated while it waits, then ``"closed"`` once
+the tool moves on), and
+as ``approvals`` on the in-progress assistant message in history, when the
+message was sent with approvals on (services/artifact_approvals.py). The app
+only learns that a tool waits; the page hosting it asks the viewer.
 """
 from __future__ import annotations
 
@@ -277,10 +284,16 @@ async def archive(db, thread: Report, organization, user) -> None:
     await db.commit()
 
 
-async def prepare_message(db, artifact, release, organization, user, thread: Report) -> dict:
+async def prepare_message(db, artifact, release, organization, user, thread: Report, *,
+                          approvals: bool = False) -> dict:
     """Re-apply the policy before a message: the agents (Auto re-resolved for
     this viewer, or the conversation's own subset, both ∩ what is allowed now),
-    the model, and the live context. Returns the platform context."""
+    the model, and the live context. Returns the platform context.
+    ``approvals``: this message's chat shows tool approvals and the viewer's
+    session may answer them (decided by the route, never by the app alone)."""
+    from app.services.artifact_approvals import CONTEXT_KEY
+
+    extra = {"surface": SURFACE, **({CONTEXT_KEY: True} if approvals else {})}
     allowed = await allowed_agent_ids(db, artifact, release, organization, user)
     narrowed = thread.focused_data_source_ids or None
     keep = [a for a in narrowed if a in set(allowed)] if narrowed else allowed
@@ -292,9 +305,8 @@ async def prepare_message(db, artifact, release, organization, user, thread: Rep
     await artifact_chat_service.sync_roster(db, thread, keep)
     await db.commit()
     if release is None:  # an editor trying the draft: no published rows to hand over
-        return {"source_report_title": artifact.title, "artifact_title": artifact.title, "scope": "agents",
-                "surface": SURFACE}
-    return {**await dashboard_chat.build_context(db, artifact, release, keep, user), "surface": SURFACE}
+        return {"source_report_title": artifact.title, "artifact_title": artifact.title, "scope": "agents", **extra}
+    return {**await dashboard_chat.build_context(db, artifact, release, keep, user), **extra}
 
 
 def _texts(blocks) -> tuple[str, list[str]]:
@@ -378,9 +390,12 @@ def timeline(blocks, redaction) -> list[dict]:
     return out
 
 
-async def messages(db, thread: Report, organization, user, *, limit: int, before: Optional[str]) -> dict:
+async def messages(db, thread: Report, organization, user, *, limit: int, before: Optional[str],
+                   approvals: bool = True) -> dict:
     """The thread's messages, oldest first. An assistant message carries its
-    tools and ``results``; after the answer ends, ``results_incomplete: true``
+    tools and ``results``; while it is in progress, ``approvals``: the tool
+    approvals it is waiting on (none when ``approvals`` is False: this viewer's
+    session may not answer them); after the answer ends, ``results_incomplete: true``
     when they could not all be produced: the lookup failed, one was lost to
     the message budget or could not be shaped, they were withheld because
     the PII settings could not be read, or a successful result tool has no
@@ -388,6 +403,7 @@ async def messages(db, thread: Report, organization, user, *, limit: int, before
     from app.services.artifact_conversation_results import (
         MAX_MESSAGE_RESULT_BYTES, budget_lost, fit_message, load_redaction, results_for,
     )
+    from app.services import artifact_approvals
     from app.services.completion_service import CompletionService
 
     raw = await CompletionService().get_completions_v2(db, str(thread.id), organization, user, limit=limit,
@@ -412,6 +428,8 @@ async def messages(db, thread: Report, organization, user, *, limit: int, before
                 "timeline": timeline(c.get("completion_blocks"), redaction),
                 "steps": _texts(c.get("completion_blocks"))[1], "tools": _tools(c.get("completion_blocks"), redaction)}
                if role == "assistant" else {}),
+            **({"approvals": artifact_approvals.pending(c.get("completion_blocks"), redaction)}
+               if role == "assistant" and approvals and c.get("status") == "in_progress" else {}),
         })
     assistant = [m for m in items if m["role"] == "assistant"]
     lost: set[str] = set()
@@ -457,6 +475,13 @@ class _ToolLine:
         self.block_id, self.te, self.status = block_id, te, status
 
 
+class _Approval:
+    """An ``approval`` line still to send: built and redacted on the way out."""
+
+    def __init__(self, payload: dict, block_id, te_id):
+        self.payload, self.block_id, self.te_id = payload, block_id, te_id
+
+
 class _Lookup:
     """Load the result of one tool execution of this message."""
 
@@ -482,8 +507,11 @@ class _Translator:
     stored). Then ``completed`` carries ``results_incomplete: true`` (the key
     is omitted otherwise, so complete answers keep the exact old shape)."""
 
-    def __init__(self, defer_seconds: float, thread_id: Optional[str] = None):
+    def __init__(self, defer_seconds: float, thread_id: Optional[str] = None, approvals: bool = False):
         from app.services.artifact_conversation_results import MAX_MESSAGE_RESULT_BYTES
+
+        self.approvals = approvals
+        self.asked: dict[str, Optional[str]] = {}  # approval sent as pending -> its tool execution
 
         self.defer_seconds = defer_seconds
         self.thread_id = thread_id
@@ -523,6 +551,7 @@ class _Translator:
 
         ops: list = []
         kind, data = evt.get("event"), evt.get("data") or {}
+        ops.extend(self._approval_ops(kind, data))
         if kind == "completion.started":
             self.message_id = data.get("system_completion_id")
             ops.append({"type": "started", "message_id": self.message_id, "prompt_id": evt.get("completion_id")})
@@ -584,6 +613,38 @@ class _Translator:
                         "message": str(data.get("error") or data.get("message") or "The answer failed")})
         return ops
 
+    def _approval_ops(self, kind, data: dict) -> list:
+        """A tool asking for approval (its one-shot ``tool.confirmation``, or
+        the keepalive that repeats it) is sent as pending, again on every
+        keepalive: the same line, so the stream is never silent for the whole
+        wait (a proxy's idle timeout would cut it while the viewer reads the
+        question). It is closed when that tool moves on: any later progress,
+        its end, its final block."""
+        if not self.approvals:
+            return []
+        payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+        te = (data.get("block") or {}).get("tool_execution") or {} if kind == "block.upsert" else {}
+        te_id = data.get("tool_execution_id") or te.get("id")
+        asking = None
+        if kind == "tool.confirmation":
+            asking = payload
+        elif kind == "tool.progress" and payload.get("stage") == "awaiting_approval":
+            asking = payload.get("confirmation") if isinstance(payload.get("confirmation"), dict) else {}
+        if asking is not None:
+            confirmation_id = asking.get("confirmation_id")
+            if not confirmation_id:
+                return []
+            self.asked[confirmation_id] = te_id
+            return [_Approval({**asking, "tool_execution_id": te_id}, data.get("block_id"), te_id)]
+        moved_on = (kind in ("tool.progress", "tool.finished")
+                    or (te and (te.get("status") or "") in ("success", "error", "cancelled", "stopped")))
+        if not moved_on or not te_id:
+            return []
+        closed = [c for c, asked_te in self.asked.items() if asked_te == te_id]
+        for c in closed:
+            del self.asked[c]
+        return [{"type": "approval", "id": c, "status": "closed"} for c in closed]
+
     def on_end(self, failed: Optional[BaseException]) -> Optional[dict]:
         """The SSE ended (``failed``: its read raised). Before the answer
         finished, that is an interruption."""
@@ -642,10 +703,12 @@ class _Translator:
                 **({"results_incomplete": True} if self.incomplete else {})}
 
 
-async def ndjson(sse: AsyncIterator, *, thread_id: str, organization_id: str) -> AsyncIterator[bytes]:
+async def ndjson(sse: AsyncIterator, *, thread_id: str, organization_id: str,
+                 approvals: bool = False) -> AsyncIterator[bytes]:
     """The completion's SSE stream as the artifact SDK's NDJSON events:
     started, tool, text_delta, text, thinking_delta, thinking, result, then completed (exactly once,
-    last) or error. Nothing follows completed or error.
+    last) or error. Nothing follows completed or error. With ``approvals``,
+    also approval (a tool asks; later closed).
 
     A ``result`` is a successful create_data of this message, loaded from the
     thread's own rows (artifact_conversation_results) when its tool's final
@@ -676,7 +739,7 @@ async def ndjson(sse: AsyncIterator, *, thread_id: str, organization_id: str) ->
         return (json.dumps(event, default=str) + "\n").encode()
 
     loop = asyncio.get_running_loop()
-    t = _Translator(RESULT_DEFER_SECONDS, thread_id)
+    t = _Translator(RESULT_DEFER_SECONDS, thread_id, approvals)
     redaction = None
     lookup_warned: set[tuple] = set()  # the lookups whose failure was already warned (repeats: debug)
 
@@ -752,6 +815,14 @@ async def ndjson(sse: AsyncIterator, *, thread_id: str, organization_id: str) ->
             shown = _tool_title(op.te, await redaction_once())
             return [line({"type": "tool", "id": op.block_id, "name": op.te.get("tool_name"), "title": shown,
                           "status": op.status, "detail": _tool_detail(op.te, await redaction_once())})]
+        if isinstance(op, _Approval):
+            from app.services import artifact_approvals
+
+            shown = artifact_approvals.public(op.payload, await redaction_once(), tool_id=op.block_id)
+            if shown is None:  # a kind an app cannot answer: it was never offered
+                t.asked.pop(op.payload.get("confirmation_id"), None)
+                return []
+            return [line({"type": "approval", "status": "pending", **shown})]
         return (await tool_lookup(op.te_id))[0]
 
     task = asyncio.create_task(pump())

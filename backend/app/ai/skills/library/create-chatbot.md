@@ -3,7 +3,7 @@ key: create-chatbot
 title: Build a chat assistant
 description: Use when building or editing an agent-powered chatbot artifact, embedded assistant, or branded chat widget for an ERP, ServiceNow, or another app.
 category: dashboard
-version: "1.1"
+version: "1.2"
 order: 27
 default_enabled: true
 modes: [chat]
@@ -135,6 +135,24 @@ verification output before editing again; an uploaded reference image is not
 proof of the current version's state. Finish with the artifact link, what works,
 and any remaining publishing or host setup. Do not promise an embed is ready
 until its real integration has been exercised.
+
+### Tool approvals
+
+A connector tool whose policy is "ask" pauses for the viewer. BOW itself asks,
+in a prompt drawn over the app by the page that hosts it; the app cannot draw
+that prompt or answer it, and there is nothing to build. It is offered where
+`chat.policy.approvals` is true: always for an app opened inside BOW; for an
+embedded app only after an administrator turns on "Viewers can approve tool
+calls" in the connected application's Embedding settings. Where it is false, a
+tool that asks is refused, so say that the action needs that setting rather
+than promising it. `ChatMessages` shows "Waiting for your approval" on the
+running answer (translate `labels.approval`); a custom list reads
+`message.approvals` (`{id, tool, name, title, summary, details, effect}`) or
+the stream's `approval` events (`status: 'pending'`, then `'closed'`) to show
+the same. Never build Allow / Deny buttons of your own or tell the viewer the
+app can approve for them. Reviews of built-in tools (lists, broadcasts,
+sandboxes) have no prompt in an app and end unanswered once their review time
+passes.
 
 ### Tool presentation and loading
 

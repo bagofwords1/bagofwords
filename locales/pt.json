@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Linhas por página"
     }
   },
+  "reportPrivacy": {
+    "lock": "Conversa privada",
+    "lockHint": "Esta conversa usou uma das suas conexões pessoais. O Monitoramento mostra aos outros que ela ocorreu, não o que foi dito."
+  },
   "traceModal": {
     "title": "Execução do agente",
     "reportId": "ID do relatório: {id}",
@@ -1976,6 +1980,16 @@
       "failed": "Não foi possível exportar o rastreamento"
     },
     "hiddenTurns": "{count} turno posterior oculto: ele ou um anterior usou um agente que você não gerencia | {count} turnos posteriores ocultos: eles ou um anterior usaram um agente que você não gerencia",
+    "privateContent": {
+      "title": "Conteúdo oculto: conexão privada",
+      "turnHint": "Este turno usou uma conexão privada. Só quem o executou pode lê-lo.",
+      "traceHint": "Você pode ver quais ferramentas foram executadas, o estado, a duração e o custo. A pergunta, a resposta e as entradas e resultados das ferramentas só são visíveis para quem o executou.",
+      "reveal": "Revelar conteúdo",
+      "revealHint": "Mostra o conteúdo desta execução e grava uma entrada de auditoria",
+      "revealed": "Revelado até você fechar esta janela. A revelação ficou no registro de auditoria.",
+      "revealFailed": "Não foi possível revelar esta execução.",
+      "conversationTitle": "Conversa privada"
+    },
     "contextColumns": {
       "ofTotal": "{shown} de {total} colunas",
       "allColumns": "{total} colunas",
@@ -4786,6 +4800,14 @@
         "enable_bow_help": {
           "name": "Ajuda do BOW",
           "description": "Permite que o agente responda a perguntas sobre o próprio BOW — como fazer algo, o que significa uma configuração ou permissão — com base na documentação incluída nesta versão. Somente no aplicativo web, em chat e treinamento; nunca no Slack, Teams, WhatsApp, e-mail ou aplicativos incorporados."
+        },
+        "allow_admin_private_content": {
+          "name": "Administradores totais podem ver conteúdo privado",
+          "description": "As execuções que usam uma conexão privada (uma caixa de e-mail, chat ou drive pessoal) mostram a pergunta, a resposta e os resultados das ferramentas no Monitoramento apenas a quem as executou. Ative para permitir que os administradores totais revelem uma dessas execuções, uma de cada vez. Cada revelação fica no registro de auditoria, e as pessoas veem esta configuração ao entrar em uma conexão privada."
+        },
+        "enforce_private_connectors": {
+          "name": "Manter os conectores pessoais privados no Monitoramento",
+          "description": "Os conectores pessoais (uma caixa de correio, chat, drive ou aplicativo em que cada pessoa entra por conta própria) começam privados: o Monitoramento mostra aos outros que uma conversa ocorreu, não o que foi dito. Ative para impor isso a todos os conectores pessoais e bloquear a configuração em cada conexão. As conversas que já usaram um deles também se tornam privadas."
         }
       },
       "retention": {
@@ -5281,6 +5303,24 @@
       "htmlHint": "Enviado como HTML com uma versão em texto simples automática. Scripts, formulários e quadros incorporados são removidos.",
       "htmlTooLarge": "O arquivo é longo demais (mais de 100.000 caracteres).",
       "htmlReadFailed": "Não foi possível ler o arquivo."
+    },
+    "notifyRecipients": {
+      "heading": "Enviar e-mails a pessoas fora da organização",
+      "description": "Por padrão, a IA só notifica membros desta organização. Aprove um domínio de e-mail para que ela também possa escrever a pessoas desse domínio que não têm conta aqui, como colegas que não usam o BOW.",
+      "enableLabel": "Permitir domínios aprovados",
+      "enableOn": "Quando um membro pede, a IA pode escrever a qualquer pessoa nos domínios abaixo.",
+      "enableOff": "A IA só notifica membros e convites pendentes.",
+      "domainsLabel": "Domínios aprovados",
+      "domainsHint": "Apenas correspondência exata: sem curingas, e os subdomínios não estão incluídos. As pessoas nestes domínios recebem o e-mail e os dados anexados, sem link para o BOW e sem notificação na aplicação.",
+      "domainPlaceholder": "acme.com",
+      "add": "Adicionar",
+      "removeDomainAria": "Remover {domain}",
+      "invalidDomain": "\"{domain}\" não é um domínio válido.",
+      "addDomainFirst": "Adicione pelo menos um domínio antes de ativar.",
+      "note": "Cada mensagem enviada a alguém de fora da organização fica registada no registo de auditoria.",
+      "save": "Guardar",
+      "saving": "A guardar…",
+      "saveFailed": "Não foi possível guardar os domínios aprovados."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -6188,6 +6228,23 @@
       "orgOffNote": "Os e-mails de alerta da organização estão desativados (Configurações → SMTP). Ative-os para controlar isso por conexão.",
       "saveFailed": "Não foi possível salvar a configuração."
     },
+    "monitoringLevel": {
+      "title": "Monitoramento",
+      "full": "Conteúdo completo",
+      "fullHint": "Os administradores e os gestores do agente podem abrir estas conversas no Monitoramento.",
+      "metadata": "Apenas metadados",
+      "metadataHint": "O Monitoramento mostra quem a executou, quando, as ferramentas usadas, o estado e o custo. A pergunta, a resposta e os resultados das ferramentas ficam com quem a executou.",
+      "revealOff": "Os administradores totais não podem abrir estas conversas. Um administrador total pode alterar isso em Configurações → IA.",
+      "revealOn": "Os administradores totais podem revelar estas conversas uma de cada vez. Cada revelação fica no registro de auditoria.",
+      "futureRuns": "Aplica-se às conversas a partir de agora. As que já são privadas continuam privadas.",
+      "enforced": "Sua organização mantém os conectores pessoais privados. Um administrador completo pode alterar isso em Configurações → IA.",
+      "saveFailed": "Não foi possível salvar a configuração de monitoramento."
+    },
+    "privacyNote": {
+      "full": "Os administradores e os gestores deste agente podem ver no Monitoramento as conversas que usam esta conexão.",
+      "metadata": "Privada: só você pode ler as conversas que usam esta conexão. O Monitoramento mostra aos outros que houve uma conversa, não o que foi dito.",
+      "metadataReveal": "Privada: o Monitoramento mostra aos outros que houve uma conversa, não o que foi dito. Os administradores totais podem revelar uma quando necessário, e cada revelação fica registrada."
+    },
     "stopFailed": "Não foi possível parar a indexação",
     "indexingProgressKept": "{n} item(ns) já lidos são mantidos — a próxima reindexação continua a partir daí.",
     "indexingUnitsReused": "{n} reaproveitados da tentativa anterior",
@@ -6588,7 +6645,9 @@
     "harness.decision_not_found": "Decisão não encontrada",
     "harness.decision_locked": "A sua organização bloqueou esta decisão; um harness não pode alterá-la",
     "harness.decision_limit": "Aqui podem ser definidas no máximo {limit} decisões",
-    "harness.decision_target_invalid": "Escolha {what} desta organização"
+    "harness.decision_target_invalid": "Escolha {what} desta organização",
+    "organization.notify_domain_invalid": "\"{domain}\" não é um domínio válido.",
+    "organization.notify_domains_required": "Adicione pelo menos um domínio antes de ativar."
   },
   "email": {
     "dashboardShare": {
@@ -7444,6 +7503,9 @@
       "expandRow": "Mostrar chamadas de ferramentas",
       "pivotReport": "Mostrar esta conversa",
       "openReport": "Abrir relatório",
+      "privateContent": "Conteúdo privado",
+      "privateContentHelp": "Esta execução usou uma conexão privada. Só quem a executou pode ler a pergunta e os resultados.",
+      "privateConversation": "Conversa privada",
       "turnOf": "turno {n} de {m}",
       "nFailed": "{n} com falha",
       "feedbackPositive": "Positivo",
@@ -7463,7 +7525,10 @@
       "unindexedNote": "{n} execuções ainda não indexadas",
       "unindexedHelp": "A varredura ainda está indexando execuções antigas. Custo, tokens, ferramentas e notas aparecem conforme são indexados.",
       "openCall": "Abrir esta chamada no rastreamento",
-      "tableTitle": "Filtrar execuções que consultaram {table}"
+      "tableTitle": "Filtrar execuções que consultaram {table}",
+      "triedAgent": "Tentado, não atribuído à execução: {failed} de {calls} chamadas falharam ou voltaram vazias",
+      "pivotFolder": "Mostrar execuções desta pasta",
+      "triedAgentNoFailure": "Nenhuma chamada foi registada como falhada ou vazia. Este agente não foi atribuído à execução."
     },
     "title": "Monitoramento",
     "tabExplore": "Explorar",
@@ -10144,9 +10209,24 @@
       "doc": "Nenhum documento foi compartilhado com você ainda."
     }
   },
+  "artifactApproval": {
+    "target": "Executa em",
+    "truncated": "A chamada é mais longa do que o que é mostrado aqui. Recuse-a se não conseguir perceber o que faz.",
+    "title": "Aprovação necessária",
+    "more": "mais {count} em espera",
+    "unnamed": "Uma chamada de ferramenta",
+    "destructive": "Esta ação elimina ou substitui algo.",
+    "external": "Esta ação é visível fora do BOW.",
+    "details": "Detalhes",
+    "once": "A sua resposta aplica-se apenas a esta chamada.",
+    "allow": "Permitir",
+    "deny": "Recusar"
+  },
   "hostApps": {
     "newUserRole": "Novas pessoas entram como",
     "newUserRoleHelp": "Para contas criadas ao entrar por este aplicativo. Quem já tem uma conta mantém sua função.",
+    "toolApprovals": "Os utilizadores podem aprovar chamadas de ferramentas",
+    "toolApprovalsHelp": "Quando uma ferramenta pede autorização antes de ser executada, o BOW pergunta a quem usa uma app incorporada, por cima da app, e a decisão vale apenas para essa chamada. Desativado: as ferramentas que pedem autorização são recusadas nas apps incorporadas.",
     "newUserRoleApp": "Usuário de aplicativos",
     "newUserRoleAppHelp": "Pode usar os aplicativos compartilhados com ele, não o espaço de trabalho.",
     "newUserRoleMember": "Membro",

@@ -77,8 +77,8 @@ const chat = useConversation({conversationId, title}); // optional; chat.select(
 // ChatMessages/ChatMessage: showResults={false} hides tables/charts and their incomplete note (Markdown and steps stay).
 <ChatResult result={r}/> // one result alone: table always, chart only for a valid hint, truncation note
 // showThinking={true} shows message.thinking (kept in history if emitted) collapsed; default false. Hiding is not access control.
-// All take labels={{thinking,rowsShown,columnsShown,partial,incomplete,inProgress,steps,failed,toolDetails,stopped,olderMessages,jumpToLatest,send,stop,unavailable,authRequired,conversations,newConversation,rename,archive,archiveConfirm,cancel}}:
-//   their visible texts, English when missing: pass every one in the app's language ({shown} and {total} fill rowsShown/columnsShown).
+// All take labels={{thinking,rowsShown,columnsShown,partial,incomplete,inProgress,steps,failed,toolDetails,stopped,olderMessages,jumpToLatest,send,stop,unavailable,authRequired,conversations,newConversation,rename,archive,archiveConfirm,cancel,approval}}:
+//   visible texts, English when missing: pass all in the app's language ({shown} and {total} fill rowsShown/columnsShown).
 function App(){const chat=useConversation();
   return <div className="flex h-screen"><ChatThreads chat={chat}/><div className="flex min-w-0 flex-1 flex-col">
     <ChatMessages chat={chat} empty={<ChatSuggestions chat={chat} items={['Revenue by month?']}/>}/>

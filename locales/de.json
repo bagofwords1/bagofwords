@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Zeilen pro Seite"
     }
   },
+  "reportPrivacy": {
+    "lock": "Private Unterhaltung",
+    "lockHint": "Diese Unterhaltung hat eine Ihrer persönlichen Verbindungen verwendet. Das Monitoring zeigt anderen, dass sie stattgefunden hat, nicht was gesagt wurde."
+  },
   "traceModal": {
     "title": "Agentenausführung",
     "reportId": "Bericht-ID: {id}",
@@ -1976,6 +1980,16 @@
       "failed": "Trace konnte nicht exportiert werden"
     },
     "hiddenTurns": "{count} späterer Schritt ausgeblendet: er oder ein früherer nutzte einen Agenten, den Sie nicht verwalten | {count} spätere Schritte ausgeblendet: sie oder ein früherer nutzten einen Agenten, den Sie nicht verwalten",
+    "privateContent": {
+      "title": "Inhalt ausgeblendet: private Verbindung",
+      "turnHint": "Dieser Schritt hat eine private Verbindung verwendet. Nur die Person, die ihn ausgeführt hat, kann ihn lesen.",
+      "traceHint": "Sie sehen, welche Tools ausgeführt wurden, ihren Status, ihre Dauer und Kosten. Frage, Antwort sowie Tool-Eingaben und -Ergebnisse sind nur für die Person sichtbar, die sie ausgeführt hat.",
+      "reveal": "Inhalt offenlegen",
+      "revealHint": "Zeigt den Inhalt dieser Ausführung und schreibt einen Audit-Eintrag",
+      "revealed": "Offengelegt, bis Sie dieses Fenster schließen. Die Offenlegung wurde im Audit-Protokoll festgehalten.",
+      "revealFailed": "Diese Ausführung konnte nicht offengelegt werden.",
+      "conversationTitle": "Private Unterhaltung"
+    },
     "contextColumns": {
       "ofTotal": "{shown} von {total} Spalten",
       "allColumns": "{total} Spalten",
@@ -4786,6 +4800,14 @@
         "enable_bow_help": {
           "name": "BOW-Hilfe",
           "description": "Der Agent darf Fragen zu BOW selbst beantworten – wie etwas geht, was eine Einstellung oder Berechtigung bedeutet – anhand der mit dieser Version gelieferten Dokumentation. Nur in der Web-App, in Chat und Training; nie in Slack, Teams, WhatsApp, E-Mail oder eingebetteten Apps."
+        },
+        "allow_admin_private_content": {
+          "name": "Volladministratoren können private Inhalte sehen",
+          "description": "Ausführungen, die eine private Verbindung verwenden (persönliches Postfach, Chat oder Laufwerk), zeigen Frage, Antwort und Tool-Ergebnisse im Monitoring nur der Person, die sie ausgeführt hat. Aktivieren Sie dies, damit Volladministratoren eine solche Ausführung einzeln offenlegen können. Jede Offenlegung wird im Audit-Protokoll festgehalten, und Nutzer sehen diese Einstellung, wenn sie sich bei einer privaten Verbindung anmelden."
+        },
+        "enforce_private_connectors": {
+          "name": "Persönliche Konnektoren im Monitoring privat halten",
+          "description": "Persönliche Konnektoren (ein Postfach, Chat, Laufwerk oder eine App, bei denen sich jede Person selbst anmeldet) sind zunächst privat: Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht was gesagt wurde. Aktivieren Sie dies, um das für alle persönlichen Konnektoren zu erzwingen und die Einstellung an jeder Verbindung zu sperren. Unterhaltungen, die bereits einen verwendet haben, werden ebenfalls privat."
         }
       },
       "retention": {
@@ -5281,6 +5303,24 @@
       "htmlHint": "Wird als HTML mit automatisch erzeugter Nur-Text-Version gesendet. Skripte, Formulare und eingebettete Frames werden entfernt.",
       "htmlTooLarge": "Die Datei ist zu lang (über 100.000 Zeichen).",
       "htmlReadFailed": "Die Datei konnte nicht gelesen werden."
+    },
+    "notifyRecipients": {
+      "heading": "E-Mails an Personen außerhalb der Organisation",
+      "description": "Standardmäßig benachrichtigt die KI nur Mitglieder dieser Organisation. Geben Sie eine E-Mail-Domain frei, damit sie auch Personen dieser Domain schreiben kann, die hier kein Konto haben, etwa Kolleginnen und Kollegen, die BOW nicht nutzen.",
+      "enableLabel": "Freigegebene Domains zulassen",
+      "enableOn": "Auf Wunsch eines Mitglieds kann die KI jeder Person auf den folgenden Domains schreiben.",
+      "enableOff": "Die KI benachrichtigt nur Mitglieder und ausstehende Einladungen.",
+      "domainsLabel": "Freigegebene Domains",
+      "domainsHint": "Nur exakte Übereinstimmung: keine Platzhalter, Subdomains sind nicht eingeschlossen. Personen auf diesen Domains erhalten die E-Mail und angehängte Daten, ohne Link zu BOW und ohne Benachrichtigung in der App.",
+      "domainPlaceholder": "acme.com",
+      "add": "Hinzufügen",
+      "removeDomainAria": "{domain} entfernen",
+      "invalidDomain": "„{domain}“ ist keine gültige Domain.",
+      "addDomainFirst": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren.",
+      "note": "Jede Nachricht an eine Person außerhalb der Organisation wird im Audit-Log erfasst.",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "saveFailed": "Die freigegebenen Domains konnten nicht gespeichert werden."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -6188,6 +6228,23 @@
       "orgOffNote": "Organisationsweite Warnungs-E-Mails sind aus (Einstellungen → SMTP). Aktivieren Sie sie, um dies pro Verbindung zu steuern.",
       "saveFailed": "Einstellung konnte nicht gespeichert werden."
     },
+    "monitoringLevel": {
+      "title": "Monitoring",
+      "full": "Vollständiger Inhalt",
+      "fullHint": "Administratoren und die Verantwortlichen des Agenten können diese Unterhaltungen im Monitoring öffnen.",
+      "metadata": "Nur Metadaten",
+      "metadataHint": "Das Monitoring zeigt, wer sie ausgeführt hat, wann, welche Tools verwendet wurden, Status und Kosten. Frage, Antwort und Tool-Ergebnisse bleiben bei der Person, die sie ausgeführt hat.",
+      "revealOff": "Volladministratoren können diese Unterhaltungen nicht öffnen. Ein Volladministrator kann das unter Einstellungen → KI ändern.",
+      "revealOn": "Volladministratoren können diese Unterhaltungen einzeln offenlegen. Jede Offenlegung wird im Audit-Protokoll festgehalten.",
+      "futureRuns": "Gilt für Unterhaltungen ab jetzt. Bereits private Unterhaltungen bleiben privat.",
+      "enforced": "Ihre Organisation hält persönliche Konnektoren privat. Ein Volladministrator kann das unter Einstellungen → KI ändern.",
+      "saveFailed": "Die Monitoring-Einstellung konnte nicht gespeichert werden."
+    },
+    "privacyNote": {
+      "full": "Administratoren und die Verantwortlichen dieses Agenten sehen im Monitoring Unterhaltungen, die diese Verbindung verwenden.",
+      "metadata": "Privat: Nur Sie können Unterhaltungen lesen, die diese Verbindung verwenden. Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht deren Inhalt.",
+      "metadataReveal": "Privat: Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht deren Inhalt. Volladministratoren können bei Bedarf eine offenlegen, und jede Offenlegung wird protokolliert."
+    },
     "stopFailed": "Indexierung konnte nicht gestoppt werden",
     "indexingProgressKept": "{n} bereits gelesene Element(e) bleiben erhalten – die nächste Neuindexierung setzt dort fort.",
     "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen",
@@ -6588,7 +6645,9 @@
     "harness.decision_not_found": "Entscheidung nicht gefunden",
     "harness.decision_locked": "Ihre Organisation hat diese Entscheidung gesperrt; ein Harness kann sie nicht ändern",
     "harness.decision_limit": "Hier können höchstens {limit} Entscheidungen festgelegt werden",
-    "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation"
+    "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation",
+    "organization.notify_domain_invalid": "„{domain}“ ist keine gültige Domain.",
+    "organization.notify_domains_required": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren."
   },
   "email": {
     "dashboardShare": {
@@ -7444,6 +7503,9 @@
       "expandRow": "Tool-Aufrufe anzeigen",
       "pivotReport": "Diese Unterhaltung anzeigen",
       "openReport": "Bericht öffnen",
+      "privateContent": "Privater Inhalt",
+      "privateContentHelp": "Diese Ausführung hat eine private Verbindung verwendet. Nur die Person, die sie ausgeführt hat, kann Frage und Ergebnisse lesen.",
+      "privateConversation": "Private Unterhaltung",
       "turnOf": "Zug {n} von {m}",
       "nFailed": "{n} fehlgeschlagen",
       "feedbackPositive": "Positiv",
@@ -7463,7 +7525,10 @@
       "unindexedNote": "{n} Läufe noch nicht indiziert",
       "unindexedHelp": "Der Durchlauf indiziert noch ältere Läufe. Kosten, Tokens, Tools und Bewertungen erscheinen nach und nach.",
       "openCall": "Diesen Aufruf im Trace öffnen",
-      "tableTitle": "Auf Läufe filtern, die {table} abgefragt haben"
+      "tableTitle": "Auf Läufe filtern, die {table} abgefragt haben",
+      "triedAgent": "Versucht, dem Lauf nicht zugerechnet: {failed} von {calls} Aufrufen fehlgeschlagen oder leer",
+      "pivotFolder": "Läufe aus diesem Ordner anzeigen",
+      "triedAgentNoFailure": "Es wurden keine fehlgeschlagenen oder leeren Aufrufe erfasst. Dieser Agent wurde dem Lauf nicht zugerechnet."
     },
     "title": "Überwachung",
     "tabExplore": "Erkunden",
@@ -10144,9 +10209,24 @@
       "doc": "Noch keine Dokumente mit Ihnen geteilt."
     }
   },
+  "artifactApproval": {
+    "target": "Läuft auf",
+    "truncated": "Der Aufruf ist länger als hier angezeigt. Lehnen Sie ihn ab, wenn Sie nicht erkennen können, was er tut.",
+    "title": "Genehmigung erforderlich",
+    "more": "{count} weitere warten",
+    "unnamed": "Ein Tool-Aufruf",
+    "destructive": "Diese Aktion löscht oder überschreibt etwas.",
+    "external": "Diese Aktion ist außerhalb von BOW sichtbar.",
+    "details": "Details",
+    "once": "Ihre Antwort gilt nur für diesen einen Aufruf.",
+    "allow": "Erlauben",
+    "deny": "Ablehnen"
+  },
   "hostApps": {
     "newUserRole": "Neue Personen treten bei als",
     "newUserRoleHelp": "Für Konten, die bei der Anmeldung über diese Anwendung erstellt werden. Wer bereits ein Konto hat, behält seine Rolle.",
+    "toolApprovals": "Nutzer können Tool-Aufrufe genehmigen",
+    "toolApprovalsHelp": "Wenn ein Tool vor der Ausführung nachfragt, fragt BOW die Person in einer eingebetteten App über der App, und die Entscheidung gilt nur für diesen einen Aufruf. Aus: Tools, die nachfragen, werden in eingebetteten Apps abgelehnt.",
     "newUserRoleApp": "App-Benutzer",
     "newUserRoleAppHelp": "Kann die mit ihm geteilten Apps nutzen, nicht den Arbeitsbereich.",
     "newUserRoleMember": "Mitglied",

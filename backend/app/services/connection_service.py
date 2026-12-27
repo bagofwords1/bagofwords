@@ -37,6 +37,7 @@ from app.schemas.data_source_registry import (
     catalog_nouns_for,
 )
 from app.ee.audit.service import audit_service
+from app.services import private_content
 
 logger = logging.getLogger(__name__)
 
@@ -1039,6 +1040,7 @@ class ConnectionService:
         auth_policy: str = "system_only",
         allowed_user_auth_modes: list = None,
         member_bindings: Optional[dict] = None,
+        monitoring_level: Optional[str] = None,
     ) -> Connection:
         """Create a new connection with validation."""
         # The license first: without it, no config would be accepted.
@@ -1118,6 +1120,15 @@ class ConnectionService:
             existing_count = count_result.scalar() or 0
             connection_name = f"{type}-{existing_count + 1}"
 
+        # What Monitoring shows other people about runs on this connection.
+        # Unset: a personal connector (a mailbox, chat, drive or MCP preset each
+        # person signs in to) starts at "metadata", everything else at "full".
+        # Choosing anything else is a full admin's decision.
+        default_level = private_content.default_monitoring_level(type, auth_policy)
+        chosen_level = private_content.validate_level(monitoring_level) if monitoring_level else default_level
+        if chosen_level != default_level:
+            await private_content.require_level_change(db, organization, current_user, type, auth_policy, chosen_level)
+
         connection = Connection(
             name=connection_name,
             type=type,
@@ -1125,6 +1136,7 @@ class ConnectionService:
             auth_policy=auth_policy,
             allowed_user_auth_modes=allowed_user_auth_modes,
             member_bindings=member_bindings or None,
+            monitoring_level=chosen_level,
             organization_id=organization.id,
             is_active=True,
         )
@@ -1182,7 +1194,8 @@ class ConnectionService:
                 user_id=str(current_user.id),
                 resource_type="connection",
                 resource_id=str(connection.id),
-                details={"name": connection.name, "type": type, "auth_policy": auth_policy},
+                details={"name": connection.name, "type": type, "auth_policy": auth_policy,
+                         "monitoring_level": connection.monitoring_level},
             )
         except Exception:
             pass
@@ -1289,6 +1302,30 @@ class ConnectionService:
         _reject_unsafe_oauth_urls(updates.get("config"), updates.get("credentials"))
         _reject_unsafe_google_keys(updates.get("credentials"))
         connection = await self.get_connection(db, connection_id, organization)
+        previous_monitoring_level = connection.monitoring_level
+        was_private = private_content.connection_level(
+            connection, await private_content.connectors_enforced(db, organization.id),
+        ) == private_content.MONITORING_METADATA
+        if "monitoring_level" in updates:
+            if updates["monitoring_level"] is None:
+                updates.pop("monitoring_level")
+            else:
+                updates["monitoring_level"] = private_content.validate_level(updates["monitoring_level"])
+                _to_policy = updates.get("auth_policy") or connection.auth_policy
+                _to_type = updates.get("type", connection.type)
+                # Not a choice: the level this update would give it anyway, by
+                # making it a personal connector (see the default below).
+                _the_default = (
+                    updates["monitoring_level"] == private_content.MONITORING_METADATA
+                    and private_content.is_personal_connector(_to_type, _to_policy)
+                    and not private_content.is_personal_connector(connection.type, connection.auth_policy)
+                )
+                if updates["monitoring_level"] != connection.monitoring_level and not _the_default:
+                    # Who reads these runs in Monitoring: a full admin's decision,
+                    # not one that comes with managing the connection.
+                    await private_content.require_level_change(
+                        db, organization, current_user, updates.get("type", connection.type),
+                        updates.get("auth_policy") or connection.auth_policy, updates["monitoring_level"])
         if connection.active_company_policy is not None and {"config", "auth_policy"}.intersection(updates):
             raise HTTPException(409, "The destination and authentication mode of a protected connection are fixed")
         from app.services.fabric_company_policy import POLICY_CONNECTORS
@@ -1525,6 +1562,20 @@ class ConnectionService:
             # a pool pointed at the old host/credentials would keep serving.
             _invalidate_engine_pool(connection)
 
+        # A connector that becomes a personal one (its sign-in moved to each
+        # person) starts private, as a new one would. Keeping it open is a
+        # choice of its own, judged against the policy it ends up with: sending
+        # back the level it already had is not a way around the full-admin rule.
+        final_type = updates.get("type", connection.type)
+        final_policy = updates.get("auth_policy") or connection.auth_policy
+        if (private_content.is_personal_connector(final_type, final_policy)
+                and not private_content.is_personal_connector(connection.type, connection.auth_policy)):
+            if "monitoring_level" not in updates:
+                updates["monitoring_level"] = private_content.MONITORING_METADATA
+            elif updates["monitoring_level"] != private_content.MONITORING_METADATA:
+                await private_content.require_level_change(
+                    db, organization, current_user, final_type, final_policy, updates["monitoring_level"])
+
         for field, value in updates.items():
             if value is not None and hasattr(connection, field):
                 setattr(connection, field, value)
@@ -1557,6 +1608,23 @@ class ConnectionService:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Updated configuration is invalid: {validation_result.get('message')}"
+                )
+
+        # It is private now and was not: the runs that already used it close
+        # too, in the same transaction, so the level is never saved without
+        # them. A failure here saves nothing and the admin can try again.
+        if not was_private and private_content.connection_level(
+            connection, await private_content.connectors_enforced(db, organization.id),
+        ) == private_content.MONITORING_METADATA:
+            try:
+                await db.flush()
+                await private_content.backfill_private_runs(db, organization.id, [str(connection_id)], commit=False)
+            except Exception:
+                logger.exception("stamping past runs of connection %s failed; nothing saved", connection_id)
+                await db.rollback()
+                raise HTTPException(
+                    status_code=503,
+                    detail="Earlier conversations on this connection could not be made private, so nothing was saved. Try again.",
                 )
 
         try:
@@ -1592,6 +1660,21 @@ class ConnectionService:
                 )
             except Exception:
                 pass
+            # Who can read these runs in Monitoring changed: its own entry.
+            if connection.monitoring_level != previous_monitoring_level:
+                try:
+                    await audit_service.log(
+                        db=db,
+                        organization_id=str(organization.id),
+                        action=private_content.AUDIT_LEVEL_CHANGED,
+                        user_id=str(current_user.id),
+                        resource_type="connection",
+                        resource_id=str(connection_id),
+                        details={"name": connection.name, "from": previous_monitoring_level,
+                                 "to": connection.monitoring_level},
+                    )
+                except Exception:
+                    pass
 
             # Re-fetch with eager loading to avoid lazy load issues in async context
             return await self.get_connection(db, connection_id, organization)

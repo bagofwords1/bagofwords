@@ -680,6 +680,9 @@
       </UModal>
     </Teleport>
     <RunJobHistoryModal v-if="!verificationPreview" v-model="runHistoryOpen" :base="`/reports/${encodeURIComponent(reportId)}`" />
+    <!-- A tool of the editor's chat with the app they are building asks before
+         it runs: decided here, never inside the app's frame. -->
+    <ArtifactApprovalPrompt :pending="runtime.approvals.value" :answer-approval="runtime.answerApproval" />
   </div>
 </template>
 
@@ -693,6 +696,7 @@ import { artifactSandbox } from '~/utils/artifactSandbox'
 import { useMyFetch as useApplicationFetch } from '~/composables/useMyFetch';
 import DashboardSettingsModal from './DashboardSettingsModal.vue';
 import ArtifactActivityLog from './ArtifactActivityLog.vue';
+import ArtifactApprovalPrompt from './ArtifactApprovalPrompt.vue';
 import DashboardStart from './DashboardStart.vue';
 import NewerVersionOverlay from './NewerVersionOverlay.vue';
 import { useVisiblePoll } from '~/composables/useVisiblePoll';

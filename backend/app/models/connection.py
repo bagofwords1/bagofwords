@@ -78,6 +78,13 @@ class Connection(BaseSchema):
     # Authentication policy
     auth_policy = Column(String, nullable=False, default="system_only")  # system_only, user_required
     allowed_user_auth_modes = Column(JSON, nullable=True, default=None)
+    # What Monitoring shows other people about runs that used this connection:
+    # "full" (everything) or "metadata" (who/when/status/tools/cost only; the
+    # prompt, answer, tool arguments and results stay with the person who ran
+    # it). Stamped on the run when it executes (agent_executions.content_private),
+    # so changing it later never re-exposes or re-hides past runs.
+    # See app/services/private_content.py.
+    monitoring_level = Column(String(16), nullable=False, default="full", server_default="full")
     # "member_mapped" per-user auth: {credential_field: member_attribute_key}.
     # Each bound field takes the member's admin-set attribute at query time
     # instead of the value saved on the connection (e.g. Qlik user_id ->

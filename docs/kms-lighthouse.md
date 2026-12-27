@@ -28,8 +28,8 @@ Create a connection of type **KMS Lighthouse** and fill in:
 | Gateway headers (under Advanced settings) | `gateway_headers` | none | Fixed HTTP headers sent on every request, for a tenant that is reached through an API gateway. See [Behind an API gateway](#behind-an-api-gateway). |
 
 `index_mode` is `none` (live only) for every variant but the secret key, whose
-form shows it together with the hash formula, the token lifetime and when each
-person's file list is built. The base URL goes
+form shows it together with where the token is sent, the token lifetime and when
+each person's file list is built. The base URL goes
 through the platform egress check like every other connector's destination.
 
 **The account.** Ask the KMS administrator for a KMS account that may use the
@@ -136,18 +136,20 @@ and BOW signs each person in with it, by the email they log in to BOW with.
   (an administrator can), and only when it is verified. An unverified email is
   refused before any call to KMS. The email must be the one KMS knows the user by.
 - **A member KMS does not know** reads nothing. KMS answers a refused hash with a
-  bare 400, so the message names every cause: no KMS user with that email, a
-  wrong secret key, or a wrong hash formula. The refusal is remembered for 15
+  bare 400, so the message names both causes: no KMS user with that email, or a
+  wrong secret key. The refusal is remembered for 15
   minutes on a status-only row (no secret); **Check access** in the connection's
   detail dialog retries at once.
-- **Hash formula** (`hash_formula`). The PDF does not give the formula, so the
-  connection offers six: HMAC-MD5 or HMAC-SHA256 keyed with the secret key over
-  `secret key + email + timestamp` or `email + timestamp`, HMAC-MD5 over
-  `name + secret key + email + timestamp` (the member's BOW display name, also
-  sent as `name`), and plain MD5 over `email + secret key + timestamp`. The parts
-  are joined with no separator, the timestamp is Unix seconds, and the result is
-  lower-case hex. The default is HMAC-MD5 over `secret key + email + timestamp`.
-  None is confirmed by KMS: pick the one a Test connection accepts.
+- **The hash.** HMAC-SHA256 of the string `email:timestamp`, keyed with the
+  secret key (a GUID), sent as lower-case hex; the timestamp is Unix seconds as
+  text. This is the formula in KMS's integration notes (the Public API document
+  does not state it). It has not been run against a real tenant yet.
+- **Send token as** (`token_placement`). Where the token KMS issues goes on later
+  calls: the `Authorization: Bearer` header (the default, as in the Public API
+  document) or a `token` URL parameter (as in KMS's integration notes). A tenant
+  accepts one. With the wrong one, Test connection reports that KMS accepted the
+  login but refused its session, and says to change this setting. In the URL the
+  token can be logged by KMS, a firewall or a proxy; BOW never logs it.
 - **One hash per login.** Every login builds a new hash from a new timestamp (one
   second later when the same second was already used), so a hash is never sent
   twice.
@@ -157,7 +159,7 @@ and BOW signs each person in with it, by the email they log in to BOW with.
   pool only (see [Sessions and the login hold](#sessions-and-the-login-hold)):
   nothing is persisted, so each worker process logs a person in once.
 - **Test connection** runs as the admin who presses it, with one login. It proves
-  the key and formula for that one email, not that other members exist in KMS.
+  the key and the token setting for that one email, not that other members exist in KMS.
 - **With no signed-in person** (a health sweep, shared indexing) there is nobody
   to sign in as, so no client is built and no call is made.
 
@@ -668,8 +670,6 @@ KMS-specific follow-ups:
 
 ## Not supported
 
-- A hash formula outside the six offered (see
-  [Secret key sign-in](#secret-key-sign-in)): KMS has not published its formula.
 - A content (full-text) index: a person's file list holds titles and folders only.
 - KMS AI answers (`/ai_answers`), suggest, categories, and global filters as a
   search option (Test connection only uses that call to check Layout ID).

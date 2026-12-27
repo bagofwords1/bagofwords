@@ -230,7 +230,8 @@ async def get_trace_data(
 ):
     """Get detailed trace data for debugging"""
     await scope.assert_report_visible(db, report_id)
-    _result = await console_service.get_trace_data(db, organization, report_id, completion_id)
+    _result = await console_service.get_trace_data(
+        db, organization, report_id, completion_id, viewer_id=str(current_user.id))
     await release_request_db(db)
     return _result
 
@@ -323,6 +324,7 @@ async def diagnosis_runs(
     try:
         params.folder_report_ids = scope.readable_folders
         params.decision_detail = await may_see_decision_detail(db, current_user, organization)
+        params.viewer_id = str(current_user.id)
         _result = await diagnosis_service.run_query(db, str(organization.id), scope.data_source_ids, params)
     except (BadQuery, BadRequest) as exc:
         raise _diag_error(exc)
@@ -341,8 +343,9 @@ async def diagnosis_tool_calls(
     """Tool calls for the runs on one page, keyed by run id. Runs outside the
     caller's scope are silently absent."""
     ids = [r.strip() for r in run_ids.split(",") if r.strip()]
-    _result = await diagnosis_service.tool_calls(db, str(organization.id), scope.data_source_ids, ids, scope.readable_folders,
-        decision_detail=await may_see_decision_detail(db, current_user, organization))
+    _result = await diagnosis_service.tool_calls(
+        db, str(organization.id), scope.data_source_ids, ids, scope.readable_folders,
+        decision_detail=await may_see_decision_detail(db, current_user, organization), viewer_id=str(current_user.id))
     await release_request_db(db)
     return _result
 
@@ -361,6 +364,7 @@ async def diagnosis_facets(
     try:
         params.folder_report_ids = scope.readable_folders
         params.decision_detail = await may_see_decision_detail(db, current_user, organization)
+        params.viewer_id = str(current_user.id)
         _result = await diagnosis_service.facets(db, str(organization.id), scope.data_source_ids, field_name, params, prefix)
     except (BadQuery, BadRequest) as exc:
         raise _diag_error(exc)

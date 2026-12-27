@@ -1966,6 +1966,10 @@
       "rowsPerPage": "Rows per page"
     }
   },
+  "reportPrivacy": {
+    "lock": "Private conversation",
+    "lockHint": "This conversation used one of your personal connections. Monitoring shows other people that it ran, not what was said."
+  },
   "traceModal": {
     "title": "Agent Execution",
     "reportId": "Report ID: {id}",
@@ -2123,6 +2127,16 @@
       "failed": "Couldn't export the trace"
     },
     "hiddenTurns": "{count} later turn hidden: it or an earlier turn reached an agent you don't manage | {count} later turns hidden: they or an earlier turn reached an agent you don't manage",
+    "privateContent": {
+      "title": "Content hidden: private connection",
+      "turnHint": "This turn used a private connection. Only the person who ran it can read it.",
+      "traceHint": "You can see which tools ran, their status, timing and cost. The prompt, answer, tool inputs and results are visible only to the person who ran it.",
+      "reveal": "Reveal content",
+      "revealHint": "Shows this run's content and writes an audit entry",
+      "revealed": "Revealed until you close this window. The reveal was written to the audit log.",
+      "revealFailed": "Couldn't reveal this run.",
+      "conversationTitle": "Private conversation"
+    },
     "contextColumns": {
       "ofTotal": "{shown} of {total} columns",
       "allColumns": "{total} columns",
@@ -4919,6 +4933,24 @@
       "htmlTooLarge": "The file is too long (over 100,000 characters).",
       "htmlReadFailed": "Couldn't read the file."
     },
+    "notifyRecipients": {
+      "heading": "Email people outside the organization",
+      "description": "By default the AI only notifies members of this organization. Approve an email domain to let it also email people on that domain who have no account here, such as colleagues who don't use BOW.",
+      "enableLabel": "Allow approved domains",
+      "enableOn": "When a member asks, the AI can email anyone on the domains below.",
+      "enableOff": "The AI only notifies members and pending invites.",
+      "domainsLabel": "Approved domains",
+      "domainsHint": "Exact match only: no wildcards, and subdomains are not included. People on these domains get the email and any attached data, with no link into BOW and no in-app notification.",
+      "domainPlaceholder": "acme.com",
+      "add": "Add",
+      "removeDomainAria": "Remove {domain}",
+      "invalidDomain": "\"{domain}\" isn't a valid domain.",
+      "addDomainFirst": "Add at least one domain before turning this on.",
+      "note": "Every message sent to someone outside the organization is recorded in the audit log.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saveFailed": "Couldn't save the approved domains."
+    },
     "workspacePlaceholder": "Workspace name",
     "changeIcon": "Change Icon",
     "uploadIconButton": "Upload Icon",
@@ -5335,6 +5367,14 @@
         "allow_public_sharing": {
           "name": "Public link sharing",
           "description": "Allow dashboards and conversations to be shared with anyone who has the link, including people outside the organization. When off, links that are already public only open for signed-in members of this organization; turning it back on restores them."
+        },
+        "allow_admin_private_content": {
+          "name": "Full admins can view private content",
+          "description": "Runs that use a private connection (a personal mailbox, chat or drive) show their prompt, answer and tool results in Monitoring only to the person who ran them. Turn this on to let full admins reveal such a run, one at a time. Every reveal is written to the audit log, and people see this setting when they sign in to a private connection."
+        },
+        "enforce_private_connectors": {
+          "name": "Keep personal connectors private in Monitoring",
+          "description": "Personal connectors (a mailbox, chat, drive or app that each person signs in to themselves) start private: Monitoring shows other people that a conversation ran, not what it said. Turn this on to enforce that for every personal connector and lock the setting on each connection. Conversations that already used one become private too."
         },
         "mcp_enabled": {
           "name": "MCP",
@@ -7938,6 +7978,23 @@
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
     },
+    "monitoringLevel": {
+      "title": "Monitoring",
+      "full": "Full content",
+      "fullHint": "Admins and the agent's managers can open these conversations in Monitoring.",
+      "metadata": "Metadata only",
+      "metadataHint": "Monitoring shows who ran it, when, the tools used, status and cost. The prompt, answer and tool results stay with the person who ran it.",
+      "revealOff": "Full admins cannot open these conversations. A full admin can change that in Settings → AI.",
+      "revealOn": "Full admins can reveal one of these conversations at a time. Every reveal is written to the audit log.",
+      "futureRuns": "Applies to conversations from now on. Conversations that are already private stay private.",
+      "enforced": "Your organization keeps personal connectors private. A full admin can change that in Settings → AI.",
+      "saveFailed": "Couldn't save the monitoring setting."
+    },
+    "privacyNote": {
+      "full": "Admins and this agent's managers can see conversations that use this connection in Monitoring.",
+      "metadata": "Private: only you can read conversations that use this connection. Monitoring shows others that a conversation ran, not what was said.",
+      "metadataReveal": "Private: Monitoring shows others that a conversation ran, not what was said. Full admins can reveal one when needed, and every reveal is logged."
+    },
     "stopFailed": "Couldn't stop indexing",
     "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
     "indexingUnitsReused": "{n} reused from the previous attempt",
@@ -8389,7 +8446,9 @@
     "harness.decision_not_found": "Decision not found",
     "harness.decision_locked": "Your organization locked this decision; a harness cannot change it",
     "harness.decision_limit": "At most {limit} decisions can be set here",
-    "harness.decision_target_invalid": "Choose {what} from this organization"
+    "harness.decision_target_invalid": "Choose {what} from this organization",
+    "organization.notify_domain_invalid": "\"{domain}\" isn't a valid domain.",
+    "organization.notify_domains_required": "Add at least one domain before turning this on."
   },
   "email": {
     "dashboardShare": {
@@ -9352,6 +9411,9 @@
       "expandRow": "Show tool calls",
       "pivotReport": "Show this conversation",
       "openReport": "Open report",
+      "privateContent": "Private content",
+      "privateContentHelp": "This run used a private connection. Only the person who ran it can read the prompt and results.",
+      "privateConversation": "Private conversation",
       "turnOf": "turn {n} of {m}",
       "nFailed": "{n} failed",
       "feedbackPositive": "Positive",
@@ -9374,7 +9436,10 @@
       "tableTitle": "Filter to runs that queried {table}",
       "viaHostApp": "Through a host application (embedded)",
       "viaOauthApp": "Through an OAuth app",
-      "removedApp": "Removed app"
+      "removedApp": "Removed app",
+      "triedAgent": "Tried, not credited to the run: {failed} of {calls} calls failed or came back empty",
+      "pivotFolder": "Show runs from this folder",
+      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run."
     },
     "title": "Monitoring",
     "tabExplore": "Explore",
@@ -11387,6 +11452,19 @@
       "allowPopupsHelp": "By default, links and buttons in this dashboard can't open new tabs or pop-up windows. Turn this on to allow it."
     }
   },
+  "artifactApproval": {
+    "target": "Runs on",
+    "truncated": "The call is longer than what is shown here. Deny it if you cannot tell what it does.",
+    "title": "Approval needed",
+    "more": "{count} more waiting",
+    "unnamed": "A tool call",
+    "destructive": "This action deletes or overwrites something.",
+    "external": "This action is visible outside BOW.",
+    "details": "Details",
+    "once": "Your answer applies to this one call.",
+    "allow": "Allow",
+    "deny": "Deny"
+  },
   "hostApps": {
     "title": "Host applications",
     "subtitle": "External systems, such as your ERP, ServiceNow or a portal, that may show dashboards and apps and sign their users in. Add one per system; each dashboard picks them in its Embed settings.",
@@ -11440,6 +11518,8 @@
     "backendExampleHelp": "Sign one assertion per sign-in, for the user your application has signed in:",
     "newUserRole": "New people join as",
     "newUserRoleHelp": "For accounts created by signing in through this application. People who already have an account keep their role.",
+    "toolApprovals": "Viewers can approve tool calls",
+    "toolApprovalsHelp": "When a tool asks before it runs, the person using an embedded app is asked by BOW, on top of the app, and decides for that one call. Off: tools that ask are refused in embedded apps.",
     "newUserRoleApp": "App user",
     "newUserRoleAppHelp": "Can use the apps shared with them, not the workspace.",
     "newUserRoleMember": "Member",

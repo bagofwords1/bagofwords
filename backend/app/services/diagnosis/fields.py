@@ -76,6 +76,8 @@ FIELDS: List[FieldSpec] = [
               values=("success", "error", "in_progress", "stale", "sigkill"), facetable=True),
     FieldSpec("user", "text", RUN, "Who ran it (name or email)", facetable=True),
     FieldSpec("agent", "text", RUN, "Agent (data source) the run drew on", facetable=True),
+    FieldSpec("folder", "text", RUN, "Agent folder the run started in, or that holds an agent it drew on "
+              "(subfolders included)"),
     FieldSpec("platform", "enum", RUN, "Where the prompt came from",
               values=("web", "slack", "teams", "email", "mcp", "api"), facetable=True),
     FieldSpec("feedback", "enum", RUN, "User feedback on the answer", values=("positive", "negative", "none"), facetable=True),

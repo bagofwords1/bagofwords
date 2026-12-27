@@ -9,6 +9,7 @@ from app.ai.tools.schemas.send_email import (
     EMAIL_HTML_RULES,
     EMAIL_BODY_FORMAT_RULE,
 )
+from app.services.notify_recipient_policy import MAX_RECIPIENTS
 
 
 class NotifyInput(BaseModel):
@@ -22,14 +23,15 @@ class NotifyInput(BaseModel):
 
     recipients: List[str] = Field(
         default_factory=list,
-        max_length=20,
+        max_length=MAX_RECIPIENTS,
         description=(
-            "Email addresses of the ORG MEMBERS to notify. Each must belong to a "
-            "member (or pending invite) of the current organization — arbitrary "
-            "outside addresses are rejected. You (the requesting user) are always "
-            "included automatically, so leave this empty to notify only yourself. "
-            "Use the address the user gave you or one already visible in context; "
-            "do not guess."
+            f"Email addresses of the people to notify (up to {MAX_RECIPIENTS}). Each must "
+            "belong to a member (or pending invite) of the current organization, or be "
+            "on an email domain the organization's admins approved for notifications — "
+            "any other address is rejected and listed back in 'rejected'. You (the "
+            "requesting user) are always included automatically, so leave this empty "
+            "to notify only yourself. Use the address the user gave you or one already "
+            "visible in context; do not guess."
         ),
     )
     subject: str = Field(
@@ -68,6 +70,10 @@ class NotifyRecipientResult(BaseModel):
     email: str
     name: Optional[str] = None
     is_self: bool = False
+    external: bool = Field(
+        default=False,
+        description="Not a member: an address on a domain the org approved. Email only, no in-app copy.",
+    )
     delivered: List[str] = Field(default_factory=list, description="Channels that succeeded, e.g. ['in_app','email'].")
     failed: List[str] = Field(default_factory=list, description="Channels that were attempted but failed.")
     error: Optional[str] = None
@@ -81,6 +87,9 @@ class NotifyOutput(BaseModel):
     results: List[NotifyRecipientResult] = Field(default_factory=list)
     rejected: List[str] = Field(
         default_factory=list,
-        description="Requested addresses that are not members of this org and were not notified.",
+        description=(
+            "Requested addresses that were not notified: neither a member of this org "
+            "nor on a domain its admins approved for notifications."
+        ),
     )
     error: Optional[str] = None

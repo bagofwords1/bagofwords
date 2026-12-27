@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import String, and_, cast, exists, func, not_, or_, select
+from sqlalchemy import String, and_, cast, exists, func, literal, not_, or_, select
 from sqlalchemy.sql import ColumnElement
 
 from app.models.agent_execution import AgentExecution as AE
@@ -43,6 +43,11 @@ from app.services.memory_privacy import MEMORY_TOOL_NAMES as _MEMORY_TOOLS
 class CompileContext:
     now: datetime  # UTC naive
     tz_offset_minutes: int = 0
+    # Who is asking. A term that reads run content (prompt text, report title,
+    # tool arguments, results, errors, table names) never matches a run whose
+    # content is private to someone else, so a search cannot probe it. None =
+    # nobody's own runs: every private run is closed to content terms.
+    viewer_id: Optional[str] = None
     # The chat's BOW source (bow_source_service), not the console search:
     # a bare id (uuid) searches the id columns, not prose; text searches skip
     # memory calls (private to their owner). The console keeps its behavior.
@@ -56,6 +61,45 @@ class CompileContext:
     # (app/core/decision_visibility.py). Without it tool.output never matches
     # one: a hit would tell what the hidden text says.
     decision_detail: bool = False
+    # The agents a scoped reader manages (None = org-wide). agent: and folder:
+    # find a run by a call's agent only within them: a call on any other agent
+    # is not shown on the row (service.tried_agents_for_runs), so the search
+    # must not confirm it either.
+    scope_ids: Optional[List[str]] = None
+
+
+# Fields whose value is run content rather than run metadata; see
+# app/services/private_content.py for what stays visible.
+CONTENT_RUN_FIELDS = frozenset({"report", "error"})
+CONTENT_TOOL_FIELDS = frozenset({"tool.args", "tool.output", "tool.error", "table"})
+
+
+def _content_visible(ctx: CompileContext):
+    from app.services.private_content import visible_clause
+    return visible_clause(ctx.viewer_id)
+
+
+def _tool_rows_visible(ctx: CompileContext):
+    """For conditions applied to ``tool_executions`` on their own: the call's
+    run is one whose content the viewer may read."""
+    from sqlalchemy.orm import aliased
+    from app.services.private_content import hidden_clause
+    run = aliased(AE)
+    return TE.agent_execution_id.notin_(select(run.id).where(hidden_clause(ctx.viewer_id, run)).correlate(None))
+
+
+def _reads_content(node: dict) -> bool:
+    if node["t"] != "term":
+        return False
+    spec = F.resolve(node["field"])
+    return spec is not None and spec.name in (CONTENT_RUN_FIELDS | CONTENT_TOOL_FIELDS)
+
+
+def _group_reads_content(node: dict) -> bool:
+    """Whether any leaf of an AND/OR group reads run content."""
+    if node["t"] in ("and", "or"):
+        return any(_group_reads_content(c) for c in node["c"])
+    return _reads_content(node)
 
 
 def _escape_like(s: str) -> str:
@@ -282,6 +326,42 @@ def _run_status(values: List[dict], ctx: CompileContext):
     return parts[0] if len(parts) == 1 else or_(*parts)
 
 
+def _named(col, op: str, values: List[dict]):
+    """A name column matching a text term (case-insensitive, ``*`` wildcards)."""
+    if op == "wild":
+        return _wild(col, values[0]["s"])
+    return or_(*[_ci_eq(col, v["s"]) for v in values])
+
+
+def _call_on_agent(agent_condition, ctx: CompileContext):
+    """The run made a call on an agent ``agent_condition`` selects
+    (``DataSource`` columns), by the agents each call records (agent_ids).
+
+    The run's own attribution (folder_execution_agents) is written only from
+    calls that succeeded on a connection one agent owns, so a folder run whose
+    MCP call failed, or went through a connection several agents share, has
+    none: agent: and folder: also read the calls themselves (the run list
+    shows those agents as "tried").
+    Correlated on the run, so it reads only the calls of the runs the query's
+    window already admitted. For a scoped reader, only their own agents."""
+    pattern = literal('%"') + DataSource.id + literal('"%')
+    q = (select(TE.id).join(DataSource, cast(TE.agent_ids, String).like(pattern))
+         .where(TE.agent_execution_id == AE.id, TE.agent_ids.isnot(None), agent_condition))
+    if ctx.scope_ids is not None:
+        q = q.where(DataSource.id.in_([str(i) for i in ctx.scope_ids]))
+    return exists(q.correlate(AE))
+
+
+def _folder_tree(op: str, values: List[dict]):
+    """The folders a folder: term names, with all of their subfolders."""
+    from app.models.folder import Folder
+    roots = select(Folder.id.label("id")).where(_named(Folder.name, op, values), Folder.deleted_at.is_(None))
+    # Unnamed: each folder: term of a query gets a tree of its own, and two
+    # CTEs of one name cannot share a statement.
+    tree = roots.cte(recursive=True)
+    return tree.union_all(select(Folder.id).where(Folder.parent_id == tree.c.id, Folder.deleted_at.is_(None)))
+
+
 def _run_term(node: dict, ctx: CompileContext):
     field, op, values = node["field"], node["op"], node["values"]
 
@@ -300,14 +380,23 @@ def _run_term(node: dict, ctx: CompileContext):
         return parts[0] if len(parts) == 1 else or_(*parts)
 
     if field == "agent":
-        sub = select(assoc.c.execution_id).join(DataSource, DataSource.id == assoc.c.data_source_id)
         if op == "has":
             return AE.id.in_(select(assoc.c.execution_id))
-        if op == "wild":
-            sub = sub.where(_wild(DataSource.name, values[0]["s"]))
-        else:
-            sub = sub.where(or_(*[_ci_eq(DataSource.name, v["s"]) for v in values]))
-        return AE.id.in_(sub)
+        named = _named(DataSource.name, op, values)
+        sub = select(assoc.c.execution_id).join(DataSource, DataSource.id == assoc.c.data_source_id).where(named)
+        return or_(AE.id.in_(sub), _call_on_agent(DataSource.id.in_(select(DataSource.id).where(named)), ctx))
+
+    if field == "folder":
+        if op == "has":
+            return AE.starting_folder_id.isnot(None)
+        tree = _folder_tree(op, values)
+        in_tree = select(tree.c.id)
+        agents_in = select(DataSource.id).where(DataSource.folder_id.in_(in_tree))
+        linked = select(assoc.c.execution_id).where(assoc.c.data_source_id.in_(agents_in))
+        # IS NOT NULL first: a run that started in no folder is then false, not
+        # unknown, so -folder: keeps it.
+        started_in = and_(AE.starting_folder_id.isnot(None), AE.starting_folder_id.in_(in_tree))
+        return or_(started_in, AE.id.in_(linked), _call_on_agent(DataSource.id.in_(agents_in), ctx))
 
     if field == "platform":
         if op == "has":
@@ -429,6 +518,23 @@ def _is_tool_term(node: dict) -> bool:
     return node["t"] == "term" and F.resolve(node["field"]).entity == F.TOOL
 
 
+def is_call_group(node: dict) -> bool:
+    """An AND/OR group whose every leaf is a tool term (no run term, no text)."""
+    if node["t"] == "term":
+        return _is_tool_term(node)
+    if node["t"] in ("and", "or"):
+        return all(is_call_group(c) for c in node["c"])
+    return False
+
+
+def _call_group(node: dict, ctx: CompileContext):
+    """A call group as one condition on the call row (``tool_executions``)."""
+    if node["t"] == "term":
+        return _tool_condition(node, ctx)
+    parts = [_call_group(c, ctx) for c in node["c"]]
+    return and_(*parts) if node["t"] == "and" else or_(*parts)
+
+
 # ---------------------------------------------------------------------------
 # Bare text
 # ---------------------------------------------------------------------------
@@ -448,25 +554,31 @@ def _id_run_clause(s: str):
                AE.completion_id.in_(select(Completion.id).where(Completion.parent_id == s)))
 
 
-def _id_call_clause(s: str):
+def _id_call_clause(s: str, content_visible):
     """A call an id names: the call, the step it created, or an id the call
     was given or reported (a file id in its result summary, an object id in
-    its arguments)."""
+    its arguments). Naming a call is metadata; what it was given or reported
+    is content, read only where ``content_visible`` holds."""
     return or_(TE.id == s, TE.created_step_id == s,
-               _contains(cast(TE.arguments_json, String), s), _contains(TE.result_summary, s))
+               and_(content_visible,
+                    or_(_contains(cast(TE.arguments_json, String), s), _contains(TE.result_summary, s))))
 
 
-def _text_search(s: str, ids: bool = False):
-    if ids and is_id(s):
+def _text_search(s: str, ctx: CompileContext):
+    # The run's error, its prompt and its tool calls' text are all content.
+    if ctx.chat_source and is_id(s):
         # An id is looked up where ids live. Searched as prose it matched
         # nothing, and zero rows read as "this id does not exist".
         s = s.lower()
-        return or_(_id_run_clause(s), _tool_exists([_id_call_clause(s)]),
-                   _contains(AE.prompt_text, s), _contains(AE.error_text, s))
+        return or_(_id_run_clause(s), _tool_exists([_id_call_clause(s, _content_visible(ctx))]),
+                   and_(_content_visible(ctx), _contains(AE.error_text, s)),
+                   and_(_content_visible(ctx), _contains(AE.prompt_text, s)))
     return or_(
-        _contains(AE.prompt_text, s),
-        _contains(AE.error_text, s),
-        _tool_exists([_contains(TE.error_message, s)]),
+        and_(_content_visible(ctx), _contains(AE.error_text, s)),
+        and_(
+            _content_visible(ctx),
+            or_(_contains(AE.prompt_text, s), _tool_exists([_contains(TE.error_message, s)])),
+        ),
     )
 
 
@@ -477,11 +589,13 @@ def _text_search(s: str, ids: bool = False):
 def _compile_node(node: dict, ctx: CompileContext):
     t = node["t"]
     if t == "text":
-        return _text_search(node["s"], ctx.chat_source)
+        return _text_search(node["s"], ctx)
     if t == "term":
         if _is_tool_term(node):
-            return _tool_exists([_tool_condition(node, ctx)])
-        return _run_term(node, ctx)
+            clause = _tool_exists([_tool_condition(node, ctx)])
+        else:
+            clause = _run_term(node, ctx)
+        return and_(clause, _content_visible(ctx)) if _reads_content(node) else clause
     if t == "not":
         return not_(_compile_node(node["c"], ctx))
     if t == "or":
@@ -492,6 +606,8 @@ def _compile_node(node: dict, ctx: CompileContext):
         parts = [_compile_node(c, ctx) for c in others]
         if tool_terms:
             parts.append(_tool_exists([_tool_condition(c, ctx) for c in tool_terms]))
+            if any(_reads_content(c) for c in tool_terms):
+                parts.append(_content_visible(ctx))
         return and_(*parts)
     raise QueryError(0, f"Unknown node {t}")  # pragma: no cover
 
@@ -515,12 +631,22 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
     if not root:
         return []
     nodes = root["c"] if root["t"] == "and" else [root]
-    out = [_tool_condition(n, ctx) for n in nodes if _is_tool_term(n)]
+    terms = [n for n in nodes if _is_tool_term(n)]
+    conds = [_tool_condition(n, ctx) for n in terms]
+    groups = [n for n in nodes if n["t"] in ("or", "and") and is_call_group(n)] if ctx.chat_source else []
+    # A group made only of tool terms names one call too:
+    # tool:execute_mcp (tool.output:a OR tool.output:b) returns the calls
+    # whose result says a or b, not every call of a run where one did.
+    conds += [_call_group(n, ctx) for n in groups]
+    if any(_reads_content(n) for n in terms) or any(_group_reads_content(n) for n in groups):
+        conds.append(_tool_rows_visible(ctx))
     for n in nodes:
         if ctx.chat_source and n["t"] == "text" and is_id(n["s"]):
             # A bare id on tool_calls returns the call it names; an id of the
             # run (run, conversation, completion) returns all of its calls.
+            # The BOW source joins the run, so its columns can be read here.
             s = n["s"].lower()
-            out.append(or_(_id_call_clause(s), _id_run_clause(s),
-                           _contains(AE.prompt_text, s), _contains(AE.error_text, s)))
-    return out
+            conds.append(or_(_id_call_clause(s, _content_visible(ctx)), _id_run_clause(s),
+                             and_(_content_visible(ctx), _contains(AE.error_text, s)),
+                             and_(_content_visible(ctx), _contains(AE.prompt_text, s))))
+    return conds

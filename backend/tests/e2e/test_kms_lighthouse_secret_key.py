@@ -147,30 +147,33 @@ def test_a_member_kms_does_not_know_reads_nothing_and_is_told_so(
 
 
 @pytest.mark.e2e
-def test_the_form_test_runs_as_the_admin_and_tells_a_wrong_formula_from_a_right_one(
+def test_the_form_test_runs_as_the_admin_with_one_login_and_names_what_to_change(
     kms, test_client, create_user, login_user, whoami,
 ):
     token, org, headers = _admin(create_user, login_user, whoami)
     admin_email = whoami(token)["email"]
     kms["mock"].EMAILS[admin_email] = "alice"
-    kms["mock"].STATE["hash_formula"] = "hmac_sha256_email_ts"
+    kms["mock"].STATE["token_placement"] = "url"      # this tenant takes the token in the URL
 
-    def run(formula):
+    def run(secret, **config):
         r = test_client.post("/api/connections/test-params", headers=headers, json={
-            "name": "KMS", "type": "kms_lighthouse", "config": _config(kms, hash_formula=formula),
-            "credentials": _key(kms), "auth_policy": "user_required"})
+            "name": "KMS", "type": "kms_lighthouse", "config": _config(kms, **config),
+            "credentials": {"secret_key": secret}, "auth_policy": "user_required"})
         assert r.status_code == 200, r.text
-        assert kms["mock"].SECRET_KEY not in r.text
+        assert kms["mock"].SECRET_KEY not in r.text and secret not in r.text
         return r.json()
 
-    wrong = run("hmac_md5_secret_email_ts")
-    assert wrong["success"] is False, wrong
-    # One login per test, as the admin who ran it; a refused formula is never retried with another.
+    wrong_key = run("not-the-key-" + uuid.uuid4().hex, token_placement="url")
+    assert wrong_key["success"] is False, wrong_key
+    # One login per test, as the admin who ran it.
     assert _hash_logins(kms) == [admin_email]
 
-    right = run("hmac_sha256_email_ts")
+    # The right key, the token sent the wrong way: KMS signs the admin in, then refuses the token.
+    header = run(kms["mock"].SECRET_KEY)
+    assert header["success"] is False and "Send token as" in header["message"], header
+
+    right = run(kms["mock"].SECRET_KEY, token_placement="url")
     assert right["success"] is True, right
-    assert _hash_logins(kms) == [admin_email, admin_email]
 
 
 # --- each member's own file list (index_mode="metadata") ---
@@ -276,7 +279,7 @@ def test_the_nightly_sweep_builds_every_members_list_only_where_it_was_asked_for
 
 
 @pytest.mark.e2e
-def test_an_unverified_email_names_nobody_and_the_formula_can_change_without_the_key(
+def test_an_unverified_email_names_nobody_and_the_token_setting_can_change_without_the_key(
     kms, test_client, create_user, login_user, whoami, create_data_source,
 ):
     token, org, headers = _admin(create_user, login_user, whoami)
@@ -285,16 +288,15 @@ def test_an_unverified_email_names_nobody_and_the_formula_can_change_without_the
     bob_h, bob_email = _member_as(kms, test_client, create_user, login_user, whoami, org, headers, "bob")
     assert _file_ids(test_client.get(files, headers=bob_h)) == _BOB_FILES
 
-    # The tenant turns out to use another formula: an admin changes it, and the saved key stays.
-    kms["mock"].STATE["hash_formula"] = "hmac_sha256_secret_email_ts"
-    kms["mock"].expire_sessions()
+    # The tenant turns out to take the token in the URL: an admin changes that, and the saved key stays.
+    kms["mock"].STATE["token_placement"] = "url"
+    listing = test_client.get(files, headers=bob_h)
+    assert not (listing.status_code == 200 and listing.json().get("files")), listing.text
     r = test_client.put(f"/api/connections/{conn_id}", headers=headers,
-                        json={"config": _config(kms, hash_formula="hmac_sha256_secret_email_ts")})
+                        json={"config": _config(kms, token_placement="url")})
     assert r.status_code == 200, r.text
     assert _file_ids(test_client.get(files, headers=bob_h)) == _BOB_FILES
-    assert kms["mock"].STATE["hash_logins"][-1] == {
-        "email": bob_email, "timestamp": kms["mock"].STATE["hash_logins"][-1]["timestamp"], "name": None,
-        "accepted": True}
+    assert kms["mock"].STATE["hash_logins"][-1]["email"] == bob_email
 
     # An email nobody verified cannot name a KMS user. The API has no way to
     # un-verify a user, so the flag is cleared in the database.

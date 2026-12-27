@@ -29,6 +29,10 @@ export interface RunItem {
   origin_app?: { type: 'host_app' | 'oauth_app'; id: string; name: string | null } | null
   user: { id: string | null; name: string | null; email: string | null }
   agents: Agent[]
+  /** Agents its calls worked on that the run is not credited with (failed, or a shared connection). */
+  tried_agents?: (Agent & { calls: number; failed: number })[]
+  /** The agent folder the run started in. */
+  folder?: { id: string; name: string } | null
   report: { id: string | null; title: string | null; turn: number | null; turns: number | null }
   completion_id: string | null
   model: string | null
@@ -43,6 +47,9 @@ export interface RunItem {
   feedback_message: string | null
   eval: boolean
   matched_tool_call_ids: string[]
+  // The run used a private connection and belongs to someone else: prompt and
+  // report title are withheld; the row's metadata is not.
+  content_withheld?: boolean
 }
 
 export interface ToolCall {
@@ -60,6 +67,7 @@ export interface ToolCall {
   output_preview: string | null
   tables: string[]
   step_id: string | null
+  content_withheld?: boolean
 }
 
 export interface Bucket { bucket: string; total: number; matched: number; matched_errors: number }

@@ -48,11 +48,16 @@ class NotifyTool(Tool):
                 "someone — 'let Alice know when this is ready', 'email the finance "
                 "team the summary', 'send me and Bob the results'. To notify only "
                 "yourself, leave 'recipients' empty (this replaces emailing yourself).\n\n"
-                "Recipients are EMAIL ADDRESSES that must belong to members (or "
-                "pending invites) of this organization — outside addresses are "
-                "rejected. Use an address the user gave you or one already in "
-                "context; don't guess. You don't choose channels — that's resolved "
-                "per recipient automatically.\n\n"
+                "Recipients are EMAIL ADDRESSES (up to 50 per call). Members and "
+                "pending invites of this organization are always accepted. An address "
+                "outside the organization is accepted only when it is on an email "
+                "domain the organization's admins approved for notifications; such a "
+                "person gets the email only. Every other address is rejected and "
+                "listed in 'rejected' — tell the user which ones, and that an admin "
+                "can approve a domain in Settings > SMTP. Don't retry a rejected "
+                "address. Use an address the user gave you or one already in context; "
+                "don't guess. You don't choose channels — that's resolved per "
+                "recipient automatically.\n\n"
                 "Writing it — like a person, not a marketing system: short, natural, "
                 "plain text by default. NO MARKDOWN: this may be delivered as an email, "
                 "where the body goes out verbatim, so '**bold**', '# headers' and "
@@ -67,11 +72,14 @@ class NotifyTool(Tool):
                 "report to view them."
             ),
             category="action",
-            version="1.0.0",
+            version="1.1.0",
             input_schema=NotifyInput.model_json_schema(),
             output_schema=NotifyOutput.model_json_schema(),
             max_retries=1,
-            timeout_seconds=60,
+            # Up to 50 recipients, each with attachments rendered for them. A
+            # retry after a timeout is safe: a recipient already attempted in
+            # this run is not emailed twice (EmailDeliveryClaim).
+            timeout_seconds=180,
             idempotent=False,
             # Always advertised: even when no email transport is configured, the
             # in-app channel still delivers — so unlike send_email this tool is not
@@ -208,8 +216,14 @@ class NotifyTool(Tool):
             if result["success"]
             else "Notification could not be delivered."
         )
+        outside = [r["email"] for r in result["results"] if r.get("external") and r["delivered"]]
+        if outside:
+            summary += f" ({len(outside)} outside the organization, by email only)"
         if result["rejected"]:
-            summary += f" (skipped non-members: {', '.join(result['rejected'])})"
+            summary += (
+                f". Not sent to {', '.join(result['rejected'])}: not a member of this "
+                "organization and not on an email domain its admins approved for notifications"
+            )
 
         yield ToolEndEvent(
             type="tool.end",

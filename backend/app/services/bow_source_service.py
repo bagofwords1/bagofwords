@@ -17,6 +17,7 @@ from app.models.completion import Completion
 from app.services.folder_monitoring import execution_links, readable_reports
 from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
 from app.services.diagnosis.compiler import compile_query, not_a_decision, stale_clause, tool_match_conditions
+from app.services.private_content import visible_clause
 from app.services.diagnosis.grammar import top_level_terms
 from app.services.memory_privacy import MEMORY_TOOL_NAMES
 from app.services.usage_sharing import is_shareable
@@ -77,6 +78,14 @@ DERIVED = {
     "runs": {"answer", "judge_reasoning", "instructions_loaded"},
     "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number", "output"},
 }
+# Columns that carry run content. For a run that used a private connection and
+# belongs to someone else they read as NULL, in rows, filters, groups and
+# aggregates alike (app/services/private_content.py); the row itself stays.
+CONTENT_COLUMNS = {
+    "runs": {"prompt", "report_title", "error", "feedback_message"},
+    "tool_calls": {"error", "output_preview", "args_preview", "code", "step_id"},
+}
+CONTENT_DERIVED = {"answer", "judge_reasoning"}
 MAX_ANSWER_CHARS = 4000
 # output: a call's full result, as its Trace shows it. Read per named call
 # (call_id:/run_id:/step_id: in the query), never in bulk.
@@ -172,11 +181,16 @@ def _empty_notices(ast, start, end):
 MAX_RESULT_SCAN = 20_000
 
 
-def _output_terms(ast):
+def _output_terms(ast, dataset="tool_calls"):
     """(term, sibling tool terms) for each tool.output term that searches text.
-    Siblings are the other tool terms of the same top-level AND group: they
-    name the same call, so they narrow which results are read."""
+    Siblings are the other tool terms of the top-level AND group: they narrow
+    which results are read. A term directly in that group shares its call with
+    them. On tool_calls, a group made only of tool terms is a condition on the
+    call row too (compiler.tool_match_conditions), so a term inside it
+    (tool:x (tool.output:a OR tool.output:b)) shares the call as well;
+    anywhere else it may be another call of the run, so it reads unnarrowed."""
     from app.services.diagnosis import fields as F
+    from app.services.diagnosis.compiler import is_call_group
     root = (ast or {}).get("root")
     if not root:
         return []
@@ -185,15 +199,17 @@ def _output_terms(ast):
     def is_tool_term(n):
         return n["t"] == "term" and F.resolve(n["field"]).entity == F.TOOL
 
-    out, stack = [], [root]
-    while stack:
-        node = stack.pop()
-        children = node.get("c")
-        stack.extend(children if isinstance(children, list) else [children] if isinstance(children, dict) else [])
-        if node["t"] == "term" and node["field"] == "tool.output" and node["op"] != "has":
-            at_top = any(c is node for c in top)
-            siblings = [c for c in top if at_top and c is not node and is_tool_term(c) and c["field"] != "tool.output"]
-            out.append((node, siblings))
+    out = []
+    for branch in top:
+        stack = [branch]
+        while stack:
+            node = stack.pop()
+            children = node.get("c")
+            stack.extend(children if isinstance(children, list) else [children] if isinstance(children, dict) else [])
+            if node["t"] == "term" and node["field"] == "tool.output" and node["op"] != "has":
+                narrow = node is branch or (dataset == "tool_calls" and is_call_group(branch))
+                siblings = [c for c in top if narrow and c is not branch and is_tool_term(c) and c["field"] != "tool.output"]
+                out.append((node, siblings))
     return out
 
 
@@ -231,34 +247,85 @@ def _searchable_text(result):
     return "\n".join(parts).lower()
 
 
-async def _search_full_results(db, base, ast, ctx):
+# The full-result search shares the BOW query's deadline (bow_client, 30s):
+# past this budget it stops with a message that says how to narrow, instead of
+# being cancelled with nothing to show.
+RESULT_SCAN_SECONDS = 15.0
+RESULT_SCAN_BATCH = 500
+
+
+async def _search_full_results(db, base, ast, ctx, dataset="tool_calls"):
     """Find each tool.output term's text inside calls' full results, and hand
     the matching call ids to the compiler (ctx.output_matches).
 
     Read here, not in SQL: result_json may be encrypted at rest, and then
     only the application can read it. Results of calls that created a step
     are left out (their rows follow the step's own visibility; their errors
-    are in tool.error), and so are memory calls (private to their owner)."""
+    are in tool.error), and so are memory calls (private to their owner).
+    Terms that read the same calls share one pass over them, in batches,
+    within RESULT_SCAN_SECONDS."""
+    import json
+    import time
     from app.services.diagnosis.compiler import _tool_condition
-    terms = _output_terms(ast)
+    terms = _output_terms(ast, dataset)
     if not terms:
         return
     ctx.output_matches = {}
+    groups = {}
     for node, siblings in terms:
-        stmt = (diagnosis_service._from(select(TE.id, TE.result_json)).join(TE, TE.agent_execution_id == AE.id)
+        key = json.dumps(siblings, sort_keys=True, default=str)
+        groups.setdefault(key, (siblings, []))[1].append(node)
+    started = time.monotonic()
+    for siblings, nodes in groups.values():
+        stmt = (diagnosis_service._from(select(TE.id)).join(TE, TE.agent_execution_id == AE.id)
                 .where(*base, TE.result_json.isnot(None), TE.created_step_id.is_(None),
                        TE.tool_name.notin_(MEMORY_TOOL_NAMES),
-                       *([] if ctx.decision_detail else [not_a_decision()]), *[_tool_condition(c, ctx) for c in siblings])
+                       *([] if ctx.decision_detail else [not_a_decision()]), *[_tool_condition(c, ctx) for c in siblings],
+                       # Results of a run private to someone else are not read at all.
+                       visible_clause(ctx.viewer_id))
                 .limit(MAX_RESULT_SCAN + 1))
-        rows = (await db.execute(stmt)).all()
-        if len(rows) > MAX_RESULT_SCAN:
+        ids = [str(i) for i in (await db.execute(stmt)).scalars().all()]
+        if len(ids) > MAX_RESULT_SCAN:
             raise ValueError(f"tool.output reads each call's full result, and this query would read more than "
                              f"{MAX_RESULT_SCAN:,} calls. Add tool:<name> (e.g. tool:execute_mcp) or narrow the "
                              "time window.")
-        matches = _text_matcher(node["op"], node["values"])
-        ctx.output_matches[node.get("_pos")] = [
-            str(cid) for cid, result in rows
-            if result is not None and matches(_searchable_text(result))]
+        matchers = [(n.get("_pos"), _text_matcher(n["op"], n["values"])) for n in nodes]
+        found = {pos: [] for pos, _ in matchers}
+        for i in range(0, len(ids), RESULT_SCAN_BATCH):
+            if time.monotonic() - started > RESULT_SCAN_SECONDS:
+                raise ValueError(f"tool.output read {i:,} of {len(ids):,} calls' full results in "
+                                 f"{RESULT_SCAN_SECONDS:.0f}s and stopped. Narrow the time window (e.g. one day), "
+                                 "or add tool:<name>, then run it again. output_preview (the call's summary) is "
+                                 "searched in SQL and is fast for short messages.")
+            for cid, result in (await db.execute(
+                    select(TE.id, TE.result_json).where(TE.id.in_(ids[i:i + RESULT_SCAN_BATCH])))).all():
+                if result is None:
+                    continue
+                text = _searchable_text(result)
+                for pos, matches in matchers:
+                    if matches(text):
+                        found[pos].append(str(cid))
+        ctx.output_matches.update(found)
+
+
+async def _agentless_notices(db, base, ast):
+    """agent: and folder: read the agents a call records. Calls made before
+    calls recorded their agent (they also have no outcome) cannot match
+    through it: say how many the window holds, so a low count is not read as
+    a true one."""
+    from app.services.diagnosis.grammar import mentions_field
+    if not ast or not (mentions_field(ast, "agent") or mentions_field(ast, "folder")):
+        return []
+    from app.services.step_outcome import _DONE_STATUSES
+    n = await db.scalar(diagnosis_service._from(select(func.count(TE.id))).join(TE, TE.agent_execution_id == AE.id)
+                        .where(*base, TE.agent_ids.is_(None), TE.outcome.is_(None),
+                               TE.status.in_(sorted(_DONE_STATUSES))))
+    if not n:
+        return []
+    return [f"Note: {n:,} calls in this window were made before each call recorded its agent; agent: and folder: "
+            "can match their runs only when the run's agents were recorded, which misses runs whose calls failed. "
+            "To count them by agent, query without agent:/folder: and group by step_agent_names (worked out per "
+            "call)."]
 
 
 async def _unknown_agent_notices(db, organization, scope_ids, ast):
@@ -372,14 +439,66 @@ async def _step_connections(db, call_ids):
     return out
 
 
-async def _fill_derived(db, dataset, derived, records):
-    """Fill the DERIVED row columns in place. Reads only rows already admitted."""
+MAX_INFERRED_AGENTS = 2_000
+
+
+async def _infer_step_agents(db, call_ids):
+    """The agents of calls that have none recorded, worked out now the way the
+    server records them (step_outcome.step_agent_ids): calls from before agents
+    were recorded per call, and older than the window the server filled on
+    upgrade. Read, never written. A call it still cannot place (a connection
+    several agents share, with none of them pinned to the conversation) stays
+    empty."""
+    from app.services.step_outcome import owner_queries, pick_owner, step_agent_ids
+    out, owners_of, unplaced = {}, {}, 0
+    within = call_ids[:MAX_INFERRED_AGENTS]
+    for start in range(0, len(within), 500):
+        batch = within[start:start + 500]
+        for row in (await db.execute(
+                select(TE.id, TE.tool_name, TE.arguments_json, TE.result_json, TE.agent_execution_id)
+                .where(TE.id.in_(batch), TE.agent_ids.is_(None)))).all():
+            ids = step_agent_ids(row)
+            args = row.arguments_json if isinstance(row.arguments_json, dict) else {}
+            conn_id = args.get("connection_id")
+            if not ids and conn_id:
+                key = (str(conn_id), str(row.agent_execution_id))
+                if key not in owners_of:
+                    owners, in_run = [(await db.execute(q)).scalars().all()
+                                      for q in owner_queries(conn_id, row.agent_execution_id)]
+                    owners_of[key] = pick_owner(owners, in_run)
+                ids = owners_of[key]
+            if ids:
+                out[str(row.id)] = [str(i) for i in ids]
+            elif conn_id:
+                unplaced += 1
+    return out, unplaced, len(call_ids) - len(within)
+
+
+async def _fill_derived(db, dataset, derived, records, viewer_id=None):
+    """Fill the DERIVED row columns in place. Reads only rows already admitted.
+    Returns notes on what could not be filled."""
+    notes = []
     if not records:
-        return
+        return notes
     if dataset == "tool_calls":
         ids = [r["_call_id"] for r in records if r.get("_call_id")]
-        agent_ids = {str(i): (a or []) for i, a in (await db.execute(
+        recorded = {str(i): a for i, a in (await db.execute(
             select(TE.id, TE.agent_ids).where(TE.id.in_(ids)))).all()} if ids else {}
+        agent_ids = {i: (a or []) for i, a in recorded.items()}
+        if {"step_agent_ids", "step_agent_names"} & derived:
+            # Once per call: a call can be listed on several rows (one per
+            # agent its run is credited with, when agent_name is requested).
+            missing = list(dict.fromkeys(i for i in ids if recorded.get(str(i)) is None))
+            inferred, unplaced, skipped = await _infer_step_agents(db, missing)
+            agent_ids.update(inferred)
+            if skipped:
+                notes.append(f"Note: {skipped:,} of these calls have no recorded step agent and it was not worked out "
+                             f"(only the first {MAX_INFERRED_AGENTS:,} such calls are). Their step agent is unknown, "
+                             "not none: narrow the time window or the query to have it worked out.")
+            if unplaced:
+                notes.append(f"Note: {unplaced} of these calls have no step agent: each went through a connection "
+                             "several agents share, in a conversation that pinned none of them, so the call alone "
+                             "cannot tell which agent made it. Count them as unattributed; do not drop them.")
         names = {}
         wanted = {a for v in agent_ids.values() for a in v}
         if wanted and "step_agent_names" in derived:
@@ -397,12 +516,12 @@ async def _fill_derived(db, dataset, derived, records):
                 row["step_connection_names"] = connections.get(str(row.get("_call_id")), [])
             if "step_number" in derived:
                 row["step_number"] = positions.get(str(row.get("_call_id")))
-        return
+        return notes
     from app.models.completion import Completion
     from app.models.completion_block import CompletionBlock
     run_ids = [str(r.get("run_id") or r.get("_run_id")) for r in records if r.get("run_id") or r.get("_run_id")]
     if not run_ids:
-        return
+        return notes
     answers, reasoning, loaded = {}, {}, {}
     if "answer" in derived:
         # The run's last block with text: what the Trace shows as the reply.
@@ -445,14 +564,17 @@ async def _fill_derived(db, dataset, derived, records):
                 label = _instruction_label(item)
                 if label and label not in bucket:
                     bucket.append(label)
+    from app.services.private_content import hidden_run_ids
+    withheld = await hidden_run_ids(db, run_ids, viewer_id) if derived & CONTENT_DERIVED else set()
     for row in records:
         rid = str(row.get("run_id") or row.get("_run_id"))
         if "answer" in derived:
-            row["answer"] = answers.get(rid)
+            row["answer"] = None if rid in withheld else answers.get(rid)
         if "judge_reasoning" in derived:
-            row["judge_reasoning"] = reasoning.get(rid)
+            row["judge_reasoning"] = None if rid in withheld else reasoning.get(rid)
         if "instructions_loaded" in derived:
             row["instructions_loaded"] = loaded.get(rid, [])
+    return notes
 
 
 async def _fill_output(db, organization, user, records, decision_detail):
@@ -468,8 +590,12 @@ async def _fill_output(db, organization, user, records, decision_detail):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     ids = [r["_call_id"] for r in records if r.get("_call_id")]
+    # Calls of a run that used a private connection and belongs to someone
+    # else carry no output (app/services/private_content.py): never loaded.
     results = {str(i): (name, kind, res) for i, name, kind, res in (await db.execute(
-        select(TE.id, TE.tool_name, TE.kind, TE.result_json).where(TE.id.in_(ids)))).all()} if ids else {}
+        select(TE.id, TE.tool_name, TE.kind, TE.result_json)
+        .join(AE, AE.id == TE.agent_execution_id)
+        .where(TE.id.in_(ids), visible_clause(str(user.id))))).all()} if ids else {}
     try:
         redactor = await load_redactor_for_org(str(organization.id), async_sessionmaker(db.bind, expire_on_commit=False))
     except Exception:
@@ -575,6 +701,8 @@ class BowSourceService:
             from app.services.bow_artifacts import query_artifacts
             return await query_artifacts(db, organization, user, q, start, end)
         p = RunQueryParams(q=q.query, start=start, end=end, tz_offset_minutes=q.tz_offset_minutes)
+        # Content terms in the query never match a run private to someone else.
+        p.viewer_id = str(user.id)
         p.folder_report_ids = await readable_reports(db, organization, user, scope.data_source_ids)
         assoc = execution_links()
         try:
@@ -593,6 +721,7 @@ class BowSourceService:
         # author exemption of the console views does not widen what a query
         # can read, so its access stays within the reader's scope).
         scope_ids = None if scope.is_org_wide else list(scope.data_source_ids)
+        ctx.scope_ids = scope_ids
         base = diagnosis_service._base_where(str(organization.id), scope_ids, p, parsed.ast)
         if not scope.is_org_wide:
             # Whole reports only: results are revalidated per contributing
@@ -609,7 +738,8 @@ class BowSourceService:
         # progress: included, with empty rollup columns. Indexing never blocks a
         # query; the scheduled sweep (diagnosis/sweep.py) bounds how long a run
         # can stay unindexed.
-        await _search_full_results(db, base, parsed.ast, ctx)
+        await _search_full_results(db, base, parsed.ast, ctx, q.dataset)
+        agentless_notes = await _agentless_notices(db, base, parsed.ast)
         clause = compile_query(parsed.ast, ctx)
         if clause is not None:
             base.append(clause)
@@ -622,6 +752,11 @@ class BowSourceService:
             # An organization's own checks: the summary quotes the questions.
             fields["output_preview"] = case(
                 (and_(TE.kind == "decision", TE.tool_action == DECISION_CUSTOM), None), else_=fields["output_preview"])
+        from sqlalchemy import null, type_coerce
+        from app.services.private_content import hidden_clause
+        withheld = hidden_clause(str(user.id))
+        for name in CONTENT_COLUMNS[q.dataset]:
+            fields[name] = type_coerce(case((withheld, null()), else_=fields[name]), fields[name].type)
         raw_status = AE.status if q.dataset == "runs" else TE.status
         status = case((raw_status == "completed", "success"), else_=raw_status)
         if q.dataset == "runs":
@@ -723,8 +858,7 @@ class BowSourceService:
         if "output" in derived and len(records) > MAX_OUTPUT_ROWS:
             raise ValueError(f"output is read per call: this query returns {len(records)} calls; name at most "
                              f"{MAX_OUTPUT_ROWS} (call_id:<id> ...), or drop output and read output_preview")
-        if derived:
-            await _fill_derived(db, q.dataset, derived, records)
+        fill_notes = await _fill_derived(db, q.dataset, derived, records, viewer_id=str(user.id)) if derived else []
         if "output" in derived:
             await _fill_output(db, organization, user, records, ctx.decision_detail)
         if (list_fields - derived).intersection(requested):
@@ -760,7 +894,7 @@ class BowSourceService:
             "principal_id": str(user.id),
             "shareable": is_shareable(q.dataset, requested, q.metrics), "request": q.model_dump(mode="json"),
             "start": start.isoformat() + "Z", "end": end.isoformat() + "Z", "complete": True}
-        notices = _query_notices(q, parsed.ast)
+        notices = _query_notices(q, parsed.ast) + fill_notes + agentless_notes
         if not records:
             notices += _empty_notices(parsed.ast, start, end)
             notices += await _unknown_agent_notices(db, organization, scope_ids, parsed.ast)

@@ -1,9 +1,12 @@
 """MCP Tool: send_email - email the requesting user a summary or export.
 
-The recipient is ALWAYS the authenticated token user — there is no recipient
-argument — so an external MCP client can only ever email that user their own
-data, never a third party. Attachments are scoped to a report the user's org
-owns (verified here before resolution), mirroring the internal send_email tool.
+The authenticated token user is ALWAYS a recipient. ``recipients`` may add
+other people, and ``NotifyService`` decides who is allowed: members and pending
+invites of the caller's organization, plus addresses on an email domain its
+admins approved for notifications. Any other address is rejected, so an
+external MCP client cannot mail an arbitrary third party. Attachments are
+scoped to a report the user's org owns (verified here before resolution),
+mirroring the internal send_email tool.
 
 Hidden from ``tools/list`` when SMTP isn't configured (``is_available``), so we
 never advertise a tool that can only fail.
@@ -32,9 +35,10 @@ class SendEmailMCPTool(MCPTool):
     read_only_hint = False
     destructive_hint = True
     description = (
-        "Send an email to the current user (yourself), and optionally to other members "
-        "of your organization via 'recipients' (their email addresses; outside addresses "
-        "are rejected). You are always included, and every recipient also gets an in-app "
+        "Send an email to the current user (yourself), and optionally to other people "
+        "via 'recipients' (email addresses of members of your organization, or of anyone "
+        "on an email domain its admins approved for notifications; other addresses are "
+        "rejected). You are always included, and every member also gets an in-app "
         "notification. Use it when the user asks to be emailed — or to notify a teammate — "
         "something (a summary, a result, an export). Keep the body short and natural, and "
         "write it as an email: plain text, NO MARKDOWN ('**bold**', '# headers' and "
@@ -124,8 +128,8 @@ class SendEmailMCPTool(MCPTool):
             except Exception:
                 report = None
 
-        # Resolve recipients (self always included; members validated; outsiders
-        # rejected) and fan out across in-app + email/chat via NotifyService —
+        # Resolve recipients (self always included; members and approved outside
+        # domains accepted; everyone else rejected) and fan out across in-app + email/chat via NotifyService —
         # the same path the internal notify tool uses.
         try:
             from app.services.notify_service import notify_service

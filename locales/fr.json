@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Lignes par page"
     }
   },
+  "reportPrivacy": {
+    "lock": "Conversation privée",
+    "lockHint": "Cette conversation a utilisé l'une de vos connexions personnelles. Le Monitoring montre aux autres qu'elle a eu lieu, pas ce qui s'y est dit."
+  },
   "traceModal": {
     "title": "Exécution de l'agent",
     "reportId": "ID du rapport : {id}",
@@ -1976,6 +1980,16 @@
       "failed": "Impossible d'exporter la trace"
     },
     "hiddenTurns": "{count} tour suivant masqué : lui ou un tour précédent a utilisé un agent que vous ne gérez pas | {count} tours suivants masqués : eux ou un tour précédent ont utilisé un agent que vous ne gérez pas",
+    "privateContent": {
+      "title": "Contenu masqué : connexion privée",
+      "turnHint": "Ce tour a utilisé une connexion privée. Seule la personne qui l'a lancé peut le lire.",
+      "traceHint": "Vous voyez quels outils ont été exécutés, leur état, leur durée et leur coût. La question, la réponse, les entrées et les résultats des outils ne sont visibles que par la personne qui l'a lancé.",
+      "reveal": "Révéler le contenu",
+      "revealHint": "Affiche le contenu de cette exécution et écrit une entrée d'audit",
+      "revealed": "Révélé jusqu'à la fermeture de cette fenêtre. La révélation a été inscrite dans le journal d'audit.",
+      "revealFailed": "Impossible de révéler cette exécution.",
+      "conversationTitle": "Conversation privée"
+    },
     "contextColumns": {
       "ofTotal": "{shown} colonnes sur {total}",
       "allColumns": "{total} colonnes",
@@ -4786,6 +4800,14 @@
         "enable_bow_help": {
           "name": "Aide BOW",
           "description": "Permet à l'agent de répondre aux questions sur BOW lui-même (comment faire quelque chose, ce que signifie un paramètre ou une autorisation) à partir de la documentation fournie avec cette version. Application web uniquement, en chat et en entraînement ; jamais dans Slack, Teams, WhatsApp, les e-mails ou les applications intégrées."
+        },
+        "allow_admin_private_content": {
+          "name": "Les administrateurs complets peuvent voir le contenu privé",
+          "description": "Les exécutions qui utilisent une connexion privée (une boîte mail, une messagerie ou un espace de fichiers personnels) n'affichent leur question, leur réponse et les résultats des outils dans la Supervision qu'à la personne qui les a lancées. Activez ce réglage pour permettre aux administrateurs complets de révéler une telle exécution, une à la fois. Chaque révélation est inscrite dans le journal d'audit, et chacun voit ce réglage en se connectant à une connexion privée."
+        },
+        "enforce_private_connectors": {
+          "name": "Garder les connecteurs personnels privés dans le Monitoring",
+          "description": "Les connecteurs personnels (une messagerie, un chat, un drive ou une application auxquels chaque personne se connecte elle-même) sont privés au départ : le Monitoring montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit. Activez ce réglage pour l'imposer à tous les connecteurs personnels et verrouiller le réglage de chaque connexion. Les conversations qui en ont déjà utilisé un deviennent privées elles aussi."
         }
       },
       "retention": {
@@ -5281,6 +5303,24 @@
       "htmlHint": "Envoyé en HTML avec une version texte brut automatique. Les scripts, formulaires et cadres intégrés sont supprimés.",
       "htmlTooLarge": "Le fichier est trop long (plus de 100 000 caractères).",
       "htmlReadFailed": "Impossible de lire le fichier."
+    },
+    "notifyRecipients": {
+      "heading": "Envoyer des e-mails hors de l'organisation",
+      "description": "Par défaut, l'IA ne notifie que les membres de cette organisation. Approuvez un domaine de messagerie pour qu'elle puisse aussi écrire aux personnes de ce domaine qui n'ont pas de compte ici, par exemple des collègues qui n'utilisent pas BOW.",
+      "enableLabel": "Autoriser les domaines approuvés",
+      "enableOn": "Lorsqu'un membre le demande, l'IA peut écrire à toute personne des domaines ci-dessous.",
+      "enableOff": "L'IA ne notifie que les membres et les invitations en attente.",
+      "domainsLabel": "Domaines approuvés",
+      "domainsHint": "Correspondance exacte uniquement : pas de caractères génériques, et les sous-domaines ne sont pas inclus. Les personnes de ces domaines reçoivent l'e-mail et les données jointes, sans lien vers BOW ni notification dans l'application.",
+      "domainPlaceholder": "acme.com",
+      "add": "Ajouter",
+      "removeDomainAria": "Retirer {domain}",
+      "invalidDomain": "« {domain} » n'est pas un domaine valide.",
+      "addDomainFirst": "Ajoutez au moins un domaine avant d'activer cette option.",
+      "note": "Chaque message envoyé à une personne extérieure à l'organisation est consigné dans le journal d'audit.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saveFailed": "Impossible d'enregistrer les domaines approuvés."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -6188,6 +6228,23 @@
       "orgOffNote": "Les e-mails d'alerte de l'organisation sont désactivés (Paramètres → SMTP). Activez-les pour le gérer par connexion.",
       "saveFailed": "Impossible d'enregistrer le réglage."
     },
+    "monitoringLevel": {
+      "title": "Supervision",
+      "full": "Contenu complet",
+      "fullHint": "Les administrateurs et les responsables de l'agent peuvent ouvrir ces conversations dans la Supervision.",
+      "metadata": "Métadonnées uniquement",
+      "metadataHint": "La Supervision indique qui l'a lancée, quand, les outils utilisés, l'état et le coût. La question, la réponse et les résultats des outils restent chez la personne qui l'a lancée.",
+      "revealOff": "Les administrateurs complets ne peuvent pas ouvrir ces conversations. Un administrateur complet peut changer cela dans Paramètres → IA.",
+      "revealOn": "Les administrateurs complets peuvent révéler ces conversations une par une. Chaque révélation est inscrite dans le journal d'audit.",
+      "futureRuns": "S'applique aux conversations à partir de maintenant. Celles qui sont déjà privées le restent.",
+      "enforced": "Votre organisation garde les connecteurs personnels privés. Un administrateur complet peut le modifier dans Paramètres → IA.",
+      "saveFailed": "Impossible d'enregistrer le réglage de supervision."
+    },
+    "privacyNote": {
+      "full": "Les administrateurs et les responsables de cet agent peuvent voir dans la Supervision les conversations qui utilisent cette connexion.",
+      "metadata": "Privé : vous seul pouvez lire les conversations qui utilisent cette connexion. La Supervision montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit.",
+      "metadataReveal": "Privé : la Supervision montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit. Les administrateurs complets peuvent en révéler une si nécessaire, et chaque révélation est journalisée."
+    },
     "stopFailed": "Impossible d'arrêter l'indexation",
     "indexingProgressKept": "{n} élément(s) déjà lus sont conservés — la prochaine réindexation reprend à partir de là.",
     "indexingUnitsReused": "{n} réutilisés de la tentative précédente",
@@ -6588,7 +6645,9 @@
     "harness.decision_not_found": "Décision introuvable",
     "harness.decision_locked": "Votre organisation a verrouillé cette décision ; un harness ne peut pas la modifier",
     "harness.decision_limit": "Au plus {limit} décisions peuvent être définies ici",
-    "harness.decision_target_invalid": "Choisissez {what} de cette organisation"
+    "harness.decision_target_invalid": "Choisissez {what} de cette organisation",
+    "organization.notify_domain_invalid": "« {domain} » n'est pas un domaine valide.",
+    "organization.notify_domains_required": "Ajoutez au moins un domaine avant d'activer cette option."
   },
   "email": {
     "dashboardShare": {
@@ -7444,6 +7503,9 @@
       "expandRow": "Afficher les appels d'outils",
       "pivotReport": "Afficher cette conversation",
       "openReport": "Ouvrir le rapport",
+      "privateContent": "Contenu privé",
+      "privateContentHelp": "Cette exécution a utilisé une connexion privée. Seule la personne qui l'a lancée peut lire la question et les résultats.",
+      "privateConversation": "Conversation privée",
       "turnOf": "tour {n} sur {m}",
       "nFailed": "{n} échoués",
       "feedbackPositive": "Positif",
@@ -7463,7 +7525,10 @@
       "unindexedNote": "{n} exécutions non indexées",
       "unindexedHelp": "Le balayage indexe encore les anciennes exécutions. Coût, jetons, outils et scores apparaissent au fur et à mesure.",
       "openCall": "Ouvrir cet appel dans la trace",
-      "tableTitle": "Filtrer les exécutions ayant interrogé {table}"
+      "tableTitle": "Filtrer les exécutions ayant interrogé {table}",
+      "triedAgent": "Essayé, non attribué à l'exécution : {failed} appels sur {calls} ont échoué ou sont revenus vides",
+      "pivotFolder": "Afficher les exécutions de ce dossier",
+      "triedAgentNoFailure": "Aucun appel n'a été enregistré comme échoué ou vide. Cet agent n'a pas été attribué à l'exécution."
     },
     "title": "Supervision",
     "tabExplore": "Explorer",
@@ -10144,9 +10209,24 @@
       "doc": "Aucun document n'a encore été partagé avec vous."
     }
   },
+  "artifactApproval": {
+    "target": "S'exécute sur",
+    "truncated": "L'appel est plus long que ce qui est affiché ici. Refusez-le si vous ne pouvez pas savoir ce qu'il fait.",
+    "title": "Approbation requise",
+    "more": "{count} autres en attente",
+    "unnamed": "Un appel d'outil",
+    "destructive": "Cette action supprime ou écrase quelque chose.",
+    "external": "Cette action est visible en dehors de BOW.",
+    "details": "Détails",
+    "once": "Votre réponse s'applique à cet appel uniquement.",
+    "allow": "Autoriser",
+    "deny": "Refuser"
+  },
   "hostApps": {
     "newUserRole": "Les nouvelles personnes rejoignent en tant que",
     "newUserRoleHelp": "Pour les comptes créés en se connectant via cette application. Les personnes qui ont déjà un compte conservent leur rôle.",
+    "toolApprovals": "Les utilisateurs peuvent approuver les appels d'outils",
+    "toolApprovalsHelp": "Lorsqu'un outil demande une autorisation avant de s'exécuter, BOW pose la question à la personne qui utilise une application intégrée, par-dessus l'application, et elle décide pour cet appel uniquement. Désactivé : les outils qui demandent une autorisation sont refusés dans les applications intégrées.",
     "newUserRoleApp": "Utilisateur d'applications",
     "newUserRoleAppHelp": "Peut utiliser les applications partagées avec lui, pas l'espace de travail.",
     "newUserRoleMember": "Membre",
