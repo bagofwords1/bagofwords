@@ -5,7 +5,7 @@ may answer a tool's approval request (Allow / Deny, once) in the app's own
 chat. Off by default, so an embedded run keeps refusing tools that would ask.
 
 Revision ID: embedappr01
-Revises: harnessdec03
+Revises: relmark01
 Create Date: 2026-12-27
 """
 from alembic import op
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision = "embedappr01"
-down_revision = "harnessdec03"
+down_revision = "relmark01"
 branch_labels = None
 depends_on = None
 
