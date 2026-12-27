@@ -2197,6 +2197,7 @@ class ConnectionService:
         config_overrides: dict = None,
         credential_overrides: dict = None,
         persist: bool = True,
+        test_as_email: str = None,
     ) -> dict:
         """Test an existing connection, optionally with override config/credentials.
 
@@ -2230,7 +2231,7 @@ class ConnectionService:
                 db, connection, current_user,
                 config_overrides=config_overrides,
                 credential_overrides=credential_overrides,
-                catalog_only=True, allow_anonymous_probe=True,
+                catalog_only=True, allow_anonymous_probe=True, test_as_email=test_as_email,
             )
             from app.data_sources.query_tag import query_tag_defaults
             with query_tag_defaults(source="connection_test", connection_id=connection.id,
@@ -2509,7 +2510,14 @@ class ConnectionService:
 
         from app.services.connection_identity import supports_user_kerberos_sso, record_kerberos_verification
         from app.services.member_login_identity import member_email, record_member_email_check
+        signing_in = False
         try:
+            if member_email(connection):
+                # Their own press of Sign in (or Check access): it ends a sign-out.
+                from app.services.member_login_identity import is_signed_out, sign_in_member
+                signing_in = await is_signed_out(db, connection, current_user)
+                if signing_in:
+                    await sign_in_member(db, connection, current_user)
             client = await self.construct_client(db, connection, current_user, catalog_only=True)
             connection_status = await client.atest_connection()
             connection_status = self._safe_status(connection_status, self._error_secrets(connection))
@@ -2529,6 +2537,7 @@ class ConnectionService:
                 await record_member_email_check(
                     db, connection, current_user, success,
                     error=None if success else (connection_status.get("message") if isinstance(connection_status, dict) else None),
+                    sign_in=True,
                 )
                 if success:
                     # No sign-in starts this member's file list: an access check does.
@@ -2778,6 +2787,11 @@ class ConnectionService:
         the data-source-level table is a separate, legacy store.
         """
         connection = await self.get_connection(db, connection_id, organization)
+        from app.services.member_login_identity import member_email, sign_out_member
+        if member_email(connection):
+            # Nothing is stored for the member: signing out records the choice.
+            await sign_out_member(db, connection, current_user)
+            return {"success": True, "message": "Signed out"}
         from app.services.credential_coordination import lock_credential_writes
         await lock_credential_writes(db, str(current_user.id))
         result = await db.execute(
@@ -3770,8 +3784,13 @@ class ConnectionService:
         config_overrides: dict = None,
         credential_overrides: dict = None,
         *, policy_preview=None, catalog_only: bool = False, allow_anonymous_probe: bool = False,
+        test_as_email: str = None,
     ):
         """Construct a database client for this connection.
+
+        ``test_as_email`` is for an admin's connection test only: on a connection
+        that signs each member in by their own email, that one client signs in
+        as this email instead of the caller's. It is never stored.
 
         ``catalog_only`` is for server paths that need connectivity and the
         catalog, never rows (connection tests, schema refresh, cache warm). On a
@@ -3797,7 +3816,12 @@ class ConnectionService:
         from app.services.access_errors import CredentialsRequiredError
         from app.services.connection_identity import requires_personal_login
         try:
-            creds = await self.resolve_credentials(db, connection, current_user)
+            from app.services.member_login_identity import member_email, resolve_member_email_credentials, test_identity
+            if member_email(connection) and test_identity(test_as_email):
+                creds = resolve_member_email_credentials(connection, current_user, test_as_email)
+                self.last_credential_identity = "user"
+            else:
+                creds = await self.resolve_credentials(db, connection, current_user)
         except CredentialsRequiredError:
             # A management test before sign-in can still check the server's
             # Windows challenge. No mailbox or shared credentials are used.
@@ -3978,6 +4002,8 @@ class ConnectionService:
         # connection has no shared identity to fall back to.
         from app.services.member_login_identity import member_email, resolve_member_email_credentials
         if member_email(connection):
+            from app.services.member_login_identity import require_signed_in
+            await require_signed_in(db, connection, current_user)
             credentials = resolve_member_email_credentials(connection, current_user)
             self.last_credential_identity = "user"
             return credentials

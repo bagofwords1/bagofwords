@@ -12,6 +12,7 @@ import uuid
 import pytest
 
 from tests.e2e.test_kms_lighthouse import _BOB_FILES, _ROOT_FILES, _admin, _file_ids, _invite
+from app.data_sources.clients import kms_lighthouse_client as kc
 from tests.unit.test_kms_lighthouse_client import kms, kms_server  # noqa: F401
 
 _HASH_LOGIN = "/kms/lh/api/freshdesk/login"
@@ -174,6 +175,160 @@ def test_the_form_test_runs_as_the_admin_with_one_login_and_names_what_to_change
 
     right = run(kms["mock"].SECRET_KEY, token_placement="url")
     assert right["success"] is True, right
+
+
+@pytest.mark.e2e
+def test_an_admin_kms_does_not_know_can_still_save_and_a_member_then_proves_the_key(
+    kms, test_client, create_user, login_user, whoami,
+):
+    """The person setting the connection up (say, DevOps) need not have a KMS user of their own."""
+    token, org, headers = _admin(create_user, login_user, whoami)
+    assert whoami(token)["email"] not in kms["mock"].EMAILS
+
+    def form_test(base_url=None, path="/api/data_sources/test_connection"):
+        config = _config(kms) if base_url is None else {**_config(kms), "base_url": base_url}
+        r = test_client.post(path, headers=headers, json={
+            "name": "KMS", "type": "kms_lighthouse", "config": config, "credentials": _key(kms),
+            "auth_policy": "user_required", "is_public": True})
+        assert r.status_code == 200, r.text
+        assert kms["mock"].SECRET_KEY not in r.text
+        return r.json()
+
+    # KMS answered and refused this one email: not a pass, but the form may save.
+    for path in ("/api/data_sources/test_connection", "/api/connections/test-params"):
+        kc.clear_session_cache()
+        refused = form_test(path=path)
+        assert refused["success"] is False and refused["connectivity"] is True, refused
+        assert refused["member_refused"] is True, refused
+    # Nothing answering as KMS is still a failure the form does not save.
+    for dead in ("http://127.0.0.1:9", kms["base_url"] + "/not-kms"):
+        unreachable = form_test(dead)
+        assert unreachable["success"] is False and not unreachable.get("connectivity"), unreachable
+        assert "member_refused" not in unreachable
+
+    saved = test_client.post("/api/connections", headers=headers, json={
+        "name": f"KMS saved by devops {uuid.uuid4().hex[:6]}", "type": "kms_lighthouse", "config": _config(kms),
+        "credentials": _key(kms), "auth_policy": "user_required"})
+    assert saved.status_code == 200, saved.text
+    conn_id = saved.json()["id"]
+    assert saved.json()["allowed_user_auth_modes"] == ["member_email"]
+
+    # The saved connection's own test tells the same admin the same thing.
+    again = test_client.post(f"/api/connections/{conn_id}/test", headers=headers, json={}).json()
+    assert again["success"] is False and again["connectivity"] is True and again["member_refused"] is True, again
+
+    # A member KMS knows confirms the key with Check access.
+    bob_h, bob_email = _member_as(kms, test_client, create_user, login_user, whoami, org, headers, "bob")
+
+    # Or the admin names an email for one test: it signs in as that person, and nothing keeps the email.
+    kc.clear_session_cache()
+    kms["mock"].STATE["hash_logins"].clear()
+    as_bob = test_client.post("/api/data_sources/test_connection", headers=headers, json={
+        "name": "KMS", "type": "kms_lighthouse", "config": _config(kms), "credentials": _key(kms),
+        "auth_policy": "user_required", "is_public": True, "test_as_email": f"  {bob_email} "}).json()
+    assert as_bob["success"] is True and f"as {bob_email}." in as_bob["message"], as_bob
+    saved_as_bob = test_client.post(f"/api/connections/{conn_id}/test", headers=headers,
+                                    json={"test_as_email": bob_email}).json()
+    assert saved_as_bob["success"] is True and saved_as_bob["member_refused"] is False, saved_as_bob
+    assert _hash_logins(kms) == [bob_email, bob_email]
+    stranger = test_client.post(f"/api/connections/{conn_id}/test", headers=headers,
+                                json={"test_as_email": "stranger@example.com"}).json()
+    assert stranger["success"] is False and stranger["member_refused"] is True, stranger
+    bad = test_client.post(f"/api/connections/{conn_id}/test", headers=headers, json={"test_as_email": "not an email"})
+    assert bad.status_code == 400 or bad.json()["success"] is False, bad.text
+    assert _hash_logins(kms)[-1] == "stranger@example.com", "an invalid address is never sent to KMS"
+    stored = test_client.get(f"/api/connections/{conn_id}", headers=headers)
+    assert stored.status_code == 200 and bob_email not in stored.text and "test_as_email" not in stored.text
+    # A member cannot borrow it: the test routes are an admin's.
+    member_try = test_client.post(f"/api/connections/{conn_id}/test", headers=bob_h,
+                                  json={"test_as_email": "alice@example.com"})
+    assert member_try.status_code == 403, member_try.text
+    ds = test_client.post("/api/data_sources", headers=headers, json={
+        "name": f"KMS agent {uuid.uuid4().hex[:6]}", "connection_ids": [conn_id], "is_public": True})
+    assert ds.status_code == 200, ds.text
+    check = test_client.post(f"/api/connections/{conn_id}/test-my-credentials", headers=bob_h, json={})
+    assert check.status_code == 200 and check.json()["success"] is True, check.text
+    files = f"/api/data_sources/{ds.json()['id']}/connections/{conn_id}/files"
+    assert _file_ids(test_client.get(files, headers=bob_h)) == _BOB_FILES
+
+
+@pytest.mark.e2e
+def test_a_member_can_sign_out_and_in_again_and_nothing_is_read_for_them_in_between(
+    kms, test_client, create_user, login_user, whoami, create_data_source, wait_for_connection_indexing,
+):
+    token, org, headers = _admin(create_user, login_user, whoami)
+    ds_id, conn_id = _source(kms, test_client, create_data_source, token, org, headers, index_mode="metadata")
+    files = f"/api/data_sources/{ds_id}/connections/{conn_id}/files"
+    mine = f"/api/connections/{conn_id}/my-credentials"
+    check = f"/api/connections/{conn_id}/test-my-credentials"
+    bob_h, bob_email = _member_as(kms, test_client, create_user, login_user, whoami, org, headers, "bob")
+    alice_h, _ = _member_as(kms, test_client, create_user, login_user, whoami, org, headers, "alice")
+    bob_token = bob_h["Authorization"].split()[-1]
+
+    _own_list(test_client, wait_for_connection_indexing, conn_id, bob_token, org)
+    assert asyncio.run(_own_rows(conn_id, whoami(bob_token)["id"])) == 2
+    assert _status(test_client, ds_id, bob_h)["connection"] == "success"
+
+    out = test_client.delete(mine, headers=bob_h)
+    assert out.status_code == 200, out.text
+    status = _status(test_client, ds_id, bob_h)
+    assert status["has_user_credentials"] is False and status["effective_auth"] == "none", status
+    assert status["connection"] == "not_connected" and status["account_identity"] == bob_email, status
+
+    # Signed out: KMS is not called for Bob at all, by a read or by a build in advance.
+    logins, calls = _hash_logins(kms).count(bob_email), len(kms["mock"].REQUEST_LOG)
+    refused = test_client.get(files, headers=bob_h)
+    # The standard "sign in needed" answer: no files, and the UI offers Sign in.
+    assert refused.status_code == 200 and refused.json()["connect_required"] is True, refused.text[:600]
+    assert refused.json()["files"] == []
+    asyncio.run(_build_all(conn_id))
+    assert _hash_logins(kms).count(bob_email) == logins
+    assert [u for u, _, _ in kms["mock"].REQUEST_LOG[calls:] if u == "bob"] == []
+    # Their own file list went with the sign-out, and nobody else is affected.
+    assert asyncio.run(_own_rows(conn_id, whoami(bob_token)["id"])) == 0
+    assert _file_ids(test_client.get(files, headers=alice_h)) == _ROOT_FILES
+    assert _status(test_client, ds_id, bob_h)["connection"] == "not_connected", "a background run does not sign them in"
+
+    # Sign in again: one press, no form, a fresh login.
+    back = test_client.post(check, headers=bob_h, json={})
+    assert back.status_code == 200 and back.json()["success"] is True, back.text
+    assert _hash_logins(kms).count(bob_email) == logins + 1, "the old token was dropped at sign-out"
+    assert _status(test_client, ds_id, bob_h)["connection"] == "success"
+    assert _file_ids(test_client.get(files, headers=bob_h)) == _BOB_FILES
+
+    # A member KMS does not know can sign out and in too; signing in tells them why it fails.
+    nobody_h, _ = _member_as(kms, test_client, create_user, login_user, whoami, org, headers, None)
+    assert test_client.delete(mine, headers=nobody_h).status_code == 200
+    assert _status(test_client, ds_id, nobody_h)["connection"] == "not_connected"
+    again = test_client.post(check, headers=nobody_h, json={}).json()
+    assert again["success"] is False and "did not accept the sign-in" in again["message"], again
+    assert _status(test_client, ds_id, nobody_h)["connection"] == "offline"
+
+
+async def _build_all(conn_id):
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from app.dependencies import async_session_maker
+    from app.models.connection import Connection
+    from app.services.member_file_lists import build_member_file_lists
+
+    async with async_session_maker() as db:
+        connection = (await db.execute(
+            select(Connection).options(selectinload(Connection.data_sources)).where(Connection.id == conn_id)
+        )).scalar_one()
+        return await build_member_file_lists(db, connection)
+
+
+async def _own_rows(conn_id, user_id):
+    from sqlalchemy import func, select
+
+    from app.dependencies import async_session_maker
+    from app.models.user_data_source_overlay import UserDataSourceTable
+
+    async with async_session_maker() as db:
+        return (await db.execute(select(func.count()).select_from(UserDataSourceTable).where(
+            UserDataSourceTable.connection_id == conn_id, UserDataSourceTable.user_id == user_id))).scalar()
 
 
 # --- each member's own file list (index_mode="metadata") ---

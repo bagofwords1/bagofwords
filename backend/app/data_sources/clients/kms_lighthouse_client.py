@@ -257,6 +257,7 @@ class _PoolEntry:
         self.created_at: float | None = None   # when the current session was logged in
         self.failed_at: float | None = None    # when KMS last rejected this login
         self.ttl: float = _SESSION_TTL_S        # how long a session is reused (a hash login: the token lifetime)
+        self.member: str | None = None          # a hash login: the email it signs in (see forget_member_sessions)
         self.last_stamp: int = 0                # the timestamp of this identity's last hash login
 
 
@@ -312,6 +313,26 @@ def _pool_entry(key: str) -> _PoolEntry:
             else:
                 del _POOL[victim]
         return entry
+
+
+def forget_member_sessions(email: str) -> int:
+    """Drop every pooled hash-login session of ``email`` in this process (the member signed out).
+
+    Their token is no longer held here; a later sign-in logs in afresh. A login
+    hold is dropped with it, so signing in again is not answered from the hold.
+    Returns how many sessions were dropped.
+    """
+    dropped = 0
+    with _POOL_LOCK:
+        entries = [entry for entry in _POOL.values() if entry.member == email]
+    for entry in entries:
+        with entry.state_lock:
+            if entry.token or entry.cookies or entry.failed_at is not None:
+                dropped += 1
+            entry.cookies, entry.token = {}, None
+            entry.created_at = entry.failed_at = None
+            entry.generation += 1
+    return dropped
 
 
 def clear_session_cache() -> None:
@@ -2021,6 +2042,7 @@ class KmsLighthouseClient(DataSourceClient):
                 secret_key, gateway))
             with self._entry.state_lock:
                 self._entry.ttl = _token_ttl_seconds(token_ttl_hours)
+                self._entry.member = self._member_email
         else:
             self._entry = None
         self._local = threading.local()
@@ -2431,6 +2453,12 @@ class KmsLighthouseClient(DataSourceClient):
                     result["message"] += _TOKEN_PLACEMENT_HINT
             elif getattr(exc, "kind", None) == "auth":
                 result["login_refused"] = "held" if str(exc) in (_HELD_AUTH, _HASH_HELD) else "rejected"
+                if str(exc) in (_HASH_AUTH, _HASH_HELD):
+                    # KMS answered its login endpoint and refused this one email. The address and
+                    # API path are right, and the secret key is not this person's own, so a form
+                    # may still save the connection: other members sign in with their own email.
+                    result["connectivity"] = True
+                    result["member_refused"] = True
             if getattr(exc, "kind", None) in ("auth", "forbidden") and self._gateway_headers:
                 result["message"] += _GATEWAY_HINT
             elif getattr(exc, "kind", None) == "forbidden":

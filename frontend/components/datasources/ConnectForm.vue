@@ -150,6 +150,11 @@
           </div>
 
           <p v-if="signInOnly && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="text-xs text-ink-muted mb-2 mt-4" data-testid="sign-in-only-hint">{{ signsMembersInByEmail ? $t('data.memberEmailHint') : $t('data.signInOnlyHint') }}</p>
+          <div v-if="signsMembersInByEmail && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="mb-3" data-testid="test-as-email">
+            <label for="test_as_email" class="block text-sm font-medium text-ink mb-1">{{ $t('data.testAsEmail') }}</label>
+            <p class="text-xs text-ink-muted mb-2">{{ $t('data.testAsEmailHint') }}</p>
+            <input id="test_as_email" v-model="testAsEmail" type="email" autocomplete="off" :placeholder="$t('data.testAsEmailPlaceholder')" class="block w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink" />
+          </div>
           <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2" :class="showSystemCredentialFields ? 'mt-4' : ''">
             <UToggle color="blue" v-model="require_user_auth" @change="clearTestResult()" />
             <span class="text-xs text-gray-700 dark:text-gray-300">{{ $t('data.requireUserAuth') }}</span>
@@ -396,6 +401,11 @@ const use_llm_onboarding = ref(true)
 const submitting = ref(false)
 const isTestingConnection = ref(false)
 const connectionTestPassed = ref(false)
+// The settings for which the "your own sign-in was refused, save anyway?" warning is on screen.
+const refusedSignInShownFor = ref('')
+// Optional: the email one connection test signs in as, for an admin who has no
+// account on a source that signs members in by email. Sent with the test only.
+const testAsEmail = ref('')
 const testResultMessage = ref('')
 // null = untested, 'success' = fully OK, 'warning' = savable but service
 // account can't query (per-user connections rely on each user's own sign-in),
@@ -858,8 +868,15 @@ async function onSubmit() {
   const validation = validateRemoteSetup()
   if (validation) { submitError.value = validation; return }
   if (props.embedded) {
-    await testConnection()
-    if (!connectionTestPassed.value) return
+    // One button tests and saves. A warning the admin has to read first (the
+    // source refused their own sign-in) stops the first press; pressing again
+    // with the same settings saves without sending the sign-in a second time.
+    const confirmed = !!refusedSignInShownFor.value && refusedSignInShownFor.value === settingsSignature()
+    if (!confirmed) {
+      await testConnection()
+      if (!connectionTestPassed.value) return
+      if (refusedSignInShownFor.value) return
+    }
   }
   if (showMemberBindings.value && !memberBindingsValid.value) {
     submitError.value = t('data.memberIdentity.needOne')
@@ -988,6 +1005,7 @@ async function testConnection() {
       if (!unchanged && !credentialsLocked.value && showSystemCredentialFields.value && formData.credentials && Object.keys(formData.credentials).length > 0) {
         overrides.credentials = editedCredentials()
       }
+      if (signsMembersInByEmail.value && testAsEmail.value.trim()) overrides.test_as_email = testAsEmail.value.trim()
       res = await useMyFetch(`/connections/${props.connectionId}/test`, {
         method: 'POST',
         body: JSON.stringify(overrides),
@@ -1001,7 +1019,8 @@ async function testConnection() {
         // Include auth_type so backend can select correct credentials schema (e.g., Snowflake keypair)
         config: { ...formData.config, auth_type: selectedAuth.value || undefined },
         credentials: showSystemCredentialFields.value ? cleanCredentials(formData.credentials) : {},
-        is_public: is_public.value
+        is_public: is_public.value,
+        test_as_email: (signsMembersInByEmail.value && testAsEmail.value.trim()) || undefined
       }
       res = await useMyFetch('/data_sources/test_connection', { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } })
     }
@@ -1026,6 +1045,7 @@ async function testConnection() {
     const msg = data?.message || (ok ? t('data.connectionSuccessful') : t('data.connectionFailed'))
 
     testedSettings.value = settingsSignature()
+    refusedSignInShownFor.value = ''
     connectionTestPassed.value = ok || savableViaUserAuth
     if (ok) {
       testResultLevel.value = 'success'
@@ -1035,6 +1055,15 @@ async function testConnection() {
       // request is the whole check, and the message says so.
       testResultLevel.value = 'success'
       testResultMessage.value = String(msg)
+    } else if (savableViaUserAuth && data?.member_refused) {
+      // Members are signed in by their own email and the source refused this
+      // admin's: the address answered, so the connection can be saved, but
+      // the secret is unproven until a member it knows checks their access.
+      testResultLevel.value = 'warning'
+      testResultMessage.value = testAsEmail.value.trim()
+        ? t('data.memberEmailTestRefused', { email: testAsEmail.value.trim() })
+        : t('data.memberEmailSavableWarning')
+      refusedSignInShownFor.value = settingsSignature()
     } else if (savableViaUserAuth) {
       testResultLevel.value = 'warning'
       testResultMessage.value = t('data.userAuthSavableWarning') + ' (' + String(msg) + ')'
@@ -1053,12 +1082,13 @@ async function testConnection() {
 
 function clearTestResult() {
   submitError.value = ''
+  refusedSignInShownFor.value = ''
   connectionTestPassed.value = false
   testResultMessage.value = ''
   testResultLevel.value = null
 }
 
-watch([() => formData.config, () => formData.credentials, selectedAuth, require_user_auth], () => {
+watch([() => formData.config, () => formData.credentials, selectedAuth, require_user_auth, testAsEmail], () => {
   clearTestResult()
 }, { deep: true, flush: 'sync' })
 

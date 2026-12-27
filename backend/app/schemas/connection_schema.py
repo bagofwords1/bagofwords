@@ -281,6 +281,9 @@ class ConnectionTestOverride(BaseModel):
     """Optional overrides when testing a connection with new (unsaved) values."""
     config: Optional[dict] = None
     credentials: Optional[dict] = None
+    # A connection that signs each member in by their own email: the email
+    # this one test signs in as, instead of the caller's. Never stored.
+    test_as_email: Optional[str] = None
 
 
 class ConnectionToolTestRequest(BaseModel):
@@ -314,6 +317,9 @@ class ConnectionTestResult(BaseModel):
     # Optional richer info; older consumers ignore these.
     timings: Optional[Dict[str, float]] = None
     details: Optional[Dict[str, Any]] = None
+    # The source answered and refused to sign in the one member who ran the
+    # test (a connection that signs each member in by their own identity).
+    member_refused: bool = False
 
 
 class ConnectionIndexingProgress(BaseModel):

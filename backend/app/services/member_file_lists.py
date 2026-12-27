@@ -96,6 +96,9 @@ async def ensure_member_file_list(db: AsyncSession, connection: Any, user: Any, 
     try:
         if not keeps_member_file_lists(connection) or usable_email(user) is None:
             return False
+        from app.services.member_login_identity import is_signed_out
+        if await is_signed_out(db, connection, user):
+            return False     # they signed out: nothing is read as them, in advance or otherwise
         if not [ds for ds in (getattr(connection, "data_sources", None) or [])
                 if getattr(ds, "deleted_at", None) is None]:
             return False     # no agent uses the connection: nothing reads a list yet

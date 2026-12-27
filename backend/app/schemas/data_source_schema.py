@@ -489,6 +489,9 @@ class DataSourceCreate(DataSourceBase):
     generate_ai_rules: bool = False
     is_public: bool = False
     use_llm_sync: bool = False
+    # Read by the connection test only (a connection that signs each member in
+    # by their own email): the email that one test signs in as. Never stored.
+    test_as_email: Optional[str] = None
     # Per-channel availability map ({channel_type: bool}). None = available in
     # every connected channel.
     channel_availability: Optional[Dict[str, bool]] = None

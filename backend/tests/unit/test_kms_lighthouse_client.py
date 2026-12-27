@@ -673,6 +673,28 @@ def test_a_refused_hash_login_is_not_repeated_and_leaks_nothing(kms, caplog):
         assert hidden not in logged and hidden not in str(first) + str(again)
 
 
+def test_a_refused_email_is_told_apart_from_everything_that_must_block_a_save(kms):
+    """``connectivity`` + ``member_refused``: KMS answered its login and refused this one email."""
+    mock = kms["mock"]
+    refused = key_client(kms, email="stranger@example.com").test_connection()
+    assert refused["success"] is False and refused["connectivity"] is True and refused["member_refused"] is True
+    held = key_client(kms, email="stranger@example.com").test_connection()
+    assert held["login_refused"] == "held" and held["connectivity"] is True and held["member_refused"] is True
+
+    def blocked(result):
+        return result["success"] is False and "connectivity" not in result and "member_refused" not in result
+
+    # The login worked and the token was refused: a setting is wrong, for everyone.
+    mock.STATE["token_placement"] = "url"
+    assert blocked(key_client(kms).test_connection())
+    mock.STATE["token_placement"] = "header"
+    # Not KMS at this address, or nothing there at all.
+    assert blocked(key_client(kms, email="x@example.com", api_prefix="/not/kms").test_connection())
+    assert blocked(key_client(kms, email="y@example.com", base_url="http://127.0.0.1:9").test_connection())
+    # A shared login that KMS refuses is a wrong password, never a savable state.
+    assert blocked(client(kms, password="wrong-" + uuid.uuid4().hex).test_connection())
+
+
 def test_only_the_secret_key_sign_in_keeps_a_file_list(kms):
     listed = key_client(kms, email="bob@example.com", root_folder_id=10, index_mode="metadata").get_schemas()
     live = {f["id"] for f in key_client(kms, email="bob@example.com", root_folder_id=10).list_files()
