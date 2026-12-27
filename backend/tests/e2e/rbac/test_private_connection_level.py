@@ -1,11 +1,14 @@
 """A connection's ``monitoring_level`` and the stamp it leaves on runs.
 
-* The level starts at ``metadata`` for a personal mailbox, chat or drive that
-  each user signs in to, and at ``full`` for everything else; whoever manages
-  the connection can change it, and the change is audited.
-* A run is stamped ``content_private`` when a tool call of it touches a
-  ``metadata`` connection, and so is every later run of the same report. The
-  stamp is written while the run executes and never recomputed.
+* The level starts at ``metadata`` for a personal connector (a connector type
+  that each person signs in to themselves) and at ``full`` for everything
+  else, databases and BI models with per-user sign-in included. Only a full
+  admin changes it, the change is audited, and an organization can enforce
+  ``metadata`` for every personal connector.
+* A run is stamped ``content_private`` when a tool call of it names a
+  connection in force at ``metadata``, before the call returns, and so is
+  every later run of the same report. Runs that already used a connection are
+  stamped when it becomes private. A stamp is never taken back.
 """
 import uuid
 
@@ -70,19 +73,27 @@ def test_other_connections_start_fully_monitored(test_client, bootstrap_admin, s
     assert mine and all(c["monitoring_level"] == "full" for c in mine)
 
 
-def test_default_follows_type_and_auth_policy_together():
-    from app.services.private_content import PRIVATE_BY_DEFAULT_TYPES, default_monitoring_level
+def test_default_follows_the_connector_kind_and_per_user_sign_in_together():
+    from app.services.data_source_kind import connector_types
+    from app.services.private_content import default_monitoring_level
 
-    for conn_type in PRIVATE_BY_DEFAULT_TYPES:
+    personal = connector_types()
+    # Mailboxes, chats, personal drives and MCP presets are connectors by nature.
+    assert {"outlook_mail", "gmail_mail", "exchange_onprem", "teams_messages", "onedrive", "mcp"} <= personal
+    for conn_type in personal:
         assert default_monitoring_level(conn_type, "user_required") == "metadata"
-        # A shared mailbox on one service account is the organization's, not a person's.
+        # The same type behind one shared account is the organization's, not a person's.
         assert default_monitoring_level(conn_type, "system_only") == "full"
-    for conn_type in ("postgres", "snowflake", "sqlite", "sharepoint", "mcp", "custom_api", None):
+    # Data the organization owns stays monitored, per-user sign-in or not: the
+    # sign-in is there for row-level security, not because the data is personal.
+    for conn_type in ("powerbi", "ms_fabric", "postgresql", "snowflake", "sqlite", "sharepoint", "onenote",
+                      "custom_api", None):
+        assert conn_type not in personal
         assert default_monitoring_level(conn_type, "user_required") == "full"
         assert default_monitoring_level(conn_type, "system_only") == "full"
 
 
-def test_creator_can_choose_the_level(test_client, bootstrap_admin):
+def test_a_full_admin_can_choose_the_level_at_creation(test_client, bootstrap_admin):
     admin = bootstrap_admin("level")
     body = {"name": f"Mail {uuid.uuid4().hex[:6]}", "type": "outlook_mail", "config": {},
             "credentials": {"tenant_id": "t1", "client_id": "c1", "client_secret": "s1"},
@@ -130,6 +141,129 @@ def test_a_member_cannot_change_the_level(test_client, bootstrap_admin, invite_u
     resp = _put(test_client, member, admin["org_id"], conn["id"], monitoring_level="full")
     assert resp.status_code in (403, 404), resp.text
     assert _level(test_client, admin, conn["id"]) == "metadata"
+
+
+def _connection_manager(admin, invite_user_to_org, create_role, assign_role):
+    """A member who manages every connection without being a full admin."""
+    manager = invite_user_to_org(org_id=admin["org_id"], admin_token=admin["token"])
+    role = create_role(name=f"Connections {uuid.uuid4().hex[:6]}", permissions=["manage_connections"],
+                       user_token=admin["token"], org_id=admin["org_id"])
+    assert role.status_code in (200, 201), role.json()
+    assigned = assign_role(role_id=role.json()["id"], principal_type="user", principal_id=manager["user_id"],
+                           user_token=admin["token"], org_id=admin["org_id"])
+    assert assigned.status_code in (200, 201), assigned.json()
+    return manager
+
+
+def test_managing_a_connection_is_not_enough_to_change_its_level(
+        test_client, bootstrap_admin, invite_user_to_org, create_role, assign_role, create_connection):
+    """Who reads these runs in Monitoring is a full admin's decision."""
+    admin = bootstrap_admin("level")
+    org_id = admin["org_id"]
+    manager = _connection_manager(admin, invite_user_to_org, create_role, assign_role)
+    conn = _mailbox(create_connection, admin, f"Mail {uuid.uuid4().hex[:6]}")
+
+    # The manager really does manage it: another field saves.
+    renamed = _put(test_client, manager, org_id, conn["id"], name=conn["name"] + " x")
+    assert renamed.status_code == 200, renamed.text
+    assert _put(test_client, manager, org_id, conn["id"], monitoring_level="full").status_code == 403
+    assert _level(test_client, admin, conn["id"]) == "metadata"
+    # Re-sending the level it already has is not a change.
+    assert _put(test_client, manager, org_id, conn["id"], monitoring_level="metadata").status_code == 200
+
+    opened = test_client.post("/api/connections", headers=_headers(manager["token"], org_id), json={
+        "name": f"Mail {uuid.uuid4().hex[:6]}", "type": "outlook_mail", "config": {},
+        "credentials": {"tenant_id": "t1", "client_id": "c1", "client_secret": "s1"},
+        "auth_policy": "user_required", "allowed_user_auth_modes": ["oauth"], "monitoring_level": "full"})
+    assert opened.status_code == 403, opened.text
+
+
+@pytest.mark.asyncio
+async def test_a_mailbox_moved_to_per_user_sign_in_becomes_private(test_client, bootstrap_admin, create_connection):
+    from sqlalchemy import update
+    from app.dependencies import async_session_maker
+    from app.models.connection import Connection
+
+    admin = bootstrap_admin("level")
+    shared = _mailbox(create_connection, admin, f"Mail {uuid.uuid4().hex[:6]}")
+    # A mailbox on one shared account. Creating one through the API signs in to
+    # the mail server, which a test cannot reach, so the row is put in that state.
+    async with async_session_maker() as db:
+        await db.execute(update(Connection).where(Connection.id == shared["id"])
+                         .values(auth_policy="system_only", monitoring_level="full"))
+        await db.commit()
+    assert _level(test_client, admin, shared["id"]) == "full"
+    moved = _put(test_client, admin, admin["org_id"], shared["id"],
+                 auth_policy="user_required", allowed_user_auth_modes=["oauth"])
+    assert moved.status_code == 200, moved.text
+    assert _level(test_client, admin, shared["id"]) == "metadata"
+
+
+# ---------------------------------------------------------------------------
+# Enforcement for the whole organization
+# ---------------------------------------------------------------------------
+
+def _enforce(test_client, who, org_id, value):
+    return test_client.put("/api/organization/settings", headers=_headers(who["token"], org_id),
+                           json={"config": {"enforce_private_connectors": {"value": value}}})
+
+
+def _privacy(test_client, who, org_id, connection_id):
+    resp = test_client.get(f"/api/connections/{connection_id}/monitoring-privacy", headers=_headers(who["token"], org_id))
+    assert resp.status_code == 200, resp.text
+    return resp.json()["monitoring_level"]
+
+
+@pytest.mark.asyncio
+async def test_enforcement_makes_every_personal_connector_private_and_locks_it(
+        test_client, bootstrap_admin, create_connection):
+    admin = bootstrap_admin("enforce")
+    org_id = admin["org_id"]
+    headers = _headers(admin["token"], org_id)
+    mailbox = _mailbox(create_connection, admin, f"Mail {uuid.uuid4().hex[:6]}")
+    opened = _put(test_client, admin, org_id, mailbox["id"], monitoring_level="full")
+    assert opened.status_code == 200, opened.text
+    mailbox = opened.json()
+    # Per-user sign-in on a BI model: the organization's data, not a personal connector.
+    model = create_connection(
+        name=f"BI {uuid.uuid4().hex[:6]}", type="powerbi", config={},
+        credentials={"tenant_id": "t1", "client_id": "c1", "client_secret": "s1"},
+        auth_policy="user_required", allowed_user_auth_modes=["oauth"], user_token=admin["token"], org_id=org_id)
+    assert (mailbox["monitoring_level"], model["monitoring_level"]) == ("full", "full")
+    assert _privacy(test_client, admin, org_id, mailbox["id"]) == "full"
+
+    assert _enforce(test_client, admin, org_id, True).status_code == 200
+    detail = test_client.get(f"/api/connections/{mailbox['id']}", headers=headers).json()
+    assert detail["monitoring_level_enforced"] is True
+    assert _privacy(test_client, admin, org_id, mailbox["id"]) == "metadata"
+    assert _put(test_client, admin, org_id, mailbox["id"], monitoring_level="metadata").status_code == 200
+    assert _put(test_client, admin, org_id, mailbox["id"], monitoring_level="full").status_code == 409
+
+    bi = test_client.get(f"/api/connections/{model['id']}", headers=headers).json()
+    assert bi["monitoring_level_enforced"] is False
+    assert _privacy(test_client, admin, org_id, model["id"]) == "full"
+
+    rows = await _audit_rows(org_id, "settings.private_connectors_enforced_changed")
+    assert [(r.details["from"], r.details["to"]) for r in rows] == [(False, True)]
+
+    assert _enforce(test_client, admin, org_id, False).status_code == 200
+    assert test_client.get(f"/api/connections/{mailbox['id']}", headers=headers).json()["monitoring_level_enforced"] is False
+    assert _put(test_client, admin, org_id, mailbox["id"], monitoring_level="full").status_code == 200
+
+
+def test_only_a_full_admin_turns_enforcement_on_or_off(
+        test_client, bootstrap_admin, invite_user_to_org, create_role, assign_role):
+    admin = bootstrap_admin("enforce")
+    org_id = admin["org_id"]
+    settings = invite_user_to_org(org_id=org_id, admin_token=admin["token"])
+    role = create_role(name=f"Settings {uuid.uuid4().hex[:6]}", permissions=["manage_settings"],
+                       user_token=admin["token"], org_id=org_id)
+    assert role.status_code in (200, 201), role.json()
+    assert assign_role(role_id=role.json()["id"], principal_type="user", principal_id=settings["user_id"],
+                       user_token=admin["token"], org_id=org_id).status_code in (200, 201)
+    assert _enforce(test_client, settings, org_id, True).status_code == 403
+    assert _enforce(test_client, admin, org_id, True).status_code == 200
+    assert _enforce(test_client, settings, org_id, False).status_code == 403
 
 
 def test_connection_form_learns_whether_admins_may_reveal(test_client, bootstrap_admin, create_connection):
@@ -204,7 +338,7 @@ def _call(tool, **tool_input):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("how", ["connection id", "connection name", "agent id", "agent name",
-                                 "failed call", "id in output", "resolved by the tool",
+                                 "failed call", "before the call returns", "resolved by the tool",
                                  "asked to sign in"])
 async def test_a_tool_call_on_the_mailbox_stamps_the_run(mixed_agent, how):
     w = mixed_agent
@@ -219,8 +353,9 @@ async def test_a_tool_call_on_the_mailbox_stamps_the_run(mixed_agent, how):
         # The question that asked for the mailbox is private even when the call failed.
         "failed call": [{"tool_name": "search_email", "tool_input": {"connection_id": mailbox["id"]},
                          "tool_output": {"success": False, "error": "token expired"}}],
-        "id in output": [{"tool_name": "search_files", "tool_input": {"query": "x"},
-                          "tool_output": {"success": True, "files": [{"id": "f", "connection_id": mailbox["id"]}]}}],
+        # What the agent loop notes before it dispatches a call: no result yet,
+        # so a run stopped or killed mid-call is already private.
+        "before the call returns": [{"tool_name": "search_email", "tool_input": {"connection_id": mailbox["id"]}}],
         "resolved by the tool": [_call("read_file", file_id="session-file")],
         # The reply that asks the person to connect the mailbox first.
         "asked to sign in": [_call("request_agent_signin", agent_ids=[agent["id"]], message="connect it")],
@@ -236,7 +371,7 @@ async def test_a_tool_call_on_the_mailbox_stamps_the_run(mixed_agent, how):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("how", ["warehouse by id", "warehouse table", "no connection at all", "skipped mailbox call",
-                                 "another agent"])
+                                 "another agent", "listed in a result", "described, not read"])
 async def test_calls_that_stay_off_the_mailbox_leave_the_run_open(mixed_agent, how):
     """An agent that mixes a warehouse with a mailbox keeps its warehouse
     questions fully monitored."""
@@ -250,6 +385,13 @@ async def test_calls_that_stay_off_the_mailbox_leave_the_run_open(mixed_agent, h
                                   "tool_input": {"connection_id": w["mailbox"]["id"]}}],
         "another agent": [_call("create_data", tables_by_source=[
             {"data_source_id": w["plain"]["id"], "tables": ["Album"]}])],
+        # A result that lists connections says nothing about what the call read.
+        "listed in a result": [{"tool_name": "create_instruction", "tool_input": {"text": "t"},
+                                "tool_output": {"success": True, "connections": [
+                                    {"connection_id": w["mailbox"]["id"]}, {"connection_id": w["warehouse"]["id"]}]}}],
+        # Reading a connection's configuration is not reading through it.
+        "described, not read": [_call("get_connection", connection_id=w["mailbox"]["id"]),
+                                _call("list_connections")],
     }[how]
     agents = [w["agent"]["id"], w["plain"]["id"]]
     run = w["new_run"]()
@@ -294,7 +436,7 @@ async def test_later_runs_of_the_report_start_private_and_other_reports_do_not(m
 
 
 @pytest.mark.asyncio
-async def test_changing_the_level_later_leaves_past_runs_as_they_were(test_client, mixed_agent):
+async def test_opening_a_connection_later_never_reopens_a_private_run(test_client, mixed_agent):
     w = mixed_agent
     stamped = w["new_run"]()
     assert await _batch(stamped, [w["agent"]["id"]],
@@ -309,12 +451,69 @@ async def test_changing_the_level_later_leaves_past_runs_as_they_were(test_clien
     assert await _batch(fresh, [w["agent"]["id"]], call) is False
     assert await _is_private(fresh) is False
 
-    # Closed again: the run made while it was open stays open.
+    # Closed again: new runs are private once more.
     assert _put(test_client, w["admin"], w["org_id"], w["mailbox"]["id"], monitoring_level="metadata").status_code == 200
-    assert await _is_private(fresh) is False
     newest_report = w["create_report"](title="Newest", user_token=w["admin"]["token"], org_id=w["org_id"])
     newest = w["new_run"](newest_report["id"])
     assert await _batch(newest, [w["agent"]["id"]], call) is True
+
+
+@pytest.fixture
+def past_runs(test_client, mixed_agent, seed_agent_executions):
+    """Runs made while the mailbox was fully monitored, as a live run leaves
+    them: tool calls recorded, nothing stamped."""
+    w = mixed_agent
+    admin, org_id = w["admin"], w["org_id"]
+    assert _put(test_client, admin, org_id, w["mailbox"]["id"], monitoring_level="full").status_code == 200
+
+    def seed(report_id, minutes, tools):
+        from datetime import datetime, timedelta
+        return seed_agent_executions(org_id, report_id, [{
+            "user_id": admin["user_id"], "prompt": "p", "tools": tools,
+            "created_at": datetime(2026, 3, 1, 9, 0) + timedelta(minutes=minutes)}])[0]
+
+    def report(title):
+        return w["create_report"](title=title, user_token=admin["token"], org_id=org_id)["id"]
+
+    mail_report, describing_report, warehouse_report = report("Mail"), report("Describing"), report("Warehouse")
+    mail_call = {"name": "search_email", "status": "success", "arguments": {"connection_id": w["mailbox"]["id"], "query": "x"}}
+    return {**w,
+            "before": seed(mail_report, 1, [{"name": "create_data", "status": "success", "arguments": {"title": "t"}}]),
+            "read_mail": seed(mail_report, 2, [mail_call]),
+            "after": seed(mail_report, 3, [{"name": "create_data", "status": "success", "arguments": {"title": "t"}}]),
+            "described": seed(describing_report, 4, [{"name": "get_connection", "status": "success",
+                                                      "arguments": {"connection_id": w["mailbox"]["id"]}}]),
+            "warehouse": seed(warehouse_report, 5, [{"name": "execute_mcp", "status": "success",
+                                                     "arguments": {"connection_id": w["warehouse"]["id"]}}])}
+
+
+async def _private_of(w):
+    return {name: await _is_private(w[name]) for name in ("before", "read_mail", "after", "described", "warehouse")}
+
+
+EXPECTED_AFTER_CLOSING = {"before": False, "read_mail": True, "after": True, "described": False, "warehouse": False}
+
+
+@pytest.mark.asyncio
+async def test_closing_a_connection_closes_the_runs_that_already_used_it(test_client, past_runs):
+    """The run that read the mailbox and every later run of its conversation;
+    not the turn before it, a call that only described the connection, or
+    another connection's runs."""
+    w = past_runs
+    assert not any((await _private_of(w)).values())
+    assert _put(test_client, w["admin"], w["org_id"], w["mailbox"]["id"], monitoring_level="metadata").status_code == 200
+    assert await _private_of(w) == EXPECTED_AFTER_CLOSING
+
+
+@pytest.mark.asyncio
+async def test_turning_enforcement_on_closes_the_runs_that_already_used_a_personal_connector(test_client, past_runs):
+    w = past_runs
+    assert _enforce(test_client, w["admin"], w["org_id"], True).status_code == 200
+    assert await _private_of(w) == EXPECTED_AFTER_CLOSING
+    # The connection's own level is still "full": the stamp is by the level in force.
+    assert _level(test_client, w["admin"], w["mailbox"]["id"]) == "full"
+    fresh = w["new_run"](w["create_report"](title="Fresh", user_token=w["admin"]["token"], org_id=w["org_id"])["id"])
+    assert await _batch(fresh, [w["agent"]["id"]], [_call("search_email", connection_id=w["mailbox"]["id"])]) is True
 
 
 @pytest.mark.asyncio

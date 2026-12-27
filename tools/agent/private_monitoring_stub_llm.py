@@ -7,6 +7,9 @@ runs for real:
     Which unread mail do I have? [[tool=list_emails|args={"connection_id": "<id>", "unread_only": true}]]
     My orders [[data=<agent id>|tables=orders|code=ds_clients['Orders:Orders warehouse'].execute_query('SELECT * FROM orders')]]
 
+The client key is "<agent name>:<connection name>"; name it, because a person's
+own connectors join every run and change the order of ds_clients.
+
 Planner calls: the marker's tool call once per chat, then an answer that quotes
 the tool result. Codegen calls: a generate_df returning the marker's expression.
 

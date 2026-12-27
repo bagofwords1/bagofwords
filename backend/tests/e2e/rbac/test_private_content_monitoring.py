@@ -32,6 +32,8 @@ SECRET_ARG = "from:clinic wombat"
 SECRET_RESULT = "narwhal invoice attached"
 SECRET_TOOL_ERROR = "folder Axolotl not found"
 SECRET_TITLE = "Platypus health letters"
+SECRET_RUN_ERROR = "could not open the Kiwifruit attachment"
+SECRET_FEEDBACK = "it missed the Okapi memo"
 PUBLIC_PROMPT = "how many invoices last month"
 EVERY_SECRET = (SECRET_PROMPT, SECRET_ANSWER, "zebrafish", "quokka", "wombat", "narwhal", "Axolotl", "Platypus")
 
@@ -85,7 +87,7 @@ def world(bootstrap_admin, invite_user_to_org, sqlite_data_source, grant_resourc
     private_ids = seed_agent_executions(org_id, private_report["id"], [run(
         SECRET_PROMPT, 1, content_private=True, answer=SECRET_ANSWER, duration_ms=4200,
         judge={"response": 2, "instructions": 3, "context": 4},
-        feedback={"direction": -1, "message": "missed one"},
+        feedback={"direction": -1, "message": SECRET_FEEDBACK}, error=SECRET_RUN_ERROR,
         tools=[
             {"name": "search_email", "status": "success", "duration_ms": 800,
              "arguments": {"query": SECRET_ARG, "connection_id": "c1"}, "result_summary": SECRET_RESULT,
@@ -165,7 +167,9 @@ def test_private_run_keeps_its_row_and_metadata_for_everyone_else(test_client, w
     assert row["content_withheld"] is True
     assert row["prompt"] == ""
     assert row["report"]["title"] is None
-    # What stays: who, when, status, tools, duration, tokens, cost, scores, feedback.
+    # The run's error and the feedback text can quote what it read.
+    assert row["error"] is None and row["feedback_message"] is None
+    # What stays: who, when, status, tools, duration, tokens, cost, scores, the thumb.
     assert row["user"]["id"] == w["owner"]["user_id"]
     assert row["tools"] == {"total": 3, "failed": 1}
     assert row["duration_ms"] == 4200
@@ -188,6 +192,8 @@ def test_owner_reads_their_own_private_run_in_full(test_client, world):
     assert rows[w["private"]]["content_withheld"] is False
     assert rows[w["private"]]["prompt"] == SECRET_PROMPT
     assert rows[w["private"]]["report"]["title"] == SECRET_TITLE
+    assert rows[w["private"]]["error"] == SECRET_RUN_ERROR
+    assert rows[w["private"]]["feedback_message"] == SECRET_FEEDBACK
 
     conv = _get(test_client, w, "owner", f"/api/console/reports/{w['private_report']}/conversation").json()
     assert conv["report_title"] == SECRET_TITLE and conv["private_turns"] == 0
@@ -235,6 +241,8 @@ def test_trace_of_a_private_run_keeps_tools_and_timing_only(test_client, world, 
     assert trace["head_prompt_snippet"] is None and trace["head_context_snapshot"] is None
     assert trace["agent_execution"]["status"] == "completed"
     assert trace["agent_execution"]["total_duration_ms"] == 4200
+    assert trace["agent_execution"]["error_json"] is None
+    assert not (trace.get("latest_feedback") or {}).get("message")
     blocks = trace["completion_blocks"]
     assert [b["title"] for b in blocks] == ["search_email"]
     for b in blocks:
@@ -263,6 +271,7 @@ def test_conversation_keeps_the_turn_and_withholds_its_content(test_client, worl
     assert turn["tool_names"] == ["search_email", "read_email"]
     assert turn["total_tools"] == 3 and turn["total_failed_tools"] == 1
     assert turn["response_score"] == 2 and turn["feedback_status"] == "negative"
+    assert turn["feedback_message"] is None
     assert turn["total_duration_ms"] == 4200
 
 
@@ -300,7 +309,7 @@ def test_legacy_whole_report_trace_refuses_a_private_conversation(test_client, w
 
 @pytest.mark.parametrize("who", OTHERS)
 @pytest.mark.parametrize("q", [
-    "zebrafish", "doctor", "Axolotl",
+    "zebrafish", "doctor", "Axolotl", "Kiwifruit", "error:Kiwifruit*",
     "tool.args:wombat", "tool.output:narwhal", "tool.error:Axolotl",
     "tool:search_email tool.args:wombat", "report:\"Platypus health letters\"", "report:Platypus*",
 ])
@@ -316,6 +325,8 @@ def test_content_terms_never_match_someone_elses_private_run(test_client, world,
     ("NOT tool.args:wombat", "NOT tool.args:nomatchatall"),
     ("NOT tool.output:narwhal", "NOT tool.output:nomatchatall"),
     ("NOT zebrafish", "NOT nomatchatall"),
+    ("NOT Kiwifruit", "NOT nomatchatall"),
+    ("NOT error:Kiwifruit*", "NOT error:Nomatch*"),
     ("NOT report:Platypus*", "NOT report:Nomatch*"),
     ("status:success OR tool.args:wombat", "status:success OR tool.args:nomatchatall"),
     ("status:error OR zebrafish", "status:error OR nomatchatall"),
@@ -524,6 +535,15 @@ def test_owner_still_opens_their_own_private_conversation(test_client, world, pa
     w = world
     resp = test_client.get(path.format(report=w["private_report"]), headers=_headers(w["owner"]["token"], w["org_id"]))
     assert resp.status_code == 200, resp.text
+
+
+def test_owner_is_told_which_of_their_conversations_became_private(test_client, world):
+    """The report page shows its owner a lock on a conversation that used a
+    private connection, and none on an ordinary one."""
+    w = world
+    headers = _headers(w["owner"]["token"], w["org_id"])
+    assert test_client.get(f"/api/reports/{w['private_report']}", headers=headers).json()["monitoring_private"] is True
+    assert test_client.get(f"/api/reports/{w['public_report']}", headers=headers).json()["monitoring_private"] is False
 
 
 @pytest.mark.parametrize("who", ["settings", "manager"])
