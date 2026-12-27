@@ -44,9 +44,7 @@ from app.data_sources.gateway_headers import GatewayHeaderError, open_gateway_he
 from app.data_sources.clients.base import Capability, DataSourceClient, SearchStopped
 from app.data_sources.clients._file_source_common import DocumentText, FileTooLargeError, GlobScopeError
 from app.data_sources.clients.progress import discovery_progress
-from app.schemas.data_sources.configs import (
-    KMS_DEFAULT_HASH_FORMULA, KMS_HASH_FORMULAS, KMS_TOKEN_FORMAT_MESSAGE, KMS_TOKEN_RE,
-)
+from app.schemas.data_sources.configs import KMS_TOKEN_FORMAT_MESSAGE, KMS_TOKEN_RE
 
 logger = logging.getLogger(__name__)
 
@@ -118,12 +116,15 @@ _HELD_AUTH = _USERPASS_AUTH + " New login attempts with this account are paused 
 # bare 400, so one message has to name every cause.
 _HASH_AUTH = (
     "KMS Lighthouse did not accept the sign-in for this email. Either KMS has no user with this email, "
-    "or the connection's secret key or hash formula is wrong."
+    "or the connection's secret key is wrong."
 )
 _HASH_HELD = _HASH_AUTH + " New sign-in attempts for this email are paused for a few minutes."
 _NO_MEMBER = (
     "This KMS Lighthouse connection signs each person in with their own email, so it can only be used "
     "by a signed-in person."
+)
+_TOKEN_PLACEMENT_HINT = (
+    " KMS may expect the token another way: change \"Send token as\" on the connection and test again."
 )
 _UNSENDABLE_EMAIL = (
     "This email or the KMS secret key contains a character that cannot be sent to KMS Lighthouse."
@@ -218,31 +219,14 @@ _DEFAULT_TOKEN_TTL_HOURS = 24
 _MAX_TOKEN_TTL_HOURS = 720
 
 
-def _hmac_hex(algorithm, key: str, *parts: str) -> str:
-    return hmac.new(key.encode("utf-8"), "".join(parts).encode("utf-8"), algorithm).hexdigest()
+def kms_login_hash(secret_key: str, email: str, timestamp: int) -> str:
+    """The ``hash`` of one hash login (``POST /freshdesk/login``).
 
-
-# ``KMS_HASH_FORMULAS`` ids -> hash of (secret key, name, email, timestamp), every part text.
-# The keyed formulas use the secret key as the HMAC key; all answer lower-case hex.
-_HASHERS = {
-    "hmac_sha256_email_colon_ts": lambda secret, name, email, ts: _hmac_hex(hashlib.sha256, secret, email, ":", ts),
-    "hmac_md5_secret_email_ts": lambda secret, name, email, ts: _hmac_hex(hashlib.md5, secret, secret, email, ts),
-    "hmac_md5_name_secret_email_ts": lambda secret, name, email, ts: _hmac_hex(
-        hashlib.md5, secret, name, secret, email, ts),
-    "hmac_md5_email_ts": lambda secret, name, email, ts: _hmac_hex(hashlib.md5, secret, email, ts),
-    "hmac_sha256_secret_email_ts": lambda secret, name, email, ts: _hmac_hex(
-        hashlib.sha256, secret, secret, email, ts),
-    "hmac_sha256_email_ts": lambda secret, name, email, ts: _hmac_hex(hashlib.sha256, secret, email, ts),
-    "md5_email_secret_ts": lambda secret, name, email, ts: hashlib.md5(
-        (email + secret + ts).encode("utf-8")).hexdigest(),
-}
-if set(_HASHERS) != set(KMS_HASH_FORMULAS):   # a formula offered in the form must be one this client can compute
-    raise RuntimeError("KMS hash formulas and their implementations differ")
-
-
-def kms_login_hash(formula: str, secret_key: str, name: str, email: str, timestamp: int) -> str:
-    """The ``hash`` of one hash login (``POST /freshdesk/login``) under ``formula``."""
-    return _HASHERS[formula](secret_key, name, email, str(timestamp))
+    KMS's integration notes: HMAC-SHA256 of the string ``email:timestamp``,
+    keyed with the secret key (a GUID); sent as lower-case hex.
+    """
+    message = f"{email}:{timestamp}"
+    return hmac.new(secret_key.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def _token_ttl_seconds(hours) -> int:
@@ -1931,9 +1915,8 @@ class KmsLighthouseClient(DataSourceClient):
                  max_results: int = _DEFAULT_MAX_RESULTS, index_mode: str = "none",
                  username: str | None = None, password: str | None = None, api_token: str | None = None,
                  auth_type: str | None = None, gateway_headers: dict | None = None,
-                 secret_key: str | None = None, hash_formula: str | None = None, token_ttl_hours=None,
-                 member_email: str | None = None, member_name: str | None = None,
-                 max_catalog_objects=None, **kwargs):
+                 secret_key: str | None = None, token_ttl_hours=None, token_placement: str | None = None,
+                 member_email: str | None = None, max_catalog_objects=None, **kwargs):
         prefix = (api_prefix or _DEFAULT_PREFIX).strip().rstrip("/") or _DEFAULT_PREFIX
         if not _PREFIX_RE.match(prefix) or any(seg in (".", "..") for seg in prefix.split("/")):
             raise KmsError("API path prefix must be a plain path such as /kms/lh/api.")
@@ -2003,8 +1986,10 @@ class KmsLighthouseClient(DataSourceClient):
         hashed = self.auth_method == "secret_key"
         self._secret_key = secret_key if hashed else None
         self._member_email = member_email if hashed else None
-        self._member_name = ((_text(member_name) or "").strip() if hashed else None)
-        self._hash_formula = hash_formula if hash_formula in KMS_HASH_FORMULAS else KMS_DEFAULT_HASH_FORMULA
+        # Where the token of a hash login goes on later calls: the Authorization
+        # header (the Public API document), or a ``token`` URL parameter (KMS's
+        # integration notes). A tenant accepts one; the connection says which.
+        self._token_in_url = hashed and token_placement == "url"
         # A per-person file list exists only where each person is signed in by the connection itself.
         if hashed and index_mode == "metadata":
             self.index_mode = "metadata"
@@ -2033,8 +2018,7 @@ class KmsLighthouseClient(DataSourceClient):
             # One token per person: the email, with what the hash is made from.
             self._entry = _pool_entry(_pool_key(
                 self._base, prefix, "hash:" + self._member_email,
-                "".join(f"{len(part)}:{part}" for part in (secret_key, self._hash_formula, self._member_name)),
-                gateway))
+                secret_key, gateway))
             with self._entry.state_lock:
                 self._entry.ttl = _token_ttl_seconds(token_ttl_hours)
         else:
@@ -2090,10 +2074,12 @@ class KmsLighthouseClient(DataSourceClient):
                 cookies, token, generation = dict(entry.cookies), entry.token, entry.generation
             session.cookies.clear()
             session.cookies.update(cookies)
-            if token:
+            if token and not self._token_in_url:
                 session.headers["Authorization"] = "Bearer " + token
             else:
                 session.headers.pop("Authorization", None)
+            # Sent as a URL parameter instead, by ``_send``, on this thread's own session only.
+            self._local.url_token = token if self._token_in_url else None
             self._local.generation = generation
         return session
 
@@ -2195,17 +2181,12 @@ class KmsLighthouseClient(DataSourceClient):
         with entry.state_lock:
             stamp = max(int(_wall_clock()), entry.last_stamp + 1)
             entry.last_stamp = stamp
-        params = {"timezone": "0", "email": self._member_email, "timestamp": str(stamp),
-                  "hash": kms_login_hash(self._hash_formula, self._secret_key, self._member_name,
-                                         self._member_email, stamp)}
-        if self._hash_formula == "hmac_md5_name_secret_email_ts":
-            params["name"] = self._member_name    # the name the hash was made with
-        return params
+        return {"timezone": "0", "email": self._member_email, "timestamp": str(stamp),
+                "hash": kms_login_hash(self._secret_key, self._member_email, stamp)}
 
     def _send_login(self, session: requests.Session, deadline=None, observe: dict | None = None) -> None:
         hashed = self.auth_method == "secret_key"
-        secrets = ((self._member_email, self._member_name, self._secret_key) if hashed
-                   else (self._username, self._password))
+        secrets = (self._member_email, self._secret_key) if hashed else (self._username, self._password)
         unsendable = False
         try:
             for value in secrets:
@@ -2280,6 +2261,11 @@ class KmsLighthouseClient(DataSourceClient):
         if take_call is not None:
             deadline = take_call()
         url = self._base + (prefix or self.api_prefix) + path
+        url_token = getattr(self._local, "url_token", None)
+        if url_token and op != "login" and session is getattr(self._local, "session", None):
+            # "Send token as: URL parameter". Never on a session other than this
+            # thread's own (diagnostics sends some calls with no session on purpose).
+            params = {**(params or {}), "token": url_token}
         started = time.monotonic()
         timeout = _DEFAULT_TIMEOUT
         if deadline is not None:
@@ -2440,6 +2426,9 @@ class KmsLighthouseClient(DataSourceClient):
             # password but refusing (or never giving) a session; "held" is a recent rejection.
             if str(exc) in (_SESSION_REFUSED, _NO_SESSION):
                 result["login_refused"] = "session_refused"
+                if self.auth_method == "secret_key" and str(exc) == _SESSION_REFUSED:
+                    # KMS took the hash and then refused the token it issued.
+                    result["message"] += _TOKEN_PLACEMENT_HINT
             elif getattr(exc, "kind", None) == "auth":
                 result["login_refused"] = "held" if str(exc) in (_HELD_AUTH, _HASH_HELD) else "rejected"
             if getattr(exc, "kind", None) in ("auth", "forbidden") and self._gateway_headers:

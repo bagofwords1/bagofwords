@@ -12,8 +12,7 @@ once for every query path:
 
 * the email is the BOW **login** email, which a member cannot change themselves
   (``UserManager.update`` refuses it; an administrator can), and only a
-  verified one counts. The display name rides along for sources that hash it,
-  but never decides who the member is;
+  verified one counts. The display name is never used: a member can edit it;
 * a member whose email is not verified is BLOCKED (403): never given another
   identity, and there is no owner/admin fallback, because no shared account
   exists to fall back to;
@@ -66,7 +65,7 @@ def identity_fields(user: Any) -> dict:
             "This connection signs you in with your BOW login email, and that email is not verified yet. "
             "Verify your email, or ask an admin.",
         )
-    return {"member_email": email, "member_name": (getattr(user, "name", None) or "").strip()}
+    return {"member_email": email}
 
 
 def credentials_for_test(ds_type: str, config: Any, credentials: Optional[dict], user: Any) -> Optional[dict]:

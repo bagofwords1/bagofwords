@@ -579,22 +579,17 @@ def key_client(kms, email="alice@example.com", **kw):
     return kc.KmsLighthouseClient(auth_type="secret_key", member_email=email, **kw)
 
 
-@pytest.mark.parametrize("formula", sorted(kc.KMS_HASH_FORMULAS))
-def test_each_hash_formula_signs_a_person_in_and_only_when_kms_uses_it(kms, formula):
-    mock = kms["mock"]
-    other = next(f for f in sorted(kc.KMS_HASH_FORMULAS) if f != formula)
-    mock.STATE["hash_formula"] = formula
-    # The name is part of one formula's hash: KMS checks it with the name it was sent.
-    signed_in = key_client(kms, hash_formula=formula, member_name="Alice Agent").test_connection()
-    assert signed_in["success"] is True, signed_in
-    assert signed_in["details"]["auth_method"] == "secret_key"
-    refused = key_client(kms, email="bob@example.com", hash_formula=other, member_name="Bob").test_connection()
-    assert refused["success"] is False and refused["login_refused"] == "rejected", refused
-    assert mock.SECRET_KEY not in str(signed_in) + str(refused)
+def test_the_login_hash_is_the_one_kms_documents():
+    # KMS's integration notes: HMAC-SHA256 of "email:timestamp", keyed with the secret (a GUID).
+    # The expected value was computed outside this code, with `openssl dgst -sha256 -hmac`.
+    assert kc.kms_login_hash("3f2504e0-4f89-11d3-9a0c-0305e82c3301", "dana@example.com", 1798400000) == (
+        "5ba02f25d5599fa6d77163dbf3867617a48c453e04883dde0eac8343826f4bd3")
 
 
 def test_the_person_named_is_the_person_kms_answers_for(kms):
     mock = kms["mock"]
+    signed_in = key_client(kms).test_connection()
+    assert signed_in["success"] is True and signed_in["details"]["auth_method"] == "secret_key", signed_in
     # The same key, two emails: each sees what their own KMS user may, on a token of their own.
     alice = {f["id"] for f in key_client(kms, root_folder_id=10).list_files()}
     bob = {f["id"] for f in key_client(kms, email="bob@example.com", root_folder_id=10).list_files()}
@@ -615,6 +610,22 @@ def test_a_key_without_a_person_builds_no_client(kms):
                                secret_key=kms["mock"].SECRET_KEY)
     assert str(info.value) == kc._NO_MEMBER
     assert kms["mock"].STATE["login_count"] == 0
+
+
+@pytest.mark.parametrize("tenant", ["header", "url"])
+def test_the_token_goes_where_the_connection_says_and_only_there(kms, tenant):
+    mock = kms["mock"]
+    other = "url" if tenant == "header" else "header"
+    mock.STATE["token_placement"] = tenant
+    listed = key_client(kms, email="bob@example.com", root_folder_id=10, token_placement=tenant).list_files()
+    assert {f["id"] for f in listed if not f["is_folder"]} == {"item:301", "item:302"}
+    assert key_client(kms, email="bob@example.com", token_placement=tenant).test_connection()["success"] is True
+    # The other setting (another person, so no token is pooled yet): KMS takes the hash and then
+    # refuses the token, and the test says what to change.
+    wrong = key_client(kms, token_placement=other).test_connection()
+    assert wrong["success"] is False and wrong["login_refused"] == "session_refused", wrong
+    assert "Send token as" in wrong["message"]
+    assert mock.SECRET_KEY not in str(wrong)
 
 
 def test_the_token_is_reused_for_its_lifetime_and_no_longer(kms, monkeypatch):
@@ -658,7 +669,7 @@ def test_a_refused_hash_login_is_not_repeated_and_leaks_nothing(kms, caplog):
     # The right key is another identity: it is not held back by the wrong one.
     assert key_client(kms).test_connection()["success"] is True
     logged = " ".join(record.getMessage() for record in caplog.records)
-    for hidden in (secret, mock.SECRET_KEY, "hash="):
+    for hidden in (secret, mock.SECRET_KEY, "hash=", "token="):
         assert hidden not in logged and hidden not in str(first) + str(again)
 
 
@@ -676,12 +687,3 @@ def test_only_the_secret_key_sign_in_keeps_a_file_list(kms):
     assert token_client(kms, index_mode="metadata").get_schemas() == []
     # The cap bounds the walk.
     assert len(key_client(kms, index_mode="metadata", max_catalog_objects=3).get_schemas()) == 3
-
-
-def test_the_documented_formula_is_the_default_and_matches_a_known_value():
-    # KMS's integration notes: HMAC-SHA256 of "email:timestamp", keyed with the secret (a GUID).
-    # The expected value was computed outside this code, with `openssl dgst -sha256 -hmac`.
-    assert kc.KMS_DEFAULT_HASH_FORMULA == "hmac_sha256_email_colon_ts"
-    assert kc.kms_login_hash(kc.KMS_DEFAULT_HASH_FORMULA, "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "Dana Levi",
-                             "dana@example.com", 1798400000) == (
-        "5ba02f25d5599fa6d77163dbf3867617a48c453e04883dde0eac8343826f4bd3")
