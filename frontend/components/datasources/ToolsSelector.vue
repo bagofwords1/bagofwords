@@ -148,10 +148,7 @@
                 @change="(e: Event) => bulkSetPolicy(conn.id, (e.target as HTMLSelectElement))"
               >
                 <option value="">{{ $t('toolsSelector.bulkSetPolicy') }}</option>
-                <option value="allow">{{ $t('toolsSelector.policyAllow') }}</option>
-                <option value="ask">{{ $t('toolsSelector.policyAsk') }}</option>
-                <option v-if="conn.type !== 'remote_ssh'" value="auto">{{ $t('toolsSelector.policyAuto') }}</option>
-                <option value="deny">{{ $t('toolsSelector.policyDeny') }}</option>
+                <option v-for="p in bulkPolicyOptions(conn)" :key="p" :value="p">{{ policyLabel(p) }}</option>
               </select>
               <button
                 class="px-1.5 py-0.5 rounded text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50"
@@ -172,10 +169,7 @@
             >
               <option value="">{{ $t('toolsSelector.bulkSetPolicy') }}</option>
               <option value="__clear__">{{ $t('toolsSelector.bulkClearMyPolicy') }}</option>
-              <option value="allow">{{ $t('toolsSelector.policyAllow') }}</option>
-              <option value="ask">{{ $t('toolsSelector.policyAsk') }}</option>
-              <option v-if="conn.type !== 'remote_ssh'" value="auto">{{ $t('toolsSelector.policyAuto') }}</option>
-              <option value="deny">{{ $t('toolsSelector.policyDeny') }}</option>
+              <option v-for="p in bulkPolicyOptions(conn, true)" :key="p" :value="p">{{ policyLabel(p) }}</option>
             </select>
             <button
               class="ms-auto px-1.5 py-0.5 rounded text-ink-muted hover:text-gray-600 dark:hover:text-gray-400"
@@ -225,7 +219,17 @@
                   class="text-2xs text-ink-muted whitespace-nowrap hidden sm:inline"
                   data-testid="tool-http-path"
                 >{{ tool.metadata.path }}</code>
-                <span v-if="!tool.is_enabled" class="text-2xs px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-ink-muted">off</span>
+                <!-- Why no run is offered this tool: the layer that switched it
+                     off, and in the tooltip who can change it and where. -->
+                <span
+                  v-if="tool.unavailable_reason"
+                  class="text-2xs px-1 py-0.5 rounded whitespace-nowrap"
+                  :class="tool.is_enabled ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300' : 'bg-gray-100 dark:bg-gray-800 text-ink-muted'"
+                  :title="unavailableText(tool.unavailable_reason, 'hint')"
+                  data-testid="tool-unavailable-reason"
+                  :data-reason="tool.unavailable_reason"
+                >{{ unavailableText(tool.unavailable_reason, 'label') || $t('connectionTools.off') }}</span>
+                <span v-else-if="!tool.is_enabled" class="text-2xs px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-ink-muted">{{ $t('connectionTools.off') }}</span>
                 <UIcon v-if="tool.policy_locked" name="heroicons-lock-closed" class="w-3 h-3 text-amber-600 shrink-0" :title="$t('connectionTools.lockHint')" data-testid="tool-policy-locked" />
                 <span v-if="canUpdate && !tool.has_overlay" class="text-2xs px-1 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-500 dark:text-blue-300" title="Inherits connection default">default</span>
               </button>
@@ -251,7 +255,7 @@
                     @change="(e: Event) => setToolPolicy(conn.id, tool.id, (e.target as HTMLSelectElement).value)"
                     class="text-2xs border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 focus:outline-none focus:border-blue-400"
                   >
-                    <option v-for="p in toolPolicies(tool, conn)" :key="p" :value="p">{{ policyLabel(p) }}</option>
+                    <option v-for="p in rowPolicyOptions(tool, conn)" :key="p" :value="p">{{ policyLabel(p) }}</option>
                   </select>
                   <span
                     v-else
@@ -276,7 +280,7 @@
                     data-testid="my-policy-select"
                   >
                     <option value="">{{ $t('toolsSelector.policyInherit', { policy: policyLabel(tool.policy) }) }}</option>
-                    <option v-for="p in toolPolicies(tool, conn)" :key="p" :value="p">{{ policyLabel(p) }}</option>
+                    <option v-for="p in rowPolicyOptions(tool, conn, true)" :key="p" :value="p">{{ policyLabel(p) }}</option>
                   </select>
                 </div>
               </div>
@@ -337,6 +341,8 @@
 
 <script setup lang="ts">
 import Spinner from '~/components/Spinner.vue'
+import { hasNativeActions } from '~/utils/toolConnections'
+import { TOOL_POLICY_ORDER, policyOptionsFor, policyOptionsForAll } from '~/utils/toolPolicies'
 
 const props = withDefaults(defineProps<{
   dsId: string
@@ -350,7 +356,7 @@ const props = withDefaults(defineProps<{
 defineEmits(['add-mcp', 'add-custom-api', 'edit-connection', 'delete-connection'])
 
 const toast = useToast()
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const rulesOpen = ref(false)
 const rulesText = ref('[]')
@@ -548,10 +554,10 @@ async function loadAllTools() {
   }
 }
 
-// Outlook / Teams / Exchange actions are defined by BOW, not discovered from
-// a server: nothing to refresh.
+// Outlook / Teams / Exchange / GitLab actions are defined by BOW, not
+// discovered from a server: nothing to refresh.
 function isBuiltinActions(conn: any): boolean {
-  return ['outlook_mail', 'teams_messages', 'exchange_onprem'].includes(conn?.type)
+  return hasNativeActions(conn?.type)
 }
 
 async function refreshTools(connectionId: string) {
@@ -654,15 +660,32 @@ function methodChipClass(method: string): string {
   return map[(method || '').toUpperCase()] || 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'
 }
 
-// Policies a tool may take: its effect limits them (external: no automatic
-// review; destructive: never silent), and remote shell has no auto mode.
-const EFFECT_POLICIES: Record<string, string[]> = {
-  external: ['allow', 'ask', 'deny'],
-  destructive: ['ask', 'deny'],
+// Policies a row's select offers: the backend's list for this tool
+// (`allowed_policies` for the agent admin, `my_allowed_policies` for the
+// user's own). A value already saved stays selectable so the select never
+// shows blank for a row whose rule tightened since.
+function rowPolicyOptions(tool: any, conn: any, mine = false): string[] {
+  const options = policyOptionsFor(tool, { mine, connectionType: conn?.type })
+  const current = mine ? tool?.user_policy : tool?.policy
+  return current && current !== 'confirm' && !options.includes(current) ? [...options, current] : options
 }
-function toolPolicies(tool: any, conn: any): string[] {
-  const base = EFFECT_POLICIES[tool?.effect] || ['allow', 'ask', 'auto', 'deny']
-  return tool?.name === 'execute_shell' && conn?.type === 'remote_ssh' ? base.filter(p => p !== 'auto') : base
+
+// The bulk menus offer every policy at least one selected tool may take (the
+// server applies each tool's own rule). Rows without the backend's list keep
+// the old connection-wide rule: no automatic review on a remote shell server.
+function bulkPolicyOptions(conn: any, mine = false): string[] {
+  const picked = getFilteredTools(conn.id).filter((x: any) => selected.value[x.id])
+  const sent = (x: any) => (mine && Array.isArray(x.my_allowed_policies) && x.my_allowed_policies.length)
+    || (Array.isArray(x.allowed_policies) && x.allowed_policies.length)
+  if (!picked.some(sent)) return TOOL_POLICY_ORDER.filter(p => p !== 'auto' || conn?.type !== 'remote_ssh')
+  return policyOptionsForAll(picked, { mine, connectionType: conn?.type })
+}
+
+// Short reason / longer explanation for a tool no run is offered. An unknown
+// code (a newer server) has no text here: the chip then falls back to "Off".
+function unavailableText(reason: string, part: 'label' | 'hint'): string {
+  const key = `toolsSelector.unavailable.${reason}.${part}`
+  return te(key) || te(key, 'en') ? t(key) : ''
 }
 
 function policyLabel(policy: string): string {

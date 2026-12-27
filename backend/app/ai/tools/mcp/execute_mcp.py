@@ -44,14 +44,15 @@ class ExecuteMCPMCPTool(MCPTool):
         "Use create_data/inspect_data for SQL databases — this is for non-SQL tools."
     )
 
-    async def _enable_mcp_tools(self, db: AsyncSession, organization: Organization) -> bool:
-        """Respect the org-level ``enable_mcp_tools`` kill switch (default on)."""
+    async def _organization_settings(self, db: AsyncSession, organization: Organization):
+        """The org's settings, for the ``enable_mcp_tools`` switch: it governs
+        MCP servers and custom APIs only, so it is applied once the tool's
+        connection is known (ConnectionToolGateway.execute). Unreadable
+        settings read as "on", the schema default."""
         try:
-            org_settings = await organization.get_settings(db)
-            cfg = org_settings.get_config("enable_mcp_tools")
-            return bool(cfg.value) if cfg is not None else True
+            return await organization.get_settings(db)
         except Exception:
-            return True
+            return None
 
     async def _user_can_access(
         self, db: AsyncSession, user: User, organization: Organization, data_source_id: str
@@ -88,12 +89,6 @@ class ExecuteMCPMCPTool(MCPTool):
     ) -> Dict[str, Any]:
         input_data = MCPExecuteToolInput(**args)
 
-        if not await self._enable_mcp_tools(db, organization):
-            return MCPExecuteToolOutput(
-                success=False,
-                error_message="MCP tools are disabled for this organization.",
-            ).model_dump()
-
         if not await self._user_can_access(db, user, organization, input_data.data_source_id):
             return MCPExecuteToolOutput(
                 success=False,
@@ -108,6 +103,7 @@ class ExecuteMCPMCPTool(MCPTool):
             arguments=input_data.arguments,
             connection_id=input_data.connection_id,
             current_user=user,
+            organization_settings=await self._organization_settings(db, organization),
         )
 
         if not result.success:

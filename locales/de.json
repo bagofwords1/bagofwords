@@ -2396,6 +2396,27 @@
         "unknownTool": {
           "refused": "Nicht ausgeführt: Dieses Tool steht nicht in der Tool-Liste der Verbindung"
         }
+      },
+      "review": {
+        "passed": "Die automatische Prüfung hat diese Entscheidung an Sie weitergegeben.",
+        "passedReason": "Die automatische Prüfung hat diese Entscheidung an Sie weitergegeben: {reason}",
+        "destructive": "Die automatische Prüfung hat diese Entscheidung an Sie weitergegeben: Destruktive Aktionen müssen immer von einem Menschen bestätigt werden.",
+        "judgeModel": "Geprüft von {model}"
+      },
+      "unconfirmedRepeat": "Eine frühere identische Anfrage wurde möglicherweise bereits ausgeführt. Mit der Genehmigung wird sie erneut gesendet.",
+      "failure": {
+        "missing_scopes": "{name}: Eine Berechtigung fehlt ({scopes}). Ein Administrator erteilt sie; melden Sie sich danach erneut an.",
+        "missing_scopes_unnamed": "{name}: Eine Berechtigung fehlt. Ein Administrator erteilt sie; melden Sie sich danach erneut an.",
+        "sign_in_required": "Melden Sie sich bei dieser Verbindung an, um {name} zu verwenden.",
+        "connection_unavailable": "{name}: Die Verbindung ist nicht verfügbar.",
+        "tool_disabled": "{name} ist deaktiviert.",
+        "tool_disabled_connection": "{name} ist in der Verbindung deaktiviert.",
+        "tool_disabled_agent": "{name} ist für diesen Agenten deaktiviert.",
+        "feature_disabled": "MCP- und benutzerdefinierte API-Tools sind für diese Organisation deaktiviert.",
+        "delivery_unknown": "{name}: Es kam keine Antwort zurück. Die Anfrage wurde möglicherweise bereits ausgeführt; sie wurde nicht erneut gesendet.",
+        "approval_unavailable": "{name} braucht eine Genehmigung, und hier konnte niemand antworten.",
+        "policy_denied_user": "{name} wird durch Ihre eigene Richtlinie abgelehnt.",
+        "policy_denied_admin": "{name} wird durch eine Richtlinie abgelehnt."
       }
     },
     "answerQuestion": {
@@ -2964,7 +2985,8 @@
       "awaitingApproval": "Genehmigung ausstehend",
       "unknownState": "Der entfernte Prozess läuft möglicherweise noch. Prüfen Sie seinen Status vor einem erneuten Versuch.",
       "exitCode": "Exit-Code: {code}",
-      "cancelledBeforeExecution": "Vor der Ausführung abgebrochen."
+      "cancelledBeforeExecution": "Vor der Ausführung abgebrochen.",
+      "delivery_unknown": "Keine Antwort erhalten"
     },
     "requestAgentSignin": {
       "checking": "Agenten werden geprüft…",
@@ -8406,7 +8428,49 @@
     "bulkResetDone": "{count} Tool(s) auf Verbindungsstandards zurückgesetzt",
     "bulkMyPolicySet": "Ihre Richtlinie für {count} Tool(s) auf {policy} gesetzt",
     "bulkMyPolicyCleared": "Ihre Richtlinie für {count} Tool(s) gelöscht",
-    "bulkFailed": "Massenaktualisierung fehlgeschlagen"
+    "bulkFailed": "Massenaktualisierung fehlgeschlagen",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "für die Organisation aus",
+        "hint": "MCP- und benutzerdefinierte API-Tools sind für die Organisation deaktiviert. Ein Organisationsadministrator aktiviert sie unter Einstellungen > KI-Einstellungen."
+      },
+      "connection_inactive": {
+        "label": "Verbindung inaktiv",
+        "hint": "Die Verbindung ist inaktiv. Ein Verbindungsadministrator aktiviert sie in den Einstellungen der Verbindung wieder."
+      },
+      "shell_disabled": {
+        "label": "Shell ist aus",
+        "hint": "Shell-Befehle sind auf diesem Server deaktiviert. Ein Verbindungsadministrator aktiviert sie in den Einstellungen der Verbindung."
+      },
+      "retired": {
+        "label": "eingestellt",
+        "hint": "Der Server bietet dieses Tool nicht mehr an. Ein Verbindungsadministrator aktualisiert die Tools der Verbindung, um die Liste zu erneuern."
+      },
+      "app_only": {
+        "label": "nur für die App",
+        "hint": "Nur die eigene App des Tools kann es aufrufen; Agenten wird es nicht angeboten."
+      },
+      "disabled_on_connection": {
+        "label": "in der Verbindung aus",
+        "hint": "In der Verbindung deaktiviert. Ein Verbindungsadministrator aktiviert es auf dem Tab „Tools“ der Verbindung."
+      },
+      "disabled_for_agent": {
+        "label": "für diesen Agenten aus",
+        "hint": "Für diesen Agenten deaktiviert. Ein Agentenadministrator aktiviert es hier, im Bereich „Werkzeuge“ dieses Agenten."
+      },
+      "denied_on_connection": {
+        "label": "in der Verbindung abgelehnt",
+        "hint": "Die Richtlinie der Verbindung für dieses Tool ist „ablehnen“. Ein Verbindungsadministrator ändert sie auf dem Tab „Tools“ der Verbindung."
+      },
+      "denied_for_agent": {
+        "label": "für diesen Agenten abgelehnt",
+        "hint": "Die Richtlinie dieses Agenten für dieses Tool ist „ablehnen“. Ein Agentenadministrator ändert sie hier, im Bereich „Werkzeuge“ dieses Agenten."
+      },
+      "denied_by_user": {
+        "label": "von Ihnen abgelehnt",
+        "hint": "Ihre eigene Richtlinie für dieses Tool ist „ablehnen“. Ändern Sie sie über die Richtlinie „Ich“ in dieser Zeile."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "Ein Unteragent hat eine Frage gestellt",
@@ -10037,18 +10101,19 @@
       },
       "external": {
         "title": "Extern",
-        "hint": "Andere sehen es, und es lässt sich nicht zurücknehmen. Automatische Prüfung wird nicht angeboten."
+        "hint": "Andere sehen es, und es lässt sich nicht zurücknehmen. Mit „auto“ führt eine automatische Prüfung es nur aus, wenn Sie darum gebeten haben; sonst fragt sie Sie."
       },
       "destructive": {
         "title": "Destruktiv",
-        "hint": "Löscht oder sperrt. Fragt immer zuerst."
+        "hint": "Löscht oder sperrt. Braucht immer einen Menschen: „auto“ kann ablehnen oder fragen, aber nie selbst genehmigen."
       }
     },
     "builtinBadge": "Integriert",
     "optInReadNoScopes": {
       "title": "Lesen, aus bis zur Aktivierung",
       "hint": "Ändert nichts. Aus, bis ein Admin der Verbindung es einschaltet."
-    }
+    },
+    "orgDisabled": "MCP- und benutzerdefinierte API-Tools sind für diese Organisation deaktiviert (Einstellungen > KI-Einstellungen), daher werden sie Agenten nicht angeboten."
   },
   "cachedColumns": {
     "title": "Spalten",

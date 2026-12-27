@@ -1309,6 +1309,7 @@ import WorldViewSwitch from "~/components/world/WorldViewSwitch.vue"
 import AgentChartView from "~/components/agents/AgentChartView.vue"
 import AgentPaneNav from "~/components/agents/AgentPaneNav.vue"
 import type { ChartNode } from "~/utils/agentChart"
+import { hasConnectionTools } from '~/utils/toolConnections'
 import { audienceLabel, type AudienceMap } from "~/utils/accessShare"
 import { useDebounceFn, useElementSize, useLocalStorage } from '@vueuse/core'
 import {treeDragSource, treeDropTarget} from '~/utils/treeDragStyles'
@@ -2468,8 +2469,8 @@ const panelAgent = computed(() => panelView.value ? agents.value.find(a => a.id 
 const panelConnections = computed(() => {
   const a = panelAgent.value as any
   // Tool providers plus built-in connectors with actions (Outlook, Teams,
-  // Exchange): the agent owner sets this agent's rule for each action here.
-  return (a?.connections || []).filter((c: any) => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem'].includes(c.type))
+  // Exchange, GitLab): the agent owner sets this agent's rule for each action here.
+  return (a?.connections || []).filter((c: any) => hasConnectionTools(c.type))
 })
 const openPanel = (kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'lists' | 'evals' | 'settings', agentId: string) => {
   clearRightPane()

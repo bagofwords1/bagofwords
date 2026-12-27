@@ -11,7 +11,7 @@
       </dl>
       <pre dir="ltr" class="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-surface p-2 font-mono text-ink">{{ args.command }}</pre>
       <div v-if="approvalLabel" class="text-ink-muted">{{ approvalLabel }}</div>
-      <p v-if="outcome === 'execution_timed_out' || (outcome === 'cancelled' && result.execution_state !== 'not_started')" class="text-ink-muted">{{ t('tools.shell.unknownState') }}</p>
+      <p v-if="['execution_timed_out', 'delivery_unknown'].includes(outcome) || (outcome === 'cancelled' && result.execution_state !== 'not_started')" class="text-ink-muted">{{ t('tools.shell.unknownState') }}</p>
       <div v-if="errorMessage" class="text-amber-600 dark:text-amber-500 break-words" data-testid="shell-error">{{ errorMessage }}</div>
       <template v-if="executionResult">
         <div v-if="executionResult.exit_code != null" class="text-ink-muted">{{ t('tools.shell.exitCode', { code: executionResult.exit_code }) }}</div>

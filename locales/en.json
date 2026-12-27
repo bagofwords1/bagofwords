@@ -2753,6 +2753,27 @@
         "unknownTool": {
           "refused": "Not run: this tool is not in the connection's tool list"
         }
+      },
+      "review": {
+        "passed": "Automatic review passed this to you.",
+        "passedReason": "Automatic review passed this to you: {reason}",
+        "destructive": "Automatic review passed this to you: destructive actions always need a person's confirmation.",
+        "judgeModel": "Reviewed by {model}"
+      },
+      "unconfirmedRepeat": "An earlier identical request may already have gone through. Approving sends it again.",
+      "failure": {
+        "missing_scopes": "{name}: a permission is missing ({scopes}). An admin grants it, then sign in again.",
+        "missing_scopes_unnamed": "{name}: a permission is missing. An admin grants it, then sign in again.",
+        "sign_in_required": "Sign in to this connection to use {name}.",
+        "connection_unavailable": "{name}: the connection is unavailable.",
+        "tool_disabled": "{name} is turned off.",
+        "tool_disabled_connection": "{name} is turned off on the connection.",
+        "tool_disabled_agent": "{name} is turned off for this agent.",
+        "feature_disabled": "MCP and custom API tools are turned off for this organization.",
+        "delivery_unknown": "{name}: no answer came back. It may already have gone through; it was not sent again.",
+        "approval_unavailable": "{name} needs approval and nobody could answer here.",
+        "policy_denied_user": "{name} is denied by your own policy.",
+        "policy_denied_admin": "{name} is denied by policy."
       }
     },
     "remoteOp": {
@@ -3405,7 +3426,8 @@
       "awaitingApproval": "Awaiting approval",
       "unknownState": "The remote process may still be running. Check its state before retrying.",
       "exitCode": "Exit code: {code}",
-      "cancelledBeforeExecution": "Cancelled before execution."
+      "cancelledBeforeExecution": "Cancelled before execution.",
+      "delivery_unknown": "No answer came back"
     },
     "requestAgentSignin": {
       "checking": "Checking agents…",
@@ -10310,7 +10332,49 @@
     "bulkResetDone": "Reset {count} tool(s) to connection defaults",
     "bulkMyPolicySet": "Set your policy on {count} tool(s) to {policy}",
     "bulkMyPolicyCleared": "Cleared your policy on {count} tool(s)",
-    "bulkFailed": "Bulk update failed"
+    "bulkFailed": "Bulk update failed",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "off for the organization",
+        "hint": "MCP and custom API tools are turned off for the organization. An organization admin turns them on in Settings > AI Settings."
+      },
+      "connection_inactive": {
+        "label": "connection inactive",
+        "hint": "The connection is inactive. A connection admin reactivates it in the connection's settings."
+      },
+      "shell_disabled": {
+        "label": "shell is off",
+        "hint": "Shell commands are turned off on this server. A connection admin turns them on in the connection's settings."
+      },
+      "retired": {
+        "label": "retired",
+        "hint": "The server no longer offers this tool. A connection admin refreshes the connection's tools to update the list."
+      },
+      "app_only": {
+        "label": "app only",
+        "hint": "Only the tool's own app can call it; agents are not offered this tool."
+      },
+      "disabled_on_connection": {
+        "label": "off on the connection",
+        "hint": "Turned off on the connection. A connection admin turns it on in the connection's Tools tab."
+      },
+      "disabled_for_agent": {
+        "label": "off for this agent",
+        "hint": "Turned off for this agent. An agent admin turns it on here, in this agent's Tools panel."
+      },
+      "denied_on_connection": {
+        "label": "denied on the connection",
+        "hint": "The connection's policy for this tool is “deny”. A connection admin changes it in the connection's Tools tab."
+      },
+      "denied_for_agent": {
+        "label": "denied for this agent",
+        "hint": "This agent's policy for this tool is “deny”. An agent admin changes it here, in this agent's Tools panel."
+      },
+      "denied_by_user": {
+        "label": "denied by you",
+        "hint": "Your own policy for this tool is “deny”. Change it with the “me” policy on this row."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "A sub-agent asked a question",
@@ -12105,11 +12169,11 @@
       },
       "external": {
         "title": "External",
-        "hint": "Others see it and it can't be taken back. Automatic review is not offered."
+        "hint": "Others see it and it can't be taken back. With “auto”, an automatic review runs it only when you asked for it; otherwise it asks you."
       },
       "destructive": {
         "title": "Destructive",
-        "hint": "Deletes or locks things. Always asks first."
+        "hint": "Deletes or locks things. Always needs a person: “auto” can refuse or ask, never approve on its own."
       }
     },
     "builtinBadge": "Built-in",
@@ -12120,7 +12184,8 @@
     "optInReadNoScopes": {
       "title": "Read, off until turned on",
       "hint": "Changes nothing. Off until a connection admin turns it on."
-    }
+    },
+    "orgDisabled": "MCP and custom API tools are turned off for this organization (Settings > AI Settings), so agents are not offered these tools."
   },
   "cachedColumns": {
     "title": "Columns",

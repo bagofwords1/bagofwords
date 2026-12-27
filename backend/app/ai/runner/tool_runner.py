@@ -513,9 +513,15 @@ class ToolRunner:
             _detached_no_retry = bool(runtime_ctx.get("_tool_detached")) and not bool(
                 getattr(_meta, "idempotent", False)
             )
+            # A tool that already sent a request with a side effect (an email,
+            # a post, a remote write) is never replayed: the provider may have
+            # acted even though no answer came back, and a second send is a
+            # duplicate. The tool sets the flag just before the request leaves.
+            _side_effect_sent = bool(runtime_ctx.get("_side_effect_dispatched"))
             if (
                 hard_timeout_reached
                 or _detached_no_retry
+                or _side_effect_sent
                 or attempt_terminal
                 or attempt >= self.retry.max_attempts
                 or err_type not in self.retry.retry_on
@@ -535,6 +541,13 @@ class ToolRunner:
                         "This error cannot succeed on retry (context window or provider "
                         "account limit). Reduce the input size or resolve the account issue "
                         "instead of calling the tool again with the same arguments."
+                    )
+                if _side_effect_sent:
+                    error_details["delivery"] = "unknown"
+                    error_details["suggestion"] = (
+                        "The request was already sent and may have been carried out; no answer came back. "
+                        "It was not sent again. Do NOT call the tool again with the same arguments: tell the "
+                        "user the outcome is unconfirmed and how to check it."
                     )
                 if attempt_terminal:
                     error_details["suggestion"] = (

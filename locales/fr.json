@@ -2396,6 +2396,27 @@
         "unknownTool": {
           "refused": "Non exécuté : cet outil n'est pas dans la liste des outils de la connexion"
         }
+      },
+      "review": {
+        "passed": "La revue automatique vous a transmis cette décision.",
+        "passedReason": "La revue automatique vous a transmis cette décision : {reason}",
+        "destructive": "La revue automatique vous a transmis cette décision : les actions destructives exigent toujours la confirmation d'une personne.",
+        "judgeModel": "Examiné par {model}"
+      },
+      "unconfirmedRepeat": "Une demande identique précédente a peut-être déjà abouti. Approuver l'envoie de nouveau.",
+      "failure": {
+        "missing_scopes": "{name} : une autorisation manque ({scopes}). Un administrateur l'accorde, puis reconnectez-vous.",
+        "missing_scopes_unnamed": "{name} : une autorisation manque. Un administrateur l'accorde, puis reconnectez-vous.",
+        "sign_in_required": "Connectez-vous à cette connexion pour utiliser {name}.",
+        "connection_unavailable": "{name} : la connexion est indisponible.",
+        "tool_disabled": "{name} est désactivé.",
+        "tool_disabled_connection": "{name} est désactivé sur la connexion.",
+        "tool_disabled_agent": "{name} est désactivé pour cet agent.",
+        "feature_disabled": "Les outils MCP et API personnalisées sont désactivés pour cette organisation.",
+        "delivery_unknown": "{name} : aucune réponse n'est revenue. La demande a peut-être déjà abouti ; elle n'a pas été renvoyée.",
+        "approval_unavailable": "{name} nécessite une approbation et personne ne pouvait répondre ici.",
+        "policy_denied_user": "{name} est refusé par votre propre politique.",
+        "policy_denied_admin": "{name} est refusé par la politique."
       }
     },
     "answerQuestion": {
@@ -2964,7 +2985,8 @@
       "awaitingApproval": "En attente d’approbation",
       "unknownState": "Le processus distant peut encore être en cours. Vérifiez son état avant de réessayer.",
       "exitCode": "Code de sortie : {code}",
-      "cancelledBeforeExecution": "Annulé avant l’exécution."
+      "cancelledBeforeExecution": "Annulé avant l’exécution.",
+      "delivery_unknown": "Aucune réponse reçue"
     },
     "requestAgentSignin": {
       "checking": "Vérification des agents…",
@@ -8406,7 +8428,49 @@
     "bulkResetDone": "{count} outil(s) réinitialisés aux valeurs de la connexion",
     "bulkMyPolicySet": "Votre politique sur {count} outil(s) définie sur {policy}",
     "bulkMyPolicyCleared": "Votre politique sur {count} outil(s) effacée",
-    "bulkFailed": "Échec de la mise à jour groupée"
+    "bulkFailed": "Échec de la mise à jour groupée",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "désactivé pour l'organisation",
+        "hint": "Les outils MCP et API personnalisées sont désactivés pour l'organisation. Un administrateur de l'organisation les active dans Paramètres > Paramètres IA."
+      },
+      "connection_inactive": {
+        "label": "connexion inactive",
+        "hint": "La connexion est inactive. Un administrateur de la connexion la réactive dans les paramètres de la connexion."
+      },
+      "shell_disabled": {
+        "label": "shell désactivé",
+        "hint": "Les commandes shell sont désactivées sur ce serveur. Un administrateur de la connexion les active dans les paramètres de la connexion."
+      },
+      "retired": {
+        "label": "retiré",
+        "hint": "Le serveur ne propose plus cet outil. Un administrateur de la connexion actualise les outils de la connexion pour mettre la liste à jour."
+      },
+      "app_only": {
+        "label": "réservé à l'app",
+        "hint": "Seule l'app de l'outil peut l'appeler ; il n'est pas proposé aux agents."
+      },
+      "disabled_on_connection": {
+        "label": "désactivé sur la connexion",
+        "hint": "Désactivé sur la connexion. Un administrateur de la connexion l'active dans l'onglet Outils de la connexion."
+      },
+      "disabled_for_agent": {
+        "label": "désactivé pour cet agent",
+        "hint": "Désactivé pour cet agent. Un administrateur de l'agent l'active ici, dans le panneau Outils de cet agent."
+      },
+      "denied_on_connection": {
+        "label": "refusé sur la connexion",
+        "hint": "La politique de la connexion pour cet outil est « refuser ». Un administrateur de la connexion la modifie dans l'onglet Outils de la connexion."
+      },
+      "denied_for_agent": {
+        "label": "refusé pour cet agent",
+        "hint": "La politique de cet agent pour cet outil est « refuser ». Un administrateur de l'agent la modifie ici, dans le panneau Outils de cet agent."
+      },
+      "denied_by_user": {
+        "label": "refusé par vous",
+        "hint": "Votre propre politique pour cet outil est « refuser ». Modifiez-la avec la politique « moi » de cette ligne."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "Un sous-agent a posé une question",
@@ -10037,18 +10101,19 @@
       },
       "external": {
         "title": "Externe",
-        "hint": "D'autres le voient et c'est irréversible. La revue automatique n'est pas proposée."
+        "hint": "D'autres le voient et c'est irréversible. Avec « auto », une revue automatique ne l'exécute que si vous l'avez demandé ; sinon, elle vous pose la question."
       },
       "destructive": {
         "title": "Destructif",
-        "hint": "Supprime ou bloque. Demande toujours avant."
+        "hint": "Supprime ou bloque. Exige toujours une personne : « auto » peut refuser ou demander, jamais approuver seul."
       }
     },
     "builtinBadge": "Intégré",
     "optInReadNoScopes": {
       "title": "Lecture, désactivée jusqu'à activation",
       "hint": "Ne modifie rien. Désactivée tant qu'un administrateur de la connexion ne l'active pas."
-    }
+    },
+    "orgDisabled": "Les outils MCP et API personnalisées sont désactivés pour cette organisation (Paramètres > Paramètres IA) : ils ne sont donc pas proposés aux agents."
   },
   "cachedColumns": {
     "title": "Colonnes",

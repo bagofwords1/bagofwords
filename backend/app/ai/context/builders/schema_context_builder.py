@@ -1700,17 +1700,26 @@ class SchemaContextBuilder:
 
         from app.data_sources.clients.connector_actions import CALLABLE_TOOL_CONNECTION_TYPES
         from app.services.tool_policy_service import agent_admin_setting, clamp_to_effect, is_policy_locked
+        from app.services.tool_availability import connection_type_enabled
 
         mcp_conn_ids = []
         for conn in (getattr(ds, 'connections', None) or []):
             # Tool providers and built-in connectors with write actions — the
             # same set the run's tool catalog draws from.
-            if getattr(conn, 'type', None) in CALLABLE_TOOL_CONNECTION_TYPES:
+            # The org's MCP switch takes MCP servers and custom APIs out;
+            # built-in connector actions and remote servers stay.
+            if (getattr(conn, 'type', None) in CALLABLE_TOOL_CONNECTION_TYPES
+                    and connection_type_enabled(conn.type, getattr(self, 'organization_settings', None))):
                 mcp_conn_ids.append(str(conn.id))
         if not mcp_conn_ids:
             return []
 
         try:
+            # A built-in connector created before its actions were registered
+            # at creation gets its rows here, so this block lists them on the
+            # very first run (the run's tool catalog does the same).
+            from app.ai.tools.mcp_tool_registry import ensure_native_actions
+            await ensure_native_actions(self.db, getattr(ds, 'connections', None) or [])
             result = await self.db.execute(
                 select(ConnectionTool)
                 .options(selectinload(ConnectionTool.connection))

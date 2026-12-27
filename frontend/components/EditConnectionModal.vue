@@ -107,6 +107,7 @@ import ConnectionCachingPanel from '~/components/datasources/ConnectionCachingPa
 import ConnectionQueriesPanel from '~/components/datasources/ConnectionQueriesPanel.vue'
 import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.vue'
 import { useCan } from '~/composables/usePermissions'
+import { hasConnectionTools } from '~/utils/toolConnections'
 import { stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { connectionSignInError } from '~/composables/useConnectionSignIn'
 import { isSafeHttpUrl } from '~/utils/safeUrl'
@@ -137,8 +138,7 @@ const activeTab = ref<'settings' | 'indexing' | 'caching' | 'tools' | 'queries' 
 const { isCustomQueriesEnabled: cachingEnabled } = useOrgSettings()
 // Connection types whose tools an admin manages here: tool providers and
 // built-in connectors with native actions (Outlook, Teams, Exchange, GitLab).
-const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem', 'gitlab']
-const hasTools = computed(() => TOOL_TYPES.includes(props.connection?.type))
+const hasTools = computed(() => hasConnectionTools(props.connection?.type))
 const supportsAccessRules = computed(() => ['ms_fabric', 'mssql', 'oracledb', 'postgresql', 'sqlite', 'duckdb', 'qvd'].includes(String(props.connection?.type).toLowerCase()))
 const tabs = computed(() => [
   { key: 'settings' as const, label: t('connectionQueries.tabSettings') },

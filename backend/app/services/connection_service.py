@@ -1154,6 +1154,10 @@ class ConnectionService:
         # Tool providers (MCP/custom_api) stay synchronous — they're fast.
         # For user_required, the saved admin creds still drive the initial
         # catalog; runtime queries flow through per-user OBO tokens separately.
+        # A built-in connector's actions (Outlook, Teams, Exchange) are tool
+        # rows from the moment the connection exists: the agent is offered the
+        # default-on ones (calendar reads) without anyone opening the Tools tab.
+        await self._register_native_actions(db, connection)
         if type in self._TOOL_PROVIDER_TYPES:
             from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
             if auth_policy == "system_only" or type in NATIVE_TOOL_PROVIDER_TYPES:
@@ -1564,6 +1568,7 @@ class ConnectionService:
 
             # Refresh tables/tools if connection changed.
             # Schema refresh is backgrounded; tool refresh stays synchronous.
+            await self._register_native_actions(db, connection)
             if connection_changed:
                 if connection.type in self._TOOL_PROVIDER_TYPES:
                     from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
@@ -4252,6 +4257,20 @@ class ConnectionService:
         # A mailbox with a search index has a shared index to build.
         from app.schemas.data_source_registry import has_shared_mail_index_for
         return not has_shared_mail_index_for(connection_type, config)
+
+    async def _register_native_actions(self, db: AsyncSession, connection: Connection) -> None:
+        """sync_native_actions for the create / update flows: a failure is
+        logged, never raised (the rows are also brought in step when a run
+        builds its tool list and when the Tools tab is opened)."""
+        from app.data_sources.clients.connector_actions import NATIVE_ACTION_TYPES, NATIVE_TOOL_PROVIDER_TYPES
+        # Built-in tool providers (GitLab) are synced by refresh_tools.
+        if connection.type not in NATIVE_ACTION_TYPES or connection.type in NATIVE_TOOL_PROVIDER_TYPES:
+            return
+        try:
+            await self.sync_native_actions(db, connection)
+        except Exception as e:
+            logger.warning("registering built-in actions for connection %s failed: %s", connection.id, e)
+            await db.rollback()
 
     async def sync_native_actions(self, db: AsyncSession, connection: Connection) -> bool:
         """Make a built-in connector's write actions exist as tool rows.

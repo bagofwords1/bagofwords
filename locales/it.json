@@ -2396,6 +2396,27 @@
         "unknownTool": {
           "refused": "Non eseguito: questo strumento non è nell'elenco degli strumenti della connessione"
         }
+      },
+      "review": {
+        "passed": "La revisione automatica ha passato a te questa decisione.",
+        "passedReason": "La revisione automatica ha passato a te questa decisione: {reason}",
+        "destructive": "La revisione automatica ha passato a te questa decisione: le azioni distruttive richiedono sempre la conferma di una persona.",
+        "judgeModel": "Esaminato da {model}"
+      },
+      "unconfirmedRepeat": "Una richiesta identica precedente potrebbe essere già andata a buon fine. Approvando viene inviata di nuovo.",
+      "failure": {
+        "missing_scopes": "{name}: manca un'autorizzazione ({scopes}). Un amministratore la concede; poi accedi di nuovo.",
+        "missing_scopes_unnamed": "{name}: manca un'autorizzazione. Un amministratore la concede; poi accedi di nuovo.",
+        "sign_in_required": "Accedi a questa connessione per usare {name}.",
+        "connection_unavailable": "{name}: la connessione non è disponibile.",
+        "tool_disabled": "{name} è disattivato.",
+        "tool_disabled_connection": "{name} è disattivato sulla connessione.",
+        "tool_disabled_agent": "{name} è disattivato per questo agente.",
+        "feature_disabled": "Gli strumenti MCP e API personalizzate sono disattivati per questa organizzazione.",
+        "delivery_unknown": "{name}: non è arrivata alcuna risposta. La richiesta potrebbe essere già andata a buon fine; non è stata inviata di nuovo.",
+        "approval_unavailable": "{name} richiede un'approvazione e qui nessuno poteva rispondere.",
+        "policy_denied_user": "{name} è negato dalla tua policy.",
+        "policy_denied_admin": "{name} è negato dalla policy."
       }
     },
     "answerQuestion": {
@@ -2964,7 +2985,8 @@
       "awaitingApproval": "In attesa di approvazione",
       "unknownState": "Il processo remoto potrebbe essere ancora in esecuzione. Verifica il suo stato prima di riprovare.",
       "exitCode": "Codice di uscita: {code}",
-      "cancelledBeforeExecution": "Annullato prima dell’esecuzione."
+      "cancelledBeforeExecution": "Annullato prima dell’esecuzione.",
+      "delivery_unknown": "Nessuna risposta ricevuta"
     },
     "requestAgentSignin": {
       "checking": "Verifica degli agenti…",
@@ -8406,7 +8428,49 @@
     "bulkResetDone": "{count} strumento(i) reimpostati sui valori della connessione",
     "bulkMyPolicySet": "Il tuo criterio su {count} strumento(i) impostato su {policy}",
     "bulkMyPolicyCleared": "Il tuo criterio su {count} strumento(i) cancellato",
-    "bulkFailed": "Aggiornamento in blocco non riuscito"
+    "bulkFailed": "Aggiornamento in blocco non riuscito",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "disattivato per l'organizzazione",
+        "hint": "Gli strumenti MCP e API personalizzate sono disattivati per l'organizzazione. Un amministratore dell'organizzazione li attiva in Impostazioni > Impostazioni IA."
+      },
+      "connection_inactive": {
+        "label": "connessione inattiva",
+        "hint": "La connessione è inattiva. Un amministratore della connessione la riattiva nelle impostazioni della connessione."
+      },
+      "shell_disabled": {
+        "label": "shell disattivata",
+        "hint": "I comandi shell sono disattivati su questo server. Un amministratore della connessione li attiva nelle impostazioni della connessione."
+      },
+      "retired": {
+        "label": "ritirato",
+        "hint": "Il server non offre più questo strumento. Un amministratore della connessione aggiorna gli strumenti della connessione per rinnovare l'elenco."
+      },
+      "app_only": {
+        "label": "solo per l'app",
+        "hint": "Solo l'app dello strumento può chiamarlo; non viene offerto agli agenti."
+      },
+      "disabled_on_connection": {
+        "label": "disattivato sulla connessione",
+        "hint": "Disattivato sulla connessione. Un amministratore della connessione lo attiva nella scheda Strumenti della connessione."
+      },
+      "disabled_for_agent": {
+        "label": "disattivato per questo agente",
+        "hint": "Disattivato per questo agente. Un amministratore dell'agente lo attiva qui, nel pannello Strumenti di questo agente."
+      },
+      "denied_on_connection": {
+        "label": "negato sulla connessione",
+        "hint": "La policy della connessione per questo strumento è «nega». Un amministratore della connessione la modifica nella scheda Strumenti della connessione."
+      },
+      "denied_for_agent": {
+        "label": "negato per questo agente",
+        "hint": "La policy di questo agente per questo strumento è «nega». Un amministratore dell'agente la modifica qui, nel pannello Strumenti di questo agente."
+      },
+      "denied_by_user": {
+        "label": "negato da te",
+        "hint": "La tua policy per questo strumento è «nega». Modificala con la policy «io» di questa riga."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "Un sottoagente ha posto una domanda",
@@ -10037,18 +10101,19 @@
       },
       "external": {
         "title": "Esterne",
-        "hint": "Altri lo vedono e non si può annullare. La revisione automatica non è disponibile."
+        "hint": "Altri lo vedono e non si può annullare. Con «auto», una revisione automatica lo esegue solo se lo hai chiesto tu; altrimenti te lo chiede."
       },
       "destructive": {
         "title": "Distruttive",
-        "hint": "Elimina o blocca. Chiede sempre prima."
+        "hint": "Elimina o blocca. Serve sempre una persona: «auto» può rifiutare o chiedere, mai approvare da solo."
       }
     },
     "builtinBadge": "Integrato",
     "optInReadNoScopes": {
       "title": "Lettura, disattivata finché non viene attivata",
       "hint": "Non modifica nulla. Disattivata finché un amministratore della connessione non la attiva."
-    }
+    },
+    "orgDisabled": "Gli strumenti MCP e API personalizzate sono disattivati per questa organizzazione (Impostazioni > Impostazioni IA), quindi non vengono offerti agli agenti."
   },
   "cachedColumns": {
     "title": "Colonne",

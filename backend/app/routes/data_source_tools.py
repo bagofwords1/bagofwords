@@ -69,6 +69,15 @@ class AgentToolSchema(BaseModel):
     # the policy that would actually apply to THEIR runs.
     user_policy: Optional[str] = None
     effective_policy: str = "allow"
+    # The policies each surface may offer for this tool, from one backend
+    # rule set (tool_policy_service.policy_options): what the agent's owner
+    # may set here, and what the requesting user may set for themselves.
+    allowed_policies: List[str] = []
+    my_allowed_policies: List[str] = []
+    # Whether a run by the requesting user would be offered this tool, and
+    # if not, which layer switched it off (tool_availability.UNAVAILABLE_*).
+    available: bool = True
+    unavailable_reason: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -82,10 +91,25 @@ def _tool_row(
     policy: str,
     has_overlay: bool,
     user_policy: Optional[str],
+    overlay=None,
+    organization_settings=None,
 ) -> AgentToolSchema:
     """One place that shapes a ConnectionTool (+ overlay state) into the API row."""
     from app.services.remote_shell_policy import display_policy
+    from app.services.tool_availability import unavailable_reason
+    from app.services.tool_policy_service import policy_options
+    locked = bool(getattr(tool, "policy_locked", False))
+    # A locked connection policy is a floor for the agent and for the user.
+    floor = normalize_tool_policy(tool.policy) if locked else None
+    reason = unavailable_reason(
+        tool, conn, organization_settings=organization_settings, overlay=overlay,
+        user_policy=user_policy, agent_scoped=True,
+    )
     return AgentToolSchema(
+        allowed_policies=policy_options(tool, conn, min_strictness=floor),
+        my_allowed_policies=policy_options(tool, conn, min_strictness=floor),
+        available=reason is None,
+        unavailable_reason=reason,
         id=str(tool.id),
         connection_id=str(tool.connection_id),
         connection_name=conn.name if conn else "",
@@ -147,6 +171,18 @@ def _check_effect_policies(tools, policy) -> None:
             raise HTTPException(status_code=400, detail=reason)
 
 
+async def _org_settings(db: AsyncSession, organization_id):
+    """The org's settings, for the "MCP & Custom API Tools" switch in each
+    row's ``unavailable_reason``. None (the schema defaults) if unreadable."""
+    from app.models.organization_settings import OrganizationSettings
+    try:
+        return (await db.execute(
+            select(OrganizationSettings).where(OrganizationSettings.organization_id == str(organization_id))
+        )).scalar_one_or_none()
+    except Exception:
+        return None
+
+
 async def _load_agent(db: AsyncSession, data_source_id: str, organization: Organization) -> DataSource:
     q = await db.execute(
         select(DataSource)
@@ -176,10 +212,19 @@ async def list_agent_tools(
         return []
     conn_by_id = {str(c.id): c for c in ds.connections}
 
+    # A built-in connector's actions are rows from the start: bring them in
+    # step with the code here too, so the agent's Tools panel lists them
+    # without a visit to the connection's own Tools tab.
+    from app.ai.tools.mcp_tool_registry import ensure_native_actions
+    await ensure_native_actions(db, ds.connections)
+    org_settings = await _org_settings(db, organization.id)
+
     tools_q = await db.execute(
         select(ConnectionTool).where(ConnectionTool.connection_id.in_(conn_ids))
     )
-    tools = list(tools_q.scalars().all())
+    # An action the code no longer has stays as a switched-off row (history
+    # points at it) but is not offered for management.
+    tools = [t for t in tools_q.scalars().all() if not (t.metadata_json or {}).get("stale")]
 
     overlay_q = await db.execute(
         select(DataSourceConnectionTool).where(
@@ -208,6 +253,8 @@ async def list_agent_tools(
                 policy=eff_policy,
                 has_overlay=has_overlay,
                 user_policy=user_policy,
+                overlay=ov,
+                organization_settings=org_settings,
             )
         )
     return out
@@ -263,6 +310,7 @@ async def _agent_tools_response(
         db, str(current_user.id), tool_ids
     )
     conn_by_id = {str(c.id): c for c in (ds.connections or [])}
+    org_settings = await _org_settings(db, ds.organization_id)
 
     out: List[AgentToolSchema] = []
     for tool in tools:
@@ -277,6 +325,8 @@ async def _agent_tools_response(
                 policy=admin_policy,
                 has_overlay=overlay is not None,
                 user_policy=user_policy,
+                overlay=overlay,
+                organization_settings=org_settings,
             )
         )
     return out
@@ -542,6 +592,8 @@ async def update_agent_tool(
         policy=overlay.policy,
         has_overlay=True,
         user_policy=user_policy,
+        overlay=overlay,
+        organization_settings=await _org_settings(db, organization.id),
     )
 
 
@@ -598,6 +650,7 @@ async def reset_agent_tool(
         policy=tool.policy,
         has_overlay=False,
         user_policy=user_policy,
+        organization_settings=await _org_settings(db, organization.id),
     )
 
 

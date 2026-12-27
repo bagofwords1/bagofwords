@@ -6,6 +6,14 @@
     <p v-else-if="loadError" role="alert" class="text-xs text-red-600">{{ loadError }}</p>
     <p v-else-if="!tools.length" class="text-xs text-ink-muted">{{ t('connectionTools.empty') }}</p>
 
+    <!-- The org switch for MCP / custom API tools is off: whatever is set
+         below, no agent is offered these tools. -->
+    <p
+      v-if="orgDisabled"
+      class="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+      data-testid="connection-tools-org-disabled"
+    >{{ t('connectionTools.orgDisabled') }}</p>
+
     <!-- Missing permissions for switched-on actions: what to grant, then sign in again. -->
     <div
       v-if="missingForEnabled.length"
@@ -90,7 +98,7 @@
             data-testid="connection-tool-policy"
             @change="(e: Event) => update(tool, { policy: (e.target as HTMLSelectElement).value })"
           >
-            <option v-for="p in allowedPolicies(tool.effect)" :key="p" :value="p">{{ policyLabel(p) }}</option>
+            <option v-for="p in allowedPolicies(tool)" :key="p" :value="p">{{ policyLabel(p) }}</option>
           </select>
           <span v-else class="text-2xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-ink-muted">{{ policyLabel(tool.policy) }}</span>
           <button
@@ -116,10 +124,13 @@
 
 <script setup lang="ts">
 import { isSafeHttpUrl } from '~/utils/safeUrl'
+import { policyOptionsFor } from '~/utils/toolPolicies'
 
 type Tool = {
   id: string; name: string; description?: string; is_enabled: boolean; policy: string
   policy_locked: boolean; effect?: string | null; source?: string | null
+  // From the backend's one rule set; absent on rows from an older server.
+  allowed_policies?: string[]; unavailable_reason?: string | null
 }
 
 const props = defineProps<{ connectionId: string; connectionType?: string; active: boolean; canManage: boolean; canSignIn?: boolean }>()
@@ -127,14 +138,6 @@ const { t } = useI18n()
 const route = useRoute()
 
 const EFFECT_ORDER = ['read', 'modify', 'external', 'destructive'] as const
-// Mirrors connector_actions.ALLOWED_POLICIES: external actions are not left to
-// a model judge; destructive ones never run silently.
-const ALLOWED: Record<string, string[]> = {
-  read: ['allow', 'ask', 'auto', 'deny'],
-  modify: ['allow', 'ask', 'auto', 'deny'],
-  external: ['allow', 'ask', 'deny'],
-  destructive: ['ask', 'deny'],
-}
 // The read tools a built-in connector always offers (capability tools, not rows).
 const BUILTIN_READS: Record<string, string[]> = {
   outlook_mail: ['list_emails', 'search_email', 'read_email'],
@@ -173,9 +176,13 @@ function groupText(effect: string, part: 'title' | 'hint') {
   }
   return t(`connectionTools.effect.${effect}.${part}`)
 }
-function allowedPolicies(effect?: string | null) {
-  return ALLOWED[effect || 'read'] || ALLOWED.read
+// The backend's list for the tool; a policy already saved stays selectable so
+// the select never shows blank.
+function allowedPolicies(tool: Tool) {
+  const options = policyOptionsFor(tool, { connectionType: props.connectionType })
+  return tool.policy && !options.includes(tool.policy) ? [...options, tool.policy] : options
 }
+const orgDisabled = computed(() => tools.value.some(x => x.unavailable_reason === 'org_mcp_disabled'))
 function policyLabel(p: string) {
   return ({ allow: t('toolsSelector.policyAllow'), ask: t('toolsSelector.policyAsk'), auto: t('toolsSelector.policyAuto'), deny: t('toolsSelector.policyDeny') } as Record<string, string>)[p] || p
 }

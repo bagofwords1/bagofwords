@@ -71,14 +71,6 @@ async def has_non_read_tools(
     from app.ai.tools.mcp_tool_registry import build_mcp_tool_catalog
     from app.models.connection_tool import ConnectionTool
 
-    if organization_settings is not None:
-        try:
-            mcp_on = getattr(organization_settings.get_config("enable_mcp_tools"), "value", True)
-        except Exception:
-            mcp_on = True
-        if mcp_on is False:
-            return False
-
     agents = await _run_agents(db, organization, user, report, data_source_ids)
     agent_ids = [str(a.id) for a in agents if getattr(a, "id", None)]
     if not agent_ids:

@@ -678,6 +678,18 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to start default skill backfill: {e}")
 
+    # Built-in connectors (Outlook, Teams, Exchange, GitLab) keep their
+    # actions as tool rows. Connections created before a version that added
+    # an action get the missing rows here, once per start. Leader-only and in
+    # the background, like the skill backfill above.
+    if is_scheduler_leader:
+        try:
+            import asyncio as _asyncio
+            from app.ai.tools.mcp_tool_registry import run_native_action_backfill
+            app.state.native_action_backfill_task = _asyncio.create_task(run_native_action_backfill())
+        except Exception as e:
+            logger.error(f"Failed to start native action backfill: {e}")
+
     # Register daily maintenance jobs
     if is_scheduler_leader:
         try:

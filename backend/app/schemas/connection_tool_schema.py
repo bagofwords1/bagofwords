@@ -19,6 +19,12 @@ class ConnectionToolSchema(BaseModel):
     connection_id: str
     input_schema: Optional[dict] = None
     output_schema: Optional[dict] = None
+    # The policies this tool may be set to, from the one backend rule set
+    # (tool_policy_service.policy_options). Every surface offers these.
+    allowed_policies: List[str] = []
+    # Why no run is offered this tool at the connection level, or None
+    # (tool_availability.UNAVAILABLE_*: the org switch, switched off, denied).
+    unavailable_reason: Optional[str] = None
 
     class Config:
         from_attributes = True

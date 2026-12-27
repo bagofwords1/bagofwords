@@ -151,8 +151,108 @@ def test_effect_defaults_never_start_a_write_on_and_limit_policies():
     for effect in ("modify", "external", "destructive"):
         enabled, policy = EFFECT_DEFAULTS[effect]
         assert enabled is False and policy in ALLOWED_POLICIES[effect]
-    assert "auto" not in ALLOWED_POLICIES["external"]
     assert "allow" not in ALLOWED_POLICIES["destructive"]
+
+
+@pytest.mark.parametrize("effect, allowed", [
+    ("read", {"allow", "ask", "auto", "deny"}),
+    ("modify", {"allow", "ask", "auto", "deny"}),
+    # Auto is open to external actions: the judge approves only what the user
+    # asked for and puts the rest to them.
+    ("external", {"allow", "ask", "auto", "deny"}),
+    # Destructive: never silent. Auto may refuse or escalate, never approve.
+    ("destructive", {"ask", "auto", "deny"}),
+])
+def test_the_permission_matrix_by_effect(effect, allowed):
+    assert set(ALLOWED_POLICIES[effect]) == allowed
+
+
+def _shell(shell_policy=None):
+    cfg = {} if shell_policy is None else {"shell_policy": shell_policy}
+    return {"type": "remote_ssh", "config": cfg}
+
+
+@pytest.mark.parametrize("tool, connection, floor, expected", [
+    # Every surface asks this one function, so the lists agree everywhere.
+    (dict(effect="external", name="send_email"), {"type": "outlook_mail"}, None, ["allow", "ask", "auto", "deny"]),
+    (dict(effect="destructive", name="cancel_calendar_event"), {"type": "outlook_mail"}, None, ["ask", "auto", "deny"]),
+    (dict(effect=None, name="search"), {"type": "mcp"}, None, ["allow", "ask", "auto", "deny"]),
+    # Remote shell: no per-tool auto; a strict server asks for every command.
+    (dict(effect=None, name="execute_shell"), _shell(), None, ["allow", "ask", "deny"]),
+    (dict(effect=None, name="execute_shell"), _shell("strict"), None, ["ask", "deny"]),
+    (dict(effect=None, name="read_file"), _shell("strict"), None, ["allow", "ask", "auto", "deny"]),
+    # A locked connection policy is a floor: only as strict or stricter.
+    (dict(effect="modify", name="flag_email"), {"type": "outlook_mail"}, "ask", ["ask", "deny"]),
+    (dict(effect="modify", name="flag_email"), {"type": "outlook_mail"}, "auto", ["ask", "auto", "deny"]),
+    (dict(effect="modify", name="flag_email"), {"type": "outlook_mail"}, "deny", ["deny"]),
+])
+def test_policy_options_are_one_rule_set(tool, connection, floor, expected):
+    from types import SimpleNamespace
+    from app.services.tool_policy_service import policy_not_allowed_for, policy_options
+
+    row = SimpleNamespace(**tool)
+    options = policy_options(row, connection, min_strictness=floor)
+    assert options == expected
+    # Whatever is offered is accepted by the validation the API applies.
+    assert all(policy_not_allowed_for(row, p) is None for p in options)
+
+
+class _Lost(httpx.MockTransport):
+    """Graph receives the request, then the answer never arrives."""
+
+    def __init__(self, fake, exc):
+        self.fake, self.exc = fake, exc
+        super().__init__(self._handle)
+
+    def _handle(self, request):
+        response = self.fake(request)
+        if request.method != "GET":
+            raise self.exc("no answer", request=request)
+        return response
+
+
+@pytest.mark.parametrize("exc", [httpx.ReadTimeout, httpx.RemoteProtocolError, httpx.ReadError])
+def test_a_write_whose_answer_is_lost_is_reported_as_unknown_not_failed(fake, exc):
+    """The provider got the send; the client must not call it a plain failure
+    (which reads as "try again" and sends the mail twice)."""
+    mail = _client(GraphMailClient, fake, ["Mail.Read", "Mail.Send"])
+    mail._http = httpx.Client(transport=_Lost(fake, exc))
+    result = mail.call_tool("send_email", {"to": ["dana@contoso.example"], "subject": "Q3", "body": "numbers"})
+    assert result["success"] is False and result["error_code"] == "delivery_unknown"
+    assert len(fake.writes) == 1, "the request reached Microsoft exactly once"
+
+
+def test_a_request_that_never_left_is_an_ordinary_failure(fake):
+    def refuse(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    mail = _client(GraphMailClient, fake, ["Mail.Read", "Mail.Send"])
+    mail._http = httpx.Client(transport=httpx.MockTransport(refuse))
+    result = mail.call_tool("send_email", {"to": ["dana@contoso.example"], "subject": "Q3", "body": "numbers"})
+    assert result["success"] is False and result.get("error_code") != "delivery_unknown"
+    assert fake.writes == []
+
+
+def test_a_lost_answer_to_a_read_is_not_marked_unknown(fake):
+    mail = _client(GraphMailClient, fake, ["Mail.Read", "Calendars.Read"])
+
+    def lost(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    mail._http = httpx.Client(transport=httpx.MockTransport(lost))
+    result = mail.call_tool("list_calendar_events", {})
+    assert result["success"] is False and result.get("error_code") != "delivery_unknown"
+
+
+def test_a_missing_permission_has_its_own_error_code(fake):
+    from app.errors.capability import classify_result
+
+    mail = _client(GraphMailClient, fake, ["Mail.Read"])
+    result = mail.call_tool("send_email", {"to": ["dana@contoso.example"], "subject": "Q3", "body": "numbers"})
+    assert result["success"] is False and result["error_code"] == "missing_scopes"
+    assert result["missing_scopes"] == ["Mail.Send"]
+    assert classify_result(result) == "missing_scopes"
+    assert fake.writes == []
 
 
 @pytest.mark.parametrize("hints, effect", [

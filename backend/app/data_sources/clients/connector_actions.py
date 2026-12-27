@@ -46,15 +46,26 @@ EFFECT_DEFAULTS: Dict[str, Tuple[bool, str]] = {
     EFFECT_DESTRUCTIVE: (False, "deny"),
 }
 
-# Policies an admin, an agent or a user may choose, by effect. External
-# actions leave the system and cannot be undone, so a model judge (auto) is
-# not enough; destructive ones always need a human or stay off.
+# Policies an admin, an agent or a user may choose, by effect. This table is
+# the one source: the API validates against it and returns it with every tool
+# (``allowed_policies``), so the connection's Tools tab, the agent's Tools
+# panel, personal preferences and the approval card all offer the same set.
+#
+# ``auto`` hands the decision to the tool-call judge, which has three
+# outcomes: run, ask the user, refuse (app/services/tool_call_review.py).
+#   - external (others see it, cannot be taken back): the judge may run a call
+#     the user explicitly asked for; an unsolicited one is put to the user.
+#   - destructive: never runs silently, so there is no ``allow``; under
+#     ``auto`` the judge may refuse or escalate, never approve on its own.
 ALLOWED_POLICIES: Dict[str, Tuple[str, ...]] = {
     EFFECT_READ: ("allow", "ask", "auto", "deny"),
     EFFECT_MODIFY: ("allow", "ask", "auto", "deny"),
-    EFFECT_EXTERNAL: ("allow", "ask", "deny"),
-    EFFECT_DESTRUCTIVE: ("ask", "deny"),
+    EFFECT_EXTERNAL: ("allow", "ask", "auto", "deny"),
+    EFFECT_DESTRUCTIVE: ("ask", "auto", "deny"),
 }
+
+# Effects whose ``auto`` verdict "run" still goes to a person.
+AUTO_NEVER_APPROVES = frozenset({EFFECT_DESTRUCTIVE})
 
 
 def allowed_policies(effect: Optional[str]) -> Tuple[str, ...]:
@@ -203,7 +214,10 @@ class ConnectorActionsMixin:
                 self._token()
             missing = missing_scopes(action, self.granted_scopes())
             if missing:
-                raise ActionError(self.missing_scopes_message(missing))
+                # Its own code, so the chat can say "a permission is missing"
+                # (and which) rather than a generic refusal.
+                return {"success": False, "error": self.missing_scopes_message(missing), "content_type": "text",
+                        "error_code": "missing_scopes", "missing_scopes": missing}
             data = getattr(self, action.handler)(**(arguments or {}))
             return {"success": True, "data": data,
                     "content_type": "text" if isinstance(data, str) else "json", "error": None}
@@ -213,6 +227,14 @@ class ConnectorActionsMixin:
             return {"success": False, "error": f"Invalid arguments for {tool_name}: {e}", "content_type": "text"}
         except Exception as e:  # surfaced to the agent, never retried
             logger.warning("connector action %s failed: %s", tool_name, e)
+            from app.services.unconfirmed_writes import delivery_unknown
+            if action.effect != EFFECT_READ and delivery_unknown(e):
+                # The request left and no answer came back: the provider may
+                # have acted. Reported as its own outcome so nothing (the
+                # runner, the planner) sends it a second time.
+                return {"success": False, "content_type": "text", "error_code": "delivery_unknown",
+                        "error": f"{tool_name}: no answer from the provider ({type(e).__name__}); "
+                                 "the request may already have been carried out."}
             return {"success": False, "error": f"{tool_name} failed: {e}", "content_type": "text"}
 
     async def acall_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:

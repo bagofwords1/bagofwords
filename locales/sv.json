@@ -2396,6 +2396,27 @@
         "unknownTool": {
           "refused": "Kördes inte: verktyget finns inte i anslutningens verktygslista"
         }
+      },
+      "review": {
+        "passed": "Den automatiska granskningen lämnade över beslutet till dig.",
+        "passedReason": "Den automatiska granskningen lämnade över beslutet till dig: {reason}",
+        "destructive": "Den automatiska granskningen lämnade över beslutet till dig: destruktiva åtgärder kräver alltid en persons bekräftelse.",
+        "judgeModel": "Granskat av {model}"
+      },
+      "unconfirmedRepeat": "En tidigare identisk begäran kan redan ha gått igenom. Om du godkänner skickas den igen.",
+      "failure": {
+        "missing_scopes": "{name}: en behörighet saknas ({scopes}). En administratör beviljar den; logga sedan in igen.",
+        "missing_scopes_unnamed": "{name}: en behörighet saknas. En administratör beviljar den; logga sedan in igen.",
+        "sign_in_required": "Logga in på den här anslutningen för att använda {name}.",
+        "connection_unavailable": "{name}: anslutningen är inte tillgänglig.",
+        "tool_disabled": "{name} är avstängt.",
+        "tool_disabled_connection": "{name} är avstängt på anslutningen.",
+        "tool_disabled_agent": "{name} är avstängt för den här agenten.",
+        "feature_disabled": "MCP- och egna API-verktyg är avstängda för den här organisationen.",
+        "delivery_unknown": "{name}: inget svar kom tillbaka. Begäran kan redan ha gått igenom; den skickades inte igen.",
+        "approval_unavailable": "{name} kräver godkännande och ingen kunde svara här.",
+        "policy_denied_user": "{name} nekas av din egen policy.",
+        "policy_denied_admin": "{name} nekas av policy."
       }
     },
     "answerQuestion": {
@@ -2964,7 +2985,8 @@
       "awaitingApproval": "Väntar på godkännande",
       "unknownState": "Fjärrprocessen kan fortfarande köras. Kontrollera dess status innan du försöker igen.",
       "exitCode": "Avslutningskod: {code}",
-      "cancelledBeforeExecution": "Avbrutet före körning."
+      "cancelledBeforeExecution": "Avbrutet före körning.",
+      "delivery_unknown": "Inget svar kom tillbaka"
     },
     "requestAgentSignin": {
       "checking": "Kontrollerar agenter…",
@@ -8406,7 +8428,49 @@
     "bulkResetDone": "{count} verktyg återställda till anslutningens standard",
     "bulkMyPolicySet": "Din policy för {count} verktyg satt till {policy}",
     "bulkMyPolicyCleared": "Din policy för {count} verktyg rensad",
-    "bulkFailed": "Massuppdatering misslyckades"
+    "bulkFailed": "Massuppdatering misslyckades",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "av för organisationen",
+        "hint": "MCP- och egna API-verktyg är avstängda för organisationen. En organisationsadministratör slår på dem i Inställningar > AI-inställningar."
+      },
+      "connection_inactive": {
+        "label": "anslutningen inaktiv",
+        "hint": "Anslutningen är inaktiv. En anslutningsadministratör aktiverar den igen i anslutningens inställningar."
+      },
+      "shell_disabled": {
+        "label": "shell är av",
+        "hint": "Shell-kommandon är avstängda på den här servern. En anslutningsadministratör slår på dem i anslutningens inställningar."
+      },
+      "retired": {
+        "label": "utgånget",
+        "hint": "Servern erbjuder inte längre det här verktyget. En anslutningsadministratör uppdaterar anslutningens verktyg för att förnya listan."
+      },
+      "app_only": {
+        "label": "endast för appen",
+        "hint": "Bara verktygets egen app kan anropa det; agenter erbjuds inte verktyget."
+      },
+      "disabled_on_connection": {
+        "label": "av på anslutningen",
+        "hint": "Avstängt på anslutningen. En anslutningsadministratör slår på det på anslutningens flik Verktyg."
+      },
+      "disabled_for_agent": {
+        "label": "av för den här agenten",
+        "hint": "Avstängt för den här agenten. En agentadministratör slår på det här, i agentens panel Verktyg."
+      },
+      "denied_on_connection": {
+        "label": "nekat på anslutningen",
+        "hint": "Anslutningens policy för det här verktyget är ”neka”. En anslutningsadministratör ändrar den på anslutningens flik Verktyg."
+      },
+      "denied_for_agent": {
+        "label": "nekat för den här agenten",
+        "hint": "Den här agentens policy för verktyget är ”neka”. En agentadministratör ändrar den här, i agentens panel Verktyg."
+      },
+      "denied_by_user": {
+        "label": "nekat av dig",
+        "hint": "Din egen policy för det här verktyget är ”neka”. Ändra den med policyn ”jag” på den här raden."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "En underagent ställde en fråga",
@@ -10037,18 +10101,19 @@
       },
       "external": {
         "title": "Externa",
-        "hint": "Andra ser det och det kan inte ångras. Automatisk granskning erbjuds inte."
+        "hint": "Andra ser det och det kan inte ångras. Med ”auto” kör en automatisk granskning det bara när du har bett om det; annars frågar den dig."
       },
       "destructive": {
         "title": "Destruktiva",
-        "hint": "Raderar eller låser. Frågar alltid först."
+        "hint": "Raderar eller låser. Kräver alltid en person: ”auto” kan neka eller fråga, aldrig godkänna på egen hand."
       }
     },
     "builtinBadge": "Inbyggd",
     "optInReadNoScopes": {
       "title": "Läsning, av tills den slås på",
       "hint": "Ändrar ingenting. Av tills en administratör för anslutningen slår på den."
-    }
+    },
+    "orgDisabled": "MCP- och egna API-verktyg är avstängda för den här organisationen (Inställningar > AI-inställningar), så agenter erbjuds inte de här verktygen."
   },
   "cachedColumns": {
     "title": "Kolumner",

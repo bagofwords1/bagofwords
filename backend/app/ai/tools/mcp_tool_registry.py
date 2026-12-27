@@ -240,6 +240,63 @@ async def _usage_counts(db, organization_id: Optional[str]) -> Dict[Tuple[str, s
     return counts
 
 
+async def ensure_native_actions(db, connections) -> bool:
+    """Bring the tool rows of built-in connectors in step with the code.
+
+    No network: the actions are defined in code. A failure for one connection
+    is logged and skipped, so it never takes the other connections' tools
+    away. Returns True when any row changed.
+    """
+    from app.data_sources.clients.connector_actions import NATIVE_ACTION_TYPES
+
+    native = [c for c in connections or [] if getattr(c, "type", None) in NATIVE_ACTION_TYPES]
+    if not native:
+        return False
+    from app.services.connection_service import ConnectionService
+
+    service = ConnectionService()
+    changed = False
+    for conn in native:
+        try:
+            changed = await service.sync_native_actions(db, conn) or changed
+        except Exception as e:
+            logger.warning("native action sync failed for connection %s: %s", getattr(conn, "id", "?"), e)
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+    return changed
+
+
+async def run_native_action_backfill() -> None:
+    """Startup entry point (upgrade path): every built-in connector connection
+    gets its action rows, so one created before this ran — or before an action
+    was added to the code — offers its default-on actions without a visit to
+    its Tools tab. Leader-only, own session, never blocks or fails startup.
+    The same sync also runs when a run builds its tool list."""
+    from sqlalchemy import select
+    from app.data_sources.clients.connector_actions import NATIVE_ACTION_TYPES
+    from app.dependencies import async_session_maker
+    from app.models.connection import Connection
+
+    try:
+        async with async_session_maker() as db:
+            conns = (await db.execute(
+                select(Connection).where(
+                    Connection.type.in_(sorted(NATIVE_ACTION_TYPES)),
+                    Connection.deleted_at.is_(None),
+                )
+            )).scalars().all()
+            changed = 0
+            for conn in conns:
+                if await ensure_native_actions(db, [conn]):
+                    changed += 1
+        if changed:
+            logger.info("native action backfill updated %d connection(s)", changed)
+    except Exception:
+        logger.exception("native action backfill failed; continuing startup")
+
+
 async def build_mcp_tool_catalog(
     db, report, user=None, organization_settings=None, data_source_ids: Optional[List[str]] = None,
 ) -> McpToolCatalog:
@@ -266,7 +323,7 @@ async def build_mcp_tool_catalog(
     from app.models.domain_connection import domain_connection
     from app.models.report_data_source_association import report_data_source_association
     from app.services.mcp_context_injection import filter_locked_from_schema
-    from app.data_sources.clients.connector_actions import CALLABLE_TOOL_CONNECTION_TYPES
+    from app.services.tool_availability import offered_connection_types
     from app.services.tool_policy_service import (
         ToolPolicyService, pick_via_agent,
     )
@@ -292,11 +349,20 @@ async def build_mcp_tool_catalog(
                     select(domain_connection.c.connection_id)
                     .where(domain_connection.c.data_source_id.in_(scope_ds_ids))
                 ),
-                Connection.type.in_(list(CALLABLE_TOOL_CONNECTION_TYPES)),
+                # The org's "MCP & Custom API Tools" switch takes external
+                # tool providers out; built-in connector actions and remote
+                # servers stay (app/services/tool_availability.py).
+                Connection.type.in_(list(offered_connection_types(organization_settings))),
             )
         )).scalars().all()
         if not conns:
             return catalog
+
+        # A built-in connector's actions exist as rows from the moment the
+        # connection does, not from the first visit to its Tools tab: a
+        # connection created before that (or before an action was added) is
+        # brought in step here, so its default-on actions are offered.
+        await ensure_native_actions(db, conns)
 
         import json as _json
         conn_by_id = {}

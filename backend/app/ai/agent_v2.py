@@ -13250,15 +13250,13 @@ class AgentV2:
             gateway = {**self._mcp_gateway_tools, **gateway}
         self._mcp_agent_key = tuple(sorted(self._run_agent_ids()))
         self.planner.tool_catalog = [t for t in catalog_tools if t.name not in self._MCP_GATEWAY_TOOLS]
-        try:
-            mcp_on = getattr(self.organization_settings.get_config("enable_mcp_tools"), "value", True)
-        except Exception:
-            mcp_on = True
+        # The org's "MCP & Custom API Tools" switch is applied per connection
+        # type inside the catalog build: it takes MCP servers and custom APIs
+        # out, never a built-in connector's actions or a remote server.
         offered = (
             self.report is not None
             and "execute_mcp" in gateway
             and "execute_mcp" not in self._disabled_tools
-            and mcp_on is not False
         )
         self._mcp_offered = offered
         if not offered:

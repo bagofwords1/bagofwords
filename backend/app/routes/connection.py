@@ -2412,8 +2412,21 @@ async def preview_custom_query_as_user(
 # ==================== Tool Management Routes (MCP / Custom API) ====================
 
 
-def _tool_schema(t) -> ConnectionToolSchema:
+async def _tool_org_settings(db, organization):
+    """The org's settings for the tool rows' ``unavailable_reason`` (the
+    "MCP & Custom API Tools" switch). None (schema defaults) if unreadable."""
+    try:
+        return await organization.get_settings(db)
+    except Exception:
+        return None
+
+
+def _tool_schema(t, connection=None, organization_settings=None) -> ConnectionToolSchema:
+    from app.services.tool_availability import unavailable_reason
+    from app.services.tool_policy_service import policy_options
     return ConnectionToolSchema(
+        allowed_policies=policy_options(t, connection),
+        unavailable_reason=unavailable_reason(t, connection, organization_settings=organization_settings),
         id=str(t.id),
         name=t.name,
         description=t.description,
@@ -2438,8 +2451,9 @@ async def refresh_connection_tools(
     """Refresh/discover tools for an MCP or Custom API connection."""
     connection = await connection_service.get_connection(db, connection_id, organization)
     tools = await connection_service.refresh_tools(db, connection, current_user)
+    org_settings = await _tool_org_settings(db, organization)
     return [
-        _tool_schema(t)
+        _tool_schema(t, connection, org_settings)
         for t in tools
     ]
 
@@ -2457,8 +2471,9 @@ async def get_connection_tools_list(
     tools = await connection_service.get_connection_tools(db, connection_id)
     # A built-in action the code no longer has stays as a switched-off row
     # (history points at it) but is not offered for management.
+    org_settings = await _tool_org_settings(db, organization)
     return [
-        _tool_schema(t)
+        _tool_schema(t, connection, org_settings)
         for t in tools
         if not (t.metadata_json or {}).get("stale")
     ]
@@ -2514,7 +2529,7 @@ async def batch_update_connection_tools(
     organization: Organization = Depends(get_current_organization),
 ):
     """Batch enable/disable tools."""
-    await connection_service.get_connection(db, connection_id, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
     tools = await connection_service.batch_update_tools(
         db, data.tool_ids, data.is_enabled, connection_id=str(connection_id),
     )
@@ -2527,8 +2542,9 @@ async def batch_update_connection_tools(
         )
     except Exception:
         pass
+    org_settings = await _tool_org_settings(db, organization)
     return [
-        _tool_schema(t)
+        _tool_schema(t, connection, org_settings)
         for t in tools
     ]
 
@@ -2545,7 +2561,7 @@ async def update_tool(
     organization: Organization = Depends(get_current_organization),
 ):
     """Enable/disable a tool or update its policy."""
-    await connection_service.get_connection(db, connection_id, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
     tool = await connection_service.update_connection_tool(
         db, tool_id, is_enabled=data.is_enabled, policy=data.policy,
         policy_locked=data.policy_locked, connection_id=str(connection_id),
@@ -2560,7 +2576,7 @@ async def update_tool(
         )
     except Exception:
         pass
-    return _tool_schema(tool)
+    return _tool_schema(tool, connection, await _tool_org_settings(db, organization))
 
 
 # ── Queries view: what BOW is running / has run on this connection ──────────

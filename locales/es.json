@@ -2611,6 +2611,27 @@
         "unknownTool": {
           "refused": "No se ejecutó: esta herramienta no está en la lista de herramientas de la conexión"
         }
+      },
+      "review": {
+        "passed": "La revisión automática te pasó esta decisión.",
+        "passedReason": "La revisión automática te pasó esta decisión: {reason}",
+        "destructive": "La revisión automática te pasó esta decisión: las acciones destructivas siempre necesitan la confirmación de una persona.",
+        "judgeModel": "Revisado por {model}"
+      },
+      "unconfirmedRepeat": "Es posible que una solicitud idéntica anterior ya se haya realizado. Si apruebas, se envía de nuevo.",
+      "failure": {
+        "missing_scopes": "{name}: falta un permiso ({scopes}). Un administrador lo concede; después, vuelve a iniciar sesión.",
+        "missing_scopes_unnamed": "{name}: falta un permiso. Un administrador lo concede; después, vuelve a iniciar sesión.",
+        "sign_in_required": "Inicia sesión en esta conexión para usar {name}.",
+        "connection_unavailable": "{name}: la conexión no está disponible.",
+        "tool_disabled": "{name} está desactivada.",
+        "tool_disabled_connection": "{name} está desactivada en la conexión.",
+        "tool_disabled_agent": "{name} está desactivada para este agente.",
+        "feature_disabled": "Las herramientas MCP y de API personalizada están desactivadas para esta organización.",
+        "delivery_unknown": "{name}: no llegó ninguna respuesta. Es posible que ya se haya realizado; no se envió de nuevo.",
+        "approval_unavailable": "{name} necesita aprobación y nadie podía responder aquí.",
+        "policy_denied_user": "{name} está denegada por tu propia política.",
+        "policy_denied_admin": "{name} está denegada por política."
       }
     },
     "remoteOp": {
@@ -3364,7 +3385,8 @@
       "awaitingApproval": "Esperando aprobación",
       "unknownState": "El proceso remoto puede seguir ejecutándose. Comprueba su estado antes de reintentarlo.",
       "exitCode": "Código de salida: {code}",
-      "cancelledBeforeExecution": "Cancelado antes de ejecutarse."
+      "cancelledBeforeExecution": "Cancelado antes de ejecutarse.",
+      "delivery_unknown": "No llegó ninguna respuesta"
     },
     "requestAgentSignin": {
       "checking": "Comprobando agentes…",
@@ -10247,7 +10269,49 @@
     "bulkResetDone": "{count} herramienta(s) restablecidas a los valores de la conexión",
     "bulkMyPolicySet": "Tu política en {count} herramienta(s) definida como {policy}",
     "bulkMyPolicyCleared": "Tu política en {count} herramienta(s) borrada",
-    "bulkFailed": "Falló la actualización masiva"
+    "bulkFailed": "Falló la actualización masiva",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "desactivada para la organización",
+        "hint": "Las herramientas MCP y de API personalizada están desactivadas para la organización. Un administrador de la organización las activa en Ajustes > Ajustes de IA."
+      },
+      "connection_inactive": {
+        "label": "conexión inactiva",
+        "hint": "La conexión está inactiva. Un administrador de la conexión la reactiva en la configuración de la conexión."
+      },
+      "shell_disabled": {
+        "label": "shell desactivado",
+        "hint": "Los comandos de shell están desactivados en este servidor. Un administrador de la conexión los activa en la configuración de la conexión."
+      },
+      "retired": {
+        "label": "retirada",
+        "hint": "El servidor ya no ofrece esta herramienta. Un administrador de la conexión actualiza las herramientas de la conexión para renovar la lista."
+      },
+      "app_only": {
+        "label": "solo para la app",
+        "hint": "Solo la app de la propia herramienta puede llamarla; no se ofrece a los agentes."
+      },
+      "disabled_on_connection": {
+        "label": "desactivada en la conexión",
+        "hint": "Desactivada en la conexión. Un administrador de la conexión la activa en la pestaña Herramientas de la conexión."
+      },
+      "disabled_for_agent": {
+        "label": "desactivada para este agente",
+        "hint": "Desactivada para este agente. Un administrador del agente la activa aquí, en el panel Herramientas de este agente."
+      },
+      "denied_on_connection": {
+        "label": "denegada en la conexión",
+        "hint": "La política de la conexión para esta herramienta es «denegar». Un administrador de la conexión la cambia en la pestaña Herramientas de la conexión."
+      },
+      "denied_for_agent": {
+        "label": "denegada para este agente",
+        "hint": "La política de este agente para esta herramienta es «denegar». Un administrador del agente la cambia aquí, en el panel Herramientas de este agente."
+      },
+      "denied_by_user": {
+        "label": "denegada por ti",
+        "hint": "Tu propia política para esta herramienta es «denegar». Cámbiala con la política «yo» de esta fila."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "Un subagente hizo una pregunta",
@@ -12087,11 +12151,11 @@
       },
       "external": {
         "title": "Externas",
-        "hint": "Otros lo ven y no se puede deshacer. No se ofrece la revisión automática."
+        "hint": "Otros lo ven y no se puede deshacer. Con «auto», una revisión automática lo ejecuta solo si lo pediste; si no, te pregunta."
       },
       "destructive": {
         "title": "Destructivas",
-        "hint": "Elimina o bloquea cosas. Siempre pregunta antes."
+        "hint": "Elimina o bloquea cosas. Siempre necesita a una persona: «auto» puede rechazar o preguntar, nunca aprobar por sí solo."
       }
     },
     "builtinBadge": "Integrada",
@@ -12102,7 +12166,8 @@
     "optInReadNoScopes": {
       "title": "Lectura que se activa",
       "hint": "No cambia nada. Desactivada hasta que un administrador de la conexión la active."
-    }
+    },
+    "orgDisabled": "Las herramientas MCP y de API personalizada están desactivadas para esta organización (Ajustes > Ajustes de IA), por lo que no se ofrecen a los agentes."
   },
   "cachedColumns": {
     "title": "Columnas",

@@ -46,6 +46,7 @@
 import TablesSelector from '@/components/datasources/TablesSelector.vue'
 import AgentFilesPanel from '@/components/datasources/AgentFilesPanel.vue'
 import ToolsSelector from '@/components/datasources/ToolsSelector.vue'
+import { hasNativeActions } from '~/utils/toolConnections'
 
 // `fill`: stretch to the parent's height (a bounded flex column) and let the
 // active panel scroll or grow inside it, instead of sizing to content.
@@ -67,8 +68,7 @@ const tableConns = computed(() => connections.value.filter((c: any) =>
   c.has_file_tables || ['tables', 'objects'].includes(shapeOf(c))
 ))
 // Built-in connectors with actions keep their Files tab and also get Tools.
-const ACTION_TYPES = ['outlook_mail', 'teams_messages', 'exchange_onprem']
-const toolConns = computed(() => connections.value.filter((c: any) => shapeOf(c) === 'tools' || ACTION_TYPES.includes(c.type)))
+const toolConns = computed(() => connections.value.filter((c: any) => shapeOf(c) === 'tools' || hasNativeActions(c.type)))
 const tableConnectionIds = computed(() => tableConns.value.map((c: any) => String(c.id)).join(','))
 
 const tabs = computed(() => {

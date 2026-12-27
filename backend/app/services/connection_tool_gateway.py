@@ -251,6 +251,7 @@ class ConnectionToolGateway:
         connection_id: Optional[str] = None,
         current_user=None,
         allow_confirm: bool = False,
+        organization_settings=None,
     ) -> GatewayResult:
         """Invoke ``tool_name`` on one of ``data_source_id``'s tool connections.
 
@@ -303,6 +304,19 @@ class ConnectionToolGateway:
                 input_schema=tool.input_schema,
             )
 
+        # The org's "MCP & Custom API Tools" switch governs external tool
+        # providers only; built-in connector actions and remote servers
+        # follow their own settings (app/services/tool_availability.py).
+        from app.services.tool_availability import connection_type_enabled
+        if not connection_type_enabled(conn.type, organization_settings):
+            return GatewayResult(
+                success=False,
+                content_type="text",
+                connection_name=conn.name,
+                error="MCP tools are disabled for this organization.",
+                blocked_by_policy="org_mcp_disabled",
+            )
+
         remote_shell = conn.type == "remote_ssh" and tool_name == "execute_shell"
         if conn.type in ("remote_ssh", "remote_smb"):
             from app.services.remote_server_access import remote_run_access
@@ -329,16 +343,19 @@ class ConnectionToolGateway:
             resolution = await ToolPolicyService().resolve_for_run(db, tool=record, data_source_ids=[data_source_id], user=current_user)
             effective = await effective_shell_policy(db, conn, record, resolution, current_user, arguments or {})
         if effective == TOOL_POLICY_AUTO:
-            verdict = await self._auto_judge(
-                db, organization, current_user, tool, arguments or {}
+            # The same judge as an agent run (app/services/tool_call_review.py).
+            # Nobody can answer a card over the MCP gateway, so only a verdict
+            # of "run" runs: "ask the user" and "refuse" are both declined.
+            outcome = await self._review(
+                db, organization, organization_settings, current_user, tool, conn, arguments or {},
             )
-            if not verdict.approve:
+            if outcome.verdict != "allow":
                 return GatewayResult(
                     success=False,
                     content_type="text",
                     error=(
                         f"Tool '{tool_name}' was declined by automatic policy review: "
-                        f"{verdict.reason or 'not approved'}."
+                        f"{outcome.reason or 'not approved'}."
                     ),
                     input_schema=tool.input_schema,
                     blocked_by_policy=TOOL_POLICY_AUTO,
@@ -398,27 +415,35 @@ class ConnectionToolGateway:
             input_schema=tool.input_schema,
         )
 
-    async def _auto_judge(self, db, organization, current_user, tool: GatewayTool, arguments: Dict[str, Any]):
-        """Small-model review of an 'auto' policy call on the gateway path."""
-        from app.ai.classifiers.tool_call_judge import ToolCallJudge, ToolCallVerdict
+    async def _review(self, db, organization, organization_settings, current_user, tool: GatewayTool,
+                      conn, arguments: Dict[str, Any]):
+        """Judge an 'auto' call on the gateway path with the shared reviewer:
+        the org's judge resolution, thresholds and effect limits apply here
+        exactly as in an agent run. There is no conversation on this path, so
+        the judge sees the call alone."""
+        from app.services import tool_call_review as review
+        from app.services import tool_permission_mode as pm
 
-        try:
-            from app.services.llm_service import LLMService
-
-            small_model = await LLMService().get_default_model(
-                db, organization, current_user, is_small=True
-            )
-        except Exception as e:
-            logger.error("ConnectionToolGateway: failed to resolve small model: %s", e)
-            small_model = None
-        if small_model is None:
-            return ToolCallVerdict(
-                approve=False, confidence=0.0,
-                reason="no LLM model available for automatic policy review",
-            )
-        return await ToolCallJudge(small_model).judge(
+        if organization_settings is None:
+            try:
+                organization_settings = await organization.get_settings(db)
+            except Exception:
+                organization_settings = None
+        record = await db.get(ConnectionTool, tool.connection_tool_id) if tool.connection_tool_id else None
+        effect = getattr(record, "effect", None)
+        if not effect and record is not None:
+            from app.data_sources.clients.connector_actions import effect_from_hints
+            effect = effect_from_hints(getattr(record, "metadata_json", None))
+        ctx = review.ReviewContext(
             tool_name=tool.name,
+            arguments=arguments,
             tool_description=tool.description,
             connection_name=tool.connection_name,
-            arguments=arguments,
+            connection_type=getattr(conn, "type", None),
+            effect=effect,
+            interactive=False,
+        )
+        return await review.review_tool_call(
+            db, organization=organization, org_settings=organization_settings, user=current_user,
+            settings=pm.permission_settings(organization_settings), ctx=ctx,
         )

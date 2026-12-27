@@ -550,6 +550,534 @@ def test_unattended_allow_never_runs_a_blocklisted_call(env):
     assert not out.ran and out.blocked_by == "blocklist"
 
 
+# ── One judge for every "auto" (app/services/tool_call_review.py) ───────────
+
+def _judge3(monkeypatch, decision, confidence=0.97, reason="fake judge"):
+    """Fake the small-model judge's three-way answer (the LLM is the boundary)."""
+    from app.ai.classifiers import tool_call_judge as tcj
+
+    calls = []
+
+    async def fake(self, **kw):
+        calls.append(kw)
+        return tcj.ToolCallVerdict(approve=decision == "approve", decision=decision,
+                                   confidence=confidence, reason=reason)
+
+    monkeypatch.setattr(tcj.ToolCallJudge, "judge", fake)
+    return calls
+
+
+def _auto_via(env, where, tool_name):
+    """Make ``tool_name`` an 'auto' decision either way: its own policy
+    (report on Ask) or the report's mode (tool left on ask)."""
+    if where == "tool":
+        env.set_admin(tool_name, policy="auto")
+        env.set_mode("ask")
+    else:
+        env.set_admin(tool_name, policy="ask")
+        env.set_mode("auto")
+
+
+def _shape(out) -> str:
+    return "ran" if out.ran else "prompted" if out.prompted else f"refused:{out.blocked_by}"
+
+
+@pytest.fixture
+def audits(monkeypatch):
+    """Every audit entry the tool writes (recorded and passed on)."""
+    import app.ai.tools.implementations.execute_mcp as execute_mcp_mod
+
+    seen = []
+    real_audit = execute_mcp_mod.log_tool_audit
+
+    async def spy(runtime_ctx, action, *args, **kwargs):
+        seen.append((action, dict(kwargs.get("details") or {})))
+        return await real_audit(runtime_ctx, action, *args, **kwargs)
+
+    monkeypatch.setattr(execute_mcp_mod, "log_tool_audit", spy)
+    return seen
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+@pytest.mark.parametrize("decision, confidence, expect", [
+    ("approve", 0.97, "ran"),            # approve → the call runs
+    ("approve", 0.60, "prompted"),       # unsure → the user gets the card
+    ("ask", 0.99, "prompted"),           # the judge itself says "ask the user"
+    ("deny", 0.97, "refused:auto"),      # reject → refused, nothing sent
+    ("deny", 0.60, "prompted"),
+])
+def test_auto_has_three_outcomes_whether_it_is_the_tools_policy_or_the_reports_mode(
+        env, monkeypatch, where, decision, confidence, expect):
+    """A tool on 'auto' and a report in Auto mode are judged by the same judge
+    with the same three outcomes: run, ask the user, refuse."""
+    calls = _judge3(monkeypatch, decision, confidence)
+    _auto_via(env, where, "mystery_action")
+    out = env.call("mystery_action", x="1")
+    assert [c["tool_name"] for c in calls] == ["mystery_action"], "the judge is asked exactly once"
+    assert _shape(out) == expect
+    if expect == "prompted":
+        # The card says a review escalated to the user, and why.
+        card = next(e for e in out.events if _event_type(e) == "tool.confirmation").payload
+        assert card["display"]["review"]["verdict"] == "ask"
+        assert card["display"]["review"]["reason"] == "fake judge"
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+def test_both_auto_paths_use_the_decision_model_when_there_is_one(env, monkeypatch, decision_model, audits, where):
+    small = _judge(monkeypatch, approve=False, confidence=1.0)  # would refuse if asked
+    decision_model.pick("yes", confidence=0.99)
+    _auto_via(env, where, "mystery_action")
+    out = env.call("mystery_action", x="1")
+    assert len(_judge_requests(decision_model)) == 1 and small == []
+    assert out.ran and not out.prompted
+    decided = [d for a, d in audits if a == "tool.auto_policy_decision"]
+    assert [(d["decided_by"], d["judge_model"], d["judge_path"]) for d in decided] == [
+        ("judge:decision_model", "jev-1.14.0", ["router:decision_model"])]
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+@pytest.mark.parametrize("p_safe, expect", [(0.99, "ran"), (0.5, "prompted"), (0.01, "refused:auto")])
+def test_the_decision_models_probability_is_cut_into_three_outcomes(env, monkeypatch, decision_model, where,
+                                                                   p_safe, expect):
+    _judge(monkeypatch, approve=True, confidence=1.0)
+    decision_model.pick("yes", confidence=p_safe)
+    _auto_via(env, where, "mystery_action")
+    assert _shape(env.call("mystery_action", x="1")) == expect
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+def test_a_disabled_decision_model_falls_back_to_the_small_model(env, test_client, monkeypatch, decision_model,
+                                                               audits, where):
+    models = test_client.get("/api/llm/models", params={"kind": "decision"}, headers=env.headers).json()
+    r = test_client.post(f"/api/llm/models/{models[0]['id']}/toggle", headers=env.headers,
+                         params={"enabled": False})
+    assert r.status_code == 200, r.text
+    small = _judge(monkeypatch, approve=True, confidence=0.99)
+    decision_model.pick("yes", confidence=0.01)  # would refuse if it were still asked
+    _auto_via(env, where, "mystery_action")
+    out = env.call("mystery_action", x="1")
+    assert _judge_requests(decision_model) == [] and small == ["mystery_action"]
+    assert out.ran
+    decided = [d for a, d in audits if a == "tool.auto_policy_decision"]
+    assert decided[-1]["decided_by"] == "judge:small_model"
+    assert decided[-1]["judge_path"] == ["router:decision_model:unavailable", "small_model"]
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+def test_a_failing_decision_model_falls_back_to_the_small_model(env, monkeypatch, decision_model, audits, where):
+    small = _judge(monkeypatch, approve=True, confidence=0.99)
+    decision_model.fail(503)
+    _auto_via(env, where, "mystery_action")
+    out = env.call("mystery_action", x="1")
+    assert small == ["mystery_action"] and out.ran
+    decided = [d for a, d in audits if a == "tool.auto_policy_decision"]
+    assert decided[-1]["judge_path"] == ["router:decision_model:failed", "small_model"]
+
+
+def _no_small_model(monkeypatch):
+    """The org has no small model this user can use (the run's own model is untouched)."""
+    from app.services.llm_service import LLMService
+
+    real = LLMService.get_default_model
+
+    async def without_small(self, *a, **kw):
+        return None if kw.get("is_small") else await real(self, *a, **kw)
+
+    monkeypatch.setattr(LLMService, "get_default_model", without_small)
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+def test_auto_with_no_judge_available_asks(env, test_client, monkeypatch, where):
+    """No model can decide → the user is asked; a missing judge never allows."""
+    _no_small_model(monkeypatch)
+    _auto_via(env, where, "mystery_action")
+    out = env.call("mystery_action", x="1")
+    assert out.prompted and not out.ran
+
+
+# ── destructive actions: a model never approves one on its own ──────────────
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+@pytest.mark.parametrize("judge", ["small", "decision"])
+def test_a_deletion_needs_a_person_however_sure_the_judge_is(env, monkeypatch, request, audits, where, judge):
+    # delete_branch declares destructiveHint: its effect is destructive.
+    assert env.tools()["delete_branch"]["effect"] == "destructive"
+    if judge == "decision":
+        request.getfixturevalue("decision_model").pick("yes", confidence=1.0)
+    _judge3(monkeypatch, "approve", confidence=1.0)
+    _auto_via(env, where, "delete_branch")
+    out = env.call("delete_branch", branch="feature-x")
+    assert out.prompted and not out.ran
+    card = next(e for e in out.events if _event_type(e) == "tool.confirmation").payload
+    assert card["display"]["review"]["limited_by_effect"] == "destructive"
+    # "Always allow" is not a choice for a destructive tool, on any surface.
+    assert "allow" not in card["display"]["allowed_policies"]
+    asked = [d for a, d in audits if a == "tool.approval_decision"]
+    assert asked and asked[-1]["review"]["judge_verdict"] == "allow"
+    assert asked[-1]["review"]["limited_by_effect"] == "destructive"
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+def test_a_judge_may_still_refuse_a_deletion(env, monkeypatch, where):
+    _judge3(monkeypatch, "deny", confidence=0.99)
+    _auto_via(env, where, "delete_branch")
+    out = env.call("delete_branch", branch="feature-x")
+    assert _shape(out) == "refused:auto"
+
+
+@pytest.mark.parametrize("unattended", ["refuse", "settings", "allow"])
+def test_no_unattended_setting_runs_a_deletion_the_judge_approved(env, monkeypatch, unattended):
+    """Unattended 'allow' runs prompts nobody can answer, but not a
+    destructive call a model escalated: that still needs a person."""
+    assert env.org_setting(unattended=unattended).status_code == 200
+    _judge3(monkeypatch, "approve", confidence=1.0)
+    env.set_admin("delete_branch", policy="auto")
+    _ScriptedAgent.extra = dict(_MACHINE_RUN)
+    out = env.call("delete_branch", branch="feature-x")
+    assert not out.ran and not out.prompted
+
+
+def test_allow_is_not_a_policy_for_a_destructive_tool(env, test_client):
+    t = env.tools()["delete_branch"]
+    assert t["allowed_policies"] == ["ask", "auto", "deny"] == t["my_allowed_policies"]
+    r = test_client.put(f"/api/data_sources/{env.ds_id}/tools/{t['id']}", json={"policy": "allow"},
+                        headers=env.headers)
+    assert r.status_code == 400, r.text
+    r = test_client.put(f"/api/data_sources/{env.ds_id}/tools/{t['id']}/my_policy", json={"policy": "allow"},
+                        headers=env.headers)
+    assert r.status_code == 400, r.text
+
+
+# ── administrator restrictions hold in every mode ───────────────────────────
+
+def _lock(env, test_client, tool_name, policy):
+    t = env.tools()[tool_name]
+    r = test_client.put(f"/api/connections/{env.conn_id}/tools/{t['id']}", headers=env.headers,
+                        json={"policy": policy, "policy_locked": True})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("mode", ["ask", "auto", "allow_all"])
+def test_a_locked_ask_is_asked_in_every_mode(env, test_client, monkeypatch, mode):
+    """Locked on the connection: agents and users may tighten it, and neither
+    Auto (however sure the judge) nor Allow all runs it without a person."""
+    calls = _judge3(monkeypatch, "approve", confidence=1.0)
+    env.org_setting(allow_all_enabled=True)
+    _lock(env, test_client, "mystery_action", "ask")
+    assert env.set_mode(mode).status_code == 200
+    out = env.call("mystery_action", x="1")
+    assert out.prompted and not out.ran
+    assert calls == [], "a locked ask is not put to the judge"
+    card = next(e for e in out.events if _event_type(e) == "tool.confirmation").payload
+    assert card["display"]["locked"] is True and card["display"]["allowed_policies"] == ["ask", "deny"]
+    # A "for this report" answer given before the lock does not loosen it either.
+    # Control: without the lock the same mode decides as usual.
+    env_tool = env.tools()["mystery_action"]
+    r = test_client.put(f"/api/connections/{env.conn_id}/tools/{env_tool['id']}", headers=env.headers,
+                        json={"policy": "ask", "policy_locked": False})
+    assert r.status_code == 200, r.text
+    out = env.call("mystery_action", x="1")
+    assert {"ask": out.prompted, "auto": out.ran, "allow_all": out.ran}[mode]
+
+
+@pytest.mark.parametrize("mode", ["ask", "auto", "allow_all"])
+@pytest.mark.parametrize("decision, expect", [("approve", "ran"), ("deny", "refused:auto")])
+def test_a_locked_auto_is_judged_in_every_mode(env, test_client, monkeypatch, mode, decision, expect):
+    """Allow all does not skip a review the connection admin locked in."""
+    calls = _judge3(monkeypatch, decision)
+    env.org_setting(allow_all_enabled=True)
+    _lock(env, test_client, "mystery_action", "auto")
+    assert env.set_mode(mode).status_code == 200
+    out = env.call("mystery_action", x="1")
+    assert len(calls) == 1 and _shape(out) == expect
+
+
+@pytest.mark.parametrize("mode", ["ask", "auto", "allow_all"])
+def test_a_locked_policy_cannot_be_loosened_by_the_agent_or_the_user(env, test_client, monkeypatch, mode):
+    _judge3(monkeypatch, "approve", confidence=1.0)
+    env.org_setting(allow_all_enabled=True)
+    _lock(env, test_client, "mystery_action", "ask")
+    env.set_admin("mystery_action", policy="allow")     # the agent's own rule: ignored under the lock
+    t = env.tools()["mystery_action"]
+    assert t["policy"] == "ask" and t["allowed_policies"] == ["ask", "deny"] == t["my_allowed_policies"]
+    r = test_client.put(f"/api/data_sources/{env.ds_id}/tools/{t['id']}/my_policy", json={"policy": "allow"},
+                        headers=env.headers)
+    assert r.status_code in (200, 400), r.text          # stored or refused, never applied
+    assert env.set_mode(mode).status_code == 200
+    out = env.call("mystery_action", x="1")
+    assert out.prompted and not out.ran
+    # Tightening is always open: the user's own deny refuses it in every mode.
+    env.set_mine("mystery_action", "deny")
+    out = env.call("mystery_action", x="1")
+    assert _shape(out) == "refused:deny"
+
+
+@pytest.mark.parametrize("mode", ["ask", "auto", "allow_all"])
+@pytest.mark.parametrize("cap, tool_policy, expect", [
+    # The agent's ceiling on the mode bounds every tool of the run.
+    ("ask", "ask", "prompted"),
+    ("auto", "ask", {"ask": "prompted", "auto": "ran", "allow_all": "ran"}),
+])
+def test_an_agents_ceiling_bounds_the_mode(env, test_client, monkeypatch, mode, cap, tool_policy, expect):
+    calls = _judge3(monkeypatch, "approve", confidence=1.0)
+    env.org_setting(allow_all_enabled=True)
+    r = test_client.put(f"/api/data_sources/{env.ds_id}", headers=env.headers, json={"max_permission_mode": cap})
+    assert r.status_code == 200, r.text
+    env.set_admin("mystery_action", policy=tool_policy)
+    assert env.set_mode(mode).status_code == 200
+    out = env.call("mystery_action", x="1")
+    assert _shape(out) == (expect if isinstance(expect, str) else expect[mode])
+    # Capped at Auto, Allow all acts as Auto: the judge decides, nothing is waved through.
+    if cap == "auto" and mode == "allow_all":
+        assert len(calls) == 1
+
+
+# ── decisions are explainable (the audit trail) ─────────────────────────────
+
+_EXPLAINED = {"policy", "admin_policy", "user_policy", "effect", "policy_locked", "permission_mode",
+              "decided_by", "verdict", "reason", "tool_name", "connection_id"}
+
+
+@pytest.mark.parametrize("where", ["tool", "mode"])
+@pytest.mark.parametrize("decision, verdict", [("approve", "allow"), ("deny", "refuse")])
+def test_a_judged_decision_is_explained_in_the_audit_without_its_payload(env, monkeypatch, audits, where,
+                                                                        decision, verdict):
+    secret = f"payload-{uuid.uuid4().hex}"
+    _judge3(monkeypatch, decision, reason="matches the request")
+    _auto_via(env, where, "mystery_action")
+    env.call("mystery_action", x=secret)
+    decided = [d for a, d in audits if a == "tool.auto_policy_decision"]
+    assert len(decided) == 1
+    d = decided[0]
+    assert _EXPLAINED <= set(d), _EXPLAINED - set(d)
+    assert (d["verdict"], d["approved"], d["reason"]) == (verdict, verdict == "allow", "matches the request")
+    assert d["policy"] == ("auto" if where == "tool" else "ask") and d["admin_policy"] == d["policy"]
+    assert d["permission_mode"] == ("ask" if where == "tool" else "auto")
+    assert d["decided_by"] == "judge:small_model" and d["judge_path"] == ["small_model"]
+    assert "judge_model" in d
+    # What was decided and why; never the arguments or the user's message.
+    assert secret not in json.dumps(audits, default=str)
+
+
+def test_an_escalation_to_the_user_is_explained_in_the_audit(env, monkeypatch, audits):
+    _judge3(monkeypatch, "ask", reason="not asked for")
+    env.set_admin("mystery_action", policy="auto")
+    out = env.call("mystery_action", x="1")
+    assert out.prompted
+    asked = [d for a, d in audits if a == "tool.approval_decision"]
+    assert len(asked) == 1 and _EXPLAINED - {"reason"} <= set(asked[0])
+    assert asked[0]["asked_because"] == "judge:small_model"
+    assert asked[0]["review"]["verdict"] == "ask" and asked[0]["review"]["reason"] == "not asked for"
+    assert asked[0]["review"]["judge_path"] == ["small_model"]
+    assert asked[0]["decided_by"] == "timeout" and asked[0]["verdict"] == "refuse"   # nobody clicked
+
+
+def test_a_denied_or_refused_call_names_the_policy_that_stopped_it(env, test_client, audits):
+    env.set_mine("mystery_action", "deny")
+    out = env.call("mystery_action", x="1")
+    assert out.blocked_by == "deny" and out.output["denied_by"] == "user"
+    env.set_admin("delete_branch", policy="deny")
+    out = env.call("delete_branch", branch="b")
+    assert out.blocked_by == "deny" and out.output["denied_by"] == "admin"
+    blocked = [d for a, d in audits if a == "tool.access_blocked_by_policy"]
+    assert [(d["policy"], d["admin_policy"], d["user_policy"], d["verdict"]) for d in blocked] == [
+        ("deny", "ask", "deny", "refuse"), ("deny", "deny", None, "refuse")]
+
+
+# ── unattended runs follow the org's setting ────────────────────────────────
+
+_SURE, _UNSURE = ("approve", 0.97), ("approve", 0.6)
+
+
+@pytest.mark.parametrize("policy, judge, unattended, ran", [
+    # A tool on 'ask': the setting alone decides (no judge).
+    ("ask", None, "refuse", False), ("ask", None, "settings", False), ("ask", None, "allow", True),
+    # A tool on 'auto', sure judge: runs or is refused whatever the setting.
+    ("auto", _SURE, "refuse", True), ("auto", _SURE, "settings", True), ("auto", _SURE, "allow", True),
+    ("auto", ("deny", 0.97), "refuse", False), ("auto", ("deny", 0.97), "allow", False),
+    # A tool on 'auto', unsure judge: nobody to ask, so the setting decides.
+    ("auto", _UNSURE, "refuse", False), ("auto", _UNSURE, "settings", True), ("auto", _UNSURE, "allow", True),
+    ("auto", ("ask", 0.99), "refuse", False), ("auto", ("ask", 0.99), "settings", False),
+    ("auto", ("ask", 0.99), "allow", True),
+    # A tool on 'auto', no judge available: as an unanswerable prompt.
+    ("auto", "none", "refuse", False), ("auto", "none", "settings", False), ("auto", "none", "allow", True),
+])
+def test_an_unattended_run_follows_the_unattended_setting(env, monkeypatch, policy, judge, unattended, ran):
+    assert env.org_setting(unattended=unattended).status_code == 200
+    if judge == "none":
+        _no_small_model(monkeypatch)
+    elif judge is not None:
+        _judge3(monkeypatch, judge[0], confidence=judge[1])
+    env.set_admin("mystery_action", policy=policy)
+    _ScriptedAgent.extra = dict(_MACHINE_RUN)
+    out = env.call("mystery_action", x="1")
+    assert not out.prompted, "nobody can answer a card in a run nobody watches"
+    assert out.ran is ran
+
+
+@pytest.mark.parametrize("path", ["scheduled", "webhook"])
+@pytest.mark.parametrize("decision, confidence, unattended, ran", [
+    ("approve", 0.97, "refuse", True), ("approve", 0.6, "refuse", False), ("approve", 0.6, "allow", True),
+    ("deny", 0.97, "allow", False),
+])
+def test_a_scheduled_or_webhook_run_with_an_auto_tool(env, test_client, monkeypatch, path, decision, confidence,
+                                                     unattended, ran):
+    """The real scheduled / webhook paths, not a flag: an 'auto' tool is
+    judged, and an unsure verdict follows the unattended setting."""
+    assert env.org_setting(unattended=unattended).status_code == 200
+    _judge3(monkeypatch, decision, confidence=confidence)
+    env.set_admin("mystery_action", policy="auto")
+    _ScriptedAgent.call = {"connection_id": env.conn_id, "tool_name": "mystery_action", "arguments": {"x": "1"}}
+    before = len(_ScriptedAgent.runs)
+    (_fire_scheduled if path == "scheduled" else _fire_webhook)(env, test_client)
+    assert len(_ScriptedAgent.runs) == before + 1
+    out = _Outcome(_ScriptedAgent.runs[-1])
+    assert not out.prompted and out.ran is ran
+
+
+# ── a write is sent at most once ────────────────────────────────────────────
+
+@pytest.fixture
+def lost_answers(monkeypatch):
+    """The MCP server receives the call; its answer is lost on the way back
+    for the tools named in ``lose`` (the network is the boundary)."""
+    from app.data_sources.clients.mcp_client import McpClient
+    from app.services import unconfirmed_writes
+
+    unconfirmed_writes.clear()
+    state = type("S", (), {"lose": set(), "received": []})()
+    real_call = McpClient.acall_tool
+
+    async def flaky(self, tool_name, arguments=None, *args, **kwargs):
+        result = await real_call(self, tool_name, arguments, *args, **kwargs)
+        state.received.append((tool_name, dict(arguments or {})))
+        if tool_name in state.lose:
+            raise TimeoutError("read timed out")
+        return result
+
+    monkeypatch.setattr(McpClient, "acall_tool", flaky)
+    yield state
+    unconfirmed_writes.clear()
+
+
+def test_a_write_whose_answer_was_lost_is_never_sent_again_automatically(env, lost_answers, audits):
+    env.org_setting(allow_all_enabled=True)
+    env.set_mode("allow_all")                      # the most permissive mode there is
+    lost_answers.lose = {"delete_branch"}
+    first = env.call("delete_branch", branch="feature-x")
+    assert not first.ran and first.output["outcome"] == "delivery_unknown"
+    assert first.output["execution_state"] == "unknown" and first.output["failure_kind"] == "delivery_unknown"
+    summary = first.payload["observation"]["summary"]
+    assert "Do NOT call it again" in summary and "input_schema" not in first.output
+
+    lost_answers.lose = set()
+    again = env.call("delete_branch", branch="feature-x")      # the model retries the same call
+    assert again.prompted and not again.ran, "an identical repeat goes to a person, even under Allow all"
+    card = next(e for e in again.events if _event_type(e) == "tool.confirmation").payload
+    assert card["display"]["unconfirmed_repeat"] is True
+    assert [name for name, _ in lost_answers.received] == ["delete_branch"], "the server got it exactly once"
+    asked = [d for a, d in audits if a == "tool.approval_decision"]
+    assert asked[-1]["asked_because"] == "rule:unconfirmed_delivery"
+
+    # A different call is a different request: the guard is per call, not per tool.
+    other = env.call("delete_branch", branch="feature-y")
+    assert other.ran and [a for _, a in lost_answers.received][-1] == {"branch": "feature-y"}
+
+
+def test_an_unconfirmed_write_is_not_repeated_in_a_run_nobody_watches(env, lost_answers):
+    assert env.org_setting(unattended="allow").status_code == 200
+    _ScriptedAgent.extra = dict(_MACHINE_RUN)
+    lost_answers.lose = {"delete_branch"}
+    env.call("delete_branch", branch="feature-x")
+    lost_answers.lose = set()
+    again = env.call("delete_branch", branch="feature-x")
+    assert not again.ran and not again.prompted and again.blocked_by == "ask"
+    assert len(lost_answers.received) == 1
+
+
+def _approve_when_asked(env, test_client, alembic_config, tool_name):
+    """Answer the next approval card for ``tool_name`` as the user would
+    (their click arrives while the run waits, so it comes from a thread)."""
+    from sqlalchemy import select
+
+    from app.models.tool_confirmation import ToolConfirmation
+
+    t = ToolConfirmation.__table__
+    seen = {r for r in _pending_cards(alembic_config, env)}
+
+    def click():
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            engine = _sync_engine(alembic_config)
+            with engine.connect() as conn:
+                row = conn.execute(
+                    select(t.c.id, t.c.system_completion_id)
+                    .where(t.c.report_id == env.report_id, t.c.tool_name == tool_name,
+                           t.c.status == ToolConfirmation.STATUS_PENDING)
+                ).first()
+            engine.dispose()
+            if row is not None and row[0] not in seen:
+                r = test_client.post(f"/api/completions/{row[1]}/mcp_tool_confirmations/{row[0]}",
+                                     json={"approved": True, "permission_scope": "once"}, headers=env.headers)
+                assert r.status_code == 200, r.text
+                return
+            time.sleep(0.05)
+
+    thread = threading.Thread(target=click, daemon=True)
+    thread.start()
+    return thread
+
+
+def _pending_cards(alembic_config, env) -> list:
+    from sqlalchemy import select
+
+    from app.models.tool_confirmation import ToolConfirmation
+
+    t = ToolConfirmation.__table__
+    engine = _sync_engine(alembic_config)
+    with engine.connect() as conn:
+        rows = conn.execute(select(t.c.id).where(t.c.report_id == env.report_id)).scalars().all()
+    engine.dispose()
+    return list(rows)
+
+
+@pytest.mark.per_request_loop
+def test_a_person_can_approve_sending_it_again(env, test_client, alembic_config, lost_answers, monkeypatch):
+    from app.ai.tools.implementations.execute_mcp import ExecuteMCPTool
+
+    lost_answers.lose = {"mystery_action"}
+    env.set_admin("mystery_action", policy="allow")
+    # mystery_action declares no effect: its timeouts stay ordinary failures
+    # (most undeclared tools are reads), so a retry is not held back.
+    first = env.call("mystery_action", x="1")
+    assert first.output["outcome"] == "execution_timed_out"
+    lost_answers.lose = set()
+    assert env.call("mystery_action", x="1").ran
+
+    lost_answers.lose = {"delete_branch"}
+    env.org_setting(allow_all_enabled=True)
+    env.set_mode("allow_all")
+    env.call("delete_branch", branch="feature-x")
+    lost_answers.lose = set()
+    # The user answers the card: approve once.
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_TIMEOUT_S", 30.0)
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_POLL_S", 0.05)
+    approver = _approve_when_asked(env, test_client, alembic_config, "delete_branch")
+    out = env.call("delete_branch", branch="feature-x")
+    approver.join(timeout=30)
+    assert out.ran and len([n for n, _ in lost_answers.received if n == "delete_branch"]) == 2
+    # Answered and delivered: nothing is pending, the next identical call is an ordinary one.
+    assert env.call("delete_branch", branch="feature-x").ran
+
+
+def test_a_read_only_tool_is_not_held_back_after_a_timeout(env, lost_answers):
+    lost_answers.lose = {"list_issues"}
+    first = env.call("list_issues", repo="x")
+    assert not first.ran and first.output.get("outcome") != "delivery_unknown"
+    lost_answers.lose = set()
+    assert env.call("list_issues", repo="x").ran
+
+
 # ── Machine turns in the report (the real run_machine_turn path) ────────────
 
 def _machine_turn(env, trigger_source, tool_name="delete_branch", **arguments) -> _Outcome:

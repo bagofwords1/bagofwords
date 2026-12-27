@@ -1,5 +1,5 @@
 <template>
-  <div class="mt-1">
+  <div class="mt-1" :data-failure-kind="(!isShell && failureLine && failureKind) || undefined">
     <RemoteShellTool v-if="isShell" :args="args.arguments || {}" :result="resultJson" :status="status"
       :progress-stage="progressStage" :run-status="runStatus" :duration="duration"
       :connection-name="resultJson.connection_name" :approval-label="approvalOutcomeLabel"
@@ -40,6 +40,19 @@
       <div v-if="viaAgentName" class="text-chat-2 text-ink-muted" data-testid="mcp-approval-via-agent">
         {{ t('tools.mcp.viaAgent', { name: viaAgentName }) }}
       </div>
+      <!-- An identical earlier call left without an answer: approving may do it twice. -->
+      <div
+        v-if="unconfirmedRepeat"
+        class="flex items-start gap-1 text-chat-2 text-amber-700 dark:text-amber-400"
+        data-testid="mcp-approval-unconfirmed-repeat"
+      >
+        <Icon name="heroicons-exclamation-triangle" class="w-3 h-3 mt-0.5 shrink-0" />
+        <span>{{ t('tools.mcp.unconfirmedRepeat') }}</span>
+      </div>
+      <!-- Why a person is asked although an automatic review ran. -->
+      <div v-if="reviewNote" class="text-chat-2 text-ink-muted break-words" data-testid="mcp-approval-review" :data-limited-by="reviewLimitedBy || undefined">
+        {{ reviewNote }}
+      </div>
       <button
         v-if="argsOneLine && !isShell"
         type="button"
@@ -68,7 +81,8 @@
           :disabled="responding" @click="respond(true, false)"
         >{{ t('tools.mcp.allowOnce') }}</button>
         <button
-          v-if="!mandatoryApproval && actionEffect !== 'destructive' && !display.locked"
+          v-if="showAlwaysAllow"
+          data-testid="mcp-always-allow"
           class="px-2 py-0.5 rounded text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-300 transition-colors disabled:opacity-50"
           :disabled="responding" :title="t('tools.mcp.approvalHint')" @click="respond(true, true)"
         >{{ t(shellPermissions ? 'tools.remoteShell.always' : 'tools.mcp.alwaysAllow') }}</button>
@@ -122,7 +136,7 @@
       data-testid="mcp-auto-policy"
     >
       <Icon :name="autoPolicy.approved ? 'heroicons-shield-check' : 'heroicons-shield-exclamation'" class="w-3 h-3 shrink-0" />
-      <span class="truncate">{{ autoPolicyLabel }}</span>
+      <span class="truncate" :title="autoPolicyJudge || undefined">{{ autoPolicyLabel }}</span>
     </div>
 
     <!-- Expandable content -->
@@ -189,6 +203,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { computed, inject, ref, watch } from 'vue'
 import RemoteShellTool from '~/components/tools/RemoteShellTool.vue'
 import { isToolRunning, toolOutcome } from '~/utils/toolOutcome'
+import { canAlwaysAllow } from '~/utils/toolPolicies'
 import { useToolConnectionIcon } from '~/composables/useToolConnectionIcon'
 import McpAppFrame from '~/components/tools/McpAppFrame.vue'
 const { t } = useResponseI18n()
@@ -273,6 +288,29 @@ const actionEffect = computed(() => {
   return ['read', 'modify', 'external', 'destructive'].includes(e) ? e : ''
 })
 const viaAgentName = computed(() => display.value.via_agent?.name || '')
+
+// "Always allow" is a lasting choice, so it is offered only where 'allow' is a
+// policy this user may pick for the tool (`display.allowed_policies`, from the
+// backend's rule set). A card from a server that does not send the list keeps
+// the rule the card had: not for a destructive effect or a locked policy.
+const showAlwaysAllow = computed(() => !mandatoryApproval.value && canAlwaysAllow(
+  display.value.allowed_policies,
+  actionEffect.value !== 'destructive' && !display.value.locked,
+))
+
+// The automatic review ("Auto") looked at this call and passed it to a person.
+const review = computed(() => {
+  const r = display.value.review
+  return r && typeof r === 'object' ? r as Record<string, any> : null
+})
+const reviewLimitedBy = computed(() => String(review.value?.limited_by_effect || ''))
+const reviewNote = computed(() => {
+  if (!review.value) return ''
+  if (reviewLimitedBy.value === 'destructive') return t('tools.mcp.review.destructive')
+  const reason = String(review.value.reason || '').trim()
+  return reason ? t('tools.mcp.review.passedReason', { reason }) : t('tools.mcp.review.passed')
+})
+const unconfirmedRepeat = computed(() => display.value.unconfirmed_repeat === true)
 
 const confirmationArgs = computed(() => {
   const a = confirmation.value?.arguments
@@ -369,6 +407,11 @@ const autoPolicyLabel = computed(() => {
   }
   const base = p.approved ? t('tools.mcp.autoApproved') : t('tools.mcp.autoDenied')
   return p.reason ? `${base} — ${p.reason}` : base
+})
+// Which model reviewed the call, when the verdict names it.
+const autoPolicyJudge = computed(() => {
+  const model = (autoPolicy.value as any)?.judge_model
+  return typeof model === 'string' && model ? t('tools.mcp.review.judgeModel', { model }) : ''
 })
 // The raw name: execute_mcp after the server's rewrite, but a native
 // mcp__<connection>__<tool> or call_tool while it streams. All three render
@@ -503,6 +546,47 @@ const runningLabel = computed(() => {
   return t('tools.mcp.running')
 })
 
+// A failure with a known cause (`failure_kind`) says what it is and what
+// fixes it, instead of "(failed)". Empty for an ordinary failure, and for a
+// refusal the existing policy labels already describe.
+const failureKind = computed<string>(() => {
+  const rj = resultJson.value as any
+  if (!isExecuteMcp.value || rj.success !== false) return ''
+  return rj.failure_kind
+    || (rj.blocked_by_policy === 'org_mcp_disabled' ? 'feature_disabled' : '')
+    || (rj.outcome === 'delivery_unknown' ? 'delivery_unknown' : '')
+})
+const failureLine = computed(() => {
+  const rj = resultJson.value as any
+  const kind = failureKind.value
+  if (!kind) return ''
+  const name = args.value.tool_name || rj.connection_name || 'MCP tool'
+  const key = (suffix: string) => `tools.mcp.failure.${suffix}`
+  switch (kind) {
+    case 'missing_scopes': {
+      const scopes = Array.isArray(rj.missing_scopes) ? rj.missing_scopes.filter((s: any) => typeof s === 'string' && s) : []
+      return scopes.length
+        ? t(key('missing_scopes'), { name, scopes: isolate(scopes.join(', ')) })
+        : t(key('missing_scopes_unnamed'), { name })
+    }
+    case 'sign_in_required':
+    case 'connection_unavailable':
+    case 'approval_unavailable':
+    case 'delivery_unknown':
+      return t(key(kind), { name })
+    case 'tool_disabled':
+      return t(key(rj.disabled_at === 'connection' ? 'tool_disabled_connection'
+        : rj.disabled_at === 'agent' ? 'tool_disabled_agent' : 'tool_disabled'), { name })
+    case 'feature_disabled':
+      return t(key('feature_disabled'))
+    case 'policy_denied':
+      if (rj.denied_by === 'user') return t(key('policy_denied_user'), { name })
+      if (rj.denied_by === 'admin') return t(key('policy_denied_admin'), { name })
+      return ''
+    default:
+      return ''
+  }
+})
 const doneLabel = computed(() => {
   if (toolName.value === 'search_mcps') {
     // Prefer the model's label but keep the useful result count suffix.
@@ -516,6 +600,7 @@ const doneLabel = computed(() => {
   if (toolName.value === 'execute_mcp') {
     // On failure always surface the failed state; otherwise prefer the label.
     if (resultJson.value.success === false) {
+      if (failureLine.value) return failureLine.value
       const connName = resultJson.value.connection_name || args.value.tool_name || 'MCP tool'
       const blocked = resultJson.value.blocked_by_policy
       if (blocked === 'ask') return `${args.value.tool_name || connName} · ${t(`tools.shell.${toolOutcome(resultJson.value, status.value, progressStage.value, props.runStatus)}`)}`

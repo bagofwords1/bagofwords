@@ -2396,6 +2396,27 @@
         "unknownTool": {
           "refused": "Não executado: esta ferramenta não está na lista de ferramentas da conexão"
         }
+      },
+      "review": {
+        "passed": "A revisão automática passou esta decisão para você.",
+        "passedReason": "A revisão automática passou esta decisão para você: {reason}",
+        "destructive": "A revisão automática passou esta decisão para você: ações destrutivas sempre precisam da confirmação de uma pessoa.",
+        "judgeModel": "Revisado por {model}"
+      },
+      "unconfirmedRepeat": "Uma solicitação idêntica anterior pode já ter sido concluída. Aprovar a envia novamente.",
+      "failure": {
+        "missing_scopes": "{name}: falta uma permissão ({scopes}). Um administrador a concede; depois, entre novamente.",
+        "missing_scopes_unnamed": "{name}: falta uma permissão. Um administrador a concede; depois, entre novamente.",
+        "sign_in_required": "Entre nesta conexão para usar {name}.",
+        "connection_unavailable": "{name}: a conexão está indisponível.",
+        "tool_disabled": "{name} está desativada.",
+        "tool_disabled_connection": "{name} está desativada na conexão.",
+        "tool_disabled_agent": "{name} está desativada para este agente.",
+        "feature_disabled": "As ferramentas MCP e de API personalizada estão desativadas para esta organização.",
+        "delivery_unknown": "{name}: nenhuma resposta voltou. A solicitação pode já ter sido concluída; ela não foi enviada novamente.",
+        "approval_unavailable": "{name} precisa de aprovação e ninguém podia responder aqui.",
+        "policy_denied_user": "{name} está negada pela sua própria política.",
+        "policy_denied_admin": "{name} está negada por política."
       }
     },
     "answerQuestion": {
@@ -2964,7 +2985,8 @@
       "awaitingApproval": "Aguardando aprovação",
       "unknownState": "O processo remoto pode ainda estar em execução. Verifique seu estado antes de tentar novamente.",
       "exitCode": "Código de saída: {code}",
-      "cancelledBeforeExecution": "Cancelado antes da execução."
+      "cancelledBeforeExecution": "Cancelado antes da execução.",
+      "delivery_unknown": "Nenhuma resposta voltou"
     },
     "requestAgentSignin": {
       "checking": "Verificando agentes…",
@@ -8406,7 +8428,49 @@
     "bulkResetDone": "{count} ferramenta(s) redefinidas para os padrões da conexão",
     "bulkMyPolicySet": "Sua política em {count} ferramenta(s) definida como {policy}",
     "bulkMyPolicyCleared": "Sua política em {count} ferramenta(s) limpa",
-    "bulkFailed": "Falha na atualização em massa"
+    "bulkFailed": "Falha na atualização em massa",
+    "unavailable": {
+      "org_mcp_disabled": {
+        "label": "desativada para a organização",
+        "hint": "As ferramentas MCP e de API personalizada estão desativadas para a organização. Um administrador da organização as ativa em Configurações > Configurações de IA."
+      },
+      "connection_inactive": {
+        "label": "conexão inativa",
+        "hint": "A conexão está inativa. Um administrador da conexão a reativa nas configurações da conexão."
+      },
+      "shell_disabled": {
+        "label": "shell desativado",
+        "hint": "Os comandos de shell estão desativados neste servidor. Um administrador da conexão os ativa nas configurações da conexão."
+      },
+      "retired": {
+        "label": "descontinuada",
+        "hint": "O servidor não oferece mais esta ferramenta. Um administrador da conexão atualiza as ferramentas da conexão para renovar a lista."
+      },
+      "app_only": {
+        "label": "somente para o app",
+        "hint": "Somente o app da própria ferramenta pode chamá-la; ela não é oferecida aos agentes."
+      },
+      "disabled_on_connection": {
+        "label": "desativada na conexão",
+        "hint": "Desativada na conexão. Um administrador da conexão a ativa na aba Ferramentas da conexão."
+      },
+      "disabled_for_agent": {
+        "label": "desativada para este agente",
+        "hint": "Desativada para este agente. Um administrador do agente a ativa aqui, no painel Ferramentas deste agente."
+      },
+      "denied_on_connection": {
+        "label": "negada na conexão",
+        "hint": "A política da conexão para esta ferramenta é “negar”. Um administrador da conexão a altera na aba Ferramentas da conexão."
+      },
+      "denied_for_agent": {
+        "label": "negada para este agente",
+        "hint": "A política deste agente para esta ferramenta é “negar”. Um administrador do agente a altera aqui, no painel Ferramentas deste agente."
+      },
+      "denied_by_user": {
+        "label": "negada por você",
+        "hint": "Sua própria política para esta ferramenta é “negar”. Altere-a com a política “eu” desta linha."
+      }
+    }
   },
   "events": {
     "subAgentQuestion": "Um subagente fez uma pergunta",
@@ -10037,18 +10101,19 @@
       },
       "external": {
         "title": "Externas",
-        "hint": "Outras pessoas veem e não dá para desfazer. A revisão automática não é oferecida."
+        "hint": "Outras pessoas veem e não dá para desfazer. Com “auto”, uma revisão automática só executa se você tiver pedido; caso contrário, ela pergunta a você."
       },
       "destructive": {
         "title": "Destrutivas",
-        "hint": "Exclui ou bloqueia coisas. Sempre pergunta antes."
+        "hint": "Exclui ou bloqueia coisas. Sempre precisa de uma pessoa: “auto” pode recusar ou perguntar, nunca aprovar por conta própria."
       }
     },
     "builtinBadge": "Integrada",
     "optInReadNoScopes": {
       "title": "Leitura, desativada até ser ativada",
       "hint": "Não altera nada. Desativada até que um administrador da conexão a ative."
-    }
+    },
+    "orgDisabled": "As ferramentas MCP e de API personalizada estão desativadas para esta organização (Configurações > Configurações de IA); por isso, não são oferecidas aos agentes."
   },
   "cachedColumns": {
     "title": "Colunas",

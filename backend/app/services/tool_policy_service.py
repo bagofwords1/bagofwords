@@ -18,7 +18,8 @@ Agents' settings are never merged.
 
 Policies: ``allow`` (run silently), ``ask`` (pause the run and ask the user in
 the report UI; headless runs treat this as deny), ``deny`` (never run),
-``auto`` (a small-model LLM judge reviews the specific call and decides).
+``auto`` (the tool-call judge reviews the specific call: run, ask the user,
+or refuse; see app/services/tool_call_review.py).
 The legacy value ``confirm`` is normalized to ``ask`` everywhere.
 """
 
@@ -71,10 +72,11 @@ _STRICTNESS = {TOOL_POLICY_DENY: 3, TOOL_POLICY_ASK: 2, TOOL_POLICY_AUTO: 1, TOO
 def clamp_to_effect(tool, policy: Optional[str]) -> str:
     """The policy a call actually gets once the tool's effect is applied.
 
-    External actions are never left to a model judge (auto → ask) and
-    destructive ones never run silently (allow / auto → ask). Applied wherever
-    a policy is resolved, so a preference stored before or around these rules
-    (an old row, an "Always allow" click) cannot bypass them.
+    Destructive actions never run silently (allow → ask). Applied wherever a
+    policy is resolved, so a preference stored before or around these rules
+    (an old row, an "Always allow" click) cannot bypass them. ``auto`` on an
+    external or destructive tool is kept: the judge's own limits for those
+    effects apply at call time (app/services/tool_call_review.py).
     """
     from app.data_sources.clients.connector_actions import allowed_policies
 
@@ -345,11 +347,40 @@ class ToolPolicyService:
         return ToolPolicyService._run_kind(runtime_ctx) in ("watched", "granted")
 
 
+# The order every surface lists policies in.
+POLICY_ORDER = (TOOL_POLICY_ALLOW, TOOL_POLICY_ASK, TOOL_POLICY_AUTO, TOOL_POLICY_DENY)
+
+
+def policy_options(tool, connection=None, *, min_strictness: Optional[str] = None) -> List[str]:
+    """The policies a surface may offer for ``tool``, most permissive first.
+
+    One rule set for every surface (connection Tools tab, agent Tools panel,
+    personal preference, approval card): the tool's effect limits them
+    (``ALLOWED_POLICIES``); remote shell has no per-tool ``auto`` (its
+    commands are decided by the server's shell policy and rules), and a
+    server in strict shell mode asks for every command; ``min_strictness``
+    is a locked connection policy, which agents and users may only tighten.
+    """
+    from app.data_sources.clients.connector_actions import allowed_policies
+
+    options = [p for p in POLICY_ORDER if p in allowed_policies(getattr(tool, "effect", None))]
+    kind = connection.get("type") if isinstance(connection, dict) else getattr(connection, "type", None)
+    if kind == "remote_ssh" and getattr(tool, "name", None) == "execute_shell":
+        options = [p for p in options if p != TOOL_POLICY_AUTO]
+        from app.services.remote_shell_policy import config_dict
+        config = connection.get("config") if isinstance(connection, dict) else getattr(connection, "config", None)
+        if config_dict(config).get("shell_policy") == "strict":
+            options = [p for p in options if p != TOOL_POLICY_ALLOW]
+    floor = normalize_tool_policy(min_strictness, default=None)
+    if floor is not None:
+        options = [p for p in options if _STRICTNESS[p] >= _STRICTNESS[floor]]
+    return options
+
+
 def policy_not_allowed_for(tool, policy: Optional[str]) -> Optional[str]:
     """A reason ``policy`` may not be set on ``tool`` given its effect, else None.
 
-    External actions (others see them, they cannot be undone) may not be left
-    to a model judge (``auto``); destructive ones never run silently (``allow``).
+    Destructive actions never run silently (``allow``); see ``ALLOWED_POLICIES``.
     """
     from app.data_sources.clients.connector_actions import allowed_policies
 

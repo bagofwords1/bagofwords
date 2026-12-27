@@ -6,6 +6,8 @@ A report carries a permission mode the user picks in the prompt box:
 - ``auto`` — fixed rules first (clearly read-only → allow), then a judge
   (the org's decision model, else the small default model) decides allow /
   ask the user / refuse. No model → behaves like ``ask``, never allow.
+  A tool whose own policy is ``auto`` is decided the same way, by the same
+  judge (``app.services.tool_call_review``), whatever the report's mode.
 - ``allow_all`` — tools left on ``ask`` / ``auto`` run without asking. Needs
   the org switch, applies only to runs a person is watching. It may be the
   org default while the switch is on; turning the switch off resets the
@@ -18,6 +20,10 @@ small default model (``JUDGE_SMALL_MODEL``, also selectable on its own).
 The mode is a layer applied on top of ``ToolPolicyResolution.effective``,
 after the disabled check, the built-in blocklist (``tool_blocklist``) and any
 ``deny`` (admin or the user's own): it can only loosen ``ask`` / ``auto``.
+It never loosens what an administrator fixed: a locked ``ask`` is asked in
+every mode, a locked ``auto`` is judged in every mode, a strict shell or an
+admin ``ask`` shell rule is asked in every mode, and an agent's cap
+(``max_permission_mode``) bounds the mode itself.
 
 Org config lives in ``OrganizationSettings.config['tool_permission_mode']``;
 an agent may cap the mode with ``DataSource.max_permission_mode``.
@@ -59,6 +65,8 @@ BY_USER = "user"
 BY_REMEMBERED_REPORT = "remembered:report"
 BY_ALLOW_ALL = "mode:allow_all"
 BY_UNATTENDED = "unattended_setting"
+BY_LOCKED = "policy:locked"
+BY_UNCONFIRMED = "rule:unconfirmed_delivery"
 
 SETTING_KEY = "tool_permission_mode"
 # judge_decision_model_id: a decision model's id, None (Automatic: the
@@ -186,12 +194,18 @@ def verdict_from_probability(p_safe: Optional[float], settings: PermissionSettin
     return VERDICT_ASK
 
 
-def verdict_from_small_model(approve: bool, confidence: float, settings: PermissionSettings) -> str:
-    """Three-way decision from the small-model judge's yes/no + confidence.
+def verdict_from_small_model(approve: bool, confidence: float, settings: PermissionSettings,
+                             decision: Optional[str] = None) -> str:
+    """Three-way decision from the small-model judge's answer + confidence.
 
-    Only a confident answer either way is acted on; anything in between (or an
-    unparseable / failed judge, which reports confidence 0) asks the user.
+    ``decision`` is the judge's own approve / ask / deny when it gave one
+    (older judges answer yes / no only: ``approve``). An explicit "ask" asks
+    the user. Otherwise only a confident answer either way is acted on;
+    anything in between (or an unparseable / failed judge, which reports
+    confidence 0) asks the user.
     """
+    if decision == "ask":
+        return VERDICT_ASK
     c = _clamp01(confidence, 0.0)
     if c < settings.allow_threshold:
         return VERDICT_ASK
