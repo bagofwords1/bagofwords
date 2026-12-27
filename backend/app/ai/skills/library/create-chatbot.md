@@ -154,7 +154,7 @@ the in-progress message, and calls `chat.approve(id, true | false)`. With raw
 `bow.conversations.approve(conversationId, id, approved)`. Answer only on the
 viewer's own click: never approve automatically, by default, or on a timer.
 Reviews of built-in tools (lists, broadcasts, sandboxes) have no card in an
-app and end unanswered.
+app and end unanswered once their review time passes.
 
 ### Tool presentation and loading
 

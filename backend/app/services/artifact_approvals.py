@@ -12,7 +12,7 @@ page shows that card; an app's chat shows it when all of these hold:
   default). An app opened inside BOW needs no setting;
 * the request is a connector tool's (``mcp_tool_policy``). A built-in tool's
   review has a card of its own that an app cannot draw; it is never offered
-  here (ai/tools/confirmation.py ends it at once on this surface).
+  here, so in an app's chat it still ends unanswered when its timeout passes.
 
 The answer is always for this one call ("once"): an app's frame sits in
 another system's page, so nothing a viewer clicks there becomes a standing

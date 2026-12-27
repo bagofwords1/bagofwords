@@ -225,27 +225,3 @@ async def test_builtin_tool_keepalives_carry_the_card(monkeypatch):
     assert cards[0]["agents"] == ["Sales"]
     assert result["timed_out"] is True and result["approved"] is False
 
-
-@pytest.mark.asyncio
-async def test_a_builtin_review_in_an_app_conversation_ends_unanswered_at_once():
-    """An app's chat cannot draw a built-in tool's review card, so nobody could
-    answer: the review ends as unanswered without waiting or leaving a
-    pending row behind."""
-    from sqlalchemy import func, select
-
-    from app.ai.tools.confirmation import KIND_BUILTIN_TOOL, stream_user_confirmation
-    from app.models.tool_confirmation import ToolConfirmation
-
-    async def pending_rows():
-        async with async_session_maker() as db:
-            return (await db.execute(select(func.count(ToolConfirmation.id)).where(
-                ToolConfirmation.status == ToolConfirmation.STATUS_PENDING))).scalar()
-
-    before = await pending_rows()
-    result: dict = {}
-    events = [ev async for ev in stream_user_confirmation(
-        {"platform": "artifact_chat", "platform_context": {"surface": "app", "approvals": True}},
-        kind=KIND_BUILTIN_TOOL, tool_name="create_list", payload={"name": "Leads"}, result=result, timeout_s=3600)]
-    assert events == []
-    assert result["approved"] is False and result["timed_out"] is True
-    assert await pending_rows() == before
