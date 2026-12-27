@@ -24,6 +24,7 @@ from app.data_sources.clients import _windows_auth_session
 from app.data_sources.clients.cognos_client import (
     CognosClient,
     CognosError,
+    parse_mashup_output,
     parse_report_output,
     parse_report_specification,
 )
@@ -501,11 +502,108 @@ def test_output_wrapped_in_a_json_envelope_is_read_the_same(cognos):
     pd.testing.assert_frame_equal(plain, wrapped)
 
 
-def test_server_without_the_execution_service_says_so(cognos):
+def _same_data(expected: pd.DataFrame, actual: pd.DataFrame):
+    """Same columns, order and values; the DataSet format is untyped, so dtypes may differ."""
+    assert list(actual.columns) == list(expected.columns)
+    assert len(actual) == len(expected)
+    for column in expected.columns:
+        if pd.api.types.is_numeric_dtype(expected[column]):
+            assert [float(v) for v in actual[column]] == pytest.approx([float(v) for v in expected[column]], abs=0.01)
+        else:
+            assert [str(v) for v in actual[column]] == [str(v) for v in expected[column]]
+
+
+MODEL_QUERY = {"model": SALES, "dimensions": ["Products.Product line", "Customers.Country"],
+               "measures": ["Orders.Revenue", "Orders.Quantity"], "filters": {"Customers.Country": ["Canada", "Japan"]},
+               "sort": ["-Revenue"], "max_rows": 5}
+
+
+@pytest.mark.parametrize("xml_output", [True, False], ids=["xml-output", "dataset-only"])
+@pytest.mark.parametrize("asynchronous", ["receipt", "redirect"])
+def test_server_without_the_execution_route_runs_reports_through_the_mashup_service(
+        cognos, monkeypatch, xml_output, asynchronous):
+    """Cognos Analytics 11.x and 12.0.x: reports, prompts and model queries
+    return what a current server returns."""
+    monkeypatch.setattr("app.data_sources.clients.cognos_client.time.sleep", lambda _s: None)
+    mock = cognos["mock"]
+    runs = [
+        {"report": "Samples/Reports/Revenue by Product Line"},
+        {"report": "Samples/Reports/Orders by Country", "parameters": {"pCountry": ["Canada", "Japan"], "pYear": 2024}},
+        {"report": "Samples/Reports/Yearly Rollup"},
+        MODEL_QUERY,
+    ]
+    current = client(cognos, "alice")
+    expected = [current.execute_query(**run) for run in runs]
+    assert all(len(frame) for frame in expected)
+
+    mock.SYNC_EXECUTE_AVAILABLE = False
+    mock.MASHUP_XML_OUTPUT = xml_output
+    mock.MASHUP_ASYNC = asynchronous
+    mock.REQUEST_LOG.clear()
+    older = client(cognos, "alice")
+    for run, frame in zip(runs, expected, strict=True):
+        _same_data(frame, older.execute_query(**run))
+    called = paths_called(mock)
+    assert any("/sessionOutput/conversationID/" in p for p in called), "the run was followed to its output"
+    assert sum("/execute" in p for p in called) == 1, "the missing route is asked for once, not per run"
+    assert not [o for o in mock.OBJECTS.values() if str(o.get("name", "")).startswith("bow-query-")]
+
+
+def test_mashup_service_that_wants_its_own_sign_in_gets_one(cognos, monkeypatch):
+    monkeypatch.setattr("app.data_sources.clients.cognos_client.time.sleep", lambda _s: None)
+    mock = cognos["mock"]
+    expected = client(cognos, "alice").execute_query(report="Samples/Reports/Revenue by Product Line")
+    mock.SYNC_EXECUTE_AVAILABLE = False
+    mock.MASHUP_OWN_LOGON = True
+    _same_data(expected, client(cognos, "alice").execute_query(report="Samples/Reports/Revenue by Product Line"))
+    _same_data(expected, client(cognos, api_key=next(k for k, u in mock.API_KEYS.items() if u == "alice"))
+               .execute_query(report="Samples/Reports/Revenue by Product Line"))
+
+
+def test_mashup_run_reports_the_servers_own_failure(cognos, monkeypatch):
+    monkeypatch.setattr("app.data_sources.clients.cognos_client.time.sleep", lambda _s: None)
+    mock = cognos["mock"]
+    mock.SYNC_EXECUTE_AVAILABLE = False
+    c = client(cognos, "alice", query_timeout_sec=1)
+    with pytest.raises(CognosError) as failed:
+        c.execute_query(model=SALES, measures=[{"expr": "nosuchfunction([Orders].[Revenue])", "alias": "x"}])
+    assert "nosuchfunction" in str(failed.value).lower()
+
+    real = mock.Handler._mashup_working
+
+    def stuck(self, conversation, redirect=None):
+        mock.CONVERSATIONS[conversation]["polls_left"] = 10 ** 6
+        return real(self, conversation, redirect)
+
+    monkeypatch.setattr(mock.Handler, "_mashup_working", stuck)
+    with pytest.raises(CognosError) as slow:
+        c.execute_query(report="Samples/Reports/Revenue by Product Line")
+    assert "still running" in str(slow.value)
+
+
+def test_server_with_neither_way_to_run_a_report_says_so(cognos):
     cognos["mock"].SYNC_EXECUTE_AVAILABLE = False
+    cognos["mock"].MASHUP_AVAILABLE = False
     with pytest.raises(CognosError) as exc:
         client(cognos, "alice").execute_query(report="Samples/Reports/Revenue by Product Line")
-    assert "report execution service" in str(exc.value)
+    assert "report execution service" in str(exc.value) and "Mashup Service" in str(exc.value)
+
+
+def test_dataset_output_gets_its_column_titles_and_value_types_back():
+    frame = parse_mashup_output(
+        b"""<?xml version="1.0"?><dataSet><dataTable><id>Empty</id></dataTable><dataTable><id>List1</id>
+        <row><Product__line>Camping</Product__line><Net___x002d___gross>-12.5</Net___x002d___gross><e2004>7</e2004>
+             <Branch__code>0042</Branch__code><Order__date>2024-03-01</Order__date><Note/></row>
+        <row><Product__line>Golf &amp; more</Product__line><Net___x002d___gross>3</Net___x002d___gross><e2004/>
+             <Branch__code>0007</Branch__code><Order__date>2024-03-02</Order__date><Note/></row>
+        </dataTable></dataSet>""")
+    assert list(frame.columns) == ["Product line", "Net - gross", "2004", "Branch code", "Order date", "Note"]
+    assert frame["Product line"].tolist() == ["Camping", "Golf & more"]
+    assert frame["Net - gross"].tolist() == [-12.5, 3.0]
+    assert frame["2004"].tolist()[0] == 7 and pd.isna(frame["2004"].tolist()[1])
+    assert frame["Branch code"].tolist() == ["0042", "0007"], "codes with leading zeros stay text"
+    assert str(frame["Order date"].tolist()[0]) == "2024-03-01"
+    assert frame["Note"].isna().all()
 
 
 def test_a_report_named_as_a_model_is_refused_with_the_way_to_run_it(cognos):

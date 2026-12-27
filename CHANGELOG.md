@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.665 (December 27, 2026)
+- Added running IBM Cognos Analytics reports and model queries on servers without REST report execution, such as 11.x and 12.0.x, through the Mashup Service — Advanced → Mashup Service path
+
 ## Version 0.0.664 (December 27, 2026)
 - Added sharing a dashboard of an agent's usage with people who don't manage the agent; prompts, answers and code stay with its managers (#2324) — publish older dashboards again first
 
