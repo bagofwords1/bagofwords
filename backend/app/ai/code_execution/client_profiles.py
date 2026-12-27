@@ -257,7 +257,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("dynamodb_client", "DynamodbClient", "PartiQL with no declared renderer, dynamodb_client.py:212"),
     _refused("documentum_client", "DocumentumClient", f"{_FILE}, documentum_client.py:629"),
     _refused("sharepoint_onprem_client", "SharepointOnpremClient", f"{_FILE}, sharepoint_onprem_client.py:360"),
-    _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2693"),
+    _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2913"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:588"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
     _refused("teamcenter_client", "TeamcenterClient", f"{_JSON}, teamcenter_client.py:1347"),
