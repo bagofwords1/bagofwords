@@ -81,7 +81,8 @@ def merge_access(old, new):
     result["scope_ids"] = sorted(set(a) | set(b)) if a is not None and b is not None else None
     result["report_ids"] = sorted(set(old.get("report_ids", [])) | set(new.get("report_ids", [])))
     # Shareable (usage_sharing) only when every read behind it was.
-    result["shareable"] = bool(old.get("shareable")) and bool(new.get("shareable"))
+    if not (old.get("shareable") and new.get("shareable")):
+        result.pop("shareable", None)
     return result
 
 

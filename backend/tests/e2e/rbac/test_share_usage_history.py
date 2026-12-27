@@ -231,7 +231,7 @@ def test_a_mixed_dashboard_hides_only_the_charts_with_prompts(world):
     page = world.client.get(f"/api/d/{aid}/queries_with_steps", headers=world.h("viewer"))
     assert SECRET not in page.text
     # The reader's page says so instead of offering a run that cannot help.
-    assert {q["title"]: q["default_step"]["no_access"] for q in page.json()} == {
+    assert {q["title"]: q["default_step"].get("no_access", False) for q in page.json()} == {
         "Usage": False, "Asked": True, "Plain": False}
 
 
