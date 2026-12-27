@@ -15,6 +15,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from tests.e2e.rbac.test_mcp_folder_scope import World
+from tests.utils.framing_sites import is_framing_sites_refresh
 
 pytestmark = pytest.mark.e2e
 
@@ -32,10 +33,12 @@ def _headers(actor, org):
 
 @contextmanager
 def counted_sql():
+    """The request's own statements only, see is_framing_sites_refresh."""
     statements = []
 
     def _before(conn, cursor, statement, parameters, context, executemany):
-        statements.append(statement)
+        if not is_framing_sites_refresh():
+            statements.append(statement)
 
     event.listen(Engine, "before_cursor_execute", _before)
     try:
