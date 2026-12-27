@@ -10,6 +10,7 @@ This service handles all Git-related operations:
 - PR creation (GitHub, GitLab, Bitbucket Cloud/Server)
 """
 
+import asyncio
 import git
 import tempfile
 import os
@@ -50,9 +51,21 @@ from app.core.egress import (
     verify_ssl_flag, _literal_ip,
 )
 from app.core.url_safety import UnsafeURLError, git_remote_host
+from app.utils.env import env_int
 
 
 logger = logging.getLogger(__name__)
+
+
+
+# Upper bound for one network git command (ls-remote, push). A remote that
+# accepts the connection and then goes quiet must not hold a request open.
+GIT_COMMAND_TIMEOUT = env_int("BOW_GIT_COMMAND_TIMEOUT", 120)
+# Transfers slower than this many bytes/second for this many seconds are
+# aborted by git itself (http.lowSpeedLimit / http.lowSpeedTime); this is what
+# bounds a clone, which has no overall deadline.
+GIT_LOW_SPEED_LIMIT = env_int("BOW_GIT_LOW_SPEED_LIMIT", 1000)
+GIT_LOW_SPEED_TIME = env_int("BOW_GIT_LOW_SPEED_TIME", 60)
 
 
 class GitService:
@@ -109,7 +122,20 @@ class GitService:
             env[f"GIT_CONFIG_KEY_{n}"] = "http.curloptResolve"
             env[f"GIT_CONFIG_VALUE_{n}"] = f"{host}:{port}:{ip_txt}"
             env["GIT_CONFIG_COUNT"] = str(n + 1)
+        env.setdefault("GIT_HTTP_LOW_SPEED_LIMIT", str(GIT_LOW_SPEED_LIMIT))
+        env.setdefault("GIT_HTTP_LOW_SPEED_TIME", str(GIT_LOW_SPEED_TIME))
         return with_tls_verification(env, verify_ssl_flag(verify_ssl))
+
+    @staticmethod
+    async def _ls_remote(repo_url: str, env: Dict[str, str]) -> str:
+        """``git ls-remote`` off the event loop, with a deadline.
+
+        Git is a blocking subprocess: run inline it would stall every other
+        request served by this worker for as long as the remote takes."""
+        return await asyncio.to_thread(
+            git.cmd.Git().ls_remote, repo_url, env=env,
+            kill_after_timeout=GIT_COMMAND_TIMEOUT,
+        )
 
     @staticmethod
     def _git_error(e: BaseException) -> str:
@@ -241,9 +267,9 @@ class GitService:
                     )
                 else:
                     # Public repo - no auth
-                    remote_refs = git.cmd.Git().ls_remote(
+                    remote_refs = await self._ls_remote(
                         git_repo.repo_url,
-                        env=self._git_env(git_repo.repo_url, verify_ssl=git_repo.verify_ssl),
+                        self._git_env(git_repo.repo_url, verify_ssl=git_repo.verify_ssl),
                     )
 
                 # Parse ls-remote output ("<sha>\t<ref>" per line) into exact branch names
@@ -301,7 +327,7 @@ class GitService:
             git_env = self._git_env(repo_url)
             git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
-            return git.cmd.Git().ls_remote(repo_url, env=git_env)
+            return await self._ls_remote(repo_url, git_env)
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
             persist_learned_hosts()
@@ -313,8 +339,8 @@ class GitService:
         """List remote refs using Personal Access Token (HTTPS)."""
         # Convert SSH URL to HTTPS if needed
         https_url = self._https_url(repo_url)
-        return git.cmd.Git().ls_remote(
-            https_url, env=self._pat_env(https_url, access_token, username, verify_ssl=verify_ssl)
+        return await self._ls_remote(
+            https_url, self._pat_env(https_url, access_token, username, verify_ssl=verify_ssl)
         )
 
     @staticmethod
@@ -782,7 +808,8 @@ class GitService:
                 # Clone via HTTPS with PAT
                 pat = repository.decrypt_access_token()
                 https_url = self._https_url(repository.repo_url)
-                repo = git.Repo.clone_from(
+                repo = await asyncio.to_thread(
+                    git.Repo.clone_from,
                     https_url,
                     clone_dir,
                     branch=target_branch,
@@ -812,7 +839,8 @@ class GitService:
                     git_env = self._clone_env(self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository)), repository.repo_url)
                     git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
-                    repo = git.Repo.clone_from(
+                    repo = await asyncio.to_thread(
+                    git.Repo.clone_from,
                         repository.repo_url,
                         clone_dir,
                         branch=target_branch,
@@ -825,7 +853,8 @@ class GitService:
                     persist_learned_hosts()
             else:
                 # Public repo - no auth
-                repo = git.Repo.clone_from(
+                repo = await asyncio.to_thread(
+                    git.Repo.clone_from,
                     repository.repo_url,
                     clone_dir,
                     branch=target_branch,
@@ -1093,7 +1122,8 @@ class GitService:
         if repository.has_access_token:
             pat = repository.decrypt_access_token()
             https_url = self._https_url(repository.repo_url)
-            return git.Repo.clone_from(
+            return await asyncio.to_thread(
+                    git.Repo.clone_from,
                 https_url, clone_dir, branch=target_branch,
                 env=self._clone_env(
                     self._pat_env(
@@ -1118,7 +1148,8 @@ class GitService:
                 git_env = self._clone_env(self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository)), repository.repo_url)
                 git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
-                return git.Repo.clone_from(
+                return await asyncio.to_thread(
+                    git.Repo.clone_from,
                     repository.repo_url, clone_dir, branch=target_branch, env=git_env
                 )
             finally:
@@ -1143,7 +1174,10 @@ class GitService:
                 push_url, repository.decrypt_access_token(), repository.access_token_username,
                 verify_ssl=self._repo_verify_ssl(repository),
             )
-            repo.git.push('origin', branch_name, '--set-upstream', '--force', env=env)
+            await asyncio.to_thread(
+                repo.git.push, 'origin', branch_name, '--set-upstream', '--force',
+                env=env, kill_after_timeout=GIT_COMMAND_TIMEOUT,
+            )
         elif repository.has_ssh_key:
             ssh_dir = tempfile.mkdtemp()
             try:
@@ -1160,7 +1194,10 @@ class GitService:
                 git_env = self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository))
                 git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
-                repo.git.push('origin', branch_name, '--set-upstream', '--force', env=git_env)
+                await asyncio.to_thread(
+                    repo.git.push, 'origin', branch_name, '--set-upstream', '--force',
+                    env=git_env, kill_after_timeout=GIT_COMMAND_TIMEOUT,
+                )
             finally:
                 shutil.rmtree(ssh_dir, ignore_errors=True)
                 persist_learned_hosts()
