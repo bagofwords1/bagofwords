@@ -60,8 +60,18 @@
                     </span>
                 </div>
 
+                <!-- Signed in by email (KMS secret key): nothing to connect, and the
+                     same for an admin, who also reads as themselves. -->
+                <MemberEmailAccess
+                    v-if="signedInByEmail"
+                    class="mt-4 ms-11"
+                    :connection-id="connectionId"
+                    :user-status="connectionUserStatus"
+                    @checked="fetchIntegration"
+                />
+
                 <!-- User Connection (only for user_required auth, non-admin) -->
-                <div class="mt-4 ms-11" v-if="connectionAuthPolicy === 'user_required' && !isAdmin">
+                <div class="mt-4 ms-11" v-else-if="connectionAuthPolicy === 'user_required' && !isAdmin">
                     <div class="text-sm text-gray-800 dark:text-gray-200 flex items-center space-x-3">
                         <template v-if="connectionUserStatus?.has_user_credentials">
                             <span class="inline-flex items-center text-green-700 text-xs">
@@ -135,6 +145,7 @@
 definePageMeta({ auth: true })
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
 import KmsDiagnosticsPanel from '~/components/datasources/KmsDiagnosticsPanel.vue'
+import MemberEmailAccess from '~/components/datasources/MemberEmailAccess.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
 import Spinner from '~/components/Spinner.vue'
 import { useCan } from '~/composables/usePermissions'
@@ -218,6 +229,8 @@ const connectionType = computed(() => connection.value?.type || integration.valu
 const connectionName = computed(() => connection.value?.name || integration.value?.name || 'Connection')
 const connectionAuthPolicy = computed(() => connection.value?.auth_policy || integration.value?.auth_policy || 'system_only')
 const connectionUserStatus = computed(() => connection.value?.user_status || integration.value?.user_status)
+const signedInByEmail = computed(() => connectionAuthPolicy.value === 'user_required'
+  && connectionUserStatus.value?.auth_mode === 'member_email')
 
 // Manager-only connection details (config + has_credentials), loaded lazily.
 const connectionDetails = ref<any>(null)

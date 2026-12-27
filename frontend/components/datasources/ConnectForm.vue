@@ -149,7 +149,7 @@
             </template>
           </div>
 
-          <p v-if="signInOnly && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="text-xs text-ink-muted mb-2 mt-4" data-testid="sign-in-only-hint">{{ $t('data.signInOnlyHint') }}</p>
+          <p v-if="signInOnly && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="text-xs text-ink-muted mb-2 mt-4" data-testid="sign-in-only-hint">{{ signsMembersInByEmail ? $t('data.memberEmailHint') : $t('data.signInOnlyHint') }}</p>
           <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2" :class="showSystemCredentialFields ? 'mt-4' : ''">
             <UToggle color="blue" v-model="require_user_auth" @change="clearTestResult()" />
             <span class="text-xs text-gray-700 dark:text-gray-300">{{ $t('data.requireUserAuth') }}</span>
@@ -440,6 +440,9 @@ const typeSupportsUserAuth = computed(() => fields.value?.supports_user_auth !==
 // makes the connection per-user by construction: no toggle, always on. The
 // backend enforces the same rule whatever the form sends.
 const signInOnly = computed(() => !!selectedAuth.value && (fields.value?.sign_in_only_auth || []).includes(selectedAuth.value))
+// Such a variant may sign each member in by their own BOW login email (KMS
+// Lighthouse secret key): nobody signs in at all, so the hint says that.
+const signsMembersInByEmail = computed(() => !!selectedAuth.value && fields.value?.member_identity_auth?.[selectedAuth.value] === 'email')
 const showRequireUserAuth = computed(() => (props.showRequireUserAuthToggle !== false) && isLicensed.value && typeSupportsUserAuth.value && !signInOnly.value)
 watch(typeSupportsUserAuth, (ok) => { if (!ok) require_user_auth.value = false })
 watch(signInOnly, (on, was) => {
@@ -459,7 +462,12 @@ function schemaTranslation(key?: string): string | undefined {
 function shownByConfig(field: any): boolean {
   const when = field?.['ui:showWhen']
   if (!when || typeof when !== 'object') return true
-  return Object.entries(when).every(([key, expected]) => (formData.config[key] ?? false) === expected)
+  // `auth_type` is the selected authentication method, which the form keeps
+  // outside the config: a setting that belongs to one method (the KMS hash
+  // formula of the secret key sign-in) shows only while that method is picked.
+  return Object.entries(when).every(([key, expected]) => key === 'auth_type'
+    ? selectedAuth.value === expected
+    : (formData.config[key] ?? false) === expected)
 }
 
 const configFields = computed(() => {

@@ -4265,6 +4265,21 @@ class GatewayHeadersConfig(BaseModel):
 
 
 # KMS Lighthouse (knowledge articles and decision-tree scenarios, read-only file connector).
+# The hash login (POST /freshdesk/login) of the KMS Public API takes a hash
+# whose formula KMS has not published. These are the candidates an admin can
+# choose between; the id names the algorithm and the order of the hashed parts
+# (the keyed ones use the secret key as the HMAC key).
+KMS_HASH_FORMULAS = {
+    "hmac_md5_secret_email_ts": "HMAC-MD5: secret key + email + timestamp",
+    "hmac_md5_name_secret_email_ts": "HMAC-MD5: name + secret key + email + timestamp",
+    "hmac_md5_email_ts": "HMAC-MD5: email + timestamp",
+    "hmac_sha256_secret_email_ts": "HMAC-SHA256: secret key + email + timestamp",
+    "hmac_sha256_email_ts": "HMAC-SHA256: email + timestamp",
+    "md5_email_secret_ts": "MD5: email + secret key + timestamp",
+}
+KMS_DEFAULT_HASH_FORMULA = "hmac_md5_secret_email_ts"
+
+
 class KmsLighthouseConfig(GatewayHeadersConfig):
     base_url: str = Field(
         ...,
@@ -4304,14 +4319,78 @@ class KmsLighthouseConfig(GatewayHeadersConfig):
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.",
         json_schema_extra={"ui:type": "boolean"})
-    # No catalog (live only): keeps the index_mode consumers reporting "Live".
-    index_mode: str = Field("none", title="Indexing", json_schema_extra={"ui:hidden": True})
+    # --- Secret key sign-in only (``auth_type == "secret_key"``) ---
+    hash_formula: str = Field(
+        KMS_DEFAULT_HASH_FORMULA, title="Hash formula",
+        description=(
+            "How the login hash is built for each person. Change it only if Test connection is refused: "
+            "each test sends one login."
+        ),
+        json_schema_extra={
+            "ui:type": "select", "enum": list(KMS_HASH_FORMULAS), "ui:enumLabels": dict(KMS_HASH_FORMULAS),
+            "ui:showWhen": {"auth_type": "secret_key"},
+        },
+    )
+    token_ttl_hours: int = Field(
+        24, ge=1, le=720, title="Token lifetime (hours)",
+        description=(
+            "How long a person's KMS token is reused before BOW logs in again for them. "
+            "If KMS refuses a token sooner, BOW logs in again once."
+        ),
+        json_schema_extra={"ui:type": "number", "ui:showWhen": {"auth_type": "secret_key"}},
+    )
+    # "none" keeps the connection live only (ADR-1). "metadata" caches, for each
+    # person, the titles and folders they can see; only the secret key sign-in
+    # offers it, and the client treats it as "none" for any other sign-in.
+    index_mode: str = Field(
+        "none", title="Indexing",
+        description=(
+            "How much of each person's KMS to cache. 'File list' caches the titles and folders that person "
+            "can see; search and reads stay live."
+        ),
+        json_schema_extra={
+            "ui:type": "select", "enum": ["none", "metadata"],
+            "ui:enumLabels": {"none": "None (live only)", "metadata": "File list"},
+            "ui:showWhen": {"auth_type": "secret_key"},
+        },
+    )
+    catalog_build: str = Field(
+        "first_use", title="Build each person's file list",
+        description=(
+            "'On first use' builds it when a person first uses the connection. 'In advance, every night' "
+            "also logs in to KMS as each member in turn, with no one present."
+        ),
+        json_schema_extra={
+            "ui:type": "select", "enum": ["first_use", "nightly"],
+            "ui:enumLabels": {"first_use": "On first use", "nightly": "In advance, every night"},
+            "ui:showWhen": {"auth_type": "secret_key"},
+        },
+    )
+    max_catalog_objects: int = Field(
+        5000, ge=1, le=100000, title="Max files per person",
+        description="Upper bound on the articles and scenarios cached for one person. Larger trees are cut there.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:showWhen": {"auth_type": "secret_key"}},
+    )
 
     @field_validator("index_mode")
     @classmethod
-    def _live_only(cls, value):
-        if value != "none":
-            raise ValueError("KMS Lighthouse connections are live only (no indexing).")
+    def _known_index_mode(cls, value):
+        if value not in ("none", "metadata"):
+            raise ValueError("KMS Lighthouse connections index nothing (live only) or the file list.")
+        return value
+
+    @field_validator("hash_formula")
+    @classmethod
+    def _known_hash_formula(cls, value):
+        if value not in KMS_HASH_FORMULAS:
+            raise ValueError("Unknown KMS hash formula.")
+        return value
+
+    @field_validator("catalog_build")
+    @classmethod
+    def _known_catalog_build(cls, value):
+        if value not in ("first_use", "nightly"):
+            raise ValueError("Build each person's file list on first use or every night.")
         return value
 
 
@@ -4348,6 +4427,26 @@ KMS_TOKEN_FORMAT_MESSAGE = (
     "The KMS API token can contain only plain letters, digits and punctuation, with no spaces. "
     "Copy it again from KMS Lighthouse and paste it as plain text."
 )
+
+
+class KmsLighthouseSecretKeyCredentials(BaseModel):
+    """The tenant's "API users" secret key: BOW signs each member in with it,
+    by the member's own BOW login email (the hash login). One key for the whole
+    organization; no member ever types a credential."""
+    # A validation error must not echo the rejected key.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    secret_key: str = Field(..., min_length=1, title="Secret key",
+        description="From the KMS \"API users\" area. One key for the whole organization.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("secret_key")
+    @classmethod
+    def _not_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter the KMS secret key.")
+        return value
 
 
 class KmsLighthouseTokenCredentials(BaseModel):

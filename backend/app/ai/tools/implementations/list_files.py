@@ -267,7 +267,8 @@ class ListFilesTool(Tool):
         """SharePoint (Graph and Server) prefers the catalog; connectors whose
         live listing is cheap (network_dir, S3) stay live unless asked, so a
         file the agent just wrote is visible without a reindex."""
-        return isinstance(client, SharepointBoundedListing) or not getattr(client, "cheap_live_listing", False)
+        return (isinstance(client, SharepointBoundedListing) or not getattr(client, "cheap_live_listing", False)
+                or bool(getattr(client, "serves_own_file_list", False)))
 
     async def _load_catalog(self, runtime_ctx: Dict[str, Any], client) -> tuple:
         """The per-connection catalog usable for THIS caller, or (None, reason).
@@ -690,6 +691,17 @@ class ListFilesTool(Tool):
         catalog, why_not = (None, None)
         if client is not None and data.source != "live":
             catalog, why_not = await self._load_catalog(runtime_ctx, client)
+            own_conn = getattr(client, "_bow_connection", None)
+            if (catalog is None and own_conn is not None and self._is_per_user(own_conn)
+                    and getattr(client, "serves_own_file_list", False) and not getattr(data, "persist", False)):
+                # A connection that signs each person in itself (KMS secret key)
+                # keeps a file list per person: serve the CALLER's own, never a
+                # shared one. Not built yet: the listing below reads live.
+                own, own_why = await self._load_user_catalog(runtime_ctx, own_conn)
+                if own is not None:
+                    catalog = own
+                elif data.source == "catalog":
+                    why_not = own_why
         # KMS Lighthouse has no catalog: without its client every check below
         # (persist, source='catalog', cursor, the cache path's "Catalog is
         # empty") would hide why the client failed.

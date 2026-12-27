@@ -44,8 +44,12 @@
                   <span :class="{ 'text-red-600 dark:text-red-400': accessStatus === 'error' }">{{ $t(statusLabelKey(accessStatus)) }}</span>
                   <span v-if="personalCheckedDisplay" class="inline-flex items-center gap-1.5" data-testid="connection-last-checked"><span aria-hidden="true">·</span><span>{{ $t('data.lastCheckedRelative', { time: personalCheckedDisplay }) }}</span></span>
                 </div>
+                <MemberEmailAccess v-if="signedInByEmail" class="mt-3" :connection-id="connection?.id" :user-status="userStatus" @checked="onAccessChecked" />
                 <div class="flex flex-wrap items-center gap-3 mt-3">
-                  <button v-if="needsSignIn" @click="openCredentialsModal" :disabled="connecting || switchingIdentity" class="access-button bg-blue-600 text-white hover:bg-blue-700"><Spinner v-if="connecting" class="w-3.5 h-3.5" />{{ $t('data.signIn') }}</button>
+                  <template v-if="signedInByEmail">
+                    <button v-if="hasUserCredentials && keepsFileList" @click="reloadMySchema" :disabled="reloadingMySchema || isIndexingActive(indexingState) || switchingIdentity" class="access-button border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"><Spinner v-if="reloadingMySchema || isIndexingActive(indexingState)" class="w-3.5 h-3.5" />{{ reloadingMySchema || isIndexingActive(indexingState) ? $t('data.refreshing') : $t('data.refreshAccess') }}</button>
+                  </template>
+                  <button v-else-if="needsSignIn" @click="openCredentialsModal" :disabled="connecting || switchingIdentity" class="access-button bg-blue-600 text-white hover:bg-blue-700"><Spinner v-if="connecting" class="w-3.5 h-3.5" />{{ $t('data.signIn') }}</button>
                   <template v-else>
                     <button @click="reloadMySchema" :disabled="reloadingMySchema || isIndexingActive(indexingState) || switchingIdentity" class="access-button border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"><Spinner v-if="reloadingMySchema || isIndexingActive(indexingState)" class="w-3.5 h-3.5" />{{ reloadingMySchema || isIndexingActive(indexingState) ? $t('data.refreshing') : $t('data.refreshAccess') }}</button>
                     <button @click="disconnect" :disabled="disconnecting || switchingIdentity" class="access-meta font-medium text-ink-muted hover:text-red-600 disabled:opacity-50">{{ disconnecting ? $t('data.disconnecting') : $t('data.signOut') }}</button>
@@ -156,6 +160,7 @@ import Spinner from '~/components/Spinner.vue'
 import EditConnectionModal from '~/components/EditConnectionModal.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
 import ConnectionIndexingProgress from '~/components/ConnectionIndexingProgress.vue'
+import MemberEmailAccess from '~/components/datasources/MemberEmailAccess.vue'
 import AddMCPModal from '~/components/AddMCPModal.vue'
 import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
@@ -323,6 +328,11 @@ watch(() => [props.modelValue, props.connection?.id], async () => {
 }, { immediate: true })
 const personalAccess = computed(() => requiresUserAuth.value && (canSwitchIdentity.value ? queryIdentity.value === 'self' : !usesServiceAccount.value))
 const needsSignIn = computed(() => personalAccess.value && !hasUserCredentials.value)
+// Signed in by their own login email (KMS secret key): no sign-in, no sign-out.
+const signedInByEmail = computed(() => requiresUserAuth.value && userStatus.value?.auth_mode === 'member_email')
+// Their own file list exists only when the connection indexes one.
+const keepsFileList = computed(() => (detail.value?.config || props.connection?.config || {})?.index_mode === 'metadata')
+async function onAccessChecked() { await fetchDetail(); emit('updated') }
 const accessStatus = computed(() => getEffectiveStatus({
   ...props.connection, ...detail.value,
   user_status: personalAccess.value ? userStatus.value : { connection: detail.value?.last_connection_status || detail.value?.user_status?.connection || props.connection?.last_connection_status || userStatus.value?.connection },

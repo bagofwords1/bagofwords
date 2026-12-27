@@ -148,15 +148,21 @@ def test_registry_contract():
     assert entry.catalog_nouns == ("document", "documents")
     assert entry.requires_license == "enterprise"
     variants = entry.credentials_auth.by_auth
-    assert set(variants) == {"userpass", "token"}
+    assert set(variants) == {"userpass", "token", "secret_key"}
     assert entry.credentials_auth.default == "token", "the password login is undocumented: never the default"
     for name, variant in variants.items():
-        assert variant.scopes == ["system", "user"]
+        # The secret key is the organization's: only an admin configures it, and no member may submit one.
+        assert variant.scopes == (["system"] if name == "secret_key" else ["system", "user"])
         assert not is_overlay_auth("kms_lighthouse", name)
+    # Signing members in by email leaves no shared identity, so each person's file list is their own.
+    assert variants["secret_key"].member_identity == "email"
+    assert variants["secret_key"].catalog_ownership == "per_user"
+    assert all(variants[name].member_identity is None for name in ("userpass", "token"))
     module_path, cls_name = entry.client_path.rsplit(".", 1)
     assert getattr(importlib.import_module(module_path), cls_name) is kc.KmsLighthouseClient
 
-    valid = {"userpass": {"username": "alice", "password": "pw"}, "token": {"api_token": "tok"}}
+    valid = {"userpass": {"username": "alice", "password": "pw"}, "token": {"api_token": "tok"},
+             "secret_key": {"secret_key": "key"}}
     for name, variant in variants.items():
         for field in valid[name]:
             for blank in ("", "   "):
@@ -562,3 +568,111 @@ def test_pool_does_not_evict_an_entry_with_a_login_in_flight(kms, monkeypatch):
         client(kms, password=wrong).search_files("billing")
     assert info.value.kind == "auth"
     assert mock.STATE["login_count"] == 1
+
+
+# ------------------------------------------------------------------ the secret key sign-in (hash login)
+def key_client(kms, email="alice@example.com", **kw):
+    """A client that signs ``email`` in with the tenant's secret key (the documented hash login)."""
+    kw.setdefault("secret_key", kms["mock"].SECRET_KEY)
+    kw.setdefault("base_url", kms["base_url"])
+    kw.setdefault("allow_http", True)
+    return kc.KmsLighthouseClient(auth_type="secret_key", member_email=email, **kw)
+
+
+@pytest.mark.parametrize("formula", sorted(kc.KMS_HASH_FORMULAS))
+def test_each_hash_formula_signs_a_person_in_and_only_when_kms_uses_it(kms, formula):
+    mock = kms["mock"]
+    other = next(f for f in sorted(kc.KMS_HASH_FORMULAS) if f != formula)
+    mock.STATE["hash_formula"] = formula
+    # The name is part of one formula's hash: KMS checks it with the name it was sent.
+    signed_in = key_client(kms, hash_formula=formula, member_name="Alice Agent").test_connection()
+    assert signed_in["success"] is True, signed_in
+    assert signed_in["details"]["auth_method"] == "secret_key"
+    refused = key_client(kms, email="bob@example.com", hash_formula=other, member_name="Bob").test_connection()
+    assert refused["success"] is False and refused["login_refused"] == "rejected", refused
+    assert mock.SECRET_KEY not in str(signed_in) + str(refused)
+
+
+def test_the_person_named_is_the_person_kms_answers_for(kms):
+    mock = kms["mock"]
+    # The same key, two emails: each sees what their own KMS user may, on a token of their own.
+    alice = {f["id"] for f in key_client(kms, root_folder_id=10).list_files()}
+    bob = {f["id"] for f in key_client(kms, email="bob@example.com", root_folder_id=10).list_files()}
+    assert bob and bob < alice
+    assert {user for user, method, _ in mock.REQUEST_LOG if method == "GET"} == {"alice", "bob"}
+    # An email KMS does not know is refused, and nobody else's session is used for it.
+    mock.REQUEST_LOG.clear()
+    with pytest.raises(kc.KmsHTTPError) as info:
+        key_client(kms, email="stranger@example.com").list_files()
+    assert info.value.kind == "auth" and str(info.value) == kc._HASH_AUTH
+    assert [user for user, _, _ in mock.REQUEST_LOG] == [None]
+
+
+def test_a_key_without_a_person_builds_no_client(kms):
+    # Indexing and health sweeps run with no signed-in user: there is nobody to sign in as.
+    with pytest.raises(kc.KmsError) as info:
+        kc.KmsLighthouseClient(base_url=kms["base_url"], allow_http=True, auth_type="secret_key",
+                               secret_key=kms["mock"].SECRET_KEY)
+    assert str(info.value) == kc._NO_MEMBER
+    assert kms["mock"].STATE["login_count"] == 0
+
+
+def test_the_token_is_reused_for_its_lifetime_and_no_longer(kms, monkeypatch):
+    mock = kms["mock"]
+    now = _frozen_clock(monkeypatch)
+    hours = 3
+    key_client(kms, token_ttl_hours=hours).search_files("billing")
+    assert mock.STATE["login_count"] == 1
+    # Well past the 10 minutes a password session is kept: still the same token.
+    now[0] += hours * 3600 - 5
+    key_client(kms, token_ttl_hours=hours).search_files("billing")
+    assert mock.STATE["login_count"] == 1
+    now[0] += 10
+    key_client(kms, token_ttl_hours=hours).search_files("billing")
+    assert mock.STATE["login_count"] == 2
+    # A token KMS drops early costs one new login, not an error.
+    mock.expire_sessions()
+    assert key_client(kms, token_ttl_hours=hours).search_files("billing")
+    assert mock.STATE["login_count"] == 3
+
+
+def test_every_hash_login_sends_a_hash_kms_has_not_seen(kms, monkeypatch):
+    mock = kms["mock"]
+    # Several logins inside one clock second: KMS takes a hash once, so each must differ.
+    monkeypatch.setattr(kc, "_wall_clock", lambda: 1_800_000_000.4)
+    monkeypatch.setitem(mock.STATE, "hash_max_age", 10**10)
+    for _ in range(3):
+        assert key_client(kms).test_connection()["success"] is True     # a test always logs in fresh
+    stamps = [entry["timestamp"] for entry in mock.STATE["hash_logins"]]
+    assert len(set(stamps)) == 3 and all(entry["accepted"] for entry in mock.STATE["hash_logins"])
+
+
+def test_a_refused_hash_login_is_not_repeated_and_leaks_nothing(kms, caplog):
+    mock = kms["mock"]
+    secret = "wrong-key-" + uuid.uuid4().hex
+    caplog.set_level(logging.DEBUG)
+    first = key_client(kms, secret_key=secret).test_connection()
+    again = key_client(kms, secret_key=secret).test_connection()
+    assert first["login_refused"] == "rejected" and again["login_refused"] == "held", (first, again)
+    assert mock.STATE["login_count"] == 1, "a refused sign-in is not sent again for a while"
+    # The right key is another identity: it is not held back by the wrong one.
+    assert key_client(kms).test_connection()["success"] is True
+    logged = " ".join(record.getMessage() for record in caplog.records)
+    for hidden in (secret, mock.SECRET_KEY, "hash="):
+        assert hidden not in logged and hidden not in str(first) + str(again)
+
+
+def test_only_the_secret_key_sign_in_keeps_a_file_list(kms):
+    listed = key_client(kms, email="bob@example.com", root_folder_id=10, index_mode="metadata").get_schemas()
+    live = {f["id"] for f in key_client(kms, email="bob@example.com", root_folder_id=10).list_files()
+            if not f["is_folder"]}
+    # One row per article or scenario this person sees: titles and folders, never content.
+    assert {t.metadata_json["kms_lighthouse"]["file_id"] for t in listed} == live
+    assert len({t.name for t in listed}) == len(listed)
+    assert all(set(t.metadata_json["kms_lighthouse"]) >= {"file_id", "modified_at", "kind"} for t in listed)
+    # Live only unless asked, and never for a shared login: that list would be one account's view.
+    assert key_client(kms, email="bob@example.com").get_schemas() == []
+    assert client(kms, index_mode="metadata").get_schemas() == []
+    assert token_client(kms, index_mode="metadata").get_schemas() == []
+    # The cap bounds the walk.
+    assert len(key_client(kms, index_mode="metadata", max_catalog_objects=3).get_schemas()) == 3
