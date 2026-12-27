@@ -7458,7 +7458,9 @@
       "unindexedNote": "{n} Läufe noch nicht indiziert",
       "unindexedHelp": "Der Durchlauf indiziert noch ältere Läufe. Kosten, Tokens, Tools und Bewertungen erscheinen nach und nach.",
       "openCall": "Diesen Aufruf im Trace öffnen",
-      "tableTitle": "Auf Läufe filtern, die {table} abgefragt haben"
+      "tableTitle": "Auf Läufe filtern, die {table} abgefragt haben",
+      "triedAgent": "Versucht, dem Lauf nicht zugerechnet: {failed} von {calls} Aufrufen fehlgeschlagen oder leer",
+      "pivotFolder": "Läufe aus diesem Ordner anzeigen"
     },
     "title": "Überwachung",
     "tabExplore": "Erkunden",

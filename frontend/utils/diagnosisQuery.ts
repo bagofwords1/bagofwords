@@ -56,7 +56,7 @@ export const FIELDS: FieldSpec[] = [
   f('status', 'enum', 'run', 'Run outcome (stale = still running after an hour, i.e. never finished)', { values: ['success', 'error', 'in_progress', 'stale', 'sigkill'], facetable: true }),
   f('user', 'text', 'run', 'Who ran it (name or email)', { facetable: true }),
   f('agent', 'text', 'run', 'Agent (data source) the run drew on', { facetable: true }),
-  f('folder', 'text', 'run', 'Agent folder the run started in, or that holds an agent it drew on (subfolders included)', { builder: false }),
+  f('folder', 'text', 'run', 'Agent folder the run started in, or that holds an agent it drew on (subfolders included)'),
   f('platform', 'enum', 'run', 'Where the prompt came from', { values: ['web', 'slack', 'teams', 'email', 'mcp', 'api'], facetable: true }),
   f('feedback', 'enum', 'run', 'User feedback on the answer', { values: ['positive', 'negative', 'none'], facetable: true }),
   f('judge.confidence', 'number', 'run', 'Judge score for answer quality, 1–5', { aliases: ['confidence'], sortable: true }),

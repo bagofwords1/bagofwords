@@ -29,6 +29,10 @@ export interface RunItem {
   origin_app?: { type: 'host_app' | 'oauth_app'; id: string; name: string | null } | null
   user: { id: string | null; name: string | null; email: string | null }
   agents: Agent[]
+  /** Agents its calls worked on that the run is not credited with (failed, or a shared connection). */
+  tried_agents?: (Agent & { calls: number; failed: number })[]
+  /** The agent folder the run started in. */
+  folder?: { id: string; name: string } | null
   report: { id: string | null; title: string | null; turn: number | null; turns: number | null }
   completion_id: string | null
   model: string | null

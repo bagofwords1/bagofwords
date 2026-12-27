@@ -9294,7 +9294,9 @@
       "tableTitle": "סנן לריצות ששאלו את {table}",
       "viaHostApp": "דרך אפליקציה מארחת (הטמעה)",
       "viaOauthApp": "דרך אפליקציית OAuth",
-      "removedApp": "אפליקציה שהוסרה"
+      "removedApp": "אפליקציה שהוסרה",
+      "triedAgent": "נוסה ולא נזקף לשיחה: {failed} מתוך {calls} קריאות נכשלו או חזרו ריקות",
+      "pivotFolder": "הצג שיחות מהתיקייה הזאת"
     },
     "title": "ניטור",
     "tabExplore": "סקירה",

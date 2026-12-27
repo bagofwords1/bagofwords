@@ -296,7 +296,8 @@ def _call_on_agent(agent_condition):
     The run's own attribution (folder_execution_agents) is written only from
     calls that succeeded on a connection one agent owns, so a folder run whose
     MCP call failed, or went through a connection several agents share, has
-    none: in the chat, agent: and folder: also read the calls themselves.
+    none: agent: and folder: also read the calls themselves (the run list
+    shows those agents as "tried").
     Correlated on the run, so it reads only the calls of the runs the query's
     window already admitted."""
     pattern = literal('%"') + DataSource.id + literal('"%')
@@ -335,10 +336,7 @@ def _run_term(node: dict, ctx: CompileContext):
             return AE.id.in_(select(assoc.c.execution_id))
         named = _named(DataSource.name, op, values)
         sub = select(assoc.c.execution_id).join(DataSource, DataSource.id == assoc.c.data_source_id).where(named)
-        clause = AE.id.in_(sub)
-        if ctx.chat_source:
-            clause = or_(clause, _call_on_agent(DataSource.id.in_(select(DataSource.id).where(named))))
-        return clause
+        return or_(AE.id.in_(sub), _call_on_agent(DataSource.id.in_(select(DataSource.id).where(named))))
 
     if field == "folder":
         if op == "has":
@@ -347,10 +345,7 @@ def _run_term(node: dict, ctx: CompileContext):
         in_tree = select(tree.c.id)
         agents_in = select(DataSource.id).where(DataSource.folder_id.in_(in_tree))
         linked = select(assoc.c.execution_id).where(assoc.c.data_source_id.in_(agents_in))
-        parts = [AE.starting_folder_id.in_(in_tree), AE.id.in_(linked)]
-        if ctx.chat_source:
-            parts.append(_call_on_agent(DataSource.id.in_(agents_in)))
-        return or_(*parts)
+        return or_(AE.starting_folder_id.in_(in_tree), AE.id.in_(linked), _call_on_agent(DataSource.id.in_(agents_in)))
 
     if field == "platform":
         if op == "has":

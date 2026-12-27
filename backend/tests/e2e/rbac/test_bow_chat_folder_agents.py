@@ -192,13 +192,71 @@ def test_folder_does_not_widen_what_a_scoped_manager_sees(world):
     assert not found & {world["calls"][k] for k in ("failed", "ok", "empty", "sub", "old")}
 
 
-def test_the_console_search_keeps_reading_the_run_attribution(world):
+def test_the_console_search_reads_each_call_agent_too(world):
+    """The monitoring screen's agent: (and the tried-agent chip it pivots to)
+    finds the same runs as the chat."""
     from app.services.diagnosis.compiler import CompileContext, compile_query
     from app.services.diagnosis.service import diagnosis_service
     ast = diagnosis_service._parse(f'agent:"{world["mfg"]}"').ast
-    console = str(compile_query(ast, CompileContext(now=NOW)))
-    chat = str(compile_query(ast, CompileContext(now=NOW, chat_source=True)))
-    assert "agent_ids" not in console and "agent_ids" in chat
+    assert "agent_ids" in str(compile_query(ast, CompileContext(now=NOW)))
+    runs = {i["id"] for i in _list(world, f'agent:"{world["mfg"]}"')["items"]}
+    assert {world["runs"]["failed"], world["runs"]["sub"]} <= runs
+    assert world["runs"]["finance"] not in runs
+
+
+# --- the monitoring list: folder and tried agents ----------------------------
+
+def _list(world, q="", scope_ids=None):
+    from app.services.diagnosis.service import RunQueryParams, diagnosis_service
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    async def go():
+        url = os.environ["TEST_DATABASE_URL"].replace("sqlite://", "sqlite+aiosqlite://", 1).replace(
+            "postgresql://", "postgresql+asyncpg://", 1)
+        engine = create_async_engine(url)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                p = RunQueryParams(q=q, start=NOW - timedelta(days=30), end=NOW + timedelta(hours=1),
+                                   include={"items"}, folder_report_ids=None)
+                return await diagnosis_service.run_query(db, world["org_id"], scope_ids, p)
+        finally:
+            await engine.dispose()
+    return asyncio.run(go())
+
+
+def _row(world, run):
+    return next(i for i in _list(world)["items"] if i["id"] == world["runs"][run])
+
+
+def test_a_folder_run_shows_its_folder(world):
+    assert _row(world, "failed")["folder"]["name"] == world["folder"]
+    assert _row(world, "sub")["folder"]["name"] == world["sub"]
+    assert _row(world, "finance")["folder"] is None
+
+
+def test_a_run_whose_mcp_call_failed_shows_the_agent_it_tried(world):
+    """Credited with no agent (its call failed on a shared server), it shows
+    the sub-agent the call recorded, with how many of its calls failed."""
+    row = _row(world, "failed")
+    assert row["agents"] == []
+    assert [(a["name"], a["calls"], a["failed"]) for a in row["tried_agents"]] == [(world["mfg"], 2, 1)]
+
+
+def test_a_credited_agent_is_not_shown_again_as_tried(world):
+    row = _row(world, "finance")
+    assert [a["name"] for a in row["agents"]] == [world["other"]]
+    assert row["tried_agents"] == []
+
+
+def test_tried_agents_stay_within_a_scoped_readers_agents(world):
+    ids = {r[0] for r in _sql("SELECT id FROM data_sources WHERE name = :n", n=world["other"])}
+    for item in _list(world, scope_ids=list(ids))["items"]:
+        assert all(a["name"] == world["other"] for a in item["tried_agents"])
+
+
+def test_the_folder_chip_query_returns_the_folder_runs(world):
+    runs = {i["id"] for i in _list(world, f'folder:"{world["folder"]}"')["items"]}
+    assert runs == {world["runs"][k] for k in ("failed", "empty", "sub", "old")}
 
 
 # --- the sub-agent of each call ----------------------------------------------

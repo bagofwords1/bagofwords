@@ -7458,7 +7458,9 @@
       "unindexedNote": "{n} execuções ainda não indexadas",
       "unindexedHelp": "A varredura ainda está indexando execuções antigas. Custo, tokens, ferramentas e notas aparecem conforme são indexados.",
       "openCall": "Abrir esta chamada no rastreamento",
-      "tableTitle": "Filtrar execuções que consultaram {table}"
+      "tableTitle": "Filtrar execuções que consultaram {table}",
+      "triedAgent": "Tentado, não atribuído à execução: {failed} de {calls} chamadas falharam ou voltaram vazias",
+      "pivotFolder": "Mostrar execuções desta pasta"
     },
     "title": "Monitoramento",
     "tabExplore": "Explorar",
