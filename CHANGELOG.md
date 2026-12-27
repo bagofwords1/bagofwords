@@ -1,5 +1,18 @@
 # Release Notes
 
+## Version 0.0.666 (December 27, 2026)
+- Added private conversations in Monitoring: a run that uses a personal connector (a mailbox, chat, drive or app each person signs in to) shows who, when, tools and cost, but not what was asked or answered, to admins too (#2339) — on for personal connectors, including existing ones and their past runs
+- Added a Monitoring level per connection, "Full" or "Metadata only" (#2339) — Manage connection → Monitoring; full admins only
+- Added enforcing private Monitoring for every personal connector (#2339) — AI settings, "Keep personal connectors private in Monitoring"
+- Added an audited reveal of one private conversation for full admins (#2339) — AI settings, "Full admins can view private content" (off by default)
+- Added approved email domains for the agent's notifications: people outside the organization on a domain an admin approves get the email (#2338) — Settings → SMTP, "Email people outside the organization" (off by default)
+- Changed one notification to reach up to 50 people, from 20 (#2338)
+- Added Allow / Deny for tools that ask before they run to an app's own chat (#2336) — embedded apps: per connected application, off by default
+- Added each run's folder and the agents it tried to the Monitoring run list, and a folder filter (#2333)
+- Added `folder:` to the Monitoring search and to chat questions about runs; `agent:` also finds runs with a call on that agent (#2330, #2337)
+- Added signing each member in to KMS Lighthouse by email with one secret key (#2335, #2341) — "Send token as": Authorization header or URL parameter
+- Fixed chat questions about a folder's failed MCP calls returning nothing (#2330)
+
 ## Version 0.0.665 (December 27, 2026)
 - Added running IBM Cognos Analytics reports and model queries on servers without REST report execution, such as 11.x and 12.0.x, through the Mashup Service (#2329) — Advanced → Mashup Service path
 
