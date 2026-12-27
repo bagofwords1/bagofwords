@@ -36,31 +36,88 @@ MONITORING_FULL = "full"
 MONITORING_METADATA = "metadata"
 MONITORING_LEVELS = (MONITORING_FULL, MONITORING_METADATA)
 
-# Connection types that hold one person's own mail, chats or files. With
-# per-user sign-in they start at "metadata"; an admin can change either way.
-PRIVATE_BY_DEFAULT_TYPES = frozenset({
-    "outlook_mail", "gmail_mail", "exchange_onprem",
-    "teams_messages", "slack_messages",
-    "onedrive", "google_drive", "onenote",
-})
-
 SETTING_KEY = "allow_admin_private_content"
+# Org setting: every personal connector is "metadata", whatever its own level
+# says, and that level cannot be changed while the setting is on.
+ENFORCE_KEY = "enforce_private_connectors"
+# Tools that describe a connection (its configuration, status and tools)
+# without reading anything through it: naming a private connection in one of
+# them does not make a run private.
+DESCRIBING_TOOLS = frozenset({"get_connection", "list_connections"})
 
 AUDIT_REVEALED = "monitoring.private_content_revealed"
 AUDIT_REVEAL_DENIED = "monitoring.private_content_reveal_denied"
 AUDIT_LEVEL_CHANGED = "connection.monitoring_level_changed"
 AUDIT_SETTING_CHANGED = "settings.admin_private_content_changed"
+AUDIT_ENFORCE_CHANGED = "settings.private_connectors_enforced_changed"
 
 
 # ---------------------------------------------------------------------------
 # Connection level
 # ---------------------------------------------------------------------------
 
+def is_personal_connector(conn_type: Optional[str], auth_policy: Optional[str]) -> bool:
+    """A live line into each person's own account: a connector type
+    (app/services/data_source_kind.py — mailboxes, chats, personal drives,
+    MCP presets) that every person signs in to themselves.
+
+    The same type behind one shared account is the organization's source, and
+    a database or BI model with per-user sign-in (Power BI, a warehouse with
+    row-level security) is data the organization owns: neither is personal.
+    """
+    if (auth_policy or "system_only") != "user_required":
+        return False
+    from app.services.data_source_kind import connector_types
+
+    return (conn_type or "") in connector_types()
+
+
 def default_monitoring_level(conn_type: Optional[str], auth_policy: Optional[str]) -> str:
-    """The level a connection starts at when its creator did not choose one."""
-    if (auth_policy or "system_only") == "user_required" and (conn_type or "").lower() in PRIVATE_BY_DEFAULT_TYPES:
+    """The level a connection starts at when a full admin did not choose one."""
+    return MONITORING_METADATA if is_personal_connector(conn_type, auth_policy) else MONITORING_FULL
+
+
+def effective_level(level: Optional[str], conn_type: Optional[str], auth_policy: Optional[str], enforced: bool) -> str:
+    """The level in force for a connection: its own, unless the organization
+    enforces private personal connectors and it is one."""
+    if enforced and is_personal_connector(conn_type, auth_policy):
         return MONITORING_METADATA
-    return MONITORING_FULL
+    return MONITORING_METADATA if level == MONITORING_METADATA else MONITORING_FULL
+
+
+def connection_level(connection: Any, enforced: bool) -> str:
+    return effective_level(getattr(connection, "monitoring_level", None), getattr(connection, "type", None),
+                           getattr(connection, "auth_policy", None), enforced)
+
+
+async def require_level_change(
+    db: AsyncSession, organization, user, conn_type: Optional[str], auth_policy: Optional[str], level: str,
+) -> None:
+    """Refuse a monitoring-level choice the caller may not make: only a full
+    admin chooses a level, and nobody opens a personal connector while the
+    organization enforces private ones."""
+    if user is None or not await is_full_admin(db, user, organization):
+        raise HTTPException(status_code=403, detail="Only a full admin can change a connection's monitoring level")
+    if (level != MONITORING_METADATA and is_personal_connector(conn_type, auth_policy)
+            and await connectors_enforced(db, organization.id)):
+        raise HTTPException(
+            status_code=409,
+            detail="Private monitoring is enforced for personal connectors in this organization",
+        )
+
+
+class _Enforcement:
+    """The enforce setting per organization, read once per call."""
+
+    def __init__(self, db: AsyncSession):
+        self._db = db
+        self._by_org: Dict[str, bool] = {}
+
+    async def of(self, organization_id) -> bool:
+        key = str(organization_id) if organization_id else ""
+        if key not in self._by_org:
+            self._by_org[key] = await connectors_enforced(self._db, key) if key else False
+        return self._by_org[key]
 
 
 def validate_level(value: Any) -> str:
@@ -125,11 +182,14 @@ def references_in_outcomes(outcomes: Iterable[dict]) -> Dict[str, Any]:
     for outcome in outcomes or ():
         if not isinstance(outcome, dict) or outcome.get("skipped"):
             continue
+        if outcome.get("tool_name") in DESCRIBING_TOOLS:
+            continue
         args = _as_dict(outcome.get("tool_input")) or {}
         output = _as_dict(outcome.get("tool_output")) or {}
-        budget = [_MAX_NODES]
-        _walk_references(args, named, budget)
-        _walk_references(output, named, budget)
+        # Connection ids are read from what the call asked for, not from what
+        # it returned: a result may list connections it never read. A tool that
+        # picks its connection itself reports it through used_connection_ids.
+        _walk_references(args, named, [_MAX_NODES])
         if isinstance(args, dict):
             for entry in args.get("tables_by_source") or []:
                 entry = _as_dict(entry) or {}
@@ -181,23 +241,31 @@ async def private_connection_touched(
     agent_ids = sorted({str(a) for a in [*(agent_ids or ()), *whole, *tables]
                         if a and not str(a).startswith("builtin:")})
 
+    enforcement = _Enforcement(db)
     rows = []
+    private: Set[str] = set()
     if agent_ids:
-        rows = (await db.execute(
-            select(Connection.id, Connection.name, Connection.monitoring_level, DataSource.id, DataSource.name)
+        found = (await db.execute(
+            select(Connection.id, Connection.name, Connection.monitoring_level, DataSource.id, DataSource.name,
+                   Connection.type, Connection.auth_policy, Connection.organization_id)
             .join(links, links.c.connection_id == Connection.id)
             .join(DataSource, DataSource.id == links.c.data_source_id)
             .where(links.c.data_source_id.in_(agent_ids))
         )).all()
-    private = {str(cid) for cid, _n, level, _a, _an in rows if level == MONITORING_METADATA}
+        for cid, cname, level, aid, aname, ctype, policy, org_id in found:
+            rows.append((cid, cname, level, aid, aname))
+            if effective_level(level, ctype, policy, await enforcement.of(org_id)) == MONITORING_METADATA:
+                private.add(str(cid))
     # A connection reached directly (execute_mcp accepts any connection of the
     # run's scope by id) may sit outside the joined set: look those up too.
     direct = (used | named) - {str(cid) for cid, *_ in rows}
     if direct:
-        extra = (await db.execute(
-            select(Connection.id).where(Connection.id.in_(direct), Connection.monitoring_level == MONITORING_METADATA)
-        )).scalars().all()
-        private |= {str(c) for c in extra}
+        for cid, level, ctype, policy, org_id in (await db.execute(
+            select(Connection.id, Connection.monitoring_level, Connection.type, Connection.auth_policy,
+                   Connection.organization_id).where(Connection.id.in_(direct))
+        )).all():
+            if effective_level(level, ctype, policy, await enforcement.of(org_id)) == MONITORING_METADATA:
+                private.add(str(cid))
     if not private:
         return False
     if used & private:
@@ -294,17 +362,114 @@ async def note_report_agents(db: AsyncSession, execution_id, report_id, *, commi
 
     if not execution_id or not report_id:
         return False
-    found = await db.scalar(
-        select(Connection.id)
+    enforcement = _Enforcement(db)
+    found = False
+    for level, ctype, policy, org_id in (await db.execute(
+        select(Connection.monitoring_level, Connection.type, Connection.auth_policy, Connection.organization_id)
         .join(links, links.c.connection_id == Connection.id)
         .join(pins, pins.c.data_source_id == links.c.data_source_id)
-        .where(pins.c.report_id == str(report_id), Connection.monitoring_level == MONITORING_METADATA)
-        .limit(1)
-    )
-    if found is None:
+        .where(pins.c.report_id == str(report_id))
+    )).all():
+        if effective_level(level, ctype, policy, await enforcement.of(org_id)) == MONITORING_METADATA:
+            found = True
+            break
+    if not found:
         return False
     await mark_private(db, execution_id, commit=commit)
     return True
+
+
+# ---------------------------------------------------------------------------
+# Past runs (a connection became private after they ran)
+# ---------------------------------------------------------------------------
+
+async def backfill_private_runs(
+    db: AsyncSession, organization_id, connection_ids: Optional[Iterable[str]] = None, *, commit: bool = True,
+) -> int:
+    """Stamp the organization's past runs that used a connection now in force
+    at ``metadata``; ``connection_ids`` narrows it to those connections.
+
+    A run is found by what its tool calls were asked for: the connection's id,
+    or the id of an agent whose connections are all private. Then the runs
+    that delegated it and every later run of the same report are stamped too,
+    as they would have been at the time. Only ever stamps; returns how many
+    runs it stamped. A run that reached the connection without naming it
+    (a file tool left to pick its own connection) is not found.
+    """
+    from sqlalchemy import String, cast, func
+
+    from app.models.connection import Connection
+    from app.models.domain_connection import domain_connection as links
+    from app.models.tool_execution import ToolExecution as TE
+
+    org_id = str(organization_id)
+    enforced = await connectors_enforced(db, org_id)
+    wanted = {str(c) for c in connection_ids or () if c}
+    private: Set[str] = set()
+    for cid, level, ctype, policy in (await db.execute(
+        select(Connection.id, Connection.monitoring_level, Connection.type, Connection.auth_policy)
+        .where(Connection.organization_id == org_id)
+    )).all():
+        if effective_level(level, ctype, policy, enforced) == MONITORING_METADATA:
+            private.add(str(cid))
+    targets = (private & wanted) if wanted else private
+    if not targets:
+        return 0
+    # Agents that are nothing but private connections: a call that names the
+    # agent (a query, a table lookup) read one of them.
+    by_agent: Dict[str, Set[str]] = {}
+    for agent_id, cid in (await db.execute(
+        select(links.c.data_source_id, links.c.connection_id)
+        .join(Connection, Connection.id == links.c.connection_id)
+        .where(Connection.organization_id == org_id)
+    )).all():
+        by_agent.setdefault(str(agent_id), set()).add(str(cid))
+    needles = set(targets) | {a for a, conns in by_agent.items() if conns <= private and conns & targets}
+
+    seeds: Set[str] = set()
+    args = cast(TE.arguments_json, String)
+    for needle in sorted(needles):
+        seeds.update(str(r) for r in (await db.execute(
+            select(TE.agent_execution_id).join(AE, AE.id == TE.agent_execution_id)
+            .where(AE.organization_id == org_id, AE.content_private.is_(False),
+                   TE.tool_name.notin_(DESCRIBING_TOOLS), args.like(f"%{needle}%"))
+            .distinct()
+        )).scalars().all())
+    if not seeds:
+        return 0
+
+    stamp: Set[str] = set(seeds)
+    frontier = set(seeds)
+    for _ in range(16):  # the runs that delegated them
+        parents = {str(p) for p in (await db.execute(
+            select(AE.parent_agent_execution_id).where(
+                AE.id.in_(frontier), AE.parent_agent_execution_id.is_not(None))
+        )).scalars().all()} - stamp
+        if not parents:
+            break
+        stamp |= parents
+        frontier = parents
+    # Every later run of the same report: its context carries what was read.
+    firsts = (await db.execute(
+        select(AE.report_id, func.min(AE.created_at)).where(AE.id.in_(stamp), AE.report_id.is_not(None))
+        .group_by(AE.report_id)
+    )).all()
+    for report_id, first_at in firsts:
+        stamp.update(str(r) for r in (await db.execute(
+            select(AE.id).where(AE.report_id == report_id, AE.created_at >= first_at, AE.content_private.is_(False))
+        )).scalars().all())
+
+    ids = sorted(stamp)
+    stamped = 0
+    for start in range(0, len(ids), 500):
+        result = await db.execute(
+            update(AE).where(AE.id.in_(ids[start:start + 500]), AE.content_private.is_(False))
+            .values(content_private=True).execution_options(synchronize_session=False)
+        )
+        stamped += int(result.rowcount or 0)
+    if commit:
+        await db.commit()
+    return stamped
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +510,15 @@ async def report_has_hidden(db: AsyncSession, report_id, viewer_id: Optional[str
         return False
     return (await db.scalar(
         select(AE.id).where(AE.report_id == str(report_id), hidden_clause(viewer_id)).limit(1)
+    )) is not None
+
+
+async def report_is_private(db: AsyncSession, report_id) -> bool:
+    """Whether any run of this report is private in Monitoring, whoever asks."""
+    if not report_id:
+        return False
+    return (await db.scalar(
+        select(AE.id).where(AE.report_id == str(report_id), AE.content_private.is_(True)).limit(1)
     )) is not None
 
 
@@ -390,8 +564,7 @@ async def completion_is_private(db: AsyncSession, completion_id) -> bool:
 # Reveal (org setting + full admin + audit)
 # ---------------------------------------------------------------------------
 
-async def admins_may_reveal(db: AsyncSession, organization_id) -> bool:
-    """The org setting. Off unless an admin turned it on."""
+async def _setting_on(db: AsyncSession, organization_id, key: str) -> bool:
     from app.models.organization_settings import OrganizationSettings
 
     settings = (await db.execute(
@@ -399,7 +572,7 @@ async def admins_may_reveal(db: AsyncSession, organization_id) -> bool:
     )).scalar_one_or_none()
     if settings is None:
         return False
-    cfg = settings.get_config(SETTING_KEY)
+    cfg = settings.get_config(key)
     if cfg is None:
         return False
     if hasattr(cfg, "value"):
@@ -409,6 +582,16 @@ async def admins_may_reveal(db: AsyncSession, organization_id) -> bool:
     else:
         value = cfg
     return value is True
+
+
+async def admins_may_reveal(db: AsyncSession, organization_id) -> bool:
+    """The org setting. Off unless an admin turned it on."""
+    return await _setting_on(db, organization_id, SETTING_KEY)
+
+
+async def connectors_enforced(db: AsyncSession, organization_id) -> bool:
+    """The org setting that makes every personal connector "metadata"."""
+    return await _setting_on(db, organization_id, ENFORCE_KEY)
 
 
 async def is_full_admin(db: AsyncSession, user, organization) -> bool:
@@ -479,10 +662,16 @@ async def redact_private_catalog(db: AsyncSession, context_view: Any) -> Any:
     ids = [str(s.get("ds_id")) for s in sources if isinstance(s, dict) and s.get("ds_id")]
     if not ids:
         return context_view
-    private = {str(a) for a in (await db.execute(
-        select(links.c.data_source_id).join(Connection, Connection.id == links.c.connection_id)
-        .where(links.c.data_source_id.in_(ids), Connection.monitoring_level == MONITORING_METADATA)
-    )).scalars().all()}
+    enforcement = _Enforcement(db)
+    private = set()
+    for agent_id, level, ctype, policy, org_id in (await db.execute(
+        select(links.c.data_source_id, Connection.monitoring_level, Connection.type, Connection.auth_policy,
+               Connection.organization_id)
+        .join(Connection, Connection.id == links.c.connection_id)
+        .where(links.c.data_source_id.in_(ids))
+    )).all():
+        if effective_level(level, ctype, policy, await enforcement.of(org_id)) == MONITORING_METADATA:
+            private.add(str(agent_id))
     if not private:
         return context_view
     out = dict(context_view)
@@ -529,9 +718,15 @@ def withhold_block(block):
 
 def withhold_trace(trace, *, can_reveal_run: bool = False):
     """An AgentExecutionTraceResponse with its content removed."""
-    execution = trace.agent_execution.model_copy(update={"config_json": None})
+    # The run's error can quote a tool result, and the feedback text is the
+    # owner's words about the answer.
+    execution = trace.agent_execution.model_copy(update={"config_json": None, "error_json": None})
+    feedback = trace.latest_feedback
+    if feedback is not None and getattr(feedback, "message", None):
+        feedback = feedback.model_copy(update={"message": None})
     return trace.model_copy(update={
         "agent_execution": execution,
+        "latest_feedback": feedback,
         "completion_blocks": [withhold_block(b) for b in trace.completion_blocks or []],
         "head_prompt_snippet": None,
         "head_context_snapshot": None,

@@ -1,5 +1,5 @@
 <template>
-<div v-if="canManage">
+<div v-if="canChoose">
 <!-- What Monitoring shows other people about runs that used this connection.
      "metadata" keeps the prompt, answer and tool results with the person who
      ran it (a personal mailbox, chat or drive starts there). Applies to runs
@@ -19,7 +19,7 @@
             class="mt-0.5"
             :value="opt.value"
             :checked="monitoringLevel === opt.value"
-            :disabled="savingMonitoringLevel"
+            :disabled="savingMonitoringLevel || enforced"
             @change="onMonitoringLevel(opt.value)"
           />
           <span class="min-w-0">
@@ -27,6 +27,10 @@
             <span class="block text-2xs text-ink-muted mt-0.5">{{ opt.hint }}</span>
           </span>
         </label>
+        <p v-if="enforced" class="flex items-start gap-1.5 text-2xs text-ink-2" data-testid="connection-monitoring-level-enforced">
+          <UIcon name="i-heroicons-lock-closed" class="w-3.5 h-3.5 flex-shrink-0 mt-px" />
+          <span>{{ $t('data.monitoringLevel.enforced') }}</span>
+        </p>
         <p class="text-2xs text-ink-muted" data-testid="connection-monitoring-level-note">
           {{ monitoringLevel === 'metadata'
             ? $t(adminsMayReveal ? 'data.monitoringLevel.revealOn' : 'data.monitoringLevel.revealOff')
@@ -39,12 +43,17 @@
 </template>
 <script setup lang="ts">
 import { useCan } from '~/composables/usePermissions'
-// Shown for every connection its manager can edit, including the ones each
-// person signs in to themselves: those are the ones this setting is for.
+// Who reads these conversations in Monitoring is a full admin's decision, not
+// one that comes with managing the connection, so only full admins see it.
+// Shown for every connection, including the ones each person signs in to
+// themselves: those are the ones this setting is for.
 const props = defineProps<{ connection: any }>()
 const { t } = useI18n()
 const toast = useToast()
-const canManage = computed(() => useCan('manage_connection', { type: 'connection', id: props.connection?.id }))
+const canChoose = computed(() => useCan('full_admin_access'))
+// The organization enforces private monitoring for this connection (a personal
+// connector while "Keep personal connectors private" is on): shown, not editable.
+const enforced = ref(false)
 
 // ── What Monitoring shows other people about runs on this connection ─────────
 const monitoringLevel = ref<'full' | 'metadata'>('full')
@@ -57,13 +66,14 @@ const monitoringOptions = computed(() => [
 ])
 
 function applyMonitoringLevel(d: any) {
-  if (!d || !canManage.value) return
-  monitoringLevel.value = d.monitoring_level === 'metadata' ? 'metadata' : 'full'
+  if (!d || !canChoose.value) return
+  enforced.value = d.monitoring_level_enforced === true
+  monitoringLevel.value = (enforced.value || d.monitoring_level === 'metadata') ? 'metadata' : 'full'
   adminsMayReveal.value = d.admins_may_reveal_private === true
 }
 
 async function onMonitoringLevel(val: 'full' | 'metadata') {
-  if (!props.connection?.id || savingMonitoringLevel.value || val === monitoringLevel.value) return
+  if (!props.connection?.id || savingMonitoringLevel.value || enforced.value || val === monitoringLevel.value) return
   const previous = monitoringLevel.value
   monitoringLevel.value = val
   savingMonitoringLevel.value = true
@@ -83,8 +93,8 @@ async function onMonitoringLevel(val: 'full' | 'metadata') {
   }
 }
 
-watch(() => [props.connection?.id, canManage.value], async ([id]) => {
-  if (!id || !canManage.value) return
+watch(() => [props.connection?.id, canChoose.value], async ([id]) => {
+  if (!id || !canChoose.value) return
   const { data } = await useMyFetch(`/connections/${id}`, { method: 'GET' })
   if (props.connection?.id !== id || !data.value) return
   applyMonitoringLevel(data.value)

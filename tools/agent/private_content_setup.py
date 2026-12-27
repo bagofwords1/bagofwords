@@ -14,7 +14,7 @@ Through the real HTTP API, as the admin that tools/agent/seed_org.py created:
 
 Expects tools/agent/mock_exchange_server.py on https://localhost:8443 and the
 members dana, mia and sam (seed_org.py --invite ...). See
-docs/feedback-loops/private-connection-monitoring.md.
+the "Feedback loops" folder in Linear (private connectors in Monitoring).
 
     cd backend && uv run python ../tools/agent/private_content_setup.py
 

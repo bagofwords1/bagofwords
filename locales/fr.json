@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Lignes par page"
     }
   },
+  "reportPrivacy": {
+    "lock": "Conversation privée",
+    "lockHint": "Cette conversation a utilisé l'une de vos connexions personnelles. Le Monitoring montre aux autres qu'elle a eu lieu, pas ce qui s'y est dit."
+  },
   "traceModal": {
     "title": "Exécution de l'agent",
     "reportId": "ID du rapport : {id}",
@@ -4800,6 +4804,10 @@
         "allow_admin_private_content": {
           "name": "Les administrateurs complets peuvent voir le contenu privé",
           "description": "Les exécutions qui utilisent une connexion privée (une boîte mail, une messagerie ou un espace de fichiers personnels) n'affichent leur question, leur réponse et les résultats des outils dans la Supervision qu'à la personne qui les a lancées. Activez ce réglage pour permettre aux administrateurs complets de révéler une telle exécution, une à la fois. Chaque révélation est inscrite dans le journal d'audit, et chacun voit ce réglage en se connectant à une connexion privée."
+        },
+        "enforce_private_connectors": {
+          "name": "Garder les connecteurs personnels privés dans le Monitoring",
+          "description": "Les connecteurs personnels (une messagerie, un chat, un drive ou une application auxquels chaque personne se connecte elle-même) sont privés au départ : le Monitoring montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit. Activez ce réglage pour l'imposer à tous les connecteurs personnels et verrouiller le réglage de chaque connexion. Les conversations qui en ont déjà utilisé un deviennent privées elles aussi."
         }
       },
       "retention": {
@@ -6206,7 +6214,8 @@
       "metadataHint": "La Supervision indique qui l'a lancée, quand, les outils utilisés, l'état et le coût. La question, la réponse et les résultats des outils restent chez la personne qui l'a lancée.",
       "revealOff": "Les administrateurs complets ne peuvent pas ouvrir ces conversations. Un administrateur complet peut changer cela dans Paramètres → IA.",
       "revealOn": "Les administrateurs complets peuvent révéler ces conversations une par une. Chaque révélation est inscrite dans le journal d'audit.",
-      "futureRuns": "S'applique aux conversations à partir de maintenant. Les précédentes gardent le niveau avec lequel elles ont été lancées.",
+      "futureRuns": "S'applique aux conversations à partir de maintenant. Celles qui sont déjà privées le restent.",
+      "enforced": "Votre organisation garde les connecteurs personnels privés. Un administrateur complet peut le modifier dans Paramètres → IA.",
       "saveFailed": "Impossible d'enregistrer le réglage de supervision."
     },
     "privacyNote": {

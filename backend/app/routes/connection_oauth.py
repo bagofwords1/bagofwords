@@ -201,7 +201,9 @@ async def connection_monitoring_privacy(
         raise HTTPException(status_code=404, detail="Connection not found")
     await _ensure_connection_access(db, user, connection)
     return {
-        "monitoring_level": connection.monitoring_level or private_content.MONITORING_FULL,
+        # The level in force: the organization may enforce private connectors.
+        "monitoring_level": private_content.connection_level(
+            connection, await private_content.connectors_enforced(db, connection.organization_id)),
         "admins_may_reveal": await private_content.admins_may_reveal(db, connection.organization_id),
     }
 

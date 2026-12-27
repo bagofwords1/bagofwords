@@ -4,7 +4,7 @@
 //   cd frontend && node ../tools/agent/private_content_ui.mjs <stage> <outDir>
 //
 // Setup: tools/agent/private_content_setup.py (see
-// docs/feedback-loops/private-connection-monitoring.md). Stages:
+// the "Feedback loops" folder in Linear, private connectors in Monitoring). Stages:
 //
 //   member    dana connects her own mailbox (the sign-in dialog states what
 //             Monitoring will show), asks about her mail on "My mail", then

@@ -210,13 +210,17 @@ class OrganizationSettingsService:
         # manage_settings alone must not widen it.
         from app.services import private_content
         private_content_before = None
-        if private_content.SETTING_KEY in (update_data.get('config') or {}):
+        enforce_before = None
+        _private_keys = {private_content.SETTING_KEY, private_content.ENFORCE_KEY}
+        _sent = set((update_data.get('config') or {})) | set(((update_data.get('config') or {}).get('ai_features') or {}))
+        if _private_keys & _sent:
             if not await private_content.is_full_admin(db, current_user, organization):
                 raise HTTPException(
                     status_code=403,
                     detail="Only a full admin can change who may view private content",
                 )
             private_content_before = await private_content.admins_may_reveal(db, organization.id)
+            enforce_before = await private_content.connectors_enforced(db, organization.id)
 
         if 'config' in update_data and update_data['config']:
             # Use dict() to ensure we have a mutable copy
@@ -706,6 +710,25 @@ class OrganizationSettingsService:
                             )
                     except Exception:
                         pass
+                if enforce_before is not None:
+                    try:
+                        enforce_after = await private_content.connectors_enforced(db, organization.id)
+                        if enforce_after != enforce_before:
+                            await audit_service.log(
+                                db=db,
+                                organization_id=str(organization.id),
+                                action=private_content.AUDIT_ENFORCE_CHANGED,
+                                user_id=str(current_user.id),
+                                resource_type="organization_settings",
+                                resource_id=str(settings.id),
+                                details={"from": enforce_before, "to": enforce_after},
+                            )
+                            if enforce_after:
+                                # Runs that already used a personal connector
+                                # left open until now become private too.
+                                await private_content.backfill_private_runs(db, organization.id)
+                    except Exception:
+                        logger.exception("applying the private-connectors setting to past runs failed")
                 # Policies decide what each provider receives, so each change
                 # gets its own audit entry (ids, names and changed settings only).
                 for _entry in pii_audit_entries:

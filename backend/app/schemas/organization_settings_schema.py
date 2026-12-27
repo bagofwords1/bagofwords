@@ -458,6 +458,13 @@ class OrganizationSettingsConfig(BaseModel):
     # every reveal is written to the audit log. Only a full admin can change
     # it. Enforced in app/services/private_content.py.
     allow_admin_private_content: FeatureConfig = FeatureConfig(value=False, name="Full admins can view private content", description="Runs that use a private connection (a personal mailbox, chat or drive) show their prompt, answer and tool results in Monitoring only to the person who ran them. Turn this on to let full admins reveal such a run, one at a time. Every reveal is written to the audit log, and people see this setting when they sign in to a private connection.", is_lab=False, editable=True)
+    # Off by default. A personal connector (a mailbox, chat, drive or MCP
+    # preset that each person signs in to) starts at the "metadata" monitoring
+    # level and a full admin may change that per connection. When on, every
+    # personal connector is "metadata" whatever its own level says, and the
+    # per-connection choice is locked. Only a full admin can change it.
+    # Enforced in app/services/private_content.py.
+    enforce_private_connectors: FeatureConfig = FeatureConfig(value=False, name="Keep personal connectors private in Monitoring", description="Personal connectors (a mailbox, chat, drive or app that each person signs in to themselves) start private: Monitoring shows other people that a conversation ran, not what it said. Turn this on to enforce that for every personal connector and lock the setting on each connection. Runs that already used one become private too.", is_lab=False, editable=True)
     # Stored visibility is left alone, so turning it back on restores the links.
     # Enforced in app/services/public_sharing_policy.py.
     allow_public_sharing: FeatureConfig = FeatureConfig(value=True, name="Public link sharing", description="Allow dashboards and conversations to be shared with anyone who has the link, including people outside the organization. When off, links that are already public only open for signed-in members of this organization; turning it back on restores them.", is_lab=False, editable=True)

@@ -10865,6 +10865,11 @@ class AgentV2:
                                 _set_action_stage(_inv, "waiting_db_lock_to_start")
                                 async with self._tool_db_lock:
                                     _set_action_stage(_inv, "recording_start")
+                                    # A call that names a private connection makes the
+                                    # run private before it executes: a run stopped or
+                                    # killed mid-call is already closed to other people.
+                                    await self._note_private_content(
+                                        [{"tool_name": tool_name, "tool_input": tool_input}])
                                     # Start tool execution tracking
                                     if tool_execution is None:
                                         tool_execution = await self.project_manager.start_tool_execution_from_models(
@@ -11772,10 +11777,12 @@ class AgentV2:
                             # Every run, not only folder runs: an Auto run has no
                             # pins, so observed use is what lets the console's
                             # agent filter ("runs involving X") find it.
+                            # Second pass, for connections a tool resolved itself
+                            # (used_connection_ids) and tables its result named.
+                            await self._note_private_content(outcomes)
                             from app.services.folder_monitoring import record_used_agents
                             await record_used_agents(self.db, self.current_execution.id, self.data_sources,
                                                      outcomes, self.used_agent_ids)
-                            await self._note_private_content(outcomes)
                             # A tool may have attached an agent (set_report_agents,
                             # create_agent): it is part of the run's exposure now.
                             await self._record_exposure()

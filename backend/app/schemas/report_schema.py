@@ -389,3 +389,7 @@ class ReportDetailSchema(ReportSchema):
     # Whether the viewer may open this conversation's agent trace (the
     # debugger button), by the trace routes' own rules.
     viewer_can_view_trace: bool = False
+    # A run of this conversation used a private connection (a personal
+    # connector): Monitoring shows other people that it ran, not what it
+    # said. Shown to the conversation's owner as a lock.
+    monitoring_private: bool = False

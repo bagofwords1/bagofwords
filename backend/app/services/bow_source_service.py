@@ -82,7 +82,7 @@ DERIVED = {
 # belongs to someone else they read as NULL, in rows, filters, groups and
 # aggregates alike (app/services/private_content.py); the row itself stays.
 CONTENT_COLUMNS = {
-    "runs": {"prompt", "report_title"},
+    "runs": {"prompt", "report_title", "error", "feedback_message"},
     "tool_calls": {"error", "output_preview", "args_preview", "code", "step_id"},
 }
 CONTENT_DERIVED = {"answer", "judge_reasoning"}

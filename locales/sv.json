@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Rader per sida"
     }
   },
+  "reportPrivacy": {
+    "lock": "Privat konversation",
+    "lockHint": "Den här konversationen använde en av dina personliga anslutningar. Övervakning visar andra att den ägde rum, inte vad som sades."
+  },
   "traceModal": {
     "title": "Agentkörning",
     "reportId": "Rapport-ID: {id}",
@@ -4800,6 +4804,10 @@
         "allow_admin_private_content": {
           "name": "Fullständiga administratörer kan se privat innehåll",
           "description": "Körningar som använder en privat anslutning (en personlig brevlåda, chatt eller lagringsyta) visar fråga, svar och verktygsresultat i Övervakning bara för den som körde dem. Slå på det här för att låta fullständiga administratörer visa en sådan körning, en i taget. Varje visning skrivs till granskningsloggen, och användare ser den här inställningen när de loggar in på en privat anslutning."
+        },
+        "enforce_private_connectors": {
+          "name": "Håll personliga kopplingar privata i Övervakning",
+          "description": "Personliga kopplingar (en brevlåda, chatt, enhet eller app som varje person själv loggar in i) börjar som privata: Övervakning visar andra att en konversation ägde rum, inte vad som sades. Slå på detta för att tvinga det för alla personliga kopplingar och låsa inställningen på varje anslutning. Konversationer som redan har använt en blir också privata."
         }
       },
       "retention": {
@@ -6206,7 +6214,8 @@
       "metadataHint": "Övervakning visar vem som körde den, när, vilka verktyg som användes, status och kostnad. Frågan, svaret och verktygens resultat stannar hos den som körde den.",
       "revealOff": "Fullständiga administratörer kan inte öppna de här konversationerna. En fullständig administratör kan ändra det i Inställningar → AI.",
       "revealOn": "Fullständiga administratörer kan visa de här konversationerna en i taget. Varje visning skrivs till granskningsloggen.",
-      "futureRuns": "Gäller konversationer från och med nu. Tidigare behåller den nivå de kördes med.",
+      "futureRuns": "Gäller konversationer från och med nu. De som redan är privata förblir privata.",
+      "enforced": "Din organisation håller personliga kopplingar privata. En fullständig administratör kan ändra det i Inställningar → AI.",
       "saveFailed": "Det gick inte att spara övervakningsinställningen."
     },
     "privacyNote": {

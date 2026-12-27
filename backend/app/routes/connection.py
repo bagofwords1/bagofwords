@@ -621,6 +621,10 @@ async def get_connection(
         alert_emails_enabled=connection.alert_emails_enabled is not False,
         org_alert_emails_enabled=await org_email_enabled(db, str(organization.id)),
         admins_may_reveal_private=await private_content.admins_may_reveal(db, organization.id),
+        monitoring_level_enforced=(
+            private_content.is_personal_connector(connection.type, connection.auth_policy)
+            and await private_content.connectors_enforced(db, organization.id)
+        ),
         **query_limits,
         data_shape=data_shape_for(connection.type),
         catalog_nouns=catalog_nouns_override(connection.type),

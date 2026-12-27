@@ -166,6 +166,10 @@ class ConnectionDetailSchema(BaseModel):
     # The org setting that lets full admins reveal private runs, so the
     # connection form can say who may read them.
     admins_may_reveal_private: bool = False
+    # The organization enforces "metadata" for this connection (a personal
+    # connector while enforce_private_connectors is on): its own level is
+    # overridden and cannot be changed.
+    monitoring_level_enforced: bool = False
     allowed_user_auth_modes: Optional[list] = None
     config: dict  # Non-sensitive connection parameters
     # member_mapped per-user auth: {credential_field: member_attribute_key}

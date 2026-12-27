@@ -948,6 +948,16 @@
 				</span>
 			</div>
 		</div>
+		<!-- A run here used a private connection (a personal connector): tell
+		     its owner what Monitoring shows other people about it. -->
+		<div v-if="report.monitoring_private && isReportOwner" class="mx-auto px-4 mt-2 mb-2 max-w-chat w-full" data-testid="report-private-lock">
+			<div class="text-xs flex items-center">
+				<span class="font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 px-3 py-2 rounded-md flex items-center gap-2" :title="$t('reportPrivacy.lockHint')">
+					<UIcon name="i-heroicons-lock-closed" class="w-4 h-4 shrink-0" />
+					<span>{{ $t('reportPrivacy.lock') }}</span>
+				</span>
+			</div>
+		</div>
 		<div v-if="report.external_platform?.platform_type === 'excel' && !isExcel" class="mx-auto px-4 mt-2 mb-2 max-w-chat w-full">
 			<div class="text-xs flex items-center">
 				<span class="font-medium bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300 px-3 py-2 rounded-md flex items-center gap-2">

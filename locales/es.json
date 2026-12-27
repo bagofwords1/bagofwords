@@ -1925,6 +1925,10 @@
       "rowsPerPage": "Filas por página"
     }
   },
+  "reportPrivacy": {
+    "lock": "Conversación privada",
+    "lockHint": "Esta conversación usó una de sus conexiones personales. Monitorización muestra a los demás que tuvo lugar, no lo que se dijo."
+  },
   "traceModal": {
     "title": "Ejecución del agente",
     "reportId": "ID del informe: {id}",
@@ -5211,6 +5215,10 @@
           "name": "Los administradores totales pueden ver contenido privado",
           "description": "Las ejecuciones que usan una conexión privada (un buzón, chat o unidad personal) muestran su pregunta, respuesta y resultados de herramientas en Monitorización solo a quien las ejecutó. Actívalo para que los administradores totales puedan revelar una de esas ejecuciones cada vez. Cada revelación queda en el registro de auditoría, y las personas ven este ajuste al iniciar sesión en una conexión privada."
         },
+        "enforce_private_connectors": {
+          "name": "Mantener privados los conectores personales en Monitorización",
+          "description": "Los conectores personales (un buzón, chat, unidad o aplicación en los que cada persona inicia sesión por sí misma) empiezan como privados: Monitorización muestra a los demás que hubo una conversación, no lo que se dijo. Actívelo para imponerlo en todos los conectores personales y bloquear el ajuste en cada conexión. Las conversaciones que ya usaron uno también pasan a ser privadas."
+        },
         "mcp_enabled": {
           "name": "MCP",
           "description": "Activa el punto final de Model Context Protocol (MCP) para la integración con asistentes de IA como Cursor, Claude u otros"
@@ -7879,7 +7887,8 @@
       "metadataHint": "Monitorización muestra quién la ejecutó, cuándo, las herramientas usadas, el estado y el coste. La pregunta, la respuesta y los resultados de las herramientas solo los ve quien la ejecutó.",
       "revealOff": "Los administradores totales no pueden abrir estas conversaciones. Un administrador total puede cambiarlo en Configuración → IA.",
       "revealOn": "Los administradores totales pueden revelar estas conversaciones de una en una. Cada revelación queda en el registro de auditoría.",
-      "futureRuns": "Se aplica a las conversaciones a partir de ahora. Las anteriores conservan el nivel con el que se ejecutaron.",
+      "futureRuns": "Se aplica a las conversaciones a partir de ahora. Las que ya son privadas siguen siéndolo.",
+      "enforced": "Su organización mantiene privados los conectores personales. Un administrador completo puede cambiarlo en Configuración → IA.",
       "saveFailed": "No se pudo guardar el ajuste de monitorización."
     },
     "privacyNote": {

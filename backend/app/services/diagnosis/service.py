@@ -318,7 +318,8 @@ class DiagnosisService:
                 "indexed": r.rollup_at is not None,
                 "prompt": "" if withheld else (r.prompt_text or "")[:PROMPT_CHARS],
                 "content_withheld": withheld,
-                "error": (r.error_text or "")[:ERROR_CHARS] or None,
+                # A run's error and the feedback text can quote what it read.
+                "error": None if withheld else (r.error_text or "")[:ERROR_CHARS] or None,
                 "platform": r.platform or "web",
                 "origin_app": request_origin.describe(*origin_of(r), origin_names),
                 "user": {"id": str(r.user_id) if r.user_id else None, "name": r.user_name, "email": r.user_email},
@@ -343,7 +344,7 @@ class DiagnosisService:
                     "context": r.judge_context_score,
                 },
                 "feedback": "positive" if fb == 1 else ("negative" if fb == -1 else "none"),
-                "feedback_message": r.feedback_message,
+                "feedback_message": None if withheld else r.feedback_message,
                 "eval": bool(r.is_eval_run),
                 "matched_tool_call_ids": matched.get(str(r.id), []),
             })

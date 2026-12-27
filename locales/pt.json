@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Linhas por página"
     }
   },
+  "reportPrivacy": {
+    "lock": "Conversa privada",
+    "lockHint": "Esta conversa usou uma das suas conexões pessoais. O Monitoramento mostra aos outros que ela ocorreu, não o que foi dito."
+  },
   "traceModal": {
     "title": "Execução do agente",
     "reportId": "ID do relatório: {id}",
@@ -4800,6 +4804,10 @@
         "allow_admin_private_content": {
           "name": "Administradores totais podem ver conteúdo privado",
           "description": "As execuções que usam uma conexão privada (uma caixa de e-mail, chat ou drive pessoal) mostram a pergunta, a resposta e os resultados das ferramentas no Monitoramento apenas a quem as executou. Ative para permitir que os administradores totais revelem uma dessas execuções, uma de cada vez. Cada revelação fica no registro de auditoria, e as pessoas veem esta configuração ao entrar em uma conexão privada."
+        },
+        "enforce_private_connectors": {
+          "name": "Manter os conectores pessoais privados no Monitoramento",
+          "description": "Os conectores pessoais (uma caixa de correio, chat, drive ou aplicativo em que cada pessoa entra por conta própria) começam privados: o Monitoramento mostra aos outros que uma conversa ocorreu, não o que foi dito. Ative para impor isso a todos os conectores pessoais e bloquear a configuração em cada conexão. As conversas que já usaram um deles também se tornam privadas."
         }
       },
       "retention": {
@@ -6206,7 +6214,8 @@
       "metadataHint": "O Monitoramento mostra quem a executou, quando, as ferramentas usadas, o estado e o custo. A pergunta, a resposta e os resultados das ferramentas ficam com quem a executou.",
       "revealOff": "Os administradores totais não podem abrir estas conversas. Um administrador total pode alterar isso em Configurações → IA.",
       "revealOn": "Os administradores totais podem revelar estas conversas uma de cada vez. Cada revelação fica no registro de auditoria.",
-      "futureRuns": "Aplica-se às conversas a partir de agora. As anteriores mantêm o nível com que foram executadas.",
+      "futureRuns": "Aplica-se às conversas a partir de agora. As que já são privadas continuam privadas.",
+      "enforced": "Sua organização mantém os conectores pessoais privados. Um administrador completo pode alterar isso em Configurações → IA.",
       "saveFailed": "Não foi possível salvar a configuração de monitoramento."
     },
     "privacyNote": {

@@ -221,8 +221,12 @@ async def get_report(report_id: str, db: AsyncSession = Depends(get_async_db), c
     # The debugger button, decided by the trace routes' own rules: the page
     # cannot reproduce them for folder conversations (no pinned agents).
     from app.core.console_access import can_view_report_trace
-    result = ReportDetailSchema(**dict(result), viewer_can_view_trace=await can_view_report_trace(
-        db, organization, current_user, report_id))
+    from app.services import private_content
+    result = ReportDetailSchema(
+        **dict(result),
+        viewer_can_view_trace=await can_view_report_trace(db, organization, current_user, report_id),
+        monitoring_private=await private_content.report_is_private(db, report_id),
+    )
     # Data access evidence: the server served the report to this principal.
     # "served" is the strongest observation available here; client display
     # is not confirmed by a fetch.

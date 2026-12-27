@@ -65,7 +65,7 @@ class CompileContext:
 
 # Fields whose value is run content rather than run metadata; see
 # app/services/private_content.py for what stays visible.
-CONTENT_RUN_FIELDS = frozenset({"report"})
+CONTENT_RUN_FIELDS = frozenset({"report", "error"})
 CONTENT_TOOL_FIELDS = frozenset({"tool.args", "tool.output", "tool.error", "table"})
 
 
@@ -491,16 +491,16 @@ def _id_call_clause(s: str, content_visible):
 
 
 def _text_search(s: str, ctx: CompileContext):
-    # The run's own error is metadata; its prompt and its tool calls' text are content.
+    # The run's error, its prompt and its tool calls' text are all content.
     if ctx.chat_source and is_id(s):
         # An id is looked up where ids live. Searched as prose it matched
         # nothing, and zero rows read as "this id does not exist".
         s = s.lower()
         return or_(_id_run_clause(s), _tool_exists([_id_call_clause(s, _content_visible(ctx))]),
-                   _contains(AE.error_text, s),
+                   and_(_content_visible(ctx), _contains(AE.error_text, s)),
                    and_(_content_visible(ctx), _contains(AE.prompt_text, s)))
     return or_(
-        _contains(AE.error_text, s),
+        and_(_content_visible(ctx), _contains(AE.error_text, s)),
         and_(
             _content_visible(ctx),
             or_(_contains(AE.prompt_text, s), _tool_exists([_contains(TE.error_message, s)])),
@@ -568,6 +568,6 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
             # The BOW source joins the run, so its columns can be read here.
             s = n["s"].lower()
             conds.append(or_(_id_call_clause(s, _content_visible(ctx)), _id_run_clause(s),
-                             _contains(AE.error_text, s),
+                             and_(_content_visible(ctx), _contains(AE.error_text, s)),
                              and_(_content_visible(ctx), _contains(AE.prompt_text, s))))
     return conds
