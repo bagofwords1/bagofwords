@@ -18,6 +18,7 @@ from app.core.embed_auth import viewer_optional
 from app.dependencies import get_async_db
 from app.errors import AppError, ErrorCode
 from app.models.user import User
+from app.services import artifact_approvals
 from app.services import artifact_conversations as conversations
 from app.services.artifact_admission import admit
 from app.streaming.delivery import NO_BUFFER_HEADERS
@@ -41,6 +42,17 @@ class ConversationRename(BaseModel):
 
 class MessageCreate(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
+    # The app's chat shows tool approvals (the SDK's ChatMessages does). Used
+    # only where the viewer's session may answer them (artifact_approvals).
+    approvals: bool = False
+
+
+class ApprovalAnswer(BaseModel):
+    approved: bool
+
+
+def _approvals(request: Request) -> bool:
+    return artifact_approvals.allowed(getattr(request.state, "embed", None))
 
 
 async def _viewer(artifact_id: str, request: Request, db: AsyncSession, user: Optional[User], category: str):
@@ -67,7 +79,8 @@ async def conversation_policy(artifact_id: str, request: Request, db: AsyncSessi
         if e.error_code == ErrorCode.CONVERSATION_UNAVAILABLE.value:
             return {"available": False, "reason": "not_member", "agents": []}
         raise
-    return await conversations.policy(db, artifact, release, organization, user)
+    return {**await conversations.policy(db, artifact, release, organization, user),
+            "approvals": _approvals(request)}
 
 
 @router.get("")
@@ -115,7 +128,8 @@ async def list_messages(artifact_id: str, conversation_id: str, request: Request
                         db: AsyncSession = Depends(get_async_db), user: Optional[User] = Depends(viewer_optional)):
     artifact, _, organization, user = await _viewer(artifact_id, request, db, user, "read")
     thread = await conversations.own(db, artifact, user, conversation_id)
-    return await conversations.messages(db, thread, organization, user, limit=limit, before=before)
+    return await conversations.messages(db, thread, organization, user, limit=limit, before=before,
+                                        approvals=_approvals(request))
 
 
 @router.post("/{conversation_id}/messages")
@@ -123,21 +137,39 @@ async def send_message(artifact_id: str, conversation_id: str, body: MessageCrea
                        db: AsyncSession = Depends(get_async_db), user: Optional[User] = Depends(viewer_optional)):
     """A message, answered by the conversation's agents. Streams NDJSON
     (started, tool, text_delta, text, thinking_delta, thinking, result, then completed or error;
-    completed adds results_incomplete: true when some results are missing)."""
+    completed adds results_incomplete: true when some results are missing).
+    With approvals on, a tool that asks first sends approval (pending, later
+    closed), answered through the approvals route below."""
     from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
     from app.services.completion_service import CompletionService
 
     artifact, release, organization, user = await _viewer(artifact_id, request, db, user, "send")
     thread = await conversations.own(db, artifact, user, conversation_id)
-    context = await conversations.prepare_message(db, artifact, release, organization, user, thread)
+    approvals = bool(body.approvals) and _approvals(request)
+    context = await conversations.prepare_message(db, artifact, release, organization, user, thread,
+                                                  approvals=approvals)
     completion = CompletionCreate(prompt=PromptSchema(content=body.text.strip(), mode="chat", platform="artifact_chat",
                                                       platform_context=context), stream=True)
     sse = await CompletionService().create_completion_stream(db, str(thread.id), completion, user, organization)
     if not isinstance(sse, StreamingResponse):
         raise AppError.conflict(ErrorCode.CONVERSATION_LIMIT, "This conversation is still answering")
     return StreamingResponse(conversations.ndjson(sse.body_iterator, thread_id=str(thread.id),
-                                                  organization_id=str(organization.id)),
+                                                  organization_id=str(organization.id), approvals=approvals),
                              media_type="application/x-ndjson", headers=NO_BUFFER_HEADERS)
+
+
+@router.post("/{conversation_id}/approvals/{approval_id}")
+async def answer_approval(artifact_id: str, conversation_id: str, approval_id: str, body: ApprovalAnswer,
+                          request: Request, db: AsyncSession = Depends(get_async_db),
+                          user: Optional[User] = Depends(viewer_optional)):
+    """The viewer's Allow / Deny on a tool approval of their own conversation,
+    for this one call. An embedded viewer needs the host application's
+    "viewers may approve tool calls" setting."""
+    artifact, _, organization, user = await _viewer(artifact_id, request, db, user, "read")
+    if not _approvals(request):
+        raise AppError.forbidden(ErrorCode.CONVERSATION_UNAVAILABLE, "Approvals are not enabled for this application")
+    thread = await conversations.own(db, artifact, user, conversation_id)
+    return await artifact_approvals.respond(db, thread, organization, user, approval_id, approved=body.approved)
 
 
 @router.post("/{conversation_id}/messages/{message_id}/stop")

@@ -284,8 +284,10 @@ class ToolPolicyService:
         """``watched`` (a person can answer a card), ``granted`` (a hidden
         sub-agent turn of a watched report), ``machine`` (nobody is in the
         loop: scheduled, webhook, eval, API key, an unknown trigger),
-        ``channel`` (a person on Slack/Teams/email, who can't answer a card)
-        or ``nobody`` (no user)."""
+        ``channel`` (a person on Slack/Teams/email or in an app's chat, who
+        can't answer a card) or ``nobody`` (no user). A message a viewer sent
+        in an app's chat that shows approvals is ``watched``
+        (services/artifact_approvals.py); the turns it starts later are not."""
         if runtime_ctx.get("is_eval_run"):
             return "machine"
         from app.core.request_origin import CHANNEL_STARTED
@@ -302,8 +304,13 @@ class ToolPolicyService:
             or (started_via and started_via != CHANNEL_STARTED)
         ):
             return "machine"
-        if runtime_ctx.get("platform") or started_via == CHANNEL_STARTED:
+        if started_via == CHANNEL_STARTED:
             return "channel"
+        if runtime_ctx.get("platform"):
+            from app.services.artifact_approvals import run_shows_approvals
+
+            if not run_shows_approvals(runtime_ctx.get("platform"), runtime_ctx.get("platform_context")):
+                return "channel"
         trigger = getattr(head, "trigger_source", None) if head is not None else None
         if trigger and trigger not in ToolPolicyService.WATCHED_TRIGGERS:
             # eval_run, and any trigger this code does not know, fail closed.

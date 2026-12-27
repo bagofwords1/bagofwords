@@ -3751,7 +3751,10 @@ function _dtDetectDir(cols, rows) {
     rename: 'Rename',
     archive: 'Archive',
     archiveConfirm: 'Archive this conversation?',
-    cancel: 'Cancel'
+    cancel: 'Cancel',
+    approval: 'Approval needed',
+    allow: 'Allow',
+    deny: 'Deny'
   };
   function _chatFill(template, vars) {
     return String(template).replace(/\{(shown|total)\}/g, function(_, k) { return vars && vars[k] != null ? String(vars[k]) : ''; });
@@ -3767,7 +3770,8 @@ function _dtDetectDir(cols, rows) {
       olderMessages: _chatFill(src.olderMessages), jumpToLatest: _chatFill(src.jumpToLatest),
       send: _chatFill(src.send), stop: _chatFill(src.stop), unavailable: _chatFill(src.unavailable), authRequired: _chatFill(src.authRequired),
       conversations: _chatFill(src.conversations), newConversation: _chatFill(src.newConversation), rename: _chatFill(src.rename),
-      archive: _chatFill(src.archive), archiveConfirm: _chatFill(src.archiveConfirm), cancel: _chatFill(src.cancel)
+      archive: _chatFill(src.archive), archiveConfirm: _chatFill(src.archiveConfirm), cancel: _chatFill(src.cancel),
+      approval: _chatFill(src.approval), allow: _chatFill(src.allow), deny: _chatFill(src.deny)
     };
   }
   function _chatUnique(values) { return Array.from(new Set(values)); }
@@ -3929,7 +3933,38 @@ function _dtDetectDir(cols, rows) {
     muted: 'flex items-center gap-2 text-xs text-ink-3'
   };
 
-  // <ChatMessage message={m} showTools showResults showThinking={false} labels={...} className />
+  // A tool asks before it runs: what it is about, then Allow / Deny for this
+  // one call. `onAnswer(id, approved)` returns a promise; the buttons wait on it.
+  function _ChatApproval(props) {
+    var a = props.approval, L = props.L;
+    var _b = React.useState(false), busy = _b[0], setBusy = _b[1];
+    var alive = React.useRef(true);
+    React.useEffect(function() { alive.current = true; return function() { alive.current = false; }; }, []);
+    function answer(approved) {
+      if (busy || typeof props.onAnswer !== 'function') return;
+      setBusy(true);
+      Promise.resolve().then(function() { return props.onAnswer(a.id, approved); })
+        .then(function() {}, function() {}).then(function() { if (alive.current) setBusy(false); });
+    }
+    var label = _chatLabelOf(props.label) || _chatLabelOf(a.title) || _chatLabelOf(a.name);
+    var can = typeof props.onAnswer === 'function';
+    return h('div', { 'data-testid': 'bow-chat-approval', 'data-approval-id': a.id, role: 'group', 'aria-label': L.approval,
+      className: LEGACY ? 'space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700' : 'space-y-2 rounded-card border border-line p-3' }, [
+      h('p', { key: 'h', dir: 'auto', className: CHAT.title }, L.approval),
+      label ? h('p', { key: 't', dir: 'auto', 'data-testid': 'bow-chat-approval-title', className: 'text-sm ' + CHAT_MSG.text }, label) : null,
+      _chatLabelOf(a.summary) ? h('p', { key: 's', dir: 'auto', className: CHAT.note }, a.summary) : null,
+      _chatLabelOf(a.details) ? h('details', { key: 'd', className: CHAT.note }, [
+        h('summary', { key: 's', className: 'cursor-pointer select-none' }, L.toolDetails),
+        h('pre', { key: 'p', dir: 'ltr', className: 'mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs' }, a.details)
+      ]) : null,
+      can ? h('div', { key: 'b', className: 'flex flex-wrap gap-2' }, [
+        h('button', { key: 'y', type: 'button', disabled: busy, 'data-testid': 'bow-chat-approval-allow', className: CHAT_THREADS.confirm, onClick: function() { answer(true); } }, L.allow),
+        h('button', { key: 'n', type: 'button', disabled: busy, 'data-testid': 'bow-chat-approval-deny', className: CHAT_THREADS.cancel, onClick: function() { answer(false); } }, L.deny)
+      ]) : null
+    ]);
+  }
+
+  // <ChatMessage message={m} showTools showResults showThinking={false} labels={...} onApproval={chat.approve} className />
   var ChatMessage = React.memo(function ChatMessage(props) {
     props = props || {};
     var m = props.message;
@@ -4008,6 +4043,12 @@ function _dtDetectDir(cols, rows) {
         ]));
       }
     });
+    // Only while the answer runs: a finished, failed or stopped one asks nothing.
+    if (running && Array.isArray(m.approvals)) m.approvals.forEach(function(a) {
+      if (!a || typeof a !== 'object' || a.id == null) return;
+      var named = typeof props.toolLabel === 'function' ? props.toolLabel(a) : null;
+      kids.push(h(_ChatApproval, { key: 'approval-' + a.id, approval: a, L: L, label: named, onAnswer: props.onApproval }));
+    });
     var results = props.showResults === false || !Array.isArray(m.results) ? [] : m.results;
     results.forEach(function(r, i) {
       kids.push(h(ChatResult, { key: 'r-' + (r && r.id != null ? r.id : i), result: r, labels: props.labels }));
@@ -4075,6 +4116,7 @@ function _dtDetectDir(cols, rows) {
       timeline: Array.isArray(m.timeline) ? m.timeline : [],
       steps: Array.isArray(m.steps) ? m.steps : [],
       tools: Array.isArray(m.tools) ? m.tools : [], results: Array.isArray(m.results) ? m.results : [],
+      approvals: Array.isArray(m.approvals) ? m.approvals : [],
       results_incomplete: !!m.results_incomplete };
   }
   function _chatSameResult(a, b) {
@@ -4317,7 +4359,8 @@ function _dtDetectDir(cols, rows) {
       run: null, gen: 0, mounted: false, load: null, policyWait: null, convId: null, policy: null, create: null,
       held: {}, readSeq: 0, readFloor: 0, timer: null, count: 0, seq: 0, createdIds: {},
       errSeq: 0, errShown: false, before: null, olderLoad: null, messages: [], conversations: [],
-      renames: {}, renameSeq: 0, confirmed: {}, confirmedSeq: {}, archived: {}, listTimer: null, listCount: 0, olderErr: null, touched: false
+      renames: {}, renameSeq: 0, confirmed: {}, confirmedSeq: {}, archived: {}, listTimer: null, listCount: 0, olderErr: null, touched: false,
+      approvalViews: 0
     };
     // `errSeq` counts every applied change of `error` (set or clear);
     // `errShown` mirrors whether one is shown now.
@@ -4542,6 +4585,18 @@ function _dtDetectDir(cols, rows) {
           items[run.assistantId] = { tools: run.tools };
           break;
         }
+        case 'approval': {
+          // pending: a tool waits for the viewer; closed: it moved on.
+          if (ev.id == null) return;
+          var rest = run.approvals.filter(function(x) { return x.id !== ev.id; });
+          if (ev.status === 'pending') {
+            var asked = {}; for (var ak in ev) if (ak !== 'type' && ak !== 'status') asked[ak] = ev[ak];
+            rest.push(asked);
+          } else if (rest.length === run.approvals.length) return;
+          run.approvals = rest;
+          items[run.assistantId] = { approvals: run.approvals };
+          break;
+        }
         case 'result': {
           var r = {}; for (var k in ev) if (k !== 'type') r[k] = ev[k];
           if (r.id != null && run.results.some(function(x) { return x.id === r.id; })) return;
@@ -4637,7 +4692,7 @@ function _dtDetectDir(cols, rows) {
       run.phase = 'streaming';
       var error = null;
       try {
-        var stream = conv.send(convId, text, { signal: run.controller.signal });
+        var stream = conv.send(convId, text, { signal: run.controller.signal, approvals: showsApprovals() });
         for await (var ev of stream) applyEvent(run, ev);
       } catch (e) { error = e; }
       var ours = run.controller.signal.aborted;
@@ -4661,6 +4716,37 @@ function _dtDetectDir(cols, rows) {
       endRun(run);
     }
 
+    // Whether this chat draws tool approvals: a mounted ChatMessages (it
+    // registers itself) or useConversation({approvals:true}) for an app that
+    // draws its own; and the viewer's session may answer them here.
+    function showsApprovals() {
+      return (c.approvalViews > 0 || c.opts.approvals === true) && !!c.policy && c.policy.approvals === true;
+    }
+    // Allow (default) or deny one approval of the open conversation, for that
+    // one call. It leaves the message at once; a failure shows as `error` and
+    // the approval comes back with the next history read while it still waits.
+    c.approve = function(approvalId, approved) {
+      var conv = _chatConv(), id = c.convId, gen = c.gen;
+      if (!conv || typeof conv.approve !== 'function' || !id || approvalId == null || !c.mounted) return Promise.resolve();
+      return Promise.resolve().then(function() { return conv.approve(id, approvalId, approved !== false); }).then(function() {
+        var run = c.run, items = {};
+        if (run) run.approvals = run.approvals.filter(function(x) { return x.id !== approvalId; });
+        c.messages.forEach(function(m) {
+          if (!m || !Array.isArray(m.approvals) || !m.approvals.some(function(x) { return x && x.id === approvalId; })) return;
+          items[m.id] = { approvals: m.approvals.filter(function(x) { return !x || x.id !== approvalId; }) };
+        });
+        put({ type: 'apply', items: items }, gen);
+      }, function(e) {
+        put({ type: 'apply', patch: { error: _chatError(e) } }, gen);
+      });
+    };
+    // ChatMessages registers itself here (it gets `approve` as chat.approve).
+    c.approve.view = function() {
+      c.approvalViews++;
+      var gone = false;
+      return function() { if (!gone) { gone = true; c.approvalViews--; } };
+    };
+
     c.send = function(text) {
       c.touched = true;
       var t = text == null ? '' : String(text).trim();
@@ -4676,7 +4762,7 @@ function _dtDetectDir(cols, rows) {
       var run = { gen: c.gen, convId: null, messageId: null, controller: new AbortController(), phase: 'queued',
         terminal: null, stopWanted: false, stopSent: false, started: false,
         userLocalId: 'local-' + (++c.seq), assistantLocalId: 'local-' + (++c.seq), assistantId: null,
-        timeline: [], blocks: {}, order: [], thoughts: {}, thoughtOrder: [], tools: [], results: [] };
+        timeline: [], blocks: {}, order: [], thoughts: {}, thoughtOrder: [], tools: [], results: [], approvals: [] };
       run.assistantId = run.assistantLocalId;
       c.run = run;
       cancelTimer();
@@ -4938,7 +5024,7 @@ function _dtDetectDir(cols, rows) {
       policy: state.policy, loading: state.loading, sending: state.sending, answering: _chatAnswering(state), error: state.error,
       hasOlder: state.hasOlder, loadingOlder: state.loadingOlder,
       send: c.send, stop: c.stop, select: c.select, newConversation: c.newConversation, reload: c.reload,
-      loadOlder: c.loadOlder, rename: c.rename, archive: c.archive
+      loadOlder: c.loadOlder, rename: c.rename, archive: c.archive, approve: c.approve
     };
   }
   window.useConversation = useConversation;
@@ -5375,6 +5461,9 @@ function _dtDetectDir(cols, rows) {
   function ChatMessages(props) {
     props = props || {};
     var chat = props.chat && typeof props.chat === 'object' ? props.chat : null;
+    // This list draws tool approvals, so its messages may be sent with them on.
+    var approvalView = chat && typeof chat.approve === 'function' && typeof chat.approve.view === 'function' ? chat.approve.view : null;
+    React.useEffect(function() { return approvalView ? approvalView() : undefined; }, [approvalView]);
     var labelsKey = JSON.stringify(props.labels || null);
     var labels = React.useMemo(function() { return props.labels; }, [labelsKey]);
     var rootRef = React.useRef(null), innerRef = React.useRef(null);
@@ -5491,7 +5580,7 @@ function _dtDetectDir(cols, rows) {
     messages.forEach(function(m, i) {
       if (!m || typeof m !== 'object') return;
       kids.push(h('div', { key: m.id != null ? 'm-' + m.id : 'i-' + i, 'data-testid': 'bow-chat-row', 'data-message-id': m.id },
-        h(ChatMessage, { message: m, labels: labels, showTools: props.showTools, showResults: props.showResults, showThinking: props.showThinking, toolLabel: props.toolLabel })));
+        h(ChatMessage, { message: m, labels: labels, showTools: props.showTools, showResults: props.showResults, showThinking: props.showThinking, toolLabel: props.toolLabel, onApproval: chat.approve })));
     });
     if (chat.loading && !messages.length) {
       kids.push(h('div', { key: 'loading', 'data-testid': 'bow-chat-loading', className: 'flex justify-center py-6' }, h(_LoadingSpinner, { size: 20 })));

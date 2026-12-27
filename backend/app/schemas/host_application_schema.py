@@ -64,6 +64,7 @@ class HostApplicationCreate(BaseModel):
     identity_source: Optional[str] = None
     create_users: bool = False
     new_user_role: NewUserRole = "app_user"
+    allow_tool_approvals: bool = False
     issuer: Optional[str] = Field(default=None, max_length=255)
     audience: Optional[str] = Field(default=None, max_length=255)
     enabled: bool = True
@@ -93,6 +94,7 @@ class HostApplicationUpdate(BaseModel):
     identity_source: Optional[str] = None
     create_users: Optional[bool] = None
     new_user_role: Optional[NewUserRole] = None
+    allow_tool_approvals: Optional[bool] = None
     issuer: Optional[str] = Field(default=None, max_length=255)
     audience: Optional[str] = Field(default=None, max_length=255)
     enabled: Optional[bool] = None
@@ -118,6 +120,7 @@ class HostApplicationSchema(BaseModel):
     identity_source: Optional[str] = None
     create_users: bool
     new_user_role: NewUserRole = "app_user"
+    allow_tool_approvals: bool = False
     issuer: Optional[str] = None
     audience: Optional[str] = None
     key_fingerprint: Optional[str] = None

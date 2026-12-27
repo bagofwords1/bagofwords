@@ -10132,6 +10132,8 @@
   "hostApps": {
     "newUserRole": "Le nuove persone entrano come",
     "newUserRoleHelp": "Per gli account creati accedendo tramite questa applicazione. Chi ha già un account mantiene il proprio ruolo.",
+    "toolApprovals": "Gli utenti possono approvare le chiamate agli strumenti",
+    "toolApprovalsHelp": "Quando uno strumento chiede l'autorizzazione prima di essere eseguito, chi usa un'app incorporata vede Consenti / Nega nella chat dell'app e decide solo per quella chiamata. Disattivato: gli strumenti che chiedono l'autorizzazione vengono rifiutati nelle app incorporate.",
     "newUserRoleApp": "Utente app",
     "newUserRoleAppHelp": "Può usare le app condivise con lui, non l'area di lavoro.",
     "newUserRoleMember": "Membro",

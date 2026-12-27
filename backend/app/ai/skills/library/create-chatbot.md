@@ -3,7 +3,7 @@ key: create-chatbot
 title: Build a chat assistant
 description: Use when building or editing an agent-powered chatbot artifact, embedded assistant, or branded chat widget for an ERP, ServiceNow, or another app.
 category: dashboard
-version: "1.1"
+version: "1.2"
 order: 27
 default_enabled: true
 modes: [chat]
@@ -135,6 +135,26 @@ verification output before editing again; an uploaded reference image is not
 proof of the current version's state. Finish with the artifact link, what works,
 and any remaining publishing or host setup. Do not promise an embed is ready
 until its real integration has been exercised.
+
+### Tool approvals
+
+A connector tool whose policy is "ask" pauses for the viewer. `ChatMessages`
+shows that as an Allow / Deny card for that one call, with nothing to build,
+when `chat.policy.approvals` is true: always for an app opened inside BOW; for
+an embedded app only after an administrator turns on "Viewers can approve tool
+calls" in the connected application's Embedding settings. Where it is false,
+or the chat has no `ChatMessages`, a tool that asks is refused instead, so say
+that the action needs that setting rather than promising it. Translate
+`labels.approval`, `labels.allow` and `labels.deny`. A custom message
+list opts in with `useConversation({approvals: true})`, renders
+`message.approvals` (`{id, tool, name, title, summary, details, effect}`) of
+the in-progress message, and calls `chat.approve(id, true | false)`. With raw
+`bow.conversations`, send with `{approvals: true}`, handle `approval` events
+(`status: 'pending'` to show, `'closed'` to remove) and answer with
+`bow.conversations.approve(conversationId, id, approved)`. Answer only on the
+viewer's own click: never approve automatically, by default, or on a timer.
+Reviews of built-in tools (lists, broadcasts, sandboxes) have no card in an
+app and end unanswered.
 
 ### Tool presentation and loading
 

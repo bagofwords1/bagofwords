@@ -10132,6 +10132,8 @@
   "hostApps": {
     "newUserRole": "Nya personer går med som",
     "newUserRoleHelp": "För konton som skapas vid inloggning via den här applikationen. De som redan har ett konto behåller sin roll.",
+    "toolApprovals": "Användare kan godkänna verktygsanrop",
+    "toolApprovalsHelp": "När ett verktyg frågar innan det körs ser den som använder en inbäddad app Tillåt / Neka i appens chatt och bestämmer för just det anropet. Av: verktyg som frågar nekas i inbäddade appar.",
     "newUserRoleApp": "Appanvändare",
     "newUserRoleAppHelp": "Kan använda apparna som delats med hen, inte arbetsytan.",
     "newUserRoleMember": "Medlem",

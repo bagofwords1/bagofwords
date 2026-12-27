@@ -168,3 +168,29 @@ class TestIsInteractiveRun:
     def test_scheduled_run_is_not_interactive(self):
         ctx = self._ctx(head_completion=_FakeCompletion(scheduled_prompt_id="sp1"))
         assert ToolPolicyService.is_interactive_run(ctx) is False
+
+    def test_an_app_message_is_interactive_only_when_sent_with_approvals(self):
+        """An app's chat can answer an approval card only for a message the
+        server marked so (services/artifact_approvals.py)."""
+        app, on = {"surface": "app"}, {"surface": "app", "approvals": True}
+
+        def interactive(**ctx):
+            return ToolPolicyService.is_interactive_run(self._ctx(**ctx))
+
+        assert interactive(platform="artifact_chat", platform_context=on) is True
+        assert interactive(platform="artifact_chat", platform_context=app) is False
+        # The mark means nothing elsewhere: the dashboard's chat bubble
+        # (no app surface), another channel, or a truthy value that is not True.
+        assert interactive(platform="artifact_chat", platform_context={"approvals": True}) is False
+        assert interactive(platform="slack", platform_context=on) is False
+        assert interactive(platform="artifact_chat", platform_context={**app, "approvals": "yes"}) is False
+
+    def test_a_turn_started_later_by_an_app_message_is_not_interactive(self):
+        """A wake or sub-agent turn of an app conversation runs with nobody
+        at the card, whatever the message that started it allowed."""
+        head = _FakeCompletion()
+        head.started_via = "channel"
+        ctx = self._ctx(platform="artifact_chat", platform_context={"surface": "app", "approvals": True},
+                        head_completion=head)
+        assert ToolPolicyService.is_interactive_run(ctx) is False
+        assert ToolPolicyService.report_grants_apply(ctx) is False

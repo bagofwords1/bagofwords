@@ -11407,6 +11407,8 @@
     "backendExampleHelp": "Firma una aserción por cada inicio de sesión, para el usuario con sesión en tu aplicación:",
     "newUserRole": "Las personas nuevas se unen como",
     "newUserRoleHelp": "Para las cuentas creadas al iniciar sesión a través de esta aplicación. Quienes ya tienen una cuenta conservan su rol.",
+    "toolApprovals": "Los usuarios pueden aprobar llamadas a herramientas",
+    "toolApprovalsHelp": "Cuando una herramienta pide permiso antes de ejecutarse, quien usa una app integrada ve Permitir / Denegar en el chat de la app y decide solo para esa llamada. Desactivado: las herramientas que piden permiso se rechazan en las apps integradas.",
     "newUserRoleApp": "Usuario de aplicaciones",
     "newUserRoleAppHelp": "Puede usar las aplicaciones compartidas con él, no el espacio de trabajo.",
     "newUserRoleMember": "Miembro",

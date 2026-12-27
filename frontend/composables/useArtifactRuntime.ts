@@ -215,10 +215,11 @@ export function useArtifactRuntime(getContext: () => RuntimeContext) {
             case 'archive': path=`/conversations${conv}`; verb='DELETE'; break
             case 'messages': path=`/conversations${conv}/messages${query({limit:a.limit,before:a.before})}`; verb='GET'; break
             case 'stop': path=`/conversations${conv}/messages/${segment(a.messageId)}/stop`; break
+            case 'approve': path=`/conversations${conv}/approvals/${segment(a.approvalId)}`; body=JSON.stringify({approved:a.approved === true}); break
             default: throw new Error('Unsupported operation')
           }
           if (!conv && !['policy','list','create'].includes(a.op)) throw new Error('Invalid conversation')
-        } else if(method === 'conversationSend') { path=`/conversations/${segment(a.id)}/messages`; body=JSON.stringify({text:String(a.text || '')}) }
+        } else if(method === 'conversationSend') { path=`/conversations/${segment(a.id)}/messages`; body=JSON.stringify({text:String(a.text || ''),approvals:a.approvals === true}) }
         else throw new Error('Unsupported operation')
         const response = method === 'upload' ? await new Promise<Response>((resolve,reject)=>{
           const xhr = new XMLHttpRequest()

@@ -10132,6 +10132,8 @@
   "hostApps": {
     "newUserRole": "Novas pessoas entram como",
     "newUserRoleHelp": "Para contas criadas ao entrar por este aplicativo. Quem já tem uma conta mantém sua função.",
+    "toolApprovals": "Os utilizadores podem aprovar chamadas de ferramentas",
+    "toolApprovalsHelp": "Quando uma ferramenta pede autorização antes de ser executada, quem usa uma app incorporada vê Permitir / Recusar no chat da app e decide apenas para essa chamada. Desativado: as ferramentas que pedem autorização são recusadas nas apps incorporadas.",
     "newUserRoleApp": "Usuário de aplicativos",
     "newUserRoleAppHelp": "Pode usar os aplicativos compartilhados com ele, não o espaço de trabalho.",
     "newUserRoleMember": "Membro",

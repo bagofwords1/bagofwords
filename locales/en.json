@@ -11425,6 +11425,8 @@
     "backendExampleHelp": "Sign one assertion per sign-in, for the user your application has signed in:",
     "newUserRole": "New people join as",
     "newUserRoleHelp": "For accounts created by signing in through this application. People who already have an account keep their role.",
+    "toolApprovals": "Viewers can approve tool calls",
+    "toolApprovalsHelp": "When a tool asks before it runs, the person using an embedded app sees Allow / Deny in the app's chat and decides for that one call. Off: tools that ask are refused in embedded apps.",
     "newUserRoleApp": "App user",
     "newUserRoleAppHelp": "Can use the apps shared with them, not the workspace.",
     "newUserRoleMember": "Member",

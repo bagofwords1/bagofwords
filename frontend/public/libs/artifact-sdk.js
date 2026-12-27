@@ -161,6 +161,7 @@ if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
     if (args.op === 'archive') { fixtureThreads.delete(args.id); return null; }
     if (args.op === 'messages') return {items:thread.messages.map(function(m){return m.results?Object.assign({},m,{results:fixtureResults(m.id)}):m;}),next_before:null};
     if (args.op === 'stop') return {id:args.messageId,status:'stopped'};
+    if (args.op === 'approve') return {id:args.approvalId,approved:args.approved === true};
     throw sdkError({code:'UNAVAILABLE',message:'Unsupported fixture operation'});
   }
   function request(method, args, options) {
@@ -318,7 +319,11 @@ if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
       archive: function (id, opts) { return request('conversations',{op:'archive',id:id},opts); },
       messages: function (id, opts) { opts = opts || {}; return request('conversations',{op:'messages',id:id,limit:opts.limit,before:opts.before},opts); },
       stop: function (id, messageId, opts) { return request('conversations',{op:'stop',id:id,messageId:messageId},opts); },
-      send: function (id, text, opts) { return streamOf('conversationSend',{id:id,text:text},opts,600000); }
+      // A tool that asks first sends an `approval` event when the message was
+      // sent with {approvals:true} (the app shows them) and policy().approvals
+      // is true; answer it for that one call with approve().
+      approve: function (id, approvalId, approved, opts) { return request('conversations',{op:'approve',id:id,approvalId:approvalId,approved:approved !== false},opts); },
+      send: function (id, text, opts) { return streamOf('conversationSend',{id:id,text:text,approvals:!!(opts && opts.approvals)},opts,600000); }
     },
     ai: { stream: function (operation, input, opts) { return streamOf('ai',{operation:operation,input:input},opts); } }
   };

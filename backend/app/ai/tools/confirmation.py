@@ -93,6 +93,14 @@ async def stream_user_confirmation(
     """
     from uuid import uuid4
     from app.ai.tools.schemas.events import ToolConfirmationEvent, ToolProgressEvent
+    from app.services.conversation_surface import is_app_conversation
+
+    # An app's own chat has no card for a built-in tool's review (it shows
+    # connector tool approvals only), so nobody could answer: end as an
+    # unanswered review at once instead of holding the answer for the timeout.
+    if is_app_conversation(runtime_ctx.get("platform_context")):
+        result.update(response=None, approved=False, timed_out=True, resolved_by_name=None)
+        return
     from app.services.tool_confirmation_service import ToolConfirmationService
 
     db = runtime_ctx.get("db")
