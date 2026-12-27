@@ -633,7 +633,11 @@ def test_monitoring_source_gives_the_owner_their_own_content(world):
 
 
 @pytest.mark.parametrize("who", OTHERS)
-@pytest.mark.parametrize("query", ["tool.output:narwhal", "tool.args:wombat", "tool.error:Axolotl", "zebrafish"])
+@pytest.mark.parametrize("query", [
+    "tool.output:narwhal", "tool.args:wombat", "tool.error:Axolotl", "zebrafish",
+    # A group of call terms names one call, like a single term does.
+    "(tool.output:narwhal OR tool.args:wombat)", "tool:search_email (tool.args:wombat OR tool.args:nomatchatall)",
+])
 def test_monitoring_source_search_cannot_probe_private_content(world, who, query):
     """tool.output reads each call's full result; none of a private run's is read."""
     w = world
