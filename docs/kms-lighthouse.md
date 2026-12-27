@@ -140,14 +140,16 @@ and BOW signs each person in with it, by the email they log in to BOW with.
   wrong secret key, or a wrong hash formula. The refusal is remembered for 15
   minutes on a status-only row (no secret); **Check access** in the connection's
   detail dialog retries at once.
-- **Hash formula** (`hash_formula`). The PDF does not give the formula, so the
-  connection offers six: HMAC-MD5 or HMAC-SHA256 keyed with the secret key over
-  `secret key + email + timestamp` or `email + timestamp`, HMAC-MD5 over
-  `name + secret key + email + timestamp` (the member's BOW display name, also
-  sent as `name`), and plain MD5 over `email + secret key + timestamp`. The parts
-  are joined with no separator, the timestamp is Unix seconds, and the result is
-  lower-case hex. The default is HMAC-MD5 over `secret key + email + timestamp`.
-  None is confirmed by KMS: pick the one a Test connection accepts.
+- **Hash formula** (`hash_formula`). KMS's integration notes give the formula:
+  HMAC-SHA256 of the string `email:timestamp`, keyed with the secret key (a
+  GUID), where the timestamp is Unix seconds as text. That is the default, and
+  the hash is sent as lower-case hex. The Public API document itself does not
+  state the formula, so six others stay selectable in case a tenant answers
+  differently: HMAC-MD5 or HMAC-SHA256 keyed with the secret key over
+  `secret key + email + timestamp` or `email + timestamp` (no separator),
+  HMAC-MD5 over `name + secret key + email + timestamp` (the member's BOW display
+  name, also sent as `name`), and plain MD5 over `email + secret key + timestamp`.
+  The default has not been run against a real tenant yet.
 - **One hash per login.** Every login builds a new hash from a new timestamp (one
   second later when the same second was already used), so a hash is never sent
   twice.
@@ -668,8 +670,8 @@ KMS-specific follow-ups:
 
 ## Not supported
 
-- A hash formula outside the six offered (see
-  [Secret key sign-in](#secret-key-sign-in)): KMS has not published its formula.
+- A hash formula outside the seven offered (see
+  [Secret key sign-in](#secret-key-sign-in)).
 - A content (full-text) index: a person's file list holds titles and folders only.
 - KMS AI answers (`/ai_answers`), suggest, categories, and global filters as a
   search option (Test connection only uses that call to check Layout ID).

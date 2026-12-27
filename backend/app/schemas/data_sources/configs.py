@@ -4274,11 +4274,15 @@ class GatewayHeadersConfig(BaseModel):
 
 
 # KMS Lighthouse (knowledge articles and decision-tree scenarios, read-only file connector).
-# The hash login (POST /freshdesk/login) of the KMS Public API takes a hash
-# whose formula KMS has not published. These are the candidates an admin can
-# choose between; the id names the algorithm and the order of the hashed parts
-# (the keyed ones use the secret key as the HMAC key).
+# The hash login (POST /freshdesk/login) of the KMS Public API takes a hash.
+# KMS's integration notes give the formula: HMAC-SHA256 of "email:timestamp",
+# keyed with the secret key (a GUID). That is the default. The Public API
+# document does not state it, so the other candidates stay selectable for a
+# tenant that answers differently; the id names the algorithm and the order of
+# the hashed parts (the keyed ones use the secret key as the HMAC key).
 KMS_HASH_FORMULAS = {
+    # The one KMS documents: HMAC-SHA256 of "email:timestamp", keyed with the secret.
+    "hmac_sha256_email_colon_ts": "HMAC-SHA256: email:timestamp (KMS documentation)",
     "hmac_md5_secret_email_ts": "HMAC-MD5: secret key + email + timestamp",
     "hmac_md5_name_secret_email_ts": "HMAC-MD5: name + secret key + email + timestamp",
     "hmac_md5_email_ts": "HMAC-MD5: email + timestamp",
@@ -4286,7 +4290,7 @@ KMS_HASH_FORMULAS = {
     "hmac_sha256_email_ts": "HMAC-SHA256: email + timestamp",
     "md5_email_secret_ts": "MD5: email + secret key + timestamp",
 }
-KMS_DEFAULT_HASH_FORMULA = "hmac_md5_secret_email_ts"
+KMS_DEFAULT_HASH_FORMULA = "hmac_sha256_email_colon_ts"
 
 
 class KmsLighthouseConfig(GatewayHeadersConfig):
@@ -4332,8 +4336,8 @@ class KmsLighthouseConfig(GatewayHeadersConfig):
     hash_formula: str = Field(
         KMS_DEFAULT_HASH_FORMULA, title="Hash formula",
         description=(
-            "How the login hash is built for each person. Change it only if Test connection is refused: "
-            "each test sends one login."
+            "How the login hash is built for each person. The default is the formula KMS documents. "
+            "Change it only if Test connection is refused: each test sends one login."
         ),
         json_schema_extra={
             "ui:type": "select", "enum": list(KMS_HASH_FORMULAS), "ui:enumLabels": dict(KMS_HASH_FORMULAS),

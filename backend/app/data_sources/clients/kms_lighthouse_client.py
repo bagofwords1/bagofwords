@@ -225,6 +225,7 @@ def _hmac_hex(algorithm, key: str, *parts: str) -> str:
 # ``KMS_HASH_FORMULAS`` ids -> hash of (secret key, name, email, timestamp), every part text.
 # The keyed formulas use the secret key as the HMAC key; all answer lower-case hex.
 _HASHERS = {
+    "hmac_sha256_email_colon_ts": lambda secret, name, email, ts: _hmac_hex(hashlib.sha256, secret, email, ":", ts),
     "hmac_md5_secret_email_ts": lambda secret, name, email, ts: _hmac_hex(hashlib.md5, secret, secret, email, ts),
     "hmac_md5_name_secret_email_ts": lambda secret, name, email, ts: _hmac_hex(
         hashlib.md5, secret, name, secret, email, ts),

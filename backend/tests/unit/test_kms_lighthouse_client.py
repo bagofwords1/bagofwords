@@ -676,3 +676,12 @@ def test_only_the_secret_key_sign_in_keeps_a_file_list(kms):
     assert token_client(kms, index_mode="metadata").get_schemas() == []
     # The cap bounds the walk.
     assert len(key_client(kms, index_mode="metadata", max_catalog_objects=3).get_schemas()) == 3
+
+
+def test_the_documented_formula_is_the_default_and_matches_a_known_value():
+    # KMS's integration notes: HMAC-SHA256 of "email:timestamp", keyed with the secret (a GUID).
+    # The expected value was computed outside this code, with `openssl dgst -sha256 -hmac`.
+    assert kc.KMS_DEFAULT_HASH_FORMULA == "hmac_sha256_email_colon_ts"
+    assert kc.kms_login_hash(kc.KMS_DEFAULT_HASH_FORMULA, "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "Dana Levi",
+                             "dana@example.com", 1798400000) == (
+        "5ba02f25d5599fa6d77163dbf3867617a48c453e04883dde0eac8343826f4bd3")

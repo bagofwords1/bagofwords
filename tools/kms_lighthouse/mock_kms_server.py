@@ -9,9 +9,9 @@ Public API Documentation 5.0 and the public username/password login:
   POST {PREFIX}/freshdesk/login?timezone&hash&email&timestamp
                                             the PDF's documented login: data.token for the user with that
                                             email (EMAILS), when ``hash`` is the STATE["hash_formula"] hash
-                                            of SECRET_KEY, the email and the timestamp. The PDF does not
-                                            give the formula, so the mock accepts one of HASH_FORMULAS at a
-                                            time. A hash is accepted once (STATE["hash_single_use"]) and
+                                            of SECRET_KEY, the email and the timestamp. KMS's notes give
+                                            HMAC-SHA256 of "email:timestamp" (the default); the mock accepts
+                                            one of HASH_FORMULAS at a time. A hash is accepted once (STATE["hash_single_use"]) and
                                             only within STATE["hash_max_age"] seconds of the timestamp.
   GET  {PREFIX}/sessionInfo                 data.userId, data.userFullName, data.username
   GET  {PREFIX}/cm/tree/branch/view         ?parentId; ids and statuses are strings
@@ -425,6 +425,8 @@ def _hmac(algorithm, parts):
 
 # formula -> hash of (secret, name, email, timestamp); every part is text.
 HASH_FORMULAS = {
+    # The formula KMS's integration notes give: HMAC-SHA256 of "email:timestamp", keyed with the secret.
+    "hmac_sha256_email_colon_ts": lambda secret, name, email, ts: _hmac(hashlib.sha256, (email, ":", ts)),
     "hmac_md5_secret_email_ts": lambda secret, name, email, ts: _hmac(hashlib.md5, (secret, email, ts)),
     "hmac_md5_name_secret_email_ts": lambda secret, name, email, ts: _hmac(hashlib.md5, (name, secret, email, ts)),
     "hmac_md5_email_ts": lambda secret, name, email, ts: _hmac(hashlib.md5, (email, ts)),
@@ -513,7 +515,7 @@ _DEFAULTS = {
     "top_level_status": None,        # None | an HTTP status: the tree call with no parentId answers it
     "layout_status": None,           # None | an HTTP status: /search/global/filters answers it, no body
     "last_filters_layout": None,     # the layoutId of the last /search/global/filters call
-    "hash_formula": "hmac_md5_secret_email_ts",   # the one HASH_FORMULAS entry /freshdesk/login accepts
+    "hash_formula": "hmac_sha256_email_colon_ts",   # the one HASH_FORMULAS entry /freshdesk/login accepts
     "hash_single_use": True,         # True: a hash that was accepted once is refused afterwards
     "hash_max_age": 300,             # seconds a hash login's timestamp may differ from the server's clock
     "hash_logins": [],               # {"email", "timestamp", "name", "accepted"} of every /freshdesk/login
@@ -1077,7 +1079,7 @@ def main():
                         help="let the hash login sign EMAIL in as mock user USER (repeatable), e.g. to match "
                              "the emails of a sandbox's BOW users")
     parser.add_argument("--hash-formula", choices=sorted(HASH_FORMULAS),
-                        help="the hash formula /freshdesk/login accepts (default hmac_md5_secret_email_ts)")
+                        help="the hash formula /freshdesk/login accepts (default hmac_sha256_email_colon_ts)")
     args = parser.parse_args()
     for item in args.user_email:
         email, username = item.split("=", 1)
