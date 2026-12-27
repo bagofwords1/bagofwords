@@ -1638,6 +1638,10 @@ class AgentV2:
         # tools — out of the catalog, refused if called — without the
         # "switched off for this conversation" line in the prompt.
         self._context_off_tools = self._context_shaping([t['name'] for t in all_catalog_dicts]).off
+        from app.services.model_training import access as training_access
+        if not training_access.enabled(self.organization_settings):
+            self._context_off_tools = self._context_off_tools | {
+                "prepare_training", "list_training_models", "model_training_run"}
         # Help about BOW itself: a person in the web app only (app.ai.bow_help).
         # Off elsewhere the same way — not in the catalog, refused if called.
         # The prompt text about BOW follows the catalog.
@@ -1769,6 +1773,23 @@ class AgentV2:
         from app.data_sources.clients.tool_provider_base import codegen_clients
 
         return codegen_clients(self.clients)
+
+    def _model_training_enabled(self) -> bool:
+        return "prepare_training" not in (self._disabled_tools | self._context_off_tools)
+
+    async def _training_runs_context(self) -> Optional[str]:
+        if not self._model_training_enabled() or self.mode != "training" or self._is_sub_agent or not self.report:
+            return None
+        from app.services.model_training.scope import recent_runs
+
+        try:
+            runs = await recent_runs(self.db, self.organization, getattr(self.head_completion, "user", None), self.report)
+            if runs:
+                import json
+                return json.dumps(runs, ensure_ascii=False).replace("<", "\\u003c")
+        except Exception:
+            logger.warning("Unable to refresh training run context", exc_info=True)
+        return None
 
     async def _build_project_context(self) -> Optional[str]:
         """Rendered <project> block for the planner: the folder this report
@@ -5305,10 +5326,12 @@ class AgentV2:
                 routing_on = False
 
         candidates = []
-        if routing_on and self.db and self.organization:
+        specialist_only = bool((getattr(self, "_routing_meta", None) or {}).get("specialist_only"))
+        routing_on = (routing_on or specialist_only) and not self._user_picked_model()
+        if routing_on and self.db and self.organization and getattr(self.report, "mode", None) != "training":
             user = getattr(self.head_completion, "user", None)
             try:
-                candidates = await resolve_routing_candidates(self.db, self.organization, user)
+                candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report, specialist_only=specialist_only)
             except Exception:
                 logger.warning("[routing] candidate resolution failed", exc_info=True)
                 candidates = []
@@ -5333,6 +5356,12 @@ class AgentV2:
             for t in catalog:
                 if t.name == "route_model":
                     t.schema = schema
+                    if self._routing_controller.specialist_ref:
+                        t.description = (
+                            "Choose the model for this request. Prefer the focused agent’s specialist for "
+                            "its own data and workflow. General questions and work across agents can stay "
+                            "on a general model. Switch before research, at most once for the same task."
+                        )
             logger.info(
                 "[routing] active: %d candidate(s), starting model=%s",
                 len(candidates), getattr(self.model, "name", None),
@@ -5365,31 +5394,36 @@ class AgentV2:
         with route_model. A non-small pick is disclosed in the chat as a
         ``route_model`` step with ``cause="decision"`` and its probabilities.
         """
-        from app.ai.model_router import decide_starting_model, routing_decision_settings
-        # The admin chose the decision method, or the pre-hook applies: a
-        # default decision model exists and the pre-hook switch is on.
         from app.ai import prehook as _prehook
-        chosen = routing_decision_settings(self.organization_settings)["method"] == "decision"
-        via_prehook = (
-            not chosen
-            and _prehook.runs_before_turn(self.organization_settings, _prehook.ACTION_MODEL)
-            and (await self._prehook_decision_llm()) is not None
-        )
-        if not chosen and not via_prehook:
-            return
+        from app.ai.model_router import decide_starting_model, routing_decision_settings, trained_router_pick
+
         if getattr(self, "_custom_model_pinned", False):
             return  # a custom decision named the model
-        prompt_text = ""
-        if self.head_completion is not None and getattr(self.head_completion, "prompt", None):
-            prompt_text = (self.head_completion.prompt or {}).get("content", "") or ""
-        outcome = await decide_starting_model(
-            self.db, self.organization, self.organization_settings,
-            candidates=candidates, small_model=self.model, prompt_text=prompt_text,
-            usage_context=self.usage_limit_context,
-            user=getattr(self.head_completion, "user", None),
-            force=via_prehook,
-            **self._prehook_stashed_routing_answer(),
+        cfg = routing_decision_settings(self.organization_settings)
+        user = getattr(self.head_completion, "user", None)
+        prompt_text = (getattr(self.head_completion, "prompt", None) or {}).get("content", "") or ""
+        outcome = await trained_router_pick(
+            self.db, self.organization, user, self.report, candidates, prompt_text, cfg["min_confidence"]
         )
+        if outcome is None:
+            # Fall back to the organization decision model or its pre-hook.
+            chosen = cfg["method"] == "decision"
+            via_prehook = (
+                not chosen
+                and _prehook.runs_before_turn(self.organization_settings, _prehook.ACTION_MODEL)
+                and (await self._prehook_decision_llm()) is not None
+            )
+            if not chosen and not via_prehook:
+                return
+            outcome = await decide_starting_model(
+                self.db, self.organization, self.organization_settings,
+                candidates=candidates, small_model=self.model, prompt_text=prompt_text,
+                usage_context=self.usage_limit_context, user=user,
+                force=via_prehook,
+                **self._prehook_stashed_routing_answer(),
+            )
+        if outcome.model is not None and outcome.model.id == self.model.id:
+            return
         if outcome.model is None:
             logger.info("[routing] upfront decision kept small model (%s)", outcome.reason)
             if outcome.probabilities:
@@ -5399,6 +5433,12 @@ class AgentV2:
             return
         prev_name = getattr(self.model, "name", None)
         target = outcome.model
+        from app.ai.model_router import is_specialist
+        if is_specialist(target):
+            from app.ai.model_router import assigned_agent_model
+            current = await assigned_agent_model(self.db, self.organization, user, self.report)
+            if not current or current.id != target.id:
+                return
         self._apply_routed_model(target)
         logger.info(
             "[routing] decision model picked %s over %s (confidence=%.2f)",
@@ -5878,7 +5918,8 @@ class AgentV2:
             if self._user_picked_model() or not (getattr(self, "_routing_meta", None) or {}).get("routed"):
                 return None
             cfg = self.organization_settings.get_config("model_routing") if self.organization_settings else None
-            if not bool(getattr(cfg, "value", False)):
+            specialist_only = bool(self._routing_meta.get("specialist_only"))
+            if not bool(getattr(cfg, "value", False)) and not specialist_only:
                 return None
             from app.ai.model_router import (
                 build_routing_question, resolve_routing_candidates, routing_decision_settings,
@@ -5886,7 +5927,7 @@ class AgentV2:
             if routing_decision_settings(self.organization_settings)["method"] == "decision":
                 return None
             user = getattr(self.head_completion, "user", None)
-            candidates = await resolve_routing_candidates(self.db, self.organization, user)
+            candidates = await resolve_routing_candidates(self.db, self.organization, user, report=self.report, specialist_only=specialist_only)
             return build_routing_question(candidates) if candidates else None
         except Exception:
             logger.warning("[prehook] could not prepare the model question", exc_info=True)
@@ -6946,7 +6987,9 @@ class AgentV2:
         label = getattr(self.model, "name", None) or getattr(self.model, "model_id", None)
         if self._routing_controller is None:
             return label, None
-        return label, ("routed" if self._routing_escalated else "small")
+        if self._routing_escalated:
+            return label, "routed"
+        return label, "small"
 
     def _apply_effective_model(self, model, cause: str = "routing") -> None:
         """Swap the model used by the planner and all subsequent tool calls.
@@ -9501,6 +9544,8 @@ class AgentV2:
                             notes_context=(await build_notes_context(self.db, str(self.report_id)) if getattr(self, "_notes_enabled", False) and self.report else None),
                             project_context=(await self._build_project_context()),
                             monitoring_context=getattr(self, "_monitoring_hint", None),
+                            model_training_enabled=self._model_training_enabled(),
+                            training_runs_context=await self._training_runs_context(),
                             web_search_enabled=self._web_search_enabled(),
                             web_search_domains=self._web_search_domains(),
                             scheduled_context=await self._build_scheduled_context(),
@@ -9517,6 +9562,7 @@ class AgentV2:
                             parallel_tools_enabled=self._tool_concurrency() > 1,
                             current_model=self._routing_prompt_state()[0],
                             routing_state=self._routing_prompt_state()[1],
+                            routing_specialist=getattr(self._routing_controller, "specialist_ref", None),
                             model_id=self._planner_capability_model_id(),
                         )
                         await self._apply_sub_agent_planner_input(planner_input, loop_index=loop_index, step_limit=step_limit)
@@ -12692,6 +12738,8 @@ class AgentV2:
             notes_context=(await build_notes_context(self.db, str(self.report_id)) if _notes_on and self.report else None),
             project_context=(await self._build_project_context()),
             monitoring_context=getattr(self, "_monitoring_hint", None),
+            model_training_enabled=self._model_training_enabled(),
+            training_runs_context=await self._training_runs_context(),
             web_search_enabled=self._web_search_enabled(),
             web_search_domains=self._web_search_domains(),
             scheduled_context=await self._build_scheduled_context(),

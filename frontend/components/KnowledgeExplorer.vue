@@ -231,6 +231,12 @@
               <EmptyHint v-if="evalTree['global']?.loaded && suitesForScope('global').length === 0" :text="$t('agentsPage.noSuites')" :add="canManageEvalScope('global')" @add="createSuiteIn('global')" :pad="34" />
             </template>
           </TreeGroup>
+          <button v-if="canSeeModels()" data-testid="models-button" type="button"
+            class="flex h-8 w-full items-center gap-1.5 rounded-md ps-6 text-sm text-ink-2 hover:bg-surface-muted"
+            :class="{'bg-surface-muted text-ink': panelView?.kind === 'models'}" @click="openModels()">
+            <UIcon name="i-heroicons-cpu-chip" class="size-4 text-ink-muted" />
+            {{ $t('monitoring.cost.tabModels') }}
+          </button>
           <div class="h-px bg-gray-100 dark:bg-gray-800 my-2 mx-1"></div>
 
           <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" @create-instruction="createFolderInstruction" @upload-files="triggerFolderUpload" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
@@ -533,6 +539,33 @@
                     <p v-else dir="auto" class="text-sm leading-5 text-gray-500 dark:text-gray-400">{{ agentDetail.description }}</p>
                   </div>
                   <div class="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-2xs text-gray-500 dark:text-gray-400">
+                    <UPopover v-if="modelAssignments[agentView.agentId]" :popper="{ placement: 'bottom-start' }">
+                      <button type="button" data-testid="agent-model" class="inline-flex max-w-64 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:bg-surface-subtle">
+                        <UIcon name="i-heroicons-cpu-chip" class="size-4 shrink-0" :class="modelAssignments[agentView.agentId].health === 'unavailable' ? 'text-amber-600' : 'text-blue-600'" />
+                        <bdi class="truncate">{{ modelAssignments[agentView.agentId].name }}</bdi>
+                        <UIcon name="i-heroicons-chevron-down" class="shrink-0" />
+                      </button>
+                      <template #panel="{ close }">
+                        <div class="w-64 p-1.5 text-start text-xs">
+                          <div class="border-b border-line px-2 pb-2 pt-1">
+                            <bdi class="block break-words font-medium text-ink">{{ modelAssignments[agentView.agentId].name }}</bdi>
+                            <p class="mt-1 text-ink-muted"><bdi>{{ activeModel?.base_model }}</bdi></p>
+                            <p class="mt-1 text-ink-2">{{ $t('modelTraining.lastTrain') }} · {{ activeModel?.trained_at ? trainingTime(activeModel.trained_at) : '—' }}</p>
+                            <p v-if="activeModel?.folder_name" class="mt-1 text-ink-2">{{ $t('modelTraining.inherited') }} · {{ activeModel.folder_name }}</p>
+                            <p v-if="activeModel?.health === 'healthy'" class="mt-1 text-emerald-600">{{ $t('modelTraining.healthy') }}</p>
+                            <p v-if="activeModel?.benchmark?.total" class="mt-1 text-ink-2">{{ $t('modelTraining.evalResults') }} · {{ activeModel.benchmark.passed }}/{{ activeModel.benchmark.total }}</p>
+                            <p v-if="modelAssignments[agentView.agentId].health === 'unavailable'" class="mt-1 text-amber-600">{{ $t('modelTraining.trainingUnavailable') }}</p>
+                          </div>
+                          <button v-if="canSeeModels()" type="button" class="mt-1 flex w-full items-center gap-2 rounded px-2 py-2 text-ink-2 hover:bg-surface-muted"
+                            @click="openModels('', activeModel?.id)">
+                            <UIcon name="i-heroicons-chart-bar" />{{ $t('modelTraining.title') }}
+                          </button>
+                          <button v-if="activeModel?.can_manage && !activeModel.inherited" type="button" class="flex w-full items-center gap-2 rounded px-2 py-2 text-start text-red-600 hover:bg-surface-muted" @click="removeAssignment(agentView.agentId, close)">
+                            <UIcon name="i-heroicons-link-slash" />{{ $t('modelTraining.unassign') }}
+                          </button>
+                        </div>
+                      </template>
+                    </UPopover>
                     <PublishStatusControl v-if="agentDetail" :key="agentView.agentId" :data-source-id="agentView.agentId" :status="agentDetail.publish_status || 'published'" :reliability-status="agentDetail.reliability_status" subtle @updated="onAgentPublishUpdated" />
                     <UPopover v-if="!isChart && agentCanUpdate" :popper="{ placement: 'bottom-start' }" :ui="{ ring: '', shadow: 'shadow-md' }">
                       <button type="button" class="inline-flex items-center gap-1.5 rounded py-1 hover:text-gray-800 dark:hover:text-gray-200"><UIcon :name="agentDetail?.is_public ? 'i-heroicons-globe-alt' : 'i-heroicons-lock-closed'" class="h-3 w-3" />{{ agentDetail?.is_public ? $t('agentsPage.public') : $t('agentsPage.private') }}<UIcon name="i-heroicons-chevron-down" class="h-2.5 w-2.5 opacity-50" /></button>
@@ -673,6 +706,11 @@
                 <UIcon name="i-heroicons-squares-plus" class="w-[18px] h-[18px] shrink-0 text-ink-muted" />
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{{ $t('agentsPage.skills') }}</span>
               </template>
+              <template v-else-if="panelView.kind === 'models'">
+                <UIcon name="i-heroicons-cpu-chip" class="size-[18px] shrink-0 text-ink-muted" />
+                <span class="text-sm font-medium text-ink">{{ $t('monitoring.cost.tabModels') }}</span>
+                <span v-if="modelView.folder" class="truncate text-xs text-ink-muted">{{ folderExplorer?.folders.find(f => f.id === modelView.folder)?.name }}</span>
+              </template>
               <template v-else-if="panelView.kind === 'global-evals'">
                 <UIcon name="i-heroicons-check-circle" class="w-[18px] h-[18px] shrink-0 text-ink-muted" />
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{{ $t('agentsPage.globalEvals') }}</span>
@@ -728,6 +766,11 @@
             />
             <InstructionsSkillCatalogPanel v-else-if="panelView.kind === 'skills'" key="skills" @changed="onSkillCatalogChanged" @open-instruction="openInstructionById" />
             <AgentEvalsPanel v-else-if="panelView.kind === 'evals'" :key="'evals-' + panelView.agentId" :agent-id="panelView.agentId" :initial-run-id="pendingRunId" />
+            <div v-else-if="panelView.kind === 'models'" class="min-h-0 flex-1 overflow-y-auto p-5">
+              <ModelTrainingSettings v-if="canSeeModels()" :folder="modelView.folder" :run="modelView.run"
+                @select="modelView.run = $event" @changed="refreshAssignments" />
+              <p v-else class="text-sm text-ink-muted">{{ $t('modelTraining.trainingUnavailable') }}</p>
+            </div>
             <AgentEvalsPanel v-else-if="panelView.kind === 'global-evals'" key="global-evals" global :initial-run-id="pendingRunId" />
             <AgentSettingsPanel v-else-if="panelView.kind === 'settings'" :key="'settings-' + panelView.agentId" :agent-id="panelView.agentId" @updated="onAgentSettingsUpdated" @deleted="onAgentDeleted" />
             <div v-else class="px-6 py-4">
@@ -1305,6 +1348,8 @@
 </template>
 
 <script setup lang="ts">
+import { useTrainingTime } from '~/composables/useTrainingTime'
+const trainingTime = useTrainingTime()
 import WorldViewSwitch from "~/components/world/WorldViewSwitch.vue"
 import AgentChartView from "~/components/agents/AgentChartView.vue"
 import AgentPaneNav from "~/components/agents/AgentPaneNav.vue"
@@ -1360,6 +1405,7 @@ import { useCan, useCanAny, useCanAccessMonitoring, usePermissionsLoaded } from 
 // which owns the OAuth-only direct-redirect path (see its triggerUserSignIn call).
 import { agentStatusDot, getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
 import { useInstructionHelpers, type Instruction } from '~/composables/useInstructionHelpers'
+import ModelTrainingSettings from '~/components/training/ModelTrainingSettings.vue'
 import { useOrgSettings } from '~/composables/useOrgSettings'
 
 const h = useInstructionHelpers()
@@ -1369,13 +1415,10 @@ const { t, locale } = useI18n()
 // chart that the pane slides over (/agents/chart).
 const props = withDefaults(defineProps<{ view?: 'tree' | 'chart' }>(), { view: 'tree' })
 const isChart = computed(() => props.view === 'chart')
-// Training mode is the per-agent admin capability: gated on the org setting plus
-// manage_instructions on the currently-open agent (a per-DS `manage` grant
-// implies it; full_admin bypasses). Mirrors the backend gate.
-const { isTrainingModeEnabled } = useOrgSettings()
+const { isTrainingModeEnabled, isModelTrainingEnabled } = useOrgSettings()
 const agentCanStartTraining = computed(() => {
   const id = agentView.value?.agentId
-  return isTrainingModeEnabled.value && !!id && useCan('manage_instructions', { type: 'data_source', id })
+  return isTrainingModeEnabled.value && !!id && canEnterTraining([id], [], isModelTrainingEnabled.value)
 })
 
 // ── State ───────────────────────────────────────────────
@@ -2162,6 +2205,7 @@ const CHANNEL_LABELS: Record<string, string> = {
 }
 const channelTargets = ref<ChannelTarget[] | null>(null)
 async function fetchChannelTargets() {
+  if (!useCanAny('manage_instructions','data_source')) return
   try {
     const { data } = await useMyFetch<any>('/api/instructions/channel-targets', { method: 'GET' })
     channelTargets.value = Array.isArray(data.value) ? data.value : null
@@ -2461,9 +2505,9 @@ const setPrimaryForSingleAgent = async (makePrimary: boolean) => {
 }
 
 // right-pane panel for Tables/Tools/Evals/Settings
-const panelView = ref<null | { kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'evals' | 'settings' | 'global-evals' | 'skills'; agentId: string }>(null)
+const panelView = ref<null | { kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'evals' | 'settings' | 'global-evals' | 'skills' | 'models'; agentId: string }>(null)
 const closePanel = () => { panelView.value = null }
-const panelKindLabel = computed(() => ({ tables: t('agentsPage.tables'), tools: t('agentsPage.tools'), files: t('agentsPage.files'), instructions: t('agentsPage.instructions'), queries: t('agentsPage.queries'), lists: t('agentsPage.lists'), evals: t('agentsPage.evals'), settings: t('agentsPage.settings'), 'global-evals': t('agentsPage.globalEvals'), skills: t('agentsPage.skills') } as Record<string, string>)[panelView.value?.kind || ''] || '')
+const panelKindLabel = computed(() => ({ tables: t('agentsPage.tables'), tools: t('agentsPage.tools'), files: t('agentsPage.files'), instructions: t('agentsPage.instructions'), queries: t('agentsPage.queries'), lists: t('agentsPage.lists'), evals: t('agentsPage.evals'), settings: t('agentsPage.settings'), 'global-evals': t('agentsPage.globalEvals'), models: t('monitoring.cost.tabModels'), skills: t('agentsPage.skills') } as Record<string, string>)[panelView.value?.kind || ''] || '')
 const panelAgent = computed(() => panelView.value ? agents.value.find(a => a.id === panelView.value!.agentId) : null)
 const panelConnections = computed(() => {
   const a = panelAgent.value as any
@@ -2499,6 +2543,13 @@ const panelInstructionsLoading = computed(() => {
   if (!id) return false
   return agentSearchResults.value[id] ? agentSearching.value.has(id) : groupLoading(id)
 })
+const modelView = ref({folder: '', run: ''})
+const openModels = (folder = '', run = '') => {
+  clearRightPane()
+  modelView.value = {folder, run}
+  panelView.value = { kind: 'models', agentId: '' }
+}
+provide('openModels', openModels)
 // Org-wide evals view — not bound to any agent.
 const openGlobalEvals = () => {
   clearRightPane()
@@ -2546,6 +2597,38 @@ const onPanelRowClick = (kind: 'tables' | 'tools' | 'files' | 'instructions', ag
 }
 
 // ── Agent overview ──────────────────────────────────────
+const canSeeModels = () => isModelTrainingEnabled.value && ['train_models', 'manage_models'].some(key =>
+  useCanAny(key, 'data_source') || useCanAny(key, 'folder'))
+type ModelAssignment = {
+  agent_id: string; id: string; name: string; health?: string; trained_at?: string
+  base_model: string; folder_name?: string; inherited: boolean; can_manage: boolean
+  benchmark?: {total:number; passed:number}
+}
+const activeModel = computed(() => modelAssignments.value[agentView.value?.agentId || ''])
+const modelAssignments = ref<Record<string, ModelAssignment>>({})
+provide('agentModels', modelAssignments)
+watch(isModelTrainingEnabled, () => refreshAssignments(), { immediate: true })
+watch(() => canSeeModels(), (allowed) => {
+  if (!allowed && panelView.value?.kind === 'models') clearRightPane()
+  else if (allowed && route.path.startsWith('/agents/models')) restoreFromRoute()
+})
+async function refreshAssignments() {
+  if (!isModelTrainingEnabled.value) {
+    modelAssignments.value = {}
+    return
+  }
+  const { data } = await useMyFetch<ModelAssignment[]>('/model-training/assignments')
+  if (!isModelTrainingEnabled.value) return
+  modelAssignments.value = Object.fromEntries((data.value || []).map(item => [item.agent_id, item]))
+}
+async function removeAssignment(agent: string, close: () => void) {
+  const current = modelAssignments.value[agent]
+  if (!current || current.inherited || !current.can_manage) return
+  const result = await useMyFetch('/model-training/assignments/' + agent + '/' + current.id, { method: 'DELETE' })
+  if (!result.error.value) await refreshAssignments()
+  close()
+  useToast().add({ title: t(result.error.value ? 'modelTraining.refreshError' : 'modelTraining.removed') })
+}
 const agentView = ref<null | { agentId: string }>(null)
 const agentDetail = ref<any | null>(null)
 // The lightweight list entry for the open agent — carries list-only fields
@@ -3325,7 +3408,8 @@ const folderMenu = computed(() => {
   return [
     addableIn(folder.id).map(kind => ({ label: t(kind === 'agent' ? 'agentChart.newAgent' : 'sharedFolders.create'), icon: kind === 'agent' ? 'i-heroicons-cube' : 'i-heroicons-folder-plus', click: () => createIn(kind, folder.id) })),
     inside.length && chartLevel.value !== folder.id ? [{ label: t('agentChart.focus'), icon: 'i-heroicons-viewfinder-circle', click: () => goToLevel(folder.id) }] : [],
-    folder.capabilities.includes('manage_instructions') && isTrainingModeEnabled.value ? [{ label: t('prompt.training'), icon: 'i-heroicons-academic-cap', to: { path: '/reports/new', query: { mode: 'training', folder: folder.id } } }] : [],
+    isModelTrainingEnabled.value && folder.capabilities.some((p: string) => ['train_models','manage_models'].includes(p)) ? [{label:t('monitoring.cost.tabModels'),icon:'i-heroicons-cpu-chip',click: () => openModels(folder.id)}] : [],
+    folder.capabilities.some((p: string) => (p === 'manage_instructions' || (isModelTrainingEnabled.value && ['train_models','manage_models'].includes(p)))) && isTrainingModeEnabled.value ? [{ label: t('prompt.training'), icon: 'i-heroicons-academic-cap', to: { path: '/reports/new', query: { mode: 'training', folder: folder.id } } }] : [],
     folder.can_manage ? [
       { label: t('sharedFolders.rename'), icon: 'i-heroicons-pencil', click: () => folderExplorer.value.editItem('folder', folder.id, folder.name) },
       { label: t('sharedFolders.moveFolder'), icon: 'i-heroicons-arrow-right-circle', click: () => folderExplorer.value.moveFolder(folder.id) },
@@ -3338,7 +3422,7 @@ const folderMenu = computed(() => {
 const chartArea = ref<HTMLElement>()
 const { width: chartRoom } = useElementSize(chartArea)
 const paneSaved = useLocalStorage<{ narrow?: number; wide?: number }>('bow.chart.paneWidth', {})
-const paneKind = computed(() => ['tables', 'evals', 'lists'].includes(paneTab.value) || detail.value || creating.value || queryView.value || previewFile.value || reviewView.value ? 'wide' : 'narrow')
+const paneKind = computed(() => panelView.value?.kind === 'models' || ['tables', 'evals', 'lists'].includes(paneTab.value) || detail.value || creating.value || queryView.value || previewFile.value || reviewView.value ? 'wide' : 'narrow')
 /** A strip of the chart always stays beside the pane. */
 const paneMax = computed(() => Math.max(420, (chartRoom.value || window.innerWidth) - 64))
 const clampPane = (w: number) => Math.round(Math.min(paneMax.value, Math.max(420, w)))
@@ -5068,6 +5152,10 @@ const PANEL_KINDS = ['tables', 'tools', 'queries', 'lists', 'evals', 'settings']
 // The URL that reflects the current right-pane state. Only one of agent /
 // panel / instruction views is open at a time (each open() clears the others).
 const panePath = (): string => {
+  if (panelView.value?.kind === 'models') {
+    const { folder, run } = modelView.value
+    return ['/agents/models', folder ? 'folder/' + folder : '', run].filter(Boolean).join('/')
+  }
   // Global evals has no agentId — filter empty segments so it maps to
   // /agents/global-evals rather than /agents//global-evals.
   // A query open inside the queries panel gets the deeper URL, so the link a
@@ -5107,7 +5195,7 @@ const syncUrl = () => {
 }
 // Reflect every right-pane state change (agent / panel / instruction / close)
 // in the URL from one place, so all open and close paths stay in sync.
-watch([panelView, agentView, selectedId, selectedFolder, queryView, listView, listRowView, reviewView, () => creating.value, chartLevel], () => syncUrl())
+watch([panelView, () => modelView.value.run, agentView, selectedId, selectedFolder, queryView, listView, listRowView, reviewView, () => creating.value, chartLevel], () => syncUrl())
 
 // Restore the view from the URL on load and on back/forward navigation.
 const restoreFromRoute = () => {
@@ -5160,6 +5248,12 @@ const restoreFromRoute = () => {
   if (seg[0] === 'review') {
     const itemId = seg[1] || null
     if (!reviewView.value || reviewView.value.agentId || reviewView.value.itemId !== itemId) openReview(null, itemId)
+    return
+  }
+  if (seg[0] === 'models') {
+    if (!canSeeModels()) return
+    if (seg[1] === 'folder') openModels(seg[2], seg[3])
+    else openModels('', seg[1] || String(route.query.run || ''))
     return
   }
   // /agents/global-evals — org-wide evals view, not bound to an agent

@@ -90,6 +90,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("report_shares", "report_id"): DELETE,
     ("webhooks", "report_id"): DELETE,           # only inactive ones: an active webhook keeps the report
     ("llm_usage_records", "report_id"): NULL,    # usage and cost history
+    ("model_training_runs", "report_id"): NULL,  # the trained model may be in use
     ("report_file_association", "report_id"): DELETE,
     ("sub_agent_runs", "report_id"): DELETE,
     ("table_feedback_events", "report_id"): NULL,

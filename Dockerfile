@@ -43,8 +43,19 @@ ENV PATH="/opt/venv/bin:$PATH"
 # 150 MB and is not needed for pattern rules or when a Presidio service is used
 # (`pii.presidio_url`). Build with: --build-arg INSTALL_PII_EXTRA=true
 ARG INSTALL_PII_EXTRA=false
+# Optional local Qwen training and serving. The first use needs the pinned
+# checkpoint available in HF_HOME or a connection to Hugging Face.
+ARG INSTALL_DECISION_TRAINING=false
 RUN UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev --no-install-project --extra kerberos \
-    $( [ "$INSTALL_PII_EXTRA" = "true" ] && echo "--extra pii" )
+    $( [ "$INSTALL_PII_EXTRA" = "true" ] && echo "--extra pii" ) \
+    $( [ "$INSTALL_DECISION_TRAINING" = "true" ] && echo "--extra decision-training" )
+
+# Isolate the optional training SDK from the application environment.
+ARG INSTALL_TINKER=false
+COPY ./backend/tinker-requirements.txt ./
+RUN mkdir -p /opt/tinker && if [ "$INSTALL_TINKER" = "true" ]; then \
+    uv venv --python ${PYTHON_VERSION} /opt/tinker && \
+    uv --no-config pip install --python /opt/tinker/bin/python -r tinker-requirements.txt; fi
 
 # httpfs carries DuckDB's OpenSSL crypto: without it DuckDB can read encrypted
 # databases but refuses to write them (custom/cached tables are encrypted
@@ -243,6 +254,7 @@ RUN groupadd -r app \
 
 # Copy the Python interpreter, virtual environment and application code
 COPY --from=backend-builder /opt/python /opt/python
+COPY --from=backend-builder --chown=app:app /opt/tinker /opt/tinker
 COPY --from=backend-builder --chown=app:app /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY --from=backend-builder /opt/duckdb_extensions /opt/duckdb_extensions

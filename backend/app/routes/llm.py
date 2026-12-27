@@ -281,6 +281,7 @@ async def get_models(
     is_enabled: bool = None,
     kind: str = "chat",
     manage: bool = False,
+    include: str | None = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
@@ -307,7 +308,7 @@ async def get_models(
         if not is_admin and not managed:
             await _deny_llm(db, current_user, organization, "llm_model.list_manage")
         scope = "all" if is_admin else managed
-    models = await llm_service.get_models(db, organization, current_user, is_enabled, kind=kind, manage_scope=scope)
+    models = await llm_service.get_models(db, organization, current_user, is_enabled, kind=kind, manage_scope=scope, include=include)
     out = [LLMModelSchemaWithProvider.model_validate(m) for m in models]
     if not is_admin:
         for m in out:

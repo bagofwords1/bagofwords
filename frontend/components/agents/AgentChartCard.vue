@@ -28,6 +28,16 @@
 
     <!-- Too small for words: the icon alone still tells public from private. -->
     <UIcon v-if="far && audience" :name="audience.icon" class="size-5 shrink-0 text-ink-muted" :title="audience.title" />
+    <UTooltip v-if="assigned" :text="assigned.name" :popper="{ placement: 'bottom-end' }"
+      :ui="{ base: 'h-auto flex-col items-start gap-1 py-2 text-xs', width: 'max-w-xs' }">
+      <UIcon name="i-heroicons-cpu-chip" class="size-4 shrink-0"
+        :class="assigned.health === 'unavailable' ? 'text-amber-500' : 'text-teal-600'"
+        :aria-label="assigned.name" data-testid="chart-agent-model" />
+      <template #text>
+        <bdi>{{ assigned.name }}</bdi>
+        <div v-if="assigned.trained_at">{{ $t('modelTraining.lastTrain') }} · {{ trainingTime(assigned.trained_at) }}</div>
+      </template>
+    </UTooltip>
     <span v-if="trouble" class="size-1.5 shrink-0 rounded-full" :class="trouble" aria-hidden="true" />
     <button v-else-if="node.kind !== 'root' && hasChildren && !top" type="button" tabindex="-1" data-testid="chart-toggle"
       class="-me-1.5 flex h-7 shrink-0 items-center gap-0.5 rounded-md pe-1 ps-1.5 text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink dark:hover:bg-gray-700"
@@ -43,9 +53,12 @@ import type { ChartNode } from '~/utils/agentChart'
 import { audienceLabel, type Audience } from '~/utils/accessShare'
 import { agentStatusDot } from '~/composables/useConnectionStatus'
 
+const assignedModels = inject<Ref<Record<string, { name: string; health?: string; trained_at?: string }>>>('agentModels')
 const props = defineProps<{ node: ChartNode; open: boolean; top: boolean; selected: boolean; matched: boolean; far: boolean; rootIcon?: string | null; access?: Audience }>()
 defineEmits<{ toggle: [] }>()
 const { t } = useI18n()
+const trainingTime = useTrainingTime()
+const assigned = computed(() => props.node.kind === 'agent' && props.node.agent ? assignedModels?.value[props.node.agent.id] : undefined)
 
 // One tint per top-level folder, carried down its whole branch.
 const TINTS = [

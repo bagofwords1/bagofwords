@@ -44,16 +44,16 @@ async def expand_folder_permissions(db, org_id, permissions, workspace_member=Fa
             node = tree[node]
         inherited = effective.get(node, set())
         for child in reversed(path):
-            inherited = inherited | (direct.get(child, set()) & {"view", "manage"})
+            inherited = inherited | (direct.get(child, set()) & {"view", "manage", "train_models", "manage_models"})
             if "manage" in inherited:
                 inherited = inherited | {"view"}
             effective[child] = inherited
             local = inherited | direct.get(child, set())
             if "manage" in local:
-                local = local | {"manage_instructions", "manage_files", "manage_evals"}
+                local = local | {"manage_instructions", "manage_files", "manage_evals", "train_models", "manage_models"}
             if local:
                 permissions["folder", child] = local | {"browse"}
-    visible = [fid for fid, rights in effective.items() if "view" in rights]
+    visible = [fid for fid, rights in effective.items() if rights & {"view", "train_models", "manage_models"}]
     if visible:
         agents = await db.execute(
             select(DataSource.id, DataSource.folder_id).where(
@@ -65,7 +65,9 @@ async def expand_folder_permissions(db, org_id, permissions, workspace_member=Fa
         )
         for agent_id, folder_id in agents:
             rights = permissions.setdefault(("data_source", agent_id), set())
-            rights.add("query")
+            rights.update(effective[folder_id] & {"train_models", "manage_models"})
+            if "view" in effective[folder_id]:
+                rights.add("query")
             if "manage" in effective[folder_id]:
                 rights.add("manage")
 
@@ -113,8 +115,12 @@ async def training_curator_only(db, org_id, user_id, folder_id, mode):
     if mode != "training" or not folder_id or not user_id:
         return False
     from app.core.permission_resolver import resolve_permissions
+    from app.models.organization import Organization
+    from app.services.model_training.access import training_grants
     rights = await resolve_permissions(db, user_id, org_id)
-    return (rights.has_resource_permission("folder", folder_id, "manage_instructions")
+    organization = await db.get(Organization, org_id)
+    return (any(rights.has_resource_permission("folder", folder_id, permission)
+                for permission in training_grants(organization.settings))
             and not rights.has_resource_permission("folder", folder_id, "view")
             and bool(await db.scalar(select(Folder.id).where(Folder.id == folder_id,
                 Folder.organization_id == org_id, Folder.deleted_at.is_(None)))))
@@ -340,14 +346,17 @@ async def browsable_folder_tree(db, organization, user):
     Returns ``({folder_id: (clipped_parent_id, name)}, rights)``.
     """
     from app.core.permission_resolver import resolve_permissions
+    from app.services.model_training.access import training_grants
     if not user or not organization:
         return {}, None
     rights = await resolve_permissions(db, user.id, organization.id)
     rows = await db.execute(select(Folder.id, Folder.parent_id, Folder.name).where(
         Folder.organization_id == organization.id, Folder.deleted_at.is_(None)))
+    grants = training_grants(getattr(organization, "settings", None))
     shown = {
         fid: (parent, name) for fid, parent, name in rows
         if rights.has_resource_permission("folder", fid, "view")
-        or rights.has_resource_permission("folder", fid, "manage_instructions")
+        or any(rights.has_resource_permission("folder", fid, p)
+               for p in grants)
     }
     return {fid: (parent if parent in shown else None, name) for fid, (parent, name) in shown.items()}, rights

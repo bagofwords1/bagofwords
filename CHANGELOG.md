@@ -1,5 +1,13 @@
 # Release Notes
 
+## Version 0.0.667 (December 27, 2026)
+- Added fine-tuning open-source models and training decision models on your agents' data, from a Training-mode chat (#2326) — enterprise preview, off by default: AI settings → Model training
+- Added Models to Agents: status, test scores, comparison with the current model, and the training data behind each model (#2326)
+- Added assigning a trained model to an agent or a folder of agents, with automatic routing to it (#2326)
+- Added "Test in chat" for trained models, and "Try it" for decision models (#2326)
+- Added the "Train models" and "Manage models" permissions for agents and folders (#2326)
+- Added the "Prepare training data" skill (#2326)
+
 ## Version 0.0.666 (December 27, 2026)
 - Added private conversations in Monitoring: a run that uses a personal connector (a mailbox, chat, drive or app each person signs in to) shows who, when, tools and cost, but not what was asked or answered, to admins too (#2339) — on for personal connectors, including existing ones and their past runs
 - Added a Monitoring level per connection, "Full" or "Metadata only" (#2339) — Manage connection → Monitoring; full admins only

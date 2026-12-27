@@ -555,24 +555,43 @@ class CompletionService:
         """Resolve (model, small_model, routing_meta) for a completion run.
 
         Precedence: prompt.model_id > report.model_id > user default > org
-        default. The Auto model router only engages when the user picked nothing
-        (no per-message and no report-pinned model), the org's ``model_routing``
-        setting is on, a small model exists and differs from the baseline
-        default, and at least one guided candidate exists to escalate to. In that
-        case the run STARTS on the small model and routing_meta carries the
-        baseline (default) model id so usage records can be credited with
-        savings. Explicit picks always bypass routing.
+        default. Explicit picks and training bypass routing. With Auto off, only
+        the focused agent's specialist and the baseline may compete. With Auto
+        on, guided workspace candidates are also eligible.
         """
         small_model = await self.llm_service.get_default_model(db, organization, current_user, is_small=True)
 
         # Explicit per-message pick — never routed.
         if prompt_model_id:
-            model = await self.llm_service.get_model_by_id(db, organization, current_user, prompt_model_id)
+            from app.services.model_training import scope as training_scope
+            agents = await training_scope.report_agents(db, report) if getattr(report, "id", None) else None
+            model = await self.llm_service.get_model_by_id(
+                db, organization, current_user, prompt_model_id, agents=agents
+            )
             if getattr(model, "model_kind", "chat") == "decision":
                 raise HTTPException(status_code=400, detail="Decision models cannot run a chat completion.")
             if getattr(model, "model_kind", "chat") == "transcription":
                 raise HTTPException(status_code=400, detail="Transcription models cannot run a chat completion.")
             return model, (small_model or model), {}
+
+        # Internal eval reports pin a candidate without granting general chat access.
+        if getattr(report, "report_type", None) == "test" and getattr(report, "model_id", None):
+            from app.models.llm_model import LLMModel
+            from app.services.model_training import service as training, tinker
+            candidate = await db.get(LLMModel, report.model_id)
+            if candidate and (candidate.model_kind == "agent" or (candidate.config or {}).get("training_agent_ids")):
+                run = await training.get_run(db, organization, current_user, candidate.id)
+                targets = set(report.eval_target_ids or [])
+                if (not targets or not targets.issubset(run.agent_ids) or run.status != "ready"
+                    or not candidate.is_enabled or candidate.deleted_at or not candidate.provider.is_enabled
+                    or candidate.provider.deleted_at or report.harness_id != run.recipe.get("harness_id")):
+                    raise HTTPException(409, "Eval model unavailable")
+                await tinker.check_harness(db, organization, current_user, run)
+            else:
+                candidate = await self.llm_service.get_model_by_id(db, organization, current_user, report.model_id)
+                if not candidate or not candidate.is_enabled or candidate.deleted_at:
+                    raise HTTPException(409, "Eval baseline unavailable")
+            return candidate, (small_model or candidate), {}
 
         # Baseline: what runs today without routing (report/user/org default).
         baseline = await self.llm_service.get_default_model_for_report(db, organization, current_user, report)
@@ -585,25 +604,27 @@ class CompletionService:
             and small_model is not None
             and str(small_model.id) != str(baseline.id)
         )
-        # Auto model routing is an Enterprise feature. Without the license it is
-        # a hard no-op regardless of the org setting, so community installs (or a
-        # lapsed license) always run the resolved default — never a routed model.
+        # The general router and scoped agent specialists are independent.
         from app.ee.license import has_feature
-        if can_route and has_feature("model_routing"):
+        if not report_pinned and getattr(report, "mode", None) != "training":
             try:
                 settings = await organization.get_settings(db)
                 routing_on = bool(getattr(settings.get_config("model_routing"), "value", False))
             except Exception:
                 routing_on = False
-            if routing_on:
-                try:
-                    from app.ai.model_router import resolve_routing_candidates
-                    candidates = await resolve_routing_candidates(db, organization, current_user)
-                except Exception:
-                    candidates = []
-                if candidates:
-                    # Start small; baseline is the model that would otherwise run.
-                    return small_model, small_model, {"routed": True, "baseline_model_id": str(baseline.id)}
+            routing_on = routing_on and has_feature("model_routing")
+            try:
+                from app.ai.model_router import resolve_routing_candidates, is_specialist
+                candidates = await resolve_routing_candidates(
+                    db, organization, current_user, report=report, specialist_only=not routing_on
+                )
+            except Exception:
+                candidates = []
+            if candidates and ((routing_on and can_route) or any(is_specialist(m) for m in candidates)):
+                start = (small_model or baseline) if routing_on else baseline
+                return start, (small_model or baseline), {
+                    "routed": True, "baseline_model_id": str(baseline.id), "specialist_only": not routing_on,
+                }
 
         return baseline, (small_model or baseline), {}
 
@@ -3820,7 +3841,11 @@ class CompletionService:
         await self._prompt_widget_and_step(db, report, completion_data.prompt, lazy=True)
 
         if completion_data.prompt and completion_data.prompt.model_id:
-            model = await self.llm_service.get_model_by_id(db, organization, current_user, completion_data.prompt.model_id)
+            from app.services.model_training import scope as training_scope
+            model = await self.llm_service.get_model_by_id(
+                db, organization, current_user, completion_data.prompt.model_id,
+                agents=await training_scope.report_agents(db, report),
+            )
         else:
             model = await self.llm_service.get_default_model_for_user(db, organization, current_user)
         if not model:

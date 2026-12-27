@@ -56,7 +56,7 @@ const RESOURCE_PERM_IMPLIES: Record<string, Record<string, string[]>> = {
     manage: ['use'],
   },
   data_source: {
-    manage: ['manage_instructions', 'create_entities', 'manage_evals', 'manage_members', 'view', 'view_schema'],
+    manage: ['manage_instructions', 'create_entities', 'manage_evals', 'train_models', 'manage_models', 'manage_members', 'view', 'view_schema'],
   },
   connection: {
     // Managing all agents on a connection includes being able to create them.
@@ -275,3 +275,13 @@ export const useCanRunCustomCode = () => computed(() => useCan('run_custom_code'
 // not know yet). Not provided = 'edit'.
 export type QueryEditMode = 'edit' | 'copy' | 'none'
 export const QUERY_EDIT_MODE: InjectionKey<Ref<QueryEditMode>> = Symbol('bowQueryEditMode')
+
+// Training chat is shared by instruction editors, trainers and model managers.
+// Individual actions are separately authorized for every participating agent.
+export const canEnterTraining = (agents: string[], folders: string[] = [], models = false) => {
+  const grants = models ? ['manage_instructions', 'train_models', 'manage_models'] : ['manage_instructions']
+  const allowed = (type: string, id: string) => grants.some(perm => useCan(perm, { type, id }))
+  if (!folders.length && !agents.length)
+    return grants.some(perm => useCanAny(perm, 'data_source') || useCanAny(perm, 'folder'))
+  return folders.every(id => allowed('folder', id)) && agents.every(id => allowed('data_source', id))
+}

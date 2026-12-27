@@ -308,7 +308,13 @@ async def can_view_report_trace(db: AsyncSession, organization: Organization, us
     return bool(pinned) and pinned <= set(managed)
 
 
-async def _resolve_console_access(db: AsyncSession, organization: Organization, user: User, *, projected_trace=False):
+async def training_history_scope(db, organization, user):
+    """Model trainers can curate scoped history without gaining console access."""
+    scope, _ = await _resolve_console_access(db, organization, user, training_history=True)
+    return scope
+
+
+async def _resolve_console_access(db: AsyncSession, organization: Organization, user: User, *, projected_trace=False, training_history=False):
     if not projected_trace and getattr(organization, "withhold_unverified_company_content", False) is True:
         raise HTTPException(status_code=403, detail="Stored report monitoring unavailable")
     if not user.is_verified and settings.bow_config.features.verify_emails:
@@ -320,6 +326,12 @@ async def _resolve_console_access(db: AsyncSession, organization: Organization, 
         return ConsoleScope(None, user, organization), resolved
 
     managed = _managed_agent_ids(resolved)
+    from app.services.model_training import access
+    if training_history and access.enabled(organization.settings):
+        managed = sorted(set(managed) | {
+            rid for (kind, rid), grants in resolved.resource_permissions.items()
+            if kind == "data_source" and "train_models" in grants
+        })
     if not managed:
         from app.core.permissions_decorator import _audit_access_denied
         await _audit_access_denied(

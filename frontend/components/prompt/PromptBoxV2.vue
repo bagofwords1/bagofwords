@@ -401,6 +401,7 @@
                         v-if="!foldRare"
                         v-model="selectedHarness"
                         :data-source-ids="harnessAgentIds"
+                        :training="mode === 'training'"
                         :compact="isCompactPrompt"
                         @pick="persistHarness"
                     />
@@ -913,7 +914,6 @@ import Spinner from '@/components/Spinner.vue'
 import BackgroundTasksIndicator from '@/components/prompt/BackgroundTasksIndicator.vue'
 import ImagePreviewModal from '@/components/ImagePreviewModal.vue'
 import InstructionsListModalComponent from '@/components/InstructionsListModalComponent.vue'
-import { useCan, useCanAny } from '@/composables/usePermissions'
 import { useOrgSettings } from '@/composables/useOrgSettings'
 import { useSpeechToText, speechLangForLocale } from '@/composables/useSpeechToText'
 import { useExcel } from '@/composables/useExcel'
@@ -1416,25 +1416,12 @@ const modeIcon = computed(() => {
     }
 })
 
-// Training mode is the per-agent admin capability: authoring instructions for
-// the selected agent(s). Require manage_instructions on EVERY selected agent (a
-// per-data_source `manage` grant implies it, and full_admin bypasses) — mirrors
-// the backend gate in report_service.update_report. A plain member (view only)
-// on the agent is denied even if they manage a different agent.
-const { isTrainingModeEnabled, isDemoDataEnabled, isVoiceInputEnabled } = useOrgSettings()
+const { isModelTrainingEnabled, isTrainingModeEnabled, isDemoDataEnabled, isVoiceInputEnabled } = useOrgSettings()
 const folderScope = ref<string[]>(props.initialFolderIds || (props.initialFolderId ? [props.initialFolderId] : []))
 watch(() => JSON.stringify(props.initialFolderIds ?? []), () => { folderScope.value = [...(props.initialFolderIds || [])] })
 watch(folderScope, ids => emit('update:folderIds', ids), {immediate:true})
-const canManageInstructionsForSelectedAgents = computed(() => {
-    if (folderScope.value.length) return folderScope.value.every(id => useCan('manage_instructions', {type: 'folder', id})) && selectedDataSources.value.every(ds => useCan('manage_instructions', {type:'data_source', id:ds.id}))
-    const dss = selectedDataSources.value || []
-    if (dss.length === 0) {
-        // No agent picked yet — offer training to anyone who manages some agent.
-        return useCanAny('manage_instructions', 'data_source')
-    }
-    return dss.every((ds: any) => useCan('manage_instructions', { type: 'data_source', id: ds.id }))
-})
-const canUseTrainingMode = computed(() => isTrainingModeEnabled.value && canManageInstructionsForSelectedAgents.value)
+const canTrainSelection = computed(() => canEnterTraining(selectedDataSources.value.map(ds => ds.id), folderScope.value, isModelTrainingEnabled.value))
+const canUseTrainingMode = computed(() => isTrainingModeEnabled.value && canTrainSelection.value)
 
 // Model selector state - fetch from backend
 const models = ref<any[]>([])
@@ -1748,10 +1735,14 @@ function onDefaultModelChanged(e: Event) {
     models.value = models.value.map(m => ({ ...m, is_user_default: m.id === id }))
 }
 
+let requestedModel = ''
 async function loadModels() {
     try {
         await loadRouting()
-        const { data } = await useMyFetch('/llm/models', { query: { is_enabled: true } })
+        // `include` names the pinned model when it is a trained one: those are
+        // left out of the general list.
+        const { data } = await useMyFetch('/llm/models', { query: { is_enabled: true, include: props.initialModel || undefined } })
+        requestedModel = props.initialModel
         if (data.value && Array.isArray(data.value)) {
             rememberModels(data.value)
             // Exclude image-generation models (e.g. gpt-image-2.5-sunburst) — not chat models.
@@ -2733,6 +2724,9 @@ watch([() => props.initialModel, models], ([newModel, list]) => {
     if (newModel === selectedModel.value) return
     if (Array.isArray(list) && list.find((m: any) => m.id === newModel)) {
         selectedModel.value = newModel
+    } else if (list?.length && requestedModel !== newModel) {
+        // The report arrived after the list: ask again, naming its model.
+        void loadModels()
     }
 }, { immediate: true })
 

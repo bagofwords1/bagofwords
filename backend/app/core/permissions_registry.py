@@ -180,11 +180,13 @@ BASELINE_PERMISSIONS = sorted(
 #                            create_data_sources; cascades to per-agent `manage`)
 
 RESOURCE_PERMISSIONS = {
-    "folder": ["view", "manage", "manage_instructions", "manage_files", "manage_evals"],
+    "folder": ["view", "manage", "manage_instructions", "manage_files", "manage_evals", "train_models", "manage_models"],
     "data_source": [
         "manage_instructions",
         "create_entities",
         "manage_evals",
+        "train_models",
+        "manage_models",
         "manage",
         "manage_members",
     ],
@@ -231,6 +233,8 @@ RESOURCE_SCOPED_GROUPS = {
             "manage_instructions",
             "create_entities",
             "manage_evals",
+            "train_models",
+            "manage_models",
             "manage",
             "manage_members",
         ],

@@ -636,11 +636,13 @@ function setGrantLevel(grant: GrantForm, key: string) {
 // Mirrors permission_resolver.RESOURCE_PERM_IMPLIES: a permission held via a
 // broader one shows checked and locked.
 const RESOURCE_IMPLIED_BY: Record<string, Record<string, string>> = {
-    folder: {view:"manage", manage_files:"manage", manage_instructions:"manage", manage_evals:"manage"},
+    folder: {view:"manage", manage_files:"manage", manage_instructions:"manage", manage_evals:"manage", train_models:"manage", manage_models:"manage"},
     data_source: {
         manage_instructions: 'manage',
         create_entities: 'manage',
         manage_evals: 'manage',
+        train_models: 'manage',
+        manage_models: 'manage',
         manage_members: 'manage',
     },
     connection: {
@@ -659,20 +661,22 @@ function toggleGrantPermission(grant: GrantForm, perm: string, on: boolean) {
 }
 
 const RESOURCE_PERMISSION_KEYS: Record<string, Set<string>> = {
-    data_source: new Set(['manage', 'manage_instructions', 'create_entities', 'manage_evals', 'manage_members']),
+    data_source: new Set(['manage', 'manage_instructions', 'create_entities', 'manage_evals', 'train_models', 'manage_models', 'manage_members']),
     connection: new Set(['manage_connection', 'create_data_sources', 'manage_data_sources']),
 }
 
 // The registry's per-type list, with the permission that includes the others
 // first (it locks them when checked).
+const { isModelTrainingEnabled } = useOrgSettings()
 function customPermissions(type: string): string[] {
-    const perms = resourcePermissions.value[type] || []
+    const perms = (resourcePermissions.value[type] || []).filter((p: string) => isModelTrainingEnabled.value || !['train_models','manage_models'].includes(p))
     const broad = new Set(Object.values(RESOURCE_IMPLIED_BY[type] || {}))
     return [...perms.filter((p) => broad.has(p)), ...perms.filter((p) => !broad.has(p))]
 }
 
 function resourcePermissionLabel(type: string, perm: string): string {
     if (type === 'folder' && (perm === 'view' || perm === 'manage')) return t('sharedFolders.' + (perm === 'view' ? 'viewer' : 'manager'))
+    if (perm === 'train_models' || perm === 'manage_models') return t('rolesManager.permissions.' + perm)
     if (type === "folder") return t("rolesManager.permissions." + perm)
     if (RESOURCE_PERMISSION_KEYS[type]?.has(perm)) return t(`rolesManager.resourcePermissions.${type}.${perm}`)
     return formatPermission(perm)

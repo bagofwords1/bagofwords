@@ -757,6 +757,12 @@ class LLM:
                 self.client = OpenAi(api_key=api_key, base_url=base_url, verify_ssl=verify_ssl, temperature=configured_temperature,
                                      default_headers=custom_headers, identity_headers=identity_headers, prompt_cache_markers=cache_markers,
                                      pin_egress=True)
+        elif self.provider == "tinker":
+            from app.services.model_training.tinker import INFERENCE
+            self.client = OpenAi(api_key=self.api_key, base_url=INFERENCE, temperature=configured_temperature)
+        elif self.provider == "sagemaker":
+            from app.ai.llm.clients.sagemaker_client import SageMakerClient
+            self.client = SageMakerClient(self.model.provider)
         elif self.provider == "bedrock":
             additional_config = self.model.provider.additional_config or {}
             region = additional_config.get("region")
@@ -1785,6 +1791,9 @@ class LLM:
                         span.add_event("llm.retry", {"attempt": _stream_attempt})
                         await asyncio.sleep(delay)
                         continue
+                    if self.provider == "tinker" and _is_transient_llm_error(e, provider=self.provider, model=target_model_id):
+                        from app.services.model_training.tinker import confirm_unavailable
+                        confirm_unavailable(self.model.id, self.model.organization_id)
                     span.set_status(StatusCode.ERROR, str(e))
                     span.record_exception(e)
                     raise RuntimeError(
