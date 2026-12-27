@@ -226,7 +226,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
              "Metrics / Logs Insights spec with no declared renderer, aws_cloudwatch_client.py:685"),
     _refused("cognos_client", "CognosClient",
-             "query spec (fields, filters, prompt values), not query text, cognos_client.py:1562"),
+             "query spec (fields, filters, prompt values), not query text, cognos_client.py:1738"),
     _refused("businessobjects_client", "BusinessObjectsClient",
              "result-object list, not query text, businessobjects_client.py:347"),
     _refused("timbr_a2a_client", "TimbrA2aClient", "natural-language prompt, not query text, timbr_a2a_client.py:224"),
