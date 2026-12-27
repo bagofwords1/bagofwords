@@ -1,7 +1,7 @@
 """private connections in monitoring: connections.monitoring_level, agent_executions.content_private
 
 Revision ID: privcontent01
-Revises: harnessdec03
+Revises: relmark01
 Create Date: 2026-12-21 00:00:00.000000
 
 Additive. ``connections.monitoring_level`` says what Monitoring shows other
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 
 
 revision: str = 'privcontent01'
-down_revision: Union[str, None] = 'harnessdec03'
+down_revision: Union[str, None] = 'relmark01'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
