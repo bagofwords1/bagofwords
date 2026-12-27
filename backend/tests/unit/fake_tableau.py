@@ -43,7 +43,7 @@ class FakeTableau:
         self.apps: dict[str, dict] = {}                     # client id -> {"secrets": {id: value}, "enabled": bool}
         self.datasources: list[dict] = []                   # {"id", "name", "project", "project_id", "viewers": set|None, "rows": [...], "fields": [...]}
         self.projects: dict[str, dict] = {}                 # project id -> {"name", "parent"}
-        self.vds = "on"                                     # on | missing | disabled
+        self.vds = "on"                                     # on | missing | disabled | invalid_field
         self.no_api_access: set[tuple[str, str]] = set()    # (user, datasource id)
         self.sessions: dict[str, dict] = {}                 # session token -> {"user", "pat"}
         self.used_jti: set[str] = set()
@@ -304,6 +304,8 @@ class FakeTableau:
             return 403, {"errorCode": "403800",
                          "message": "The user doesn't have API Access granted on the given data source."}
         if op == "read-metadata":
+            if self.vds == "invalid_field" or "returnFormat" in body.get("options", {}):
+                return 404, {"errorCode": "404934", "message": "Unrecognized field in request: options->returnFormat."}
             return 200, {"data": ds["fields"]}
         if op == "query-datasource":
             return 200, {"data": ds["rows"]}
