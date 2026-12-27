@@ -10641,7 +10641,16 @@
     "version": "Dataset",
     "coverage": "Copertura",
     "computeOnly": "Stima del calcolo attivo senza tempi di inattività",
-    "labelMatch": "Accordo con le etichette"
+    "labelMatch": "Accordo con le etichette",
+    "testChat": "Prova in chat",
+    "tryIt": "Prova",
+    "score": "Punteggio",
+    "datasetId": "ID del dataset",
+    "sameData": "Stessi dati usati da",
+    "from_conversations": "Conversazioni verificate",
+    "from_query": "Query salvata",
+    "from_authored": "Esempi scritti",
+    "authorOnly": "Solo chi ha addestrato questo modello può vedere le righe. Potrebbero provenire da conversazioni private."
   },
   "branding": {
     "previewNote": "Stai vedendo un'anteprima di modifiche non salvate. Le vedi solo tu finché non salvi.",

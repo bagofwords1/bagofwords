@@ -22,6 +22,8 @@ CURATED_ORDER = [
     "train-agent",
     # Training against a user-given target, over every item.
     "learning-loop",
+    # Installed everywhere, advertised only while model_training is on.
+    "prepare-training-data",
     "audit-instructions",
     # Task-based app design is the default; dashboards remain a supported view.
     "data-app-design",

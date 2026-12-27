@@ -137,6 +137,28 @@ async def can_use_sources(db, org_id, user_id, model, *, cache=None):
     return bool(ids) and ids <= visible
 
 
+async def may_test(db, org, user, model, agents):
+    """People who train or manage a scoped model may pin it in a chat that uses only its training agents.
+    Everyone else reaches it through its assignment.
+    """
+    ids = set((getattr(model, "config", None) or {}).get("training_agent_ids") or [])
+    agents = set(map(str, agents))
+    if not user or model.organization_id != org.id or not agents or not agents <= ids:
+        return False
+    rights = await resolve_permissions(db, user.id, org.id)
+    return any(permits(rights, ids, grant) for grant in (TRAIN, MANAGE)) and await can_use_sources(
+        db, org.id, user.id, model
+    )
+
+
+async def report_agents(db, report):
+    """Every agent a chat can reach, whatever its current focus."""
+    from app.models.report_data_source_association import report_data_source_association as attached
+
+    rows = await db.scalars(select(attached.c.data_source_id).where(attached.c.report_id == report.id))
+    return set(rows) | set(report.focused_data_source_ids or [])
+
+
 async def recent_runs(db, org, user, report):
     """Rediscover the user's drafts after a turn, even after tool summaries have been compressed."""
     from app.models.model_training import ModelTrainingRun as Run

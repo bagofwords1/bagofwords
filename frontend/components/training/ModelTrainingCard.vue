@@ -92,7 +92,7 @@
         </summary>
         <div class="space-y-5 pt-4">
           <TrainingLoss v-if="curve.length" :curve="curve" />
-          <TrainingDataset v-if="run.status !== 'draft'" :key="run.id" :run="run" />
+          <TrainingDataset v-if="run.status !== 'draft' && !initial" :key="run.id" :run="run" />
           <dl class="facts grid gap-x-8 text-xs">
             <div v-for="item in facts" :key="item.name" class="flex justify-between gap-4 border-b border-line py-2">
               <dt class="text-ink-muted">{{ item.name }}</dt>
@@ -109,6 +109,9 @@
       <NuxtLink v-if="initial && run.report_id && run.is_author !== false" :to="'/reports/' + run.report_id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
         <UIcon name="i-heroicons-chat-bubble-left" class="size-4" />{{ t('modelTraining.open') }}
       </NuxtLink>
+      <NuxtLink v-if="!initial && modelChatLink(run)" :to="modelChatLink(run)!" class="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:text-blue-700">
+        <UIcon name="i-heroicons-chat-bubble-left-right" class="size-4" />{{ t('modelTraining.testChat') }}
+      </NuxtLink>
       <UButton v-if="m.exported && run.can_manage !== false" class="ms-auto" color="gray" size="xs" icon="i-heroicons-arrow-down-tray" :loading="downloading" @click="download">
         {{ t('modelTraining.download') }}
       </UButton>
@@ -117,6 +120,7 @@
   <p v-else-if="error" class="my-2 text-xs text-ink-muted" role="status">{{ error }}</p>
 </template>
 <script setup lang="ts">
+import { modelChatLink } from '~/utils/modelChat'
 import TrainingLoss from './TrainingLoss.vue'
 import TrainingDataset from './TrainingDataset.vue'
 import { useTrainingTime } from '~/composables/useTrainingTime'

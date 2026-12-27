@@ -1629,7 +1629,7 @@ class AgentV2:
         from app.services.model_training import access as training_access
         self._disabled_tools = report_disabled_tools(self.report)
         if not training_access.enabled(self.organization_settings):
-            self._disabled_tools = self._disabled_tools.union({"train_model", "list_training_models", "model_training_run"})
+            self._disabled_tools = self._disabled_tools.union({"prepare_training", "list_training_models", "model_training_run"})
         # Tools the organization turned Off, or the context profile leaves out
         # (slim: extended tools). Same treatment as a conversation's disabled
         # tools — out of the catalog, refused if called — without the
@@ -1768,7 +1768,7 @@ class AgentV2:
         return codegen_clients(self.clients)
 
     async def _training_runs_context(self) -> Optional[str]:
-        if "train_model" in self._disabled_tools or self.mode != "training" or self._is_sub_agent or not self.report:
+        if "prepare_training" in self._disabled_tools or self.mode != "training" or self._is_sub_agent or not self.report:
             return None
         from app.services.model_training.scope import recent_runs
 
@@ -9495,7 +9495,7 @@ class AgentV2:
                             notes_context=(await build_notes_context(self.db, str(self.report_id)) if getattr(self, "_notes_enabled", False) and self.report else None),
                             project_context=(await self._build_project_context()),
                             monitoring_context=getattr(self, "_monitoring_hint", None),
-                            model_training_enabled="train_model" not in self._disabled_tools,
+                            model_training_enabled="prepare_training" not in self._disabled_tools,
                             training_runs_context=await self._training_runs_context(),
                             web_search_enabled=self._web_search_enabled(),
                             web_search_domains=self._web_search_domains(),
@@ -12678,7 +12678,7 @@ class AgentV2:
             notes_context=(await build_notes_context(self.db, str(self.report_id)) if _notes_on and self.report else None),
             project_context=(await self._build_project_context()),
             monitoring_context=getattr(self, "_monitoring_hint", None),
-            model_training_enabled="train_model" not in self._disabled_tools,
+            model_training_enabled="prepare_training" not in self._disabled_tools,
             training_runs_context=await self._training_runs_context(),
             web_search_enabled=self._web_search_enabled(),
             web_search_domains=self._web_search_domains(),

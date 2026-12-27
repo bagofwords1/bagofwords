@@ -86,7 +86,7 @@ async def exercise(args):
             choices = ["simple", "multi"]
         step = await table("Tool usage labels", query_code)
         draft = await invoke(
-            "train_model",
+            "prepare_training",
             step_id=step.id,
             model_type="decision",
             name="Data creation" if args.outcome else "Tool usage",

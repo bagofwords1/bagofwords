@@ -10641,7 +10641,16 @@
     "version": "Datamängd",
     "coverage": "Täckning",
     "computeOnly": "Beräkningskostnad exklusive tomgång",
-    "labelMatch": "Överensstämmelse med etiketter"
+    "labelMatch": "Överensstämmelse med etiketter",
+    "testChat": "Testa i chatten",
+    "tryIt": "Prova",
+    "score": "Resultat",
+    "datasetId": "Datamängdens ID",
+    "sameData": "Samma data används av",
+    "from_conversations": "Granskade konversationer",
+    "from_query": "Sparad fråga",
+    "from_authored": "Skrivna exempel",
+    "authorOnly": "Bara personen som tränade modellen kan se raderna. De kan komma från privata konversationer."
   },
   "branding": {
     "previewNote": "Du förhandsgranskar osparade ändringar. Bara du ser dem tills du sparar.",

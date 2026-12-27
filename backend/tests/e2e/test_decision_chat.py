@@ -125,7 +125,7 @@ def test_chat_can_draft_from_bow_history(
     runs = ask(
         "Prepare a decision model from the runs table and compare it with GPT-6.2 Sol.",
         (
-            "train_model",
+            "prepare_training",
             {
                 "compare_models": ["gpt-6.2-sol"],
                 "name": "Outcomes",

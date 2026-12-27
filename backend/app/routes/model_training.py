@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from app.models.data_source import DataSource
@@ -18,7 +20,8 @@ from app.models.user import User
 from app.services.model_training import comparisons, scope, service, tinker
 from app.services.model_training.schema import TinkerConnection, TrainingConnection
 
-from app.services.model_training import access
+from app.services.dashboard_list import agent_details
+from app.services.model_training import access, data
 
 
 def require_training(organization: Organization = Depends(get_current_organization)):
@@ -140,10 +143,11 @@ async def runs(
             )
         )
     )
+    details = await agent_details(db, agents)
     return [
         {
             **_describe(r, perms, current_user),
-            "agent_names": [agents[a].name for a in r.agent_ids],
+            "agents": [details[a] for a in r.agent_ids],
             "folder_ids": sorted({fid for a in r.agent_ids for fid in parents.get(a, [])}),
             "active_agents": [
                 a for a in r.agent_ids if r.output_model_id and agents[a].active_llm_model_id == r.output_model_id
@@ -202,6 +206,10 @@ async def status(
 @router.get("/runs/{run_id}/examples")
 async def examples(
     run_id: str,
+    q: str = Query("", max_length=200),
+    split: Literal["", "train", "validation", "test"] = "",
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=50),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -210,19 +218,27 @@ async def examples(
     # Every row comes from the author's own conversations or results.
     if run.created_by != current_user.id:
         raise HTTPException(403, "Only the training author may review examples")
-    if run.recipe.get("model_type") == "decision":
-        import json
+    return await data.page(db, run, q=q, split=split, offset=offset, limit=limit)
 
-        rows = run.dataset
-        return [
-            [
-                {"role": "user", "content": json.dumps(row["inputs"], ensure_ascii=False)},
-                {"role": "assistant", "content": row["label"]},
-            ]
-            for row in rows
-            if row["split"] == "train"
-        ][:5]
-    return [row["messages"] for row in run.dataset if row["split"] == "train"][:5]
+
+class TryInputs(BaseModel):
+    inputs: dict[str, str] = Field(max_length=64)
+
+
+@router.post("/runs/{run_id}/try")
+async def try_decision(
+    run_id: str,
+    body: TryInputs,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+):
+    """Score one input with a trained classifier. It runs locally and stores nothing."""
+    run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    try:
+        return await data.classify(run, body.inputs)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/runs/{run_id}/comparison-models")

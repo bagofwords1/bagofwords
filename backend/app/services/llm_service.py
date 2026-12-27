@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import and_, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from fastapi import HTTPException
@@ -11,7 +11,7 @@ from app.models.user import User
 from app.settings.config import settings
 from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROVIDER_TYPES
 from app.models.llm_model import (
-    LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW, GENERAL_CHAT_EXCLUDED_KINDS,
+    LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW, GENERAL_CHAT_EXCLUDED_KINDS, NON_CHAT_MODEL_KINDS,
     NON_CHAT_MODEL_KINDS, TRANSCRIPTION_KIND,
 )
 from app.schemas.llm_schema import LLMModelSchema, LLMProviderTestConnection
@@ -115,6 +115,15 @@ def _reject_image_model(model) -> None:
             status_code=400,
             detail="Transcription models cannot be used for chat. Choose a chat model.",
         )
+
+
+async def _allow_agent_model(db, organization, user, model, agents) -> bool:
+    """A trained agent model is routed to, not picked. The one exception is a
+    chat opened to test it (scope.may_test); ``agents`` are that chat's agents."""
+    if getattr(model, "model_kind", "chat") != "agent" or agents is None:
+        return False
+    from app.services.model_training import scope
+    return await scope.may_test(db, organization, user, model, agents)
 
 
 def _reject_decision_model(model, what: str) -> None:
@@ -769,9 +778,11 @@ class LLMService:
         db: AsyncSession,
         organization: Organization,
         current_user: User,
-        model_id: str
+        model_id: str,
+        *,
+        agents=None,
     ):
-        """Get a model by id.
+        """Get a model by id. ``agents``: the agents of the chat it will run in.
 
         Enforces per-model access control: a restricted model the current user
         has no grant for is rejected with 403 (the security boundary — callers
@@ -790,7 +801,7 @@ class LLMService:
             if not await user_can_use_model(db, current_user.id, organization.id, model):
                 raise HTTPException(status_code=403, detail="You do not have access to this model")
         # Every caller selects the model a chat/run executes on.
-        if model is not None:
+        if model is not None and not await _allow_agent_model(db, organization, current_user, model, agents):
             _reject_image_model(model)
         return model
 
@@ -1603,6 +1614,7 @@ class LLMService:
         is_enabled: bool = None,
         kind: str = "chat",
         manage_scope=None,
+        include: str | None = None,
     ):
         """Get all LLM models for an organization, optionally filtered by status.
 
@@ -1613,7 +1625,10 @@ class LLMService:
 
         ``kind`` is "chat" (default — every picker), "decision" (decision models
         only) or "all" (the admin table and name lookups). Decision models are
-        excluded server-side so no client picker can offer one for chat."""
+        excluded server-side so no client picker can offer one for chat.
+
+        ``include`` adds one trained agent model to the chat list, so a chat
+        pinned to it can name it. The access filter still applies."""
         await self._sync_catalog_models(db, organization)
 
         # Get all models with filters
@@ -1626,7 +1641,7 @@ class LLMService:
         ).filter(
             LLMProvider.is_enabled == True
         )
-        return await self._filtered_models(db, organization, current_user, query, is_enabled, kind, manage_scope)
+        return await self._filtered_models(db, organization, current_user, query, is_enabled, kind, manage_scope, include)
 
     async def _sync_catalog_models(self, db: AsyncSession, organization: Organization) -> None:
         """Bring the organization's providers up to date with the catalog."""
@@ -1653,11 +1668,14 @@ class LLMService:
 
         await db.commit()
 
-    async def _filtered_models(self, db, organization, current_user, query, is_enabled, kind, manage_scope):
+    async def _filtered_models(self, db, organization, current_user, query, is_enabled, kind, manage_scope, include=None):
         if is_enabled is not None:
             query = query.filter(LLMModel.is_enabled == is_enabled)
         if kind == "chat":
-            query = query.filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
+            query = query.filter(or_(
+                LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS),
+                and_(LLMModel.model_kind == "agent", LLMModel.id == include),
+            ))
         elif kind == "decision":
             # The general-purpose decision selector cannot bind a per-agent question.
             query = query.filter(LLMModel.model_kind == "decision", LLMProvider.provider_type != "bow_decision")
@@ -1682,6 +1700,15 @@ class LLMService:
         from app.core.permission_resolver import filter_models_user_can_use
         if current_user is not None and manage_scope is None:
             models = await filter_models_user_can_use(db, current_user.id, organization.id, models)
+
+        # A trained model is only listed for someone who may test it.
+        listed = []
+        for m in models:
+            if m.model_kind != "agent" or kind != "chat" or await _allow_agent_model(
+                db, organization, current_user, m, (m.config or {}).get("training_agent_ids") or []
+            ):
+                listed.append(m)
+        models = listed
 
         # Mark the caller's personal default so clients can preselect it without
         # a second request. Transient attribute (feeds LLMModelSchema.is_user_default),
@@ -3864,11 +3891,18 @@ class LLMService:
                 .filter(LLMModel.deleted_at == None)
                 .filter(LLMModel.is_enabled == True)
                 .filter(LLMModel.supports_image_generation == False)
-                .filter(LLMModel.model_kind.notin_(GENERAL_CHAT_EXCLUDED_KINDS))
+                # A trained agent model is only honored in a chat opened to
+                # test it (_allow_agent_model, below).
+                .filter(LLMModel.model_kind.notin_(NON_CHAT_MODEL_KINDS))
                 .filter(LLMProvider.deleted_at == None)
                 .filter(LLMProvider.is_enabled == True)
             )
             model = result.unique().scalar_one_or_none()
+            if model is not None and model.model_kind == "agent":
+                from app.services.model_training import scope
+                agents = await scope.report_agents(db, report)
+                if not await _allow_agent_model(db, organization, user, model, agents):
+                    model = None
             if model is not None:
                 # No user (system/scheduled path) → honor the report model as-is;
                 # with a user, gate on their access like the user-default path.
@@ -3887,6 +3921,8 @@ class LLMService:
         organization: Organization,
         user: User,
         model_id: str,
+        *,
+        agents=None,
     ) -> LLMModel:
         """Strict validation used when a user *sets* a model reference (e.g. the
         report-level override). Unlike resolution, this raises: the model must
@@ -3908,7 +3944,8 @@ class LLMService:
             raise HTTPException(status_code=404, detail="Model not found")
         if not model.is_enabled:
             raise HTTPException(status_code=400, detail="Model is not enabled")
-        _reject_image_model(model)
+        if not await _allow_agent_model(db, organization, user, model, agents):
+            _reject_image_model(model)
         _reject_decision_model(model, "chat")
         if user is not None:
             from app.core.permission_resolver import user_can_use_model

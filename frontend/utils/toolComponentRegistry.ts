@@ -103,6 +103,7 @@ export function getToolComponent(toolName: string): any {
 	if (toolName?.startsWith('mcp__')) return MCPTool
 	switch (toolName) {
         case 'train_model':
+        case 'prepare_training':
         case 'prepare_training_dataset':
         case 'model_training_run':
             return ModelTrainingCard

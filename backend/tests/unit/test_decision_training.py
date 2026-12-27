@@ -77,3 +77,32 @@ async def test_score_head_returns_the_original_numeric_range(monkeypatch):
     answers = []
     await registry.score(head, {"priority": question}, values, [0], lambda i, n, a: answers.append(a), progress)
     assert answers == [{"a": 4, "p": 0.7, "probs": {"3": 0.1, "4": 0.7, "5": 0.2}}]
+
+
+@pytest.mark.asyncio
+async def test_trying_a_classifier_uses_the_types_it_was_trained_on(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services.model_training import data
+
+    seen = []
+
+    def encoder(records):
+        seen.extend(records)
+        return np.array([[r["amount"], 1 - r["amount"]] for r in records], dtype=np.float32), len(records)
+
+    monkeypatch.setattr(decision, "encode_batch", encoder)
+    rows = [
+        {"inputs": {"amount": i % 2, "note": str(i)}, "label": "high" if i % 2 else "low", "split": part}
+        for part in ("train", "validation", "test")
+        for i in range(10)
+    ]
+    head, _ = decision.fit(rows, {"epochs": 3, "learning_rate": 0.01}, lambda _: None)
+    recipe = {"model_type": "decision", "input_columns": ["amount", "note"]}
+    run = SimpleNamespace(recipe=recipe, decision_head=head, dataset=rows)
+    answer = await data.classify(run, {"amount": "1", "note": "5"})
+    assert seen[-1] == {"amount": 1, "note": "5"}
+    assert answer["label"] == "high" and answer["scores"][0]["probability"] > 0.5
+    for wrong in ({"amount": "many", "note": ""}, {"amount": "1"}):
+        with pytest.raises(ValueError):
+            await data.classify(run, wrong)

@@ -3,6 +3,7 @@
 import asyncio
 from unittest.mock import AsyncMock
 
+import pytest
 from fastapi import HTTPException
 
 from app.ai.model_router import assigned_agent_model
@@ -10,6 +11,7 @@ from app.dependencies import async_session_maker
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.user import User
+from app.services.completion_service import CompletionService
 from app.services.model_training import scope, service, tinker
 from app.services.model_training.schema import PrepareDataset
 from tests.e2e.rbac import conftest as rbac
@@ -115,7 +117,15 @@ def test_inherited_model_scope(
     original = request(trainer, "GET", path)
     assert original["can_train"] and not original["can_manage"]
     # The rows are the trainer's own conversations: an administrator with every grant cannot read them.
-    assert request(trainer, "GET", path + "/examples")
+    rows = request(trainer, "GET", path + "/examples")
+    assert rows["total"] == 7 and {row["split"] for row in rows["items"]} == {"train", "validation", "test"}
+    found = request(trainer, "GET", path + "/examples?q=revenue%20in%202019")
+    assert found["total"] == 1 and "2019" in found["items"][0]["messages"][0]["content"]
+    held_out = request(trainer, "GET", path + "/examples?split=test")
+    assert held_out["total"] == original["metrics"]["samples"]["test"]
+    second = request(trainer, "GET", path + "/examples?offset=5&limit=5")["items"]
+    assert [row["number"] for row in second] == [6, 7]
+    assert original["metrics"]["sources"] == {"authored": 7}
     request(admin, "GET", path + "/examples", 403)
     request(trainer, "POST", path + "/deploy", 403)
     request(trainer, "GET", path + "/adapter", 403)
@@ -150,6 +160,37 @@ def test_inherited_model_scope(
 
     assert asyncio.run(routed(viewer)) == rid
     assert asyncio.run(routed(outsider)) is None
+
+    # Test in chat: only the people who train or manage the model may pin it, and only on its own agents.
+    def listed(token, query="?include=" + rid):
+        return rid in {model["id"] for model in request(token, "GET", "llm/models" + query)}
+
+    reader_token = login_user(viewer["email"], viewer["password"])
+    assert listed(trainer) and not listed(trainer, "")
+    assert not listed(reader_token)
+    pinned = dict(title="Try it", data_sources=[us, eu], model_id=rid)
+    unrelated = create_data_source(name="Unrelated", type="sqlite", user_token=admin, org_id=org)["id"]
+    chat = request(admin, "POST", "reports", **pinned)["id"]
+    request(reader_token, "POST", "reports", 403, **pinned)
+    request(admin, "POST", "reports", 403, **dict(pinned, data_sources=[us, unrelated]))
+    request(admin, "POST", "reports", 403, **dict(pinned, data_sources=[]))
+
+    async def runs_on(user_id, picked=None):
+        async with async_session_maker() as db:
+            organization, user = await db.get(Organization, org), await db.get(User, user_id)
+            report = await db.get(Report, chat)
+            model, _, routing = await CompletionService()._resolve_completion_models(
+                db, organization, user, report, picked
+            )
+            assert not routing
+            return model and model.id
+
+    assert asyncio.run(runs_on(me["id"])) == asyncio.run(runs_on(me["id"], rid)) == rid
+    assert asyncio.run(runs_on(viewer["user_id"])) != rid
+    with pytest.raises(HTTPException):
+        asyncio.run(runs_on(viewer["user_id"], rid))
+    listing = next(run for run in request(admin, "GET", "model-training/runs") if run["id"] == rid)
+    assert {agent["icon_token"] for agent in listing["agents"]} == {"type:sqlite"}
     request(admin, "POST", path + "/promotion", general=True)
     request(admin, "POST", path + "/assignments", agent_ids=[eu])
     assignments = {row["agent_id"]: row["inherited"] for row in request(trainer, "GET", "model-training/assignments")}

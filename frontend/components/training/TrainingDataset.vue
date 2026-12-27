@@ -1,5 +1,30 @@
 <template>
-  <div class="space-y-3">
+  <div class="space-y-3" data-testid="training-dataset">
+    <dl v-if="full" class="flex flex-wrap gap-x-10 gap-y-4 text-sm">
+      <div v-if="run.recipe.dataset_version">
+        <dt class="text-xs text-ink-muted">{{ t('modelTraining.datasetId') }}</dt>
+        <dd class="mt-1 flex items-center gap-1.5 text-ink">
+          <code dir="ltr" class="text-xs">{{ run.recipe.dataset_version }}</code>
+          <button type="button" :aria-label="t('common.copy')" :title="t(copied ? 'common.copied' : 'common.copy')" class="text-ink-muted hover:text-ink" @click="copyId">
+            <UIcon :name="copied ? 'i-heroicons-check' : 'i-heroicons-clipboard-document'" class="block size-4" />
+          </button>
+        </dd>
+      </div>
+      <div>
+        <dt class="text-xs text-ink-muted">{{ t('modelTraining.examples') }}</dt>
+        <dd class="mt-1 tabular-nums text-ink">{{ num(total) }}</dd>
+      </div>
+      <div v-if="origin">
+        <dt class="text-xs text-ink-muted">{{ t('triggers.source') }}</dt>
+        <dd class="mt-1 text-ink">{{ origin }}</dd>
+      </div>
+      <div v-if="twins?.length">
+        <dt class="text-xs text-ink-muted">{{ t('modelTraining.sameData') }}</dt>
+        <dd class="mt-1 flex flex-wrap gap-x-3">
+          <button v-for="twin in twins" :key="twin.id" type="button" class="text-blue-600 hover:underline" @click="emit('select', twin.id)"><bdi>{{ twin.name }}</bdi></button>
+        </dd>
+      </div>
+    </dl>
     <div v-if="labels.length" class="space-y-2">
       <div class="flex h-2 overflow-hidden rounded-full bg-surface-muted" aria-hidden="true">
         <div v-for="(entry,i) in labels" :key="entry.name" :style="{width: entry.share, backgroundColor: colors[i % colors.length]}" />
@@ -11,7 +36,11 @@
         </span>
       </div>
     </div>
-    <details v-if="m.samples && run.can_train !== false && run.is_author !== false" class="group rounded-lg border border-line" @toggle="loadExamples">
+    <template v-if="full">
+      <TrainingRows v-if="mayRead" :run="run" />
+      <p v-else class="text-sm text-ink-muted">{{ t('modelTraining.authorOnly') }}</p>
+    </template>
+    <details v-else-if="m.samples && mayRead" class="group rounded-lg border border-line" @toggle="opened = true">
       <summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2.5 text-xs text-ink-2 [&::-webkit-details-marker]:hidden">
         <UIcon name="i-heroicons-chevron-right" class="size-3.5 shrink-0 text-ink-muted transition-transform group-open:rotate-90 rtl:-scale-x-100" />
         <span class="font-medium text-ink">{{ t('modelTraining.version') }}</span>
@@ -23,41 +52,15 @@
           {{ t('modelTraining.' + split.key) }} <b class="font-medium text-ink">{{ m.samples[split.key] || 0 }}</b>
         </span>
       </summary>
-      <div class="max-h-72 divide-y divide-line overflow-auto border-t border-line" data-testid="example-list">
-        <p v-if="exampleError" class="p-3 text-xs text-red-600" role="alert">{{ exampleError }}</p>
-        <p v-else-if="!examples.length" class="p-3 text-xs text-ink-muted">{{ t('modelTraining.loadingModels') }}</p>
-        <details v-for="(pair, i) in examples" :key="i" class="group/item text-xs">
-          <summary class="flex cursor-pointer items-center gap-2 px-3 py-3 hover:bg-surface-subtle [&::-webkit-details-marker]:hidden">
-            <span class="grid size-5 shrink-0 place-items-center rounded bg-surface-muted tabular-nums text-ink-muted">{{ i + 1 }}</span>
-            <bdi class="min-w-0 grow font-medium text-ink">{{ pair.find((entry: any) => entry.role === 'user')?.content }}</bdi>
-            <UIcon name="i-heroicons-chevron-down" class="size-4 shrink-0 text-ink-muted group-open/item:rotate-180" />
-          </summary>
-          <div class="space-y-2 px-3 pb-3 text-ink-2">
-            <template v-for="(message, j) in pair" :key="j">
-              <details v-if="message.tool_calls?.length || message.role === 'tool'" class="rounded-md bg-surface-subtle p-2">
-                <summary class="flex cursor-pointer items-center gap-2 text-ink-2">
-                  <UIcon :name="message.role === 'tool' ? 'i-heroicons-arrow-turn-down-right' : 'i-heroicons-wrench-screwdriver'" class="size-3.5 shrink-0 text-ink-muted" />
-                  <code class="text-blue-600 dark:text-blue-300">{{ message.name || message.tool_calls?.[0]?.function?.name }}</code>
-                  <span class="truncate">{{ message.tool_calls?.[0]?.function?.arguments?.title }}</span>
-                  <span v-if="message.role === 'tool' || message.train === false" class="ms-auto shrink-0 text-ink-muted">{{ t('modelTraining.contextOnly') }}</span>
-                  <UIcon name="i-heroicons-code-bracket" class="ms-auto size-4 shrink-0 text-ink-muted" />
-                </summary>
-                <pre dir="ltr" class="mt-2 max-h-44 overflow-auto whitespace-pre-wrap break-all text-2xs">{{ formatted(message.tool_calls || message.content) }}</pre>
-              </details>
-              <p v-else-if="message !== pair.find((entry: any) => entry.role === 'user')" class="whitespace-pre-wrap break-words leading-5" dir="auto">
-                <strong class="me-1 font-medium text-ink">{{ message.role }}</strong>
-                <span v-if="message.train === false" class="text-amber-700">{{ t('modelTraining.contextOnly') }}</span> {{ message.content }}
-              </p>
-            </template>
-          </div>
-        </details>
-        <p v-if="run.recipe?.dataset_version" class="px-3 py-2 font-mono text-2xs text-ink-muted">{{ run.recipe.dataset_version }}</p>
-      </div>
+      <TrainingRows v-if="opened" class="border-t border-line p-3" :run="run" />
     </details>
   </div>
 </template>
 <script setup lang="ts">
-const props = defineProps<{ run: any }>()
+import { copyText } from '~/utils/clipboard'
+import TrainingRows from './TrainingRows.vue'
+const props = defineProps<{ run: any; full?: boolean; twins?: any[] }>()
+const emit = defineEmits<{ select: [id: string] }>()
 const { t, locale } = useI18n()
 const m = computed(() => props.run.metrics || {})
 const num = (v: number) => new Intl.NumberFormat(locale.value).format(v)
@@ -70,18 +73,16 @@ const splits = [
   { key: 'validation', color: 'bg-teal-500' },
   { key: 'test', color: 'bg-amber-400' },
 ]
-const examples = ref<any[]>([])
-const exampleError = ref('')
-function formatted(value: unknown) {
-  if (typeof value === 'string') {
-    try { return JSON.stringify(JSON.parse(value), null, 2) } catch { return value }
-  }
-  return JSON.stringify(value, null, 2)
-}
-async function loadExamples(event: Event) {
-  if (!(event.target as HTMLDetailsElement).open || examples.value.length) return
-  const result = await useMyFetch<any[]>('/model-training/runs/' + props.run.id + '/examples')
-  exampleError.value = result.error.value ? t('modelTraining.refreshError') : ''
-  examples.value = result.data.value || []
+const opened = ref(false)
+const mayRead = computed(() => props.run.can_train !== false && props.run.is_author !== false)
+const origin = computed(() => {
+  const sources = m.value.sources || (props.run.recipe.step_id ? { query: 1 } : {})
+  return ['conversations', 'query', 'authored'].filter(key => sources[key]).map(key => t('modelTraining.from_' + key)).join(' · ')
+})
+const copied = ref(false)
+async function copyId() {
+  await copyText(props.run.recipe.dataset_version)
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 2000)
 }
 </script>

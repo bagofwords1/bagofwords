@@ -10641,7 +10641,16 @@
     "version": "Datensatz",
     "coverage": "Abdeckung",
     "computeOnly": "Geschätzte Rechenkosten ohne Leerlauf",
-    "labelMatch": "Übereinstimmung mit Labels"
+    "labelMatch": "Übereinstimmung mit Labels",
+    "testChat": "Im Chat testen",
+    "tryIt": "Ausprobieren",
+    "score": "Ergebnis",
+    "datasetId": "Datensatz-ID",
+    "sameData": "Gleiche Daten verwendet von",
+    "from_conversations": "Geprüfte Unterhaltungen",
+    "from_query": "Gespeicherte Abfrage",
+    "from_authored": "Verfasste Beispiele",
+    "authorOnly": "Nur wer dieses Modell trainiert hat, kann die Zeilen sehen. Sie können aus privaten Unterhaltungen stammen."
   },
   "branding": {
     "previewNote": "Sie sehen eine Vorschau ungespeicherter Änderungen. Bis zum Speichern sehen nur Sie sie.",

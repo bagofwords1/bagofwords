@@ -1736,10 +1736,14 @@ function onDefaultModelChanged(e: Event) {
     models.value = models.value.map(m => ({ ...m, is_user_default: m.id === id }))
 }
 
+let requestedModel = ''
 async function loadModels() {
     try {
         await loadRouting()
-        const { data } = await useMyFetch('/llm/models', { query: { is_enabled: true } })
+        // `include` names the pinned model when it is a trained one: those are
+        // left out of the general list.
+        const { data } = await useMyFetch('/llm/models', { query: { is_enabled: true, include: props.initialModel || undefined } })
+        requestedModel = props.initialModel
         if (data.value && Array.isArray(data.value)) {
             rememberModels(data.value)
             // Exclude image-generation models (e.g. gpt-image-2.5-sunburst) — not chat models.
@@ -2721,6 +2725,9 @@ watch([() => props.initialModel, models], ([newModel, list]) => {
     if (newModel === selectedModel.value) return
     if (Array.isArray(list) && list.find((m: any) => m.id === newModel)) {
         selectedModel.value = newModel
+    } else if (list?.length && requestedModel !== newModel) {
+        // The report arrived after the list: ask again, naming its model.
+        void loadModels()
     }
 }, { immediate: true })
 

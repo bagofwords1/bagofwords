@@ -1203,7 +1203,7 @@ class ReportService:
         if requested_model_id:
             from app.services.llm_service import LLMService
             await LLMService().validate_model_for_user(
-                db, organization, current_user, requested_model_id
+                db, organization, current_user, requested_model_id, agents=data_source_ids
             )
             report.model_id = requested_model_id
         report.reasoning_effort = requested_reasoning_effort
@@ -1418,7 +1418,8 @@ class ReportService:
             else:
                 from app.services.llm_service import LLMService
                 await LLMService().validate_model_for_user(
-                    db, organization, current_user, report_data.model_id
+                    db, organization, current_user, report_data.model_id,
+                    agents=[str(d.id) for d in (report.data_sources or [])],
                 )
                 report.model_id = report_data.model_id
             # Silent session event when the conversation's model override actually

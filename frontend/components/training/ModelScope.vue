@@ -16,7 +16,8 @@
         :class="[item.active ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'border-line text-ink-2', ready && run.can_manage && item.can_manage !== false && 'hover:bg-surface-muted']"
         class="flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs"
         @click="choose(item.active ? 'remove' : 'assign', item)">
-        <UIcon class="size-4 shrink-0" :name="item.folder ? 'i-heroicons-folder' : 'i-heroicons-cube'" />
+        <UIcon v-if="item.folder" class="size-4 shrink-0" name="i-heroicons-folder" />
+        <DataSourceIcon v-else :type="item.type" :icon-token="item.icon_token" class="h-4 w-auto shrink-0" />
         <bdi class="truncate">{{ item.name }}</bdi>
         <span v-if="run.metrics?.source_counts?.[item.id] != null" class="tabular-nums" :class="run.metrics.source_counts[item.id] ? 'text-ink-muted' : 'text-amber-600'">· {{ run.metrics.source_counts[item.id] }} {{ t('connectionIndexing.runsTitle') }}</span>
         <UIcon v-if="item.active" name="i-heroicons-check-circle-solid" class="size-4 shrink-0" />
@@ -40,15 +41,14 @@
 </template>
 
 <script setup lang="ts">
+import DataSourceIcon from '~/components/DataSourceIcon.vue'
 const { t } = useI18n()
 const props = defineProps<{run: any}>()
 const emit = defineEmits(['changed'])
-type Target = {id:string, name:string, folder:boolean, active:boolean, can_manage?:boolean}
+type Target = {id:string, name:string, folder:boolean, active:boolean, can_manage?:boolean, type?:string, icon_token?:string}
 const targets = computed<Target[]>(() => [
   ...(props.run.folders || []).map((f: Target) => ({...f,folder:true})),
-  ...props.run.agent_ids.map((id:string,i:number) => ({
-    id, name:props.run.agent_names[i], folder:false, active:props.run.active_agents?.includes(id),
-  })),
+  ...props.run.agents.map((agent: Target) => ({...agent, folder:false, active:props.run.active_agents?.includes(agent.id)})),
 ])
 const ready = computed(() => props.run.status === 'ready' && props.run.recipe.provider === 'tinker')
 const open = ref(false)

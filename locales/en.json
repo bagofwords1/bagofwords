@@ -12808,7 +12808,16 @@
     "version": "Dataset",
     "coverage": "Coverage",
     "computeOnly": "Active compute estimate · excludes idle capacity",
-    "labelMatch": "Label agreement"
+    "labelMatch": "Label agreement",
+    "testChat": "Test in chat",
+    "tryIt": "Try it",
+    "score": "Score",
+    "datasetId": "Dataset ID",
+    "sameData": "Same data used by",
+    "from_conversations": "Reviewed conversations",
+    "from_query": "Saved query",
+    "from_authored": "Written examples",
+    "authorOnly": "Only the person who trained this model can see its rows. They may come from private conversations."
   },
   "branding": {
     "previewNote": "You are previewing unsaved changes. Only you see them until you save.",

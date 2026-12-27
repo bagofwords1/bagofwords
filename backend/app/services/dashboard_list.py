@@ -676,7 +676,7 @@ async def _page_agents(db, scope: ReaderScope, artifacts, extras: dict) -> dict:
     """Each card's agents the reader may see named (`visible_agents`), in two
     queries for the page: which agents (a live dashboard's release's,
     another's draft conversation's -- the page's `draft_report_id` column --
-    as ReaderScope.has_agent), then their names and icons (_agent_details).
+    as ReaderScope.has_agent), then their names and icons (agent_details).
     A card lists them by name ignoring case, then id."""
     from app.models.artifact_release import artifact_release_data_source_association as on_release
     from app.models.report_data_source_association import report_data_source_association as on_conversation
@@ -714,7 +714,7 @@ async def _page_agents(db, scope: ReaderScope, artifacts, extras: dict) -> dict:
     shown = set().union(*per_card.values()) if per_card else set()
     if not shown:
         return {}
-    agents = await _agent_details(db, shown)
+    agents = await agent_details(db, shown)
     return {aid: sorted((agents[a] for a in found if a in agents), key=_agent_order)
             for aid, found in per_card.items()}
 
@@ -723,7 +723,7 @@ def _agent_order(agent: dict):
     return (agent["name"] or "").lower(), agent["id"]
 
 
-async def _agent_details(db, ids) -> dict:
+async def agent_details(db, ids) -> dict:
     """Agents by id, as a card names them: name, connection type and icon
     (DataSource with its connections in the order its relationship yields
     them, as agent_icon.resolve_agent_icon_token requires)."""
@@ -1080,7 +1080,7 @@ async def list_facets(db, user, organization, query: ListQuery) -> dict:
     if "agents" in queries:
         counts = {str(agent): count for agent, count in (await db.execute(queries["agents"])).all()
                   if str(agent) in scope.visible_agents}  # never named to a reader who may not see it (default 1)
-        details = await _agent_details(db, counts) if counts else {}
+        details = await agent_details(db, counts) if counts else {}
         facets["agents"] = sorted(({**details[a], "count": n} for a, n in counts.items() if a in details),
                                   key=_agent_order)
     if "attention" in queries:

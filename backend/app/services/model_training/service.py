@@ -305,6 +305,15 @@ async def prepare(db, org, user, report, spec):
             if r["split"] == "train"
             for m in r["messages"]
         )
+    traced = sum(bool(r.get("source_execution_id")) for r in dataset)
+    quality["sources"] = {
+        k: v
+        for k, v in {
+            "conversations": traced,
+            "query" if spec.step_id else "authored": len(dataset) - traced,
+        }.items()
+        if v
+    }
     recipe["dataset_version"] = hashlib.sha256(
         json.dumps(dataset, ensure_ascii=False, sort_keys=True).encode()
     ).hexdigest()[:12]

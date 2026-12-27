@@ -563,7 +563,11 @@ class CompletionService:
 
         # Explicit per-message pick — never routed.
         if prompt_model_id:
-            model = await self.llm_service.get_model_by_id(db, organization, current_user, prompt_model_id)
+            from app.services.model_training import scope as training_scope
+            agents = await training_scope.report_agents(db, report) if getattr(report, "id", None) else None
+            model = await self.llm_service.get_model_by_id(
+                db, organization, current_user, prompt_model_id, agents=agents
+            )
             if getattr(model, "model_kind", "chat") == "decision":
                 raise HTTPException(status_code=400, detail="Decision models cannot run a chat completion.")
             if getattr(model, "model_kind", "chat") == "transcription":
@@ -3837,7 +3841,11 @@ class CompletionService:
         await self._prompt_widget_and_step(db, report, completion_data.prompt, lazy=True)
 
         if completion_data.prompt and completion_data.prompt.model_id:
-            model = await self.llm_service.get_model_by_id(db, organization, current_user, completion_data.prompt.model_id)
+            from app.services.model_training import scope as training_scope
+            model = await self.llm_service.get_model_by_id(
+                db, organization, current_user, completion_data.prompt.model_id,
+                agents=await training_scope.report_agents(db, report),
+            )
         else:
             model = await self.llm_service.get_default_model_for_user(db, organization, current_user)
         if not model:

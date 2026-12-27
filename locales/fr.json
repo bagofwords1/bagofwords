@@ -10641,7 +10641,16 @@
     "version": "Jeu de données",
     "coverage": "Couverture",
     "computeOnly": "Estimation du calcul actif hors temps inactif",
-    "labelMatch": "Accord avec les étiquettes"
+    "labelMatch": "Accord avec les étiquettes",
+    "testChat": "Tester dans le chat",
+    "tryIt": "Essayer",
+    "score": "Score",
+    "datasetId": "ID du jeu de données",
+    "sameData": "Mêmes données utilisées par",
+    "from_conversations": "Conversations vérifiées",
+    "from_query": "Requête enregistrée",
+    "from_authored": "Exemples rédigés",
+    "authorOnly": "Seule la personne qui a entraîné ce modèle peut voir ses lignes. Elles peuvent provenir de conversations privées."
   },
   "branding": {
     "previewNote": "Vous prévisualisez des modifications non enregistrées. Vous seul les voyez tant que vous n'avez pas enregistré.",

@@ -106,9 +106,9 @@ class DatasetTool(Tool):
     @property
     def metadata(self):
         return ToolMetadata(
-            name="train_model",
+            name="prepare_training",
             description=(
-                "Prepare a draft without starting training. Omit scope IDs to use the whole selected scope. "
+                "Prepare a dataset and draft without starting training. Omit scope IDs to use the whole selected scope. "
                 "For a folder use folder_ids, optionally alongside agent_ids. Nested inheriting agents are frozen at draft time. "
                 "Use include_reviewed_traces=true without step_id for automatic collection of reviewed tool trajectories. "
                 "For SFT call list_training_models first. Use provider_id and base_model from the result. "

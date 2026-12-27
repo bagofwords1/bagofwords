@@ -10641,7 +10641,16 @@
     "version": "Conjunto de dados",
     "coverage": "Cobertura",
     "computeOnly": "Estimativa de computação ativa sem tempo ocioso",
-    "labelMatch": "Concordância com rótulos"
+    "labelMatch": "Concordância com rótulos",
+    "testChat": "Testar no chat",
+    "tryIt": "Experimentar",
+    "score": "Pontuação",
+    "datasetId": "ID do conjunto de dados",
+    "sameData": "Mesmos dados usados por",
+    "from_conversations": "Conversas revisadas",
+    "from_query": "Consulta salva",
+    "from_authored": "Exemplos escritos",
+    "authorOnly": "Somente quem treinou este modelo pode ver as linhas. Elas podem vir de conversas privadas."
   },
   "branding": {
     "previewNote": "Você está vendo uma prévia de alterações não salvas. Só você as vê até salvar.",

@@ -12790,7 +12790,16 @@
     "version": "Conjunto de datos",
     "coverage": "Cobertura",
     "computeOnly": "Estimación de cómputo activo sin capacidad ociosa",
-    "labelMatch": "Coincidencia con etiquetas"
+    "labelMatch": "Coincidencia con etiquetas",
+    "testChat": "Probar en el chat",
+    "tryIt": "Probar",
+    "score": "Puntuación",
+    "datasetId": "ID del conjunto de datos",
+    "sameData": "Mismos datos usados por",
+    "from_conversations": "Conversaciones revisadas",
+    "from_query": "Consulta guardada",
+    "from_authored": "Ejemplos escritos",
+    "authorOnly": "Solo quien entrenó este modelo puede ver sus filas. Pueden provenir de conversaciones privadas."
   },
   "branding": {
     "previewNote": "Estás viendo una vista previa de cambios sin guardar. Solo tú los ves hasta que guardes.",
