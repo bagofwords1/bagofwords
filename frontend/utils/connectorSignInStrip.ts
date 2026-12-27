@@ -53,7 +53,7 @@ export interface StripItem {
 // Same rule as isAdminMappedIdentity (composables/useConnectionStatus.ts): an
 // admin-mapped identity has nothing for the person to sign in to. Kept here so
 // this file stays free of imports and runs under plain node in the unit test.
-const isAdminMapped = (conn: any) => conn?.user_status?.auth_mode === 'member_mapped'
+const isAdminMapped = (conn: any) => ['member_mapped', 'member_email'].includes(conn?.user_status?.auth_mode)
 
 const isConnectorDs = (ds: any) => ds?.kind === 'connector'
 

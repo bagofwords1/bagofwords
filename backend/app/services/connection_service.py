@@ -37,6 +37,7 @@ from app.schemas.data_source_registry import (
     catalog_nouns_for,
 )
 from app.ee.audit.service import audit_service
+from app.services import private_content
 
 logger = logging.getLogger(__name__)
 
@@ -726,6 +727,13 @@ def _connected_message(
     ownership = catalog_ownership_for(connection_type, config)
 
     if ownership == "per_user":
+        from app.schemas.data_source_registry import member_identity_for
+        if member_identity_for(connection_type, config) == "email":
+            # Nobody signs in: each member is signed in by their own login email.
+            return (
+                f"Connected successfully as you. Each member is signed in with their own email "
+                f"and sees their own {plural}."
+            )
         return (
             f"Connected successfully. Each user sees their own {plural} after "
             "signing in — no admin-side catalog for this connector."
@@ -936,7 +944,34 @@ _SIGN_IN_ONLY_OAUTH_APP_TYPES = frozenset({"gitlab"})
 
 def sign_in_only_auth(conn_type) -> frozenset:
     """Auth variants of ``conn_type`` that make a connection per-user."""
-    return frozenset({"oauth_app"}) if conn_type in _SIGN_IN_ONLY_OAUTH_APP_TYPES else frozenset()
+    from app.schemas.data_source_registry import member_identity_auth
+    oauth_app = {"oauth_app"} if conn_type in _SIGN_IN_ONLY_OAUTH_APP_TYPES else set()
+    return frozenset(oauth_app | set(member_identity_auth(conn_type)))
+
+
+def _member_identity_policy(conn_type, config, auth_policy, allowed_user_auth_modes):
+    """(config, auth_policy, modes) for a connection whose auth variant signs
+    each member in by their own BOW identity (KMS Lighthouse secret key).
+
+    Such a connection has no shared identity, so it is per-user whatever the
+    form sent, and its only user mode is the one that needs nothing from the
+    member. Leaving that variant drops the mode again, so a connection changed
+    to a shared login does not keep answering "signed in by email".
+    """
+    from app.schemas.data_source_registry import member_identity_auth, get_entry
+    from app.services.member_login_identity import MEMBER_EMAIL_MODE
+    variants = member_identity_auth(conn_type)
+    if not variants:
+        return config, auth_policy, allowed_user_auth_modes
+    cfg = json.loads(config) if isinstance(config, str) else dict(config or {})
+    auth_type = cfg.get("auth_type") or get_entry(conn_type).credentials_auth.default
+    if auth_type in variants:
+        cfg["auth_type"] = auth_type
+        return cfg, "user_required", [MEMBER_EMAIL_MODE]
+    if MEMBER_EMAIL_MODE in (allowed_user_auth_modes or []):
+        modes = [mode for mode in allowed_user_auth_modes if mode != MEMBER_EMAIL_MODE]
+        return config, auth_policy, (modes or None)
+    return config, auth_policy, allowed_user_auth_modes
 
 
 def _sign_in_only_policy(conn_type, config, auth_policy, allowed_user_auth_modes):
@@ -949,6 +984,8 @@ def _sign_in_only_policy(conn_type, config, auth_policy, allowed_user_auth_modes
     method is written into the config so every path that asks "does this
     connection need a user?" (tool discovery, tests) sees it.
     """
+    config, auth_policy, allowed_user_auth_modes = _member_identity_policy(
+        conn_type, config, auth_policy, allowed_user_auth_modes)
     if conn_type not in _SIGN_IN_ONLY_OAUTH_APP_TYPES:
         return config, auth_policy, allowed_user_auth_modes
     cfg = json.loads(config) if isinstance(config, str) else dict(config or {})
@@ -1003,6 +1040,7 @@ class ConnectionService:
         auth_policy: str = "system_only",
         allowed_user_auth_modes: list = None,
         member_bindings: Optional[dict] = None,
+        monitoring_level: Optional[str] = None,
     ) -> Connection:
         """Create a new connection with validation."""
         # The license first: without it, no config would be accepted.
@@ -1082,6 +1120,15 @@ class ConnectionService:
             existing_count = count_result.scalar() or 0
             connection_name = f"{type}-{existing_count + 1}"
 
+        # What Monitoring shows other people about runs on this connection.
+        # Unset: a personal connector (a mailbox, chat, drive or MCP preset each
+        # person signs in to) starts at "metadata", everything else at "full".
+        # Choosing anything else is a full admin's decision.
+        default_level = private_content.default_monitoring_level(type, auth_policy)
+        chosen_level = private_content.validate_level(monitoring_level) if monitoring_level else default_level
+        if chosen_level != default_level:
+            await private_content.require_level_change(db, organization, current_user, type, auth_policy, chosen_level)
+
         connection = Connection(
             name=connection_name,
             type=type,
@@ -1089,6 +1136,7 @@ class ConnectionService:
             auth_policy=auth_policy,
             allowed_user_auth_modes=allowed_user_auth_modes,
             member_bindings=member_bindings or None,
+            monitoring_level=chosen_level,
             organization_id=organization.id,
             is_active=True,
         )
@@ -1146,7 +1194,8 @@ class ConnectionService:
                 user_id=str(current_user.id),
                 resource_type="connection",
                 resource_id=str(connection.id),
-                details={"name": connection.name, "type": type, "auth_policy": auth_policy},
+                details={"name": connection.name, "type": type, "auth_policy": auth_policy,
+                         "monitoring_level": connection.monitoring_level},
             )
         except Exception:
             pass
@@ -1253,6 +1302,30 @@ class ConnectionService:
         _reject_unsafe_oauth_urls(updates.get("config"), updates.get("credentials"))
         _reject_unsafe_google_keys(updates.get("credentials"))
         connection = await self.get_connection(db, connection_id, organization)
+        previous_monitoring_level = connection.monitoring_level
+        was_private = private_content.connection_level(
+            connection, await private_content.connectors_enforced(db, organization.id),
+        ) == private_content.MONITORING_METADATA
+        if "monitoring_level" in updates:
+            if updates["monitoring_level"] is None:
+                updates.pop("monitoring_level")
+            else:
+                updates["monitoring_level"] = private_content.validate_level(updates["monitoring_level"])
+                _to_policy = updates.get("auth_policy") or connection.auth_policy
+                _to_type = updates.get("type", connection.type)
+                # Not a choice: the level this update would give it anyway, by
+                # making it a personal connector (see the default below).
+                _the_default = (
+                    updates["monitoring_level"] == private_content.MONITORING_METADATA
+                    and private_content.is_personal_connector(_to_type, _to_policy)
+                    and not private_content.is_personal_connector(connection.type, connection.auth_policy)
+                )
+                if updates["monitoring_level"] != connection.monitoring_level and not _the_default:
+                    # Who reads these runs in Monitoring: a full admin's decision,
+                    # not one that comes with managing the connection.
+                    await private_content.require_level_change(
+                        db, organization, current_user, updates.get("type", connection.type),
+                        updates.get("auth_policy") or connection.auth_policy, updates["monitoring_level"])
         if connection.active_company_policy is not None and {"config", "auth_policy"}.intersection(updates):
             raise HTTPException(409, "The destination and authentication mode of a protected connection are fixed")
         from app.services.fabric_company_policy import POLICY_CONNECTORS
@@ -1268,7 +1341,9 @@ class ConnectionService:
         _validate_connection_config(connection.type, updates.get("config"))
         _reject_athena_mode_switch(connection, updates.get("config"))
 
-        if connection.type in _SIGN_IN_ONLY_OAUTH_APP_TYPES and (
+        from app.schemas.data_source_registry import member_identity_auth
+        signs_members_in = bool(member_identity_auth(connection.type))
+        if (connection.type in _SIGN_IN_ONLY_OAUTH_APP_TYPES or signs_members_in) and (
             "config" in updates or "auth_policy" in updates or "allowed_user_auth_modes" in updates
         ):
             current_cfg = json.loads(connection.config) if isinstance(connection.config, str) else (connection.config or {})
@@ -1283,6 +1358,10 @@ class ConnectionService:
                     updates["config"] = cfg
                 updates["auth_policy"] = policy
                 updates["allowed_user_auth_modes"] = modes
+            elif signs_members_in and list(modes or []) != list(connection.allowed_user_auth_modes or []):
+                # The connection left the sign-in-by-email variant for a shared
+                # login: its per-user mode must not outlive it.
+                updates["allowed_user_auth_modes"] = list(modes or [])
 
         if "config" in updates or "allowed_user_auth_modes" in updates:
             _require_datasphere_authorize_url(
@@ -1483,6 +1562,20 @@ class ConnectionService:
             # a pool pointed at the old host/credentials would keep serving.
             _invalidate_engine_pool(connection)
 
+        # A connector that becomes a personal one (its sign-in moved to each
+        # person) starts private, as a new one would. Keeping it open is a
+        # choice of its own, judged against the policy it ends up with: sending
+        # back the level it already had is not a way around the full-admin rule.
+        final_type = updates.get("type", connection.type)
+        final_policy = updates.get("auth_policy") or connection.auth_policy
+        if (private_content.is_personal_connector(final_type, final_policy)
+                and not private_content.is_personal_connector(connection.type, connection.auth_policy)):
+            if "monitoring_level" not in updates:
+                updates["monitoring_level"] = private_content.MONITORING_METADATA
+            elif updates["monitoring_level"] != private_content.MONITORING_METADATA:
+                await private_content.require_level_change(
+                    db, organization, current_user, final_type, final_policy, updates["monitoring_level"])
+
         for field, value in updates.items():
             if value is not None and hasattr(connection, field):
                 setattr(connection, field, value)
@@ -1515,6 +1608,23 @@ class ConnectionService:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Updated configuration is invalid: {validation_result.get('message')}"
+                )
+
+        # It is private now and was not: the runs that already used it close
+        # too, in the same transaction, so the level is never saved without
+        # them. A failure here saves nothing and the admin can try again.
+        if not was_private and private_content.connection_level(
+            connection, await private_content.connectors_enforced(db, organization.id),
+        ) == private_content.MONITORING_METADATA:
+            try:
+                await db.flush()
+                await private_content.backfill_private_runs(db, organization.id, [str(connection_id)], commit=False)
+            except Exception:
+                logger.exception("stamping past runs of connection %s failed; nothing saved", connection_id)
+                await db.rollback()
+                raise HTTPException(
+                    status_code=503,
+                    detail="Earlier conversations on this connection could not be made private, so nothing was saved. Try again.",
                 )
 
         try:
@@ -1550,6 +1660,21 @@ class ConnectionService:
                 )
             except Exception:
                 pass
+            # Who can read these runs in Monitoring changed: its own entry.
+            if connection.monitoring_level != previous_monitoring_level:
+                try:
+                    await audit_service.log(
+                        db=db,
+                        organization_id=str(organization.id),
+                        action=private_content.AUDIT_LEVEL_CHANGED,
+                        user_id=str(current_user.id),
+                        resource_type="connection",
+                        resource_id=str(connection_id),
+                        details={"name": connection.name, "from": previous_monitoring_level,
+                                 "to": connection.monitoring_level},
+                    )
+                except Exception:
+                    pass
 
             # Re-fetch with eager loading to avoid lazy load issues in async context
             return await self.get_connection(db, connection_id, organization)
@@ -1890,8 +2015,13 @@ class ConnectionService:
         credentials: dict,
         shared_credentials: bool = True,
         form_config: bool = False,
+        current_user: User = None,
     ) -> dict:
         """Test connection with given parameters (before saving).
+
+        `current_user` is who runs the test. An auth variant that signs each
+        member in by their own BOW identity (KMS Lighthouse secret key) has no
+        account of its own to test with, so the test runs as that person.
 
         `form_config` is True when `config` comes straight from a request and
         not from a saved connection: a gateway header value must then be one
@@ -1917,6 +2047,8 @@ class ConnectionService:
             if form_config:
                 config = _gateway_headers_config(data_source_type, config, seal=False)
             credentials = _prepare_auth_credentials(data_source_type, config, credentials)
+            from app.services.member_login_identity import credentials_for_test
+            credentials = credentials_for_test(data_source_type, config, credentials, current_user)
         except HTTPException as e:
             return {"success": False, "message": e.detail, "connectivity": False}
         except AppError as e:
@@ -2376,6 +2508,7 @@ class ConnectionService:
         connection = await self.get_connection(db, connection_id, organization)
 
         from app.services.connection_identity import supports_user_kerberos_sso, record_kerberos_verification
+        from app.services.member_login_identity import member_email, record_member_email_check
         try:
             client = await self.construct_client(db, connection, current_user, catalog_only=True)
             connection_status = await client.atest_connection()
@@ -2389,6 +2522,18 @@ class ConnectionService:
                     db, connection, current_user, success,
                     error=None if success else (connection_status.get("message") if isinstance(connection_status, dict) else None),
                 )
+            elif member_email(connection):
+                # Signed in by email: nothing is stored for the member, only
+                # what the source answered, so the UI can say "Connected" or
+                # "no account for your email".
+                await record_member_email_check(
+                    db, connection, current_user, success,
+                    error=None if success else (connection_status.get("message") if isinstance(connection_status, dict) else None),
+                )
+                if success:
+                    # No sign-in starts this member's file list: an access check does.
+                    from app.services.member_file_lists import ensure_member_file_list
+                    await ensure_member_file_list(db, connection, current_user, triggered_by=str(current_user.id))
             elif success:
                 # Update the user's credential last_used_at on success
                 from app.models.user_connection_credentials import UserConnectionCredentials
@@ -2411,6 +2556,11 @@ class ConnectionService:
             if supports_user_kerberos_sso(connection):
                 try:
                     await record_kerberos_verification(db, connection, current_user, False, error=message)
+                except Exception:
+                    pass
+            elif member_email(connection):
+                try:
+                    await record_member_email_check(db, connection, current_user, False, error=message)
                 except Exception:
                     pass
             return {"success": False, "message": message}
@@ -3819,6 +3969,16 @@ class ConnectionService:
         from app.services.member_identity import member_mapped, resolve_member_credentials
         if member_mapped(connection):
             credentials = await resolve_member_credentials(db, connection, current_user)
+            self.last_credential_identity = "user"
+            return credentials
+
+        # --- Identity from the member's own login (member_email) ---
+        # The connection's secret + the caller's verified BOW login email. No
+        # per-user row is consulted and there is no owner/admin fallback: the
+        # connection has no shared identity to fall back to.
+        from app.services.member_login_identity import member_email, resolve_member_email_credentials
+        if member_email(connection):
+            credentials = resolve_member_email_credentials(connection, current_user)
             self.last_credential_identity = "user"
             return credentials
 

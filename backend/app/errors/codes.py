@@ -280,6 +280,8 @@ class ErrorCode(str, Enum):
     ORGANIZATION_SIGNUP_DOMAINS_INSTANCE_ADMIN_REQUIRED = "organization.signup_domains_instance_admin_required"
     ORGANIZATION_SIGNUP_DOMAIN_CLAIMED = "organization.signup_domain_claimed"
     ORGANIZATION_MEMBER_INSTANCE_ADMIN = "organization.member_instance_admin"
+    ORGANIZATION_NOTIFY_DOMAIN_INVALID = "organization.notify_domain_invalid"
+    ORGANIZATION_NOTIFY_DOMAINS_REQUIRED = "organization.notify_domains_required"
 
     # User memory
     MEMORY_DISABLED = "memory.disabled"
@@ -337,6 +339,7 @@ class ErrorCode(str, Enum):
     MEMBER_IDENTITY_INVALID = "member_identity.invalid"
     MEMBER_IDENTITY_NOT_CONFIGURED = "member_identity.not_configured"
     MEMBER_IDENTITY_UNRESOLVED = "member_identity.unresolved"
+    MEMBER_IDENTITY_EMAIL_UNVERIFIED = "member_identity.email_unverified"
 
     # Data execution
     QUERY_TIMEOUT = "query.timeout"

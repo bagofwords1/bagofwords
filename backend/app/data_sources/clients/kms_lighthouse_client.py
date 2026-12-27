@@ -112,6 +112,23 @@ _NO_SESSION = (
     "Ask the KMS administrator whether this account may use the KMS API."
 )
 _HELD_AUTH = _USERPASS_AUTH + " New login attempts with this account are paused for a few minutes."
+# The secret key sign-in (the hash login). KMS answers a refused hash with a
+# bare 400, so one message has to name every cause.
+_HASH_AUTH = (
+    "KMS Lighthouse did not accept the sign-in for this email. Either KMS has no user with this email, "
+    "or the connection's secret key is wrong."
+)
+_HASH_HELD = _HASH_AUTH + " New sign-in attempts for this email are paused for a few minutes."
+_NO_MEMBER = (
+    "This KMS Lighthouse connection signs each person in with their own email, so it can only be used "
+    "by a signed-in person."
+)
+_TOKEN_PLACEMENT_HINT = (
+    " KMS may expect the token another way: change \"Send token as\" on the connection and test again."
+)
+_UNSENDABLE_EMAIL = (
+    "This email or the KMS secret key contains a character that cannot be sent to KMS Lighthouse."
+)
 # Added to a failed connection test whose refusal may be a gateway's, which
 # answers with the same statuses as KMS: a 403 on a connection that sends no
 # gateway headers, and any refused sign-in on one that does.
@@ -197,6 +214,30 @@ _SESSION_POOL_MAX = 256
 # of it that could be checked offline.
 _POOL_SECRET = os.urandom(32)
 _clock = time.monotonic          # the only time source for the TTL and the hold (a test seam)
+_wall_clock = time.time          # the hash login's timestamp: seconds since the Unix epoch (a test seam)
+_DEFAULT_TOKEN_TTL_HOURS = 24
+_MAX_TOKEN_TTL_HOURS = 720
+
+
+def kms_login_hash(secret_key: str, email: str, timestamp: int) -> str:
+    """The ``hash`` of one hash login (``POST /freshdesk/login``).
+
+    KMS's integration notes: HMAC-SHA256 of the string ``email:timestamp``,
+    keyed with the secret key (a GUID); sent as lower-case hex.
+    """
+    message = f"{email}:{timestamp}"
+    return hmac.new(secret_key.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _token_ttl_seconds(hours) -> int:
+    """The configured token lifetime in seconds; anything unusable is the default."""
+    try:
+        hours = int(hours)
+    except (TypeError, ValueError):
+        hours = _DEFAULT_TOKEN_TTL_HOURS
+    if isinstance(hours, bool) or not 1 <= hours <= _MAX_TOKEN_TTL_HOURS:
+        hours = _DEFAULT_TOKEN_TTL_HOURS
+    return hours * 3600
 
 
 class _PoolEntry:
@@ -215,6 +256,8 @@ class _PoolEntry:
         self.token: str | None = None
         self.created_at: float | None = None   # when the current session was logged in
         self.failed_at: float | None = None    # when KMS last rejected this login
+        self.ttl: float = _SESSION_TTL_S        # how long a session is reused (a hash login: the token lifetime)
+        self.last_stamp: int = 0                # the timestamp of this identity's last hash login
 
 
 _POOL: OrderedDict = OrderedDict()
@@ -232,7 +275,7 @@ def _pool_key(base: str, prefix: str, username: str, password: str, gateway: str
 
 def _young(entry: _PoolEntry, now: float) -> bool:
     """The entry holds a session young enough to reuse (caller holds ``state_lock``)."""
-    return entry.created_at is not None and now - entry.created_at < _SESSION_TTL_S
+    return entry.created_at is not None and now - entry.created_at < entry.ttl
 
 
 def _held(entry: _PoolEntry, now: float) -> bool:
@@ -1256,6 +1299,7 @@ def _make_id(kind: str, raw_id) -> str:
 
 
 _MAX_FOLDER_CALLS = 40        # tree calls per list_files call, path resolution included
+_MAX_CATALOG_FOLDER_CALLS = 5000   # tree calls of one person's file-list walk (get_schemas)
 _MAX_PATH_SEGMENTS = 25
 _BAD_ID = ("That is not a KMS Lighthouse id; use an id exactly as listed "
            "(item:<digits>, scenario:<digits> or folder:<digits>).")
@@ -1799,6 +1843,15 @@ def _optional_int(value) -> int | None:
     return int(value) if value not in (None, "") else None
 
 
+def _catalog_cap_of(value) -> int:
+    """The per-person file list cap (1 to 100000); anything unusable is 5000."""
+    try:
+        cap = int(value)
+    except (TypeError, ValueError):
+        return 5000
+    return cap if not isinstance(value, bool) and 1 <= cap <= 100000 else 5000
+
+
 def _max_results_of(value) -> int:
     """The max_results config value as the client reads it (blank or 0 is the default)."""
     return int(value or _DEFAULT_MAX_RESULTS)
@@ -1821,6 +1874,19 @@ def planner_scope_note(config: dict) -> str:
     layout = _note_number(_optional_int, cfg.get("layout_id"), None)
     origin = f"the root folder (id {root})" if root is not None else "the top level"
     in_layout = f" in layout {layout}" if layout is not None else ""
+    if cfg.get("auth_type") == "secret_key" and cfg.get("index_mode") == "metadata":
+        # Each person has a file list of their own (their titles and folders); content stays live.
+        cap = _catalog_cap_of(cfg.get("max_catalog_objects"))
+        return (
+            "KMS Lighthouse: every person is signed in as their own KMS user, and has a file list of their own "
+            f"(the titles and folders they can see from {origin}, up to {cap} entries, refreshed by indexing). "
+            "list_files serves that list when it is built: it can be filtered with name_pattern or a folder path "
+            "as folder_id and paged, and it shows the date it was indexed. Before it is built, or with "
+            f"source='live', list_files reads KMS live and returns at most {max_results} articles and scenarios, "
+            f"stopping after {_MAX_FOLDER_CALLS} folder lookups. The file list holds no article text: use "
+            f"search_files to search content, which is always live and covers everything this person can see"
+            f"{in_layout}. Read with read_file and the entry's id (item:<id> or scenario:<id>)."
+        )
     return (
         f"KMS Lighthouse: list_files with no folder_id returns at most {max_results} articles and scenarios (folders "
         f"do not count) from {origin}, and stops there without saying so (the listing can be incomplete). Each list_files "
@@ -1840,12 +1906,17 @@ class KmsLighthouseClient(DataSourceClient):
     # Always list live with the caller's identity: there is no catalog (ADR-1).
     cheap_live_listing = True
     is_document_based = True
+    # Set per instance: this person has (or may have) a file list of their own,
+    # which list_files serves in place of a live walk when it is built.
+    serves_own_file_list = False
 
     def __init__(self, base_url: str, api_prefix: str = _DEFAULT_PREFIX, layout_id: int | None = None,
                  root_folder_id: int | None = None, include_offline: bool = False, allow_http: bool = False,
                  max_results: int = _DEFAULT_MAX_RESULTS, index_mode: str = "none",
                  username: str | None = None, password: str | None = None, api_token: str | None = None,
-                 auth_type: str | None = None, gateway_headers: dict | None = None, **kwargs):
+                 auth_type: str | None = None, gateway_headers: dict | None = None,
+                 secret_key: str | None = None, token_ttl_hours=None, token_placement: str | None = None,
+                 member_email: str | None = None, max_catalog_objects=None, **kwargs):
         prefix = (api_prefix or _DEFAULT_PREFIX).strip().rstrip("/") or _DEFAULT_PREFIX
         if not _PREFIX_RE.match(prefix) or any(seg in (".", "..") for seg in prefix.split("/")):
             raise KmsError("API path prefix must be a plain path such as /kms/lh/api.")
@@ -1877,6 +1948,7 @@ class KmsLighthouseClient(DataSourceClient):
         self.include_offline = _flag(include_offline)
         self.max_results = _max_results_of(max_results)
         self.index_mode = "none"
+        self.max_catalog_objects = _catalog_cap_of(max_catalog_objects)
 
         # A copied login name may carry stray spaces; a password is used exactly as typed.
         username, password = _text(username), _text(password)
@@ -1885,7 +1957,18 @@ class KmsLighthouseClient(DataSourceClient):
         api_token = api_token.strip() if api_token else None
         has_userpass = bool(username) and bool(password)
         has_token = bool(api_token)
-        if auth_type == "userpass" and has_userpass:
+        # The secret key sign-in: the connection holds the key, and the person
+        # this client acts for is named by the caller (``member_email``), never
+        # by a saved credential. Its own variant, or a key with nothing else.
+        secret_key = _text(secret_key)
+        secret_key = secret_key.strip() if secret_key else None
+        member_email = _text(member_email)
+        member_email = member_email.strip() if member_email else None
+        if secret_key and (auth_type == "secret_key" or not (has_userpass or has_token)):
+            if not member_email:
+                raise KmsError(_NO_MEMBER)
+            self.auth_method = "secret_key"
+        elif auth_type == "userpass" and has_userpass:
             self.auth_method = "userpass"
         elif auth_type == "token" and has_token:
             self.auth_method = "token"
@@ -1900,6 +1983,17 @@ class KmsLighthouseClient(DataSourceClient):
         self._username = username if self.auth_method == "userpass" else None
         self._password = password if self.auth_method == "userpass" else None
         self._api_token = api_token if self.auth_method == "token" else None
+        hashed = self.auth_method == "secret_key"
+        self._secret_key = secret_key if hashed else None
+        self._member_email = member_email if hashed else None
+        # Where the token of a hash login goes on later calls: the Authorization
+        # header (the Public API document), or a ``token`` URL parameter (KMS's
+        # integration notes). A tenant accepts one; the connection says which.
+        self._token_in_url = hashed and token_placement == "url"
+        # A per-person file list exists only where each person is signed in by the connection itself.
+        if hashed and index_mode == "metadata":
+            self.index_mode = "metadata"
+            self.serves_own_file_list = True
         # Headers an API gateway in front of KMS requires (an API key, say),
         # sent on every request beside the KMS sign-in. The message of a
         # refused header names it and never holds its value.
@@ -1918,8 +2012,17 @@ class KmsLighthouseClient(DataSourceClient):
         # session re-applies it whenever the entry's generation moves ahead.
         gateway = "".join(f"{len(name)}:{name.lower()}{len(value)}:{value}"
                           for name, value in sorted(self._gateway_headers.items(), key=lambda kv: kv[0].lower()))
-        self._entry = (_pool_entry(_pool_key(self._base, prefix, username, password, gateway))
-                       if self.auth_method == "userpass" else None)
+        if self.auth_method == "userpass":
+            self._entry = _pool_entry(_pool_key(self._base, prefix, username, password, gateway))
+        elif hashed:
+            # One token per person: the email, with what the hash is made from.
+            self._entry = _pool_entry(_pool_key(
+                self._base, prefix, "hash:" + self._member_email,
+                secret_key, gateway))
+            with self._entry.state_lock:
+                self._entry.ttl = _token_ttl_seconds(token_ttl_hours)
+        else:
+            self._entry = None
         self._local = threading.local()
         # Tree levels seen by this instance (one tool call): parent id (None: top level) -> records.
         self._tree_cache: dict = {}
@@ -1931,6 +2034,8 @@ class KmsLighthouseClient(DataSourceClient):
         # connection, and the client is never told which (no auth_policy here).
         who = ("this connection's KMS identity (the configured account, or each person's own KMS login "
                "or token on per-user connections)")
+        if self.auth_method == "secret_key":
+            who = "the signed-in person's own KMS user (signed in by their email)"
         origin = "root folder" if self.root_folder_id is not None else "top level"
         shown = "Online and offline content is shown" if self.include_offline else "Only Online content is shown"
         layout = f" in layout {self.layout_id}" if self.layout_id is not None else ""
@@ -1969,10 +2074,12 @@ class KmsLighthouseClient(DataSourceClient):
                 cookies, token, generation = dict(entry.cookies), entry.token, entry.generation
             session.cookies.clear()
             session.cookies.update(cookies)
-            if token:
+            if token and not self._token_in_url:
                 session.headers["Authorization"] = "Bearer " + token
             else:
                 session.headers.pop("Authorization", None)
+            # Sent as a URL parameter instead, by ``_send``, on this thread's own session only.
+            self._local.url_token = token if self._token_in_url else None
             self._local.generation = generation
         return session
 
@@ -1982,7 +2089,7 @@ class KmsLighthouseClient(DataSourceClient):
             held = _held(entry, _clock())
         if held:
             logger.debug("kms_lighthouse %s refused: %s", "login", "login hold")
-            raise _LoginFailure(401, "auth", _HELD_AUTH)
+            raise _LoginFailure(401, "auth", _HASH_HELD if self.auth_method == "secret_key" else _HELD_AUTH)
 
     @staticmethod
     def _is_young(entry: _PoolEntry) -> bool:
@@ -2034,10 +2141,10 @@ class KmsLighthouseClient(DataSourceClient):
         with self._entry.state_lock:
             self._entry.failed_at = _clock()
         logger.info("kms_lighthouse login rejected; holding new logins for %d s", _FAILED_LOGIN_HOLD_S)
-        return _LoginFailure(401, "auth", _USERPASS_AUTH)
+        return _LoginFailure(401, "auth", _HASH_AUTH if self.auth_method == "secret_key" else _USERPASS_AUTH)
 
     def _login(self, session: requests.Session, deadline=None, observe: dict | None = None) -> None:
-        """The only place that authenticates (a hash login would plug in here).
+        """The only place that authenticates: the password login, or the hash login.
 
         Called with the pool entry's login_lock held. Every failure is a
         ``_LoginFailure`` with the same status, so a caller that tolerates one
@@ -2063,19 +2170,39 @@ class KmsLighthouseClient(DataSourceClient):
             login_failure.verify_code, login_failure.connect_timeout = failed.verify_code, failed.connect_timeout
             raise login_failure
 
+    def _hash_login_params(self) -> dict:
+        """The query of one hash login: a fresh hash every time (KMS takes a hash once).
+
+        The timestamp is the wall clock in whole seconds, moved one second on
+        when this identity already used that second, so two logins never send
+        the same hash. Called with the pool entry's login_lock held.
+        """
+        entry = self._entry
+        with entry.state_lock:
+            stamp = max(int(_wall_clock()), entry.last_stamp + 1)
+            entry.last_stamp = stamp
+        return {"timezone": "0", "email": self._member_email, "timestamp": str(stamp),
+                "hash": kms_login_hash(self._secret_key, self._member_email, stamp)}
+
     def _send_login(self, session: requests.Session, deadline=None, observe: dict | None = None) -> None:
+        hashed = self.auth_method == "secret_key"
+        secrets = (self._member_email, self._secret_key) if hashed else (self._username, self._password)
         unsendable = False
         try:
-            self._username.encode("utf-8")
-            self._password.encode("utf-8")
+            for value in secrets:
+                value.encode("utf-8")
         except UnicodeError:   # e.g. a lone surrogate from a JSON credential
             unsendable = True
         # Raised outside the except block: the UnicodeError's .object is the credential.
         if unsendable:
             logger.debug("kms_lighthouse %s refused: %s", "login", "credential cannot be encoded")
-            raise KmsHTTPError(0, "server", _UNSENDABLE_LOGIN)
-        status, body = self._send(session, "login", "POST", "/login", deadline=deadline,
-                                  params={"username": self._username, "password": self._password})
+            raise KmsHTTPError(0, "server", _UNSENDABLE_EMAIL if hashed else _UNSENDABLE_LOGIN)
+        if hashed:
+            status, body = self._send(session, "login", "POST", "/freshdesk/login", deadline=deadline,
+                                      params=self._hash_login_params())
+        else:
+            status, body = self._send(session, "login", "POST", "/login", deadline=deadline,
+                                      params={"username": self._username, "password": self._password})
         if observe is not None:
             observe["status"] = status
         if status in (400, 401, 403):
@@ -2103,6 +2230,8 @@ class KmsLighthouseClient(DataSourceClient):
         # By name and value: dict(jar) raises CookieConflictError when the
         # server sets one name twice (for example on two paths).
         cookies = {cookie.name: cookie.value for cookie in session.cookies}
+        if hashed:
+            cookies = {}      # the hash login answers with a token; nothing else is the session
         if not cookies and not token:
             # Nothing to authenticate the next call with: do not count this as
             # a login, or the next 401 would wrongly blame the password.
@@ -2132,6 +2261,11 @@ class KmsLighthouseClient(DataSourceClient):
         if take_call is not None:
             deadline = take_call()
         url = self._base + (prefix or self.api_prefix) + path
+        url_token = getattr(self._local, "url_token", None)
+        if url_token and op != "login" and session is getattr(self._local, "session", None):
+            # "Send token as: URL parameter". Never on a session other than this
+            # thread's own (diagnostics sends some calls with no session on purpose).
+            params = {**(params or {}), "token": url_token}
         started = time.monotonic()
         timeout = _DEFAULT_TIMEOUT
         if deadline is not None:
@@ -2202,7 +2336,7 @@ class KmsLighthouseClient(DataSourceClient):
         session = self._session()
         used_generation = self._local.generation
         status, body = self._send(session, op, "GET", path, params=params, headers=headers, deadline=deadline)
-        if self.auth_method == "userpass" and _session_lost(status):
+        if self._entry is not None and _session_lost(status):
             # One re-login (shared with any thread that lost the same session), one retry.
             self._relogin(used_generation)
             status, body = self._send(self._session(), op, "GET", path, params=params, headers=headers,
@@ -2275,6 +2409,8 @@ class KmsLighthouseClient(DataSourceClient):
                 return {"success": False, "reachable": True, "message": _BAD_LAYOUT.format(layout=self.layout_id)}
             # ``details.identity`` is a KMS account name or None, never a stand-in.
             identity = identity or (self._username if self.auth_method == "userpass" else None)
+            if self.auth_method == "secret_key":
+                identity = identity or self._member_email
             named = identity or "the API token's account"
             return {
                 "success": True,
@@ -2290,8 +2426,11 @@ class KmsLighthouseClient(DataSourceClient):
             # password but refusing (or never giving) a session; "held" is a recent rejection.
             if str(exc) in (_SESSION_REFUSED, _NO_SESSION):
                 result["login_refused"] = "session_refused"
+                if self.auth_method == "secret_key" and str(exc) == _SESSION_REFUSED:
+                    # KMS took the hash and then refused the token it issued.
+                    result["message"] += _TOKEN_PLACEMENT_HINT
             elif getattr(exc, "kind", None) == "auth":
-                result["login_refused"] = "held" if str(exc) == _HELD_AUTH else "rejected"
+                result["login_refused"] = "held" if str(exc) in (_HELD_AUTH, _HASH_HELD) else "rejected"
             if getattr(exc, "kind", None) in ("auth", "forbidden") and self._gateway_headers:
                 result["message"] += _GATEWAY_HINT
             elif getattr(exc, "kind", None) == "forbidden":
@@ -2639,8 +2778,79 @@ class KmsLighthouseClient(DataSourceClient):
 
     @discovery_progress
     def get_schemas(self, progress_callback=None):
-        # No catalog (ADR-1): search and browse are always live.
-        return []
+        """This person's file list: one row per article or scenario they can see.
+
+        Empty unless the connection indexes the file list (``index_mode ==
+        "metadata"``, which only the secret key sign-in offers): every other
+        connection is live only (ADR-1). The rows hold titles, folders, kinds
+        and dates, never content, so search and reads stay live calls that KMS
+        answers with this person's permissions.
+
+        The whole tree is walked breadth first from the root folder (or the
+        top level): at most ``max_catalog_objects`` rows and
+        ``_MAX_CATALOG_FOLDER_CALLS`` tree calls, past which the list just
+        stops. A folder KMS refuses for its own sake is left out; any other
+        failure (a refused sign-in, no connection) ends the walk with that
+        error, so a half-read tree is never stored as this person's list.
+        """
+        if self.index_mode != "metadata":
+            return []
+        from app.ai.prompt_formatters import Table
+        from app.data_sources.clients.progress import make_reporter
+        reporter = make_reporter(progress_callback)
+        reporter.phase("listing folders")
+        budget = _CallBudget(_MAX_CATALOG_FOLDER_CALLS)
+        origin = None if self.root_folder_id is None else str(self.root_folder_id)
+        queue, queued, rows, names = deque([(origin, ())]), {origin}, [], set()
+        while queue and len(rows) < self.max_catalog_objects:
+            parent, parent_path = queue.popleft()
+            level, failed = None, None
+            try:
+                level = self._level(parent, budget)
+            except KmsHTTPError as exc:
+                failed = exc
+            if failed is not None:
+                # Raised outside the except block, so nothing rides along as context.
+                if parent == origin or not _concerns_one_branch(failed):
+                    raise failed
+                logger.debug("kms_lighthouse file list skipped a folder: %s", failed.kind)
+                continue
+            if level is None:
+                logger.warning("kms_lighthouse file list stopped at %d folder calls", _MAX_CATALOG_FOLDER_CALLS)
+                break
+            records, segments = level
+            reporter.tick("/".join(parent_path) or "/")
+            for record in records:
+                kind = _kind_of(record)
+                if kind == "folder":
+                    folder = str(record["id"])
+                    if folder not in queued:
+                        queued.add(folder)
+                        queue.append((folder, (*parent_path, segments[folder])))
+                    continue
+                entry = self._list_entry(record, _make_id(kind, record["id"]), kind, _entry_path(parent_path, record))
+                name = entry["path"]
+                if name in names:
+                    # Two entries of one folder with the same title: the id tells them apart.
+                    stem = name[:-len(".txt")]
+                    name = f"{stem} [{entry['id']}].txt"
+                    if name in names:
+                        continue
+                names.add(name)
+                rows.append(Table(
+                    name=name,
+                    description=f"KMS {'scenario' if kind == 'scenario' else 'article'} '{entry['name']}'.",
+                    columns=[], pks=[], fks=[],
+                    metadata_json={"kms_lighthouse": {
+                        "file_id": entry["id"], "mime_type": entry["mime_type"], "size": None,
+                        "modified_at": entry["modified_at"], "web_url": None,
+                        "kind": kind, "status": entry["status"],
+                    }},
+                ))
+                if len(rows) >= self.max_catalog_objects:
+                    logger.warning("kms_lighthouse file list capped at %d entries", self.max_catalog_objects)
+                    break
+        return rows
 
     def get_schema(self, table_name):
         return None

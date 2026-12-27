@@ -14,7 +14,10 @@ The contract:
 * a message streams NDJSON (started … completed, exactly one terminal
   event) and is stored, readable back through messages();
 * an embed session holds conversations only on artifacts that allow its host;
-* access is re-checked on every message (unshared: refused).
+* access is re-checked on every message (unshared: refused);
+* a viewer answers the connector tool approvals of their own conversations,
+  for that one call; an embedded viewer only where the host application
+  allows it, and only then is a message run as one that can ask.
 
 The agent loop is stubbed at AgentV2.main_execution (no LLM); routes,
 services and the database are real.
@@ -786,3 +789,130 @@ def test_connected_application_ceiling_applies_to_embedded_conversations(corpus,
     assert test_client.get(f'{base(aid)}/policy', headers=headers).json()['agents'] == []
     assert test_client.patch('/api/connected_applications/' + application['id'], headers=admin, json={'enabled': False}).status_code == 200
     assert test_client.get(f'{base(aid)}/policy', headers=headers).status_code == 401
+
+
+# ── tool approvals ──────────────────────────────────────────────────────
+
+def _approval(corpus, corpus_rows, conv_id: str, *, kind="mcp_tool_policy", person="member") -> str:
+    """A tool of the conversation's running answer asking for approval. Direct
+    writes: the stubbed agent runs no tool, so no API call can leave one."""
+    confirmation_id = str(uuid.uuid4())
+    corpus_rows.insert("tool_confirmations", id=confirmation_id, kind=kind, status="pending",
+                       organization_id=corpus.cast.org_id, report_id=conv_id,
+                       system_completion_id=_still_running(corpus_rows, conv_id),
+                       user_id=corpus.cast.people[person].user_id, tool_name="post_message",
+                       arguments={"channel": "ops"}, remember=False)
+    return confirmation_id
+
+
+def _decision(corpus_rows, confirmation_id: str) -> dict:
+    from sqlalchemy import text
+
+    with corpus_rows.engine.connect() as conn:
+        return dict(conn.execute(text("SELECT status, scope, remember, resolved_by_user_id FROM tool_confirmations "
+                                      "WHERE id = :i"), {"i": confirmation_id}).mappings().one())
+
+
+def _context_of(corpus_rows, conv_id: str, text: str) -> dict:
+    """The platform context the server stored with a viewer's message."""
+    from sqlalchemy import select
+
+    from app.models.completion import Completion
+
+    table = Completion.__table__  # its typed prompt column decrypts the stored value
+    with corpus_rows.engine.connect() as c:
+        prompts = [json.loads(p) if isinstance(p, str) else p for (p,) in c.execute(
+            select(table.c.prompt).where(table.c.report_id == conv_id, table.c.role == "user"))]
+    (context,) = [p.get("platform_context") or {} for p in prompts if p["content"] == text]
+    return context
+
+
+def _answer(test_client, aid, conv_id, confirmation_id, headers, **body):
+    return test_client.post(f"{base(aid)}/{conv_id}/approvals/{confirmation_id}",
+                            json={"approved": True, **body}, headers=headers)
+
+
+def test_a_viewer_answers_only_the_connector_approvals_of_their_own_conversations(corpus, corpus_rows, test_client,
+                                                                                 stub_agent):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    member, owner = as_(corpus, "member"), as_(corpus, "owner")
+    assert _policy(test_client, corpus, aid)["approvals"] is True  # an app opened inside BOW
+    mine, _, _, _ = _send(test_client, corpus, aid)
+    theirs, _, _, _ = _send(test_client, corpus, aid, person="owner")
+    asked = _approval(corpus, corpus_rows, mine["id"])
+    review = _approval(corpus, corpus_rows, mine["id"], kind="builtin_tool")
+
+    # Not theirs: through the asker's conversation, or through their own.
+    for conv_id in (mine["id"], theirs["id"]):
+        refused = _answer(test_client, aid, conv_id, asked, owner)
+        assert refused.status_code == 404 and refused.json()["error_code"] == "conversation.not_found"
+    # A built-in tool's review is not an app's to answer, nor is an unknown id.
+    for confirmation_id in (review, str(uuid.uuid4())):
+        assert _answer(test_client, aid, mine["id"], confirmation_id, member).status_code == 404
+    # Only a real true or false is a decision: nothing else may read as a yes.
+    for body in ({}, {"approved": None}, {"approved": "false"}, {"approved": "true"}, {"approved": 0}, {"approved": 1}):
+        assert test_client.post(f"{base(aid)}/{mine['id']}/approvals/{asked}", json=body, headers=member).status_code == 422, body
+    assert {_decision(corpus_rows, c)["status"] for c in (asked, review)} == {"pending"}
+
+    # The asker's own answer is for this one call, whatever else the body says.
+    denied = _answer(test_client, aid, mine["id"], asked, member, approved=False, remember=True,
+                     permission_scope="always")
+    assert denied.status_code == 200 and denied.json() == {"id": asked, "approved": False}
+    stored = _decision(corpus_rows, asked)
+    assert stored["status"] == "denied" and stored["scope"] == "once" and not stored["remember"]
+    assert stored["resolved_by_user_id"] == corpus.cast.people["member"].user_id
+    # The first decision stands.
+    again = _answer(test_client, aid, mine["id"], asked, member)
+    assert again.status_code == 200 and again.json()["approved"] is False
+
+
+def test_an_embedded_viewer_answers_approvals_only_where_the_application_allows_it(corpus, corpus_rows, test_client,
+                                                                                  stub_agent):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    admin = as_(corpus, "admin")
+    membership = corpus.cast.people["member"].membership_id
+    test_client.put(f"/api/organizations/{corpus.cast.org_id}/members/{membership}",
+                    json={"custom_attributes": {"employee_id": "E-77"}}, headers=admin)
+    host = test_client.post("/api/host_applications", json={
+        "name": "Service desk", "allowed_origins": ["https://desk.example.com"], "identity_mode": "assertion",
+        "identity_source": "member_attribute:employee_id", "issuer": "desk"}, headers=admin).json()
+    assert host["allow_tool_approvals"] is False  # opt-in
+    assert test_client.put(f"/api/artifacts/{aid}/embedding", json={"host_application_ids": [host["id"]]},
+                           headers=as_(corpus, "owner")).status_code == 200
+    from tests.e2e.dashboards.test_embed_host_applications import sign
+    session = test_client.post(f"/api/embed/{host['public_id']}/session", json={
+        "assertion": sign(host["private_key"], aud=host["public_id"], sub="E-77", iss="desk")})
+    embed = {"Authorization": f"Bearer {session.json()['token']}"}
+    conv = test_client.post(base(aid), json={}, headers=embed).json()
+
+    def send(text):
+        sent = test_client.post(f"{base(aid)}/{conv['id']}/messages", json={"text": text, "approvals": True},
+                                headers=embed)
+        assert events(sent)[-1]["type"] == "completed"
+        return _context_of(corpus_rows, conv["id"], text)
+
+    # Off: the app asking for approvals changes nothing, and nothing is answerable.
+    assert test_client.get(f"{base(aid)}/policy", headers=embed).json()["approvals"] is False
+    assert "approvals" not in send("while it is off")
+    asked = _approval(corpus, corpus_rows, conv["id"])
+    refused = _answer(test_client, aid, conv["id"], asked, embed)
+    assert refused.status_code == 403 and refused.json()["error_code"] == "conversation.unavailable"
+    assert _decision(corpus_rows, asked)["status"] == "pending"
+
+    # Only an administrator turns it on; the viewer's session carries on.
+    patch = {"revision": host["revision"], "allow_tool_approvals": True}
+    assert test_client.patch(f"/api/host_applications/{host['id']}", json=patch,
+                             headers=as_(corpus, "member")).status_code == 403
+    turned_on = test_client.patch(f"/api/host_applications/{host['id']}", json=patch, headers=admin)
+    assert turned_on.status_code == 200 and turned_on.json()["allow_tool_approvals"] is True
+    assert test_client.get(f"{base(aid)}/policy", headers=embed).json()["approvals"] is True
+    assert send("now that it is on")["approvals"] is True
+    # Still the app's choice per message: a chat that shows no approvals is not asked.
+    quiet = test_client.post(f"{base(aid)}/{conv['id']}/messages", json={"text": "no card here"}, headers=embed)
+    assert events(quiet)[-1]["type"] == "completed"
+    assert "approvals" not in _context_of(corpus_rows, conv["id"], "no card here")
+
+    allowed = _answer(test_client, aid, conv["id"], asked, embed)
+    assert allowed.status_code == 200 and allowed.json() == {"id": asked, "approved": True}
+    stored = _decision(corpus_rows, asked)
+    assert stored["status"] == "approved" and stored["scope"] == "once" and not stored["remember"]

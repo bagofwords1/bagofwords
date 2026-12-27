@@ -364,7 +364,9 @@ async def get_instruction_activity_entry(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
-    result = await instruction_activity_service.get_entry_changes(db, organization, build_id)
+    result = await instruction_activity_service.get_entry_changes(
+        db, organization, build_id, current_user,
+    )
     await release_request_db(db)
     return result
 

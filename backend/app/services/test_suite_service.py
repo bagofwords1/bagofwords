@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from app.models.eval import TestSuite, TestCase, TestResult
 from app.models.data_source import DataSource
+from app.models.organization import Organization
 from app.models.llm_model import LLMModel, GENERAL_CHAT_EXCLUDED_KINDS
 from app.models.llm_provider import LLMProvider
 from app.schemas.test_expectations import TestCatalog, default_test_catalog
@@ -162,10 +163,8 @@ class TestSuiteService:
         # Populate Judge (LLM) model options dynamically from available models
         try:
             llm_service = LLMService()
-            class _Org:
-                def __init__(self, id: str):
-                    self.id = id
-            models = await llm_service.get_models(db, organization=_Org(organization_id), current_user=current_user, is_enabled=True)
+            organization = await db.get(Organization, str(organization_id))
+            models = await llm_service.get_models(db, organization=organization, current_user=current_user, is_enabled=True)
             # Build options: label as "<Provider> — <Model Name>", value as model_id
             model_options = []
             # Prefer small default first, then regular default, then alphabetically

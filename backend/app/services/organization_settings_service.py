@@ -18,6 +18,7 @@ from app.schemas.organization_settings_schema import (
     FeatureState,
     SignupPolicySchema,
     DefaultMemberRoleSchema,
+    NotifyRecipientPolicySchema,
 )
 from datetime import datetime
 from typing import Optional
@@ -49,6 +50,9 @@ PROTECTED_CONFIG_KEYS = frozenset({
     # Settings → Branding: written only by org_theme_service, which validates
     # colours and text and owns the background picture.
     "theme",
+    # Which outside domains the agent may notify: validated and audited by its
+    # own endpoint (notify_recipient_policy).
+    "notify_recipients",
 })
 
 
@@ -205,6 +209,22 @@ class OrganizationSettingsService:
                 status_code=403,
                 detail=f"These settings must be changed through their dedicated endpoints: {', '.join(protected)}",
             )
+
+        # Who may read private monitoring content is a full-admin decision:
+        # manage_settings alone must not widen it.
+        from app.services import private_content
+        private_content_before = None
+        enforce_before = None
+        _private_keys = {private_content.SETTING_KEY, private_content.ENFORCE_KEY}
+        _sent = set((update_data.get('config') or {})) | set(((update_data.get('config') or {}).get('ai_features') or {}))
+        if _private_keys & _sent:
+            if not await private_content.is_full_admin(db, current_user, organization):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only a full admin can change who may view private content",
+                )
+            private_content_before = await private_content.admins_may_reveal(db, organization.id)
+            enforce_before = await private_content.connectors_enforced(db, organization.id)
 
         if 'config' in update_data and update_data['config']:
             # Use dict() to ensure we have a mutable copy
@@ -607,6 +627,20 @@ class OrganizationSettingsService:
                 flag_modified(settings, "config")
 
                 db.add(settings) # Add settings to session if changed
+                if enforce_before is False and await private_content.connectors_enforced(db, organization.id):
+                    # Enforcement goes on: the runs that already used a personal
+                    # connector become private in the same transaction, so the
+                    # setting is never saved without them.
+                    try:
+                        await db.flush()
+                        await private_content.backfill_private_runs(db, organization.id, commit=False)
+                    except Exception:
+                        logger.exception("stamping past runs for enforced private connectors failed; nothing saved")
+                        await db.rollback()
+                        raise HTTPException(
+                            status_code=503,
+                            detail="Earlier conversations could not be made private, so the setting was not saved. Try again.",
+                        )
                 await db.commit()
                 await db.refresh(settings)
 
@@ -683,6 +717,36 @@ class OrganizationSettingsService:
                     )
                 except Exception:
                     pass
+                if private_content_before is not None:
+                    try:
+                        private_content_after = await private_content.admins_may_reveal(db, organization.id)
+                        if private_content_after != private_content_before:
+                            await audit_service.log(
+                                db=db,
+                                organization_id=str(organization.id),
+                                action=private_content.AUDIT_SETTING_CHANGED,
+                                user_id=str(current_user.id),
+                                resource_type="organization_settings",
+                                resource_id=str(settings.id),
+                                details={"from": private_content_before, "to": private_content_after},
+                            )
+                    except Exception:
+                        pass
+                if enforce_before is not None:
+                    try:
+                        enforce_after = await private_content.connectors_enforced(db, organization.id)
+                        if enforce_after != enforce_before:
+                            await audit_service.log(
+                                db=db,
+                                organization_id=str(organization.id),
+                                action=private_content.AUDIT_ENFORCE_CHANGED,
+                                user_id=str(current_user.id),
+                                resource_type="organization_settings",
+                                resource_id=str(settings.id),
+                                details={"from": enforce_before, "to": enforce_after},
+                            )
+                    except Exception:
+                        logger.exception("applying the private-connectors setting to past runs failed")
                 # Policies decide what each provider receives, so each change
                 # gets its own audit entry (ids, names and changed settings only).
                 for _entry in pii_audit_entries:
@@ -1756,6 +1820,80 @@ class OrganizationSettingsService:
             except Exception:
                 pass
         return {"email_enabled": value}
+
+    # -- Notify recipients outside the organization ----------------------------
+
+    async def get_notify_recipient_policy(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+    ) -> NotifyRecipientPolicySchema:
+        """Which outside domains the agent may notify (off by default)."""
+        from app.services.notify_recipient_policy import policy_from_config
+
+        settings = await self.get_settings(db, organization, current_user)
+        return NotifyRecipientPolicySchema(**policy_from_config(settings.config))
+
+    async def update_notify_recipient_policy(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        policy: NotifyRecipientPolicySchema,
+    ) -> NotifyRecipientPolicySchema:
+        """Validate and store the domains the agent may notify.
+
+        Domains are lower-cased, trimmed and de-duplicated; an address, a
+        wildcard or a name without a dot is refused. Turning the setting on
+        needs at least one domain. The domains are kept while it is off, so
+        switching it back on restores them.
+        """
+        from app.errors import AppError, ErrorCode
+        from app.services.notify_recipient_policy import (
+            CONFIG_KEY, InvalidDomain, normalize_domains, policy_from_config,
+        )
+
+        try:
+            domains = normalize_domains(policy.allowed_domains)
+        except InvalidDomain as e:
+            raise AppError.bad_request(
+                ErrorCode.ORGANIZATION_NOTIFY_DOMAIN_INVALID,
+                f"Invalid domain: {e.raw!r}",
+                domain=str(e.raw),
+            )
+        enabled = bool(policy.enabled)
+        if enabled and not domains:
+            raise AppError.bad_request(
+                ErrorCode.ORGANIZATION_NOTIFY_DOMAINS_REQUIRED,
+                "Add at least one domain before turning this on.",
+            )
+
+        settings = await self.get_settings(db, organization, current_user)
+        before = policy_from_config(settings.config)
+        after = {"enabled": enabled, "allowed_domains": domains}
+        if before != after:
+            current_config = dict(settings.config or {})
+            current_config[CONFIG_KEY] = after
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.notify_recipients_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    details=after,
+                )
+            except Exception:
+                pass
+        return NotifyRecipientPolicySchema(**after)
 
     # -- Welcome email ---------------------------------------------------------
 

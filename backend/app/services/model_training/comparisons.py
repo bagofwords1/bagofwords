@@ -50,7 +50,7 @@ async def catalog(db, org, user, run):
     await authorize(db, org, user, run.agent_ids, "train_models")
     from app.services.model_training import scope
 
-    report = await db.get(Report, run.report_id)
+    report = await db.get(Report, run.report_id) if run.report_id else None
     if (
         not report
         or report.deleted_at

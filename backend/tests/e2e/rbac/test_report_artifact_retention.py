@@ -184,6 +184,7 @@ def test_what_outlives_a_report_lets_go_of_it(test_client, admin):
     from app.models.eval import TestCase
     from app.models.instruction import Instruction
     from app.models.llm_usage_record import LLMUsageRecord
+    from app.models.model_training import ModelTrainingRun
 
     rid = _report(test_client, admin)
     tree = _db(lambda db: seed_tree(db, org_id=admin["org_id"], user_id=admin["user_id"], report_id=rid))
@@ -198,8 +199,10 @@ def test_what_outlives_a_report_lets_go_of_it(test_client, admin):
                                        .where(LLMUsageRecord.id == tree["llm_usage_records"]))).scalar_one(),
             "eval_case": (await db.execute(select(TestCase.source_completion_id)
                                            .where(TestCase.id == tree["test_cases"]))).scalar_one(),
+            "trained_model": (await db.execute(select(ModelTrainingRun.report_id)
+                                               .where(ModelTrainingRun.id == tree["model_training_runs"]))).scalar_one(),
         }
-    assert _db(_links) == {"instruction": None, "usage": None, "eval_case": None}
+    assert _db(_links) == {"instruction": None, "usage": None, "eval_case": None, "trained_model": None}
 
 
 def test_rewound_turns_are_deleted_too(test_client, admin):

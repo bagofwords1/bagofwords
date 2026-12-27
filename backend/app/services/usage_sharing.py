@@ -133,13 +133,17 @@ async def manages_history(db, release, user) -> bool:
     dashboard is not an attempt at the console."""
     from app.core.console_access import has_console_access
     from app.models.organization import Organization
-    from app.services.bow_source_access import can_read
+    from app.services.bow_source_access import TEXT_ONLY, can_read
 
     access = release.bow_source_access
     if not access:
         return True
     if user is None:
         return False
+    if access.get(TEXT_ONLY):
+        # No chart holds run history: the organization's gates alone (can_read
+        # asks no console scope for it, so it leaves no audit entry either).
+        return await can_read(db, access, user)
     organization = await db.get(Organization, str(release.organization_id))
     return (organization is not None and await has_console_access(db, organization, user)
             and await can_read(db, access, user))

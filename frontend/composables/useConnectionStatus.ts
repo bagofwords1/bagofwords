@@ -45,11 +45,19 @@ export function isIndexingFailed(idx?: ConnectionIndexing | null): boolean {
   return !!idx && idx.status === 'failed'
 }
 
+// Signed in by their own BOW login email (KMS Lighthouse secret key): the
+// connection signs each member in itself, so nobody connects or signs out.
+export function isSignedInByEmail(conn: any): boolean {
+  return conn?.user_status?.auth_mode === 'member_email'
+}
+
 // Admin-mapped identity (Qlik): members act as the account an admin mapped to
 // them, so there is nothing for them to sign in to — a missing mapping is for
-// an admin to fix, not a Connect prompt.
+// an admin to fix, not a Connect prompt. The same holds for a member signed in
+// by their login email: a source that does not know the email is not something
+// a sign-in form can fix.
 export function isAdminMappedIdentity(conn: any): boolean {
-  return conn?.user_status?.auth_mode === 'member_mapped'
+  return conn?.user_status?.auth_mode === 'member_mapped' || isSignedInByEmail(conn)
 }
 
 // Shared predicate for sign-in actions; service-account fallback already has access.

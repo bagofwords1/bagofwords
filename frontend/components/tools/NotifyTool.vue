@@ -20,13 +20,13 @@
           <div v-for="r in results" :key="r.email" class="px-3 py-1 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
             <Icon :name="r.delivered && r.delivered.length ? 'heroicons-check-circle' : 'heroicons-x-circle'"
               class="w-3 h-3 shrink-0" :class="r.delivered && r.delivered.length ? 'text-green-500' : 'text-red-500'" />
-            <span dir="auto" class="text-chat-2 text-gray-700 dark:text-gray-300 truncate">{{ r.email }}<span v-if="r.is_self" class="text-ink-muted"> (you)</span></span>
+            <span dir="auto" class="text-chat-2 text-gray-700 dark:text-gray-300 truncate">{{ r.email }}<span v-if="r.is_self" class="text-ink-muted"> (you)</span><span v-else-if="r.external" class="text-ink-muted" data-testid="notify-outside-tag"> (outside the organization)</span></span>
             <span class="text-chat-3 text-ink-muted ms-auto">{{ (r.delivered || []).join(', ') || 'failed' }}</span>
           </div>
         </div>
 
-        <div v-if="rejected.length" class="text-chat-2 text-amber-600 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded px-2 py-1">
-          Skipped (not members of this org): {{ rejected.join(', ') }}
+        <div v-if="rejected.length" data-testid="notify-rejected" class="text-chat-2 text-amber-600 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded px-2 py-1">
+          Not sent (not a member, and not on a domain approved for notifications): {{ rejected.join(', ') }}
         </div>
         <div v-if="errorMessage" class="text-chat-2 text-red-500 dark:text-red-300 bg-red-50 dark:bg-red-950 rounded px-2 py-1">
           {{ errorMessage }}

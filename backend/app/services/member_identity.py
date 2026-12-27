@@ -21,8 +21,11 @@ Rules, enforced here once for every query path:
 
 * only under ``auth_policy == "user_required"`` with the ``member_mapped``
   mode — a system_only connection always runs as its saved identity;
-* only admin-set attributes count: never the display name or email (both
-  member-editable through ``PATCH /users/me``) and never IdP-synced values;
+* only admin-set attributes count: never the display name (member-editable
+  through ``PATCH /users/me``), the login email or IdP-synced values. A
+  connector that identifies members by their login email uses its own mode
+  (``member_login_identity``), which a member cannot influence either: they
+  cannot change their own login email;
 * a member without a value is BLOCKED (403) — never given the connection's
   own identity, and there is no owner/admin fallback;
 * no signed-in user (indexing, warm-up) → the connection's saved identity,

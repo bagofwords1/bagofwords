@@ -39,6 +39,21 @@ class SendOutcome:
     stage: Optional[str] = None
 
 
+@dataclass
+class OutboundPreflight:
+    """What a send needs from the database, read once.
+
+    A fan-out to many recipients resolves this a single time and hands it to
+    each send, so the sends themselves do no database work and can run side by
+    side on one session.
+    """
+
+    # ResolvedOutbound for the organization, or None for the global client.
+    resolved: Optional[object] = None
+    # The organization withholds unverified attachments (company policy).
+    attachments_withheld: bool = False
+
+
 def _default_locale() -> str:
     try:
         return settings.bow_config.i18n.default_locale
@@ -173,6 +188,7 @@ class NotificationService:
         retry_delay: float = 1.5,
         timeout: Optional[float] = None,
         html_alternative: Optional[str] = None,
+        preflight: Optional["OutboundPreflight"] = None,
     ) -> "SendOutcome":
         """Send mail via the purpose-resolved transport.
 
@@ -194,26 +210,13 @@ class NotificationService:
         ``html_alternative`` (with a plain ``body``) sends ``multipart/alternative``:
         the text part first, the HTML part clients prefer last.
         """
-        if attachments and db is not None and organization_id:
-            from app.services.viewer_data_policy import org_has_company_policy
-            if await org_has_company_policy(db, organization_id):
-                return SendOutcome(ok=False, source="none", error="Unverified attachment withheld")
-        resolved = None
-        if db is not None and organization_id:
-            try:
-                from app.services.email_client_resolver import resolve_outbound
-
-                resolved = await resolve_outbound(db, organization_id, purpose=purpose)
-            except Exception as e:  # noqa: BLE001
-                # Infrastructure failure (DB down), not a configuration verdict —
-                # we cannot tell whether this org has its own relay, so the
-                # global client is the only option left. Logged loudly because it
-                # may mean mail left from the wrong identity.
-                logger.warning(
-                    "Email resolution failed for org %s, using global client: %s",
-                    organization_id, e,
-                )
-                resolved = None
+        if preflight is None:
+            preflight = await self.preflight_outbound(
+                db, organization_id, purpose=purpose, check_attachments=bool(attachments),
+            )
+        if attachments and preflight.attachments_withheld:
+            return SendOutcome(ok=False, source="none", error="Unverified attachment withheld")
+        resolved = preflight.resolved
 
         if resolved and resolved.uses_smtp_config:
             return await self._send_via_smtp_config(
@@ -230,6 +233,40 @@ class NotificationService:
             retries=retries, retry_delay=retry_delay, timeout=timeout,
             html_alternative=html_alternative,
         )
+
+    async def preflight_outbound(
+        self,
+        db,
+        organization_id: Optional[str],
+        *,
+        purpose: str = "system",
+        check_attachments: bool = True,
+    ) -> "OutboundPreflight":
+        """The database part of a send: the organization's transport, and
+        whether it withholds attachments. Without ``db`` + ``organization_id``
+        this is the global client with nothing withheld."""
+        if db is None or not organization_id:
+            return OutboundPreflight()
+        withheld = False
+        if check_attachments:
+            from app.services.viewer_data_policy import org_has_company_policy
+            withheld = bool(await org_has_company_policy(db, organization_id))
+        resolved = None
+        try:
+            from app.services.email_client_resolver import resolve_outbound
+
+            resolved = await resolve_outbound(db, organization_id, purpose=purpose)
+        except Exception as e:  # noqa: BLE001
+            # Infrastructure failure (DB down), not a configuration verdict —
+            # we cannot tell whether this org has its own relay, so the
+            # global client is the only option left. Logged loudly because it
+            # may mean mail left from the wrong identity.
+            logger.warning(
+                "Email resolution failed for org %s, using global client: %s",
+                organization_id, e,
+            )
+            resolved = None
+        return OutboundPreflight(resolved=resolved, attachments_withheld=withheld)
 
     @staticmethod
     def _attachment_tuples(attachments: Optional[list]) -> list:
@@ -643,6 +680,7 @@ class NotificationService:
         in_reply_to: Optional[str] = None,
         references: Optional[list] = None,
         html_alternative: Optional[str] = None,
+        preflight: Optional["OutboundPreflight"] = None,
     ) -> ChannelResult:
         """Send a free-form email with arbitrary subject/body.
 
@@ -669,6 +707,10 @@ class NotificationService:
 
         ``html_alternative`` sends a plain ``body`` together with an HTML
         version of it (``multipart/alternative``).
+
+        ``preflight`` (from :meth:`preflight_outbound`) carries the transport
+        already resolved, so this call does no database work — what a fan-out
+        to many recipients needs to send several at once on one session.
         """
         if subtype not in ("plain", "html"):
             subtype = "plain"
@@ -691,6 +733,7 @@ class NotificationService:
             retry_delay=retry_delay,
             timeout=timeout,
             html_alternative=html_alternative,
+            preflight=preflight,
         )
 
         if outcome.ok:

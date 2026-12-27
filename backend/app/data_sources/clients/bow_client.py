@@ -45,9 +45,13 @@ _GLOSSARY = """Words users say, and the query that means them (the organization'
 - "failed or empty", "didn't work" -> tool.outcome:(error OR empty).
 - a run/conversation that "failed" or "didn't answer" -> outcome:unanswered (or outcome:partial for half-answered);
   status:error only means the run crashed.
-- "sub-agent", "agent" a call used -> agent:"Name" on runs; on tool_calls, the step_agent_names column holds the
-  agents each call itself used (failed calls included). The connection (database, warehouse, MCP server...) a call
-  read is in step_connection_names; one agent can hold several connections.
+- "sub-agent", "agent" a call used -> agent:"Name" keeps the runs that drew on that agent, or made a call on it
+  (failed calls included). On tool_calls it keeps all the calls of those runs, so to count per sub-agent group by
+  the step_agent_names column (the agents each call itself used), exploded; a call with an empty list is
+  "unattributed": count it as such, never drop it (e.g. with isin). The connection (database, warehouse, MCP
+  server...) a call read is in step_connection_names; one agent can hold several connections.
+- a folder ("the agents in folder X", "folder X") -> folder:"X": runs started in that folder or a subfolder, or
+  that drew on an agent inside it. Never list the folder's agents with agent:"A" OR agent:"B" instead.
 - "fallback" -> within one run, a call with tool.outcome error/empty followed by a later call (higher step_number)
   that got data from another tool, agent or connection. List tool_calls for those runs with run_id, step_number,
   tool, outcome, step_agent_names, step_connection_names and read the order; there is no fallback key.
@@ -77,7 +81,7 @@ _REPORTING = """When answering from this source:
   claim an id or record does not exist, is "in another layer" or "not indexed".
 - Count what the user asked about (calls vs runs) and say which one you counted.
 - Counts come from the query, never from reading rows: put every condition in query (tool.outcome:, tool.output:,
-  tool:, agent:) so the server returns only the calls that match; then count in code (len, value_counts on
+  tool:, agent:, folder:) so the server returns only the calls that match; then count in code (len, value_counts on
   step_agent_names exploded, groupby). Request only the columns the count needs, not output. Never decide per row
   whether a call failed by reading output or output_preview.
   Example, failed or empty MCP calls per sub-agent: query 'tool:execute_mcp (tool.outcome:(error OR empty) OR

@@ -130,7 +130,10 @@ class StepService:
         if current_user is not None:
             resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
             if FULL_ADMIN in resolved.org_permissions:
-                return
+                # Except a report that used someone else's private connection.
+                from app.services import private_content
+                if not await private_content.admin_read_blocked(db, report.id, current_user):
+                    return
         try:
             await ReportService()._check_visibility(db, report, 'artifact_visibility', current_user)
         except Exception:

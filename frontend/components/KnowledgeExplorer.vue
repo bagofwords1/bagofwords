@@ -726,7 +726,13 @@
                 <span v-if="(panelView.kind === 'tables' || panelView.kind === 'tools') && !panelCanUpdate" class="text-2xs px-1.5 h-4 inline-flex items-center rounded bg-gray-100 dark:bg-gray-800 text-ink-muted shrink-0">{{ $t('agentsPage.readOnly') }}</span>
               </template>
             </div>
-            <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 shrink-0" @click="closePanel"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <!-- Refresh in place: counts, pending dots, the open groups and
+                   this pane, without a page reload, so the tree, selection and
+                   scroll stay where they are. -->
+              <button type="button" data-testid="agents-refresh" class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 disabled:opacity-50" :disabled="refreshing" :title="$t('agentsPage.tipReload')" :aria-label="$t('agentsPage.tipReload')" @click="refreshAll()"><UIcon name="i-heroicons-arrow-path" class="w-4 h-4" :class="refreshing && 'animate-spin'" /></button>
+              <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70" @click="closePanel"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
+            </div>
           </div>
           <div class="flex-1 overflow-auto">
             <!-- Instructions: the agent's full list, with a server-side search
@@ -4045,6 +4051,23 @@ const refreshLists = async () => {
   await fetchAll()
   if (canApprove.value) await loadPendingChanges()
 }
+// Pane refresh button (beside the close X): reload what the page loaded on mount, in place.
+// refreshLists leaves `expanded` alone, so the tree keeps its open branches;
+// an instruction being edited is not reloaded, so unsaved text survives.
+const refreshing = ref(false)
+const refreshAll = async () => {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    await Promise.all([
+      refreshLists(),
+      fetchAgents(),
+      fetchReviewCount(),
+      ...(canManageGit.value ? [fetchGitStatus()] : []),
+    ])
+    if (detail.value && !editing.value) await reloadAfterResolve()
+  } finally { refreshing.value = false }
+}
 const fetchAgents = async () => {
   try {
     const { data, error } = await useMyFetch<any[]>('/data_sources', { method: 'GET', query: {show_all: showAllAgents.value} })
@@ -5253,6 +5276,16 @@ const restoreFromRoute = () => {
     if (reviewView.value?.agentId === agentId && reviewView.value?.itemId === itemId) return
     expand('agent:' + agentId, true)
     openReview(agentId, itemId)
+    return
+  }
+  // /agents/<id>/connections — the agent with its connections open, where a
+  // person connects or checks their own access (a dashboard's "Connect" lands here).
+  if (seg[1] === 'connections') {
+    if (agentView.value?.agentId !== agentId) {
+      expand('agent:' + agentId, true)
+      openAgent(agentId)
+    }
+    openConnModal(agentId)
     return
   }
   // /agents/<id>/<panel>

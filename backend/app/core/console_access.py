@@ -96,6 +96,9 @@ class ConsoleScope:
 
         scoped._folder_report_ids = self.readable_folders
         scoped._owner_id = str(self.user.id) if self.user is not None and self.data_source_ids is not None else None
+        # Who is asking, org-wide callers included: a run private to someone
+        # else shows them its metadata only (app/services/private_content.py).
+        scoped._viewer_id = str(self.user.id) if self.user is not None else None
         return scoped
 
     async def assert_report_visible(self, db: AsyncSession, report_id: str) -> None:
@@ -234,10 +237,10 @@ def _managed_agent_ids(resolved) -> list:
     )
 
 
-async def has_console_access(db: AsyncSession, organization: Organization, user: User) -> bool:
-    """Whether resolve_console_scope would admit this user, asked without its
-    side effects: no audit entry and no commit for a user who has none. For
-    callers that only decide what to show (bow_client.monitoring_hint)."""
+async def passes_org_gates(db: AsyncSession, organization: Organization, user: User) -> bool:
+    """The organization's gates resolve_console_scope applies before asking
+    about monitoring access: company-content withholding, email
+    verification, membership."""
     if getattr(organization, "withhold_unverified_company_content", False) is True:
         return False
     if not user.is_verified and settings.bow_config.features.verify_emails:
@@ -245,6 +248,15 @@ async def has_console_access(db: AsyncSession, organization: Organization, user:
     try:
         await assert_principal_belongs_to_org(db, user, organization.id)
     except HTTPException:
+        return False
+    return True
+
+
+async def has_console_access(db: AsyncSession, organization: Organization, user: User) -> bool:
+    """Whether resolve_console_scope would admit this user, asked without its
+    side effects: no audit entry and no commit for a user who has none. For
+    callers that only decide what to show (bow_client.monitoring_hint)."""
+    if not await passes_org_gates(db, organization, user):
         return False
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
     return any(resolved.has_org_permission(p) for p in CONSOLE_ADMIN_PERMISSIONS) or bool(_managed_agent_ids(resolved))

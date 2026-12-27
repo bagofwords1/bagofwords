@@ -102,6 +102,11 @@
       </SettingsSection>
     </div>
 
+    <!-- Which outside email domains the AI may notify (off by default). -->
+    <div class="mt-10 pt-8 border-t border-line">
+      <NotifyRecipientsSection />
+    </div>
+
     <!-- The welcome email new members get: on/off + the organization's own wording. -->
     <div class="mt-10 pt-8 border-t border-line">
       <WelcomeEmailSection />
@@ -115,6 +120,7 @@ import SettingsSection from '~/components/settings/SettingsSection.vue'
 import SettingsRow from '~/components/settings/SettingsRow.vue'
 import SettingsFooter from '~/components/settings/SettingsFooter.vue'
 import WelcomeEmailSection from '~/components/settings/WelcomeEmailSection.vue'
+import NotifyRecipientsSection from '~/components/settings/NotifyRecipientsSection.vue'
 
 definePageMeta({ auth: true, permissions: ['manage_settings'] })
 

@@ -8,7 +8,8 @@ class ModelTrainingRun(BaseSchema):
     __tablename__ = "model_training_runs"
 
     organization_id = Column(String(36), ForeignKey("organizations.id"), nullable=False, index=True)
-    report_id = Column(String(36), ForeignKey("reports.id"), nullable=False, index=True)
+    # Cleared when retention deletes the conversation; the trained model stays.
+    report_id = Column(String(36), ForeignKey("reports.id"), nullable=True, index=True)
     created_by = Column(String(36), ForeignKey("users.id"), nullable=False)
     provider_id = Column(String(36), ForeignKey("llm_providers.id"), nullable=True)
     output_model_id = Column(String(36), ForeignKey("llm_models.id"))

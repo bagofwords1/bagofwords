@@ -23,6 +23,8 @@ Trust model in one place:
 * ``create_users`` lets a first-time viewer be admitted through that
   source's own admission rules (invitations / domain policy, SAML or LDAP
   auto-provisioning). Off by default.
+* ``allow_tool_approvals`` lets an embedded viewer answer a tool's approval
+  request in the app's chat (services/artifact_approvals.py). Off by default.
 * ``epoch`` is bumped on disable, key rotation and "sign everyone out"; every
   embed session records the epoch it was issued under.
 
@@ -53,6 +55,11 @@ class HostApplication(ApplicationConfiguration, Base):
     # applied to a membership created by that sign-in: an existing member's
     # role is never changed by opening an app.
     new_user_role = Column(String(50), nullable=False, default="app_user", server_default="app_user")
+    # Viewers of an app embedded in this host may answer a tool's approval
+    # request (Allow / Deny, once) in the app's chat. Off: an embedded run
+    # cannot ask, so such a tool follows the unattended setting (refused by
+    # default). Read on every message, so turning it off applies at once.
+    allow_tool_approvals = Column(Boolean, nullable=False, default=False, server_default="0")
     # assertion mode: the ``iss`` the host puts in every assertion, and the
     # public half of the BOW-generated key pair.
     issuer = Column(String(255), nullable=True)

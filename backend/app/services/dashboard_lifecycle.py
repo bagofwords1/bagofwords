@@ -201,8 +201,13 @@ async def rows_to_conversation(db, artifact: Artifact, *, queries: list, data_so
 
     from app.services.usage_sharing import with_kinds
 
-    # Which charts a release shares names its own copies; not these.
+    # Which charts a release shares names its own copies; not these. A
+    # conversation is gated by its marker as before: the release's TEXT_ONLY
+    # (a reader rule for the published dashboard) does not come along.
     bow_source_access = with_kinds(bow_source_access, None)
+    if bow_source_access:
+        from app.services.bow_source_access import TEXT_ONLY
+        bow_source_access = {k: v for k, v in bow_source_access.items() if k != TEXT_ONLY}
     if into is None:
         report = Report(
             title=title, slug=f"{slug_prefix}-{uuid.uuid4().hex[:8]}", status="draft", report_type="regular",

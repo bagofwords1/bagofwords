@@ -101,7 +101,7 @@ function mountRuntime(embed, appToken) {
     require: (id) => { assert.equal(id, '~/utils/embedSession'); return embedSession },
     useEmbedCredential: () => embed,
     useAuth: () => ({ token: appToken }),
-    computed,
+    computed, ref,
     useApiAuthorization: () => computed(() => (embed.value ? `Bearer ${embed.value.token}` : (appToken.value || ''))),
     useErrorMessage: () => ({ getErrorMessage: () => '' }),
     onMounted: () => {},
@@ -237,7 +237,7 @@ async function brokerCall(response, { stream = false, authorizationAfter, contex
   const windowStub = { addEventListener: (t, fn) => { listeners[t] = fn }, removeEventListener: () => {}, location: { pathname: '/d/x' } }
   const stubs = {
     require: () => embedSession,
-    useEmbedCredential: () => embed, useAuth: () => ({ token: appToken }), computed,
+    useEmbedCredential: () => embed, useAuth: () => ({ token: appToken }), computed, ref,
     useApiAuthorization: () => computed(() => (embed.value ? `Bearer ${embed.value.token}` : '')),
     useErrorMessage: () => ({ getErrorMessage: () => 'refused' }),
     onMounted: (fn) => fn(), onUnmounted: () => {}, watch: () => {},
@@ -274,3 +274,143 @@ const json = (status, body) => () => new Response(JSON.stringify(body), { status
   assert.deepEqual(r.ended, ['Bearer bow_embed_a1'], 'it reports the authorization the request sent, not the renewed one')
 }
 console.log('PASS: the broker reports a refused session with the authorization it sent, and only for 401 or embed.session_invalid')
+
+// ── a tool approval is decided by the page, never by the app ──────────────
+// The app in the frame is code its viewer did not write. It may learn that a
+// tool waits, but it has no operation that answers; the page (this broker)
+// keeps what the SERVER said is pending and sends a decision only when its
+// own UI calls answerApproval with a real boolean.
+function mountBroker(respond) {
+  const embed = ref(alice), appToken = ref('')
+  const listeners = {}, requests = []
+  const frameWindow = { postMessage: (_m, _o, ports) => { frameWindow.port = ports?.[0] } }
+  const frame = { contentWindow: frameWindow, srcdoc: 'window.__BOW_RUNTIME_NONCE__="ab12-cd34"' }
+  const fetchStub = async (url, init = {}) => {
+    if (String(url).endsWith('/context')) return new Response('{}', { status: 200 })
+    requests.push({ url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null })
+    return respond(String(url), init)
+  }
+  const stubs = {
+    require: () => embedSession,
+    useEmbedCredential: () => embed, useAuth: () => ({ token: appToken }), computed, ref,
+    useApiAuthorization: () => computed(() => `Bearer ${embed.value.token}`),
+    useErrorMessage: () => ({ getErrorMessage: (e) => e?.data?.detail || 'refused' }),
+    onMounted: (fn) => fn(), onUnmounted: () => {}, watch: () => {},
+    window: { addEventListener: (t, fn) => { listeners[t] = fn }, removeEventListener: () => {}, location: { pathname: '/d/x' } },
+    fetch: fetchStub, IntersectionObserver: class { observe() {} disconnect() {} },
+  }
+  const exports = {}
+  new Function('exports', ...Object.keys(stubs), runtimeModule)(exports, ...Object.values(stubs))
+  const runtime = exports.useArtifactRuntime(() => ({ frames: [frame], artifactId: 'art-1', recordViews: false }))
+  listeners.message({ data: { type: 'BOW_RUNTIME_READY', nonce: 'ab12-cd34' }, source: frameWindow })
+  let n = 0
+  // One call from the app, awaited to its result or error.
+  const fromApp = async (method, args) => {
+    const id = 'r' + (++n), replies = []
+    const seen = (e) => { if (e.data.id === id) replies.push(e.data) }
+    frameWindow.port.addEventListener('message', seen)
+    frameWindow.port.start()
+    frameWindow.port.postMessage({ id, method, args })
+    for (let i = 0; i < 100 && !replies.some((r) => r.error || 'result' in r); i++) await new Promise((r) => setTimeout(r, 5))
+    frameWindow.port.removeEventListener('message', seen)
+    return replies
+  }
+  return { runtime, requests, fromApp, close: () => frameWindow.port.close() }
+}
+const ndjson = (...events) => new Response(events.map((e) => JSON.stringify(e) + '\n').join(''), { status: 200 })
+const asked = { type: 'approval', status: 'pending', id: 'ap-1', tool: 't1', name: 'delete_branch',
+  title: 'Delete branch · Repo tools', summary: null, details: '{"branch": "feature-x"}', details_truncated: true,
+  target: 'deploy@db-7.internal:22, bash', effect: 'destructive' }
+const answers = (b) => b.requests.filter((r) => r.url.includes('/approvals/'))
+{
+  // The app asks to approve, in every shape it could try: refused, nothing sent.
+  const b = mountBroker(() => new Response('{}', { status: 200 }))
+  for (const args of [{ op: 'approve', id: 'c1', approvalId: 'ap-1', approved: true },
+                      { op: 'approvals', id: 'c1', approvalId: 'ap-1', approved: true }]) {
+    const replies = await b.fromApp('conversations', args)
+    assert.ok(replies.some((r) => r.error), 'an approve operation from the app is an error')
+  }
+  for (const method of ['conversationApprove', 'approve', 'answerApproval']) {
+    const replies = await b.fromApp(method, { id: 'c1', approvalId: 'ap-1', approved: true })
+    assert.ok(replies.some((r) => r.error), `${method} from the app is an error`)
+  }
+  assert.deepEqual(b.requests, [], 'no request left the page for any of them')
+  b.close()
+}
+console.log('PASS: no request from the app can answer a tool approval')
+{
+  // What the server streams as pending is what the page offers; only its own
+  // answerApproval sends the decision, once, with exactly the boolean given.
+  let streamOpen
+  const b = mountBroker((url, init) => {
+    if (url.endsWith('/conversations/c1/messages') && init.method === 'POST') {
+      return new Response(new ReadableStream({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'started', message_id: 'm1' }) + '\n' + JSON.stringify(asked) + '\n'))
+        streamOpen = controller
+      } }), { status: 200 })
+    }
+    if (url.includes('/messages')) return new Response(JSON.stringify({ items: [{ id: 'm1', role: 'assistant', status: 'in_progress', approvals: [] }], next_before: null }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } })
+    return new Response(JSON.stringify({ id: 'ap-1', approved: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  const sending = b.fromApp('conversationSend', { id: 'c1', text: 'Delete the branch', approvals: false })
+  for (let i = 0; i < 100 && !b.runtime.approvals.value.length; i++) await new Promise((r) => setTimeout(r, 5))
+  assert.equal(b.requests[0].body.approvals, true, 'the page, not the app, says it can ask')
+  const [p] = b.runtime.approvals.value
+  assert.deepEqual({ id: p.id, conversationId: p.conversationId, title: p.title, details: p.details, effect: p.effect,
+    target: p.target, detailsTruncated: p.detailsTruncated },
+    { id: 'ap-1', conversationId: 'c1', title: asked.title, details: asked.details, effect: 'destructive',
+      target: asked.target, detailsTruncated: true })
+  // While the answer streams here, the stream is the truth: a history page the
+  // app read just before the tool asked must not take the question away, and
+  // the keepalive that repeats it does not ask twice.
+  await b.fromApp('conversations', { op: 'messages', id: 'c1' })
+  streamOpen.enqueue(new TextEncoder().encode(JSON.stringify(asked) + '\n'))
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(b.runtime.approvals.value.map((x) => x.id), ['ap-1'], 'still one question, still pending')
+  // Not a boolean: nothing is sent and it stays pending.
+  for (const bad of [undefined, null, 0, 1, 'false', 'true']) await b.runtime.answerApproval(p, bad)
+  assert.deepEqual(answers(b), [], 'a non-boolean decision sends nothing')
+  assert.equal(b.runtime.approvals.value.length, 1)
+  assert.equal(await b.runtime.answerApproval(p, true), null)
+  assert.deepEqual(answers(b), [{ url: '/api/artifacts/art-1/runtime/conversations/c1/approvals/ap-1', method: 'POST', body: { approved: true } }])
+  assert.deepEqual(b.runtime.approvals.value, [], 'answered: no longer offered')
+  await b.runtime.answerApproval(p, true)
+  assert.equal(answers(b).length, 1, 'an approval no longer pending is not answered again')
+  streamOpen.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'completed', status: 'success' }) + '\n'))
+  streamOpen.close()
+  await sending
+  b.close()
+}
+console.log('PASS: the page offers what the server said is pending and sends only its own boolean decision, once')
+{
+  // closed removes it; a refused answer keeps it and says why; a gone one is dropped.
+  const b = mountBroker((url) => {
+    if (url.endsWith('/messages')) return ndjson({ type: 'started', message_id: 'm1' }, asked, { type: 'approval', id: 'ap-1', status: 'closed' },
+      { ...asked, id: 'ap-2' }, { type: 'completed', status: 'success' })
+    return new Response('{}', { status: 200 })
+  })
+  await b.fromApp('conversationSend', { id: 'c1', text: 'x' })
+  assert.deepEqual(b.runtime.approvals.value, [], 'a finished stream leaves nothing to answer')
+  b.close()
+
+  let status = 403
+  const h = mountBroker((url) => {
+    if (url.includes('/approvals/')) return new Response(JSON.stringify({ detail: 'Approvals are not enabled' }), { status, headers: { 'Content-Type': 'application/json' } })
+    // History: only a running answer's approvals count; a malformed id is ignored.
+    return new Response(JSON.stringify({ items: [
+      { id: 'm0', role: 'assistant', status: 'success', approvals: [{ id: 'old', title: 'Old' }] },
+      { id: 'm1', role: 'assistant', status: 'in_progress', approvals: [{ id: 'ap-7', title: 'Post message' }, { id: '../x', title: 'bad' }] },
+    ], next_before: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  await h.fromApp('conversations', { op: 'messages', id: 'c9' })
+  assert.deepEqual(h.runtime.approvals.value.map((p) => [p.conversationId, p.id]), [['c9', 'ap-7']])
+  const [p] = h.runtime.approvals.value
+  assert.equal(await h.runtime.answerApproval(p, false), 'Approvals are not enabled')
+  assert.equal(h.runtime.approvals.value.length, 1, 'a refusal keeps the question')
+  status = 404
+  await h.runtime.answerApproval(p, false)
+  assert.deepEqual(h.runtime.approvals.value, [], 'one that is gone is dropped')
+  h.close()
+}
+console.log('PASS: pending approvals follow the stream and the history page, and a refused answer says why')

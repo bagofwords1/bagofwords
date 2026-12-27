@@ -425,6 +425,15 @@ class CognosConfig(BaseModel):
         description="Path of the REST service under the server URL. The default suits standard installations.",
         json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 10},
     )
+    mashup_path: str = Field(
+        "/bi/v1/disp/rds",
+        title="Mashup Service path",
+        description=(
+            "Path of the Mashup Service (report data service) under the server URL. Reports are run through it "
+            "on servers whose REST service has no report execution, such as Cognos Analytics 11.x and 12.0.x."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+    )
     report_spec_version: str = Field(
         "14.3",
         title="Report specification version",
@@ -432,7 +441,7 @@ class CognosConfig(BaseModel):
             "Schema version written into the temporary report of a model query. Servers accept their own "
             "version and older ones; raise it only if the server asks for a newer one."
         ),
-        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 12},
     )
 
 
@@ -4304,14 +4313,79 @@ class KmsLighthouseConfig(GatewayHeadersConfig):
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.",
         json_schema_extra={"ui:type": "boolean"})
-    # No catalog (live only): keeps the index_mode consumers reporting "Live".
-    index_mode: str = Field("none", title="Indexing", json_schema_extra={"ui:hidden": True})
+    # --- Secret key sign-in only (``auth_type == "secret_key"``) ---
+    token_placement: str = Field(
+        "header", title="Send token as",
+        description=(
+            "Where the token KMS issues goes on later calls. Change it only if Test connection says KMS "
+            "accepted the login but refused its session."
+        ),
+        json_schema_extra={
+            "ui:type": "select", "enum": ["header", "url"],
+            "ui:enumLabels": {"header": "Authorization header (Bearer)", "url": "URL parameter (token)"},
+            "ui:showWhen": {"auth_type": "secret_key"},
+        },
+    )
+    token_ttl_hours: int = Field(
+        24, ge=1, le=720, title="Token lifetime (hours)",
+        description=(
+            "How long a person's KMS token is reused before BOW logs in again for them. "
+            "If KMS refuses a token sooner, BOW logs in again once."
+        ),
+        json_schema_extra={"ui:type": "number", "ui:showWhen": {"auth_type": "secret_key"}},
+    )
+    # "none" keeps the connection live only (ADR-1). "metadata" caches, for each
+    # person, the titles and folders they can see; only the secret key sign-in
+    # offers it, and the client treats it as "none" for any other sign-in.
+    index_mode: str = Field(
+        "none", title="Indexing",
+        description=(
+            "How much of each person's KMS to cache. 'File list' caches the titles and folders that person "
+            "can see; search and reads stay live."
+        ),
+        json_schema_extra={
+            "ui:type": "select", "enum": ["none", "metadata"],
+            "ui:enumLabels": {"none": "None (live only)", "metadata": "File list"},
+            "ui:showWhen": {"auth_type": "secret_key"},
+        },
+    )
+    catalog_build: str = Field(
+        "first_use", title="Build each person's file list",
+        description=(
+            "'On first use' builds it when a person first uses the connection. 'In advance, every night' "
+            "also logs in to KMS as each member in turn, with no one present."
+        ),
+        json_schema_extra={
+            "ui:type": "select", "enum": ["first_use", "nightly"],
+            "ui:enumLabels": {"first_use": "On first use", "nightly": "In advance, every night"},
+            "ui:showWhen": {"auth_type": "secret_key"},
+        },
+    )
+    max_catalog_objects: int = Field(
+        5000, ge=1, le=100000, title="Max files per person",
+        description="Upper bound on the articles and scenarios cached for one person. Larger trees are cut there.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:showWhen": {"auth_type": "secret_key"}},
+    )
 
     @field_validator("index_mode")
     @classmethod
-    def _live_only(cls, value):
-        if value != "none":
-            raise ValueError("KMS Lighthouse connections are live only (no indexing).")
+    def _known_index_mode(cls, value):
+        if value not in ("none", "metadata"):
+            raise ValueError("KMS Lighthouse connections index nothing (live only) or the file list.")
+        return value
+
+    @field_validator("token_placement")
+    @classmethod
+    def _known_token_placement(cls, value):
+        if value not in ("header", "url"):
+            raise ValueError("Send the token as the Authorization header or as a URL parameter.")
+        return value
+
+    @field_validator("catalog_build")
+    @classmethod
+    def _known_catalog_build(cls, value):
+        if value not in ("first_use", "nightly"):
+            raise ValueError("Build each person's file list on first use or every night.")
         return value
 
 
@@ -4348,6 +4422,26 @@ KMS_TOKEN_FORMAT_MESSAGE = (
     "The KMS API token can contain only plain letters, digits and punctuation, with no spaces. "
     "Copy it again from KMS Lighthouse and paste it as plain text."
 )
+
+
+class KmsLighthouseSecretKeyCredentials(BaseModel):
+    """The tenant's "API users" secret key: BOW signs each member in with it,
+    by the member's own BOW login email (the hash login). One key for the whole
+    organization; no member ever types a credential."""
+    # A validation error must not echo the rejected key.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    secret_key: str = Field(..., min_length=1, title="Secret key",
+        description="From the KMS \"API users\" area. One key for the whole organization.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("secret_key")
+    @classmethod
+    def _not_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter the KMS secret key.")
+        return value
 
 
 class KmsLighthouseTokenCredentials(BaseModel):

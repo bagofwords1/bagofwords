@@ -1925,6 +1925,10 @@
       "rowsPerPage": "Filas por página"
     }
   },
+  "reportPrivacy": {
+    "lock": "Conversación privada",
+    "lockHint": "Esta conversación usó una de sus conexiones personales. Monitorización muestra a los demás que tuvo lugar, no lo que se dijo."
+  },
   "traceModal": {
     "title": "Ejecución del agente",
     "reportId": "ID del informe: {id}",
@@ -2082,6 +2086,16 @@
       "failed": "No se pudo exportar la traza"
     },
     "hiddenTurns": "{count} turno posterior oculto: este o uno anterior usó un agente que no administras | {count} turnos posteriores ocultos: estos o uno anterior usaron un agente que no administras",
+    "privateContent": {
+      "title": "Contenido oculto: conexión privada",
+      "turnHint": "Este turno usó una conexión privada. Solo quien lo ejecutó puede leerlo.",
+      "traceHint": "Puedes ver qué herramientas se ejecutaron, su estado, duración y coste. La pregunta, la respuesta y las entradas y resultados de las herramientas solo los ve quien lo ejecutó.",
+      "reveal": "Revelar contenido",
+      "revealHint": "Muestra el contenido de esta ejecución y escribe una entrada de auditoría",
+      "revealed": "Revelado hasta que cierres esta ventana. La revelación quedó en el registro de auditoría.",
+      "revealFailed": "No se pudo revelar esta ejecución.",
+      "conversationTitle": "Conversación privada"
+    },
     "contextColumns": {
       "ofTotal": "{shown} de {total} columnas",
       "allColumns": "{total} columnas",
@@ -5205,6 +5219,14 @@
           "name": "Compartir con enlace público",
           "description": "Permite compartir paneles y conversaciones con cualquier persona que tenga el enlace, incluidas personas ajenas a la organización. Si se desactiva, los enlaces que ya son públicos solo se abren para los miembros de esta organización que hayan iniciado sesión; al volver a activarlo se restauran."
         },
+        "allow_admin_private_content": {
+          "name": "Los administradores totales pueden ver contenido privado",
+          "description": "Las ejecuciones que usan una conexión privada (un buzón, chat o unidad personal) muestran su pregunta, respuesta y resultados de herramientas en Monitorización solo a quien las ejecutó. Actívalo para que los administradores totales puedan revelar una de esas ejecuciones cada vez. Cada revelación queda en el registro de auditoría, y las personas ven este ajuste al iniciar sesión en una conexión privada."
+        },
+        "enforce_private_connectors": {
+          "name": "Mantener privados los conectores personales en Monitorización",
+          "description": "Los conectores personales (un buzón, chat, unidad o aplicación en los que cada persona inicia sesión por sí misma) empiezan como privados: Monitorización muestra a los demás que hubo una conversación, no lo que se dijo. Actívelo para imponerlo en todos los conectores personales y bloquear el ajuste en cada conexión. Las conversaciones que ya usaron uno también pasan a ser privadas."
+        },
         "mcp_enabled": {
           "name": "MCP",
           "description": "Activa el punto final de Model Context Protocol (MCP) para la integración con asistentes de IA como Cursor, Claude u otros"
@@ -6222,6 +6244,24 @@
       "htmlHint": "Se envía como HTML con una versión de texto sin formato automática. Se eliminan scripts, formularios y marcos incrustados.",
       "htmlTooLarge": "El archivo es demasiado largo (más de 100.000 caracteres).",
       "htmlReadFailed": "No se pudo leer el archivo."
+    },
+    "notifyRecipients": {
+      "heading": "Enviar correos a personas fuera de la organización",
+      "description": "De forma predeterminada, la IA solo notifica a los miembros de esta organización. Aprueba un dominio de correo para que también pueda escribir a personas de ese dominio que no tienen cuenta aquí, como compañeros que no usan BOW.",
+      "enableLabel": "Permitir dominios aprobados",
+      "enableOn": "Cuando un miembro lo pide, la IA puede escribir a cualquier persona de los dominios siguientes.",
+      "enableOff": "La IA solo notifica a miembros e invitaciones pendientes.",
+      "domainsLabel": "Dominios aprobados",
+      "domainsHint": "Solo coincidencia exacta: sin comodines, y los subdominios no están incluidos. Las personas de estos dominios reciben el correo y los datos adjuntos, sin enlace a BOW y sin notificación en la aplicación.",
+      "domainPlaceholder": "acme.com",
+      "add": "Añadir",
+      "removeDomainAria": "Quitar {domain}",
+      "invalidDomain": "«{domain}» no es un dominio válido.",
+      "addDomainFirst": "Añade al menos un dominio antes de activarlo.",
+      "note": "Cada mensaje enviado a alguien de fuera de la organización queda registrado en el registro de auditoría.",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saveFailed": "No se pudieron guardar los dominios aprobados."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -7358,6 +7398,7 @@
     "change": "Cambiar",
     "requireUserAuth": "Requerir autenticación del usuario",
     "signInOnlyHint": "Cada usuario inicia sesión con su propia cuenta. El agente actúa con sus permisos.",
+    "memberEmailHint": "Cada miembro inicia sesión con su propio correo de acceso a BOW. Nadie introduce una contraseña y el agente actúa con sus permisos.",
     "userAuthNoSystemCredentialsHint": "No se necesita una cuenta compartida: cada miembro inicia sesión con su propia cuenta y la conexión lee con sus permisos.",
     "oauthCredentialsOptional": "Credenciales OAuth (opcional)",
     "oauthCredentialsHint": "Solo es necesario si el inicio de sesión del usuario usa un registro de aplicación distinto del principal de servicio anterior.",
@@ -7637,6 +7678,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "No se guarda ninguna clave. Las consultas se ejecutan con la identidad de Google configurada en el servidor: una cuenta de servicio asociada o una configuración de Workload Identity Federation."
+      },
+      "kms_lighthouse": {
+        "secret_key": "Una clave secreta para toda la organización. Cada miembro inicia sesión en KMS con su propio correo de acceso a BOW; nadie introduce una contraseña de KMS."
       }
     },
     "setupGuides": {
@@ -7864,6 +7908,23 @@
       "hint": "Enviar un correo a los administradores cuando esta conexión se cae o su indexación falla. Las notificaciones en la aplicación siempre están activas.",
       "orgOffNote": "Los correos de alerta de la organización están desactivados (Configuración → SMTP). Actívalos para controlarlo por conexión.",
       "saveFailed": "No se pudo guardar la configuración."
+    },
+    "monitoringLevel": {
+      "title": "Monitorización",
+      "full": "Contenido completo",
+      "fullHint": "Los administradores y los gestores del agente pueden abrir estas conversaciones en Monitorización.",
+      "metadata": "Solo metadatos",
+      "metadataHint": "Monitorización muestra quién la ejecutó, cuándo, las herramientas usadas, el estado y el coste. La pregunta, la respuesta y los resultados de las herramientas solo los ve quien la ejecutó.",
+      "revealOff": "Los administradores totales no pueden abrir estas conversaciones. Un administrador total puede cambiarlo en Configuración → IA.",
+      "revealOn": "Los administradores totales pueden revelar estas conversaciones de una en una. Cada revelación queda en el registro de auditoría.",
+      "futureRuns": "Se aplica a las conversaciones a partir de ahora. Las que ya son privadas siguen siéndolo.",
+      "enforced": "Su organización mantiene privados los conectores personales. Un administrador completo puede cambiarlo en Configuración → IA.",
+      "saveFailed": "No se pudo guardar el ajuste de monitorización."
+    },
+    "privacyNote": {
+      "full": "Los administradores y los gestores de este agente pueden ver en Monitorización las conversaciones que usan esta conexión.",
+      "metadata": "Privada: solo tú puedes leer las conversaciones que usan esta conexión. Monitorización muestra a los demás que hubo una conversación, no lo que se dijo.",
+      "metadataReveal": "Privada: Monitorización muestra a los demás que hubo una conversación, no lo que se dijo. Los administradores totales pueden revelar una cuando haga falta, y cada revelación queda registrada."
     },
     "stopFailed": "No se pudo detener la indexación",
     "indexingProgressKept": "Se conservan {n} elemento(s) ya leídos: la próxima reindexación continúa desde ahí.",
@@ -8171,6 +8232,7 @@
     "member_identity.invalid": "Asignación de identidad por miembro no válida.",
     "member_identity.not_configured": "Un administrador aún no ha elegido qué atributo de miembro identifica a los miembros en esta conexión.",
     "member_identity.unresolved": "Tu cuenta en esta conexión aún no está configurada. Pide a un administrador que defina tus atributos de miembro ({attributes}).",
+    "member_identity.email_unverified": "Esta conexión inicia tu sesión con tu correo de acceso a BOW, y ese correo aún no está verificado. Verifica tu correo o pide ayuda a un administrador.",
     "dashboard.public_owner_only": "Solo el propietario puede hacer público este panel.",
     "dashboard.transfer_not_editor": "La propiedad solo puede pasar a alguien que pueda editar este panel.",
     "dashboard.release_not_kept": "Esa versión ya no se conserva, así que los lectores no pueden volver a ella.",
@@ -8317,7 +8379,9 @@
     "harness.decision_not_found": "No se encontró la decisión",
     "harness.decision_locked": "Tu organización bloqueó esta decisión; un harness no puede cambiarla",
     "harness.decision_limit": "Aquí se pueden definir como máximo {limit} decisiones",
-    "harness.decision_target_invalid": "Elige {what} de esta organización"
+    "harness.decision_target_invalid": "Elige {what} de esta organización",
+    "organization.notify_domain_invalid": "«{domain}» no es un dominio válido.",
+    "organization.notify_domains_required": "Añade al menos un dominio antes de activarlo."
   },
   "email": {
     "dashboardShare": {
@@ -9260,6 +9324,9 @@
       "expandRow": "Mostrar llamadas a herramientas",
       "pivotReport": "Mostrar esta conversación",
       "openReport": "Abrir informe",
+      "privateContent": "Contenido privado",
+      "privateContentHelp": "Esta ejecución usó una conexión privada. Solo quien la ejecutó puede leer la pregunta y los resultados.",
+      "privateConversation": "Conversación privada",
       "turnOf": "turno {n} de {m}",
       "nFailed": "{n} fallidas",
       "feedbackPositive": "Positivo",
@@ -9282,7 +9349,10 @@
       "tableTitle": "Filtrar ejecuciones que consultaron {table}",
       "viaHostApp": "A través de una aplicación anfitriona (integrada)",
       "viaOauthApp": "A través de una aplicación OAuth",
-      "removedApp": "Aplicación eliminada"
+      "removedApp": "Aplicación eliminada",
+      "triedAgent": "Intentado, no atribuido a la ejecución: {failed} de {calls} llamadas fallaron o volvieron vacías",
+      "pivotFolder": "Mostrar ejecuciones de esta carpeta",
+      "triedAgentNoFailure": "No se registraron llamadas fallidas ni vacías. Este agente no se atribuyó a la ejecución."
     },
     "title": "Monitoreo",
     "tabExplore": "Explorar",
@@ -10804,6 +10874,16 @@
     "connected": "Conectado",
     "connectedAs": "Conectado como {identity}"
   },
+  "memberEmail": {
+    "connected": "Sesión iniciada automáticamente como {email}",
+    "ready": "Tu sesión se inicia automáticamente como {email} cuando usas esta conexión",
+    "refused": "No se encontró ninguna cuenta para {email}, así que no se lee nada para ti. Pide al administrador del origen que te añada y vuelve a intentarlo.",
+    "unverified": "Tu correo de BOW aún no está verificado, así que no se puede iniciar tu sesión. Verifica tu correo o pide ayuda a un administrador.",
+    "checkAccess": "Comprobar acceso",
+    "tryAgain": "Reintentar",
+    "checking": "Comprobando…",
+    "checkFailed": "No se pudo hacer la comprobación. Inténtalo de nuevo."
+  },
   "dashboardCollab": {
     "presence": {
       "alsoEditing": "{name} también está editando",
@@ -11362,6 +11442,19 @@
       "allowPopupsHelp": "De forma predeterminada, los enlaces y botones de este panel no pueden abrir pestañas nuevas ni ventanas emergentes. Actívalo para permitirlo."
     }
   },
+  "artifactApproval": {
+    "target": "Se ejecuta en",
+    "truncated": "La llamada es más larga de lo que se muestra aquí. Deniégala si no puedes saber qué hace.",
+    "title": "Se necesita aprobación",
+    "more": "{count} más en espera",
+    "unnamed": "Una llamada a una herramienta",
+    "destructive": "Esta acción elimina o sobrescribe algo.",
+    "external": "Esta acción es visible fuera de BOW.",
+    "details": "Detalles",
+    "once": "Tu respuesta se aplica solo a esta llamada.",
+    "allow": "Permitir",
+    "deny": "Denegar"
+  },
   "hostApps": {
     "title": "Aplicaciones anfitrionas",
     "subtitle": "Sistemas externos, como tu ERP, ServiceNow o un portal, que pueden mostrar tableros y apps e iniciar la sesión de sus usuarios. Agrega uno por sistema; cada tablero los elige en su configuración Insertar.",
@@ -11415,6 +11508,8 @@
     "backendExampleHelp": "Firma una aserción por cada inicio de sesión, para el usuario con sesión en tu aplicación:",
     "newUserRole": "Las personas nuevas se unen como",
     "newUserRoleHelp": "Para las cuentas creadas al iniciar sesión a través de esta aplicación. Quienes ya tienen una cuenta conservan su rol.",
+    "toolApprovals": "Los usuarios pueden aprobar llamadas a herramientas",
+    "toolApprovalsHelp": "Cuando una herramienta pide permiso antes de ejecutarse, BOW pregunta a quien usa una app integrada, por encima de la app, y esa persona decide solo para esa llamada. Desactivado: las herramientas que piden permiso se rechazan en las apps integradas.",
     "newUserRoleApp": "Usuario de aplicaciones",
     "newUserRoleAppHelp": "Puede usar las aplicaciones compartidas con él, no el espacio de trabajo.",
     "newUserRoleMember": "Miembro",

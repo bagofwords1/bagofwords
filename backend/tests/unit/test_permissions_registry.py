@@ -47,8 +47,11 @@ def test_resource_permissions_cover_the_grantable_resource_types():
     assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder", "sandbox_environment", "harness"}
     assert set(RESOURCE_PERMISSIONS["folder"]) == {
         "view", "manage", "manage_instructions", "manage_files", "manage_evals",
+        "train_models", "manage_models",
     }
     assert set(RESOURCE_PERMISSIONS["data_source"]) == {
+        "train_models",
+        "manage_models",
         "manage_instructions",
         "create_entities",
         "manage_evals",

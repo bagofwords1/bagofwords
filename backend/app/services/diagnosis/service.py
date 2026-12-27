@@ -12,7 +12,7 @@ import base64
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +31,7 @@ from app.services.diagnosis import fields as F
 from app.services.diagnosis.compiler import (
     SORT_COLUMNS,
     CompileContext,
+    _tool_rows_visible,
     compile_query,
     stale_clause,
     tool_match_conditions,
@@ -67,6 +68,9 @@ class RunQueryParams:
     folder_report_ids: Optional[Iterable[str]] = ()
     # may_see_decision_detail for the caller (app/core/decision_visibility.py).
     decision_detail: bool = False
+    # Who is asking: content of a run private to someone else is withheld
+    # from them (app/services/private_content.py). None withholds it from all.
+    viewer_id: Optional[str] = None
 
 
 class BadQuery(Exception):
@@ -160,9 +164,10 @@ class DiagnosisService:
             clauses.append(AE.is_eval_run == False)  # noqa: E712
         return clauses
 
-    def _ctx(self, p: RunQueryParams) -> CompileContext:
+    def _ctx(self, p: RunQueryParams, scope_ids: Optional[List[str]] = None) -> CompileContext:
         return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0),
-                              decision_detail=p.decision_detail)
+                              decision_detail=p.decision_detail, scope_ids=scope_ids,
+                              viewer_id=str(p.viewer_id) if p.viewer_id else None)
 
     def _from(self, stmt):
         return stmt.select_from(AE).outerjoin(User, User.id == AE.user_id).outerjoin(Report, Report.id == AE.report_id)
@@ -190,13 +195,13 @@ class DiagnosisService:
     ) -> Dict[str, Any]:
         parsed = self._parse(p.q)
         ast = parsed.ast
-        ctx = self._ctx(p)
+        ctx = self._ctx(p, scope_ids)
         base = self._base_where(organization_id, scope_ids, p, ast)
         q_clause = compile_query(ast, ctx)
         out: Dict[str, Any] = {"query": {"q": p.q or "", "canonical": parsed.canonical}}
 
         if "items" in p.include:
-            out.update(await self._items(db, base, q_clause, ast, ctx, p))
+            out.update(await self._items(db, base, q_clause, ast, ctx, p, scope_ids))
         if "summary" in p.include:
             out["summary"] = await self._summary(db, base, q_clause)
         if "histogram" in p.include:
@@ -230,7 +235,7 @@ class DiagnosisService:
             value = datetime.fromisoformat(value)
         return value, str(run_id)
 
-    async def _items(self, db, base, q_clause, ast, ctx, p: RunQueryParams) -> Dict[str, Any]:
+    async def _items(self, db, base, q_clause, ast, ctx, p: RunQueryParams, scope_ids=None) -> Dict[str, Any]:
         limit = max(1, min(int(p.limit or DEFAULT_LIMIT), MAX_LIMIT))
         sort_expr, asc = self._sort(p)
 
@@ -242,7 +247,7 @@ class DiagnosisService:
             AE.total_duration_ms, AE.total_tokens, AE.total_cost_usd, AE.cost_is_partial,
             AE.judge_response_score, AE.judge_instructions_score, AE.judge_context_score,
             AE.feedback_direction, AE.feedback_message, AE.turn_index, AE.is_eval_run, AE.rollup_at,
-            AE.origin_app_type, AE.origin_app_id,
+            AE.origin_app_type, AE.origin_app_id, AE.content_private,
             Report.origin_app_type.label("report_origin_type"), Report.origin_app_id.label("report_origin_id"),
             func.count().over().label("total"),
         )
@@ -267,6 +272,8 @@ class DiagnosisService:
 
         agents: Dict[str, List[Dict[str, Any]]] = {}
         turns: Dict[str, int] = {}
+        tried = await self.tried_agents_for_runs(db, ids, scope_ids) if ids else {}
+        folders = await self.folders_for_runs(db, ids) if ids else {}
         if report_ids:
             agents = await self.agents_for_runs(db, [r.id for r in rows])
             for rid, n in (await db.execute(
@@ -296,8 +303,11 @@ class DiagnosisService:
 
         items = []
         stale_before = ctx.now - STALE_AFTER
+        from app.services.private_content import is_hidden
         for r in rows:
             fb = r.feedback_direction
+            # Private to someone else: the row stays, its content does not.
+            withheld = is_hidden(r.content_private, r.user_id, p.viewer_id)
             status = "success" if r.status == "completed" else r.status
             if status == "in_progress" and r.created_at is not None and r.created_at < stale_before:
                 status = "stale"
@@ -308,15 +318,24 @@ class DiagnosisService:
                 # False until the finish hook or the startup sweep has written the
                 # rollup columns; the table shows dashes, not zeros, meanwhile.
                 "indexed": r.rollup_at is not None,
-                "prompt": (r.prompt_text or "")[:PROMPT_CHARS],
-                "error": (r.error_text or "")[:ERROR_CHARS] or None,
+                "prompt": "" if withheld else (r.prompt_text or "")[:PROMPT_CHARS],
+                "content_withheld": withheld,
+                # A run's error and the feedback text can quote what it read.
+                "error": None if withheld else (r.error_text or "")[:ERROR_CHARS] or None,
                 "platform": r.platform or "web",
                 "origin_app": request_origin.describe(*origin_of(r), origin_names),
                 "user": {"id": str(r.user_id) if r.user_id else None, "name": r.user_name, "email": r.user_email},
                 "agents": agents.get(str(r.id), []),
+                # Agents its calls worked on that the run is not credited with:
+                # a call that failed, or went through a connection several
+                # agents share (the run's agents come from calls that
+                # succeeded on a connection one agent owns).
+                "tried_agents": [a for a in tried.get(str(r.id), [])
+                                 if a["id"] not in {x["id"] for x in agents.get(str(r.id), [])}],
+                "folder": folders.get(str(r.id)),
                 "report": {
                     "id": str(r.report_id) if r.report_id else None,
-                    "title": r.report_title,
+                    "title": None if withheld else r.report_title,
                     "turn": r.turn_index,
                     "turns": turns.get(str(r.report_id)),
                 },
@@ -334,7 +353,7 @@ class DiagnosisService:
                     "context": r.judge_context_score,
                 },
                 "feedback": "positive" if fb == 1 else ("negative" if fb == -1 else "none"),
-                "feedback_message": r.feedback_message,
+                "feedback_message": None if withheld else r.feedback_message,
                 "eval": bool(r.is_eval_run),
                 "matched_tool_call_ids": matched.get(str(r.id), []),
             })
@@ -348,34 +367,71 @@ class DiagnosisService:
             next_cursor = self._encode_cursor(sort_value, str(last.id))
         return {"items": items, "next_cursor": next_cursor, "total": total}
 
-    async def agents_for_runs(self, db, run_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
-        """Agents per report as the UI renders them: name plus what the
+    async def tried_agents_for_runs(self, db, run_ids: List[str], scope_ids=None) -> Dict[str, List[Dict[str, Any]]]:
+        """Per run, the agents its calls recorded (tool_executions.agent_ids),
+        as agents_for_runs renders them, plus how many of those calls failed
+        or came back empty. Limited to the reader's agents when scoped."""
+        counts: Dict[str, Dict[str, List[int]]] = {}
+        for rid, ids, outcome in (await db.execute(
+            select(TE.agent_execution_id, TE.agent_ids, TE.outcome)
+            .where(TE.agent_execution_id.in_(run_ids), TE.agent_ids.isnot(None))
+        )).all():
+            for aid in ids if isinstance(ids, list) else []:
+                c = counts.setdefault(str(rid), {}).setdefault(str(aid), [0, 0])
+                c[0] += 1
+                if outcome in ("error", "empty"):
+                    c[1] += 1
+        wanted = {a for per in counts.values() for a in per}
+        if scope_ids is not None:
+            wanted &= {str(s) for s in scope_ids}
+        cards = await self._agent_cards(db, wanted)
+        return {rid: [{**cards[a], "calls": n, "failed": f} for a, (n, f) in sorted(per.items(), key=lambda kv: (cards.get(kv[0]) or {}).get("name") or "")
+                      if a in cards] for rid, per in counts.items()}
+
+    async def folders_for_runs(self, db, run_ids: List[str]) -> Dict[str, Dict[str, str]]:
+        """The agent folder each run started in, by name."""
+        from app.models.folder import Folder
+        return {str(rid): {"id": str(fid), "name": name} for rid, fid, name in (await db.execute(
+            select(AE.id, Folder.id, Folder.name).join(Folder, Folder.id == AE.starting_folder_id)
+            .where(AE.id.in_(run_ids))
+        )).all()}
+
+    async def _agent_cards(self, db, ds_ids) -> Dict[str, Dict[str, Any]]:
+        """Agents by id, as the UI renders them: name plus what the
         DataSourceIcon needs (type of the first connection, connector key,
-        custom icon). One query; a data source with several connections
-        keeps the first."""
+        custom icon). A data source with several connections keeps the first."""
         from app.schemas.data_source_schema import _connector_key_from_config
-        rows = (await db.execute(
-            select(run_agents.c.execution_id, DataSource.id, DataSource.name, DataSource.icon, Connection.type, Connection.config)
-            .join(DataSource, DataSource.id == run_agents.c.data_source_id)
+        out: Dict[str, Dict[str, Any]] = {}
+        if not ds_ids:
+            return out
+        for ds_id, name, icon, ctype, config in (await db.execute(
+            select(DataSource.id, DataSource.name, DataSource.icon, Connection.type, Connection.config)
             .outerjoin(domain_connection, domain_connection.c.data_source_id == DataSource.id)
             .outerjoin(Connection, Connection.id == domain_connection.c.connection_id)
-            .where(run_agents.c.execution_id.in_(run_ids))
-            .order_by(DataSource.name, Connection.created_at)
-        )).all()
-        out: Dict[str, List[Dict[str, Any]]] = {}
-        seen: Set[Tuple[str, str]] = set()
-        for rid, ds_id, name, icon, ctype, config in rows:
-            key = (str(rid), str(ds_id))
-            if key in seen:
+            .where(DataSource.id.in_(sorted(ds_ids))).order_by(DataSource.name, Connection.created_at)
+        )).all():
+            if str(ds_id) in out:
                 continue
-            seen.add(key)
             try:
                 connector_key = _connector_key_from_config(config) if config else None
             except Exception:  # noqa: BLE001
                 connector_key = None
-            out.setdefault(str(rid), []).append({
-                "id": str(ds_id), "name": name, "type": ctype, "connector_key": connector_key, "icon": icon,
-            })
+            out[str(ds_id)] = {"id": str(ds_id), "name": name, "type": ctype, "connector_key": connector_key, "icon": icon}
+        return out
+
+    async def agents_for_runs(self, db, run_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+        """Agents per run as the UI renders them (see _agent_cards), by name."""
+        pairs = (await db.execute(
+            select(run_agents.c.execution_id, run_agents.c.data_source_id)
+            .where(run_agents.c.execution_id.in_(run_ids)).distinct()
+        )).all()
+        cards = await self._agent_cards(db, {str(ds_id) for _, ds_id in pairs})
+        out: Dict[str, List[Dict[str, Any]]] = {}
+        for rid, ds_id in pairs:
+            if str(ds_id) in cards:
+                out.setdefault(str(rid), []).append(cards[str(ds_id)])
+        for listed in out.values():
+            listed.sort(key=lambda a: a["name"] or "")
         return out
 
     @staticmethod
@@ -543,6 +599,7 @@ class DiagnosisService:
     async def tool_calls(
         self, db: AsyncSession, organization_id: str, scope_ids: Optional[List[str]], run_ids: Iterable[str], folder_report_ids=(),
         decision_detail: bool = False,
+        viewer_id: Optional[str] = None,
     ) -> Dict[str, List[Dict[str, Any]]]:
         ids = [str(r) for r in run_ids][:MAX_LIMIT]
         if not ids:
@@ -565,7 +622,22 @@ class DiagnosisService:
             )).all():
                 tables.setdefault(str(step_id), []).append(fqn)
         out: Dict[str, List[Dict[str, Any]]] = {i: [] for i in ids}
+        from app.services.private_content import hidden_run_ids
+        hidden = await hidden_run_ids(db, {te.agent_execution_id for te in calls}, viewer_id)
         for te in calls:
+            if str(te.agent_execution_id) in hidden:
+                # Which tool ran, how it ended and how long it took; nothing it
+                # was asked or answered.
+                out.setdefault(str(te.agent_execution_id), []).append({
+                    "id": str(te.id), "tool": te.tool_name, "action": te.tool_action,
+                    "status": "success" if te.status == "completed" else te.status,
+                    "attempt": te.attempt_number, "max_retries": te.max_retries,
+                    "duration_ms": te.duration_ms,
+                    "started_at": te.started_at.isoformat() + "Z" if te.started_at else None,
+                    "error": None, "result_summary": None, "args_preview": None, "output_preview": None,
+                    "tables": [], "step_id": None, "content_withheld": True,
+                })
+                continue
             # The summary of an organization's own checks quotes its questions.
             own_checks = te.kind == "decision" and te.tool_action == DECISION_CUSTOM
             summary = None if own_checks and not decision_detail else te.result_summary
@@ -605,7 +677,7 @@ class DiagnosisService:
         parsed = self._parse(p.q)
         ast = parsed.ast
         base = self._base_where(organization_id, scope_ids, p, ast)
-        q_clause = compile_query(ast, self._ctx(p))
+        q_clause = compile_query(ast, self._ctx(p, scope_ids))
         matched = self._matched_ids(base, q_clause)
         prefix = (prefix or "").strip()
 
@@ -650,7 +722,8 @@ class DiagnosisService:
                 select(TUE.table_fqn, func.count(func.distinct(TE.agent_execution_id)))
                 .select_from(TE)
                 .join(TUE, TUE.step_id == TE.created_step_id)
-                .where(TE.agent_execution_id.in_(matched), *tool_match_conditions(ast, self._ctx(p)))
+                .where(TE.agent_execution_id.in_(matched), _tool_rows_visible(self._ctx(p)),
+                       *tool_match_conditions(ast, self._ctx(p)))
                 .group_by(TUE.table_fqn)
             )
             cond = _prefix(TUE.table_fqn)

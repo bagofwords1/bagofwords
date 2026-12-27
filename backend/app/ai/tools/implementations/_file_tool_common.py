@@ -457,6 +457,18 @@ async def resolve_file_client(
         client._bow_connection = resolved_conn
     except Exception:
         pass
+    try:
+        used_connections = runtime_ctx.get("used_connection_ids")
+        if isinstance(used_connections, set):
+            used_connections.add(str(resolved_conn.id))
+    except Exception:
+        pass
+
+    if getattr(client, "serves_own_file_list", False) and current_user is not None:
+        # First use: this person's own file list is built in the background
+        # (no sign-in exists to start it). The call itself reads live.
+        from app.services.member_file_lists import ensure_member_file_list
+        await ensure_member_file_list(db, resolved_conn, current_user, triggered_by=str(current_user.id))
 
     if resolved_ds is not None:
         mark_agent_used(runtime_ctx, resolved_ds)

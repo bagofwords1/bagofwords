@@ -36,11 +36,16 @@
                                                 <img v-if="platformOf(item)!.img" :src="platformOf(item)!.img!" class="h-3.5 w-3.5 inline flex-shrink-0" :alt="platformOf(item)!.label" />
                                                 <UIcon v-else :name="platformOf(item)!.icon!" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted" />
                                             </UTooltip>
-                                            <span v-text-dir class="truncate" :title="item.prompt">{{ item.prompt || '—' }}</span>
+                                            <!-- Private connection, someone else's run: the row stays, the prompt does not. -->
+                                            <span v-if="item.content_withheld" class="inline-flex items-center gap-1 min-w-0 text-ink-muted" :title="$t('monitoring.diagnosis.privateContentHelp')" data-testid="run-private-content">
+                                                <UIcon name="i-heroicons-lock-closed" class="w-3.5 h-3.5 flex-shrink-0" />
+                                                <span class="truncate">{{ $t('monitoring.diagnosis.privateContent') }}</span>
+                                            </span>
+                                            <span v-else v-text-dir class="truncate" :title="item.prompt">{{ item.prompt || '—' }}</span>
                                         </div>
                                         <div class="flex items-center gap-1.5 mt-0.5 text-2xs text-ink-muted truncate">
-                                            <button v-if="item.report.id" type="button" class="text-ink-muted hover:text-blue-600 hover:underline truncate" :title="$t('monitoring.diagnosis.pivotReport')" @click.stop="$emit('pivot', `report_id:${item.report.id}`)">{{ item.report.title || item.report.id }}</button>
-                                            <NuxtLink v-if="item.report.id && isFullAdmin" :to="`/reports/${item.report.id}`" target="_blank" class="flex-shrink-0 inline-flex text-ink-muted hover:text-blue-600" :title="$t('monitoring.diagnosis.openReport')" :aria-label="$t('monitoring.diagnosis.openReport')" data-testid="open-report" @click.stop>
+                                            <button v-if="item.report.id" type="button" class="text-ink-muted hover:text-blue-600 hover:underline truncate" :title="$t('monitoring.diagnosis.pivotReport')" @click.stop="$emit('pivot', `report_id:${item.report.id}`)">{{ item.content_withheld ? $t('monitoring.diagnosis.privateConversation') : (item.report.title || item.report.id) }}</button>
+                                            <NuxtLink v-if="item.report.id && isFullAdmin && !item.content_withheld" :to="`/reports/${item.report.id}`" target="_blank" class="flex-shrink-0 inline-flex text-ink-muted hover:text-blue-600" :title="$t('monitoring.diagnosis.openReport')" :aria-label="$t('monitoring.diagnosis.openReport')" data-testid="open-report" @click.stop>
                                                 <UIcon name="i-heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                                             </NuxtLink>
                                             <template v-if="item.origin_app">
@@ -66,14 +71,25 @@
                             <td class="px-3 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[120px] truncate">
                                 <button type="button" class="hover:underline truncate max-w-full" :title="item.user.email || ''" @click.stop="$emit('pivot', item.user.name ? `user:${quote(item.user.name)}` : '')">{{ item.user.name || '—' }}</button>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[160px]" :title="item.agents.map(a => a.name).join(', ')">
-                                <div v-if="item.agents.length" class="flex items-center gap-1.5 min-w-0">
+                            <td class="px-3 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[160px]" :title="[...item.agents, ...(item.tried_agents || [])].map(a => a.name).join(', ')">
+                                <button
+                                    v-if="item.folder"
+                                    type="button"
+                                    class="mb-1 inline-flex items-center gap-1 min-w-0 max-w-full text-ink-muted hover:underline"
+                                    :title="$t('monitoring.diagnosis.pivotFolder')"
+                                    data-testid="folder-chip"
+                                    @click.stop="$emit('pivot', `folder:${quote(item.folder.name)}`)"
+                                >
+                                    <UIcon name="i-heroicons-folder" class="h-3.5 w-3.5 flex-shrink-0" />
+                                    <span class="truncate">{{ item.folder.name }}</span>
+                                </button>
+                                <div v-if="item.agents.length || item.tried_agents?.length" class="flex items-center gap-1.5 min-w-0">
                                     <button
                                         v-for="a in item.agents"
                                         :key="a.id"
                                         type="button"
                                         class="inline-flex items-center gap-1 min-w-0 hover:underline"
-                                        :class="item.agents.length > 1 ? 'max-w-[72px]' : 'max-w-full'"
+                                        :class="item.agents.length + (item.tried_agents?.length || 0) > 1 ? 'max-w-[72px]' : 'max-w-full'"
                                         :title="a.name"
                                         data-testid="agent-chip"
                                         @click.stop="$emit('pivot', `agent:${quote(a.name)}`)"
@@ -81,8 +97,24 @@
                                         <DataSourceIcon :type="a.type" :connector-key="a.connector_key" :icon-token="a.icon_token" :icon="a.icon" class="h-3.5 w-3.5 flex-shrink-0" />
                                         <span class="truncate">{{ a.name }}</span>
                                     </button>
+                                    <button
+                                        v-for="a in item.tried_agents || []"
+                                        :key="'tried-' + a.id"
+                                        type="button"
+                                        class="inline-flex items-center gap-1 min-w-0 text-ink-muted hover:underline"
+                                        :class="item.agents.length + item.tried_agents.length > 1 ? 'max-w-[72px]' : 'max-w-full'"
+                                        :title="`${a.name} · ${$t(a.failed ? 'monitoring.diagnosis.triedAgent' : 'monitoring.diagnosis.triedAgentNoFailure', { failed: a.failed, calls: a.calls })}`"
+                                        data-testid="tried-agent-chip"
+                                        @click.stop="$emit('pivot', `agent:${quote(a.name)}`)"
+                                    >
+                                        <span class="relative flex-shrink-0">
+                                            <DataSourceIcon :type="a.type" :connector-key="a.connector_key" :icon="a.icon" class="h-3.5 w-3.5 opacity-50 grayscale" />
+                                            <UIcon v-if="a.failed" name="i-heroicons-x-circle-solid" class="absolute -bottom-1 -end-1 h-2.5 w-2.5 text-red-500" />
+                                        </span>
+                                        <span class="truncate">{{ a.name }}</span>
+                                    </button>
                                 </div>
-                                <span v-else class="text-ink-muted">—</span>
+                                <span v-else-if="!item.folder" class="text-ink-muted">—</span>
                             </td>
                             <td class="px-3 py-3 whitespace-nowrap align-top">
                                 <UTooltip v-if="!item.indexed" :text="$t('monitoring.diagnosis.notIndexed')"><span class="text-gray-300 dark:text-gray-600">…</span></UTooltip>
@@ -145,6 +177,7 @@
                                             data-testid="call-table"
                                             @click.stop="$emit('pivot', `table:${quote(tbl)}`)"
                                         ><UIcon name="i-heroicons-table-cells" class="w-3 h-3" />{{ tbl }}</button>
+                                        <span v-if="c.content_withheld" class="inline-flex items-center gap-1 text-2xs text-ink-muted" data-testid="call-private-content"><UIcon name="i-heroicons-lock-closed" class="w-3 h-3" />{{ $t('monitoring.diagnosis.privateContent') }}</span>
                                         <span v-if="c.error" class="font-mono text-2xs text-red-700 dark:text-red-400 truncate" :title="c.error">{{ c.error }}</span>
                                         <span v-else-if="c.output_preview" class="text-2xs text-ink-muted truncate" :title="c.result_summary || c.output_preview" data-testid="call-output">→ {{ c.output_preview }}</span>
                                     </span>

@@ -10,6 +10,7 @@
             <DataSourceIcon :type="connectionType" class="h-4 me-2" />
             {{ $t('data.connectNamed', { name: ds?.name }) }}</h1>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $t('data.provideCredentials') }}</p>
+        <ConnectionPrivacyNote v-if="open" :connection-id="connectionId" class="mt-2" />
       </div>
 
       <div v-if="authOptions.length > 1" class="mb-3">

@@ -303,6 +303,19 @@ def test_a_working_connection_passes_and_names_the_server(site, make):
     assert result["server_version"] == site.product_version
 
 
+def test_metadata_request_errors_surface_the_rejected_field(site):
+    site.vds = "invalid_field"
+    result = pat_client(site).test_connection()
+    assert result["success"] is False
+    assert "returnFormat" in result["message"]
+
+
+def test_schema_discovery_omits_query_only_options(site):
+    pat_client(site).get_schema("Sales/Superstore")
+    reads = [r["body"] for r in site.requests if r["path"] == "/vds/read-metadata"]
+    assert reads and all("returnFormat" not in body.get("options", {}) for body in reads)
+
+
 @pytest.mark.parametrize("state", ["missing", "disabled"])
 def test_a_server_without_vizql_data_service_fails_the_test(site, state):
     # Nothing can be queried through such a connection.

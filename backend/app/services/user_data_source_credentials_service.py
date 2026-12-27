@@ -153,6 +153,9 @@ class UserDataSourceCredentialsService:
             from app.services.member_identity import member_mapped, build_member_mapped_status
             if member_mapped(connection):
                 return await build_member_mapped_status(db, connection, user, get_last_checked_at())
+            from app.services.member_login_identity import member_email, build_member_email_status
+            if member_email(connection):
+                return await build_member_email_status(db, connection, user, get_last_checked_at())
 
         # Delegated/OBO connections: status follows the admin query-identity toggle.
         if connection is not None:
@@ -290,6 +293,12 @@ class UserDataSourceCredentialsService:
         from app.services.member_identity import member_mapped, build_member_mapped_status
         if member_mapped(connection):
             return await build_member_mapped_status(db, connection, user, get_last_checked_at())
+
+        # Signed in by their own login email: nothing for the member to connect.
+        from app.services.member_login_identity import member_email, build_member_email_status
+        if member_email(connection):
+            return await build_member_email_status(
+                db, connection, user, get_last_checked_at(), cred_index=cred_index)
 
         # Delegated/OBO connections: status is driven by the admin query-identity
         # toggle (service account vs self) — handled in one place.

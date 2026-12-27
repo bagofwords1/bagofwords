@@ -1819,6 +1819,10 @@
       "rowsPerPage": "Rader per sida"
     }
   },
+  "reportPrivacy": {
+    "lock": "Privat konversation",
+    "lockHint": "Den här konversationen använde en av dina personliga anslutningar. Övervakning visar andra att den ägde rum, inte vad som sades."
+  },
   "traceModal": {
     "title": "Agentkörning",
     "reportId": "Rapport-ID: {id}",
@@ -1976,6 +1980,16 @@
       "failed": "Det gick inte att exportera spårningen"
     },
     "hiddenTurns": "{count} senare tur dold: den eller en tidigare tur använde en agent du inte hanterar | {count} senare turer dolda: de eller en tidigare tur använde en agent du inte hanterar",
+    "privateContent": {
+      "title": "Innehållet är dolt: privat anslutning",
+      "turnHint": "Den här turen använde en privat anslutning. Bara den som körde den kan läsa den.",
+      "traceHint": "Du ser vilka verktyg som kördes, deras status, tid och kostnad. Frågan, svaret samt verktygens indata och resultat är bara synliga för den som körde den.",
+      "reveal": "Visa innehåll",
+      "revealHint": "Visar körningens innehåll och skriver en post i granskningsloggen",
+      "revealed": "Visas tills du stänger det här fönstret. Visningen skrevs till granskningsloggen.",
+      "revealFailed": "Det gick inte att visa den här körningen.",
+      "conversationTitle": "Privat konversation"
+    },
     "contextColumns": {
       "ofTotal": "{shown} av {total} kolumner",
       "allColumns": "{total} kolumner",
@@ -4794,6 +4808,14 @@
         "enable_bow_help": {
           "name": "BOW-hjälp",
           "description": "Låt agenten svara på frågor om själva BOW – hur man gör något, vad en inställning eller behörighet betyder – utifrån dokumentationen som följer med den här versionen. Endast i webbappen, i chatt och träning; aldrig i Slack, Teams, WhatsApp, e-post eller inbäddade appar."
+        },
+        "allow_admin_private_content": {
+          "name": "Fullständiga administratörer kan se privat innehåll",
+          "description": "Körningar som använder en privat anslutning (en personlig brevlåda, chatt eller lagringsyta) visar fråga, svar och verktygsresultat i Övervakning bara för den som körde dem. Slå på det här för att låta fullständiga administratörer visa en sådan körning, en i taget. Varje visning skrivs till granskningsloggen, och användare ser den här inställningen när de loggar in på en privat anslutning."
+        },
+        "enforce_private_connectors": {
+          "name": "Håll personliga kopplingar privata i Övervakning",
+          "description": "Personliga kopplingar (en brevlåda, chatt, enhet eller app som varje person själv loggar in i) börjar som privata: Övervakning visar andra att en konversation ägde rum, inte vad som sades. Slå på detta för att tvinga det för alla personliga kopplingar och låsa inställningen på varje anslutning. Konversationer som redan har använt en blir också privata."
         }
       },
       "retention": {
@@ -5290,6 +5312,24 @@
       "htmlTooLarge": "Filen är för lång (över 100 000 tecken).",
       "htmlReadFailed": "Det gick inte att läsa filen."
     },
+    "notifyRecipients": {
+      "heading": "Skicka e-post till personer utanför organisationen",
+      "description": "Som standard meddelar AI:n bara medlemmar i den här organisationen. Godkänn en e-postdomän så kan den även skicka e-post till personer på den domänen som inte har något konto här, till exempel kollegor som inte använder BOW.",
+      "enableLabel": "Tillåt godkända domäner",
+      "enableOn": "När en medlem ber om det kan AI:n skicka e-post till vem som helst på domänerna nedan.",
+      "enableOff": "AI:n meddelar bara medlemmar och väntande inbjudningar.",
+      "domainsLabel": "Godkända domäner",
+      "domainsHint": "Endast exakt matchning: inga jokertecken, och underdomäner ingår inte. Personer på dessa domäner får e-postmeddelandet och bifogad data, utan länk till BOW och utan avisering i appen.",
+      "domainPlaceholder": "acme.com",
+      "add": "Lägg till",
+      "removeDomainAria": "Ta bort {domain}",
+      "invalidDomain": "\"{domain}\" är inte en giltig domän.",
+      "addDomainFirst": "Lägg till minst en domän innan du slår på detta.",
+      "note": "Varje meddelande som skickas till någon utanför organisationen registreras i granskningsloggen.",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "saveFailed": "Det gick inte att spara de godkända domänerna."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Används för att tolka schemalagda jobb (t.ex. tider för omindexering) och för att visa tidsstämplar. Data lagras alltid i UTC.",
@@ -5660,6 +5700,7 @@
     "change": "Ändra",
     "requireUserAuth": "Kräv användarautentisering",
     "signInOnlyHint": "Varje användare loggar in med sitt eget konto. Agenten agerar med användarens behörigheter.",
+    "memberEmailHint": "Varje medlem loggas in med sin egen e-postadress för inloggning i BOW. Ingen anger något lösenord, och agenten agerar med medlemmens behörigheter.",
     "userAuthNoSystemCredentialsHint": "Inget delat konto behövs: varje medlem loggar in med sitt eget konto, och anslutningen läser med medlemmens behörigheter.",
     "oauthCredentialsOptional": "OAuth-uppgifter (valfritt)",
     "oauthCredentialsHint": "Behövs bara om användarinloggningen använder en annan appregistrering än tjänstens huvudkonto ovan.",
@@ -6004,6 +6045,9 @@
     "authDescriptions": {
       "bigquery": {
         "adc": "Ingen nyckel lagras. Frågor körs med den Google-identitet som är konfigurerad på servern: ett kopplat tjänstkonto eller en konfiguration för Workload Identity Federation."
+      },
+      "kms_lighthouse": {
+        "secret_key": "En hemlig nyckel för hela organisationen. Varje medlem loggas in i KMS med sin egen e-postadress för inloggning i BOW; ingen anger något KMS-lösenord."
       }
     },
     "setupGuides": {
@@ -6191,6 +6235,23 @@
       "hint": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas. Aviseringar i appen är alltid på.",
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
+    },
+    "monitoringLevel": {
+      "title": "Övervakning",
+      "full": "Fullständigt innehåll",
+      "fullHint": "Administratörer och agentens ansvariga kan öppna de här konversationerna i Övervakning.",
+      "metadata": "Endast metadata",
+      "metadataHint": "Övervakning visar vem som körde den, när, vilka verktyg som användes, status och kostnad. Frågan, svaret och verktygens resultat stannar hos den som körde den.",
+      "revealOff": "Fullständiga administratörer kan inte öppna de här konversationerna. En fullständig administratör kan ändra det i Inställningar → AI.",
+      "revealOn": "Fullständiga administratörer kan visa de här konversationerna en i taget. Varje visning skrivs till granskningsloggen.",
+      "futureRuns": "Gäller konversationer från och med nu. De som redan är privata förblir privata.",
+      "enforced": "Din organisation håller personliga kopplingar privata. En fullständig administratör kan ändra det i Inställningar → AI.",
+      "saveFailed": "Det gick inte att spara övervakningsinställningen."
+    },
+    "privacyNote": {
+      "full": "Administratörer och den här agentens ansvariga kan se konversationer som använder anslutningen i Övervakning.",
+      "metadata": "Privat: bara du kan läsa konversationer som använder den här anslutningen. Övervakning visar andra att en konversation har körts, inte vad som sades.",
+      "metadataReveal": "Privat: Övervakning visar andra att en konversation har körts, inte vad som sades. Fullständiga administratörer kan visa en vid behov, och varje visning loggas."
     },
     "stopFailed": "Det gick inte att stoppa indexeringen",
     "indexingProgressKept": "{n} redan lästa objekt sparas – nästa omindexering fortsätter därifrån.",
@@ -6487,6 +6548,7 @@
     "member_identity.invalid": "Ogiltig identitetskoppling per medlem.",
     "member_identity.not_configured": "En administratör har ännu inte valt vilket medlemsattribut som identifierar medlemmar på den här anslutningen.",
     "member_identity.unresolved": "Ditt konto på den här anslutningen är inte konfigurerat än. Be en administratör ange dina medlemsattribut ({attributes}).",
+    "member_identity.email_unverified": "Den här anslutningen loggar in dig med din e-postadress för inloggning i BOW, och den adressen är inte verifierad än. Verifiera din e-postadress eller be en administratör om hjälp.",
     "dashboard.public_owner_only": "Bara ägaren kan göra den här instrumentpanelen offentlig.",
     "dashboard.transfer_not_editor": "Ägarskapet kan bara gå till någon som kan redigera den här instrumentpanelen.",
     "dashboard.release_not_kept": "Den versionen sparas inte längre, så läsarna kan inte gå tillbaka till den.",
@@ -6591,7 +6653,9 @@
     "harness.decision_not_found": "Beslutet hittades inte",
     "harness.decision_locked": "Din organisation har låst det här beslutet; en harness kan inte ändra det",
     "harness.decision_limit": "Högst {limit} beslut kan anges här",
-    "harness.decision_target_invalid": "Välj {what} från den här organisationen"
+    "harness.decision_target_invalid": "Välj {what} från den här organisationen",
+    "organization.notify_domain_invalid": "\"{domain}\" är inte en giltig domän.",
+    "organization.notify_domains_required": "Lägg till minst en domän innan du slår på detta."
   },
   "email": {
     "dashboardShare": {
@@ -7447,6 +7511,9 @@
       "expandRow": "Visa verktygsanrop",
       "pivotReport": "Visa den här konversationen",
       "openReport": "Öppna rapport",
+      "privateContent": "Privat innehåll",
+      "privateContentHelp": "Den här körningen använde en privat anslutning. Bara den som körde den kan läsa frågan och resultaten.",
+      "privateConversation": "Privat konversation",
       "turnOf": "tur {n} av {m}",
       "nFailed": "{n} misslyckade",
       "feedbackPositive": "Positiv",
@@ -7466,7 +7533,10 @@
       "unindexedNote": "{n} körningar inte indexerade ännu",
       "unindexedHelp": "Svepet indexerar fortfarande äldre körningar. Kostnad, tokens, verktyg och betyg visas allt eftersom.",
       "openCall": "Öppna detta anrop i spårningen",
-      "tableTitle": "Filtrera till körningar som frågade {table}"
+      "tableTitle": "Filtrera till körningar som frågade {table}",
+      "triedAgent": "Försökt, inte tillskriven körningen: {failed} av {calls} anrop misslyckades eller kom tillbaka tomma",
+      "pivotFolder": "Visa körningar från den här mappen",
+      "triedAgentNoFailure": "Inga anrop registrerades som misslyckade eller tomma. Den här agenten tillskrevs inte körningen."
     },
     "title": "Övervakning",
     "tabExplore": "Utforska",
@@ -8905,6 +8975,16 @@
     "connected": "Ansluten",
     "connectedAs": "Ansluten som {identity}"
   },
+  "memberEmail": {
+    "connected": "Automatiskt inloggad som {email}",
+    "ready": "Du loggas in automatiskt som {email} när du använder den här anslutningen",
+    "refused": "Inget konto hittades för {email}, så inget läses åt dig. Be källans administratör att lägga till dig och försök igen.",
+    "unverified": "Din e-postadress i BOW är inte verifierad än, så du kan inte loggas in. Verifiera din e-postadress eller be en administratör om hjälp.",
+    "checkAccess": "Kontrollera åtkomst",
+    "tryAgain": "Försök igen",
+    "checking": "Kontrollerar…",
+    "checkFailed": "Kontrollen kunde inte köras. Försök igen."
+  },
   "trackedChanges": {
     "noChanges": "Inga ändringar"
   },
@@ -10137,9 +10217,24 @@
       "doc": "Inga dokument har delats med dig än."
     }
   },
+  "artifactApproval": {
+    "target": "Körs på",
+    "truncated": "Anropet är längre än det som visas här. Neka det om du inte kan avgöra vad det gör.",
+    "title": "Godkännande krävs",
+    "more": "{count} till väntar",
+    "unnamed": "Ett verktygsanrop",
+    "destructive": "Den här åtgärden tar bort eller skriver över något.",
+    "external": "Den här åtgärden syns utanför BOW.",
+    "details": "Detaljer",
+    "once": "Ditt svar gäller bara det här anropet.",
+    "allow": "Tillåt",
+    "deny": "Neka"
+  },
   "hostApps": {
     "newUserRole": "Nya personer går med som",
     "newUserRoleHelp": "För konton som skapas vid inloggning via den här applikationen. De som redan har ett konto behåller sin roll.",
+    "toolApprovals": "Användare kan godkänna verktygsanrop",
+    "toolApprovalsHelp": "När ett verktyg frågar innan det körs frågar BOW den som använder en inbäddad app, ovanpå appen, och svaret gäller just det anropet. Av: verktyg som frågar nekas i inbäddade appar.",
     "newUserRoleApp": "Appanvändare",
     "newUserRoleAppHelp": "Kan använda apparna som delats med hen, inte arbetsytan.",
     "newUserRoleMember": "Medlem",

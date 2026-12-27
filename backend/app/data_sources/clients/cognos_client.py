@@ -25,6 +25,12 @@ Queries take two forms, both returning a DataFrame:
   temporary report in the signed-in user's own *My content*, run, and deleted.
 * **Report run** — a saved report (or report view) with prompt values.
 
+Reports are run through the REST service's execution route. Servers that do
+not have it (Cognos Analytics 11.x and 12.0.x) are served through the Mashup
+Service instead (``/bi/v1/disp/rds``), which has run saved reports since
+Cognos 8.4.1: the report's XML data output when the server hands it out, its
+DataSet output otherwise.
+
 Sign-in is one of: user name / password in a namespace, an API login key
 (works under any single sign-on setup), or Windows integrated authentication
 at the web gateway (Kerberos service account or NTLM credentials).
@@ -392,6 +398,163 @@ def _dataset_frame(data: bytes, max_rows: int | None) -> pd.DataFrame:
     return frame
 
 
+# ---------------------------------------------------------------------------
+# Mashup Service (report data service) responses
+# ---------------------------------------------------------------------------
+
+_MASHUP_ROOT = re.compile(r"<(?:[\w.-]+:)?(receipt|error|credentialPrompt|dataSet)\b")
+_MASHUP_NAME = re.compile(r"_x([0-9A-Fa-f]{4})_|__")
+_INT_TEXT = re.compile(r"-?(?:0|[1-9]\d*)")
+_FLOAT_TEXT = re.compile(r"-?(?:0|[1-9]\d*)?\.\d+(?:[eE][-+]?\d+)?|-?(?:0|[1-9]\d*)[eE][-+]?\d+")
+_DATE_TEXT = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATETIME_TEXT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[-+]\d{2}:?\d{2})?")
+
+
+def _mashup_root(resp: requests.Response) -> str | None:
+    """Which Mashup Service document a response body is, if it is one."""
+    head = (resp.content or b"")[:1500].decode("utf-8", "replace")
+    head = re.sub(r"^\ufeff?\s*(<\?xml[^>]*\?>)?\s*", "", head)
+    match = _MASHUP_ROOT.match(head)
+    return match.group(1) if match else None
+
+
+def _mashup_child(resp: requests.Response, name: str) -> str | None:
+    try:
+        root = SafeET.fromstring(resp.content)
+    except Exception:
+        match = re.search(rf"<(?:[\w.-]+:)?{name}\b[^>]*>([^<]*)<", resp.text or "")
+        return match.group(1).strip() if match else None
+    for node in root.iter():
+        if _local(node.tag) == name and (node.text or "").strip():
+            return node.text.strip()
+    return None
+
+
+def _mashup_message(resp: requests.Response) -> str:
+    """The server's own explanation: an `error` document's message, else the body trimmed."""
+    if _mashup_root(resp) == "error":
+        return (_mashup_child(resp, "message") or "")[:500]
+    return CognosClient._message(resp)
+
+
+def _mashup_next(url: str | None) -> str | None:
+    """The follow-up address of a running request, as a path under the
+    Mashup Service root. Whatever host the server names, the request goes to
+    the configured one."""
+    match = re.search(r"/rds(/[^\s]+)$", (url or "").strip())
+    return match.group(1) if match else None
+
+
+def _mashup_state(resp: requests.Response) -> tuple[str, str | None]:
+    """Where a Mashup Service request stands: ("output", None), ("running",
+    path to ask next), ("sign_in", detail) or ("error", message)."""
+    status = resp.status_code
+    if status in (301, 302, 303, 307, 308):
+        return "running", _mashup_next(resp.headers.get("Location"))
+    root = _mashup_root(resp)
+    if status == 401 or root == "credentialPrompt":
+        return "sign_in", None
+    if root == "error" or status >= 400:
+        message = _mashup_message(resp)
+        if "RDS-ERR-1020" in message:
+            return "sign_in", message
+        return "error", message
+    if root == "receipt":
+        target = _mashup_next(_mashup_child(resp, "url"))
+        if target is None:
+            conversation = _mashup_child(resp, "conversationID")
+            target = f"/sessionOutput/conversationID/{quote(conversation, safe='')}" if conversation else None
+        return "running", target
+    if status == 202:
+        return "running", _mashup_next(resp.headers.get("Location"))
+    return "output", None
+
+
+def _prompt_answers_xml(parameter_values: list[dict[str, Any]]) -> str:
+    """Prompt values as the Mashup Service takes them (a `promptAnswers` document)."""
+    def simple(item: dict[str, Any]) -> str:
+        use = _xml_escape(str(item.get("use", "")))
+        return f"<inclusive>true</inclusive><useValue>{use}</useValue><displayValue>{use}</displayValue>"
+
+    out = ["<promptAnswers>"]
+    for parameter in parameter_values:
+        out.append(f"<promptValues><name>{_xml_escape(str(parameter.get('name')))}</name><values>")
+        for item in parameter.get("value") or []:
+            if "start" in item or "end" in item:
+                edges = "".join(f"<{edge}>{simple(item[edge])}</{edge}>" for edge in ("start", "end") if edge in item)
+                out.append(f"<item><RangePValue><inclusive>true</inclusive>{edges}</RangePValue></item>")
+            else:
+                out.append(f"<item><SimplePValue>{simple(item)}</SimplePValue></item>")
+        out.append("</values></promptValues>")
+    out.append("</promptAnswers>")
+    return "".join(out)
+
+
+def _mashup_column_name(tag: str) -> str:
+    """A DataSet element name back to the column title it was made from:
+    `Product__line` is "Product line", `_x002d_` is "-", `e2004` is "2004"."""
+    name = _MASHUP_NAME.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else " ", tag)
+    if re.fullmatch(r"e\d.*", name):
+        name = name[1:]
+    return name
+
+
+def parse_mashup_output(payload: bytes, content_type: str = "", max_rows: int | None = None) -> pd.DataFrame:
+    """A Mashup Service report output as a DataFrame: the report's XML or CSV
+    data output, or the service's own DataSet document."""
+    data = (payload or b"").lstrip(b"\xef\xbb\xbf \r\n\t")
+    head = re.sub(r"^(<\?xml[^>]*\?>)?\s*", "", data[:1500].decode("utf-8", "replace"))
+    match = _MASHUP_ROOT.match(head)
+    if match and match.group(1) == "dataSet":
+        return _mashup_dataset_frame(data, max_rows)
+    if match:
+        text = re.sub(r"<[^>]+>", " ", data[:1500].decode("utf-8", "replace"))
+        raise CognosError("Report run did not return a data set: " + " ".join(text.split())[:300])
+    return parse_report_output(payload, content_type, max_rows)
+
+
+def _mashup_dataset_frame(data: bytes, max_rows: int | None) -> pd.DataFrame:
+    """The DataSet format: one `dataTable` per report part, each `row` an
+    element per column, named after the column title and untyped. The first
+    part that has rows is the report's data; types are read off the values."""
+    root = SafeET.fromstring(data)
+    tables = [node for node in root if _local(node.tag) == "dataTable"]
+    table = next((t for t in tables if any(_local(c.tag) == "row" for c in t)), None)
+    if table is None:
+        return pd.DataFrame()
+    names: list[str] = []
+    rows: list[dict[str, Any]] = []
+    for node in table:
+        if _local(node.tag) != "row":
+            continue
+        if max_rows is not None and len(rows) >= max_rows:
+            break
+        row: dict[str, Any] = {}
+        for cell in node:
+            name = _local(cell.tag)
+            if name not in names:
+                names.append(name)
+            text = cell.text
+            row[name] = text if text not in (None, "") else None
+        rows.append(row)
+    frame = pd.DataFrame([[row.get(name) for name in names] for row in rows],
+                         columns=_unique_names([_mashup_column_name(name) for name in names]))
+    for column in frame.columns:
+        values = [v for v in frame[column] if v is not None]
+        if not values:
+            continue
+        if all(_INT_TEXT.fullmatch(v) for v in values):
+            frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
+        elif all(_INT_TEXT.fullmatch(v) or _FLOAT_TEXT.fullmatch(v) for v in values):
+            frame[column] = pd.to_numeric(frame[column], errors="coerce")
+        elif all(_DATE_TEXT.fullmatch(v) for v in values):
+            parsed = pd.to_datetime(frame[column], errors="coerce")
+            frame[column] = [None if pd.isna(v) else v.date() for v in parsed]
+        elif all(_DATETIME_TEXT.fullmatch(v) for v in values):
+            frame[column] = pd.to_datetime(frame[column], errors="coerce")
+    return frame
+
+
 def _unique_names(names: list[str]) -> list[str]:
     seen: dict[str, int] = {}
     out = []
@@ -541,6 +704,7 @@ class CognosClient(DataSourceClient):
         principal: str | None = None,
         windows_auth: bool = False,
         api_path: str = "/api/v1",
+        mashup_path: str = "/bi/v1/disp/rds",
         verify_ssl: bool = True,
         content_paths: str | None = None,
         include_my_content: bool = False,
@@ -552,6 +716,7 @@ class CognosClient(DataSourceClient):
         query_timeout_sec: int = 600,
     ):
         self.base_url = self._build_base_url(server_url, api_path)
+        self.mashup_url = self._build_mashup_url(self.base_url, api_path, mashup_path)
         self.namespace = (namespace or "").strip() or None
         self.username = (username or "").strip() or None
         self.password = password or None
@@ -573,6 +738,9 @@ class CognosClient(DataSourceClient):
         self._windows_sessions = None
         self._session_key: str | None = None
         self._cookie_session = False
+        # True once the server answered that it has no REST execution route:
+        # report runs then go to the Mashup Service without asking again.
+        self._use_mashup = False
         self._roots: list[dict] | None = None
         self._schemas_cache: list[Table] | None = None
         self._unread_prefixes: list[str] = []
@@ -594,6 +762,13 @@ class CognosClient(DataSourceClient):
             url = "https://" + url
         path = "/" + (api_path or "/api/v1").strip().strip("/")
         return url if url.endswith(path) else url + path
+
+    @staticmethod
+    def _build_mashup_url(base_url: str, api_path: str, mashup_path: str) -> str:
+        """The Mashup Service lives beside the REST service, under the same server or gateway root."""
+        api = "/" + (api_path or "/api/v1").strip().strip("/")
+        root = base_url[: -len(api)] if base_url.endswith(api) else base_url
+        return root.rstrip("/") + "/" + (mashup_path or "/bi/v1/disp/rds").strip().strip("/")
 
     @property
     def auth_mode(self) -> str:
@@ -630,7 +805,7 @@ class CognosClient(DataSourceClient):
         return None if self.auth_mode in ("kerberos", "ntlm") else self.verify_ssl
 
     def _send(self, method: str, path: str, *, authenticated: bool = True, timeout: int | None = None,
-              **kwargs) -> requests.Response:
+              base: str | None = None, **kwargs) -> requests.Response:
         session = self._session()
         headers = dict(kwargs.pop("headers", None) or {})
         headers.setdefault("Accept", "application/json")
@@ -647,7 +822,7 @@ class CognosClient(DataSourceClient):
         if verify is not None:
             kwargs["verify"] = verify
         try:
-            return session.request(method, self.base_url + path, headers=headers,
+            return session.request(method, (base or self.base_url) + path, headers=headers,
                                    timeout=timeout or self.timeout_sec, **kwargs)
         except requests.exceptions.SSLError as exc:
             raise CognosError(
@@ -657,7 +832,8 @@ class CognosClient(DataSourceClient):
         except requests.exceptions.ConnectionError as exc:
             raise CognosError(f"Could not reach the Cognos Analytics server at {self.base_url}: {exc}") from exc
         except requests.exceptions.Timeout as exc:
-            raise CognosError(f"The Cognos Analytics server did not answer within {timeout or self.timeout_sec}s.") from exc
+            raise CognosError(f"The Cognos Analytics server did not answer within {timeout or self.timeout_sec}s.",
+                              408) from exc
 
     @staticmethod
     def _message(resp: requests.Response) -> str:
@@ -1982,7 +2158,10 @@ class CognosClient(DataSourceClient):
 
     def _run_report(self, report_id: str, parameter_values: list[dict[str, Any]], limit: int) -> pd.DataFrame:
         """Run a report for its data: synchronously, and in the background
-        with polling when it outlasts the synchronous wait."""
+        with polling when it outlasts the synchronous wait. A server without
+        the REST execution route is served through the Mashup Service."""
+        if self._use_mashup:
+            return self._run_report_mashup(report_id, parameter_values, limit)
         path = f"/reports/{quote(report_id, safe='')}/execute"
         sync_wait = min(self.query_timeout_sec, 60)
         body = {
@@ -1999,10 +2178,12 @@ class CognosClient(DataSourceClient):
                               headers={"Accept": "*/*"})
         if resp.status_code == 200:
             return parse_report_output(resp.content, resp.headers.get("Content-Type", ""), limit)
-        if resp.status_code == 404 and "report" not in self._message(resp).lower():
-            raise CognosError(
-                "This Cognos Analytics server does not offer the report execution service "
-                "(/reports/{id}/execute). Running reports and model queries needs a version that has it.", 404)
+        if resp.status_code in (405, 501) or (
+                resp.status_code == 404 and "report" not in self._message(resp).lower()):
+            # No such route: this server (11.x, 12.0.x) runs reports through
+            # the Mashup Service only.
+            self._use_mashup = True
+            return self._run_report_mashup(report_id, parameter_values, limit)
         if resp.status_code not in (408, 504):
             raise CognosError(f"The report run failed (HTTP {resp.status_code}): {self._message(resp)}",
                               resp.status_code)
@@ -2042,6 +2223,113 @@ class CognosClient(DataSourceClient):
                                   "finish on the server. Narrow the query or raise the query timeout.")
             time.sleep(delay)
             delay = min(delay * 1.5, 10.0)
+
+    # -- Mashup Service (servers without the REST execution route) -------
+
+    def _run_report_mashup(self, report_id: str, parameter_values: list[dict[str, Any]], limit: int) -> pd.DataFrame:
+        """Run a report through the Mashup Service (report data service).
+
+        First for the report's XML data output, the same typed data set the
+        REST route returns. A server that does not hand that format out is
+        asked for the DataSet output, which carries the same rows untyped.
+        """
+        target = quote(report_id, safe="")
+        form = {"xmlData": _prompt_answers_xml(parameter_values)} if parameter_values else None
+        attempts = (
+            (f"/outputFormat/report/{target}/XML", {"async": "MANUAL"}),
+            (f"/reportData/report/{target}", {"async": "MANUAL", "fmt": "DataSet", "v": "3",
+                                              "rowLimit": str(int(limit))}),
+        )
+        first: CognosError | None = None
+        for path, options in attempts:
+            try:
+                payload, content_type = self._mashup_fetch(path, options, form)
+                return parse_mashup_output(payload, content_type, limit)
+            except CognosError as exc:
+                first = first or exc
+                # Not a matter of output format: asking again would only run
+                # the report twice.
+                if exc.status in (401, 403, 408):
+                    break
+        # The service answers a report it cannot find with an RDS error of
+        # its own; a bare 404 is a server where nothing lives at that path.
+        if first.status == 404 and "RDS-" not in str(first):
+            raise CognosError(
+                "This Cognos Analytics server offers neither the report execution service "
+                "(/reports/{id}/execute) nor the Mashup Service (" + self.mashup_url + "). Running reports and "
+                "model queries needs one of them; if the Mashup Service is served under another path, set it in "
+                "the connection's advanced settings.", 404)
+        raise first
+
+    def _mashup_send(self, method: str, path: str, **kwargs) -> requests.Response:
+        kwargs.setdefault("headers", {"Accept": "*/*"})
+        # Redirects are followed by hand: an asynchronous run answers with
+        # one per poll, and each must stay on the configured server.
+        return self._send(method, path, base=self.mashup_url, allow_redirects=False, **kwargs)
+
+    def _mashup_fetch(self, path: str, options: dict[str, str], form: dict[str, str] | None) -> tuple[bytes, str]:
+        """Start a run and follow it to its output: (bytes, content type)."""
+        self.connect()
+        method = "POST" if form else "GET"
+        deadline = time.monotonic() + self.query_timeout_sec
+        resp = self._mashup_send(method, path, params=options, data=form, timeout=self.query_timeout_sec)
+        signed_in_again = False
+        delay = 0.5
+        while True:
+            state, detail = _mashup_state(resp)
+            if state == "output":
+                return resp.content, resp.headers.get("Content-Type", "")
+            if state == "sign_in":
+                if signed_in_again:
+                    raise CognosError(
+                        "The Mashup Service did not accept this sign-in (" + (detail or f"HTTP {resp.status_code}")
+                        + "). The account needs access to the report data service.", 403)
+                signed_in_again = True
+                self._mashup_logon()
+                resp = self._mashup_send(method, path, params=options, data=form, timeout=self.query_timeout_sec)
+                continue
+            if state == "error":
+                error = CognosError(f"The report run failed (HTTP {resp.status_code}): {detail}".strip(),
+                                    resp.status_code)
+                if "RDS-ERR-1031" in (detail or ""):
+                    error = CognosError(
+                        f"{detail} The account needs Read permission on the report's package to run it "
+                        "through the Mashup Service.", resp.status_code)
+                raise error
+            # Still running: `detail` is where to ask next.
+            if not detail:
+                raise CognosError("The Mashup Service accepted the report run but did not say where to follow it.")
+            if time.monotonic() >= deadline:
+                raise CognosError(f"The report was still running after {self.query_timeout_sec}s; it was left to "
+                                  "finish on the server. Narrow the query or raise the query timeout.", 408)
+            if resp.status_code not in (301, 302, 303, 307, 308):
+                time.sleep(delay)
+                delay = min(delay * 1.5, 5.0)
+            resp = self._mashup_send("GET", detail, timeout=self.query_timeout_sec)
+
+    def _mashup_logon(self) -> None:
+        """Sign in to the Mashup Service itself, for a server that does not
+        take the REST session there."""
+        mode = self.auth_mode
+        if mode == "api_key":
+            pairs = [("CAMAPILoginKey", self.api_key)]
+        elif mode == "password":
+            pairs = [("CAMNamespace", self.namespace or ""), ("CAMUsername", self.username or ""),
+                     ("CAMPassword", self.password or "")]
+        else:
+            raise CognosError("The Mashup Service did not accept the single sign-on session of this connection. "
+                              "Reports cannot be run on this server with integrated authentication; use a user "
+                              "name and password or an API key.", 403)
+        credentials = "<credentials>" + "".join(
+            f"<credentialElements><name>{_xml_escape(name)}</name>"
+            f"<value><actualValue>{_xml_escape(value or '')}</actualValue></value></credentialElements>"
+            for name, value in pairs) + "</credentials>"
+        resp = self._mashup_send("POST", "/auth/logon", data={"xmlData": credentials})
+        text = resp.text or ""
+        if resp.status_code != 200 or "accountInfo" not in text:
+            detail = _mashup_message(resp) or f"HTTP {resp.status_code}"
+            raise CognosError(f"Sign-in to the Mashup Service failed: {detail}",
+                              resp.status_code if resp.status_code in (401, 403, 404) else 403)
 
     # ------------------------------------------------------------------
     # Connection test & prompt

@@ -912,6 +912,7 @@ class MCPEditArtifactOutput(BaseModel):
 
 # Reuse the attachment spec / result shapes from the internal tool so the MCP
 # surface and the agent tool stay in lockstep.
+from app.services.notify_recipient_policy import MAX_RECIPIENTS as MAX_NOTIFY_RECIPIENTS  # noqa: E402
 from app.ai.tools.schemas.send_email import (  # noqa: E402
     EMAIL_BODY_RULES,
     EMAIL_HTML_RULES,
@@ -926,9 +927,10 @@ class MCPSendEmailInput(BaseModel):
 
     Sends a free-form email to the authenticated user, and optionally to other
     members of their organization. The requesting user is ALWAYS included, and
-    every recipient also gets an in-app notification. ``recipients`` may only
-    name members (or pending invites) of the caller's org — outside addresses
-    are rejected.
+    every member also gets an in-app notification. ``recipients`` may name
+    members (or pending invites) of the caller's org, or addresses on an email
+    domain the org's admins approved for notifications — any other address is
+    rejected.
     """
     subject: str = Field(..., min_length=1, max_length=300, description="A clear, specific subject line.")
     body: str = Field(
@@ -942,11 +944,12 @@ class MCPSendEmailInput(BaseModel):
     body_format: str = Field(default="text", description=EMAIL_BODY_FORMAT_RULE)
     recipients: List[str] = Field(
         default_factory=list,
-        max_length=20,
+        max_length=MAX_NOTIFY_RECIPIENTS,
         description=(
-            "Optional email addresses of OTHER organization members to also notify. "
-            "Each must belong to a member/invite of the caller's org; outside addresses "
-            "are rejected. You are always included automatically — leave empty to email "
+            f"Optional email addresses of other people to also notify (up to {MAX_NOTIFY_RECIPIENTS}). "
+            "Each must belong to a member/invite of the caller's org, or be on an email "
+            "domain the org's admins approved for notifications; any other address is "
+            "rejected. You are always included automatically — leave empty to email "
             "only yourself."
         ),
     )
@@ -962,10 +965,10 @@ class MCPSendEmailOutput(BaseModel):
     """Output for the send_email MCP tool."""
     success: bool
     recipient: Optional[str] = None
-    recipients: List[str] = Field(default_factory=list, description="All addresses reached (self + members).")
+    recipients: List[str] = Field(default_factory=list, description="All addresses reached (self, members and approved outside addresses).")
     subject: Optional[str] = None
     attachments: List[SendEmailAttachmentResult] = Field(default_factory=list)
-    rejected: List[str] = Field(default_factory=list, description="Requested addresses that are not org members and were skipped.")
+    rejected: List[str] = Field(default_factory=list, description="Requested addresses that were skipped: not an org member and not on an approved domain.")
     error: Optional[str] = None
 
 

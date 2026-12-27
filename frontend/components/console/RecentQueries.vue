@@ -62,6 +62,8 @@
 <script setup lang="ts">
 import TraceModal from './TraceModal.vue'
 
+const { t } = useI18n()
+
 // Agent filtering
 // Scoped to the agents the user manages — see ConsoleOverview.
 const { consoleSelectedAgents, consoleSelectionKey } = useAgent()
@@ -86,6 +88,7 @@ interface AgentExecutionSummaryItem {
     report_id: string
     report_name: string
     report_link?: string
+    content_withheld?: boolean
 }
 
 interface AgentExecutionSummariesResponse {
@@ -223,6 +226,9 @@ const getContentText = (query: AgentExecutionSummaryItem) => {
     if (query.agent_execution_status === 'error' && query.error_json?.message) {
         return `Error: ${query.error_json.message}`
     }
+
+    // Private connection, someone else's run: the prompt is withheld.
+    if (query.content_withheld) return t('monitoring.diagnosis.privateContent')
 
     // Fallback to prompt
     return query.prompt || 'No content available'

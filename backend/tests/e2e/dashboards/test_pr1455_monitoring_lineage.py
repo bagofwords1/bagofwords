@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from tests.e2e.dashboards.dashboard_setup import as_, own
+from tests.e2e.dashboards.dashboard_setup import as_, own, publish
 from tests.e2e.dashboards.test_collaboration import (
     DASH, _edit, _finish, _grant_editor, _publish_api, _rows, drawn, new_version, spawned,  # noqa: F401
 )
@@ -73,3 +73,67 @@ def test_bring_merges_monitoring_restrictions_into_the_destination(corpus, corpu
     access = json.loads(access) if isinstance(access, str) else access
     # Org-wide dominates: the conversation now needs org-wide scope too.
     assert access["scope_ids"] is None, access
+
+
+@pytest.mark.e2e
+def test_a_release_keeps_its_conversations_marker_only_where_a_chart_may_read_monitoring(
+        corpus, corpus_rows, test_client):
+    """The conversation's monitoring marker gates a release's readers only
+    when one of its charts may hold monitoring rows. Two dashboards of one
+    marked conversation: the one whose chart reads an ordinary result opens
+    by its sharing alone -- to a group editor without monitoring scope, at
+    the door, on the list and in its count -- yet still never goes public;
+    the one whose chart reads the BOW client stays refused. The conversation
+    keeps its marker."""
+    from tests.e2e.dashboards.test_dashboard_list_query import CHIPS
+
+    conv = corpus.reports["conv_three_dash"]
+    org_wide = {**_restricted(corpus), "scope_ids": None}
+    # Direct writes: the marker a monitoring run left on the conversation
+    # (protect_report), and a chart whose code reads run history.
+    corpus_rows.update("reports", conv, bow_source_access=org_wide)
+    (stock_q,) = _rows(corpus_rows, "SELECT default_step_id FROM queries WHERE id = :q",
+                       q=corpus.ids["conv_three_dash/q_stock"])
+    corpus_rows.update("steps", stock_q["default_step_id"], code=(
+        "def generate_df(ds_clients, excel_files):\n"
+        "    return ds_clients['bow'].query('runs')\n"))
+
+    owner = "bow_scoped"  # may read monitoring, as whoever built these did
+    plain, monitoring = (own(corpus_rows, corpus, f"conv_three_dash/{k}", owner=owner)
+                         for k in ("dash_sales", "dash_stock"))
+    for aid in (plain, monitoring):
+        publish(aid)
+        resp = test_client.put(f"/api/artifacts/{aid}/sharing", headers=as_(corpus, owner), json={
+            "visibility": "internal", "editor_group_ids": [corpus.cast.groups["analysts"]]})
+        assert resp.status_code == 200, resp.text
+
+    def marker(aid):
+        (row,) = _rows(corpus_rows, "SELECT r.bow_source_access FROM artifact_releases r JOIN artifacts a "
+                                    "ON a.published_release_id = r.id WHERE a.id = :a", a=aid)
+        value = row["bow_source_access"]
+        return json.loads(value) if isinstance(value, str) else value
+
+    assert marker(plain) and marker(plain).get("text_only") is True
+    assert marker(monitoring) and marker(monitoring)["scope_ids"] is None and not marker(monitoring).get("text_only")
+    (row,) = _rows(corpus_rows, "SELECT bow_source_access FROM reports WHERE id = :r", r=conv)
+    assert row["bow_source_access"]
+
+    for person, opens in {"group_share": {plain}, "member": {plain}, owner: {plain, monitoring}}.items():
+        reader = as_(corpus, person)
+        for aid in (plain, monitoring):
+            status = test_client.get(f"/api/d/{aid}", headers=reader).status_code
+            assert (status == 200) is (aid in opens), (person, aid, status)
+        if person == owner:
+            continue  # the owner's own dashboards are not on Shared
+        facets = test_client.get("/api/artifacts/facets", params={"filter": "shared"}, headers=reader).json()
+        for chip in CHIPS:
+            listed = test_client.get("/api/artifacts", headers=reader,
+                                     params={"filter": "shared", "access": chip, "limit": 100}).json()
+            ids = {c["id"] for c in listed["dashboards"]}
+            assert facets["access"][chip] == listed["meta"]["total"] == len(ids), (person, chip)
+            if chip in ("all", "edit") and person == "group_share":
+                assert ids & {plain, monitoring} == opens, (person, chip)
+    # Still monitoring content to every other gate: no public link.
+    public = test_client.put(f"/api/artifacts/{plain}/sharing", headers=as_(corpus, owner),
+                             json={"visibility": "public"})
+    assert public.status_code in (403, 409), public.text

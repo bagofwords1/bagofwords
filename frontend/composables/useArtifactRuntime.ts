@@ -113,12 +113,76 @@ function activityLog(getContext: () => RuntimeContext, headers: () => Record<str
   return { log, flush, onHide }
 }
 
+/** A tool of the viewer's conversation waiting for their Allow / Deny, as the
+ *  SERVER described it (a stream event or a history page the broker relayed).
+ *  The app in the frame never supplies or answers one: it has no operation
+ *  for it, so only a click in this page (ArtifactApprovalPrompt) decides. */
+export interface PendingApproval {
+  key: string
+  artifactId: string
+  conversationId: string
+  id: string
+  title: string | null
+  summary: string | null
+  details: string | null
+  /** The arguments were longer than what is shown. */
+  detailsTruncated: boolean
+  /** Where a remote call runs (user@server:port, shell), when it has a target. */
+  target: string | null
+  effect: string | null
+}
+const approvalText = (value: unknown, max: number) => typeof value === 'string' && value ? value.slice(0, max) : null
+
 export function useArtifactRuntime(getContext: () => RuntimeContext) {
   const token = useApiAuthorization()
+  const approvals = ref<PendingApproval[]>([])
+  const approvalFrom = (artifactId: string, conversationId: string, raw: any): PendingApproval | null => {
+    if (!raw || typeof raw.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(raw.id)) return null
+    return { key: `${conversationId}:${raw.id}`, artifactId, conversationId, id: raw.id,
+      title: approvalText(raw.title, 300) || approvalText(raw.name, 300), summary: approvalText(raw.summary, 2000),
+      details: approvalText(raw.details, 6000), detailsTruncated: raw.details_truncated === true,
+      target: approvalText(raw.target, 300), effect: approvalText(raw.effect, 40) }
+  }
+  const dropApprovals = (keep: (p: PendingApproval) => boolean) => { approvals.value = approvals.value.filter(keep) }
+  // A stream event of one conversation: pending adds it, closed removes it.
+  const onApprovalEvent = (artifactId: string, conversationId: string, e: any) => {
+    if (e?.status === 'pending') {
+      const p = approvalFrom(artifactId, conversationId, e)
+      if (p && !approvals.value.some(x => x.key === p.key)) approvals.value = [...approvals.value, p]
+    } else if (typeof e?.id === 'string') dropApprovals(x => x.key !== `${conversationId}:${e.id}`)
+  }
+  // Conversations whose answer is streaming through this page right now.
+  const liveConversations = new Set<string>()
+  // The newest history page of one conversation is the truth for it, unless
+  // its answer is streaming here: then the stream is (a page read just before
+  // the tool asked would otherwise take the question away while it waits).
+  const onHistory = (artifactId: string, conversationId: string, result: any) => {
+    if (liveConversations.has(conversationId)) return
+    const items = Array.isArray(result?.items) ? result.items : []
+    const pending = items.filter((m: any) => m?.role === 'assistant' && m.status === 'in_progress' && Array.isArray(m.approvals))
+      .flatMap((m: any) => m.approvals).map((raw: any) => approvalFrom(artifactId, conversationId, raw)).filter(Boolean) as PendingApproval[]
+    approvals.value = [...approvals.value.filter(x => x.conversationId !== conversationId), ...pending]
+  }
+  /** The viewer's own click: Allow or Deny this one call. Resolves to an error
+   *  message, or null when the answer was recorded. */
+  const answerApproval = async (p: PendingApproval, approved: boolean): Promise<string | null> => {
+    if (typeof approved !== 'boolean' || !approvals.value.some(x => x.key === p.key)) return null
+    const sent = token.value || ''
+    try {
+      const response = await fetch(`/api/artifacts/${encodeURIComponent(p.artifactId)}/runtime/conversations/${encodeURIComponent(p.conversationId)}/approvals/${encodeURIComponent(p.id)}`,
+        { method: 'POST', headers: { ...(token.value ? { Authorization: token.value } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify({ approved }), credentials: 'omit' })
+      if (response.ok) { dropApprovals(x => x.key !== p.key); return null }
+      const detail = await response.json().catch(() => ({}))
+      sessionEnded(response.status, detail?.error_code, sent)
+      // Gone (answered elsewhere, expired, not this viewer's): nothing left to decide.
+      if (response.status === 404 || response.status === 410) dropApprovals(x => x.key !== p.key)
+      return getErrorMessage({ data: detail }) || 'Request failed'
+    } catch (error: any) { return String(error?.message || 'Request failed') }
+  }
   const { getErrorMessage } = useErrorMessage()
   const countedViews = new Set<string>()
   const sessions = new Map<Window, { nonce: string, port: MessagePort, controllers: Set<AbortController>, cleanups: (()=>void)[] }>()
-  const dispose = () => { for (const value of sessions.values()) { value.cleanups.forEach(fn=>fn()); value.port.close(); value.controllers.forEach(c => c.abort()) } sessions.clear() }
+  const dispose = () => { for (const value of sessions.values()) { value.cleanups.forEach(fn=>fn()); value.port.close(); value.controllers.forEach(c => c.abort()) } sessions.clear(); approvals.value = [] }
   const headers = () => ({ ...(token.value ? { Authorization: token.value } : {}) })
   // A server response (never the app's own activity telemetry) refused this
   // session: tell the page, with the authorization that request sent.
@@ -218,7 +282,7 @@ export function useArtifactRuntime(getContext: () => RuntimeContext) {
             default: throw new Error('Unsupported operation')
           }
           if (!conv && !['policy','list','create'].includes(a.op)) throw new Error('Invalid conversation')
-        } else if(method === 'conversationSend') { path=`/conversations/${segment(a.id)}/messages`; body=JSON.stringify({text:String(a.text || '')}) }
+        } else if(method === 'conversationSend') { path=`/conversations/${segment(a.id)}/messages`; body=JSON.stringify({text:String(a.text || ''),approvals:true}) }
         else throw new Error('Unsupported operation')
         const response = method === 'upload' ? await new Promise<Response>((resolve,reject)=>{
           const xhr = new XMLHttpRequest()
@@ -237,12 +301,16 @@ export function useArtifactRuntime(getContext: () => RuntimeContext) {
         if(!response.ok) { const detail=await response.json().catch(()=>({})); payload.response = { http_status: response.status, body: detail }; throw Object.assign(new Error(getErrorMessage({data:detail})),{httpStatus:response.status,code:(detail.error_code || (response.status === 422 ? 'VALIDATION' : 'UNAVAILABLE')).replace('ARTIFACT_RESOURCE_','')}) }
         if(method === 'ai' || method === 'conversationSend') {
           const reader=response.body!.getReader(), decoder=new TextDecoder();let buffer='',completed=false
+          if(method==='conversationSend')liveConversations.add(String(a.id))
           try { while(true) { const {value,done}=await reader.read(); if(done)break;buffer+=decoder.decode(value,{stream:true});if(buffer.length>1048576)throw new Error('Stream limit exceeded');let cut;
-            while((cut=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,cut);buffer=buffer.slice(cut+1);if(!line)continue;const e=JSON.parse(line);if(e.type==='error')throw Object.assign(new Error(e.message),{code:e.code});if(completed)throw new Error('Invalid stream');if(e.type==='completed')completed=true;if(streamEvents.length<PAYLOAD_STREAM_EVENTS)streamEvents.push(streamEvent(e));send({event:e});}
+            while((cut=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,cut);buffer=buffer.slice(cut+1);if(!line)continue;const e=JSON.parse(line);if(e.type==='error')throw Object.assign(new Error(e.message),{code:e.code});if(completed)throw new Error('Invalid stream');if(e.type==='completed')completed=true;if(method==='conversationSend'&&e.type==='approval')onApprovalEvent(now.artifactId!,String(a.id),e);if(streamEvents.length<PAYLOAD_STREAM_EVENTS)streamEvents.push(streamEvent(e));send({event:e});}
           } if(!completed)throw Object.assign(new Error('Stream interrupted'),{code:'INTERRUPTED'});send({result:null})
             activity.log({kind:'stream',op:opName,status:'completed',duration_ms:Math.round(performance.now()-started),detail:opDetail,payload:{...payload,stream:streamEvents}}) }
-          finally { await reader.cancel().catch(()=>{});reader.releaseLock() }
-        } else { const result=method==='fileDownload'?await response.blob():response.status===204?null:await response.json();if(method==='upload')send({event:{loaded:a.file.size,total:a.file.size}});send({result})
+          // The stream is over (finished, failed or left): what it asked is
+          // no longer known here; a history page the app reads brings back
+          // whatever still waits.
+          finally { await reader.cancel().catch(()=>{});reader.releaseLock();if(method==='conversationSend'){liveConversations.delete(String(a.id));dropApprovals(x=>x.conversationId!==String(a.id))} }
+        } else { const result=method==='fileDownload'?await response.blob():response.status===204?null:await response.json();if(method==='conversations'&&a.op==='messages'&&a.before==null)onHistory(now.artifactId!,String(a.id),result);if(method==='conversations'&&a.op==='archive')dropApprovals(x=>x.conversationId!==String(a.id));if(method==='upload')send({event:{loaded:a.file.size,total:a.file.size}});send({result})
           payload.response = result instanceof Blob ? { bytes: result.size, type: result.type } : capPart(result)
           activity.log({kind:'request',op:opName,status:'ok',duration_ms:Math.round(performance.now()-started),detail:{...opDetail,http_status:response.status},payload}) }
       } catch(error:any) {
@@ -295,5 +363,5 @@ export function useArtifactRuntime(getContext: () => RuntimeContext) {
   const { token: appToken } = useAuth()
   const identity = computed(() => runtimeIdentity(embed.value, appToken.value))
   watch(identity, dispose)
-  return { dispose, log: activity.log }
+  return { dispose, log: activity.log, approvals, answerApproval }
 }
