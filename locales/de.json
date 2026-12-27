@@ -7461,7 +7461,7 @@
       "tableTitle": "Auf Läufe filtern, die {table} abgefragt haben",
       "triedAgent": "Versucht, dem Lauf nicht zugerechnet: {failed} von {calls} Aufrufen fehlgeschlagen oder leer",
       "pivotFolder": "Läufe aus diesem Ordner anzeigen",
-      "triedAgentNoFailure": "Dem Lauf nicht zugerechnet: Keiner seiner {calls} Aufrufe ist fehlgeschlagen, aber eine von mehreren Agenten geteilte Verbindung lässt sich keinem einzelnen zurechnen"
+      "triedAgentNoFailure": "Es wurden keine fehlgeschlagenen oder leeren Aufrufe erfasst. Dieser Agent wurde dem Lauf nicht zugerechnet."
     },
     "title": "Überwachung",
     "tabExplore": "Erkunden",

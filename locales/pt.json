@@ -7461,7 +7461,7 @@
       "tableTitle": "Filtrar execuções que consultaram {table}",
       "triedAgent": "Tentado, não atribuído à execução: {failed} de {calls} chamadas falharam ou voltaram vazias",
       "pivotFolder": "Mostrar execuções desta pasta",
-      "triedAgentNoFailure": "Não atribuído à execução: nenhuma das suas {calls} chamadas falhou, mas uma conexão partilhada por vários agentes não pode ser atribuída a um só"
+      "triedAgentNoFailure": "Nenhuma chamada foi registada como falhada ou vazia. Este agente não foi atribuído à execução."
     },
     "title": "Monitoramento",
     "tabExplore": "Explorar",

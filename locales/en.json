@@ -9372,7 +9372,7 @@
       "removedApp": "Removed app",
       "triedAgent": "Tried, not credited to the run: {failed} of {calls} calls failed or came back empty",
       "pivotFolder": "Show runs from this folder",
-      "triedAgentNoFailure": "Not credited to the run: none of its {calls} calls failed, but a connection several agents share cannot be credited to one"
+      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run."
     },
     "title": "Monitoring",
     "tabExplore": "Explore",

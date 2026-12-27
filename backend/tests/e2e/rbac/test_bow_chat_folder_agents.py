@@ -325,6 +325,21 @@ def test_calls_past_the_inference_limit_are_reported(world, monkeypatch):
     assert "1 of these calls" in df.attrs["bow_notice"] and "not worked out" in df.attrs["bow_notice"]
 
 
+def test_a_call_listed_once_per_credited_agent_counts_once_against_the_limit(world, monkeypatch):
+    """Asking for agent_name lists a call once per agent its run is credited
+    with. Each such call is worked out once and fills every one of its rows."""
+    from app.services import bow_source_service
+    for name in (world["mfg"], world["eng"]):
+        # The run's credited agents are written by a live run only.
+        _sql("INSERT INTO folder_execution_agents (execution_id, agent_id) SELECT :r, id FROM data_sources WHERE name = :n",
+             r=world["runs"]["old"], n=name)
+    monkeypatch.setattr(bow_source_service, "MAX_INFERRED_AGENTS", 1)
+    df = _calls(world, f"call_id:{world['calls']['old']}", columns=("call_id", "agent_name", "step_agent_names"))
+    assert sorted(df.agent_name) == sorted([world["mfg"], world["eng"]])
+    assert list(df.step_agent_names) == [[world["eng"]], [world["eng"]]]
+    assert "not worked out" not in (df.attrs.get("bow_notice") or "")
+
+
 def test_agent_names_how_many_calls_predate_per_call_agents(world):
     df = _calls(world, f'agent:"{world["eng"]}" tool:execute_mcp')
     assert "1 calls in this window were made before each call recorded its agent" in df.attrs["bow_notice"]

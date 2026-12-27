@@ -9277,7 +9277,7 @@
       "removedApp": "Aplicación eliminada",
       "triedAgent": "Intentado, no atribuido a la ejecución: {failed} de {calls} llamadas fallaron o volvieron vacías",
       "pivotFolder": "Mostrar ejecuciones de esta carpeta",
-      "triedAgentNoFailure": "No atribuido a la ejecución: ninguna de sus {calls} llamadas falló, pero una conexión compartida por varios agentes no puede atribuirse a uno"
+      "triedAgentNoFailure": "No se registraron llamadas fallidas ni vacías. Este agente no se atribuyó a la ejecución."
     },
     "title": "Monitoreo",
     "tabExplore": "Explorar",

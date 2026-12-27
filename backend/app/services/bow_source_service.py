@@ -475,7 +475,9 @@ async def _fill_derived(db, dataset, derived, records):
             select(TE.id, TE.agent_ids).where(TE.id.in_(ids)))).all()} if ids else {}
         agent_ids = {i: (a or []) for i, a in recorded.items()}
         if {"step_agent_ids", "step_agent_names"} & derived:
-            missing = [i for i in ids if recorded.get(str(i)) is None]
+            # Once per call: a call can be listed on several rows (one per
+            # agent its run is credited with, when agent_name is requested).
+            missing = list(dict.fromkeys(i for i in ids if recorded.get(str(i)) is None))
             inferred, unplaced, skipped = await _infer_step_agents(db, missing)
             agent_ids.update(inferred)
             if skipped:
