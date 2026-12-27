@@ -284,8 +284,13 @@ class ToolPolicyService:
         """``watched`` (a person can answer a card), ``granted`` (a hidden
         sub-agent turn of a watched report), ``machine`` (nobody is in the
         loop: scheduled, webhook, eval, API key, an unknown trigger),
-        ``channel`` (a person on Slack/Teams/email, who can't answer a card)
-        or ``nobody`` (no user)."""
+        ``channel`` (a person on Slack/Teams/email or in an app's chat, who
+        can't answer a card) or ``nobody`` (no user). A message a viewer sent
+        in an app's chat whose page can ask them is ``app``
+        (services/artifact_approvals.py): a card can be answered, and nothing
+        else changes. The thread is hidden and its viewer never chose a mode
+        or gave it a standing answer, so the report's grants (Allow all, "for
+        this report") do not apply. The turns it starts later are ``channel``."""
         if runtime_ctx.get("is_eval_run"):
             return "machine"
         from app.core.request_origin import CHANNEL_STARTED
@@ -302,8 +307,17 @@ class ToolPolicyService:
             or (started_via and started_via != CHANNEL_STARTED)
         ):
             return "machine"
-        if runtime_ctx.get("platform") or started_via == CHANNEL_STARTED:
+        if started_via == CHANNEL_STARTED:
             return "channel"
+        if runtime_ctx.get("platform"):
+            from app.services.artifact_approvals import run_shows_approvals
+
+            if not run_shows_approvals(runtime_ctx.get("platform"), runtime_ctx.get("platform_context")):
+                return "channel"
+            head_trigger = getattr(head, "trigger_source", None) if head is not None else None
+            if head_trigger or (runtime_ctx.get("user") or runtime_ctx.get("current_user")) is None:
+                return "channel"  # only the viewer's own message, never a turn something else started
+            return "app"
         trigger = getattr(head, "trigger_source", None) if head is not None else None
         if trigger and trigger not in ToolPolicyService.WATCHED_TRIGGERS:
             # eval_run, and any trigger this code does not know, fail closed.
@@ -334,7 +348,7 @@ class ToolPolicyService:
         fail closed: a prompt there follows the org's unattended setting
         (refuse by default).
         """
-        return ToolPolicyService._run_kind(runtime_ctx) == "watched"
+        return ToolPolicyService._run_kind(runtime_ctx) in ("watched", "app")
 
     @staticmethod
     def report_grants_apply(runtime_ctx: dict) -> bool:

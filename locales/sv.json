@@ -10147,9 +10147,24 @@
       "doc": "Inga dokument har delats med dig än."
     }
   },
+  "artifactApproval": {
+    "target": "Körs på",
+    "truncated": "Anropet är längre än det som visas här. Neka det om du inte kan avgöra vad det gör.",
+    "title": "Godkännande krävs",
+    "more": "{count} till väntar",
+    "unnamed": "Ett verktygsanrop",
+    "destructive": "Den här åtgärden tar bort eller skriver över något.",
+    "external": "Den här åtgärden syns utanför BOW.",
+    "details": "Detaljer",
+    "once": "Ditt svar gäller bara det här anropet.",
+    "allow": "Tillåt",
+    "deny": "Neka"
+  },
   "hostApps": {
     "newUserRole": "Nya personer går med som",
     "newUserRoleHelp": "För konton som skapas vid inloggning via den här applikationen. De som redan har ett konto behåller sin roll.",
+    "toolApprovals": "Användare kan godkänna verktygsanrop",
+    "toolApprovalsHelp": "När ett verktyg frågar innan det körs frågar BOW den som använder en inbäddad app, ovanpå appen, och svaret gäller just det anropet. Av: verktyg som frågar nekas i inbäddade appar.",
     "newUserRoleApp": "Appanvändare",
     "newUserRoleAppHelp": "Kan använda apparna som delats med hen, inte arbetsytan.",
     "newUserRoleMember": "Medlem",

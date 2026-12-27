@@ -224,3 +224,4 @@ async def test_builtin_tool_keepalives_carry_the_card(monkeypatch):
     assert all(k.get("confirmation") == cards[0] for k in keepalives)
     assert cards[0]["agents"] == ["Sales"]
     assert result["timed_out"] is True and result["approved"] is False
+

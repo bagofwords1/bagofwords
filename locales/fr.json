@@ -10147,9 +10147,24 @@
       "doc": "Aucun document n'a encore été partagé avec vous."
     }
   },
+  "artifactApproval": {
+    "target": "S'exécute sur",
+    "truncated": "L'appel est plus long que ce qui est affiché ici. Refusez-le si vous ne pouvez pas savoir ce qu'il fait.",
+    "title": "Approbation requise",
+    "more": "{count} autres en attente",
+    "unnamed": "Un appel d'outil",
+    "destructive": "Cette action supprime ou écrase quelque chose.",
+    "external": "Cette action est visible en dehors de BOW.",
+    "details": "Détails",
+    "once": "Votre réponse s'applique à cet appel uniquement.",
+    "allow": "Autoriser",
+    "deny": "Refuser"
+  },
   "hostApps": {
     "newUserRole": "Les nouvelles personnes rejoignent en tant que",
     "newUserRoleHelp": "Pour les comptes créés en se connectant via cette application. Les personnes qui ont déjà un compte conservent leur rôle.",
+    "toolApprovals": "Les utilisateurs peuvent approuver les appels d'outils",
+    "toolApprovalsHelp": "Lorsqu'un outil demande une autorisation avant de s'exécuter, BOW pose la question à la personne qui utilise une application intégrée, par-dessus l'application, et elle décide pour cet appel uniquement. Désactivé : les outils qui demandent une autorisation sont refusés dans les applications intégrées.",
     "newUserRoleApp": "Utilisateur d'applications",
     "newUserRoleAppHelp": "Peut utiliser les applications partagées avec lui, pas l'espace de travail.",
     "newUserRoleMember": "Membre",

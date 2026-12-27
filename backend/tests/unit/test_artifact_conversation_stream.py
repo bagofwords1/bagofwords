@@ -16,6 +16,13 @@ The contract under test:
 * ``results_for`` never runs without a message or tool-execution filter, and
   returns only the thread's own successful ``create_data`` steps;
 * rows committed after the SSE closed are still looked for until the deadline;
+* with approvals on, a connector tool that asks is sent as a pending
+  ``approval`` (also when only its keepalive was seen), repeated on each
+  keepalive so the stream is never silent for the wait, and closed when the
+  tool moves on; a built-in tool's review, a stream without approvals, or a
+  call that cannot be shown (redaction unavailable) sends none; what the
+  viewer is shown is display-redacted, names where a remote call runs, and
+  says when it was cut;
 * when results could not all be shown (a failed lookup, a result still pending
   at the deadline, one lost to the message budget, one that cannot be shaped,
   or every result withheld because the PII settings could not be read)
@@ -184,8 +191,8 @@ class FakeSSE:
             self.closed.set()
 
 
-def stream(t, fake):
-    return artifact_conversations.ndjson(fake(), thread_id=t.thread, organization_id=t.org)
+def stream(t, fake, **options):
+    return artifact_conversations.ndjson(fake(), thread_id=t.thread, organization_id=t.org, **options)
 
 
 async def read_to_terminal(gen) -> list[dict]:
@@ -669,13 +676,13 @@ async def test_a_pump_failure_outside_exception_is_logged(caplog):
 
 # ── history: results_incomplete, resilience, one visualization query ──
 
-async def _history(t, db):
+async def _history(t, db, **options):
     from app.models.organization import Organization as Org
     from app.models.report import Report as Rep
     from app.models.user import User as Usr
 
     thread, org, user = await db.get(Rep, t.thread), await db.get(Org, t.org), await db.get(Usr, t.user)
-    out = await artifact_conversations.messages(db, thread, org, user, limit=30, before=None)
+    out = await artifact_conversations.messages(db, thread, org, user, limit=30, before=None, **options)
     return {m["id"]: m for m in out["items"] if m["role"] == "assistant"}
 
 
@@ -1140,3 +1147,173 @@ async def test_reasoning_stream_and_history_stay_separate_from_answer():
     ]
     assert [e["text"] for e in events if e["type"] == "text_delta"] == ["The total is 42."]
     assert events[-1]["type"] == "completed"
+
+
+# ── tool approvals (services/artifact_approvals.py) ────────────────────
+
+def _confirmation(cid, *, kind="mcp_tool_policy", arguments=None):
+    return {"kind": kind, "confirmation_id": cid, "tool_name": "post_message", "connection_name": "Team chat",
+            "arguments": arguments if arguments is not None else {"channel": "ops", "_internal": {"k": 1}},
+            "display": {"effect": "external", "preview": "Post to ops"}, "timeout_seconds": 240}
+
+
+def asks(te, cid, **confirmation):
+    return _frame("tool.confirmation", {"tool_name": "execute_mcp", "tool_execution_id": te, "block_id": f"blk-{te}",
+                                        "payload": _confirmation(cid, **confirmation)})
+
+
+def progress(te, stage, **payload):
+    return _frame("tool.progress", {"tool_name": "execute_mcp", "tool_execution_id": te, "block_id": f"blk-{te}",
+                                    "payload": {"stage": stage, **payload}})
+
+
+def still_asks(te, cid, **confirmation):
+    return progress(te, "awaiting_approval", confirmation=_confirmation(cid, **confirmation))
+
+
+def approvals(events):
+    return [e for e in events if e["type"] == "approval"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first", [asks, still_asks], ids=["confirmation", "keepalive-only"])
+async def test_a_tool_that_asks_stays_pending_through_its_keepalives_and_is_closed_when_it_moves_on(first):
+    t = await _thread()
+    te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    fake = FakeSSE([started(t), first(te, cid), still_asks(te, cid), still_asks(te, cid),
+                    progress(te, "approval_granted"), upsert(te, name="execute_mcp"), finished()])
+    async with asyncio.timeout(BOUND):
+        events = await read_all(stream(t, fake, approvals=True))
+    *waiting, closed = approvals(events)
+    # One line per frame of the wait (the stream is never silent), all the same question.
+    assert len(waiting) == 3 and all(w == waiting[0] for w in waiting)
+    pending = waiting[0]
+    assert pending["status"] == "pending" and pending["id"] == cid and pending["tool"] == f"blk-{te}"
+    assert pending["details_truncated"] is False and pending["target"] is None
+    assert pending["name"] == "post_message" and "Team chat" in pending["title"]
+    assert pending["summary"] == "Post to ops" and pending["effect"] == "external"
+    # The call's own arguments are shown; internal keys are not.
+    assert json.loads(pending["details"]) == {"channel": "ops"}
+    assert closed == {"type": "approval", "id": cid, "status": "closed"}
+    assert events.index(pending) < events.index(closed) and events[-1]["type"] == "completed"
+    assert not approvals(events[events.index(closed) + 1:]), "nothing is asked again once it is closed"
+
+
+@pytest.mark.asyncio
+async def test_a_remote_call_names_where_it_runs():
+    t = await _thread()
+    te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    target = {"server": "db-7.internal", "port": 2222, "username": "deploy", "shell": "bash", "shell_permissions": True}
+    fake = FakeSSE([started(t), asks(te, cid, arguments={"command": "rm -rf build", "_execution_target": target}), finished()])
+    async with asyncio.timeout(BOUND):
+        (pending,) = approvals(await read_all(stream(t, fake, approvals=True)))
+    assert json.loads(pending["details"]) == {"command": "rm -rf build"}
+    assert all(part in pending["target"] for part in ("deploy", "db-7.internal", "2222", "bash"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("options, confirmation", [
+    ({}, {}),                                           # this message's chat shows no approvals
+    ({"approvals": True}, {"kind": "builtin_tool"}),    # a built-in tool's review has no card in an app
+], ids=["approvals-off", "builtin-review"])
+async def test_an_approval_an_app_cannot_answer_is_never_sent(options, confirmation):
+    t = await _thread()
+    te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    fake = FakeSSE([started(t), asks(te, cid, **confirmation), still_asks(te, cid, **confirmation),
+                    upsert(te, status="error", name="execute_mcp"), finished()])
+    async with asyncio.timeout(BOUND):
+        events = await read_all(stream(t, fake, **options))
+    assert approvals(events) == [] and cid not in json.dumps(events)
+    assert events[-1]["type"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_an_approval_is_redacted_for_display(monkeypatch):
+    monkeypatch.setattr(pii_loader, "has_feature", lambda feature: True)
+    pii_loader.invalidate()
+    try:
+        t = await _thread()
+        await _pii_on(t)
+        a = _email()
+        te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+        fake = FakeSSE([started(t), asks(te, cid, arguments={"to": a, "body": "hello"}), finished()])
+        async with asyncio.timeout(BOUND):
+            raw = [chunk async for chunk in stream(t, fake, approvals=True)]
+        assert a not in b"".join(raw).decode()
+        (pending,) = approvals([json.loads(c) for c in raw])
+        assert json.loads(pending["details"])["body"] == "hello"
+    finally:
+        pii_loader.invalidate()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lead", [0, 3, 9, 20])
+async def test_a_value_crossing_the_details_cutoff_is_masked_whole(monkeypatch, lead):
+    """The arguments are cut to a bound for display. A sensitive value that
+    straddles the cut must not show its head: redaction comes first."""
+    from app.services.artifact_approvals import MAX_DETAILS
+
+    monkeypatch.setattr(pii_loader, "has_feature", lambda feature: True)
+    pii_loader.invalidate()
+    try:
+        t = await _thread()
+        await _pii_on(t)
+        a = _email()
+        # The JSON text opens with '{\n  "note": "'; pad so the address starts
+        # `lead` characters before the bound and ends after it.
+        opening = len(json.dumps({"note": ""}, indent=2)) - len('"\n}')
+        padding = "x " * ((MAX_DETAILS - lead - opening) // 2)
+        padding += "x" * (MAX_DETAILS - lead - opening - len(padding))
+        te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+        fake = FakeSSE([started(t), asks(te, cid, arguments={"note": padding + a + " and more " * 50}), finished()])
+        async with asyncio.timeout(BOUND):
+            raw = [chunk async for chunk in stream(t, fake, approvals=True)]
+        (pending,) = approvals([json.loads(c) for c in raw])
+        local = a.split("@")[0]
+        assert local[:4] not in pending["details"], "no part of the value is shown"
+        assert len(pending["details"]) <= MAX_DETAILS + 2 and pending["details"].endswith("…")
+        assert pending["details_truncated"] is True  # the viewer is told the call is longer
+    finally:
+        pii_loader.invalidate()
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_cannot_be_shown_is_not_offered_for_approval(pii_unreadable):
+    """Nobody is asked to allow what they cannot read: with the display
+    redaction unavailable the call is not offered (it ends unanswered)."""
+    t = await _thread()
+    await _pii_on(t)
+    a = _email()
+    te, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    fake = FakeSSE([started(t), asks(te, cid, arguments={"to": a}), still_asks(te, cid, arguments={"to": a}), finished()])
+    async with asyncio.timeout(BOUND):
+        raw = [chunk async for chunk in stream(t, fake, approvals=True)]
+    body = b"".join(raw).decode()
+    assert a not in body and cid not in body
+    assert approvals([json.loads(c) for c in raw]) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind, shown", [("mcp_tool_policy", True), ("builtin_tool", False)])
+async def test_history_lists_the_approvals_a_running_answer_waits_on(kind, shown):
+    """A reload has no stream: the in-progress message says what it waits on."""
+    from app.services.tool_confirmation_service import ToolConfirmationService
+
+    t = await _thread()
+    seeded = await _seed(t, tool_name="execute_mcp", te_status="running")
+    cid = str(uuid.uuid4())
+    async with async_session_maker() as db:
+        await ToolConfirmationService().create(
+            db, confirmation_id=cid, kind=kind, organization_id=t.org, report_id=t.thread,
+            system_completion_id=t.message, tool_execution_id=seeded.te, user_id=t.user,
+            tool_name="post_message", arguments={"channel": "ops"})
+        waiting = (await _history(t, db))[t.message]
+        assert [a["id"] for a in waiting["approvals"]] == ([cid] if shown else [])
+        if shown:
+            assert waiting["approvals"][0]["tool"] == seeded.block
+        # A session that may not answer them is not told about them.
+        hidden = (await _history(t, db, approvals=False))[t.message]
+        assert "approvals" not in hidden
+        # Answered: nothing is waiting any more.
+        await ToolConfirmationService().resolve(db, confirmation_id=cid, approved=True, remember=False, user_id=t.user)
+        assert (await _history(t, db))[t.message]["approvals"] == []

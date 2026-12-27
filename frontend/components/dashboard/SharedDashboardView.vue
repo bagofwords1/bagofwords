@@ -361,6 +361,9 @@
         />
         <!-- This page has no layout: Publish and Edit report through toasts -->
         <UNotifications v-if="source !== 'report'" />
+        <!-- A tool of the viewer's chat with this app asks before it runs: the
+             decision is taken here, never inside the app's frame. -->
+        <ArtifactApprovalPrompt :pending="runtimeBroker.approvals.value" :answer-approval="runtimeBroker.answerApproval" />
     </div>
 </template>
 
@@ -370,6 +373,7 @@ import type { ExportFormat } from '~/composables/useArtifactExports'
 import { handleTableLayoutMessage, loadTableLayouts } from '~/utils/artifactTableLayout';
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue';
 import SlideViewer from '~/components/dashboard/SlideViewer.vue';
+import ArtifactApprovalPrompt from '~/components/dashboard/ArtifactApprovalPrompt.vue';
 import DocViewer from '~/components/dashboard/DocViewer.vue';
 import ViewerRunGate from '~/components/dashboard/ViewerRunGate.vue';
 import DashboardRunProgress from '~/components/dashboard/DashboardRunProgress.vue';
@@ -1695,7 +1699,7 @@ const artifactIframeRef = ref<HTMLIFrameElement | null>(null);
 // The draft page counts no view (collab01): editors at work are not readers.
 // The draft page is an editor at work: what happens in the app is logged for
 // their agent (never on published pages or inside host applications).
-useArtifactRuntime(() => ({frames: [artifactIframeRef.value], artifactId: artifact.value?.artifact_id,
+const runtimeBroker = useArtifactRuntime(() => ({frames: [artifactIframeRef.value], artifactId: artifact.value?.artifact_id,
     recordViews: props.source !== 'draft', onSessionEnded: embedSessionEndedFor,
     activity: props.source === 'draft' && !props.hostContext ? { version: artifact.value?.version ?? null } : null}));
 // The artifact iframe is built ONCE from a frozen seed (srcdocSeed) and every

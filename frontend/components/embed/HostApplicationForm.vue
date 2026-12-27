@@ -90,6 +90,17 @@
         </div>
       </UFormGroup>
 
+      <!-- Off by default: an embedded run then cannot ask, so a tool whose
+           policy is "ask" is refused there. On: the app's chat shows the
+           Allow / Deny card, answered for that one call. -->
+      <label class="flex items-start gap-2.5">
+        <UToggle v-model="form.allow_tool_approvals" data-testid="host-app-tool-approvals" />
+        <span>
+          <span class="block text-sm text-ink">{{ $t('hostApps.toolApprovals') }}</span>
+          <span class="block text-xs leading-5 text-ink-muted">{{ $t('hostApps.toolApprovalsHelp') }}</span>
+        </span>
+      </label>
+
       <p v-if="error" class="text-sm text-red-600 dark:text-red-400" data-testid="host-app-error">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <UButton size="sm" color="gray" variant="ghost" @click="emit('cancel')">{{ $t('common.cancel') }}</UButton>
@@ -121,6 +132,7 @@ const form = reactive({
   audience: props.host?.audience || '',
   create_users: !!props.host?.create_users,
   new_user_role: (props.host?.new_user_role || 'app_user') as 'app_user' | 'member',
+  allow_tool_approvals: !!props.host?.allow_tool_approvals,
 })
 const originsText = ref((props.host?.allowed_origins || []).join('\n'))
 const currentSource: string = props.host?.identity_source || ''
@@ -168,6 +180,7 @@ function body() {
     identity_source: source,
     create_users: form.identity_mode !== 'sso' && form.create_users,
     new_user_role: form.new_user_role,
+    allow_tool_approvals: form.allow_tool_approvals,
     issuer: form.identity_mode === 'assertion' ? form.issuer.trim() : null,
     audience: form.identity_mode === 'idp_token' ? form.audience.trim() : null,
   }

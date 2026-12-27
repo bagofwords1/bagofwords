@@ -3751,7 +3751,8 @@ function _dtDetectDir(cols, rows) {
     rename: 'Rename',
     archive: 'Archive',
     archiveConfirm: 'Archive this conversation?',
-    cancel: 'Cancel'
+    cancel: 'Cancel',
+    approval: 'Waiting for your approval'
   };
   function _chatFill(template, vars) {
     return String(template).replace(/\{(shown|total)\}/g, function(_, k) { return vars && vars[k] != null ? String(vars[k]) : ''; });
@@ -3767,7 +3768,8 @@ function _dtDetectDir(cols, rows) {
       olderMessages: _chatFill(src.olderMessages), jumpToLatest: _chatFill(src.jumpToLatest),
       send: _chatFill(src.send), stop: _chatFill(src.stop), unavailable: _chatFill(src.unavailable), authRequired: _chatFill(src.authRequired),
       conversations: _chatFill(src.conversations), newConversation: _chatFill(src.newConversation), rename: _chatFill(src.rename),
-      archive: _chatFill(src.archive), archiveConfirm: _chatFill(src.archiveConfirm), cancel: _chatFill(src.cancel)
+      archive: _chatFill(src.archive), archiveConfirm: _chatFill(src.archiveConfirm), cancel: _chatFill(src.cancel),
+      approval: _chatFill(src.approval)
     };
   }
   function _chatUnique(values) { return Array.from(new Set(values)); }
@@ -3929,6 +3931,19 @@ function _dtDetectDir(cols, rows) {
     muted: 'flex items-center gap-2 text-xs text-ink-3'
   };
 
+  // A tool waits for the viewer's approval. The app only says so: the question
+  // and its Allow / Deny are drawn by the page that hosts the app, outside this
+  // frame, so no app code can answer for the viewer.
+  function _ChatApproval(props) {
+    var a = props.approval, L = props.L;
+    var label = _chatLabelOf(props.label) || _chatLabelOf(a.title) || _chatLabelOf(a.name);
+    return h('div', { 'data-testid': 'bow-chat-approval', 'data-approval-id': a.id, role: 'status', dir: 'auto',
+      className: _chatCls(CHAT_MSG.tools, 'flex items-center gap-1.5') }, [
+      h(_Icon, { key: 'i', name: 'shield-check', size: 12 }),
+      h('span', { key: 'l' }, label ? L.approval + ': ' + label : L.approval)
+    ]);
+  }
+
   // <ChatMessage message={m} showTools showResults showThinking={false} labels={...} className />
   var ChatMessage = React.memo(function ChatMessage(props) {
     props = props || {};
@@ -4008,6 +4023,12 @@ function _dtDetectDir(cols, rows) {
         ]));
       }
     });
+    // Only while the answer runs: a finished, failed or stopped one asks nothing.
+    if (running && Array.isArray(m.approvals)) m.approvals.forEach(function(a) {
+      if (!a || typeof a !== 'object' || a.id == null) return;
+      var named = typeof props.toolLabel === 'function' ? props.toolLabel(a) : null;
+      kids.push(h(_ChatApproval, { key: 'approval-' + a.id, approval: a, L: L, label: named }));
+    });
     var results = props.showResults === false || !Array.isArray(m.results) ? [] : m.results;
     results.forEach(function(r, i) {
       kids.push(h(ChatResult, { key: 'r-' + (r && r.id != null ? r.id : i), result: r, labels: props.labels }));
@@ -4075,6 +4096,7 @@ function _dtDetectDir(cols, rows) {
       timeline: Array.isArray(m.timeline) ? m.timeline : [],
       steps: Array.isArray(m.steps) ? m.steps : [],
       tools: Array.isArray(m.tools) ? m.tools : [], results: Array.isArray(m.results) ? m.results : [],
+      approvals: Array.isArray(m.approvals) ? m.approvals : [],
       results_incomplete: !!m.results_incomplete };
   }
   function _chatSameResult(a, b) {
@@ -4542,6 +4564,18 @@ function _dtDetectDir(cols, rows) {
           items[run.assistantId] = { tools: run.tools };
           break;
         }
+        case 'approval': {
+          // pending: a tool waits for the viewer; closed: it moved on.
+          if (ev.id == null) return;
+          var rest = run.approvals.filter(function(x) { return x.id !== ev.id; });
+          if (ev.status === 'pending') {
+            var asked = {}; for (var ak in ev) if (ak !== 'type' && ak !== 'status') asked[ak] = ev[ak];
+            rest.push(asked);
+          } else if (rest.length === run.approvals.length) return;
+          run.approvals = rest;
+          items[run.assistantId] = { approvals: run.approvals };
+          break;
+        }
         case 'result': {
           var r = {}; for (var k in ev) if (k !== 'type') r[k] = ev[k];
           if (r.id != null && run.results.some(function(x) { return x.id === r.id; })) return;
@@ -4676,7 +4710,7 @@ function _dtDetectDir(cols, rows) {
       var run = { gen: c.gen, convId: null, messageId: null, controller: new AbortController(), phase: 'queued',
         terminal: null, stopWanted: false, stopSent: false, started: false,
         userLocalId: 'local-' + (++c.seq), assistantLocalId: 'local-' + (++c.seq), assistantId: null,
-        timeline: [], blocks: {}, order: [], thoughts: {}, thoughtOrder: [], tools: [], results: [] };
+        timeline: [], blocks: {}, order: [], thoughts: {}, thoughtOrder: [], tools: [], results: [], approvals: [] };
       run.assistantId = run.assistantLocalId;
       c.run = run;
       cancelTimer();

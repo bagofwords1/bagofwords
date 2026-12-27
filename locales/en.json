@@ -11390,6 +11390,19 @@
       "allowPopupsHelp": "By default, links and buttons in this dashboard can't open new tabs or pop-up windows. Turn this on to allow it."
     }
   },
+  "artifactApproval": {
+    "target": "Runs on",
+    "truncated": "The call is longer than what is shown here. Deny it if you cannot tell what it does.",
+    "title": "Approval needed",
+    "more": "{count} more waiting",
+    "unnamed": "A tool call",
+    "destructive": "This action deletes or overwrites something.",
+    "external": "This action is visible outside BOW.",
+    "details": "Details",
+    "once": "Your answer applies to this one call.",
+    "allow": "Allow",
+    "deny": "Deny"
+  },
   "hostApps": {
     "title": "Host applications",
     "subtitle": "External systems, such as your ERP, ServiceNow or a portal, that may show dashboards and apps and sign their users in. Add one per system; each dashboard picks them in its Embed settings.",
@@ -11443,6 +11456,8 @@
     "backendExampleHelp": "Sign one assertion per sign-in, for the user your application has signed in:",
     "newUserRole": "New people join as",
     "newUserRoleHelp": "For accounts created by signing in through this application. People who already have an account keep their role.",
+    "toolApprovals": "Viewers can approve tool calls",
+    "toolApprovalsHelp": "When a tool asks before it runs, the person using an embedded app is asked by BOW, on top of the app, and decides for that one call. Off: tools that ask are refused in embedded apps.",
     "newUserRoleApp": "App user",
     "newUserRoleAppHelp": "Can use the apps shared with them, not the workspace.",
     "newUserRoleMember": "Member",

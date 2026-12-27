@@ -10147,9 +10147,24 @@
       "doc": "Nessun documento condiviso con te finora."
     }
   },
+  "artifactApproval": {
+    "target": "Viene eseguito su",
+    "truncated": "La chiamata è più lunga di quanto mostrato qui. Negala se non riesci a capire cosa fa.",
+    "title": "Approvazione richiesta",
+    "more": "altre {count} in attesa",
+    "unnamed": "Una chiamata a uno strumento",
+    "destructive": "Questa azione elimina o sovrascrive qualcosa.",
+    "external": "Questa azione è visibile al di fuori di BOW.",
+    "details": "Dettagli",
+    "once": "La tua risposta vale solo per questa chiamata.",
+    "allow": "Consenti",
+    "deny": "Nega"
+  },
   "hostApps": {
     "newUserRole": "Le nuove persone entrano come",
     "newUserRoleHelp": "Per gli account creati accedendo tramite questa applicazione. Chi ha già un account mantiene il proprio ruolo.",
+    "toolApprovals": "Gli utenti possono approvare le chiamate agli strumenti",
+    "toolApprovalsHelp": "Quando uno strumento chiede l'autorizzazione prima di essere eseguito, BOW lo chiede a chi usa un'app incorporata, sopra l'app, e la decisione vale solo per quella chiamata. Disattivato: gli strumenti che chiedono l'autorizzazione vengono rifiutati nelle app incorporate.",
     "newUserRoleApp": "Utente app",
     "newUserRoleAppHelp": "Può usare le app condivise con lui, non l'area di lavoro.",
     "newUserRoleMember": "Membro",
