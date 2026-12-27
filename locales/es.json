@@ -9279,7 +9279,10 @@
       "tableTitle": "Filtrar ejecuciones que consultaron {table}",
       "viaHostApp": "A través de una aplicación anfitriona (integrada)",
       "viaOauthApp": "A través de una aplicación OAuth",
-      "removedApp": "Aplicación eliminada"
+      "removedApp": "Aplicación eliminada",
+      "triedAgent": "Intentado, no atribuido a la ejecución: {failed} de {calls} llamadas fallaron o volvieron vacías",
+      "pivotFolder": "Mostrar ejecuciones de esta carpeta",
+      "triedAgentNoFailure": "No se registraron llamadas fallidas ni vacías. Este agente no se atribuyó a la ejecución."
     },
     "title": "Monitoreo",
     "tabExplore": "Explorar",

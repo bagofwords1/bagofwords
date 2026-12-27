@@ -9299,7 +9299,10 @@
       "tableTitle": "סנן לריצות ששאלו את {table}",
       "viaHostApp": "דרך אפליקציה מארחת (הטמעה)",
       "viaOauthApp": "דרך אפליקציית OAuth",
-      "removedApp": "אפליקציה שהוסרה"
+      "removedApp": "אפליקציה שהוסרה",
+      "triedAgent": "נוסה ולא נזקף לריצה: {failed} מתוך {calls} קריאות נכשלו או חזרו ריקות",
+      "pivotFolder": "הצג ריצות מהתיקייה הזאת",
+      "triedAgentNoFailure": "לא נרשמו קריאות שנכשלו או חזרו ריקות. הסוכן הזה לא נזקף לריצה."
     },
     "title": "ניטור",
     "tabExplore": "סקירה",

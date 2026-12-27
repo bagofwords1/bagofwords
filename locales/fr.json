@@ -7463,7 +7463,10 @@
       "unindexedNote": "{n} exécutions non indexées",
       "unindexedHelp": "Le balayage indexe encore les anciennes exécutions. Coût, jetons, outils et scores apparaissent au fur et à mesure.",
       "openCall": "Ouvrir cet appel dans la trace",
-      "tableTitle": "Filtrer les exécutions ayant interrogé {table}"
+      "tableTitle": "Filtrer les exécutions ayant interrogé {table}",
+      "triedAgent": "Essayé, non attribué à l'exécution : {failed} appels sur {calls} ont échoué ou sont revenus vides",
+      "pivotFolder": "Afficher les exécutions de ce dossier",
+      "triedAgentNoFailure": "Aucun appel n'a été enregistré comme échoué ou vide. Cet agent n'a pas été attribué à l'exécution."
     },
     "title": "Supervision",
     "tabExplore": "Explorer",

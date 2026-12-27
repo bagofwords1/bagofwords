@@ -7463,7 +7463,10 @@
       "unindexedNote": "{n} körningar inte indexerade ännu",
       "unindexedHelp": "Svepet indexerar fortfarande äldre körningar. Kostnad, tokens, verktyg och betyg visas allt eftersom.",
       "openCall": "Öppna detta anrop i spårningen",
-      "tableTitle": "Filtrera till körningar som frågade {table}"
+      "tableTitle": "Filtrera till körningar som frågade {table}",
+      "triedAgent": "Försökt, inte tillskriven körningen: {failed} av {calls} anrop misslyckades eller kom tillbaka tomma",
+      "pivotFolder": "Visa körningar från den här mappen",
+      "triedAgentNoFailure": "Inga anrop registrerades som misslyckade eller tomma. Den här agenten tillskrevs inte körningen."
     },
     "title": "Övervakning",
     "tabExplore": "Utforska",

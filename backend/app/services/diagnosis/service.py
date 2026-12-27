@@ -160,9 +160,9 @@ class DiagnosisService:
             clauses.append(AE.is_eval_run == False)  # noqa: E712
         return clauses
 
-    def _ctx(self, p: RunQueryParams) -> CompileContext:
+    def _ctx(self, p: RunQueryParams, scope_ids: Optional[List[str]] = None) -> CompileContext:
         return CompileContext(now=datetime.utcnow(), tz_offset_minutes=int(p.tz_offset_minutes or 0),
-                              decision_detail=p.decision_detail)
+                              decision_detail=p.decision_detail, scope_ids=scope_ids)
 
     def _from(self, stmt):
         return stmt.select_from(AE).outerjoin(User, User.id == AE.user_id).outerjoin(Report, Report.id == AE.report_id)
@@ -190,13 +190,13 @@ class DiagnosisService:
     ) -> Dict[str, Any]:
         parsed = self._parse(p.q)
         ast = parsed.ast
-        ctx = self._ctx(p)
+        ctx = self._ctx(p, scope_ids)
         base = self._base_where(organization_id, scope_ids, p, ast)
         q_clause = compile_query(ast, ctx)
         out: Dict[str, Any] = {"query": {"q": p.q or "", "canonical": parsed.canonical}}
 
         if "items" in p.include:
-            out.update(await self._items(db, base, q_clause, ast, ctx, p))
+            out.update(await self._items(db, base, q_clause, ast, ctx, p, scope_ids))
         if "summary" in p.include:
             out["summary"] = await self._summary(db, base, q_clause)
         if "histogram" in p.include:
@@ -230,7 +230,7 @@ class DiagnosisService:
             value = datetime.fromisoformat(value)
         return value, str(run_id)
 
-    async def _items(self, db, base, q_clause, ast, ctx, p: RunQueryParams) -> Dict[str, Any]:
+    async def _items(self, db, base, q_clause, ast, ctx, p: RunQueryParams, scope_ids=None) -> Dict[str, Any]:
         limit = max(1, min(int(p.limit or DEFAULT_LIMIT), MAX_LIMIT))
         sort_expr, asc = self._sort(p)
 
@@ -267,6 +267,8 @@ class DiagnosisService:
 
         agents: Dict[str, List[Dict[str, Any]]] = {}
         turns: Dict[str, int] = {}
+        tried = await self.tried_agents_for_runs(db, ids, scope_ids) if ids else {}
+        folders = await self.folders_for_runs(db, ids) if ids else {}
         if report_ids:
             agents = await self.agents_for_runs(db, [r.id for r in rows])
             for rid, n in (await db.execute(
@@ -314,6 +316,13 @@ class DiagnosisService:
                 "origin_app": request_origin.describe(*origin_of(r), origin_names),
                 "user": {"id": str(r.user_id) if r.user_id else None, "name": r.user_name, "email": r.user_email},
                 "agents": agents.get(str(r.id), []),
+                # Agents its calls worked on that the run is not credited with:
+                # a call that failed, or went through a connection several
+                # agents share (the run's agents come from calls that
+                # succeeded on a connection one agent owns).
+                "tried_agents": [a for a in tried.get(str(r.id), [])
+                                 if a["id"] not in {x["id"] for x in agents.get(str(r.id), [])}],
+                "folder": folders.get(str(r.id)),
                 "report": {
                     "id": str(r.report_id) if r.report_id else None,
                     "title": r.report_title,
@@ -348,34 +357,71 @@ class DiagnosisService:
             next_cursor = self._encode_cursor(sort_value, str(last.id))
         return {"items": items, "next_cursor": next_cursor, "total": total}
 
-    async def agents_for_runs(self, db, run_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
-        """Agents per report as the UI renders them: name plus what the
+    async def tried_agents_for_runs(self, db, run_ids: List[str], scope_ids=None) -> Dict[str, List[Dict[str, Any]]]:
+        """Per run, the agents its calls recorded (tool_executions.agent_ids),
+        as agents_for_runs renders them, plus how many of those calls failed
+        or came back empty. Limited to the reader's agents when scoped."""
+        counts: Dict[str, Dict[str, List[int]]] = {}
+        for rid, ids, outcome in (await db.execute(
+            select(TE.agent_execution_id, TE.agent_ids, TE.outcome)
+            .where(TE.agent_execution_id.in_(run_ids), TE.agent_ids.isnot(None))
+        )).all():
+            for aid in ids if isinstance(ids, list) else []:
+                c = counts.setdefault(str(rid), {}).setdefault(str(aid), [0, 0])
+                c[0] += 1
+                if outcome in ("error", "empty"):
+                    c[1] += 1
+        wanted = {a for per in counts.values() for a in per}
+        if scope_ids is not None:
+            wanted &= {str(s) for s in scope_ids}
+        cards = await self._agent_cards(db, wanted)
+        return {rid: [{**cards[a], "calls": n, "failed": f} for a, (n, f) in sorted(per.items(), key=lambda kv: (cards.get(kv[0]) or {}).get("name") or "")
+                      if a in cards] for rid, per in counts.items()}
+
+    async def folders_for_runs(self, db, run_ids: List[str]) -> Dict[str, Dict[str, str]]:
+        """The agent folder each run started in, by name."""
+        from app.models.folder import Folder
+        return {str(rid): {"id": str(fid), "name": name} for rid, fid, name in (await db.execute(
+            select(AE.id, Folder.id, Folder.name).join(Folder, Folder.id == AE.starting_folder_id)
+            .where(AE.id.in_(run_ids))
+        )).all()}
+
+    async def _agent_cards(self, db, ds_ids) -> Dict[str, Dict[str, Any]]:
+        """Agents by id, as the UI renders them: name plus what the
         DataSourceIcon needs (type of the first connection, connector key,
-        custom icon). One query; a data source with several connections
-        keeps the first."""
+        custom icon). A data source with several connections keeps the first."""
         from app.schemas.data_source_schema import _connector_key_from_config
-        rows = (await db.execute(
-            select(run_agents.c.execution_id, DataSource.id, DataSource.name, DataSource.icon, Connection.type, Connection.config)
-            .join(DataSource, DataSource.id == run_agents.c.data_source_id)
+        out: Dict[str, Dict[str, Any]] = {}
+        if not ds_ids:
+            return out
+        for ds_id, name, icon, ctype, config in (await db.execute(
+            select(DataSource.id, DataSource.name, DataSource.icon, Connection.type, Connection.config)
             .outerjoin(domain_connection, domain_connection.c.data_source_id == DataSource.id)
             .outerjoin(Connection, Connection.id == domain_connection.c.connection_id)
-            .where(run_agents.c.execution_id.in_(run_ids))
-            .order_by(DataSource.name, Connection.created_at)
-        )).all()
-        out: Dict[str, List[Dict[str, Any]]] = {}
-        seen: Set[Tuple[str, str]] = set()
-        for rid, ds_id, name, icon, ctype, config in rows:
-            key = (str(rid), str(ds_id))
-            if key in seen:
+            .where(DataSource.id.in_(sorted(ds_ids))).order_by(DataSource.name, Connection.created_at)
+        )).all():
+            if str(ds_id) in out:
                 continue
-            seen.add(key)
             try:
                 connector_key = _connector_key_from_config(config) if config else None
             except Exception:  # noqa: BLE001
                 connector_key = None
-            out.setdefault(str(rid), []).append({
-                "id": str(ds_id), "name": name, "type": ctype, "connector_key": connector_key, "icon": icon,
-            })
+            out[str(ds_id)] = {"id": str(ds_id), "name": name, "type": ctype, "connector_key": connector_key, "icon": icon}
+        return out
+
+    async def agents_for_runs(self, db, run_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+        """Agents per run as the UI renders them (see _agent_cards), by name."""
+        pairs = (await db.execute(
+            select(run_agents.c.execution_id, run_agents.c.data_source_id)
+            .where(run_agents.c.execution_id.in_(run_ids)).distinct()
+        )).all()
+        cards = await self._agent_cards(db, {str(ds_id) for _, ds_id in pairs})
+        out: Dict[str, List[Dict[str, Any]]] = {}
+        for rid, ds_id in pairs:
+            if str(ds_id) in cards:
+                out.setdefault(str(rid), []).append(cards[str(ds_id)])
+        for listed in out.values():
+            listed.sort(key=lambda a: a["name"] or "")
         return out
 
     @staticmethod
@@ -605,7 +651,7 @@ class DiagnosisService:
         parsed = self._parse(p.q)
         ast = parsed.ast
         base = self._base_where(organization_id, scope_ids, p, ast)
-        q_clause = compile_query(ast, self._ctx(p))
+        q_clause = compile_query(ast, self._ctx(p, scope_ids))
         matched = self._matched_ids(base, q_clause)
         prefix = (prefix or "").strip()
 

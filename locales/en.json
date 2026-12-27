@@ -9374,7 +9374,10 @@
       "tableTitle": "Filter to runs that queried {table}",
       "viaHostApp": "Through a host application (embedded)",
       "viaOauthApp": "Through an OAuth app",
-      "removedApp": "Removed app"
+      "removedApp": "Removed app",
+      "triedAgent": "Tried, not credited to the run: {failed} of {calls} calls failed or came back empty",
+      "pivotFolder": "Show runs from this folder",
+      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run."
     },
     "title": "Monitoring",
     "tabExplore": "Explore",

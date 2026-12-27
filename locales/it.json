@@ -7463,7 +7463,10 @@
       "unindexedNote": "{n} esecuzioni non ancora indicizzate",
       "unindexedHelp": "La scansione sta ancora indicizzando le esecuzioni più vecchie. Costo, token, strumenti e punteggi compaiono man mano.",
       "openCall": "Apri questa chiamata nella traccia",
-      "tableTitle": "Filtra le esecuzioni che hanno interrogato {table}"
+      "tableTitle": "Filtra le esecuzioni che hanno interrogato {table}",
+      "triedAgent": "Tentato, non attribuito all'esecuzione: {failed} chiamate su {calls} non riuscite o vuote",
+      "pivotFolder": "Mostra le esecuzioni di questa cartella",
+      "triedAgentNoFailure": "Nessuna chiamata è stata registrata come non riuscita o vuota. Questo agente non è stato attribuito all'esecuzione."
     },
     "title": "Monitoraggio",
     "tabExplore": "Esplora",

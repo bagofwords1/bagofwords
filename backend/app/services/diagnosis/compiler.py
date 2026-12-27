@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import String, and_, cast, exists, func, not_, or_, select
+from sqlalchemy import String, and_, cast, exists, func, literal, not_, or_, select
 from sqlalchemy.sql import ColumnElement
 
 from app.models.agent_execution import AgentExecution as AE
@@ -56,6 +56,11 @@ class CompileContext:
     # (app/core/decision_visibility.py). Without it tool.output never matches
     # one: a hit would tell what the hidden text says.
     decision_detail: bool = False
+    # The agents a scoped reader manages (None = org-wide). agent: and folder:
+    # find a run by a call's agent only within them: a call on any other agent
+    # is not shown on the row (service.tried_agents_for_runs), so the search
+    # must not confirm it either.
+    scope_ids: Optional[List[str]] = None
 
 
 def _escape_like(s: str) -> str:
@@ -282,6 +287,42 @@ def _run_status(values: List[dict], ctx: CompileContext):
     return parts[0] if len(parts) == 1 else or_(*parts)
 
 
+def _named(col, op: str, values: List[dict]):
+    """A name column matching a text term (case-insensitive, ``*`` wildcards)."""
+    if op == "wild":
+        return _wild(col, values[0]["s"])
+    return or_(*[_ci_eq(col, v["s"]) for v in values])
+
+
+def _call_on_agent(agent_condition, ctx: CompileContext):
+    """The run made a call on an agent ``agent_condition`` selects
+    (``DataSource`` columns), by the agents each call records (agent_ids).
+
+    The run's own attribution (folder_execution_agents) is written only from
+    calls that succeeded on a connection one agent owns, so a folder run whose
+    MCP call failed, or went through a connection several agents share, has
+    none: agent: and folder: also read the calls themselves (the run list
+    shows those agents as "tried").
+    Correlated on the run, so it reads only the calls of the runs the query's
+    window already admitted. For a scoped reader, only their own agents."""
+    pattern = literal('%"') + DataSource.id + literal('"%')
+    q = (select(TE.id).join(DataSource, cast(TE.agent_ids, String).like(pattern))
+         .where(TE.agent_execution_id == AE.id, TE.agent_ids.isnot(None), agent_condition))
+    if ctx.scope_ids is not None:
+        q = q.where(DataSource.id.in_([str(i) for i in ctx.scope_ids]))
+    return exists(q.correlate(AE))
+
+
+def _folder_tree(op: str, values: List[dict]):
+    """The folders a folder: term names, with all of their subfolders."""
+    from app.models.folder import Folder
+    roots = select(Folder.id.label("id")).where(_named(Folder.name, op, values), Folder.deleted_at.is_(None))
+    # Unnamed: each folder: term of a query gets a tree of its own, and two
+    # CTEs of one name cannot share a statement.
+    tree = roots.cte(recursive=True)
+    return tree.union_all(select(Folder.id).where(Folder.parent_id == tree.c.id, Folder.deleted_at.is_(None)))
+
+
 def _run_term(node: dict, ctx: CompileContext):
     field, op, values = node["field"], node["op"], node["values"]
 
@@ -300,14 +341,23 @@ def _run_term(node: dict, ctx: CompileContext):
         return parts[0] if len(parts) == 1 else or_(*parts)
 
     if field == "agent":
-        sub = select(assoc.c.execution_id).join(DataSource, DataSource.id == assoc.c.data_source_id)
         if op == "has":
             return AE.id.in_(select(assoc.c.execution_id))
-        if op == "wild":
-            sub = sub.where(_wild(DataSource.name, values[0]["s"]))
-        else:
-            sub = sub.where(or_(*[_ci_eq(DataSource.name, v["s"]) for v in values]))
-        return AE.id.in_(sub)
+        named = _named(DataSource.name, op, values)
+        sub = select(assoc.c.execution_id).join(DataSource, DataSource.id == assoc.c.data_source_id).where(named)
+        return or_(AE.id.in_(sub), _call_on_agent(DataSource.id.in_(select(DataSource.id).where(named)), ctx))
+
+    if field == "folder":
+        if op == "has":
+            return AE.starting_folder_id.isnot(None)
+        tree = _folder_tree(op, values)
+        in_tree = select(tree.c.id)
+        agents_in = select(DataSource.id).where(DataSource.folder_id.in_(in_tree))
+        linked = select(assoc.c.execution_id).where(assoc.c.data_source_id.in_(agents_in))
+        # IS NOT NULL first: a run that started in no folder is then false, not
+        # unknown, so -folder: keeps it.
+        started_in = and_(AE.starting_folder_id.isnot(None), AE.starting_folder_id.in_(in_tree))
+        return or_(started_in, AE.id.in_(linked), _call_on_agent(DataSource.id.in_(agents_in), ctx))
 
     if field == "platform":
         if op == "has":
@@ -429,6 +479,23 @@ def _is_tool_term(node: dict) -> bool:
     return node["t"] == "term" and F.resolve(node["field"]).entity == F.TOOL
 
 
+def is_call_group(node: dict) -> bool:
+    """An AND/OR group whose every leaf is a tool term (no run term, no text)."""
+    if node["t"] == "term":
+        return _is_tool_term(node)
+    if node["t"] in ("and", "or"):
+        return all(is_call_group(c) for c in node["c"])
+    return False
+
+
+def _call_group(node: dict, ctx: CompileContext):
+    """A call group as one condition on the call row (``tool_executions``)."""
+    if node["t"] == "term":
+        return _tool_condition(node, ctx)
+    parts = [_call_group(c, ctx) for c in node["c"]]
+    return and_(*parts) if node["t"] == "and" else or_(*parts)
+
+
 # ---------------------------------------------------------------------------
 # Bare text
 # ---------------------------------------------------------------------------
@@ -516,6 +583,11 @@ def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:
         return []
     nodes = root["c"] if root["t"] == "and" else [root]
     out = [_tool_condition(n, ctx) for n in nodes if _is_tool_term(n)]
+    if ctx.chat_source:
+        # A group made only of tool terms names one call too:
+        # tool:execute_mcp (tool.output:a OR tool.output:b) returns the calls
+        # whose result says a or b, not every call of a run where one did.
+        out += [_call_group(n, ctx) for n in nodes if n["t"] in ("or", "and") and is_call_group(n)]
     for n in nodes:
         if ctx.chat_source and n["t"] == "text" and is_id(n["s"]):
             # A bare id on tool_calls returns the call it names; an id of the
