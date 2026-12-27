@@ -2606,9 +2606,15 @@ class StreamingCodeExecutor:
                 # schema still showed them, and the code failed with a bare
                 # KeyError on their key. Accepted risk: code may carry values
                 # read from a protected client into the text of a query to an
-                # unprotected one. Files, helpers, HTTP and earlier steps stay
+                # unprotected one. Helpers, HTTP and earlier steps stay
                 # withheld below.
-                excel_files = []
+                #
+                # Files stay too. They are the run's own inputs, which the
+                # agent's read_file already shows the model, and the
+                # workspace-wide hold on them was lifted (holdoff01). Emptying
+                # the list here broke every protected run that used a file: the
+                # prompt still named excel_files[0], so the code failed with a
+                # bare IndexError and the agent retried as if the engine broke.
                 loadables = ({"steps": {}, "entities": loadables.protected_entities}
                              if isinstance(loadables, ViewerLoadables) else None)
             elif isinstance(loadables, ViewerLoadables):
