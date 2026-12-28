@@ -399,8 +399,9 @@ class StepService:
                 )
                 db_clients.update(ds_clients)
 
-        excel_files = ctx.files
         code = step.code
+        from app.services.step_files import files_for_code
+        excel_files = await files_for_code(db, step, code, ctx.files, lambda: ctx.data_sources)
 
         # Pre-resolve any load_step()/load_entity() refs in the saved code.
         from app.ai.code_execution.loadables import resolve_loadables_for_code, load_step_settings

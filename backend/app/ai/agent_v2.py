@@ -14482,6 +14482,7 @@ class AgentV2:
                             data_model=merged,
                             parameters=tool_output.get("parameters"),
                             applied_params=tool_output.get("applied_params"),
+                            source_files=tool_output.get("source_files"),
                             status="success",
                         )
 
