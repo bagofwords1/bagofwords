@@ -144,3 +144,61 @@ def test_service_account_keys_are_not_affected(test_client, org_with_member):
     )
     assert key.status_code == 200, key.text
     assert _key_authenticates(test_client, key.json()["key"], org_id)
+
+
+# ---------------------------------------------------------------------------
+# Org setting api_key_max_lifetime_days: how long a new personal key may live
+# ---------------------------------------------------------------------------
+
+def _set_max_lifetime(test_client, token, org_id, days: int):
+    res = test_client.put("/api/organization/settings", json={"config": {"api_key_max_lifetime_days": days}},
+                          headers=_hdr(token, org_id))
+    assert res.status_code == 200, res.text
+
+
+def _create_key_expiring(test_client, token, org_id, days):
+    from datetime import datetime, timedelta, timezone
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+    return test_client.post("/api/api_keys", json={"name": "k", "expires_at": expires_at},
+                            headers=_hdr(token, org_id))
+
+
+def _days_left(key_json) -> float:
+    from datetime import datetime, timezone
+    expires_at = datetime.fromisoformat(key_json["expires_at"].replace("Z", "+00:00"))
+    return (expires_at - datetime.now(timezone.utc)).total_seconds() / 86400
+
+
+@pytest.mark.e2e
+def test_keys_may_live_forever_unless_the_org_sets_a_maximum(test_client, org_with_member):
+    admin_token, member_token, org_id = org_with_member
+
+    assert _create_key(test_client, member_token, org_id).json()["expires_at"] is None
+    assert _create_key_expiring(test_client, member_token, org_id, 2000).status_code == 200
+    policy = test_client.get("/api/api_keys/policy", headers=_hdr(member_token, org_id)).json()
+    assert policy["max_lifetime_days"] is None
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("limit", [30, 365])
+def test_new_keys_cannot_outlive_the_org_maximum(limit, test_client, org_with_member):
+    admin_token, member_token, org_id = org_with_member
+    forever = _create_key(test_client, member_token, org_id).json()
+    _set_max_lifetime(test_client, admin_token, org_id, limit)
+
+    policy = test_client.get("/api/api_keys/policy", headers=_hdr(member_token, org_id)).json()
+    assert policy["max_lifetime_days"] == limit
+
+    for token in (admin_token, member_token):  # the limit binds admins too
+        # No expiry asked for: the key gets the longest one allowed.
+        assert abs(_days_left(_create_key(test_client, token, org_id).json()) - limit) < 0.01
+        shorter = _create_key_expiring(test_client, token, org_id, limit / 2)
+        assert shorter.status_code == 200, shorter.text
+        assert abs(_days_left(shorter.json()) - limit / 2) < 0.01
+
+        refused = _create_key_expiring(test_client, token, org_id, limit + 1)
+        assert refused.status_code == 400
+        assert refused.json()["error_code"] == "api_key.lifetime_too_long"
+
+    # A key from before the limit keeps the expiry it was created with.
+    assert _key_authenticates(test_client, forever["key"], org_id)

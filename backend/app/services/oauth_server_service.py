@@ -468,6 +468,45 @@ class OAuthServerService:
             return None
         return user, organization
 
+    async def _connection_lifetime(
+        self,
+        db: AsyncSession,
+        organization_id: str,
+        scope: str,
+        issued_at: datetime,
+        signed_in_until: Optional[datetime] = None,
+    ) -> Tuple[timedelta, datetime]:
+        """(access-token lifetime, when the refresh token stops working).
+
+        Default: 365 days that restart on every refresh. With the organization
+        setting ``mcp_token_lifetime_days`` (Admin > Security) the connection
+        lasts that long from the sign-in and no longer: a refresh keeps the
+        end it inherited (``signed_in_until``) instead of pushing it out, so
+        the person connects again when it passes. App-capable tokens keep
+        their own short access lifetime either way.
+        """
+        from app.services.access_lifetime import mcp_token_lifetime
+
+        access_lifetime = _access_token_lifetime(scope)
+        limit = await mcp_token_lifetime(db, organization_id)
+        if limit is None:
+            return access_lifetime, issued_at + REFRESH_TOKEN_LIFETIME
+        end = issued_at + limit
+        if signed_in_until is not None:
+            end = min(end, signed_in_until)
+        return min(access_lifetime, limit), end
+
+    async def _past_connection_lifetime(self, db: AsyncSession, token_record: OAuthAccessToken) -> bool:
+        """Whether a token issued before the organization shortened
+        ``mcp_token_lifetime_days`` has outlived the new limit. Checked on use,
+        so lowering the setting reaches tokens that are already out."""
+        from app.services.access_lifetime import mcp_token_lifetime
+
+        if "app" in (token_record.scope or "").split() or token_record.host_application_id:
+            return False
+        limit = await mcp_token_lifetime(db, token_record.organization_id)
+        return limit is not None and datetime.utcnow() - token_record.created_at > limit
+
     # ── Authorization code ─────────────────────────────────────────
 
     async def create_authorization_code(
@@ -585,16 +624,18 @@ class OAuthServerService:
         refresh_token, refresh_hash = _generate_token(REFRESH_TOKEN_PREFIX)
 
         issued_at = datetime.utcnow()
-        access_lifetime = _access_token_lifetime(auth_code.scope)
+        access_lifetime, refresh_expires_at = await self._connection_lifetime(
+            db, auth_code.organization_id, auth_code.scope, issued_at
+        )
         token_record = OAuthAccessToken(
             token_hash=access_hash,
             client_id=client_id,
             user_id=auth_code.user_id,
             organization_id=auth_code.organization_id,
             scope=auth_code.scope,
-            expires_at=issued_at + access_lifetime,
+            expires_at=min(issued_at + access_lifetime, refresh_expires_at),
             refresh_token_hash=refresh_hash,
-            refresh_expires_at=issued_at + REFRESH_TOKEN_LIFETIME,
+            refresh_expires_at=refresh_expires_at,
             created_at=issued_at,
             updated_at=issued_at,
         )
@@ -604,7 +645,7 @@ class OAuthServerService:
         return {
             "access_token": access_token,
             "token_type": "Bearer",
-            "expires_in": int(access_lifetime.total_seconds()),
+            "expires_in": int((token_record.expires_at - issued_at).total_seconds()),
             "refresh_token": refresh_token,
             "scope": auth_code.scope,
         }
@@ -671,16 +712,19 @@ class OAuthServerService:
         new_refresh, new_refresh_hash = _generate_token(REFRESH_TOKEN_PREFIX)
 
         issued_at = datetime.utcnow()
-        access_lifetime = _access_token_lifetime(token_record.scope)
+        access_lifetime, refresh_expires_at = await self._connection_lifetime(
+            db, token_record.organization_id, token_record.scope, issued_at,
+            signed_in_until=token_record.refresh_expires_at,
+        )
         new_record = OAuthAccessToken(
             token_hash=new_access_hash,
             client_id=client_id,
             user_id=token_record.user_id,
             organization_id=token_record.organization_id,
             scope=token_record.scope,
-            expires_at=issued_at + access_lifetime,
+            expires_at=min(issued_at + access_lifetime, refresh_expires_at),
             refresh_token_hash=new_refresh_hash,
-            refresh_expires_at=issued_at + REFRESH_TOKEN_LIFETIME,
+            refresh_expires_at=refresh_expires_at,
             created_at=issued_at,
             updated_at=issued_at,
         )
@@ -690,7 +734,7 @@ class OAuthServerService:
         return {
             "access_token": new_access,
             "token_type": "Bearer",
-            "expires_in": int(access_lifetime.total_seconds()),
+            "expires_in": int((new_record.expires_at - issued_at).total_seconds()),
             "refresh_token": new_refresh,
             "scope": token_record.scope,
         }
@@ -758,6 +802,8 @@ class OAuthServerService:
         if not subject:
             return None
         user, organization = subject
+        if await self._past_connection_lifetime(db, token_record):
+            return None
 
         now = datetime.utcnow()
         if (

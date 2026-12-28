@@ -4270,7 +4270,11 @@
           "announceNewReportDesc": "Cuando un mensaje inicia un nuevo informe de conversación, el bot responde con un mensaje \"He iniciado un nuevo informe de conversación\" con un enlace. Desactívalo para omitir ese mensaje.",
           "announceNewReportEnabled": "Anuncio de nuevos informes activado",
           "announceNewReportDisabled": "Anuncio de nuevos informes desactivado",
-          "loading": "Cargando…"
+          "loading": "Cargando…",
+          "reverifyTitle": "Reverificación",
+          "reverifyNever": "Nunca se pide a las personas vinculadas que vuelvan a iniciar sesión.",
+          "reverifyEvery": "Las personas vinculadas vuelven a iniciar sesión cada {n} días.",
+          "reverifyChange": "Cambiar en Seguridad"
         },
         "slack": {
           "title": "Integración con Slack",
@@ -6554,7 +6558,44 @@
       "description": "Envía un correo a los propietarios de paneles y a los administradores de agentes cuando un cambio de esquema rompe o cambia un panel publicado. Las notificaciones en la app están siempre activas.",
       "saveError": "No se pudo guardar la configuración de alertas de paneles."
     },
-    "brandingTab": "Marca"
+    "brandingTab": "Marca",
+    "securityTab": "Seguridad",
+    "securityPage": {
+      "subtitle": "Cuánto tiempo permanecen las personas con la sesión iniciada antes de tener que volver a iniciarla.",
+      "webTitle": "Inicio de sesión web",
+      "sessionLabel": "Duración de la sesión",
+      "sessionHint": "Las personas vuelven a iniciar sesión pasado este tiempo. Se aplica desde su próximo inicio de sesión.",
+      "channelsTitle": "Canales de chat",
+      "channelsHint": "Cada cuánto una persona vinculada debe volver a demostrar quién es. Hasta que lo haga, el bot no le responde.",
+      "channelPrompt": "La persona recibe un enlace de inicio de sesión en la conversación.",
+      "channelSilent": "Se comprueba con el correo del espacio de trabajo, sin aviso si sigue coincidiendo.",
+      "apiKeysTitle": "Claves de API",
+      "apiKeyLabel": "Duración máxima de la clave",
+      "apiKeyHint": "Las nuevas claves personales deben caducar dentro de este plazo. Las existentes conservan su caducidad actual.",
+      "connectedTitle": "Aplicaciones conectadas",
+      "mcpLabel": "Duración del inicio de sesión del conector",
+      "mcpHint": "Cuánto dura una conexión MCP u OAuth antes de que la persona vuelva a conectarse.",
+      "removalNote": "Las personas eliminadas o desactivadas pierden el acceso de inmediato, sea cual sea esta configuración.",
+      "save": "Guardar cambios",
+      "saved": "Configuración de seguridad guardada",
+      "defaultOption": "{value} (predeterminado)",
+      "never": "Nunca",
+      "noLimit": "Sin límite",
+      "mcpRenewed": "365 días, se renueva con el uso",
+      "oneHour": "1 hora",
+      "hours": "{n} horas",
+      "oneDay": "1 día",
+      "days": "{n} días",
+      "everyDay": "Cada día",
+      "everyDays": "Cada {n} días",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "Correo electrónico"
+      }
+    }
   },
   "sandbox": {
     "stepStatus": {
@@ -8387,7 +8428,8 @@
     "harness.decision_limit": "Aquí se pueden definir como máximo {limit} decisiones",
     "harness.decision_target_invalid": "Elige {what} de esta organización",
     "organization.notify_domain_invalid": "«{domain}» no es un dominio válido.",
-    "organization.notify_domains_required": "Añade al menos un dominio antes de activarlo."
+    "organization.notify_domains_required": "Añade al menos un dominio antes de activarlo.",
+    "api_key.lifetime_too_long": "Esta organización permite claves de API de hasta {days} días."
   },
   "email": {
     "dashboardShare": {
@@ -9960,7 +10002,14 @@
       "toastDeleteFailed": "No se pudo eliminar la clave API",
       "disabledTitle": "Las claves de API personales están desactivadas",
       "disabledBody": "El administrador de tu organización desactivó las claves de API personales. No puedes crear claves nuevas y las claves de abajo no funcionan hasta que un administrador las vuelva a activar. Aún puedes eliminarlas.",
-      "inactive": "Inactiva"
+      "inactive": "Inactiva",
+      "expiresLabel": "Caduca",
+      "expiresNever": "Nunca",
+      "expiresInDays": "En {n} días",
+      "maxLifetimeNote": "Tu organización permite claves de hasta {n} días.",
+      "noExpiry": "Sin caducidad",
+      "expiresOn": "Caduca el {date}",
+      "expiredOn": "Caducó el {date}"
     },
     "memory": {
       "title": "Memoria",

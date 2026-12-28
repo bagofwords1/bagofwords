@@ -30,6 +30,7 @@ from io import BytesIO
 from app.ee.audit.service import audit_service
 from app.core.telemetry import telemetry
 from app.data_sources.fast import limits as fast_limits
+from app.services import access_lifetime
 from app.ai.data_preview import PREVIEW_CELL_CHARS_MAX, PREVIEW_CELL_CHARS_MIN, PREVIEW_CELL_CHARS_SETTING
 
 from typing import TYPE_CHECKING
@@ -532,6 +533,14 @@ class OrganizationSettingsService:
                             )
                         # Normalize so a {'value': N} payload is stored as the bare int.
                         value_update = new_value
+                    # Sign-in lifetimes (Admin > Security): plain ints, refused
+                    # rather than clamped (app/services/access_lifetime.py).
+                    if key in access_lifetime.BOUNDS:
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        try:
+                            value_update = access_lifetime.validate(key, new_value)
+                        except ValueError as e:
+                            raise HTTPException(status_code=400, detail=str(e))
                     # Custom-table limits: whole numbers inside the ranges in
                     # fast/limits.py. Refused rather than clamped so the admin
                     # sees that the value they typed is not the one in force.

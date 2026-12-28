@@ -32,6 +32,9 @@ class PlatformAdapter(ABC):
         pass
     
     @abstractmethod
-    async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
-        """Send verification message to user"""
+    async def send_verification_message(self, channel_id: str, email: str, token: str, reverify: bool = False) -> bool:
+        """Send the sign-in link that binds this chat identity to an account.
+
+        ``reverify``: the person was linked before and has to sign in again
+        (the organization's re-verification period passed)."""
         pass

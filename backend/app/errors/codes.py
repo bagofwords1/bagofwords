@@ -42,6 +42,7 @@ class ErrorCode(str, Enum):
     ACCOUNT_DISABLED = "account.disabled"
     API_KEY_INVALID = "api_key.invalid"
     API_KEY_DISABLED_BY_ORG = "api_key.disabled_by_org"
+    API_KEY_LIFETIME_TOO_LONG = "api_key.lifetime_too_long"
     VERIFICATION_INVALID = "verification.invalid"
 
     # Harnesses

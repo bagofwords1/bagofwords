@@ -3678,7 +3678,11 @@
           "announceNewReportDesc": "عندما تبدأ رسالة تقرير محادثة جديدًا، يرد البوت برسالة \"لقد بدأت تقرير محادثة جديدًا\" مع رابط إليه. أوقف التفعيل لتخطي هذه الرسالة.",
           "announceNewReportEnabled": "تم تفعيل الإعلان عن التقارير الجديدة",
           "announceNewReportDisabled": "تم إيقاف الإعلان عن التقارير الجديدة",
-          "loading": "جارٍ التحميل…"
+          "loading": "جارٍ التحميل…",
+          "reverifyTitle": "إعادة التحقق",
+          "reverifyNever": "لا يُطلب من الأشخاص المرتبطين تسجيل الدخول مجددًا أبدًا.",
+          "reverifyEvery": "يسجّل الأشخاص المرتبطون الدخول مجددًا كل {n} يومًا.",
+          "reverifyChange": "التغيير من الأمان"
         },
         "slack": {
           "title": "تكامل Slack",
@@ -5530,6 +5534,43 @@
     "brandingTab": "الهوية البصرية",
     "adminPages": {
       "branding": "امنح مساحة العمل ألوان مؤسستك وخطها وصفحتها الرئيسية. يسري على جميع الأعضاء."
+    },
+    "securityTab": "الأمان",
+    "securityPage": {
+      "subtitle": "المدة التي يبقى فيها الأشخاص مسجّلين الدخول قبل أن يُطلب منهم تسجيل الدخول مجددًا.",
+      "webTitle": "تسجيل الدخول عبر الويب",
+      "sessionLabel": "مدة جلسة تسجيل الدخول",
+      "sessionHint": "يسجّل الأشخاص الدخول مجددًا بعد هذه المدة. يسري من تسجيل دخولهم التالي.",
+      "channelsTitle": "قنوات المحادثة",
+      "channelsHint": "عدد المرات التي يجب أن يثبت فيها الشخص المرتبط هويته مجددًا. وحتى يفعل ذلك لا يجيبه البوت.",
+      "channelPrompt": "يتلقى الشخص رابط تسجيل دخول في المحادثة.",
+      "channelSilent": "يُتحقق منه مقابل بريد مساحة العمل، دون طلب إذا كان لا يزال مطابقًا.",
+      "apiKeysTitle": "مفاتيح API",
+      "apiKeyLabel": "أقصى مدة لصلاحية المفتاح",
+      "apiKeyHint": "يجب أن تنتهي صلاحية المفاتيح الشخصية الجديدة خلال هذه المدة. تحتفظ المفاتيح الحالية بتاريخ انتهائها.",
+      "connectedTitle": "التطبيقات المتصلة",
+      "mcpLabel": "مدة تسجيل دخول الموصّل",
+      "mcpHint": "المدة التي يستمر فيها اتصال MCP أو OAuth قبل أن يعيد الشخص الاتصال.",
+      "removalNote": "يفقد الأشخاص الذين أُزيلوا أو عُطّلوا الوصول فورًا، أيًّا كانت الإعدادات هنا.",
+      "save": "حفظ التغييرات",
+      "saved": "تم حفظ إعدادات الأمان",
+      "defaultOption": "{value} (افتراضي)",
+      "never": "أبدًا",
+      "noLimit": "بلا حد",
+      "mcpRenewed": "365 يومًا، تتجدد عند الاستخدام",
+      "oneHour": "ساعة واحدة",
+      "hours": "{n} ساعة",
+      "oneDay": "يوم واحد",
+      "days": "{n} يومًا",
+      "everyDay": "كل يوم",
+      "everyDays": "كل {n} يومًا",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "البريد الإلكتروني"
+      }
     }
   },
   "data": {
@@ -6661,7 +6702,8 @@
     "harness.decision_limit": "يمكن تحديد {limit} قرارات كحد أقصى هنا",
     "harness.decision_target_invalid": "اختر {what} من هذه المؤسسة",
     "organization.notify_domain_invalid": "\"{domain}\" ليس نطاقًا صالحًا.",
-    "organization.notify_domains_required": "أضف نطاقًا واحدًا على الأقل قبل التفعيل."
+    "organization.notify_domains_required": "أضف نطاقًا واحدًا على الأقل قبل التفعيل.",
+    "api_key.lifetime_too_long": "تسمح هذه المؤسسة بمفاتيح API لمدة تصل إلى {days} يومًا."
   },
   "email": {
     "dashboardShare": {
@@ -8121,7 +8163,14 @@
       "toastGenerated": "تم إنشاء مفتاح API",
       "toastGenerateFailed": "فشل إنشاء مفتاح API",
       "toastDeleted": "تم حذف مفتاح API",
-      "toastDeleteFailed": "فشل حذف مفتاح API"
+      "toastDeleteFailed": "فشل حذف مفتاح API",
+      "expiresLabel": "تنتهي",
+      "expiresNever": "أبدًا",
+      "expiresInDays": "بعد {n} يومًا",
+      "maxLifetimeNote": "تسمح مؤسستك بمفاتيح لمدة تصل إلى {n} يومًا.",
+      "noExpiry": "بلا انتهاء",
+      "expiresOn": "تنتهي في {date}",
+      "expiredOn": "انتهت في {date}"
     },
     "memory": {
       "title": "الذاكرة",

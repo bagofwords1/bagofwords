@@ -3678,7 +3678,11 @@
           "announceNewReportDesc": "Quando uma mensagem inicia um novo relatório de conversa, o bot responde com uma mensagem \"Iniciei um novo relatório de conversa\" com um link. Desative para pular essa mensagem.",
           "announceNewReportEnabled": "Anúncio de novos relatórios ativado",
           "announceNewReportDisabled": "Anúncio de novos relatórios desativado",
-          "loading": "Carregando…"
+          "loading": "Carregando…",
+          "reverifyTitle": "Reverificação",
+          "reverifyNever": "As pessoas vinculadas nunca são solicitadas a entrar novamente.",
+          "reverifyEvery": "As pessoas vinculadas entram novamente a cada {n} dias.",
+          "reverifyChange": "Alterar em Segurança"
         },
         "slack": {
           "title": "Integração com Slack",
@@ -5530,6 +5534,43 @@
     "brandingTab": "Marca",
     "adminPages": {
       "branding": "Dê ao espaço de trabalho as cores, a fonte e a página inicial da sua organização. Vale para todos os membros."
+    },
+    "securityTab": "Segurança",
+    "securityPage": {
+      "subtitle": "Por quanto tempo as pessoas permanecem conectadas antes de precisarem entrar novamente.",
+      "webTitle": "Login na web",
+      "sessionLabel": "Duração da sessão",
+      "sessionHint": "As pessoas entram novamente após esse tempo. Vale a partir do próximo login.",
+      "channelsTitle": "Canais de chat",
+      "channelsHint": "Com que frequência uma pessoa vinculada precisa comprovar novamente quem é. Até lá, o bot não responde.",
+      "channelPrompt": "A pessoa recebe um link de login na conversa.",
+      "channelSilent": "Verificado com o e-mail do workspace, sem solicitação quando ainda coincide.",
+      "apiKeysTitle": "Chaves de API",
+      "apiKeyLabel": "Duração máxima da chave",
+      "apiKeyHint": "Novas chaves pessoais devem expirar dentro desse prazo. As chaves existentes mantêm a validade atual.",
+      "connectedTitle": "Aplicativos conectados",
+      "mcpLabel": "Duração do login do conector",
+      "mcpHint": "Quanto tempo dura uma conexão MCP ou OAuth antes de a pessoa se conectar novamente.",
+      "removalNote": "Pessoas removidas ou desativadas perdem o acesso imediatamente, independentemente do que for definido aqui.",
+      "save": "Salvar alterações",
+      "saved": "Configurações de segurança salvas",
+      "defaultOption": "{value} (padrão)",
+      "never": "Nunca",
+      "noLimit": "Sem limite",
+      "mcpRenewed": "365 dias, renovado com o uso",
+      "oneHour": "1 hora",
+      "hours": "{n} horas",
+      "oneDay": "1 dia",
+      "days": "{n} dias",
+      "everyDay": "Todos os dias",
+      "everyDays": "A cada {n} dias",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "E-mail"
+      }
     }
   },
   "data": {
@@ -6661,7 +6702,8 @@
     "harness.decision_limit": "Aqui podem ser definidas no máximo {limit} decisões",
     "harness.decision_target_invalid": "Escolha {what} desta organização",
     "organization.notify_domain_invalid": "\"{domain}\" não é um domínio válido.",
-    "organization.notify_domains_required": "Adicione pelo menos um domínio antes de ativar."
+    "organization.notify_domains_required": "Adicione pelo menos um domínio antes de ativar.",
+    "api_key.lifetime_too_long": "Esta organização permite chaves de API por até {days} dias."
   },
   "email": {
     "dashboardShare": {
@@ -8121,7 +8163,14 @@
       "toastGenerated": "Chave de API gerada",
       "toastGenerateFailed": "Falha ao gerar a chave de API",
       "toastDeleted": "Chave de API excluída",
-      "toastDeleteFailed": "Falha ao excluir a chave de API"
+      "toastDeleteFailed": "Falha ao excluir a chave de API",
+      "expiresLabel": "Expira",
+      "expiresNever": "Nunca",
+      "expiresInDays": "Em {n} dias",
+      "maxLifetimeNote": "Sua organização permite chaves por até {n} dias.",
+      "noExpiry": "Sem validade",
+      "expiresOn": "Expira em {date}",
+      "expiredOn": "Expirou em {date}"
     },
     "memory": {
       "title": "Memória",

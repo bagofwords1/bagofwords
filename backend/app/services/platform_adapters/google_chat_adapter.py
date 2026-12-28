@@ -223,7 +223,7 @@ class GoogleChatAdapter(PlatformAdapter):
         subscription is the trust boundary."""
         return True
 
-    async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
+    async def send_verification_message(self, channel_id: str, email: str, token: str, reverify: bool = False) -> bool:
         base_url = settings.bow_config.base_url
         verification_url = f"{base_url}/settings/integrations/verify/{token}"
         text = (

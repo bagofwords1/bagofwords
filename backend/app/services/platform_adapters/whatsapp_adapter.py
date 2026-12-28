@@ -415,14 +415,21 @@ class WhatsAppAdapter(PlatformAdapter):
             logger.info(f"Error verifying WhatsApp signature: {e}")
             return False
 
-    async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
+    async def send_verification_message(self, channel_id: str, email: str, token: str, reverify: bool = False) -> bool:
         base_url = settings.bow_config.base_url
         verification_url = f"{base_url}/settings/integrations/verify/{token}"
-        text = (
-            "Account Verification Required\n\n"
-            "To start using this bot, please verify your account by opening "
-            f"this link:\n{verification_url}"
-        )
+        if reverify:
+            text = (
+                "Please sign in again\n\n"
+                "For your security, confirm your account to keep chatting. "
+                f"Open this link (it works for 1 hour):\n{verification_url}"
+            )
+        else:
+            text = (
+                "Account Verification Required\n\n"
+                "To start using this bot, please verify your account by opening "
+                f"this link (it works for 1 hour):\n{verification_url}"
+            )
         return await self.send_response({"to": channel_id, "text": text})
 
     # ---------- convenience methods used by the manager / notification pipeline ----------

@@ -150,6 +150,15 @@
           </UButton>
         </div>
       </div>
+
+      <!-- Re-verification of linked people (org-wide; edited on Admin > Security) -->
+      <div class="bg-gray-50 dark:bg-gray-900 rounded-lg p-4 mt-4" data-testid="whatsapp-reverify">
+        <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.integrations.channels.common.reverifyTitle') }}</h3>
+        <p class="text-xs text-gray-500 dark:text-gray-400">
+          {{ reverifyDays ? $t('settings.integrations.channels.common.reverifyEvery', { n: reverifyDays }) : $t('settings.integrations.channels.common.reverifyNever') }}
+          <NuxtLink to="/settings/security" class="text-blue-600 hover:underline">{{ $t('settings.integrations.channels.common.reverifyChange') }}</NuxtLink>
+        </p>
+      </div>
     </div>
 
     <!-- Voice messages (org-wide): which transcription model reads them -->
@@ -342,7 +351,7 @@ async function loadUsers(id: string) {
 }
 
 // ---- Session staleness (org-wide; the backend default for WhatsApp is 24 h) ----
-const { sessionMaxAgeHours, savingSessionMaxAge, loadOrgSettings, saveSessionMaxAge } = useChannelOrgSettings('whatsapp', 24)
+const { sessionMaxAgeHours, savingSessionMaxAge, reverifyDays, loadOrgSettings, saveSessionMaxAge } = useChannelOrgSettings('whatsapp', 24)
 
 // ---- Voice messages (org-wide): the transcription model, "off", or automatic ----
 const K = 'settings.integrations.channels.whatsapp'
