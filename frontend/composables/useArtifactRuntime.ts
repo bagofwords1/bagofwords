@@ -279,6 +279,12 @@ export function useArtifactRuntime(getContext: () => RuntimeContext) {
             case 'archive': path=`/conversations${conv}`; verb='DELETE'; break
             case 'messages': path=`/conversations${conv}/messages${query({limit:a.limit,before:a.before})}`; verb='GET'; break
             case 'stop': path=`/conversations${conv}/messages/${segment(a.messageId)}/stop`; break
+            // The viewer's thumbs up / down on an answer; anything else takes it back.
+            case 'feedback':
+              path=`/conversations${conv}/messages/${segment(a.messageId)}/feedback`
+              if (a.direction === 1 || a.direction === -1) { verb='PUT'; body=JSON.stringify({direction:a.direction,message:a.direction === -1 && typeof a.message === 'string' ? a.message.slice(0,2000) : null}) }
+              else verb='DELETE'
+              break
             default: throw new Error('Unsupported operation')
           }
           if (!conv && !['policy','list','create'].includes(a.op)) throw new Error('Invalid conversation')

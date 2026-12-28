@@ -7,11 +7,11 @@ policy is in services/artifact_conversations.py (independent of the chat bubble)
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.embed_auth import viewer_optional
@@ -28,6 +28,7 @@ router = APIRouter(prefix="/artifacts/{artifact_id}/runtime/conversations", tags
 MESSAGES_PER_MINUTE = 6            # per viewer per artifact
 ORG_MESSAGES_PER_MINUTE = 60       # per organization, all artifacts
 READS_PER_MINUTE = 240
+FEEDBACK_PER_MINUTE = 60          # votes per viewer per artifact
 
 
 class ConversationCreate(BaseModel):
@@ -53,6 +54,20 @@ class ApprovalAnswer(BaseModel):
     approved: StrictBool
 
 
+class FeedbackSet(BaseModel):
+    direction: Literal[1, -1]
+    # What went wrong: kept for a thumbs down only.
+    message: Optional[str] = Field(default=None, max_length=conversations.MAX_FEEDBACK_MESSAGE)
+
+    @field_validator("direction", mode="before")
+    @classmethod
+    def _a_number(cls, value):
+        # True equals 1: a boolean must not read as a thumbs up.
+        if isinstance(value, bool):
+            raise ValueError("direction must be 1 or -1")
+        return value
+
+
 def _approvals(request: Request) -> bool:
     return artifact_approvals.allowed(getattr(request.state, "embed", None))
 
@@ -64,6 +79,8 @@ async def _viewer(artifact_id: str, request: Request, db: AsyncSession, user: Op
     if category == "send":
         await admit(db, [str(artifact.id), str(user.id), "conversation"], MESSAGES_PER_MINUTE)
         await admit(db, [str(organization.id), "conversation"], ORG_MESSAGES_PER_MINUTE)
+    elif category == "feedback":
+        await admit(db, [str(artifact.id), str(user.id), "conversation-feedback"], FEEDBACK_PER_MINUTE)
     else:
         await admit(db, [str(artifact.id), str(user.id), "conversation-read"], READS_PER_MINUTE)
     return artifact, release, organization, user
@@ -190,3 +207,25 @@ async def stop_message(artifact_id: str, conversation_id: str, message_id: str, 
         raise AppError.not_found(ErrorCode.CONVERSATION_NOT_FOUND, "Message not found")
     completion = await CompletionService().update_completion_sigkill(db, str(message_id), user, organization)
     return {"id": str(completion.id), "status": completion.status}
+
+
+@router.put("/{conversation_id}/messages/{message_id}/feedback")
+async def set_message_feedback(artifact_id: str, conversation_id: str, message_id: str, body: FeedbackSet,
+                               request: Request, db: AsyncSession = Depends(get_async_db),
+                               user: Optional[User] = Depends(viewer_optional)):
+    """The viewer's thumbs up (1) or down (-1) on an answer of their own
+    conversation, with a note on a thumbs down. A later vote replaces it."""
+    artifact, _, organization, user = await _viewer(artifact_id, request, db, user, "feedback")
+    thread = await conversations.own(db, artifact, user, conversation_id)
+    return await conversations.set_feedback(db, thread, organization, user, message_id,
+                                            direction=body.direction, message=body.message)
+
+
+@router.delete("/{conversation_id}/messages/{message_id}/feedback", status_code=204)
+async def clear_message_feedback(artifact_id: str, conversation_id: str, message_id: str, request: Request,
+                                 db: AsyncSession = Depends(get_async_db),
+                                 user: Optional[User] = Depends(viewer_optional)):
+    artifact, _, organization, user = await _viewer(artifact_id, request, db, user, "feedback")
+    thread = await conversations.own(db, artifact, user, conversation_id)
+    await conversations.clear_feedback(db, thread, organization, user, message_id)
+    return Response(status_code=204)
