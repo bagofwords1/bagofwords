@@ -614,5 +614,5 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => { document.removeEventListener('mousedown', onDocPointer); clearInterval(pollTimer); clearTimeout(searchTimer); clearTimeout(countsTimer) })
 
-defineExpose({ refresh: refreshLoaded, reset })
+defineExpose({ refresh: refreshLoaded, reset, editing })
 </script>

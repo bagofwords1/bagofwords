@@ -110,8 +110,10 @@ class BroadcastSampleOut(BaseModel):
 
 class CreateBroadcastOutput(BaseModel):
     success: bool
-    status: Literal["sending", "scheduled", "waiting_approval", "rejected", "timed_out", "invalid",
-                    "permission_denied", "disabled", "failed", "draft"]
+    # "sending", "scheduled", "rejected" and "timed_out" are only in results
+    # saved when the tool still waited for the answer.
+    status: Literal["awaiting_review", "waiting_approval", "invalid", "permission_denied", "disabled", "failed",
+                    "draft", "sending", "scheduled", "rejected", "timed_out"]
     message: Optional[str] = None
     broadcast_id: Optional[str] = None
     run_id: Optional[str] = None
