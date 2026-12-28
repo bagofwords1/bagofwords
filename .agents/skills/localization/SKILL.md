@@ -18,7 +18,10 @@ known to lag behind `en` (run the sync check below to see current drift).
 RTL (plugin whitelists `he/ar/fa/ur`).
 
 Hebrew vocabulary conventions: "הנחיות" (never "הוראות"), "גלריה" (never
-"לוח מחוונים"), "בדיקות איכות" (never "הערכות").
+"לוח מחוונים"), "בדיקות איכות" (never "הערכות"), "שיחה" for the report
+object — English "report" (never "דוח", which stays only for scheduled-report
+emails/notifications and external BI reports; "שיחה" is feminine, so adjectives
+and verbs agree).
 
 ## Resolution order (highest wins)
 

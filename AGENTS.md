@@ -133,7 +133,9 @@ Every catalog should have the same shape as `en.json`; a missing key falls
 back to English. Nothing in CI enforces this yet — run the sync check snippet
 in `docs/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
 "הנחיות" (never "הוראות"), "גלריה" (never "לוח מחוונים"),
-"בדיקות איכות" (never "הערכות").
+"בדיקות איכות" (never "הערכות"), "שיחה" for the report object (never "דוח",
+which stays only for scheduled-report emails/notifications and external BI
+reports).
 
 **End-to-end flow on login:**
 
