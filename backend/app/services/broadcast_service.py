@@ -899,6 +899,7 @@ class BroadcastService:
             ai_prompt = msg.get("ai_prompt") if _cfg(settings, "broadcast_allow_ai", True) else None
             subject = eng.render(msg.get("subject"), fields)
             short = ""
+            ai_wrote = False
             if body_col and facts.get(body_col):
                 body = str(facts.get(body_col))
                 subject = str(facts.get(subject_col) or subject)
@@ -928,11 +929,14 @@ class BroadcastService:
                 body = eng.render(msg.get("template"), fields, reply["body"]) if msg.get("template") else reply["body"]
                 subject = subject or reply["subject"] or b.title
                 short = reply.get("short_body") or ""
+                ai_wrote = eng.uses_ai_text(msg.get("template"))
             else:
                 body = eng.render(msg.get("template"), fields)
-            # Inline details are appended as a small table.
+            # Inline details are appended as a small table, unless the model
+            # wrote the message: it was given these rows and has already said
+            # what the instructions asked of them.
             for det in b.details or []:
-                if det["mode"] == "inline" and detail_rows.get(det["step_id"]):
+                if not ai_wrote and det["mode"] == "inline" and detail_rows.get(det["step_id"]):
                     table = eng.markdown_table(detail_rows[det["step_id"]], det["limit"])
                     if table and table not in body:
                         body = f"{body}\n\n{table}"

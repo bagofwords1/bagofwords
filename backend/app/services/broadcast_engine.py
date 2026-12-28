@@ -132,6 +132,12 @@ def template_fields(template: Optional[str]) -> List[str]:
     return [m.group(1).strip().lower() for m in _MERGE.finditer(template or "")]
 
 
+def uses_ai_text(template: Optional[str]) -> bool:
+    """Whether the model's text ends up in the message: it does with no
+    template, or one with an ``{{ai}}`` slot (see ``render``)."""
+    return not template or AI_SLOT in template_fields(template)
+
+
 def unknown_fields(template: Optional[str], columns: Iterable[str]) -> List[str]:
     known = {c.lower() for c in columns} | {"name", "email", "first_name", AI_SLOT}
     return sorted({f for f in template_fields(template) if f not in known})
