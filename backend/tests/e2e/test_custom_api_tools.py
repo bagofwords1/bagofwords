@@ -306,3 +306,117 @@ def test_custom_api_rejects_malformed_user_headers(
     assert refused.json()["error_code"] == "connection.user_headers_invalid"
     detail = test_client.get(f"/api/connections/{conn_id}", headers=headers).json()
     assert detail["config"]["header_injection"] == good
+
+
+# ── Health of a saved custom API ─────────────────────────────────────────────
+
+class _FakeApi:
+    """The HTTP boundary of a custom API: what its base URL answers the health
+    probe, and which Authorization headers the probe carried."""
+
+    def __init__(self, status=None, error=None, accepts=None):
+        self.status, self.error, self.accepts = status, error, accepts
+        self.authorizations = []
+
+    def __call__(self, *args, **kwargs):  # stands in for pinned_client(...)
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def head(self, url, headers=None):
+        from unittest.mock import MagicMock
+        authorization = (headers or {}).get("Authorization")
+        self.authorizations.append(authorization)
+        if self.error:
+            raise self.error
+        if self.accepts is not None:
+            return MagicMock(status_code=200 if authorization == self.accepts else 401)
+        return MagicMock(status_code=self.status)
+
+
+def _probe(api):
+    return patch("app.data_sources.clients.custom_api_client.pinned_client", api)
+
+
+def _health_checks(test_client, conn_id, headers, times, body=None):
+    results = []
+    for _ in range(times):
+        r = test_client.post(f"/api/connections/{conn_id}/test", headers=headers, json=body or {})
+        assert r.status_code == 200, r.text
+        results.append(r.json())
+    return results
+
+
+def _saved(test_client, conn_id, headers):
+    r = test_client.get(f"/api/connections/{conn_id}", headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("base_status", [400, 401, 403, 404])
+def test_custom_api_that_answers_stays_healthy(
+    base_status, test_client, create_custom_api_connection, create_user, login_user, whoami,
+):
+    """An API whose base URL answers with an error status, as one with no
+    resource there does, is reachable: repeated health checks keep it up."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    conn = create_custom_api_connection(user_token=token, org_id=org_id)
+
+    with _probe(_FakeApi(status=base_status)):
+        results = _health_checks(test_client, conn["id"], headers, times=5)
+
+    assert all(r["success"] and r["warning"] for r in results)
+    assert str(base_status) in results[-1]["message"]
+    saved = _saved(test_client, conn["id"], headers)
+    assert saved["is_active"] is True
+    assert saved["last_connection_status"] == "success"
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("outage", [{"status": 503}, {"error": RuntimeError("connection refused")}])
+def test_custom_api_that_does_not_answer_is_taken_down(
+    outage, test_client, create_custom_api_connection, create_user, login_user, whoami,
+):
+    """A server error or no answer at all is still an outage."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    conn = create_custom_api_connection(user_token=token, org_id=org_id)
+
+    with _probe(_FakeApi(**outage)):
+        results = _health_checks(test_client, conn["id"], headers, times=5)
+
+    assert not any(r["success"] or r["warning"] for r in results)
+    saved = _saved(test_client, conn["id"], headers)
+    assert saved["is_active"] is False
+    assert saved["last_connection_status"] == "not_connected"
+
+
+@pytest.mark.e2e
+def test_custom_api_edit_test_uses_saved_credentials(test_client, create_user, login_user, whoami):
+    """Testing unsaved settings of a saved connection with the credential
+    fields left blank signs in with the saved credentials."""
+    import base64
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    expected = "Basic " + base64.b64encode(b"svc-user:s3cret").decode()
+    api = _FakeApi(accepts=expected)
+    config = {"base_url": "https://api.example.com/v1", "auth_type": "basic", "endpoints": [
+        {"name": "create_item", "method": "POST", "path": "/items", "description": "Create", "parameters": []},
+    ]}
+    with _probe(api):
+        created = test_client.post("/api/connections", headers=headers, json={
+            "name": "Basic API", "type": "custom_api", "config": config,
+            "credentials": {"username": "svc-user", "password": "s3cret"}, "auth_policy": "system_only",
+        })
+        assert created.status_code == 200, created.text
+        edited = {**config, "base_url": "https://api.example.com/v2"}
+        result = _health_checks(test_client, created.json()["id"], headers, times=1, body={"config": edited})[0]
+
+    assert result["success"] is True and result["warning"] is False
+    assert api.authorizations[-1] == expected

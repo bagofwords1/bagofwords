@@ -936,6 +936,7 @@ async def test_connection(
         timings=result.get("timings"),
         details=result.get("details"),
         member_refused=bool(result.get("member_refused")),
+        warning=bool(result.get("warning")),
     )
 
 
