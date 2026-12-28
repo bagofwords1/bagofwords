@@ -106,6 +106,41 @@ def test_run_finishes_after_the_shared_session_rolls_back(test_client, provider,
     assert [t["status"] for t in later] == ["success"], blob[:3000]
 
 
+@pytest.mark.parametrize("training_report", ["folder"], indirect=True)
+def test_moving_folder_evals_is_refused_without_breaking_the_run(test_client, provider, training_report, caplog):
+    """Folder evals keep their suite. The refusal reaches the model per case."""
+    headers, report_id = training_report
+    folder_id = test_client.get(f"/api/reports/{report_id}", headers=headers).json()["agent_folder_id"]
+    url = f"/api/reports/{report_id}/completions"
+
+    def ask(content):
+        r = test_client.post(url, headers=headers, params={"background": False},
+                             json={"prompt": {"content": content, "mode": "training"}})
+        assert r.status_code == 200, r.text
+        turn = [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+        assert turn["status"] == "success", json.dumps(turn, default=str)[:3000]
+        return [b["tool_execution"] for b in turn["completion_blocks"] if b.get("tool_execution")]
+
+    provider.script = [
+        ("tool", "create_eval", {
+            "name": f"Case {i}", "destination": "folder", "folder_id": folder_id,
+            "prompt": {"content": f"Question {i}"},
+            "expectations": {"rules": [{"type": "tool.calls", "tool": "create_data", "min_calls": 1}]},
+        }) for i in range(2)
+    ] + [("text", "Created.")]
+    case_ids = [t["result_json"]["case_id"] for t in ask("Create two evals for this folder.")]
+
+    provider.script = [None] * len(provider.offered) + [
+        ("tool", "move_evals", {"case_ids": case_ids, "suite_name": "All evals", "create_if_missing": True}),
+        ("text", "Folder evals stay in the folder."),
+    ]
+    moves = ask("Put them under a single suite.")
+    assert [t["tool_name"] for t in moves] == ["move_evals"]
+    rejected = moves[0]["result_json"]["rejected"]
+    assert {r["case_id"]: r["reason"] for r in rejected} == {cid: "folder_suite" for cid in case_ids}
+    assert "loop iteration" not in caplog.text, "the run crashed and had to be rescued"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("training_report", ["attached"], indirect=True)
 async def test_reload_restores_agents_and_drops_only_deleted_ones(training_report):

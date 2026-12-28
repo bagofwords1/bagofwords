@@ -152,7 +152,8 @@ async def move_case(db, organization, user, case: TestCase, target: TestSuite) -
             db, str(organization.id), user, case_id, None, None, None, None, suite_id=str(target.id),
         )
     except HTTPException as e:
-        await db.rollback()
+        # No rollback: update_case refuses before it writes anything, and a
+        # rollback would expire every object the calling agent run holds.
         return MoveOutcome(
             case_id=case_id, ok=False, case_name=case.name,
             reason=_HTTP_REASONS.get(e.status_code, "refused"), message=str(e.detail),
