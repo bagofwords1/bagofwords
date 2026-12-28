@@ -936,9 +936,10 @@ class BroadcastService:
                     table = eng.markdown_table(detail_rows[det["step_id"]], det["limit"])
                     if table and table not in body:
                         body = f"{body}\n\n{table}"
-            d.subject = (subject or b.title)[:300]
+            body = eng.keep_minus_left(body)
+            d.subject = eng.keep_minus_left(subject or b.title)[:300]
             d.body = body
-            d.short_body = (short or eng.preview_line(body))[:200]
+            d.short_body = (eng.keep_minus_left(short) or eng.preview_line(body))[:200]
             d.generated_subject, d.generated_body = d.subject, d.body
 
         # Files: one per details input in file mode, this person's rows only.
@@ -1120,9 +1121,10 @@ class BroadcastService:
             if not d.edited:
                 body = eng.render(msg.get("template"), fields, ai_text) if msg.get("template") else (ai_text or "")
                 body = eng.render(body, fields)
-                d.subject = (eng.render(msg.get("subject"), fields) or ai_subject or b.title)[:300]
+                body = eng.keep_minus_left(body)
+                d.subject = eng.keep_minus_left(eng.render(msg.get("subject"), fields) or ai_subject or b.title)[:300]
                 d.body = body
-                d.short_body = (eng.render(short, fields) or eng.preview_line(body))[:200]
+                d.short_body = (eng.keep_minus_left(eng.render(short, fields)) or eng.preview_line(body))[:200]
                 d.generated_subject, d.generated_body = d.subject, d.body
             self._settle(d, eng.run_checks(subject=d.subject or "", body=d.body or "", reachable=bool(d.channel)))
             run.written += 1
@@ -1223,8 +1225,9 @@ class BroadcastService:
         if d.status not in (DELIVERY_DRAFTED, DELIVERY_PENDING, DELIVERY_FAILED):
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "This message can't be edited.")
         if subject is not None:
-            d.subject = subject[:300]
+            d.subject = eng.keep_minus_left(subject)[:300]
         if body is not None:
+            body = eng.keep_minus_left(body)
             d.body = body
             d.short_body = eng.preview_line(body)
         d.edited, d.edited_by_user_id = True, str(user.id)

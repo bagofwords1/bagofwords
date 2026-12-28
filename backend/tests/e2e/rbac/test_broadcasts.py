@@ -274,6 +274,30 @@ def test_an_edit_is_ready_as_written_and_an_emptied_message_fails_and_blocks_app
 
 
 @pytest.mark.e2e
+def test_a_negative_number_keeps_its_minus_on_the_left_in_hebrew(cast, test_client):
+    """Personal, same-for-everyone and hand-edited messages all carry the
+    direction marks, so every channel shows -36 and not 36-."""
+    marked = "\u200e-36\u200f"
+    c = cast()
+    h = _h(c["admin"]["token"], c["org"])
+    rows = [{**r, "gap": -36} for r in _quota_rows(c)]
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    personal = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                       message={"subject": "פער: {{gap}}", "template": "שלום, פער: {{gap}}"}).json()
+    same = _create(test_client, c, c["admin"]["token"], audience_user_ids=[c["rep1"]["user_id"]],
+                   message={"subject": "עדכון", "template": "שלום, פער: -36"}).json()
+    for made in (personal, same):
+        written = [s for s in made["samples"] if s["body"]]
+        assert written and all(marked in s["body"] for s in written)
+    assert marked in personal["samples"][0]["subject"]
+
+    r = test_client.patch(f"/api/broadcasts/deliveries/{personal['samples'][0]['id']}",
+                          json={"body": "פער חדש: -36"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert marked in r.json()["body"]
+
+
+@pytest.mark.e2e
 def test_a_run_with_no_one_to_send_to_cannot_be_approved(cast, test_client):
     c = cast()
     h = _h(c["admin"]["token"], c["org"])
