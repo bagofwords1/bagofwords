@@ -10485,6 +10485,8 @@
       "saveRemake": "Salva e crea nuovi esempi",
       "run": "Ultima esecuzione",
       "stale": "I dati hanno più di 6 ore",
+      "newer": "La comunicazione è cambiata mentre la modificavi.",
+      "loadNewer": "Mostra la nuova versione (le tue modifiche andranno perse)",
       "toSend": "Nessuno a cui inviare | {n} da inviare | {n} da inviare",
       "sendsAt": "Invio {at}",
       "expires": "Scade {at}",

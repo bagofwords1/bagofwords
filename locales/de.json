@@ -10485,6 +10485,8 @@
       "saveRemake": "Speichern und neue Beispiele erstellen",
       "run": "Letzter Lauf",
       "stale": "Daten sind über 6 Stunden alt",
+      "newer": "Die Rundsendung wurde geändert, während du sie bearbeitet hast.",
+      "loadNewer": "Neue Version anzeigen (deine Änderungen gehen verloren)",
       "toSend": "Niemand zum Senden | {n} zu senden | {n} zu senden",
       "sendsAt": "Wird gesendet {at}",
       "expires": "Läuft ab {at}",

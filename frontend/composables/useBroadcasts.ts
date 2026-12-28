@@ -94,8 +94,9 @@ export function sampleFailReason(s: any, t: (k: string) => string): string {
   return s?.status === 'pending' ? t('broadcasts.failed.notWritten') : t('broadcasts.failed.empty')
 }
 
-// The agent prepared the broadcast again: older cards for it check at once
-// whether their samples can still be approved.
-export function announceBroadcastPrepared(broadcastId: string) {
-  try { window.dispatchEvent(new CustomEvent('broadcast:prepared', { detail: { id: broadcastId } })) } catch {}
+// Changed outside the panel (by the agent, or approved on a card): the open
+// panel shows it, and older cards check whether they can still be approved.
+export const BROADCAST_TOOLS = ['create_broadcast', 'run_broadcast', 'schedule_broadcast']
+export function announceBroadcastChanged(broadcastId?: string | null) {
+  try { window.dispatchEvent(new CustomEvent('broadcast:changed', { detail: { id: broadcastId || null } })) } catch {}
 }

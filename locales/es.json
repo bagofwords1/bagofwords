@@ -12609,6 +12609,8 @@
       "saveRemake": "Guardar y crear nuevas muestras",
       "run": "Última ejecución",
       "stale": "Los datos tienen más de 6 horas",
+      "newer": "El comunicado cambió mientras lo editabas.",
+      "loadNewer": "Mostrar la nueva versión (se pierden tus cambios)",
       "toSend": "Nadie a quien enviar | {n} por enviar | {n} por enviar",
       "sendsAt": "Se envía {at}",
       "expires": "Caduca {at}",

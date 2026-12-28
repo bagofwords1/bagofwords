@@ -10485,6 +10485,8 @@
       "saveRemake": "Enregistrer et créer de nouveaux exemples",
       "run": "Dernière exécution",
       "stale": "Les données ont plus de 6 heures",
+      "newer": "La diffusion a changé pendant votre modification.",
+      "loadNewer": "Afficher la nouvelle version (vos modifications seront perdues)",
       "toSend": "Personne à qui envoyer | {n} à envoyer | {n} à envoyer",
       "sendsAt": "Envoi {at}",
       "expires": "Expire {at}",

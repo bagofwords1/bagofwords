@@ -12627,6 +12627,8 @@
       "saveRemake": "Save and make new samples",
       "run": "Latest run",
       "stale": "Data is over 6 hours old",
+      "newer": "The broadcast changed while you were editing.",
+      "loadNewer": "Show the new version (drops your edits)",
       "toSend": "Nobody to send to | {n} to send | {n} to send",
       "sendsAt": "Sends {at}",
       "expires": "Expires {at}",

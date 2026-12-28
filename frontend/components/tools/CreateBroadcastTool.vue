@@ -241,7 +241,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import Spinner from '~/components/Spinner.vue'
 import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
 import BroadcastChannelProgress from '~/components/broadcast/BroadcastChannelProgress.vue'
-import { useBroadcasts, openBroadcastPanel, sampleUsable, sampleFailReason, announceBroadcastApproved, announceBroadcastPrepared, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
+import { useBroadcasts, openBroadcastPanel, sampleUsable, sampleFailReason, announceBroadcastApproved, announceBroadcastChanged, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
 import { broadcastReviewPhase } from '~/utils/broadcastReview'
 
 const { t } = useResponseI18n()
@@ -296,7 +296,9 @@ function samplesFromRun(rows: any[]) {
 function onPanelSampled(e: any) {
   const d = e?.detail || {}
   const p = d.payload || {}
-  if (!loaded.value || d.id !== loaded.value.broadcast_id || phase.value !== 'review' || !p.run) return
+  if (!loaded.value || d.id !== loaded.value.broadcast_id || !p.run) return
+  // The newest card follows, also when an edit in the panel had just closed it.
+  if (phase.value !== 'review' && !(phase.value === 'closed' && runId.value === latestRunId.value)) return
   resampled.value = {
     run_id: p.run.id, to_send: p.run.to_send, skipped: p.run.skipped, unreachable: p.run.unreachable,
     samples: samplesFromRun(p.samples),
@@ -490,6 +492,7 @@ async function approve() {
       changes++
       liveRun.value = data.run
       announceBroadcastApproved(card.value.broadcast_id, data.run.id)
+      announceBroadcastChanged(card.value.broadcast_id)
       return
     }
     respondError.value = error || t('tools.createBroadcast.respondFailed')
@@ -511,25 +514,21 @@ function requestChanges() {
   showFeedback.value = false
 }
 
-// Approved in the Broadcast panel, or prepared again by the agent.
+// Approved in the Broadcast panel, or changed by the agent.
 function onBroadcastChanged(e: any) {
   if (awaiting.value && e?.detail?.id === card.value?.broadcast_id) refreshState()
 }
 
 onMounted(() => {
   window.addEventListener('broadcast:approved', onBroadcastChanged)
-  window.addEventListener('broadcast:prepared', onBroadcastChanged)
+  window.addEventListener('broadcast:changed', onBroadcastChanged)
   window.addEventListener('broadcast:sampled', onPanelSampled)
 })
 // On a reload the output is there at once; live, when the tool finishes.
-watch(() => !isRunning.value && output.value?.run_id, async (ready, before) => {
-  if (!ready) return
-  await loadFromOutput()
-  if (before !== undefined && awaiting.value) announceBroadcastPrepared(output.value.broadcast_id)
-}, { immediate: true })
+watch(() => !isRunning.value && output.value?.run_id, (ready) => { if (ready) loadFromOutput() }, { immediate: true })
 onBeforeUnmount(() => {
   window.removeEventListener('broadcast:approved', onBroadcastChanged)
-  window.removeEventListener('broadcast:prepared', onBroadcastChanged)
+  window.removeEventListener('broadcast:changed', onBroadcastChanged)
   window.removeEventListener('broadcast:sampled', onPanelSampled)
 })
 </script>

@@ -10485,6 +10485,8 @@
       "saveRemake": "Spara och skapa nya exempel",
       "run": "Senaste körning",
       "stale": "Datan är över 6 timmar gammal",
+      "newer": "Utskicket ändrades medan du redigerade.",
+      "loadNewer": "Visa den nya versionen (dina ändringar försvinner)",
       "toSend": "Ingen att skicka till | {n} att skicka | {n} att skicka",
       "sendsAt": "Skickas {at}",
       "expires": "Går ut {at}",

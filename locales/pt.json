@@ -10485,6 +10485,8 @@
       "saveRemake": "Salvar e gerar novas amostras",
       "run": "Última execução",
       "stale": "Os dados têm mais de 6 horas",
+      "newer": "O comunicado mudou enquanto você editava.",
+      "loadNewer": "Mostrar a nova versão (suas edições serão perdidas)",
       "toSend": "Ninguém para enviar | {n} para enviar | {n} para enviar",
       "sendsAt": "Envio: {at}",
       "expires": "Expira: {at}",
