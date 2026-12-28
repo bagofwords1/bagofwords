@@ -1,8 +1,8 @@
 <template>
   <!-- Only shown when the user can reach at least one connector (signed in or not). -->
   <div v-if="connectors.length" :class="inline ? 'block' : 'inline-block relative'" data-testid="connectors-menu">
-    <!-- Inline: a row of the composer's compact "more" menu that expands to
-         the same list in place (no nested popover on a phone). -->
+    <!-- Inline: a row of the composer's compact "more" menu that opens the
+         same list beside the menu, or in place on a phone (`side`). -->
     <template v-if="inline">
       <button
         type="button"
@@ -17,11 +17,11 @@
         </span>
         <span class="flex-1 text-start">{{ $t('connectors.title') }}</span>
         <span v-if="connectedCount" class="text-ink-muted tabular-nums" data-testid="connectors-count">{{ connectedCount }}</span>
-        <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': expanded }" />
+        <ComposerSubmenuChevron :side="side" :expanded="expanded" />
       </button>
-      <div v-if="expanded" class="text-xs ps-4 pb-1" data-testid="connectors-panel">
+      <ComposerSubmenu v-if="expanded" :side="side" flyout-class="py-1" data-testid="connectors-panel">
         <ConnectorsList :connectors="connectors" @browse="emit('done'); showBrowse = true" @credentials="(ds) => { emit('done'); openCredentials(ds) }" />
-      </div>
+      </ComposerSubmenu>
     </template>
     <UPopover v-else v-model:open="menuOpen" :popper="{ strategy: 'absolute', placement: 'bottom-start', offset: [0, 8] }">
       <UTooltip :text="$t('connectors.title')" :popper="{ strategy: 'fixed', placement: 'bottom-start' }">
@@ -58,10 +58,13 @@ import ConnectorsList from '~/components/connectors/ConnectorsList.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
 import PlugIcon from '~/components/icons/PlugIcon.vue'
 import BrowseConnectorsModal from '~/components/connectors/BrowseConnectorsModal.vue'
+import ComposerSubmenu, { type SubmenuSide } from '~/components/prompt/ComposerSubmenu.vue'
+import ComposerSubmenuChevron from '~/components/prompt/ComposerSubmenuChevron.vue'
 
 // inline: render as an expandable row (the composer's compact "more" menu)
 // instead of a toolbar button + popover. `done` asks that menu to close.
-const props = withDefaults(defineProps<{ inline?: boolean, expanded?: boolean }>(), { inline: false, expanded: false })
+// `side` is where the list opens (see ComposerSubmenu).
+const props = withDefaults(defineProps<{ inline?: boolean, expanded?: boolean, side?: SubmenuSide }>(), { inline: false, expanded: false, side: 'inline' })
 const emit = defineEmits<{ (e: 'update:expanded', v: boolean): void, (e: 'done'): void, (e: 'update:count', n: number): void }>()
 const { connectors, load, connectorStatus } = useConnectors()
 const { asCredentialsModalSource } = useDataSourceConnect()

@@ -402,7 +402,6 @@
                         v-model="selectedHarness"
                         :data-source-ids="harnessAgentIds"
                         :training="mode === 'training'"
-                        :compact="isCompactPrompt"
                         @pick="persistHarness"
                     />
 
@@ -471,38 +470,63 @@
                                     ref="morePanelRef"
                                     data-testid="composer-more-menu"
                                     role="menu"
-                                    class="bg-white dark:bg-gray-900 overflow-y-auto"
-                                    :class="isMobile
+                                    class="bg-white dark:bg-gray-900"
+                                    :class="[isMobile
                                         ? 'absolute inset-x-0 bottom-0 max-h-[75vh] rounded-t-2xl shadow-2xl px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
-                                        : 'absolute bottom-full start-0 mb-2 w-72 max-h-[60vh] rounded-xl border border-gray-200 dark:border-gray-700 shadow-lg p-1 z-30'"
+                                        : 'absolute bottom-full start-0 mb-2 w-72 rounded-xl border border-gray-200 dark:border-gray-700 shadow-lg p-1 z-30',
+                                        moreSide === 'inline' ? 'overflow-y-auto' : '',
+                                        moreSide === 'inline' && !isMobile ? 'max-h-[60vh]' : '']"
+                                    @mouseleave="cancelHoverSection"
                                 >
                                     <div v-if="isMobile" class="mx-auto mb-2 h-1 w-9 rounded-full bg-gray-200 dark:bg-gray-700" />
 
                                     <!-- Files -->
-                                    <button v-if="foldFiles" type="button" data-testid="more-attach" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openPicker?.()">
+                                    <button v-if="foldFiles" type="button" data-testid="more-attach" @mouseenter="hoverSection(null)" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openPicker?.()">
                                         <UIcon name="i-heroicons-paper-clip" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
                                         <span class="flex-1 text-start">{{ $t('prompt.more.attach') }}</span>
                                         <span v-if="uploadedFiles.length" class="text-ink-muted tabular-nums">{{ uploadedFiles.length }}</span>
                                     </button>
 
-                                    <!-- Connectors (expands in place) -->
-                                    <ConnectorsMenu
-                                        inline
-                                        @update:count="(n: number) => connectorCount = n"
-                                        :expanded="moreSection === 'connectors'"
-                                        @update:expanded="(v: boolean) => toggleMoreSection('connectors', v)"
-                                        @done="closeMore"
-                                    />
+                                    <!-- Rows with a list open it beside the menu on hover
+                                         (moreSide), in place on a phone. -->
+                                    <!-- Connectors -->
+                                    <div data-submenu-anchor @mouseenter="hoverSection('connectors')">
+                                        <ConnectorsMenu
+                                            inline
+                                            :side="moreSide"
+                                            @update:count="(n: number) => connectorCount = n"
+                                            :expanded="moreSection === 'connectors'"
+                                            @update:expanded="(v: boolean) => toggleMoreSection('connectors', v)"
+                                            @done="closeMore"
+                                        />
+                                    </div>
+
+                                    <!-- Harness: the toolbar's setup menu is folded
+                                         away at this width, so its pick lives here. -->
+                                    <div data-submenu-anchor @mouseenter="hoverSection('harness')">
+                                        <PromptSetupMenu
+                                            inline
+                                            :side="moreSide"
+                                            v-model="selectedHarness"
+                                            :data-source-ids="harnessAgentIds"
+                                            :training="mode === 'training'"
+                                            :expanded="moreSection === 'harness'"
+                                            @update:expanded="(v: boolean) => toggleMoreSection('harness', v)"
+                                            @update:visible="(v: boolean) => harnessRowVisible = v"
+                                            @pick="persistHarness"
+                                            @done="closeMore"
+                                        />
+                                    </div>
 
                                     <!-- Project -->
-                                    <div v-if="props.report_id || props.projectSelectable">
+                                    <div v-if="props.report_id || props.projectSelectable" data-submenu-anchor @mouseenter="hoverSection('project')">
                                         <button type="button" data-testid="project-chip" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'project'" @click="toggleMoreSection('project')">
                                             <Icon name="heroicons-folder" class="w-4 h-4 text-gray-500 dark:text-gray-400" :style="currentProject?.color ? { color: currentProject.color } : undefined" />
                                             <span class="flex-1 text-start">{{ $t('prompt.more.project') }}</span>
                                             <span class="text-ink-muted truncate max-w-[45%]">{{ currentProject ? currentProject.name : $t('prompt.more.none') }}</span>
-                                            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': moreSection === 'project' }" />
+                                            <ComposerSubmenuChevron :side="moreSide" :expanded="moreSection === 'project'" />
                                         </button>
-                                        <div v-if="moreSection === 'project'" class="ps-4 pb-1 text-xs" data-testid="project-picker">
+                                        <ComposerSubmenu v-if="moreSection === 'project'" :side="moreSide" data-testid="project-picker">
                                             <button
                                                 v-for="proj in availableProjects"
                                                 :key="proj.id"
@@ -520,57 +544,59 @@
                                                 <Icon name="heroicons-folder-minus" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
                                                 <span class="flex-1 truncate text-start">{{ $t('projects.removeFromProject') }}</span>
                                             </button>
-                                        </div>
+                                        </ComposerSubmenu>
                                     </div>
 
                                     <!-- Chat / Training -->
-                                    <div v-if="canUseTrainingMode">
+                                    <div v-if="canUseTrainingMode" data-submenu-anchor @mouseenter="hoverSection('mode')">
                                         <button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'mode'" @click="toggleMoreSection('mode')">
                                             <Icon :name="modeIcon" class="w-4 h-4" :class="mode === 'training' ? 'text-sky-600 dark:text-sky-300' : 'text-gray-500 dark:text-gray-400'" />
                                             <span class="flex-1 text-start">{{ $t('prompt.more.mode') }}</span>
                                             <span class="text-ink-muted">{{ modeLabel }}</span>
-                                            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': moreSection === 'mode' }" />
+                                            <ComposerSubmenuChevron :side="moreSide" :expanded="moreSection === 'mode'" />
                                         </button>
-                                        <div v-if="moreSection === 'mode'" class="ps-4 pb-1 text-xs">
+                                        <ComposerSubmenu v-if="moreSection === 'mode'" :side="moreSide" data-testid="mode-picker">
                                             <button v-for="m in modeOptions" :key="m" type="button" class="w-full flex items-center gap-2 px-2 py-2 sm:py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 text-gray-700 dark:text-gray-200 disabled:opacity-60" @click="selectMode(m); closeMore()">
                                                 <Icon :name="m === 'chat' ? 'heroicons-chat-bubble-left-right' : 'heroicons-academic-cap'" class="w-3.5 h-3.5 shrink-0" />
                                                 <span class="flex-1 text-start">{{ m === 'chat' ? $t('prompt.chat') : $t('prompt.training') }}</span>
                                                 <Icon v-if="mode === m" name="heroicons-check" class="w-3.5 h-3.5 text-blue-500 shrink-0" />
                                             </button>
-                                        </div>
+                                        </ComposerSubmenu>
                                     </div>
 
-                                    <!-- Tool permissions (expands in place) -->
-                                    <PermissionModePicker
-                                        v-if="foldAll && props.persistSelection && showPermissionChip"
-                                        inline
-                                        :expanded="moreSection === 'permission'"
-                                        :model-value="permissionMode"
-                                        :org-default="orgPermissionDefault"
-                                        :allow-all-enabled="allowAllEnabled"
-                                        :agent-cap="agentPermissionCap"
-                                        :unknown="permissionSettingsFailed"
-                                        :stored-unknown="storedPermissionModeUnknown"
-                                        @update:expanded="(v: boolean) => toggleMoreSection('permission', v)"
-                                        @update:model-value="(v: any) => { selectPermissionMode(v); closeMore() }"
-                                        @retry="retryPermissionMode"
-                                    />
+                                    <!-- Tool permissions -->
+                                    <div v-if="foldAll && props.persistSelection && showPermissionChip" data-submenu-anchor @mouseenter="hoverSection('permission')">
+                                        <PermissionModePicker
+                                            inline
+                                            :side="moreSide"
+                                            :expanded="moreSection === 'permission'"
+                                            :model-value="permissionMode"
+                                            :org-default="orgPermissionDefault"
+                                            :allow-all-enabled="allowAllEnabled"
+                                            :agent-cap="agentPermissionCap"
+                                            :unknown="permissionSettingsFailed"
+                                            :stored-unknown="storedPermissionModeUnknown"
+                                            @update:expanded="(v: boolean) => toggleMoreSection('permission', v)"
+                                            @update:model-value="(v: any) => { selectPermissionMode(v); closeMore() }"
+                                            @retry="retryPermissionMode"
+                                        />
+                                    </div>
 
                                     <!-- Schedule -->
-                                    <button v-if="!props.hideScheduleButton" type="button" data-testid="more-schedule" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); openScheduleModal()">
+                                    <button v-if="!props.hideScheduleButton" type="button" data-testid="more-schedule" @mouseenter="hoverSection(null)" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); openScheduleModal()">
                                         <Icon name="heroicons-clock" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
                                         <span class="flex-1 text-start">{{ $t('prompt.schedulePrompt') }}</span>
                                     </button>
 
                                     <!-- Context usage (its hover popover is unreachable by touch) -->
-                                    <div v-if="props.showContextIndicator">
-                                        <button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'context'" @click="toggleMoreSection('context')">
+                                    <div v-if="props.showContextIndicator" data-submenu-anchor @mouseenter="hoverSection('context')">
+                                        <button type="button" data-testid="more-context" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'context'" @click="toggleMoreSection('context')">
                                             <UIcon :name="contextIndicatorIcon" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
                                             <span class="flex-1 text-start">{{ $t('prompt.context') }}</span>
                                             <span class="text-ink-muted font-mono text-2xs">{{ contextUsageValue }}</span>
-                                            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': moreSection === 'context' }" />
+                                            <ComposerSubmenuChevron :side="moreSide" :expanded="moreSection === 'context'" />
                                         </button>
-                                        <div v-if="moreSection === 'context'" class="ps-10 pe-3 pb-2 text-xs">
+                                        <ComposerSubmenu v-if="moreSection === 'context'" :side="moreSide" inline-class="ps-10 pe-3 pb-2 text-xs" flyout-class="p-3">
                                             <div class="h-1 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
                                                 <div class="h-full rounded-full bg-gray-400 dark:bg-gray-500" :style="{ width: contextUsageBarWidth }" />
                                             </div>
@@ -584,7 +610,7 @@
                                                 <UIcon name="i-heroicons-archive-box-arrow-down" class="w-3 h-3" />
                                                 {{ $t('prompt.compact') }}
                                             </button>
-                                        </div>
+                                        </ComposerSubmenu>
                                     </div>
                                 </div>
                             </div>
@@ -902,6 +928,8 @@ import { useRouter } from 'vue-router'
 
 import DataSourceSelector from '@/components/prompt/DataSourceSelector.vue'
 import PromptSetupMenu from '@/components/prompt/PromptSetupMenu.vue'
+import ComposerSubmenu, { type SubmenuSide } from '@/components/prompt/ComposerSubmenu.vue'
+import ComposerSubmenuChevron from '@/components/prompt/ComposerSubmenuChevron.vue'
 import ConnectorsMenu from '~/components/connectors/ConnectorsMenu.vue'
 import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import LLMProviderIcon from '@/components/LLMProviderIcon.vue'
@@ -1104,12 +1132,44 @@ const moreSection = ref<string | null>(null)
 const moreButtonRef = ref<HTMLElement | null>(null)
 const morePanelRef = ref<HTMLElement | null>(null)
 const modeOptions = ['chat', 'training'] as const
-function closeMore() { moreOpen.value = false; moreSection.value = null }
-function toggleMore() { if (moreOpen.value) closeMore(); else moreOpen.value = true }
+// Where a row's list opens: beside the menu ('end'), or in place on a phone
+// and when the window has no room beside it ('inline'). Not on the near side:
+// the app sidebar sits there, above this menu. Measured each time it opens.
+const SUBMENU_WIDTH = 264
+const moreSide = ref<SubmenuSide>('inline')
+function measureMoreSide() {
+    const panel = morePanelRef.value
+    if (isMobile.value || !panel || typeof window === 'undefined') { moreSide.value = 'inline'; return }
+    const rect = panel.getBoundingClientRect()
+    const rtl = getComputedStyle(panel).direction === 'rtl'
+    const roomEnd = rtl ? rect.left : window.innerWidth - rect.right
+    moreSide.value = roomEnd >= SUBMENU_WIDTH ? 'end' : 'inline'
+}
+function closeMore() { cancelHoverSection(); moreOpen.value = false; moreSection.value = null }
+function toggleMore() {
+    if (moreOpen.value) { closeMore(); return }
+    moreOpen.value = true
+    nextTick(measureMoreSide)
+}
 function toggleMoreSection(name: string, open?: boolean) {
+    cancelHoverSection()
     const next = open ?? moreSection.value !== name
     moreSection.value = next ? name : null
 }
+// Hover opens a row's fly-out (null = a row without one, which closes the
+// open one). A short delay, so crossing other rows on the way to an open
+// fly-out does not swap it. In place (phones) rows open on tap only.
+let hoverSectionTimer: ReturnType<typeof setTimeout> | null = null
+function cancelHoverSection() {
+    if (hoverSectionTimer) { clearTimeout(hoverSectionTimer); hoverSectionTimer = null }
+}
+function hoverSection(name: string | null) {
+    cancelHoverSection()
+    if (moreSide.value === 'inline' || moreSection.value === name) return
+    hoverSectionTimer = setTimeout(() => { hoverSectionTimer = null; moreSection.value = name }, 120)
+}
+// The Harness row reports whether it has anything to offer.
+const harnessRowVisible = ref(false)
 // Dropup (the sheet has its own backdrop): close on a tap outside it. Modals
 // the menu opened are teleported elsewhere and close it via closeMore first.
 function onMoreOutside(e: PointerEvent) {
@@ -1132,6 +1192,7 @@ watch(foldRare, (c) => { if (!c) closeMore() })
 // Hide "+" when it would open an empty menu (medium tier with nothing to fold).
 const moreHasItems = computed(() => foldAll.value
     || connectorCount.value > 0
+    || harnessRowVisible.value
     || !!(props.report_id || props.projectSelectable)
     || canUseTrainingMode.value
     || !props.hideScheduleButton
@@ -1535,6 +1596,7 @@ watch(
     { immediate: true },
 )
 onBeforeUnmount(() => { if (toolPresenceTimer) clearTimeout(toolPresenceTimer) })
+onBeforeUnmount(cancelHoverSection)
 
 const agentPermissionCap = computed<'ask' | 'auto' | null>(() => {
     const caps = (selectedDataSources.value || []).map((ds: any) => ds?.max_permission_mode)
