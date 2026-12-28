@@ -1318,3 +1318,122 @@ def test_a_broadcast_can_turn_off_its_approver_emails_without_losing_its_approva
     notes = test_client.get("/api/notifications", headers=_h(c["plain"]["token"], c["org"])).json()
     items = notes.get("items", notes) if isinstance(notes, dict) else notes
     assert any("second approver" in (n.get("title") or "") for n in items), "the bell still goes"
+
+
+# ── revising through the agent tool ──────────────────────────────────────
+
+@pytest.fixture
+def revise(monkeypatch):
+    """Call create_broadcast through the real tool runner, which validates the
+    model's arguments and fills in schema defaults before the tool sees them.
+    The review card is answered with a timeout."""
+    import app.ai.tools.confirmation as confirmation
+    from app.ai.runner.tool_runner import ToolRunner
+    from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
+    from app.models.organization import Organization
+    from app.models.report import Report
+    from app.models.user import User
+
+    async def _no_review(runtime_ctx, *, result, **kw):
+        result["timed_out"] = True
+        if False:
+            yield None
+    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
+
+    def _call(c, **arguments):
+        async def _go():
+            async def emit(_ev):
+                return None
+            async with async_session_maker() as db:
+                ctx = {"db": db, "user": await db.get(User, str(c["admin"]["user_id"])),
+                       "report": await db.get(Report, str(c["report"]["id"])),
+                       "organization": await db.get(Organization, str(c["org"])), "model": None}
+                return await ToolRunner().run(CreateBroadcastTool(), arguments, ctx, emit)
+        result = asyncio.run(_go())
+        return result["output"], result["observation"]["summary"]
+    return _call
+
+
+def _read(test_client, c, broadcast_id):
+    r = test_client.get(f"/api/broadcasts/{broadcast_id}", headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    return r.json()["broadcast"]
+
+
+def _personal_draft(c, revise, **kw):
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    args = {"title": "Quota", "recipients_step_id": step_id, "key_column": "email", "channels": ["whatsapp", "in_app"],
+            "details": [{"step_id": step_id, "key_column": "email", "mode": "inline", "limit": 3}],
+            "subject": "Your quota", "template": "Hi {{first_name}}, {{closed_won}} of {{quota}}."}
+    args.update(kw)
+    out, _ = revise(c, **args)
+    return out["broadcast_id"], step_id
+
+
+KEPT = ("recipients_step_id", "key_column", "channels", "details", "audience_user_ids", "run_as_recipient")
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("change", [
+    {"template": "Good morning {{first_name}}!"},
+    {"subject": "A new subject"},
+    {"template": "Good morning {{first_name}}!", "recipients_step_id": None, "channels": None, "details": None},
+])
+def test_revising_the_wording_keeps_who_gets_it_and_how(cast, test_client, revise, change):
+    c = cast()
+    bid, _ = _personal_draft(c, revise)
+    before = _read(test_client, c, bid)
+
+    out, summary = revise(c, title="Quota", broadcast_id=bid, **change)
+
+    after = _read(test_client, c, bid)
+    assert out["to_send"] == 2, summary
+    assert {k: after[k] for k in KEPT} == {k: before[k] for k in KEPT}
+    for part in ("subject", "template"):
+        assert after["message"][part] == (change.get(part) or before["message"][part])
+
+
+@pytest.mark.e2e
+def test_revising_one_setting_keeps_the_message_and_an_empty_value_removes(cast, test_client, revise):
+    c = cast()
+    bid, step_id = _personal_draft(c, revise)
+    before = _read(test_client, c, bid)
+
+    revise(c, title="Quota", broadcast_id=bid, channels=["in_app"], details=[])
+
+    after = _read(test_client, c, bid)
+    assert after["channels"] == ["in_app"] and not after["details"]
+    assert after["message"] == before["message"] and after["recipients_step_id"] == step_id
+
+
+@pytest.mark.e2e
+def test_revising_can_switch_between_a_table_and_an_audience(cast, test_client, revise):
+    c = cast()
+    bid, step_id = _personal_draft(c, revise)
+
+    out, summary = revise(c, title="Quota", broadcast_id=bid, audience_emails=[c["plain"]["email"]], template="Hello")
+    b = _read(test_client, c, bid)
+    assert out["to_send"] == 1, summary
+    assert not b["recipients_step_id"] and b["audience_user_ids"] == [str(c["plain"]["user_id"])]
+
+    out, summary = revise(c, title="Quota", broadcast_id=bid, recipients_step_id=step_id, key_column="email")
+    b = _read(test_client, c, bid)
+    assert out["to_send"] == 2, summary
+    assert b["recipients_step_id"] == step_id and not b["audience_user_ids"]
+
+
+@pytest.mark.e2e
+def test_a_broadcast_without_recipients_says_so_and_can_be_repaired(cast, test_client, revise):
+    c = cast()
+    bid, step_id = _personal_draft(c, revise)
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"recipients_step_id": None, "key_column": None},
+                          headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+
+    out, summary = revise(c, title="Quota", broadcast_id=bid, template="Good morning {{first_name}}!")
+    assert out["success"] is False and "no recipients" in summary and "saved" in summary
+    assert _read(test_client, c, bid)["message"]["template"] == "Good morning {{first_name}}!"
+
+    out, summary = revise(c, title="Quota", broadcast_id=bid, key_column="email")
+    assert out["to_send"] == 2, summary
+    assert _read(test_client, c, bid)["recipients_step_id"] == step_id
