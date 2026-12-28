@@ -7,7 +7,7 @@
        names). One line: four chips, the rest folded into stacked logos. Hidden
        until the list loads, when nothing needs them, or once they press × for
        this workspace. -->
-  <div v-if="visible" class="w-full mt-3 flex items-center gap-2" data-testid="connector-strip">
+  <div v-if="visible" class="w-full my-3 flex items-center gap-2" data-testid="connector-strip">
     <!-- Phone: one chip that opens the whole list. -->
     <div class="sm:hidden">
     <UPopover :popper="listPopper">
