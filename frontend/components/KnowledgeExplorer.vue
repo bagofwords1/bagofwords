@@ -800,7 +800,7 @@
                 @add-mcp="openAddMcp(panelView.agentId)"
                 @add-custom-api="openAddCustomApi(panelView.agentId)"
                 @edit-connection="openConnectionDetail"
-                @delete-connection="onToolsConnectionChanged"
+                @delete-connection="confirmDeleteToolsConnection"
               />
               <AgentFilesPanel
                 v-else-if="panelView.kind === 'files'"
@@ -1250,6 +1250,23 @@
     <AgentCardModal v-if="agentCardAgent" v-model="showAgentCard" :agent="agentCardAgent" :connections="agentCardAgent.connections || []" :instruction-count="agentCount(agentCardAgent.id)" :instructions-loading="countsLoading" @changed="onAgentCardChanged" />
 
     <ConnectionDetailModal v-model="showConnectionModal" :connection="selectedConnection" @updated="onConnectionChanged" />
+
+    <!-- Delete a connection from the Tools panel's trash button: the shared
+         confirmation, so it shows the same impact and waits for it. -->
+    <UModal v-model="showToolsDeleteModal" :ui="{ width: 'sm:max-w-sm' }">
+      <div class="p-5" data-testid="tools-delete-connection-modal">
+        <h3 class="text-sm font-semibold mb-2">{{ $t('data.deleteConnection') }}</h3>
+        <p class="text-xs text-ink-muted mb-3 break-words" dir="auto">{{ toolsDeletingConnection?.name }}</p>
+        <ConnectionDeleteAction
+          v-if="showToolsDeleteModal && toolsDeletingConnection"
+          :key="toolsDeletingConnection.id"
+          :connection="toolsDeletingConnection"
+          auto-confirm
+          @cancel="showToolsDeleteModal = false"
+          @deleted="onToolsConnectionDeleted"
+        />
+      </div>
+    </UModal>
 
     <!-- Manage (link/unlink/edit/test) the connections attached to an agent.
          Opened from the agent overview and the Tables panel. Mirrors the
@@ -3241,7 +3258,20 @@ const onConnCreated = async (conn?: any, meta?: { existing?: boolean }) => {
   await Promise.all([fetchAgents(), fetchConnections()]); toolsRefreshKey.value++
   connTargetAgentId.value = null
 }
-// Connection deleted from the Tools panel: just refresh the agent's tools.
+// The Tools panel's trash button: ask first (ConnectionDeleteAction does the
+// delete and reports a failure), then refresh the agent's tools.
+const showToolsDeleteModal = ref(false)
+const toolsDeletingConnection = ref<any>(null)
+const confirmDeleteToolsConnection = (conn: any) => {
+  if (!conn?.id) return
+  toolsDeletingConnection.value = conn
+  showToolsDeleteModal.value = true
+}
+const onToolsConnectionDeleted = async () => {
+  showToolsDeleteModal.value = false
+  toolsDeletingConnection.value = null
+  await onToolsConnectionChanged()
+}
 const onToolsConnectionChanged = async () => {
   showAddMCP.value = false
   const aid = panelView.value?.agentId

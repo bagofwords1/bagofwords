@@ -80,8 +80,10 @@
                 <UIcon name="heroicons-pencil-square" class="w-3.5 h-3.5 text-ink-muted" />
               </button>
             </UTooltip>
-            <UTooltip v-if="canUpdate && !isBuiltinActions(conn)" text="Remove connection">
+            <UTooltip v-if="canUpdate && !isBuiltinActions(conn) && canDeleteConnection(conn)" :text="$t('data.deleteConnection')">
               <button
+                :aria-label="$t('data.deleteConnection')"
+                data-testid="tools-delete-connection"
                 @click="$emit('delete-connection', conn)"
                 class="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950"
               >
@@ -336,6 +338,7 @@
 </template>
 
 <script setup lang="ts">
+import { useCan } from '~/composables/usePermissions'
 import Spinner from '~/components/Spinner.vue'
 
 const props = withDefaults(defineProps<{
@@ -348,6 +351,10 @@ const props = withDefaults(defineProps<{
 }>(), { showHeader: true })
 
 defineEmits(['add-mcp', 'add-custom-api', 'edit-connection', 'delete-connection'])
+
+// Deleting a connection needs manage_connection on it, which managing the
+// agent does not imply: without it the delete confirmation has nothing to offer.
+const canDeleteConnection = (conn: any) => useCan('manage_connection', { type: 'connection', id: conn?.id })
 
 const toast = useToast()
 const { t } = useI18n()
