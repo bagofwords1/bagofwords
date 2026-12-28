@@ -3820,6 +3820,7 @@ class AgentV2:
                                         inst.ai_source = "completion"
                                     await self.db.commit()
                                 except Exception:
+                                    logger.warning("[agent] tagging an instruction failed; rolling back", exc_info=True)
                                     await self.db.rollback()
 
                                 draft_payload = {
@@ -5082,11 +5083,79 @@ class AgentV2:
             self.db.add(block)
             await self.db.commit()
         except Exception:
-            # Best-effort; never disrupt the planning stream
+            # Best-effort; never disrupt the planning stream. Logged because the
+            # rollback expires every loaded object: this is where a later
+            # MissingGreenlet would have started.
+            logger.warning("[agent] saving partial planning text failed; rolling back", exc_info=True)
             try:
                 await self.db.rollback()
             except Exception:
                 pass
+
+    async def _reload_expired_run_state(self) -> None:
+        """Reload every ORM object the loop holds and reads by plain attribute
+        access, wherever a rollback on the shared session expired it.
+
+        An object missing here keeps raising MissingGreenlet on each retry, so
+        anything new the run keeps across iterations belongs in this list.
+        Objects that are not expired are left alone (a refresh would discard
+        their unsaved changes)."""
+        def _loaded_here(obj):
+            state = sa_inspect(obj, raiseerr=False)
+            if state is None or not getattr(state, "persistent", False):
+                return None
+            return state if state.session is self.db.sync_session else None
+
+        async def _reload(obj, rels=()) -> bool:
+            """False only when the row no longer exists."""
+            state = _loaded_here(obj)
+            if state is None:
+                return True
+            try:
+                if state.expired_attributes:
+                    await self.db.refresh(obj)
+                missing = [r for r in rels if r in state.unloaded]
+                if missing:
+                    await self.db.refresh(obj, missing)
+            except Exception:
+                logger.warning("[agent] could not reload %s", type(obj).__name__, exc_info=True)
+                # Tell a deleted row from a failing database: only the first
+                # may drop the object from the run.
+                try:
+                    return await self.db.scalar(
+                        select(type(obj).id).where(type(obj).id == state.identity[0])
+                    ) is not None
+                except Exception:
+                    return True
+            return True
+
+        chain = getattr(self._fallback_controller, "chain", None) or []
+        for obj, rels in (
+            (self.report, ("data_sources", "files")),
+            (self.organization, ()),
+            (self.organization_settings, ()),
+            (self.head_completion, ("user",)),
+            (self.system_completion, ()),
+            (self.current_execution, ()),
+            (self.widget, ()),
+            (self.step, ()),
+            *((m, ("provider",)) for m in (self.model, self.small_model, *chain)),
+        ):
+            if obj is not None:
+                await _reload(obj, rels)
+
+        # The run's agents and files. One deleted mid-run can never be read
+        # again: drop it. In place, since other components share these lists.
+        for name, rels in (
+            ("data_sources", ("connections", "files")),
+            ("_signin_candidates", ("connections",)),
+            ("image_files", ()),
+            ("analysis_files", ()),
+            ("agent_files", ()),
+        ):
+            items = getattr(self, name, None)
+            if items:
+                items[:] = [o for o in list(items) if await _reload(o, rels)]
 
     def _coder_reasoning_callback(self, block_id):
         """Each parallel invocation owns a stream; summaries never enter code
@@ -9751,6 +9820,7 @@ class AgentV2:
                                 await self.db.delete(_skel)
                                 await self.db.commit()
                         except Exception:
+                            logger.warning("[agent] removing a cancelled planning block failed; rolling back", exc_info=True)
                             try:
                                 await self.db.rollback()
                             except Exception:
@@ -11923,38 +11993,11 @@ class AgentV2:
                     # the same expired objects behind, so reload those too —
                     # otherwise every retry dies on the same MissingGreenlet.
                     try:
-                        _core = [
-                            _o for _o in (
-                                self.report, self.organization, self.head_completion,
-                                self.system_completion, self.current_execution,
-                                self.model, self.widget, self.step,
-                            ) if _o is not None
-                        ]
-                        _poisoned = not self.db.is_active
-                        if _poisoned:
+                        if not self.db.is_active:
                             await self.db.rollback()
-                        if _poisoned or any(
-                            getattr(sa_inspect(_o, raiseerr=False), "expired_attributes", None)
-                            for _o in _core
-                        ):
-                            for _obj in _core:
-                                try:
-                                    await self.db.refresh(_obj)
-                                except Exception:
-                                    pass
-                            for _obj, _rels in (
-                                (self.model, ["provider"]),
-                                (self.head_completion, ["user"]),
-                                (self.report, ["data_sources", "files"]),
-                            ):
-                                if _obj is None:
-                                    continue
-                                try:
-                                    await self.db.refresh(_obj, _rels)
-                                except Exception:
-                                    pass
+                        await self._reload_expired_run_state()
                     except Exception:
-                        pass
+                        logger.warning("[agent] reloading run state after a crash failed", exc_info=True)
                     # Close the crashed iteration's skeleton block so the UI doesn't
                     # keep an empty in-progress planning card (NameError-safe: the
                     # closure only exists once an iteration reached its planner turn).
