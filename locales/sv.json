@@ -1824,6 +1824,7 @@
     "lockHint": "Den här konversationen använde en av dina personliga anslutningar. Övervakning visar andra att den ägde rum, inte vad som sades."
   },
   "traceModal": {
+    "awaitingApproval": "väntar på godkännande",
     "title": "Agentkörning",
     "reportId": "Rapport-ID: {id}",
     "total": "Totalt {duration}",
@@ -3002,8 +3003,9 @@
     },
     "createBroadcast": {
       "preparing": "Förbereder utskicket {title}",
-      "review": "Granska exemplen och godkänn",
-      "waitingReview": "Väntar på granskning",
+      "review": "Väntar på ditt godkännande",
+      "waitingReview": "Väntar på godkännande",
+      "reviewNote": "Inget skickas förrän du godkänner. Om kortet stängs innan dess kan du fortfarande godkänna från det sparade utkastet.",
       "sending": "Skickar…",
       "sendingProgress": "Skickar… {sent} av {total}",
       "sent": "Skickat till ingen | Skickat till {n} person | Skickat till {n} personer",

@@ -1971,6 +1971,7 @@
     "lockHint": "This conversation used one of your personal connections. Monitoring shows other people that it ran, not what was said."
   },
   "traceModal": {
+    "awaitingApproval": "waiting for approval",
     "title": "Agent Execution",
     "reportId": "Report ID: {id}",
     "total": "Total {duration}",
@@ -3547,8 +3548,9 @@
     },
     "createBroadcast": {
       "preparing": "Preparing broadcast {title}",
-      "review": "Review the samples and approve",
-      "waitingReview": "Waiting for review",
+      "review": "Waiting for your approval",
+      "waitingReview": "Waiting for approval",
+      "reviewNote": "Nothing is sent until you approve. If this card closes first, you can still approve from the saved draft.",
       "sending": "Sending…",
       "sendingProgress": "Sending… {sent} of {total}",
       "sent": "Sent to nobody | Sent to {n} person | Sent to {n} people",

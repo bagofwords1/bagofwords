@@ -134,9 +134,10 @@
                                             : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
                                      ]">
                                     <div class="flex items-center gap-1.5">
-                                        <UIcon :name="getStatusIcon(block.status)" :class="getStatusIconClass(block.status)" />
+                                        <UIcon :name="getStatusIcon(block.status)" :class="getStatusIconClass(traceBlockStatus(block))" />
                                         <span class="text-xs font-medium text-gray-800 dark:text-gray-200 truncate">{{ chatBlockTitle(block) }}</span>
-                                        <span v-if="chatBlockDurationMs(block) != null" class="ms-auto text-2xs text-ink-muted font-mono flex-shrink-0">{{ formatDuration(chatBlockDurationMs(block) || 0) }}</span>
+                                        <span v-if="traceBlockStatus(block) === AWAITING_APPROVAL" class="ms-auto text-2xs text-amber-700 dark:text-amber-400 flex-shrink-0" data-testid="trace-awaiting-approval">{{ $t('traceModal.awaitingApproval') }}</span>
+                                        <span v-else-if="chatBlockDurationMs(block) != null" class="ms-auto text-2xs text-ink-muted font-mono flex-shrink-0">{{ formatDuration(chatBlockDurationMs(block) || 0) }}</span>
                                     </div>
                                     <div v-if="block.reasoning" v-text-dir.align class="text-2xs text-ink-muted mt-1 line-clamp-3 leading-snug whitespace-pre-line">{{ block.reasoning }}</div>
                                     <div v-if="block.content" class="mt-1.5 text-xs text-gray-700 dark:text-gray-300 markdown-wrapper">
@@ -177,7 +178,7 @@
                                 </div>
                                 <!-- Turn meta -->
                                 <div class="flex items-center gap-1.5 ps-1 text-2xs text-ink-muted">
-                                    <span :class="statusTextClass(turn.status)">{{ statusLabel(turn.status) }}</span>
+                                    <span :class="statusTextClass(traceTurnStatus(turn))">{{ statusLabel(traceTurnStatus(turn)) }}</span>
                                     <template v-if="turn.total_duration_ms != null"><span>·</span><span>{{ formatDuration(turn.total_duration_ms) }}</span></template>
                                     <template v-if="turn.feedback_status !== 'none'"><span>·</span><span :class="turn.feedback_status === 'positive' ? 'text-green-600' : 'text-red-500'">{{ turn.feedback_status }}</span></template>
                                 </div>
@@ -267,9 +268,9 @@
                 <div :class="['flex-1 min-w-0 flex-col min-h-0 md:flex', mobilePane === 'detail' ? 'flex' : 'hidden']">
                     <!-- Per-turn summary strip -->
                     <div v-if="selectedTurn" class="px-4 md:px-5 py-2.5 border-b border-gray-200 dark:border-gray-800 flex items-center gap-2 flex-wrap">
-                        <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', statusChipClass(selectedTurn.status)]">
+                        <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', statusChipClass(selectedTurn.status)]" data-testid="trace-turn-status">
                             <UIcon :name="getStatusIcon(selectedTurn.status)" class="w-3.5 h-3.5" />
-                            {{ selectedTurn.status }}
+                            {{ traceTurnStatus(selectedTurn) === AWAITING_APPROVAL ? $t('traceModal.awaitingApproval') : selectedTurn.status }}
                         </span>
                         <span v-if="selectedTurn.total_tools" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-400">
                             <UIcon name="i-heroicons-wrench" class="w-3.5 h-3.5" />
@@ -834,6 +835,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { AWAITING_APPROVAL, traceBlockStatus, traceTurnStatus } from '~/utils/traceStatus'
 import { MarkdownRender } from 'markstream-vue'
 import { stripCitations } from '~/composables/useCitations'
 import RenderTable from '../RenderTable.vue'
@@ -1853,13 +1855,14 @@ const closeModal = () => {
 
 // Conversation rail helpers
 const statusLabel = (status: string) => {
+    if (status === AWAITING_APPROVAL) return t('traceModal.awaitingApproval')
     if (status === 'in_progress') return 'running'
     return status
 }
 
 const statusTextClass = (status: string) => {
     if (status === 'error') return 'text-red-500'
-    if (status === 'in_progress') return 'text-amber-600'
+    if (status === 'in_progress' || status === AWAITING_APPROVAL) return 'text-amber-600'
     return 'text-green-600'
 }
 
@@ -1961,6 +1964,7 @@ const getStatusIcon = (status: string) => {
 const getStatusIconClass = (status: string) => {
     if (status === 'error') return 'w-3 h-3 text-red-600'
     if (status === 'success' || status === 'completed') return 'w-3 h-3 text-green-600'
+    if (status === AWAITING_APPROVAL) return 'w-3 h-3 text-amber-600'
     return 'w-3 h-3 text-gray-500'
 }
 
