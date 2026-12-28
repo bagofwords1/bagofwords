@@ -212,7 +212,7 @@
                 <Spinner v-if="testing" class="w-3 h-3 inline me-1" />
                 {{ $t('data.testConnection') }}
               </button>
-              <div v-if="testResult" :class="['mt-2 text-xs px-3 py-2 rounded', testResult.success ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400']">
+              <div v-if="testResult" data-testid="custom-api-test-result" :data-tone="testTone" :class="['mt-2 text-xs px-3 py-2 rounded', testTone === 'ok' ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400' : testTone === 'warning' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400']">
                 {{ testResult.message }}
               </div>
             </div>
@@ -863,7 +863,7 @@ watch(() => props.prefill, (p) => {
 
 const testing = ref(false)
 const submitting = ref(false)
-const testResult = ref<{ success: boolean; message: string } | null>(null)
+const testResult = ref<{ success: boolean; message: string; warning?: boolean; reachable?: boolean } | null>(null)
 const submitError = ref<string | null>(null)
 
 // Extract a human-readable message from a useMyFetch error (FetchError) or a
@@ -953,14 +953,32 @@ function buildConfig(): Record<string, any> {
   return cfg
 }
 
+// The API answered, but not with an OK status at its base URL: worth reading,
+// not a failure (the connection saves and stays healthy).
+const testTone = computed(() => {
+  const r = testResult.value
+  if (r?.warning || (!r?.success && r?.reachable)) return 'warning'
+  return r?.success ? 'ok' : 'error'
+})
+
 async function testConnection() {
   testing.value = true
   testResult.value = null
   try {
-    const response = await useMyFetch('/connections/test-params', {
-      method: 'POST',
-      body: { name: 'test', type: 'custom_api', config: buildConfig(), credentials: buildCredentials() || {} },
-    })
+    const credentials = buildCredentials()
+    // A saved connection is tested through its own endpoint, which fills the
+    // credential fields left blank ("unchanged") from the saved ones. Sent to
+    // test-params, a blank field meant a test with no credentials at all.
+    // verify_ssl is spelled out: an override that omits a key keeps the saved value.
+    const response = isEditMode.value && props.editConnection?.id
+      ? await useMyFetch(`/connections/${props.editConnection.id}/test`, {
+          method: 'POST',
+          body: { config: { ...buildConfig(), verify_ssl: form.verify_ssl }, ...(credentials ? { credentials } : {}) },
+        })
+      : await useMyFetch('/connections/test-params', {
+          method: 'POST',
+          body: { name: 'test', type: 'custom_api', config: buildConfig(), credentials: credentials || {} },
+        })
     // useMyFetch resolves (never throws) on HTTP errors — surface them as a
     // failed test instead of showing nothing.
     if (response.error?.value) {
