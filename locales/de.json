@@ -1824,6 +1824,7 @@
     "lockHint": "Diese Unterhaltung hat eine Ihrer persönlichen Verbindungen verwendet. Das Monitoring zeigt anderen, dass sie stattgefunden hat, nicht was gesagt wurde."
   },
   "traceModal": {
+    "awaitingApproval": "wartet auf Genehmigung",
     "title": "Agentenausführung",
     "reportId": "Bericht-ID: {id}",
     "total": "Gesamt {duration}",
@@ -3002,8 +3003,9 @@
     },
     "createBroadcast": {
       "preparing": "Rundsendung {title} wird vorbereitet",
-      "review": "Beispiele prüfen und genehmigen",
-      "waitingReview": "Wartet auf Prüfung",
+      "review": "Wartet auf deine Genehmigung",
+      "waitingReview": "Wartet auf Genehmigung",
+      "reviewNote": "Ohne deine Genehmigung wird nichts gesendet. Schließt sich diese Karte vorher, kannst du im gespeicherten Entwurf genehmigen.",
       "sending": "Wird gesendet…",
       "sendingProgress": "Wird gesendet… {sent} von {total}",
       "sent": "An niemanden gesendet | An {n} Person gesendet | An {n} Personen gesendet",

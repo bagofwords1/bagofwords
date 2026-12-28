@@ -1930,6 +1930,7 @@
     "lockHint": "Esta conversación usó una de sus conexiones personales. Monitorización muestra a los demás que tuvo lugar, no lo que se dijo."
   },
   "traceModal": {
+    "awaitingApproval": "esperando aprobación",
     "title": "Ejecución del agente",
     "reportId": "ID del informe: {id}",
     "total": "Total {duration}",
@@ -3506,8 +3507,9 @@
     },
     "createBroadcast": {
       "preparing": "Preparando el comunicado {title}",
-      "review": "Revisa las muestras y aprueba",
-      "waitingReview": "Esperando revisión",
+      "review": "Esperando tu aprobación",
+      "waitingReview": "Esperando aprobación",
+      "reviewNote": "No se envía nada hasta que apruebes. Si esta tarjeta se cierra antes, aún puedes aprobar desde el borrador guardado.",
       "sending": "Enviando…",
       "sendingProgress": "Enviando… {sent} de {total}",
       "sent": "No se envió a nadie | Enviado a {n} persona | Enviado a {n} personas",

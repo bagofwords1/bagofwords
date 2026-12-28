@@ -1824,6 +1824,7 @@
     "lockHint": "Cette conversation a utilisé l'une de vos connexions personnelles. Le Monitoring montre aux autres qu'elle a eu lieu, pas ce qui s'y est dit."
   },
   "traceModal": {
+    "awaitingApproval": "en attente d'approbation",
     "title": "Exécution de l'agent",
     "reportId": "ID du rapport : {id}",
     "total": "Total {duration}",
@@ -3002,8 +3003,9 @@
     },
     "createBroadcast": {
       "preparing": "Préparation de la diffusion {title}",
-      "review": "Vérifiez les exemples et approuvez",
-      "waitingReview": "En attente de vérification",
+      "review": "En attente de votre approbation",
+      "waitingReview": "En attente d'approbation",
+      "reviewNote": "Rien n'est envoyé sans votre approbation. Si cette carte se ferme avant, vous pourrez toujours approuver depuis le brouillon enregistré.",
       "sending": "Envoi…",
       "sendingProgress": "Envoi… {sent} sur {total}",
       "sent": "Envoyé à personne | Envoyé à {n} personne | Envoyé à {n} personnes",

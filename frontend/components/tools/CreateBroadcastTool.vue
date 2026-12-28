@@ -1,9 +1,9 @@
 <template>
   <div class="min-w-0" data-testid="create-broadcast-tool">
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-megaphone" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-megaphone" :running="phase === 'review' ? false : undefined" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
         <template v-if="phase === 'preparing'">{{ t('tools.createBroadcast.preparing', { title: args.title || '' }) }}</template>
-        <template v-else-if="phase === 'review'">{{ readonly ? t('tools.createBroadcast.waitingReview') : t('tools.createBroadcast.review') }}</template>
+        <template v-else-if="phase === 'review'">{{ interactive && canApprove ? t('tools.createBroadcast.review') : t('tools.createBroadcast.waitingReview') }}</template>
         <template v-else-if="phase === 'sending'">{{ sendingLabel }}</template>
         <template v-else-if="phase === 'sent'">{{ t('tools.createBroadcast.sent', { n: liveRun?.sent ?? output.to_send ?? 0 }, liveRun?.sent ?? output.to_send ?? 0) }}</template>
         <template v-else-if="phase === 'scheduled'">{{ t('tools.createBroadcast.scheduled') }}</template>
@@ -185,6 +185,7 @@
           <div v-if="!showFeedback && canApprove && failedSamples.length" class="text-chat-2 text-red-600 dark:text-red-400 mb-1.5" data-testid="broadcast-approve-blocked">
             {{ t('broadcasts.failed.blocked', { n: failedSamples.length }, failedSamples.length) }}
           </div>
+          <p v-if="!showFeedback && canApprove" class="text-chat-3 text-ink-muted mb-1.5" data-testid="broadcast-review-note">{{ t('tools.createBroadcast.reviewNote') }}</p>
           <div class="flex items-center gap-2">
             <span v-if="!canApprove" class="text-chat-2 text-amber-600 dark:text-amber-400 truncate">{{ t('tools.createBroadcast.noSendPermission') }}</span>
             <span class="flex-1"></span>
