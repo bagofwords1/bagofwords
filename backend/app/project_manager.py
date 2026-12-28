@@ -611,7 +611,7 @@ class ProjectManager:
     
     async def finalize_tool_step(
         self, db, step, *, code, data, data_model=None, parameters=None,
-        applied_params=None, status="success", organization_id=None,
+        applied_params=None, status="success", organization_id=None, source_files=None,
     ):
         """Persist a finished tool's step in ONE commit, without refresh.
 
@@ -629,6 +629,7 @@ class ProjectManager:
         if data_model is not None:
             step.data_model = data_model
         step.code = code
+        step.source_files = source_files
         from app.services.viewer_data_policy import withhold_step_storage
         withheld = await withhold_step_storage(db, step, organization_id=organization_id)
         step.data = {} if withheld else _to_json_safe(data)
@@ -656,6 +657,7 @@ class ProjectManager:
             if data_model is not None:
                 step.data_model = data_model
             step.code = code
+            step.source_files = source_files
             step.data = {} if withheld else {"error": f"failed to persist data: {type(exc).__name__}: {exc}"}
             step.status = status
             step.status_reason = None

@@ -1,17 +1,18 @@
 """create_broadcast — bind the analysis's final table to a broadcast, write
-samples, and pause on an inline review card (docs/design/broadcasts-plan.md §3a).
+samples, and show them on an inline review card (docs/design/broadcasts-plan.md §3a).
 
-The agent does the reasoning (create_data); this tool delivers. Flow:
+The agent does the reasoning (create_data); this tool prepares. Flow:
 
 1. Validate and create (or revise) the broadcast; write the samples (top,
    median, bottom, edge) with the code checks.
-2. Pause on a confirmation card showing the samples. The user approves
-   ("Approve & send"), or asks for changes (feedback comes back to the agent,
-   which calls again with ``broadcast_id``), or opens the Broadcast panel to
-   edit and approve there.
-3. On approval the run is approved and sends in the background; the tool
-   returns at once and the card follows progress. On timeout the broadcast
-   stays a draft in the panel.
+2. Return at once with status ``awaiting_review``. The card stays open in the
+   conversation for as long as its samples are the current ones: approving
+   goes to the broadcast's own approve route (as in the panel), and a request
+   for changes is a normal chat message, answered by calling this tool again
+   with ``broadcast_id``.
+
+The tool used to hold the run open until someone answered, for eight minutes;
+a user who looked later found a closed card.
 
 Gates: org ``enable_broadcasts``; ``create_broadcasts`` to create,
 ``send_broadcasts`` to approve.
@@ -33,7 +34,6 @@ from app.ai.tools.schemas.events import ToolEndEvent, ToolErrorEvent, ToolEvent,
 logger = logging.getLogger(__name__)
 
 TOOL_NAME = "create_broadcast"
-REVIEW_TIMEOUT_S = 480.0
 DEFAULT_CHANNELS = ["in_app", "email"]
 
 
@@ -174,11 +174,11 @@ class CreateBroadcastTool(Tool):
                 "person (their deals) go in `details` as a separate step. For the same message to everyone, pass "
                 "audience_groups/audience_emails instead. Give `ai_prompt` (how to write each message) and/or a "
                 "`template` with {{column}} merge fields. Samples are written and checked (every number must come "
-                "from that person's row) and shown to the user on a card to approve or request changes. When they "
-                "request changes, revise and call again with the same broadcast_id, passing only what changes: "
-                "fields you leave out stay as they are. After rebuilding the recipients table, pass its "
-                "recipients_step_id. Never claim it was sent unless "
-                "the result says sending. Don't ask before calling whether to review first (the card always shows "
+                "from that person's row) and shown to the user on a card to approve or request changes; the call "
+                "returns without waiting for them. When they request changes, revise and call again with the same "
+                "broadcast_id, passing only what changes: fields you leave out stay as they are. After rebuilding the recipients table, pass its "
+                "recipients_step_id. Never claim it was sent: sending starts when a person approves. "
+                "Don't ask before calling whether to review first (the card always shows "
                 "samples for approval; nothing is sent without it) or which channel to use (default in-app and "
                 "email; the user can change channels on the card's panel): once the data is ready, call this tool. "
                 "To send it on a schedule ('every Thursday at 18:00'), pass `schedule`; for a broadcast that "
@@ -335,78 +335,22 @@ class CreateBroadcastTool(Tool):
                        f"create_broadcast again with broadcast_id={b.id}.")
             return
 
-        try:
-            await db.commit()
-        except Exception:  # noqa: BLE001
-            pass
-
-        from app.ai.tools.confirmation import KIND_BUILTIN_TOOL, stream_user_confirmation
-        review: Dict[str, Any] = {}
-        async for ev in stream_user_confirmation(
-            runtime_ctx, kind=KIND_BUILTIN_TOOL, tool_name=TOOL_NAME,
-            payload={"broadcast_id": b.id, "title": b.title, "channels": b.channels, "can_approve": can_approve,
-                     "mode": "personal" if b.recipients_step_id else "same", **summary},
-            result=review, timeout_s=REVIEW_TIMEOUT_S,
-        ):
-            yield ev
-
-        decision = (review.get("response") or {}).get("response") or {}
-        decision = decision if isinstance(decision, dict) else {}
-        feedback = (decision.get("feedback") or "").strip() or None
-        out = CreateBroadcastOutput(success=False, status="draft", broadcast_id=b.id, run_id=run.id,
+        await db.commit()
+        out = CreateBroadcastOutput(success=True, status="awaiting_review", broadcast_id=b.id, run_id=run.id,
+                                    message="Prepared; waits for approval.",
                                     to_send=run.to_send, skipped=run.skipped, unreachable=run.unreachable,
                                     failed=run.failed,
                                     samples=[BroadcastSampleOut(delivery_id=s["delivery_id"], recipient=s["recipient"],
                                                                 subject=s["subject"], body=s["body"], status=s["status"],
-                                                                checks=s["checks"]) for s in summary["samples"]])
-        if review.get("timed_out"):
-            out.status = "timed_out"
-            # A customer run answered a timeout by building a static page that
-            # imitated the approval card, then told the user the broadcast had
-            # failed. Say plainly what happened and where to go.
-            yield _end_s(out, f"The broadcast was prepared correctly ({run.to_send} to send, {run.skipped} skipped, "
-                            f"{run.unreachable} unreachable); the review card closed because nobody answered it in "
-                            f"time. Nothing failed and nothing was sent. It is saved as a draft (broadcast_id={b.id}) "
-                            "in the report's Broadcast panel, where the user can review and approve it. Tell the "
-                            "user exactly that. Do not build a page, artifact or summary that imitates the approval "
-                            "card, do not call create_broadcast again unless the user asks for changes, and do not "
-                            "describe this as an error.")
-            return
-        if decision.get("action") == "approved_in_panel":
-            out.success, out.status = True, "sending"
-            yield _end_s(out, "The user approved the broadcast in the Broadcast panel; it is sending.")
-            return
-        if not review.get("approved"):
-            out.status, out.feedback = "rejected", feedback
-            msg = "The user asked for changes; nothing was sent."
-            msg += (f" Their feedback: \"{feedback}\". Revise (the query, columns or ai_prompt) and call "
-                    f"create_broadcast again with broadcast_id={b.id}.") if feedback else " Ask what they want changed."
-            yield _end_s(out, msg)
-            return
-
-        # Approved on the card. The user may have remade samples in the panel
-        # meanwhile: approve the run they were looking at.
-        from app.models.broadcast import BroadcastRun
-        target = run
-        if decision.get("run_id") and decision.get("run_id") != run.id:
-            other = await db.get(BroadcastRun, str(decision["run_id"]))
-            if other is not None and other.broadcast_id == b.id:
-                target = other
-        try:
-            target = await svc.approve(db, target, user)
-        except AppError as e:
-            out.status = "permission_denied" if getattr(e, "status_code", 0) == 403 else "failed"
-            yield _end_s(out, f"Approval failed: {getattr(e, 'message', e)}")
-            return
-        out.run_id = target.id
-        if target.status == "waiting_approval":
-            out.status = "waiting_approval"
-            yield _end_s(out, f"Approved once; sending to {target.to_send} people needs a second approver, who has been notified.")
-            return
-        if target.status == "approved":
-            out.success, out.status = True, "scheduled"
-            yield _end_s(out, "Approved; it will send at the scheduled time / inside the send window.")
-            return
-        out.success, out.status = True, "sending"
-        yield _end_s(out, f"Approved. Sending {target.to_send} messages in the background on {', '.join(b.channels)}. "
-                        "Progress shows on the card and in the Broadcast panel.")
+                                                                checks=s["checks"]) for s in samples])
+        who = ("the user can approve it there" if can_approve else
+               "this user can't approve sends, so someone with send rights has to")
+        # A customer run once answered an unapproved broadcast by building a
+        # page that imitated the approval card: say plainly where it stands.
+        yield _end_s(out, f"The broadcast is prepared (broadcast_id={b.id}): {run.to_send} to send, {run.skipped} skipped, "
+                        f"{run.unreachable} unreachable. Nothing was sent. Its samples are on a review card in the "
+                        f"conversation and in the Broadcast panel; {who}, now or later. Your part is done: tell the "
+                        "user briefly that it waits for approval, and don't call create_broadcast again unless they "
+                        "ask for changes. You can't approve it for them: if they approve in writing, point them to "
+                        "the card. Do not build a page, artifact or summary that imitates the card, and do not say "
+                        "it was sent.")

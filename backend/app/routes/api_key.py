@@ -10,7 +10,8 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.schemas.api_key_schema import ApiKeyCreate, ApiKeyResponse, ApiKeyCreated, ApiKeyPolicy
 from app.services.api_key_service import ApiKeyService
-from app.services.api_keys_policy import user_api_keys_allowed, assert_user_api_keys_allowed
+from app.services.api_keys_policy import user_api_keys_allowed, assert_user_api_keys_allowed, bounded_key_expiry
+from app.services.access_lifetime import API_KEY_MAX_LIFETIME_DAYS, org_lifetime
 from app.ee.audit.service import audit_service
 
 async def _closed_key_organizations(db: AsyncSession, user: User) -> List[str]:
@@ -55,6 +56,9 @@ async def create_api_key(
     off personal API keys (org setting ``allow_user_api_keys``).
     """
     await assert_user_api_keys_allowed(db, organization.id)
+    # Org setting api_key_max_lifetime_days: 400 ``api_key.lifetime_too_long``
+    # when the key is asked to outlive it; no expiry asked = the longest allowed.
+    data = data.model_copy(update={"expires_at": await bounded_key_expiry(db, organization.id, data.expires_at)})
     result = await api_key_service.create_api_key(db, data, user, organization)
     try:
         await audit_service.log(
@@ -89,6 +93,7 @@ async def get_api_key_policy(
     return ApiKeyPolicy(
         personal_keys_allowed=await user_api_keys_allowed(db, organization.id),
         mcp_enabled=mcp_enabled,
+        max_lifetime_days=(await org_lifetime(db, organization.id, API_KEY_MAX_LIFETIME_DAYS)) or None,
     )
 
 

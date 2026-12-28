@@ -59,7 +59,7 @@ class RecordingAdapter:
 
 def _manager(create_completion):
     m = ExternalPlatformManager()
-    m.mapping_service.get_user_by_id = AsyncMock(return_value=SimpleNamespace(id="u1", name="Alice"))
+    m.mapping_service.get_user_by_id = AsyncMock(return_value=SimpleNamespace(id="u1", name="Alice", is_active=True))
     m.organization_service.get_organization = AsyncMock(return_value=SimpleNamespace(id="org1"))
     m.completion_service.create_completion = create_completion
     return m

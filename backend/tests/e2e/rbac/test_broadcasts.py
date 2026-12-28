@@ -274,6 +274,30 @@ def test_an_edit_is_ready_as_written_and_an_emptied_message_fails_and_blocks_app
 
 
 @pytest.mark.e2e
+def test_a_negative_number_keeps_its_minus_on_the_left_in_hebrew(cast, test_client):
+    """Personal, same-for-everyone and hand-edited messages all carry the
+    direction marks, so every channel shows -36 and not 36-."""
+    marked = "\u200e-36\u200f"
+    c = cast()
+    h = _h(c["admin"]["token"], c["org"])
+    rows = [{**r, "gap": -36} for r in _quota_rows(c)]
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    personal = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                       message={"subject": "פער: {{gap}}", "template": "שלום, פער: {{gap}}"}).json()
+    same = _create(test_client, c, c["admin"]["token"], audience_user_ids=[c["rep1"]["user_id"]],
+                   message={"subject": "עדכון", "template": "שלום, פער: -36"}).json()
+    for made in (personal, same):
+        written = [s for s in made["samples"] if s["body"]]
+        assert written and all(marked in s["body"] for s in written)
+    assert marked in personal["samples"][0]["subject"]
+
+    r = test_client.patch(f"/api/broadcasts/deliveries/{personal['samples'][0]['id']}",
+                          json={"body": "פער חדש: -36"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert marked in r.json()["body"]
+
+
+@pytest.mark.e2e
 def test_a_run_with_no_one_to_send_to_cannot_be_approved(cast, test_client):
     c = cast()
     h = _h(c["admin"]["token"], c["org"])
@@ -622,6 +646,51 @@ def test_samples_the_model_could_not_write_are_shown_as_failed_and_block_approva
                          headers=_h(c["admin"]["token"], c["org"]))
     assert r.status_code == 400, r.text
     assert "could not be written" in r.text.lower()
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("message, table_added", [
+    ({"ai_prompt": "Sum up their deals."}, False),
+    ({"ai_prompt": "Sum up their deals.", "template": "Hi {{first_name}}\n{{ai}}"}, False),
+    ({"ai_prompt": "Sum up their deals.", "template": "Hi {{first_name}}"}, True),
+    ({"template": "Hi {{first_name}}"}, True),
+])
+def test_inline_rows_are_added_as_a_table_only_when_the_model_did_not_write_the_message(
+        cast, test_client, monkeypatch, message, table_added):
+    """The model is given each person's rows and writes them up; adding the
+    raw table under its text would repeat them."""
+    from types import SimpleNamespace
+
+    from app.services.broadcast_service import broadcast_service
+    prompts = []
+
+    async def _model(*a, **k):
+        return SimpleNamespace(id="m-test", name="Test model", model_id="test-model", provider=None)
+
+    async def _write(model, prompt, broadcast_id):
+        prompts.append(prompt)
+        return {"subject": "Deals", "body": "Two deals are open.", "short_body": ""}, None
+
+    monkeypatch.setattr(broadcast_service, "_model", _model)
+    monkeypatch.setattr(broadcast_service, "_llm_write", _write)
+    c = cast()
+    people = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    deals = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], [
+        {"email": c[rep]["email"], "deal": f"{rep}-{n}"} for rep in ("rep1", "rep2") for n in (1, 2)], title="Deals"))
+
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=people, key_column="email",
+                message={"subject": "Deals", **message},
+                details=[{"step_id": deals, "key_column": "email", "mode": "inline"}])
+
+    assert r.status_code == 200, r.text
+    bodies = {s["email"]: s["body"] for s in r.json()["samples"]}
+    assert set(bodies) == {c["rep1"]["email"], c["rep2"]["email"]}
+    for rep in ("rep1", "rep2"):
+        body = bodies[c[rep]["email"]]
+        assert ("email | deal" in body) is table_added, body
+        assert all((f"{rep}-{n}" in body) is table_added for n in (1, 2))
+        if "ai_prompt" in message:
+            assert any(f"{rep}-1" in p and f"{rep}-2" in p for p in prompts)
 
 
 @pytest.mark.e2e
@@ -1137,17 +1206,10 @@ def test_a_scheduled_task_in_a_conversation_with_a_broadcast_points_to_schedule_
 
 
 @pytest.mark.e2e
-def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monkeypatch):
+def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client):
     """create_broadcast with `schedule`: saved on the new broadcast, and the
-    result says so. The review card is answered with a timeout here."""
-    import app.ai.tools.confirmation as confirmation
+    result says so."""
     from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
-
-    async def _no_review(runtime_ctx, *, result, **kw):
-        result["timed_out"] = True
-        if False:
-            yield None
-    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
 
     c = cast()
     step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
@@ -1155,7 +1217,7 @@ def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monk
         "title": "Weekly update", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
         "template": "Hi {{first_name}}, you closed {{closed_won}} of {{quota}}.",
         "schedule": {"cron": "0 18 * * 4"}}, c)
-    assert out["status"] == "timed_out" and out["broadcast_id"]
+    assert out["status"] == "awaiting_review" and out["broadcast_id"]
     assert "scheduled (0 18 * * 4" in summary
     assert _schedule_of(test_client, c, out["broadcast_id"])["cron"] == "0 18 * * 4"
     assert _report_tasks(c) == [("0 18 * * 4", out["broadcast_id"])]
@@ -1323,22 +1385,14 @@ def test_a_broadcast_can_turn_off_its_approver_emails_without_losing_its_approva
 # ── revising through the agent tool ──────────────────────────────────────
 
 @pytest.fixture
-def revise(monkeypatch):
+def revise():
     """Call create_broadcast through the real tool runner, which validates the
-    model's arguments and fills in schema defaults before the tool sees them.
-    The review card is answered with a timeout."""
-    import app.ai.tools.confirmation as confirmation
+    model's arguments and fills in schema defaults before the tool sees them."""
     from app.ai.runner.tool_runner import ToolRunner
     from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
     from app.models.organization import Organization
     from app.models.report import Report
     from app.models.user import User
-
-    async def _no_review(runtime_ctx, *, result, **kw):
-        result["timed_out"] = True
-        if False:
-            yield None
-    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
 
     def _call(c, **arguments):
         async def _go():
@@ -1437,3 +1491,48 @@ def test_a_broadcast_without_recipients_says_so_and_can_be_repaired(cast, test_c
     out, summary = revise(c, title="Quota", broadcast_id=bid, key_column="email")
     assert out["to_send"] == 2, summary
     assert _read(test_client, c, bid)["recipients_step_id"] == step_id
+
+
+# ── the review card: the call returns, the samples stay open ──────────────
+
+def _draft(c, revise, **kw):
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    return revise(c, **{"title": "Quota", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
+                        "template": "Hi {{first_name}}, {{closed_won}} of {{quota}}.", **kw})
+
+
+def _approve(test_client, c, run_id, who="admin"):
+    return test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c[who]["token"], c["org"]))
+
+
+@pytest.mark.e2e
+def test_create_broadcast_returns_without_waiting_for_approval(cast, test_client, revise):
+    """The call ends when the samples are ready; approving later, with no
+    agent run waiting, sends them."""
+    c = cast()
+    out, summary = _draft(c, revise)
+    assert out["success"] is True and out["status"] == "awaiting_review"
+    assert out["samples"] and out["to_send"] > 0
+    assert "Nothing was sent" in summary and out["broadcast_id"] in summary
+
+    r = _approve(test_client, c, out["run_id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["run"]["status"] in ("writing", "sending", "sent")
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("change", [{"template": "Hello {{first_name}}: {{closed_won}}."}, {}], ids=["reworded", "same"])
+def test_an_older_card_cannot_approve_after_a_revision(cast, test_client, revise, change):
+    c = cast()
+    old, _ = _draft(c, revise)
+    new, _ = revise(c, title="Quota", broadcast_id=old["broadcast_id"], **change)
+    assert new["status"] == "awaiting_review" and new["run_id"] != old["run_id"]
+    assert _approve(test_client, c, old["run_id"]).status_code == 400
+    assert _approve(test_client, c, new["run_id"]).status_code == 200
+
+
+@pytest.mark.e2e
+def test_an_open_card_does_not_let_others_approve(cast, test_client, revise):
+    c = cast()
+    out, _ = _draft(c, revise)
+    assert _approve(test_client, c, out["run_id"], who="plain").status_code in (403, 404)

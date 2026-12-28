@@ -390,6 +390,64 @@ def timeline(blocks, redaction) -> list[dict]:
     return out
 
 
+MAX_FEEDBACK_MESSAGE = 2000
+
+
+def _feedback(row) -> Optional[dict]:
+    """The viewer's vote as an app sees it: +1 / -1 and the note of a -1."""
+    if row is None:
+        return None
+    get = row.get if isinstance(row, dict) else lambda k: getattr(row, k, None)
+    direction = get("direction")
+    if direction not in (1, -1):
+        return None
+    return {"direction": direction, "message": (get("message") or None) if direction == -1 else None}
+
+
+async def _answer(db, thread: Report, message_id: str):
+    """An answer of this conversation; a question, an event or another
+    conversation's message is not one."""
+    from app.models.completion import Completion
+
+    found = (await db.execute(select(Completion).where(
+        Completion.id == str(message_id), Completion.report_id == str(thread.id),
+        Completion.role == "system"))).scalar_one_or_none()
+    if found is None:
+        raise AppError.not_found(ErrorCode.CONVERSATION_NOT_FOUND, "Message not found")
+    return found
+
+
+async def set_feedback(db, thread: Report, organization, user, message_id: str, *, direction: int,
+                       message: Optional[str]) -> dict:
+    """The viewer's thumbs up / down on one answer of their own conversation;
+    a later vote replaces the earlier one. Only a thumbs down keeps a note.
+    The vote is recorded like one given in BOW (feedback tables, usage
+    statistics, monitoring); nothing is suggested back to the viewer."""
+    from app.schemas.completion_feedback_schema import CompletionFeedbackCreate
+    from app.services.completion_feedback_service import CompletionFeedbackService
+
+    answer = await _answer(db, thread, message_id)
+    if answer.status == "in_progress":
+        raise AppError.conflict(ErrorCode.CONVERSATION_LIMIT, "This answer is still in progress")
+    note = " ".join((message or "").split())[:MAX_FEEDBACK_MESSAGE] if direction == -1 else ""
+    saved = await CompletionFeedbackService().create_or_update_feedback(
+        db, str(answer.id), CompletionFeedbackCreate(direction=direction, message=note or None), user, organization)
+    return {"id": str(answer.id), "feedback": _feedback(saved)}
+
+
+async def clear_feedback(db, thread: Report, organization, user, message_id: str) -> None:
+    """Takes the viewer's vote back; nothing to do when there is none."""
+    from app.models.completion_feedback import CompletionFeedback
+    from app.services.completion_feedback_service import CompletionFeedbackService
+
+    answer = await _answer(db, thread, message_id)
+    held = (await db.execute(select(CompletionFeedback.id).where(
+        CompletionFeedback.completion_id == str(answer.id), CompletionFeedback.user_id == str(user.id),
+        CompletionFeedback.organization_id == str(organization.id)))).first()
+    if held is not None:
+        await CompletionFeedbackService().delete_feedback(db, str(answer.id), user, organization)
+
+
 async def messages(db, thread: Report, organization, user, *, limit: int, before: Optional[str],
                    approvals: bool = True) -> dict:
     """The thread's messages, oldest first. An assistant message carries its
@@ -399,7 +457,8 @@ async def messages(db, thread: Report, organization, user, *, limit: int, before
     when they could not all be produced: the lookup failed, one was lost to
     the message budget or could not be shaped, they were withheld because
     the PII settings could not be read, or a successful result tool has no
-    result (its step was not stored as a success, or is not the thread's)."""
+    result (its step was not stored as a success, or is not the thread's).
+    ``feedback`` is the viewer's own vote on it ({direction, message}) or None."""
     from app.services.artifact_conversation_results import (
         MAX_MESSAGE_RESULT_BYTES, budget_lost, fit_message, load_redaction, results_for,
     )
@@ -430,6 +489,7 @@ async def messages(db, thread: Report, organization, user, *, limit: int, before
                if role == "assistant" else {}),
             **({"approvals": artifact_approvals.pending(c.get("completion_blocks"), redaction)}
                if role == "assistant" and approvals and c.get("status") == "in_progress" else {}),
+            **({"feedback": _feedback(c.get("user_feedback"))} if role == "assistant" else {}),
         })
     assistant = [m for m in items if m["role"] == "assistant"]
     lost: set[str] = set()

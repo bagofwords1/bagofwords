@@ -1,5 +1,25 @@
 # Release Notes
 
+## Version 0.0.668 (December 28, 2026)
+- Added thumbs up / down on answers in an app's own chat, embedded apps included (#2358)
+- Added Security settings: how long web sessions, linked chat identities, personal API keys and MCP / OAuth connections last (#2357) — Admin → Security; defaults keep the current behavior
+- Added Sign in and Sign out to KMS Lighthouse secret-key connections, and setup by an admin with no KMS user (#2344)
+- Added a Harness row and fly-out submenus to the prompt box's compact "+" menu (#2355)
+- Changed a linked chat identity (WhatsApp, Slack, Teams, Google Chat, email) to stop answering once its account is no longer active (#2357)
+- Changed the broadcast approval card to stay open until someone answers it; the agent's run ends when the samples are ready (#2351)
+- Fixed a run waiting for approval looking like it was still running, in the trace and on the broadcast card (#2350)
+- Fixed revising a broadcast through the agent removing its recipients and resetting its channels (#2348)
+- Fixed raw rows being added under an AI-written broadcast message (#2349)
+- Fixed the minus of negative numbers showing on the right in Hebrew and Arabic broadcast messages (#2352)
+- Fixed the Broadcast panel not refreshing when the agent revises the broadcast (#2351)
+- Fixed reruns and scheduled runs of a query reading the wrong attached file (#2353)
+- Fixed custom API connections turning "Not connected" when the base URL answers 401 or 404 (#2356)
+- Fixed "Test connection" on a saved custom API not using the saved credentials (#2356)
+- Fixed deleting a custom API or MCP connection after a member set their own policy on one of its tools (#2354)
+- Fixed the trash button on a connection in an agent's Tools panel doing nothing (#2354)
+- Fixed eval runs showing "—" for deleted tests, and added the error reason to each test's row (#2347)
+- Fixed "Agent failed: greenlet_spawn…" when asking the agent to move a folder's evals to another suite (#2346)
+
 ## Version 0.0.667 (December 27, 2026)
 - Added fine-tuning open-source models and training decision models on your agents' data, from a Training-mode chat (#2326) — enterprise preview, off by default: AI settings → Model training
 - Added Models to Agents: status, test scores, comparison with the current model, and the training data behind each model (#2326)

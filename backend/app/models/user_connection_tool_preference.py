@@ -1,5 +1,5 @@
 from sqlalchemy import Column, String, ForeignKey, UniqueConstraint, JSON
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import backref, relationship
 
 from app.models.base import BaseSchema
 
@@ -33,4 +33,11 @@ class UserConnectionToolPreference(BaseSchema):
     command_rules = Column(JSON, nullable=True)
 
     user = relationship("User", lazy="selectin")
-    connection_tool = relationship("ConnectionTool", backref="user_preferences")
+    # Deleted with the tool. Without the cascade the ORM detaches these rows by
+    # setting connection_tool_id to NULL when a tool is deleted, which the
+    # NOT NULL column refuses: a connection with one preference on any of its
+    # tools could not be deleted.
+    connection_tool = relationship(
+        "ConnectionTool",
+        backref=backref("user_preferences", cascade="all, delete-orphan"),
+    )

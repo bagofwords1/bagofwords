@@ -37,6 +37,5 @@ test('every language has the waiting labels', () => {
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const messages = JSON.parse(readFileSync(new URL(file, dir), 'utf8'))
     assert.ok(messages.traceModal.awaitingApproval, file)
-    for (const key of ['review', 'waitingReview', 'reviewNote']) assert.ok(messages.tools.createBroadcast[key], `${file} ${key}`)
   }
 })

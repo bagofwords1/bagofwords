@@ -428,7 +428,7 @@ class TeamsAdapter(PlatformAdapter):
             logger.info(f"TEAMS: Error getting channel info: {e}")
             return {}
 
-    async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
+    async def send_verification_message(self, channel_id: str, email: str, token: str, reverify: bool = False) -> bool:
         """Send verification Adaptive Card to Teams user."""
         try:
             base_url = settings.bow_config.base_url

@@ -238,5 +238,6 @@ class CreateDataOutput(BaseModel):
     # What the code did through the Sandbox helpers (URLs fetched, browser
     # pages loaded, Agent List rows saved). Counts only.
     sandbox_activity: Optional[Dict[str, Any]] = Field(default=None, description="Counts of web fetches, browser pages and list rows the generated code produced")
+    source_files: Optional[Dict[str, Any]] = Field(default=None, description="Ids of the files the code was given, in order, and whether the caller named them")
 
 

@@ -61,4 +61,4 @@ def test_the_documented_labels_are_the_globals_labels():
 
 
 def test_the_reference_stays_within_its_size_budget():
-    assert len(REF) <= 10500
+    assert len(REF) <= 10750

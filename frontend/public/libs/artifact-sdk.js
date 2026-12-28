@@ -318,6 +318,9 @@ if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
       archive: function (id, opts) { return request('conversations',{op:'archive',id:id},opts); },
       messages: function (id, opts) { opts = opts || {}; return request('conversations',{op:'messages',id:id,limit:opts.limit,before:opts.before},opts); },
       stop: function (id, messageId, opts) { return request('conversations',{op:'stop',id:id,messageId:messageId},opts); },
+      // The viewer's vote on an answer: {direction: 1 | -1, message} (a note is
+      // kept for -1 only); direction 0 or null takes the vote back.
+      feedback: function (id, messageId, vote, opts) { vote = vote || {}; return request('conversations',{op:'feedback',id:id,messageId:messageId,direction:vote.direction,message:vote.message},opts); },
       send: function (id, text, opts) { return streamOf('conversationSend',{id:id,text:text},opts,600000); }
     },
     ai: { stream: function (operation, input, opts) { return streamOf('ai',{operation:operation,input:input},opts); } }

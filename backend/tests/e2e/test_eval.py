@@ -320,6 +320,13 @@ def test_delete_case_with_results_keeps_run_history(
     run_resp = get_test_run(seeded["run_id"], user_token=token, org_id=org_id)
     assert run_resp.status_code == 200, run_resp.json()
 
+    # ...and every result endpoint still names the test it came from.
+    run_id, result_id = seeded["run_id"], seeded["result_id"]
+    listed = test_client.get(f"/api/tests/runs/{run_id}/results", headers=headers).json()
+    single = test_client.get(f"/api/tests/results/{result_id}", headers=headers).json()
+    assert [r["case_name"] for r in listed] == ["case-with-history"]
+    assert single["case_name"] == "case-with-history"
+
 
 @pytest.mark.e2e
 def test_delete_suite_with_results_keeps_run_history(
