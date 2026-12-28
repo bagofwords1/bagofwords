@@ -29,6 +29,7 @@ from app.dependencies import async_session_maker
 from app.services.usage_policy_service import UsageLimitContext
 from app.errors.redact import describe_for_log
 from app.services.row_owner import query_report_id, step_report_id
+from app.services.step_files import files_for_code, step_source_files
 
 logger = logging.getLogger(__name__)
 
@@ -630,6 +631,8 @@ class QueryService:
             widget_id=str(q.widget_id),
             query_id=str(q.id),
             applied_params=(resolved_params or None),
+            # An edit of the previous code reads the files that code was given.
+            source_files=await step_source_files(db, previous_step),
         )
         db.add(step)
         await db.commit()
@@ -658,7 +661,6 @@ class QueryService:
                     ds_clients.update(ds_conns)
                 except Exception:
                     continue
-            excel_files = report.files
             # Pre-resolve any load_step()/load_entity() refs in the saved code so
             # reruns of code that reuses prior results keep working.
             from app.ai.code_execution.loadables import resolve_loadables_for_code, load_step_settings
@@ -682,6 +684,7 @@ class QueryService:
                                                                                    llm_scope=llm_scope_for(org, run_user, report, step)))
             try:
                 captured_queries: list = []
+                excel_files = await files_for_code(db, step, step.code, report.files, run_sources)
                 exec_df, execution_log, _ = await executor.execute_code_async(
                     code=step.code,
                     ds_clients=ds_clients,
@@ -1011,7 +1014,7 @@ class QueryService:
             exec_df, execution_log, _ = await executor.execute_code_async(
                 code=code,
                 ds_clients=ds_clients,
-                excel_files=report.files,
+                excel_files=await files_for_code(db, step, code, report.files, run_sources),
                 loadables=loadables,
                 captured_queries=captured_queries,
                 params=resolved,
@@ -1330,7 +1333,6 @@ class QueryService:
                 ds_clients.update(ds_conns)
             except Exception:
                 continue
-        excel_files = report.files
         usage_context = self._usage_context(organization_id, user_id, source="query_preview", source_ref_id=query_id)
         # Pass organization_settings so widget serialization honors the org's
         # limit_row_count instead of falling back to the hardcoded 1000-row cap.
@@ -1368,6 +1370,8 @@ class QueryService:
         saved_queries = list(getattr(loadables, "saved_queries", None) or [])
 
         try:
+            saved_step = await db.get(Step, str(q.default_step_id)) if q.default_step_id else None
+            excel_files = await files_for_code(db, saved_step, request.code, report.files, run_sources)
             exec_df, execution_log, _ = await executor.execute_code_async(
                 code=request.code or "",
                 ds_clients=ds_clients,

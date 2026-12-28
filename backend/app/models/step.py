@@ -48,6 +48,9 @@ class Step(BaseSchema):
     # (resolved defaults at creation, or the builder's values on a /run save).
     # Per-viewer runs record their values on StepUserResult, not here.
     applied_params = Column(EncryptedJSON(none_as_null=True), nullable=True, default=None)
+    # The files the code was given, in order ({"ids": [...], "only": bool}), so
+    # a rerun's `excel_files` match. Read through app.services.step_files.
+    source_files = Column(JSON(none_as_null=True), nullable=True, default=None)
 
     # Nullable in the database since it was added; a published dashboard's
     # copies have no widget (dashfc02).
