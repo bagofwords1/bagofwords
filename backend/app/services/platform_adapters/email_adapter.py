@@ -345,15 +345,26 @@ class EmailAdapter(PlatformAdapter):
     async def remove_reaction(self, channel_id: str, timestamp: str, emoji: str) -> bool:
         return True
 
-    async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
+    async def send_verification_message(self, channel_id: str, email: str, token: str, reverify: bool = False) -> bool:
         base_url = settings.bow_config.base_url
         verification_url = f"{base_url}/settings/integrations/verify/{token}"
-        body = (
-            "Account Verification Required\n\n"
-            "You emailed the BOW analyst. To start using it, confirm "
-            "your account by opening this link while signed in to BOW:\n\n"
-            f"{verification_url}\n\n"
-            "If you weren't expecting this, you can ignore this email."
-        )
+        if reverify:
+            body = (
+                "Please sign in again\n\n"
+                "For your security, confirm your account to keep emailing the "
+                "BOW analyst. Open this link while signed in to BOW (it works "
+                "for 1 hour):\n\n"
+                f"{verification_url}\n\n"
+                "If you weren't expecting this, you can ignore this email."
+            )
+        else:
+            body = (
+                "Account Verification Required\n\n"
+                "You emailed the BOW analyst. To start using it, confirm "
+                "your account by opening this link while signed in to BOW "
+                "(it works for 1 hour):\n\n"
+                f"{verification_url}\n\n"
+                "If you weren't expecting this, you can ignore this email."
+            )
         msg_id = await self._send(channel_id, body, subject="Verify your BOW account")
         return msg_id is not None

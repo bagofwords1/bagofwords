@@ -899,6 +899,7 @@ class BroadcastService:
             ai_prompt = msg.get("ai_prompt") if _cfg(settings, "broadcast_allow_ai", True) else None
             subject = eng.render(msg.get("subject"), fields)
             short = ""
+            ai_wrote = False
             if body_col and facts.get(body_col):
                 body = str(facts.get(body_col))
                 subject = str(facts.get(subject_col) or subject)
@@ -928,17 +929,21 @@ class BroadcastService:
                 body = eng.render(msg.get("template"), fields, reply["body"]) if msg.get("template") else reply["body"]
                 subject = subject or reply["subject"] or b.title
                 short = reply.get("short_body") or ""
+                ai_wrote = eng.uses_ai_text(msg.get("template"))
             else:
                 body = eng.render(msg.get("template"), fields)
-            # Inline details are appended as a small table.
+            # Inline details are appended as a small table, unless the model
+            # wrote the message: it was given these rows and has already said
+            # what the instructions asked of them.
             for det in b.details or []:
-                if det["mode"] == "inline" and detail_rows.get(det["step_id"]):
+                if not ai_wrote and det["mode"] == "inline" and detail_rows.get(det["step_id"]):
                     table = eng.markdown_table(detail_rows[det["step_id"]], det["limit"])
                     if table and table not in body:
                         body = f"{body}\n\n{table}"
-            d.subject = (subject or b.title)[:300]
+            body = eng.keep_minus_left(body)
+            d.subject = eng.keep_minus_left(subject or b.title)[:300]
             d.body = body
-            d.short_body = (short or eng.preview_line(body))[:200]
+            d.short_body = (eng.keep_minus_left(short) or eng.preview_line(body))[:200]
             d.generated_subject, d.generated_body = d.subject, d.body
 
         # Files: one per details input in file mode, this person's rows only.
@@ -1120,9 +1125,10 @@ class BroadcastService:
             if not d.edited:
                 body = eng.render(msg.get("template"), fields, ai_text) if msg.get("template") else (ai_text or "")
                 body = eng.render(body, fields)
-                d.subject = (eng.render(msg.get("subject"), fields) or ai_subject or b.title)[:300]
+                body = eng.keep_minus_left(body)
+                d.subject = eng.keep_minus_left(eng.render(msg.get("subject"), fields) or ai_subject or b.title)[:300]
                 d.body = body
-                d.short_body = (eng.render(short, fields) or eng.preview_line(body))[:200]
+                d.short_body = (eng.keep_minus_left(eng.render(short, fields)) or eng.preview_line(body))[:200]
                 d.generated_subject, d.generated_body = d.subject, d.body
             self._settle(d, eng.run_checks(subject=d.subject or "", body=d.body or "", reachable=bool(d.channel)))
             run.written += 1
@@ -1223,8 +1229,9 @@ class BroadcastService:
         if d.status not in (DELIVERY_DRAFTED, DELIVERY_PENDING, DELIVERY_FAILED):
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "This message can't be edited.")
         if subject is not None:
-            d.subject = subject[:300]
+            d.subject = eng.keep_minus_left(subject)[:300]
         if body is not None:
+            body = eng.keep_minus_left(body)
             d.body = body
             d.short_body = eng.preview_line(body)
         d.edited, d.edited_by_user_id = True, str(user.id)

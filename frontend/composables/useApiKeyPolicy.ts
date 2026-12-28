@@ -10,11 +10,15 @@
 type ApiKeyPolicy = {
   personal_keys_allowed: boolean
   mcp_enabled: boolean
+  // Org setting api_key_max_lifetime_days; null = a key may never expire.
+  max_lifetime_days?: number | null
 }
 
 export const useApiKeyPolicy = () => {
   // Optimistic default: an older backend without the endpoint keeps today's UI.
   const personalKeysAllowed = ref(true)
+  // Longest a new key may live, in days; null = no limit.
+  const maxLifetimeDays = ref<number | null>(null)
 
   const loadPolicy = async () => {
     try {
@@ -22,11 +26,12 @@ export const useApiKeyPolicy = () => {
       const data = res.data?.value as ApiKeyPolicy | null
       if (res.status.value === 'success' && data) {
         personalKeysAllowed.value = data.personal_keys_allowed !== false
+        maxLifetimeDays.value = data.max_lifetime_days || null
       }
     } catch {
       // non-fatal: keep the default
     }
   }
 
-  return { personalKeysAllowed, loadPolicy }
+  return { personalKeysAllowed, maxLifetimeDays, loadPolicy }
 }

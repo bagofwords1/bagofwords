@@ -3005,14 +3005,17 @@
       "preparing": "Förbereder utskicket {title}",
       "review": "Väntar på ditt godkännande",
       "waitingReview": "Väntar på godkännande",
-      "reviewNote": "Inget skickas förrän du godkänner. Om kortet stängs innan dess kan du fortfarande godkänna från det sparade utkastet.",
+      "reviewNote": "Inget skickas förrän du godkänner. Det finns ingen tidsgräns.",
+      "prepared": "Utskicket är förberett",
+      "closed": "Väntar inte längre på godkännande",
+      "closedNote": "Utskicket ändrades eller så ersattes exemplen, så de kan inte godkännas. Öppna utskicket för att se läget.",
+      "changesPrompt": "Ändra utskicket ”{title}”: {feedback}",
       "sending": "Skickar…",
       "sendingProgress": "Skickar… {sent} av {total}",
       "sent": "Skickat till ingen | Skickat till {n} person | Skickat till {n} personer",
       "scheduled": "Godkänt, skickas senare",
       "waitingSecond": "Väntar på en andra godkännare",
       "rejected": "Ändringar begärda",
-      "timedOut": "Inte granskat i tid; sparat som utkast",
       "draft": "Sparat som utkast",
       "failed": "Utskicket skickades inte",
       "modePersonal": "Personligt",
@@ -3029,7 +3032,6 @@
       "approve": "Godkänn & skicka | Godkänn & skicka till {n} | Godkänn & skicka till {n}",
       "cancel": "Avbryt",
       "sendFeedback": "Skicka feedback",
-      "expired": "Granskningen har gått ut. Öppna utskicket för att godkänna det.",
       "respondFailed": "Det gick inte att skicka ditt svar. Försök igen.",
       "factTo": "Till",
       "factData": "Data",
@@ -3680,7 +3682,11 @@
           "announceNewReportDesc": "När ett meddelande startar en ny konversationsrapport svarar boten med meddelandet \"Jag har startat en ny konversationsrapport\" med en länk. Stäng av för att hoppa över meddelandet.",
           "announceNewReportEnabled": "Avisering om nya rapporter aktiverad",
           "announceNewReportDisabled": "Avisering om nya rapporter inaktiverad",
-          "loading": "Laddar…"
+          "loading": "Laddar…",
+          "reverifyTitle": "Omverifiering",
+          "reverifyNever": "Länkade personer ombeds aldrig logga in igen.",
+          "reverifyEvery": "Länkade personer loggar in igen var {n}:e dag.",
+          "reverifyChange": "Ändra under Säkerhet"
         },
         "slack": {
           "title": "Slack-integration",
@@ -5532,6 +5538,43 @@
     "brandingTab": "Varumärke",
     "adminPages": {
       "branding": "Ge arbetsytan organisationens färger, typsnitt och startsida. Gäller alla medlemmar."
+    },
+    "securityTab": "Säkerhet",
+    "securityPage": {
+      "subtitle": "Hur länge personer förblir inloggade innan de måste logga in igen.",
+      "webTitle": "Webbinloggning",
+      "sessionLabel": "Sessionens livslängd",
+      "sessionHint": "Personer loggar in igen efter den här tiden. Gäller från deras nästa inloggning.",
+      "channelsTitle": "Chattkanaler",
+      "channelsHint": "Hur ofta en länkad person måste bekräfta sin identitet igen. Till dess svarar boten inte.",
+      "channelPrompt": "Personen får en inloggningslänk i konversationen.",
+      "channelSilent": "Kontrolleras mot arbetsytans e-postadress, utan fråga om den fortfarande stämmer.",
+      "apiKeysTitle": "API-nycklar",
+      "apiKeyLabel": "Längsta giltighetstid för nycklar",
+      "apiKeyHint": "Nya personliga nycklar måste upphöra inom den här tiden. Befintliga nycklar behåller sitt nuvarande utgångsdatum.",
+      "connectedTitle": "Anslutna appar",
+      "mcpLabel": "Livslängd för anslutningens inloggning",
+      "mcpHint": "Hur länge en MCP- eller OAuth-anslutning varar innan personen ansluter igen.",
+      "removalNote": "Borttagna eller inaktiverade personer förlorar åtkomsten direkt, oavsett vad som ställs in här.",
+      "save": "Spara ändringar",
+      "saved": "Säkerhetsinställningarna har sparats",
+      "defaultOption": "{value} (standard)",
+      "never": "Aldrig",
+      "noLimit": "Ingen gräns",
+      "mcpRenewed": "365 dagar, förnyas vid användning",
+      "oneHour": "1 timme",
+      "hours": "{n} timmar",
+      "oneDay": "1 dag",
+      "days": "{n} dagar",
+      "everyDay": "Varje dag",
+      "everyDays": "Var {n}:e dag",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "E-post"
+      }
     }
   },
   "data": {
@@ -6663,7 +6706,8 @@
     "harness.decision_limit": "Högst {limit} beslut kan anges här",
     "harness.decision_target_invalid": "Välj {what} från den här organisationen",
     "organization.notify_domain_invalid": "\"{domain}\" är inte en giltig domän.",
-    "organization.notify_domains_required": "Lägg till minst en domän innan du slår på detta."
+    "organization.notify_domains_required": "Lägg till minst en domän innan du slår på detta.",
+    "api_key.lifetime_too_long": "Den här organisationen tillåter API-nycklar i upp till {days} dagar."
   },
   "email": {
     "dashboardShare": {
@@ -8123,7 +8167,14 @@
       "toastGenerated": "API-nyckel genererad",
       "toastGenerateFailed": "Det gick inte att generera API-nyckeln",
       "toastDeleted": "API-nyckel borttagen",
-      "toastDeleteFailed": "Det gick inte att ta bort API-nyckeln"
+      "toastDeleteFailed": "Det gick inte att ta bort API-nyckeln",
+      "expiresLabel": "Upphör",
+      "expiresNever": "Aldrig",
+      "expiresInDays": "Om {n} dagar",
+      "maxLifetimeNote": "Din organisation tillåter nycklar i upp till {n} dagar.",
+      "noExpiry": "Inget utgångsdatum",
+      "expiresOn": "Upphör {date}",
+      "expiredOn": "Upphörde {date}"
     },
     "memory": {
       "title": "Minne",
@@ -10483,6 +10534,8 @@
       "saveRemake": "Spara och skapa nya exempel",
       "run": "Senaste körning",
       "stale": "Datan är över 6 timmar gammal",
+      "newer": "Utskicket ändrades medan du redigerade.",
+      "loadNewer": "Visa den nya versionen (dina ändringar försvinner)",
       "toSend": "Ingen att skicka till | {n} att skicka | {n} att skicka",
       "sendsAt": "Skickas {at}",
       "expires": "Går ut {at}",

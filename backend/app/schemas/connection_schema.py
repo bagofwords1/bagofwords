@@ -320,6 +320,9 @@ class ConnectionTestResult(BaseModel):
     # The source answered and refused to sign in the one member who ran the
     # test (a connection that signs each member in by their own identity).
     member_refused: bool = False
+    # Healthy, with something the admin should read: a custom API answered,
+    # but not with an OK status at its base URL (see `message`).
+    warning: bool = False
 
 
 class ConnectionIndexingProgress(BaseModel):

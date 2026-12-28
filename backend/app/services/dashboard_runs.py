@@ -662,9 +662,11 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
                                          org_settings, sources, rerun=True,
                                          llm_scope=llm_scope_for(organization, caller, None, step)))
     captured: list = []
+    from app.services.step_files import files_for_code
     try:
+        excel_files = await files_for_code(db, step, step.code, await release_files(db, release), sources)
         exec_df, _, _ = await executor.execute_code_async(
-            code=step.code, ds_clients=clients, excel_files=await release_files(db, release),
+            code=step.code, ds_clients=clients, excel_files=excel_files,
             loadables=loadables, captured_queries=captured, params=resolved)
         bind_error = verify_identity_binds_in_queries(captured, resolved, specs)
         if bind_error:

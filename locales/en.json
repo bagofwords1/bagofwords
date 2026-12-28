@@ -3550,14 +3550,17 @@
       "preparing": "Preparing broadcast {title}",
       "review": "Waiting for your approval",
       "waitingReview": "Waiting for approval",
-      "reviewNote": "Nothing is sent until you approve. If this card closes first, you can still approve from the saved draft.",
+      "reviewNote": "Nothing is sent until you approve. There is no time limit.",
+      "prepared": "Broadcast prepared",
+      "closed": "No longer up for approval",
+      "closedNote": "The broadcast was changed or these samples were replaced, so they can't be approved. Open the broadcast to see where it stands.",
+      "changesPrompt": "Change the broadcast “{title}”: {feedback}",
       "sending": "Sending…",
       "sendingProgress": "Sending… {sent} of {total}",
       "sent": "Sent to nobody | Sent to {n} person | Sent to {n} people",
       "scheduled": "Approved, sends later",
       "waitingSecond": "Waiting for a second approver",
       "rejected": "Changes requested",
-      "timedOut": "Not reviewed in time; saved as a draft",
       "draft": "Saved as a draft",
       "failed": "Broadcast not sent",
       "modePersonal": "Personal",
@@ -3574,7 +3577,6 @@
       "approve": "Approve & send | Approve & send to {n} | Approve & send to {n}",
       "cancel": "Cancel",
       "sendFeedback": "Send feedback",
-      "expired": "This review expired. Open the broadcast to approve it.",
       "respondFailed": "Couldn't send your answer. Try again.",
       "factTo": "To",
       "factData": "Data",
@@ -4362,7 +4364,11 @@
           "announceNewReportDesc": "When a message starts a new conversation report, reply with an \"I've started a new conversation report\" message linking to it. Turn off to skip that message.",
           "announceNewReportEnabled": "New report announcement enabled",
           "announceNewReportDisabled": "New report announcement disabled",
-          "loading": "Loading…"
+          "loading": "Loading…",
+          "reverifyTitle": "Re-verification",
+          "reverifyNever": "Linked people are never asked to sign in again.",
+          "reverifyEvery": "Linked people sign in again every {n} days.",
+          "reverifyChange": "Change in Security"
         },
         "slack": {
           "title": "Slack Integration",
@@ -6633,7 +6639,44 @@
       "description": "Email dashboard owners and agent managers when a schema change breaks or changes a published dashboard. In-app notifications are always on.",
       "saveError": "Couldn't save the dashboard alert setting."
     },
-    "brandingTab": "Branding"
+    "brandingTab": "Branding",
+    "securityTab": "Security",
+    "securityPage": {
+      "subtitle": "How long people stay signed in before they have to sign in again.",
+      "webTitle": "Web sign-in",
+      "sessionLabel": "Sign-in session lifetime",
+      "sessionHint": "People sign in again after this long. Applies from their next sign-in.",
+      "channelsTitle": "Chat channels",
+      "channelsHint": "How often a linked person must prove who they are again. Until they do, the bot does not answer them.",
+      "channelPrompt": "The person gets a sign-in link in the conversation.",
+      "channelSilent": "Checked against the workspace email, without a prompt when it still matches.",
+      "apiKeysTitle": "API keys",
+      "apiKeyLabel": "Maximum key lifetime",
+      "apiKeyHint": "New personal keys must expire within this time. Existing keys keep their current expiry.",
+      "connectedTitle": "Connected apps",
+      "mcpLabel": "Connector sign-in lifetime",
+      "mcpHint": "How long an MCP or OAuth connection lasts before the person connects again.",
+      "removalNote": "Removed or deactivated people lose access immediately, whatever is set here.",
+      "save": "Save changes",
+      "saved": "Security settings saved",
+      "defaultOption": "{value} (default)",
+      "never": "Never",
+      "noLimit": "No limit",
+      "mcpRenewed": "365 days, renewed on use",
+      "oneHour": "1 hour",
+      "hours": "{n} hours",
+      "oneDay": "1 day",
+      "days": "{n} days",
+      "everyDay": "Every day",
+      "everyDays": "Every {n} days",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "Email"
+      }
+    }
   },
   "sandbox": {
     "stepStatus": {
@@ -8464,7 +8507,8 @@
     "harness.decision_limit": "At most {limit} decisions can be set here",
     "harness.decision_target_invalid": "Choose {what} from this organization",
     "organization.notify_domain_invalid": "\"{domain}\" isn't a valid domain.",
-    "organization.notify_domains_required": "Add at least one domain before turning this on."
+    "organization.notify_domains_required": "Add at least one domain before turning this on.",
+    "api_key.lifetime_too_long": "This organization allows API keys for up to {days} days."
   },
   "email": {
     "dashboardShare": {
@@ -10042,7 +10086,14 @@
       "toastDeleteFailed": "Failed to delete API key",
       "disabledTitle": "Personal API keys are turned off",
       "disabledBody": "Your organization's admin has turned off personal API keys. You can't create new keys, and the keys below don't work until an admin turns them back on. You can still delete them.",
-      "inactive": "Inactive"
+      "inactive": "Inactive",
+      "expiresLabel": "Expires",
+      "expiresNever": "Never",
+      "expiresInDays": "In {n} days",
+      "maxLifetimeNote": "Your organization allows keys for up to {n} days.",
+      "noExpiry": "No expiry",
+      "expiresOn": "Expires {date}",
+      "expiredOn": "Expired {date}"
     },
     "memory": {
       "title": "Memory",
@@ -12625,6 +12676,8 @@
       "saveRemake": "Save and make new samples",
       "run": "Latest run",
       "stale": "Data is over 6 hours old",
+      "newer": "The broadcast changed while you were editing.",
+      "loadNewer": "Show the new version (drops your edits)",
       "toSend": "Nobody to send to | {n} to send | {n} to send",
       "sendsAt": "Sends {at}",
       "expires": "Expires {at}",

@@ -43,6 +43,11 @@
           <div v-if="error" class="mx-4 mt-3 text-xs text-red-600 rounded-md bg-red-50 dark:bg-red-950/40 px-2.5 py-1.5" data-testid="broadcast-panel-error" dir="auto">{{ error }}</div>
           <div v-if="notice" class="mx-4 mt-3 text-xs text-emerald-700 dark:text-emerald-400 rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5" data-testid="broadcast-panel-notice">{{ notice }}</div>
 
+          <div v-if="newer" class="mx-4 mt-3 text-xs text-amber-700 dark:text-amber-400 rounded-md bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5" data-testid="broadcast-panel-newer">
+            {{ $t('broadcasts.panel.newer') }}
+            <button class="underline font-medium" data-testid="broadcast-panel-load-newer" @click="loadOne(bc.id)">{{ $t('broadcasts.panel.loadNewer') }}</button>
+          </div>
+
           <!-- Summary -->
           <div class="px-4 py-3 text-xs space-y-1" data-testid="broadcast-summary">
             <div class="flex items-start gap-2">
@@ -527,6 +532,7 @@ function apply(data: any) {
   if (!data) return
   if (data.broadcast) {
     bc.value = { ...(bc.value || {}), ...data.broadcast }
+    newer.value = false
     const m = bc.value.message || {}
     draft.value = { subject: m.subject || '', template: m.template || '', ai_prompt: m.ai_prompt || '' }
     if (!scheduleOpen.value) hydrateSchedule()
@@ -552,8 +558,38 @@ async function load() {
 async function loadOne(id: string) {
   const { data, error: e } = await api.get(id)
   if (e) { error.value = e; return }
+  show(data)
+}
+function show(data: any) {
   run.value = null; samples.value = []; notSent.value = []
   apply(data)
+}
+
+// The broadcast can change while the panel is open: the agent revises it, a
+// card approves it, someone else edits it. Show that, unless it would drop
+// what the user is typing here; then say so and let them choose.
+const newer = ref(false)
+const unsaved = computed<boolean>(() => messageChanged.value || !!listRef.value?.editing)
+const stamp = (b: any, r: any) => JSON.stringify([b?.version, b?.status, b?.schedule?.cron, b?.schedule?.mode, r?.id, r?.status])
+async function checkChanged() {
+  const id = currentId.value
+  if (!id || !bc.value || busy.value) return
+  const { data } = await api.get(id)
+  if (!data?.broadcast || busy.value || id !== currentId.value) return
+  if (stamp(data.broadcast, data.run) === stamp(bc.value, run.value)) return
+  if (unsaved.value) { newer.value = true; return }
+  show(data)
+  items.value = items.value.map((b: any) => b.id === id ? { ...b, title: data.broadcast.title } : b)
+  listRef.value?.refresh?.()
+}
+async function onChanged(e: any) {
+  const id = e?.detail?.id
+  if (!bc.value) return load()
+  if (id && !items.value.some((b: any) => b.id === id)) {
+    // A new broadcast: offer it in the picker, keep the one being looked at.
+    items.value = (await api.list(props.reportId)).data?.items || items.value
+  }
+  await checkChanged()
 }
 async function refreshRun() {
   if (!run.value?.id) return
@@ -653,9 +689,10 @@ useVisiblePoll(async () => {
   }
 }, 2500)
 
+useVisiblePoll(checkChanged, 15000)
+
 watch(() => props.broadcastId, (id) => { if (id && id !== currentId.value) { currentId.value = id; load() } })
-function onMutated() { load() }
-onMounted(() => { load(); loadMembers(); window.addEventListener('broadcast:changed', onMutated) })
-onBeforeUnmount(() => window.removeEventListener('broadcast:changed', onMutated))
+onMounted(() => { load(); loadMembers(); window.addEventListener('broadcast:changed', onChanged) })
+onBeforeUnmount(() => window.removeEventListener('broadcast:changed', onChanged))
 defineExpose({ reload: load })
 </script>

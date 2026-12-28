@@ -14,21 +14,21 @@
             <Icon :name="chipIcon" class="w-4 h-4 flex-shrink-0" :class="rowIconClass" />
             <span class="flex-1 text-start">{{ $t('prompt.permissionMode.title') }}</span>
             <span class="text-ink-muted" :class="rowIconClass">{{ chipLabel }}</span>
-            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': expanded }" />
+            <ComposerSubmenuChevron :side="side" :expanded="expanded" />
         </button>
-        <PermissionModeOptions
-            v-if="expanded"
-            class="text-xs ps-4 pb-1"
-            data-testid="permission-mode-panel"
-            :shown="shown"
-            :org-default="orgDefault"
-            :effective="effective"
-            :unknown="unknown"
-            :stored-unknown="storedUnknown"
-            :mode-unknown="modeUnknown"
-            @pick="(m) => { pick(m); emit('update:expanded', false) }"
-            @retry="() => { emit('retry'); emit('update:expanded', false) }"
-        />
+        <ComposerSubmenu v-if="expanded" :side="side" inline-class="text-xs ps-4 pb-1">
+            <PermissionModeOptions
+                data-testid="permission-mode-panel"
+                :shown="shown"
+                :org-default="orgDefault"
+                :effective="effective"
+                :unknown="unknown"
+                :stored-unknown="storedUnknown"
+                :mode-unknown="modeUnknown"
+                @pick="(m) => { pick(m); emit('update:expanded', false) }"
+                @retry="() => { emit('retry'); emit('update:expanded', false) }"
+            />
+        </ComposerSubmenu>
     </div>
     <UPopover v-else :popper="popper">
         <UTooltip :text="tooltip" :popper="{ strategy: 'fixed', placement: 'top' }">
@@ -65,6 +65,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import PermissionModeOptions from '@/components/prompt/PermissionModeOptions.vue'
+import ComposerSubmenu, { type SubmenuSide } from '~/components/prompt/ComposerSubmenu.vue'
+import ComposerSubmenuChevron from '~/components/prompt/ComposerSubmenuChevron.vue'
 
 type Mode = 'ask' | 'auto' | 'allow_all'
 
@@ -84,6 +86,8 @@ const props = defineProps<{
     // Render as an expandable row (compact "more" menu) instead of a chip.
     inline?: boolean
     expanded?: boolean
+    // Where the inline row's options open (see ComposerSubmenu).
+    side?: SubmenuSide
 }>()
 // null = follow the org default again; retry = load what is unknown again.
 const emit = defineEmits<{ (e: 'update:modelValue', v: Mode | null): void, (e: 'retry'): void, (e: 'update:expanded', v: boolean): void }>()

@@ -294,6 +294,9 @@ def _fs_policy(job: SandboxJob, scratch_dir: str) -> Dict[str, List[str]]:
     read_files = [
         "/etc/ld.so.cache", "/etc/localtime", "/etc/resolv.conf",
         "/proc/cpuinfo", "/proc/meminfo", "/dev/urandom", "/dev/random",
+        # openpyxl calls mimetypes.init() on import, which opens this file
+        # where the host has it; denied, every pd.read_excel of an .xlsx fails.
+        "/etc/mime.types",
     ]
     for f in job.files:
         p = getattr(f, "path", None)

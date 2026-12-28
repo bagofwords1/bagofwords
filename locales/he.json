@@ -3509,14 +3509,17 @@
       "preparing": "מכין את השידור {title}",
       "review": "ממתין לאישור שלך",
       "waitingReview": "ממתין לאישור",
-      "reviewNote": "שום דבר לא נשלח לפני אישור. אם הכרטיס ייסגר לפני כן, עדיין אפשר לאשר מהטיוטה השמורה.",
+      "reviewNote": "שום דבר לא נשלח לפני אישור. אין הגבלת זמן.",
+      "prepared": "השידור הוכן",
+      "closed": "כבר לא ממתין לאישור",
+      "closedNote": "השידור השתנה או שהדוגמאות האלה הוחלפו, ולכן אי אפשר לאשר אותן. פתחו את השידור כדי לראות מה מצבו.",
+      "changesPrompt": "לשנות את השידור ״{title}״: {feedback}",
       "sending": "שולח…",
       "sendingProgress": "שולח… {sent} מתוך {total}",
       "sent": "לא נשלח לאף אחד | נשלח ל-{n} אדם | נשלח ל-{n} אנשים",
       "scheduled": "אושר, יישלח מאוחר יותר",
       "waitingSecond": "ממתין למאשר שני",
       "rejected": "התבקשו שינויים",
-      "timedOut": "לא נבדק בזמן; נשמר כטיוטה",
       "draft": "נשמר כטיוטה",
       "failed": "השידור לא נשלח",
       "modePersonal": "אישי",
@@ -3533,7 +3536,6 @@
       "approve": "אישור ושליחה | אישור ושליחה ל-{n} | אישור ושליחה ל-{n}",
       "cancel": "ביטול",
       "sendFeedback": "שליחת משוב",
-      "expired": "תוקף הבדיקה פג. פתחו את השידור כדי לאשר.",
       "respondFailed": "לא ניתן היה לשלוח את התשובה. נסו שוב.",
       "factTo": "אל",
       "factData": "נתונים",
@@ -4272,7 +4274,11 @@
           "announceNewReportDesc": "כאשר הודעה פותחת שיחה חדשה, הבוט משיב בהודעת \"פתחתי שיחה חדשה\" עם קישור. כבו כדי לדלג על ההודעה.",
           "announceNewReportEnabled": "הכרזה על שיחות חדשות הופעלה",
           "announceNewReportDisabled": "הכרזה על שיחות חדשות כובתה",
-          "loading": "טוען…"
+          "loading": "טוען…",
+          "reverifyTitle": "אימות מחדש",
+          "reverifyNever": "אנשים מקושרים אף פעם לא מתבקשים להתחבר שוב.",
+          "reverifyEvery": "אנשים מקושרים מתחברים שוב כל {n} ימים.",
+          "reverifyChange": "שינוי בהגדרות האבטחה"
         },
         "slack": {
           "title": "אינטגרציית Slack",
@@ -6556,7 +6562,44 @@
       "description": "שליחת מייל לבעלי דשבורדים ולמנהלי סוכנים כששינוי סכימה שובר או משנה דשבורד מפורסם. התראות בתוך האפליקציה תמיד פועלות.",
       "saveError": "לא ניתן לשמור את הגדרת ההתראות על דשבורדים."
     },
-    "brandingTab": "מיתוג"
+    "brandingTab": "מיתוג",
+    "securityTab": "אבטחה",
+    "securityPage": {
+      "subtitle": "כמה זמן אנשים נשארים מחוברים לפני שעליהם להתחבר שוב.",
+      "webTitle": "התחברות בדפדפן",
+      "sessionLabel": "משך ההתחברות",
+      "sessionHint": "אנשים מתחברים שוב אחרי פרק זמן זה. חל מההתחברות הבאה שלהם.",
+      "channelsTitle": "ערוצי צ'אט",
+      "channelsHint": "באיזו תדירות אדם מקושר צריך להוכיח שוב מי הוא. עד אז הבוט לא עונה לו.",
+      "channelPrompt": "האדם מקבל קישור התחברות בשיחה.",
+      "channelSilent": "נבדק מול כתובת האימייל בסביבת העבודה, בלי בקשה כשהיא עדיין תואמת.",
+      "apiKeysTitle": "מפתחות API",
+      "apiKeyLabel": "משך חיים מרבי של מפתח",
+      "apiKeyHint": "מפתחות אישיים חדשים חייבים לפוג בתוך פרק זמן זה. מפתחות קיימים שומרים על התפוגה הנוכחית שלהם.",
+      "connectedTitle": "אפליקציות מחוברות",
+      "mcpLabel": "משך ההתחברות של מחבר",
+      "mcpHint": "כמה זמן חיבור MCP או OAuth נמשך לפני שהאדם מתחבר שוב.",
+      "removalNote": "אנשים שהוסרו או הושבתו מאבדים גישה מיד, בלי קשר להגדרות כאן.",
+      "save": "שמירת שינויים",
+      "saved": "הגדרות האבטחה נשמרו",
+      "defaultOption": "{value} (ברירת מחדל)",
+      "never": "אף פעם",
+      "noLimit": "ללא הגבלה",
+      "mcpRenewed": "365 ימים, מתחדש בשימוש",
+      "oneHour": "שעה אחת",
+      "hours": "{n} שעות",
+      "oneDay": "יום אחד",
+      "days": "{n} ימים",
+      "everyDay": "כל יום",
+      "everyDays": "כל {n} ימים",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "אימייל"
+      }
+    }
   },
   "sandbox": {
     "stepStatus": {
@@ -8389,7 +8432,8 @@
     "harness.decision_limit": "אפשר להגדיר כאן עד {limit} החלטות",
     "harness.decision_target_invalid": "בחרו {what} מהארגון הזה",
     "organization.notify_domain_invalid": "\"{domain}\" אינו דומיין תקין.",
-    "organization.notify_domains_required": "יש להוסיף לפחות דומיין אחד לפני ההפעלה."
+    "organization.notify_domains_required": "יש להוסיף לפחות דומיין אחד לפני ההפעלה.",
+    "api_key.lifetime_too_long": "הארגון הזה מאפשר מפתחות API לעד {days} ימים."
   },
   "email": {
     "dashboardShare": {
@@ -9982,7 +10026,14 @@
       "toastDeleteFailed": "מחיקת מפתח ה-API נכשלה",
       "disabledTitle": "מפתחות API אישיים כבויים",
       "disabledBody": "מנהל הארגון כיבה את מפתחות ה-API האישיים. אי אפשר ליצור מפתחות חדשים, והמפתחות שלמטה לא עובדים עד שמנהל יפעיל אותם מחדש. עדיין אפשר למחוק אותם.",
-      "inactive": "לא פעיל"
+      "inactive": "לא פעיל",
+      "expiresLabel": "תפוגה",
+      "expiresNever": "אף פעם",
+      "expiresInDays": "בעוד {n} ימים",
+      "maxLifetimeNote": "הארגון שלך מאפשר מפתחות לעד {n} ימים.",
+      "noExpiry": "ללא תפוגה",
+      "expiresOn": "פג ב-{date}",
+      "expiredOn": "פג ב-{date}"
     },
     "memory": {
       "title": "זיכרון",
@@ -12627,6 +12678,8 @@
       "saveRemake": "שמירה ויצירת דוגמאות חדשות",
       "run": "הרצה אחרונה",
       "stale": "הנתונים בני יותר מ-6 שעות",
+      "newer": "השידור השתנה בזמן שערכתם.",
+      "loadNewer": "הצגת הגרסה החדשה (העריכה שלכם תימחק)",
       "toSend": "אין למי לשלוח | {n} לשליחה | {n} לשליחה",
       "sendsAt": "יישלח {at}",
       "expires": "תוקף עד {at}",

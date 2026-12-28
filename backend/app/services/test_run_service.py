@@ -106,6 +106,20 @@ class TestRunService:
 
     # -------- Helpers --------
 
+    async def _attach_case_names(self, db: AsyncSession, results: List[TestResult]) -> None:
+        """Set the transient ``case_name`` serialized by TestResultSchema.
+
+        Not filtered on ``deleted_at``: deleting a case keeps its row, and the
+        runs it was part of still have to name it.
+        """
+        case_ids = {str(r.case_id) for r in results}
+        if not case_ids:
+            return
+        rows = await db.execute(select(TestCase.id, TestCase.name).where(TestCase.id.in_(case_ids)))
+        names = {str(case_id): name for case_id, name in rows.all()}
+        for r in results:
+            r.case_name = names.get(str(r.case_id))
+
     async def _save_run_summary(self, db: AsyncSession, run: TestRun, results: List[TestResult]) -> None:
         """Save summary_json with pass/fail counts when a test run completes."""
         passed = sum(1 for r in results if r.status == 'pass')
@@ -601,6 +615,7 @@ class TestRunService:
                     r.result_json = None
             except Exception:
                 pass
+        await self._attach_case_names(db, rows)
         return rows
 
     async def get_result_transcript(
@@ -653,6 +668,7 @@ class TestRunService:
                 result.result_json = None
         except Exception:
             pass
+        await self._attach_case_names(db, [result])
         return result
 
     async def stop_run(self, db: AsyncSession, organization_id: str, current_user, run_id: str) -> TestRun:
@@ -1779,6 +1795,7 @@ class TestRunService:
                     r.result_json = None
             except Exception:
                 pass
+        await self._attach_case_names(db, results)
 
         # For each result, fetch completions v2 (limited) and unwrap to list
         from app.schemas.completion_v2_schema import CompletionV2Schema

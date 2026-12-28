@@ -60,10 +60,11 @@
                 <Spinner v-if="row.result.status === 'in_progress'" class="w-3.5 h-3.5 text-ink-muted" />
                 <Icon v-else-if="row.result.status === 'pass'" name="heroicons-check" class="w-4 h-4 text-green-600" />
                 <Icon v-else-if="row.result.status === 'fail'" name="heroicons-x-mark" class="w-4 h-4 text-red-500" />
-                <Icon v-else-if="row.result.status === 'error'" name="heroicons-exclamation-triangle" class="w-4 h-4 text-red-500" :title="(row.result as any).failure_reason || ''" />
+                <Icon v-else-if="row.result.status === 'error'" name="heroicons-exclamation-triangle" class="w-4 h-4 text-red-500" :title="row.result.failure_reason || ''" />
                 <Icon v-else name="heroicons-clock" class="w-4 h-4 text-gray-300 dark:text-gray-600" />
               </span>
-              <span v-text-dir class="text-sm text-gray-900 dark:text-white truncate">{{ row.case?.name || '—' }}</span>
+              <span v-text-dir class="text-sm text-gray-900 dark:text-white truncate">{{ row.case?.name || row.result.case_name || '—' }}</span>
+              <span v-if="row.result.status === 'error' && row.result.failure_reason" v-text-dir data-testid="case-error-reason" class="min-w-0 truncate text-2xs text-red-500" :title="row.result.failure_reason">{{ row.result.failure_reason }}</span>
               <span class="ms-auto flex items-center gap-3 shrink-0 text-2xs text-ink-muted">
                 <span v-if="assertionCount(row)">{{ passedAssertions(row) }}/{{ assertionCount(row) }}</span>
                 <span>{{ caseDuration(row) }}</span>
@@ -116,7 +117,7 @@
                   </div>
                 </template>
                 <div v-if="timelineFor(row).length === 0" class="text-xs text-ink-muted">—</div>
-                <div v-if="(row.result as any).failure_reason" v-text-dir.align class="text-2xs text-red-500">{{ (row.result as any).failure_reason }}</div>
+                <div v-if="row.result.failure_reason" v-text-dir.align class="text-2xs text-red-500">{{ row.result.failure_reason }}</div>
               </div>
 
               <!-- Checks -->
@@ -142,7 +143,7 @@
               </div>
               <!-- Meta footer -->
               <div class="px-4 py-2 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-ink-muted">
-                <span class="inline-flex items-center gap-1.5">
+                <span v-if="row.case" class="inline-flex items-center gap-1.5">
                   <LLMProviderIcon :provider="modelProviderType(row.case?.prompt_json?.model_id, row.case)" :icon="true" class="w-3.5 h-3.5" />
                   {{ modelDisplayName(row.case?.prompt_json?.model_id, row.case) }}
                 </span>
@@ -152,11 +153,11 @@
                 </span>
                 <!-- Back to the test case that produced this result (embedded only:
                      the hosting evals panel owns the case editor) -->
-                <button v-if="embedded && row.result.case_id" type="button" data-testid="open-test-case" class="ms-auto inline-flex items-center gap-1 text-blue-500 hover:underline" @click="emit('open-case', row.result.case_id)">
+                <button v-if="embedded && row.case" type="button" data-testid="open-test-case" class="ms-auto inline-flex items-center gap-1 text-blue-500 hover:underline" @click="emit('open-case', row.result.case_id)">
                   <Icon name="heroicons-beaker" class="w-3 h-3" />
                   {{ $t('evals.run.openTestCase') }}
                 </button>
-                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" :class="[embedded && row.result.case_id ? '' : 'ms-auto', 'inline-flex items-center gap-1 text-blue-500 hover:underline']">
+                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" :class="[embedded && row.case ? '' : 'ms-auto', 'inline-flex items-center gap-1 text-blue-500 hover:underline']">
                   {{ $t('evals.run.openReport') }}
                   <Icon name="heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                 </NuxtLink>
@@ -200,9 +201,11 @@ type TestRun = {
 
 type RuleResult = { ok: boolean, status?: string, message?: string, actual?: any, evidence?: any }
 type ResultJson = { totals?: any, rule_results?: RuleResult[], spec?: { rules?: any[] } }
-type TestResult = { id: string, run_id: string, case_id: string, status: string, result_json?: ResultJson, report_id?: string }
+type TestResult = { id: string, run_id: string, case_id: string, case_name?: string | null, status: string, failure_reason?: string | null, result_json?: ResultJson, report_id?: string }
 type TestCase = { id: string, name: string, prompt_json: any, expectations_json: { rules: any[] }, data_source_ids_json?: string[] }
-type CaseRow = { result: TestResult, case: TestCase }
+// `case` is missing when the test was deleted after the run, or the reader may
+// not open it. The result itself still carries the name.
+type CaseRow = { result: TestResult, case?: TestCase }
 
 // Conversation entry, rebuilt from the run's completions — same data the
 // report page renders, in a compact form.
@@ -634,7 +637,7 @@ const reloadResults = async () => {
     const resRes = await useMyFetch<TestResult[]>(`/api/tests/runs/${runId.value}/results`)
     const newResults = (resRes.data.value as any[]) || []
     results.value = newResults
-    const byCase: Record<string, TestCase> = Object.fromEntries(caseRows.value.filter(r => r.case).map(r => [r.case.id, r.case]))
+    const byCase: Record<string, TestCase> = Object.fromEntries(caseRows.value.flatMap(r => r.case ? [[r.case.id, r.case]] : []))
     caseRows.value = newResults.map(r => ({ result: r, case: byCase[r.case_id] }))
   } catch (e) {
     console.error('Failed to reload results', e)

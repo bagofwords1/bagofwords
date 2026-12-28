@@ -44,6 +44,7 @@ from app.models.query import Query
 from app.models.report import Report
 from app.models.step import Step
 from app.models.visualization import Visualization
+from app.services.step_files import step_source_files
 
 logger = logging.getLogger(__name__)
 
@@ -279,7 +280,7 @@ StepOverrides = Callable[[Step, Query], dict]
 OptionTarget = Callable[[Query, str], str | None]
 
 _STEP_FIELDS = ("title", "description", "type", "status", "status_reason", "prompt", "code", "data",
-                "data_model", "view", "applied_params", "context_summary_json")
+                "data_model", "view", "applied_params", "source_files", "context_summary_json")
 
 
 async def copy_query_rows(
@@ -369,6 +370,9 @@ async def copy_query_rows(
                       for f in _STEP_FIELDS}
             if fields["code"]:
                 fields["code"] = maps.rewrite_code(fields["code"])
+            if not fields["source_files"]:
+                # The copy has no tool call of its own to look this up from.
+                fields["source_files"] = await step_source_files(db, old_step)
             new_step_id = maps.step_map[str(old_step.id)]
             db.add(Step(id=new_step_id, **fields, slug=maps.slug_map[new_step_id],
                         widget_id=widget_id, query_id=str(new_query.id)))

@@ -2089,6 +2089,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         # to exactly those so `excel_files[0]` is unambiguous in the prompt and
         # the coder cannot pick a neighbouring file by mistake.
         from app.ai.tools.implementations._source_files import resolve_source_files
+        from app.services.step_files import source_files_record
 
         scoped_files, source_directive, missing_source_ids = resolve_source_files(
             runtime_ctx, getattr(data, "source_file_ids", None)
@@ -2127,6 +2128,8 @@ Do not use generic placeholders like "value" unless that is the actual column na
             )
             return
         excel_files = scoped_files if scoped_files else runtime_ctx.get("excel_files", [])
+        # A copy: the conversation's list can grow while this call runs.
+        given_files = list(excel_files or [])
         has_tables_request = bool(data.tables_by_source)
         has_files = bool(excel_files)
         
@@ -2928,6 +2931,8 @@ Do not use generic placeholders like "value" unless that is the actual column na
                         if surviving_params else None
                     ),
                     "sandbox_activity": sandbox_activity or None,
+                    # Kept on the step, so a rerun gives the code the same files.
+                    "source_files": source_files_record(given_files, only=bool(scoped_files)),
                     # The background inference will refine data_model/view
                     # (key present only while it is pending).
                     **({"viz_pending": True} if viz_pending else {}),

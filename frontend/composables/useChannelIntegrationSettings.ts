@@ -35,10 +35,16 @@ export function useChannelOrgSettings(platform: string, sessionDefaultHours = 12
   const sessionMaxAgeHours = ref<number>(sessionDefaultHours)
   const savingSessionMaxAge = ref(false)
 
+  // How often linked people must verify again, in days (0 = never). Read-only
+  // here: it is edited with the other sign-in lifetimes on Admin > Security.
+  const reverifyDays = ref<number>(0)
+
   async function loadOrgSettings() {
     const res = await useMyFetch('/api/organization/settings')
     if (res.status.value === 'success') {
       const config = (res.data.value as any)?.config
+      const r = config?.[`${platform}_reverify_days`]
+      reverifyDays.value = Number.isInteger(r) && r > 0 ? r : 0
       const v = config?.[`${platform}_session_max_age_hours`]
       if (typeof v === 'number' && v > 0) sessionMaxAgeHours.value = v
       const a = config?.[`${platform}_announce_new_report`]
@@ -84,7 +90,7 @@ export function useChannelOrgSettings(platform: string, sessionDefaultHours = 12
   }
 
   return {
-    announceNewReport, savingAnnounce, sessionMaxAgeHours, savingSessionMaxAge,
+    announceNewReport, savingAnnounce, sessionMaxAgeHours, savingSessionMaxAge, reverifyDays,
     loadOrgSettings, saveAnnounceNewReport, saveSessionMaxAge,
   }
 }

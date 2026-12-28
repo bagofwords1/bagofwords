@@ -351,6 +351,18 @@ class OrganizationSettingsConfig(BaseModel):
     whatsapp_session_max_age_hours: int = 24
     google_chat_session_max_age_hours: int = 120
 
+    # How long each kind of sign-in lasts (Admin > Security). Plain ints, read
+    # and range-checked through app/services/access_lifetime.py. The defaults
+    # are what the product did before these existed.
+    session_lifetime_hours: int = 168          # web session; 1-168
+    whatsapp_reverify_days: int = 0            # 0 = never ask again
+    email_reverify_days: int = 0
+    slack_reverify_days: int = 0
+    teams_reverify_days: int = 0
+    google_chat_reverify_days: int = 0
+    api_key_max_lifetime_days: int = 0         # 0 = no limit
+    mcp_token_lifetime_days: int = 0           # 0 = 365 days, renewed on refresh
+
     # Which transcription model turns WhatsApp voice messages into text: an
     # enabled transcription model's id, "off", or None for an automatic choice
     # (see app.services.voice_transcription). Edited in the WhatsApp

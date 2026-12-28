@@ -108,6 +108,16 @@ class ExternalPlatformManager:
                 )
                 return {"success": True, "action": "verification_sent"}
 
+            # The organization may ask linked people to verify again every N
+            # days (Admin > Security). Until they do, nothing is answered.
+            if await self._reverification_required(db, platform, adapter, processed_data, user_mapping):
+                user_mapping.is_verified = False
+                await db.commit()
+                await self._handle_unverified_user(
+                    db, adapter, processed_data, user_mapping, reverify=True
+                )
+                return {"success": True, "action": "reverification_sent"}
+
             if platform.platform_type == "whatsapp":
                 await self._whatsapp_window_opened(db, user_mapping)
             
@@ -139,6 +149,53 @@ class ExternalPlatformManager:
             await broadcast_service.flush_whatsapp(org_id, user_id)
         except Exception as e:  # noqa: BLE001
             logger.info(f"Broadcast WhatsApp flush failed: {e}")
+
+    async def _reverification_required(
+        self,
+        db: AsyncSession,
+        platform: ExternalPlatform,
+        adapter: PlatformAdapter,
+        processed_data: Dict[str, Any],
+        user_mapping: ExternalUserMapping,
+    ) -> bool:
+        """True when this verified link is past its channel's re-verification
+        period and the person has to sign in again.
+
+        Slack, Teams and Google Chat identities are vouched by the workspace
+        directory, so when the integration links by email the check is silent:
+        the workspace still reports the linked account's email, the link is
+        renewed and nobody is prompted. WhatsApp and email have no directory
+        to ask, so their people get a fresh sign-in link.
+        """
+        import datetime as _dt
+        from app.services.access_lifetime import reverification_due
+
+        try:
+            if not await reverification_due(db, user_mapping):
+                return False
+        except Exception as e:
+            # A failed lookup must not lock everyone out of the channel.
+            logger.info(f"Re-verification check failed, treating link as current: {e}")
+            return False
+
+        if (
+            platform.platform_type in ("slack", "teams", "google_chat")
+            and (platform.platform_config or {}).get("auto_link_by_email")
+        ):
+            try:
+                info = await adapter.get_user_info(
+                    user_mapping.external_user_id,
+                    conversation_id=processed_data.get("channel_id"),
+                )
+                reported = ((info or {}).get("email") or "").strip().lower()
+                linked = (getattr(user_mapping.user, "email", None) or "").strip().lower()
+                if reported and reported == linked:
+                    user_mapping.last_verified_at = _dt.datetime.utcnow()
+                    await db.commit()
+                    return False
+            except Exception as e:
+                logger.info(f"Silent re-verification failed, asking for sign-in: {e}")
+        return True
 
     async def _get_or_create_user_mapping(
         self, 
@@ -334,9 +391,13 @@ class ExternalPlatformManager:
         db: AsyncSession, 
         adapter: PlatformAdapter,
         processed_data: Dict[str, Any],
-        user_mapping: ExternalUserMapping
+        user_mapping: ExternalUserMapping,
+        reverify: bool = False,
     ):
-        """Handle unverified user - send verification link"""
+        """Handle unverified user - send verification link.
+
+        ``reverify``: the person was linked before and the link aged out, so
+        the message says "sign in again" instead of introducing the bot."""
         # Get organization for the mapping service
         organization = await self.organization_service.get_organization(db, user_mapping.organization_id, None)
         
@@ -349,7 +410,8 @@ class ExternalPlatformManager:
         await adapter.send_verification_message(
             processed_data.get("channel_id"),
             None,  # No email needed
-            token
+            token,
+            reverify=reverify,
         )
 
     @staticmethod
@@ -748,8 +810,11 @@ class ExternalPlatformManager:
         # grant. If the linked user has since been removed from the org, stop
         # honoring their messages — unverify the mapping (so the next message
         # re-runs the link/verify flow) and tell them to ask their admin.
-        from app.core.permission_resolver import principal_belongs_to_org
-        if not await principal_belongs_to_org(db, user, str(organization.id)):
+        # Deactivation counts as removal: SCIM deprovisions by clearing
+        # ``is_active`` and keeps the membership row, so the binding alone
+        # would keep answering a deprovisioned person.
+        from app.core.permission_resolver import principal_can_act_in_org
+        if not await principal_can_act_in_org(db, user, str(organization.id)):
             user_mapping.is_verified = False
             await db.commit()
             try:

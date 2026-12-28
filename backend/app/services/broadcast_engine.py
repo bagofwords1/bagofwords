@@ -132,6 +132,12 @@ def template_fields(template: Optional[str]) -> List[str]:
     return [m.group(1).strip().lower() for m in _MERGE.finditer(template or "")]
 
 
+def uses_ai_text(template: Optional[str]) -> bool:
+    """Whether the model's text ends up in the message: it does with no
+    template, or one with an ``{{ai}}`` slot (see ``render``)."""
+    return not template or AI_SLOT in template_fields(template)
+
+
 def unknown_fields(template: Optional[str], columns: Iterable[str]) -> List[str]:
     known = {c.lower() for c in columns} | {"name", "email", "first_name", AI_SLOT}
     return sorted({f for f in template_fields(template) if f not in known})
@@ -416,6 +422,40 @@ def _is_rtl(text: str) -> bool:
     """Mostly Hebrew/Arabic letters (more than Latin ones)."""
     rtl = len(_RTL_LETTER.findall(text))
     return rtl > 0 and rtl >= len(_LATIN_LETTER.findall(text))
+
+
+_LRM = "\u200e"  # left-to-right mark: invisible, a strong LTR character
+# A negative number: "-36", "-1,250.5%", "-₪36", "₪-36". Not the hyphen of
+# "10-20", "2026-12-28" or "ב-36", and not one already marked.
+_NEGATIVE = re.compile(r"(?<![\w.,/₪$€£+\-\u2212\u200e])((?:[₪$€£]?[-\u2212]|[-\u2212][₪$€£])\d(?:[\d.,]*\d)?[%₪$€£]?)(?![\d\-/])")
+
+
+def keep_minus_left(text: Optional[str]) -> str:
+    """Keep the minus on the left of negative numbers in Hebrew/Arabic text.
+
+    The bidi algorithm treats the minus as punctuation of the right-to-left
+    text around it, so "-36" shows as "36-" in every channel. Marks around
+    the number make it one left-to-right run; the closing one keeps what
+    follows (another number, a separator) in its place. Lines in a
+    left-to-right language are left as they are, and so is marked text.
+    """
+    text = text or ""
+    if not _RTL_LETTER.search(text):
+        return text
+
+    def cell(part: str) -> str:
+        def mark(m: re.Match) -> str:
+            # A line's direction comes from its first strong character: don't
+            # let the mark turn "-5 יחידות" into a left-to-right line.
+            before = part[:m.start()]
+            opens = _RTL_LETTER.search(part) and not (_RTL_LETTER.search(before) or _LATIN_LETTER.search(before))
+            return f"{_RLM if opens else ''}{_LRM}{m.group(1)}{_RLM}"
+        return _NEGATIVE.sub(mark, part)
+
+    return "\n".join(
+        line if _LATIN_LETTER.search(line) and not _RTL_LETTER.search(line)
+        else "|".join(cell(part) for part in line.split("|"))
+        for line in text.split("\n"))
 
 
 def _rtl_lines(text: str) -> str:

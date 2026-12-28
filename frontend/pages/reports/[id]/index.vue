@@ -1417,6 +1417,7 @@ import InstructionSuggestions from '@/components/InstructionSuggestions.vue'
 import SubAgentWaveStrip from '~/components/report/SubAgentWaveStrip.vue'
 import SubAgentRunPanel from '~/components/report/SubAgentRunPanel.vue'
 import ReportBroadcastPanel from '~/components/report/ReportBroadcastPanel.vue'
+import { announceBroadcastChanged, BROADCAST_TOOLS } from '~/composables/useBroadcasts'
 import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import InstructionModalComponent from '~/components/InstructionModalComponent.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
@@ -3686,10 +3687,12 @@ onMounted(() => {
 	loadSummaryBroadcasts()
 	window.addEventListener('broadcast:sampled', onBroadcastChanged)
 	window.addEventListener('broadcast:approved', onBroadcastChanged)
+	window.addEventListener('broadcast:changed', onBroadcastChanged)
 })
 onUnmounted(() => {
 	window.removeEventListener('broadcast:sampled', onBroadcastChanged)
 	window.removeEventListener('broadcast:approved', onBroadcastChanged)
+	window.removeEventListener('broadcast:changed', onBroadcastChanged)
 })
 onMounted(() => {
 	window.addEventListener('broadcast:open', onBroadcastOpen)
@@ -4447,6 +4450,10 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 	// A document the viewer's own run just wrote opens in the side pane, the
 	// way a new dashboard does — otherwise it sits behind an "Open document"
 	// click. Runs started elsewhere only refresh the list, never take over.
+	// Also when the tool reports a failure: a revision nobody can receive is saved.
+	if (eventType === 'tool.finished' && BROADCAST_TOOLS.includes(payload.tool_name)) {
+		announceBroadcastChanged(payload.result_json?.broadcast_id)
+	}
 	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'create_doc') {
 		const docId = payload.result_json?.doc_id
 		if (docId) {

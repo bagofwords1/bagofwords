@@ -15,6 +15,9 @@ The contract:
   event) and is stored, readable back through messages();
 * an embed session holds conversations only on artifacts that allow its host;
 * access is re-checked on every message (unshared: refused);
+* a viewer votes (thumbs up / down, a note with a thumbs down) on the
+  answers of their own conversations, embedded or not; the vote is recorded
+  as BOW's own feedback and comes back in messages();
 * a viewer answers the connector tool approvals of their own conversations,
   for that one call; an embedded viewer only where the host application
   allows it, and only then is a message run as one that can ask.
@@ -916,3 +919,158 @@ def test_an_embedded_viewer_answers_approvals_only_where_the_application_allows_
     assert allowed.status_code == 200 and allowed.json() == {"id": asked, "approved": True}
     stored = _decision(corpus_rows, asked)
     assert stored["status"] == "approved" and stored["scope"] == "once" and not stored["remember"]
+
+
+# ── feedback on an answer ───────────────────────────────────────────────
+
+def _asked(test_client, aid, headers, text="Which genres sell best?") -> tuple[str, str, str]:
+    """A conversation with one answered question: its id, the question's id and the answer's id."""
+    conv = test_client.post(base(aid), json={}, headers=headers).json()
+    sent = test_client.post(f"{base(aid)}/{conv['id']}/messages", json={"text": text}, headers=headers)
+    assert events(sent)[-1]["type"] == "completed", sent.text
+    question, answer = test_client.get(f"{base(aid)}/{conv['id']}/messages", headers=headers).json()["items"]
+    return conv["id"], question["id"], answer["id"]
+
+
+def _vote(test_client, aid, conv_id, message_id, headers, **body):
+    return test_client.put(f"{base(aid)}/{conv_id}/messages/{message_id}/feedback", json=body, headers=headers)
+
+
+def _shown(test_client, aid, conv_id, headers) -> dict:
+    """What messages() says of each message's feedback, by message id."""
+    items = test_client.get(f"{base(aid)}/{conv_id}/messages", headers=headers).json()["items"]
+    return {m["id"]: m.get("feedback", "absent") for m in items}
+
+
+def _votes(corpus_rows, message_id: str) -> list[tuple]:
+    from sqlalchemy import text
+
+    with corpus_rows.engine.connect() as conn:
+        return [tuple(r) for r in conn.execute(text(
+            "SELECT user_id, direction, message FROM completion_feedbacks WHERE completion_id = :c"), {"c": message_id})]
+
+
+def test_a_viewer_votes_on_an_answer_and_reads_the_vote_back(corpus, corpus_rows, test_client, stub_agent):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    member = as_(corpus, "member")
+    conv, question, answer = _asked(test_client, aid, member)
+    # Before any vote: an answer says so, a question carries no feedback at all.
+    assert _shown(test_client, aid, conv, member) == {question: "absent", answer: None}
+
+    up = _vote(test_client, aid, conv, answer, member, direction=1, message="a note that a thumbs up does not keep")
+    assert up.status_code == 200, up.text
+    assert up.json() == {"id": answer, "feedback": {"direction": 1, "message": None}}
+    assert _shown(test_client, aid, conv, member)[answer] == {"direction": 1, "message": None}
+
+    # A later vote replaces the earlier one: one row per viewer and answer.
+    down = _vote(test_client, aid, conv, answer, member, direction=-1, message="  Wrong   currency \n")
+    assert down.status_code == 200, down.text
+    assert down.json()["feedback"] == {"direction": -1, "message": "Wrong currency"}
+    assert _shown(test_client, aid, conv, member)[answer] == {"direction": -1, "message": "Wrong currency"}
+    assert _votes(corpus_rows, answer) == [(corpus.cast.id("member"), -1, "Wrong currency")]
+
+    # A thumbs down needs no note.
+    assert _vote(test_client, aid, conv, answer, member, direction=-1).json()["feedback"] == {
+        "direction": -1, "message": None}
+
+    # It is BOW's own feedback: the same person reads it through BOW's route.
+    summary = test_client.get(f"/api/completions/{answer}/feedback/summary", headers=member)
+    assert summary.status_code == 200, summary.text
+    assert summary.json()["total_downvotes"] == 1 and summary.json()["user_feedback"]["direction"] == -1
+
+    # Taken back, and taking back twice is not an error.
+    for _ in range(2):
+        assert test_client.delete(f"{base(aid)}/{conv}/messages/{answer}/feedback", headers=member).status_code == 204
+    assert _votes(corpus_rows, answer) == []
+    assert _shown(test_client, aid, conv, member)[answer] is None
+
+
+def test_a_vote_suggests_nothing_back_to_the_viewer(corpus, corpus_rows, test_client, stub_agent):
+    """BOW's own thumbs down offers instruction suggestions; an app's viewer is told nothing of them."""
+    aid = _chatty(corpus, corpus_rows, test_client)
+    member = as_(corpus, "member")
+    conv, _, answer = _asked(test_client, aid, member)
+    voted = _vote(test_client, aid, conv, answer, member, direction=-1, message="Not what I asked")
+    assert set(voted.json()) == {"id", "feedback"} and set(voted.json()["feedback"]) == {"direction", "message"}
+
+
+@pytest.mark.parametrize("body", [{}, {"direction": 0}, {"direction": 2}, {"direction": "1"}, {"direction": True},
+                                  {"direction": -1, "message": "x" * 2001}])
+def test_a_vote_is_a_thumbs_up_or_down_with_a_bounded_note(corpus, corpus_rows, test_client, stub_agent, body):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    member = as_(corpus, "member")
+    conv, _, answer = _asked(test_client, aid, member)
+    assert _vote(test_client, aid, conv, answer, member, **body).status_code == 422
+    assert _votes(corpus_rows, answer) == []
+
+
+def test_a_viewer_votes_only_on_the_answers_of_their_own_conversations(corpus, corpus_rows, test_client, stub_agent):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    member, colleague = as_(corpus, "member"), as_(corpus, "direct_share")
+    conv, question, answer = _asked(test_client, aid, member)
+    theirs, _, their_answer = _asked(test_client, aid, colleague)
+
+    def refused(response):
+        assert response.status_code == 404 and response.json()["error_code"] == "conversation.not_found", response.text
+
+    # Someone else's conversation, by its own path or through mine.
+    refused(_vote(test_client, aid, theirs, their_answer, member, direction=1))
+    refused(_vote(test_client, aid, conv, their_answer, member, direction=1))
+    refused(test_client.delete(f"{base(aid)}/{theirs}/messages/{their_answer}/feedback", headers=member))
+    # A question is not an answer; neither is an id that names nothing.
+    refused(_vote(test_client, aid, conv, question, member, direction=1))
+    refused(_vote(test_client, aid, conv, str(uuid.uuid4()), member, direction=1))
+    # Not signed in, or not of this organization.
+    assert _vote(test_client, aid, conv, answer, as_(corpus, "anonymous"), direction=1).status_code == 401
+    assert _vote(test_client, aid, conv, answer, as_(corpus, "other_org"), direction=1).status_code in (403, 404)
+    assert _votes(corpus_rows, answer) == [] and _votes(corpus_rows, their_answer) == []
+
+    # Each viewer's vote is their own: my colleague's vote on their answer is not mine to take back.
+    assert _vote(test_client, aid, theirs, their_answer, colleague, direction=-1, message="Too slow").status_code == 200
+    refused(test_client.delete(f"{base(aid)}/{theirs}/messages/{their_answer}/feedback", headers=member))
+    assert _votes(corpus_rows, their_answer) == [(corpus.cast.id("direct_share"), -1, "Too slow")]
+
+    # Once the app is no longer shared with the viewer, neither is voting.
+    assert share(test_client, corpus, aid, "none").status_code == 200
+    assert _vote(test_client, aid, conv, answer, member, direction=1).status_code == 404
+
+
+def test_an_answer_still_running_takes_no_vote(corpus, corpus_rows, test_client, stub_agent):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    member = as_(corpus, "member")
+    conv, _, answer = _asked(test_client, aid, member)
+    _still_running(corpus_rows, conv)
+    assert _vote(test_client, aid, conv, answer, member, direction=1).status_code == 409
+    assert _votes(corpus_rows, answer) == []
+
+
+def test_an_embedded_viewer_votes_where_the_host_is_allowed(corpus, corpus_rows, test_client, stub_agent):
+    aid = _chatty(corpus, corpus_rows, test_client)
+    admin = as_(corpus, "admin")
+    membership = corpus.cast.people["member"].membership_id
+    test_client.put(f"/api/organizations/{corpus.cast.org_id}/members/{membership}",
+                    json={"custom_attributes": {"employee_id": "E-91"}}, headers=admin)
+    host = test_client.post("/api/host_applications", json={
+        "name": "Portal", "allowed_origins": ["https://portal.example.com"], "identity_mode": "assertion",
+        "identity_source": "member_attribute:employee_id", "issuer": "portal"}, headers=admin).json()
+    assert test_client.put(f"/api/artifacts/{aid}/embedding", json={"host_application_ids": [host["id"]]},
+                           headers=as_(corpus, "owner")).status_code == 200
+    from tests.e2e.dashboards.test_embed_host_applications import sign
+    session = test_client.post(f"/api/embed/{host['public_id']}/session", json={
+        "assertion": sign(host["private_key"], aud=host["public_id"], sub="E-91", iss="portal")})
+    embed = {"Authorization": f"Bearer {session.json()['token']}"}
+    conv, _, answer = _asked(test_client, aid, embed)
+
+    voted = _vote(test_client, aid, conv, answer, embed, direction=-1, message="Missing last month")
+    assert voted.status_code == 200, voted.text
+    assert _shown(test_client, aid, conv, embed)[answer] == {"direction": -1, "message": "Missing last month"}
+    # Recorded for the BOW user the session stands for, who sees it in BOW too.
+    assert _votes(corpus_rows, answer) == [(corpus.cast.id("member"), -1, "Missing last month")]
+    assert _shown(test_client, aid, conv, as_(corpus, "member"))[answer]["direction"] == -1
+    # BOW's own feedback route stays closed to an embed session.
+    assert test_client.post(f"/api/completions/{answer}/feedback", json={"direction": 1},
+                            headers=embed).status_code == 401
+    # No longer embeddable there: no vote either.
+    assert test_client.put(f"/api/artifacts/{aid}/embedding", json={"host_application_ids": []},
+                           headers=as_(corpus, "owner")).status_code == 200
+    assert _vote(test_client, aid, conv, answer, embed, direction=1).status_code == 403

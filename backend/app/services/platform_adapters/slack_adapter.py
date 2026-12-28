@@ -259,7 +259,7 @@ class SlackAdapter(PlatformAdapter):
             logger.info(f"Error verifying Slack signature: {e}")
             return False
     
-    async def send_verification_message(self, channel_id: str, email: str, token: str) -> bool:
+    async def send_verification_message(self, channel_id: str, email: str, token: str, reverify: bool = False) -> bool:
         """Send verification message to Slack user"""
         
         try:

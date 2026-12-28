@@ -3005,14 +3005,17 @@
       "preparing": "Rundsendung {title} wird vorbereitet",
       "review": "Wartet auf deine Genehmigung",
       "waitingReview": "Wartet auf Genehmigung",
-      "reviewNote": "Ohne deine Genehmigung wird nichts gesendet. Schließt sich diese Karte vorher, kannst du im gespeicherten Entwurf genehmigen.",
+      "reviewNote": "Ohne deine Genehmigung wird nichts gesendet. Es gibt kein Zeitlimit.",
+      "prepared": "Rundsendung vorbereitet",
+      "closed": "Wartet nicht mehr auf Genehmigung",
+      "closedNote": "Die Rundsendung wurde geändert oder diese Beispiele wurden ersetzt, daher können sie nicht genehmigt werden. Öffne die Rundsendung, um den aktuellen Stand zu sehen.",
+      "changesPrompt": "Ändere die Rundsendung „{title}“: {feedback}",
       "sending": "Wird gesendet…",
       "sendingProgress": "Wird gesendet… {sent} von {total}",
       "sent": "An niemanden gesendet | An {n} Person gesendet | An {n} Personen gesendet",
       "scheduled": "Genehmigt, wird später gesendet",
       "waitingSecond": "Wartet auf eine zweite Genehmigung",
       "rejected": "Änderungen angefordert",
-      "timedOut": "Nicht rechtzeitig geprüft; als Entwurf gespeichert",
       "draft": "Als Entwurf gespeichert",
       "failed": "Rundsendung nicht gesendet",
       "modePersonal": "Persönlich",
@@ -3029,7 +3032,6 @@
       "approve": "Genehmigen und senden | Genehmigen und an {n} senden | Genehmigen und an {n} senden",
       "cancel": "Abbrechen",
       "sendFeedback": "Feedback senden",
-      "expired": "Diese Prüfung ist abgelaufen. Öffnen Sie die Rundsendung, um sie zu genehmigen.",
       "respondFailed": "Ihre Antwort konnte nicht gesendet werden. Versuchen Sie es erneut.",
       "factTo": "An",
       "factData": "Daten",
@@ -3680,7 +3682,11 @@
           "announceNewReportDesc": "Wenn eine Nachricht einen neuen Konversationsbericht startet, antwortet der Bot mit einer Nachricht „Ich habe einen neuen Konversationsbericht gestartet“ samt Link. Deaktivieren, um diese Nachricht zu überspringen.",
           "announceNewReportEnabled": "Ankündigung neuer Berichte aktiviert",
           "announceNewReportDisabled": "Ankündigung neuer Berichte deaktiviert",
-          "loading": "Wird geladen…"
+          "loading": "Wird geladen…",
+          "reverifyTitle": "Erneute Verifizierung",
+          "reverifyNever": "Verknüpfte Personen werden nie aufgefordert, sich erneut anzumelden.",
+          "reverifyEvery": "Verknüpfte Personen melden sich alle {n} Tage erneut an.",
+          "reverifyChange": "In Sicherheit ändern"
         },
         "slack": {
           "title": "Slack-Integration",
@@ -5532,6 +5538,43 @@
     "brandingTab": "Branding",
     "adminPages": {
       "branding": "Geben Sie dem Arbeitsbereich die Farben, die Schrift und die Startseite Ihrer Organisation. Gilt für alle Mitglieder."
+    },
+    "securityTab": "Sicherheit",
+    "securityPage": {
+      "subtitle": "Wie lange Personen angemeldet bleiben, bevor sie sich erneut anmelden müssen.",
+      "webTitle": "Web-Anmeldung",
+      "sessionLabel": "Dauer der Anmeldesitzung",
+      "sessionHint": "Nach dieser Zeit melden sich Personen erneut an. Gilt ab ihrer nächsten Anmeldung.",
+      "channelsTitle": "Chat-Kanäle",
+      "channelsHint": "Wie oft eine verknüpfte Person ihre Identität erneut bestätigen muss. Bis dahin antwortet der Bot nicht.",
+      "channelPrompt": "Die Person erhält im Gespräch einen Anmeldelink.",
+      "channelSilent": "Wird mit der Workspace-E-Mail abgeglichen, ohne Aufforderung, wenn sie noch übereinstimmt.",
+      "apiKeysTitle": "API-Schlüssel",
+      "apiKeyLabel": "Maximale Schlüssel-Laufzeit",
+      "apiKeyHint": "Neue persönliche Schlüssel müssen innerhalb dieser Zeit ablaufen. Bestehende Schlüssel behalten ihr Ablaufdatum.",
+      "connectedTitle": "Verbundene Apps",
+      "mcpLabel": "Dauer der Connector-Anmeldung",
+      "mcpHint": "Wie lange eine MCP- oder OAuth-Verbindung besteht, bevor die Person sich erneut verbindet.",
+      "removalNote": "Entfernte oder deaktivierte Personen verlieren den Zugriff sofort, unabhängig von diesen Einstellungen.",
+      "save": "Änderungen speichern",
+      "saved": "Sicherheitseinstellungen gespeichert",
+      "defaultOption": "{value} (Standard)",
+      "never": "Nie",
+      "noLimit": "Keine Begrenzung",
+      "mcpRenewed": "365 Tage, bei Nutzung verlängert",
+      "oneHour": "1 Stunde",
+      "hours": "{n} Stunden",
+      "oneDay": "1 Tag",
+      "days": "{n} Tage",
+      "everyDay": "Jeden Tag",
+      "everyDays": "Alle {n} Tage",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "E-Mail"
+      }
     }
   },
   "data": {
@@ -6663,7 +6706,8 @@
     "harness.decision_limit": "Hier können höchstens {limit} Entscheidungen festgelegt werden",
     "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation",
     "organization.notify_domain_invalid": "„{domain}“ ist keine gültige Domain.",
-    "organization.notify_domains_required": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren."
+    "organization.notify_domains_required": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren.",
+    "api_key.lifetime_too_long": "Diese Organisation erlaubt API-Schlüssel für bis zu {days} Tage."
   },
   "email": {
     "dashboardShare": {
@@ -8123,7 +8167,14 @@
       "toastGenerated": "API-Schlüssel erstellt",
       "toastGenerateFailed": "API-Schlüssel konnte nicht erstellt werden",
       "toastDeleted": "API-Schlüssel gelöscht",
-      "toastDeleteFailed": "API-Schlüssel konnte nicht gelöscht werden"
+      "toastDeleteFailed": "API-Schlüssel konnte nicht gelöscht werden",
+      "expiresLabel": "Läuft ab",
+      "expiresNever": "Nie",
+      "expiresInDays": "In {n} Tagen",
+      "maxLifetimeNote": "Ihre Organisation erlaubt Schlüssel für bis zu {n} Tage.",
+      "noExpiry": "Kein Ablaufdatum",
+      "expiresOn": "Läuft ab am {date}",
+      "expiredOn": "Abgelaufen am {date}"
     },
     "memory": {
       "title": "Gedächtnis",
@@ -10483,6 +10534,8 @@
       "saveRemake": "Speichern und neue Beispiele erstellen",
       "run": "Letzter Lauf",
       "stale": "Daten sind über 6 Stunden alt",
+      "newer": "Die Rundsendung wurde geändert, während du sie bearbeitet hast.",
+      "loadNewer": "Neue Version anzeigen (deine Änderungen gehen verloren)",
       "toSend": "Niemand zum Senden | {n} zu senden | {n} zu senden",
       "sendsAt": "Wird gesendet {at}",
       "expires": "Läuft ab {at}",

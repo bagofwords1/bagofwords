@@ -270,3 +270,35 @@ def test_channel_counts_count_messages_per_channel_not_people():
     assert c["in_app"] == {"sent": 3, "queued": 0, "failed": 0, "expired": 0, "until": None}
     assert c["whatsapp"] == {"sent": 1, "queued": 2, "failed": 0, "expired": 1, "until": late.isoformat()}
     assert c["email"]["sent"] == 1 and c["email"]["failed"] == 1
+
+
+L, R = "\u200e", "\u200f"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("פער: -36", f"פער: {L}-36{R}"),
+    ("פער: -1,250.75", f"פער: {L}-1,250.75{R}"),
+    ("פער: **-36%**.", f"פער: **{L}-36%{R}**."),
+    ("פער: (-₪36), ₪-5", f"פער: ({L}-₪36{R}), {L}₪-5{R}"),
+    ("פער: \u221236", f"פער: {L}\u221236{R}"),
+    ("פער:\n-36", f"פער:\n{L}-36{R}"),
+    # A line that opens with the number still starts right to left.
+    ("-5 יחידות", f"{R}{L}-5{R} יחידות"),
+    ("קבוצה | פער\n--- | ---\nא | -36", f"קבוצה | פער\n--- | ---\nא | {L}-36{R}"),
+])
+def test_the_minus_stays_left_of_a_negative_number_in_hebrew(text, expected):
+    assert eng.keep_minus_left(text) == expected
+    assert eng.keep_minus_left(expected) == expected, "marked once"
+
+
+@pytest.mark.parametrize("text", [
+    "Gap: -36", "", "גדל ב-36", "טווח 10-20", "תאריך 2026-12-28", "טלפון 03-5551234", "- 5 יחידות",
+    "שלום\nGap: -36 packs",
+])
+def test_other_hyphens_and_left_to_right_lines_are_left_alone(text):
+    assert eng.keep_minus_left(text) == text
+
+
+def test_whatsapp_text_keeps_the_minus_marks():
+    text = eng.whatsapp_text("עדכון", eng.keep_minus_left("קבוצה | פער\nא | -36\nפער: -1.75"))
+    assert f"{L}-36{R}" in text and f"{L}-1.75{R}" in text

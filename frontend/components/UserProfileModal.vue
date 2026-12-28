@@ -384,19 +384,35 @@
                 <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ $t('profile.apiKeys.title') }}</h3>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $t('profile.apiKeys.subtitle') }}</p>
               </div>
-              <UButton
-                color="blue"
-                size="sm"
-                class="shrink-0"
-                :loading="apiKeysCreating"
-                :disabled="!personalKeysAllowed"
-                data-testid="api-keys-generate"
-                @click="createApiKey"
-              >
-                <UIcon name="i-heroicons-plus" class="w-4 h-4 me-1" />
-                {{ $t('profile.apiKeys.generate') }}
-              </UButton>
+              <div class="shrink-0 flex items-center gap-2">
+                <label for="api-key-expiry" class="text-xs text-ink-muted">{{ $t('profile.apiKeys.expiresLabel') }}</label>
+                <USelect
+                  id="api-key-expiry"
+                  v-model="apiKeyLifetimeDays"
+                  size="sm"
+                  class="w-32"
+                  :options="apiKeyLifetimeOptions"
+                  option-attribute="label"
+                  value-attribute="value"
+                  :disabled="!personalKeysAllowed"
+                  data-testid="api-keys-expiry"
+                />
+                <UButton
+                  color="blue"
+                  size="sm"
+                  :loading="apiKeysCreating"
+                  :disabled="!personalKeysAllowed"
+                  data-testid="api-keys-generate"
+                  @click="createApiKey"
+                >
+                  <UIcon name="i-heroicons-plus" class="w-4 h-4 me-1" />
+                  {{ $t('profile.apiKeys.generate') }}
+                </UButton>
+              </div>
             </div>
+            <p v-if="personalKeysAllowed && maxLifetimeDays" class="text-2xs text-ink-muted" data-testid="api-keys-max-lifetime">
+              {{ $t('profile.apiKeys.maxLifetimeNote', { n: maxLifetimeDays }) }}
+            </p>
 
             <!-- Org turned off personal API keys (allow_user_api_keys) -->
             <div
@@ -449,6 +465,8 @@
                       {{ $t('profile.apiKeys.created', { date: formatApiKeyDate(key.created_at) }) }}
                       ·
                       {{ key.last_used_at ? $t('profile.apiKeys.lastUsed', { date: formatApiKeyDate(key.last_used_at) }) : $t('profile.apiKeys.neverUsed') }}
+                      ·
+                      <span :class="apiKeyExpired(key) ? 'text-red-600 dark:text-red-400' : ''" data-testid="api-key-expiry">{{ apiKeyExpiryLabel(key) }}</span>
                     </div>
                   </div>
                   <button
@@ -989,6 +1007,7 @@ interface ApiKey {
   key?: string
   created_at: string
   last_used_at?: string | null
+  expires_at?: string | null
 }
 const apiKeys = ref<ApiKey[]>([])
 const apiKeysLoading = ref(false)
@@ -996,7 +1015,32 @@ const apiKeysCreating = ref(false)
 const apiKeysLoaded = ref(false)
 const newApiKey = ref<string | null>(null)
 // Org setting allow_user_api_keys; refreshed every time a key view opens.
-const { personalKeysAllowed, loadPolicy } = useApiKeyPolicy()
+const { personalKeysAllowed, maxLifetimeDays, loadPolicy } = useApiKeyPolicy()
+
+// When a new key stops working. 0 = never, offered only while the organization
+// sets no maximum (org setting api_key_max_lifetime_days, Admin > Security).
+const apiKeyLifetimeDays = ref<number | string>(0)
+const apiKeyLifetimeOptions = computed(() => {
+  const max = maxLifetimeDays.value
+  const days = [30, 90, 365].filter(n => !max || n <= max)
+  if (max && !days.includes(max)) days.push(max)
+  const options = days.map(n => ({ value: n, label: t('profile.apiKeys.expiresInDays', { n }) }))
+  return max ? options : [{ value: 0, label: t('profile.apiKeys.expiresNever') }, ...options]
+})
+// Keep the choice valid when the policy arrives or changes: the organization's
+// maximum, or "never" where there is none (today's behaviour).
+watch(apiKeyLifetimeOptions, (options) => {
+  if (!options.some(o => o.value === Number(apiKeyLifetimeDays.value))) {
+    apiKeyLifetimeDays.value = options[options.length - 1].value
+  }
+}, { immediate: true })
+
+const apiKeyExpired = (key: ApiKey) => !!key.expires_at && new Date(key.expires_at).getTime() < Date.now()
+function apiKeyExpiryLabel(key: ApiKey) {
+  if (!key.expires_at) return t('profile.apiKeys.noExpiry')
+  const date = formatApiKeyDate(key.expires_at)
+  return apiKeyExpired(key) ? t('profile.apiKeys.expiredOn', { date }) : t('profile.apiKeys.expiresOn', { date })
+}
 
 const _apiKeyDf = useFormatDate()
 function formatApiKeyDate(dateStr: string) {
@@ -1022,7 +1066,10 @@ async function loadApiKeys() {
 async function createApiKey() {
   apiKeysCreating.value = true
   try {
-    const res = await useMyFetch('/api/api_keys', { method: 'POST', body: { name: 'API Key' } })
+    const days = Number(apiKeyLifetimeDays.value)
+    const body: Record<string, any> = { name: 'API Key' }
+    if (days > 0) body.expires_at = new Date(Date.now() + days * 86400000).toISOString()
+    const res = await useMyFetch('/api/api_keys', { method: 'POST', body })
     const created = res.data?.value as ApiKey | null
     if (res.status.value !== 'success' || !created) {
       throw new Error('create failed')

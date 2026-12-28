@@ -95,6 +95,9 @@ class TestResultSchema(BaseModel):
     id: str
     run_id: str
     case_id: str
+    # Resolved with the result, so a run still names a test that was deleted
+    # since, or that the reader may not open.
+    case_name: Optional[str] = None
     head_completion_id: str
     report_id: Optional[str] = None
     status: str

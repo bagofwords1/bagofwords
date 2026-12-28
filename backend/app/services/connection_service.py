@@ -2256,6 +2256,17 @@ class ConnectionService:
                 # whole health check, not a failure.
                 connection_status = {**connection_status, "success": True}
                 success = True
+            if (not success and isinstance(connection_status, dict) and connection.type == "custom_api"
+                    and connection_status.get("reachable")):
+                # A custom API is probed at its base URL, which often has no
+                # resource of its own: the host answers 401/404 there while
+                # every tool path works. Saving already accepts that answer, so
+                # the health check must too, or the connection saves fine and
+                # is taken down by the next sweeps. Only an API that does not
+                # answer (network error, timeout, 5xx) counts as down. The
+                # probe's own message is kept and flagged as a warning.
+                connection_status = {**connection_status, "success": True, "warning": True}
+                success = True
 
             connection_status = self._safe_status(connection_status, secrets)
 
