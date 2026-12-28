@@ -625,6 +625,51 @@ def test_samples_the_model_could_not_write_are_shown_as_failed_and_block_approva
 
 
 @pytest.mark.e2e
+@pytest.mark.parametrize("message, table_added", [
+    ({"ai_prompt": "Sum up their deals."}, False),
+    ({"ai_prompt": "Sum up their deals.", "template": "Hi {{first_name}}\n{{ai}}"}, False),
+    ({"ai_prompt": "Sum up their deals.", "template": "Hi {{first_name}}"}, True),
+    ({"template": "Hi {{first_name}}"}, True),
+])
+def test_inline_rows_are_added_as_a_table_only_when_the_model_did_not_write_the_message(
+        cast, test_client, monkeypatch, message, table_added):
+    """The model is given each person's rows and writes them up; adding the
+    raw table under its text would repeat them."""
+    from types import SimpleNamespace
+
+    from app.services.broadcast_service import broadcast_service
+    prompts = []
+
+    async def _model(*a, **k):
+        return SimpleNamespace(id="m-test", name="Test model", model_id="test-model", provider=None)
+
+    async def _write(model, prompt, broadcast_id):
+        prompts.append(prompt)
+        return {"subject": "Deals", "body": "Two deals are open.", "short_body": ""}, None
+
+    monkeypatch.setattr(broadcast_service, "_model", _model)
+    monkeypatch.setattr(broadcast_service, "_llm_write", _write)
+    c = cast()
+    people = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    deals = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], [
+        {"email": c[rep]["email"], "deal": f"{rep}-{n}"} for rep in ("rep1", "rep2") for n in (1, 2)], title="Deals"))
+
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=people, key_column="email",
+                message={"subject": "Deals", **message},
+                details=[{"step_id": deals, "key_column": "email", "mode": "inline"}])
+
+    assert r.status_code == 200, r.text
+    bodies = {s["email"]: s["body"] for s in r.json()["samples"]}
+    assert set(bodies) == {c["rep1"]["email"], c["rep2"]["email"]}
+    for rep in ("rep1", "rep2"):
+        body = bodies[c[rep]["email"]]
+        assert ("email | deal" in body) is table_added, body
+        assert all((f"{rep}-{n}" in body) is table_added for n in (1, 2))
+        if "ai_prompt" in message:
+            assert any(f"{rep}-1" in p and f"{rep}-2" in p for p in prompts)
+
+
+@pytest.mark.e2e
 def test_the_writing_model_can_be_picked_and_must_be_enabled_in_the_org(cast, test_client):
     c = cast()
     created = _personal(test_client, c)

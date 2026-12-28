@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 class BroadcastDetailInput(BaseModel):
     step_id: str = Field(..., description="A create_data step with MANY rows per person (e.g. their open deals).")
     key_column: str = Field(..., description="Column in that step holding the same key as the recipients table.")
-    mode: Literal["file", "inline"] = Field("file", description="file = an .xlsx of their rows (≤1,000); inline = a short table in the message (≤10 rows).")
+    mode: Literal["file", "inline"] = Field("file", description="file = an .xlsx of their rows (≤1,000); inline = their rows (≤10) in the message: with ai_prompt the model writes them into its text, as ai_prompt asks; without it they are added as a small table.")
     limit: Optional[int] = None
     filename: Optional[str] = None
 
