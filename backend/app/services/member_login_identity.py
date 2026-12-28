@@ -27,6 +27,8 @@ it drives "Connected" against "KMS has no user for your email" in the UI.
 
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
@@ -68,24 +70,48 @@ def identity_fields(user: Any) -> dict:
     return {"member_email": email}
 
 
-def credentials_for_test(ds_type: str, config: Any, credentials: Optional[dict], user: Any) -> Optional[dict]:
+_EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def test_identity(test_as_email: Optional[str]) -> Optional[dict]:
+    """The fields naming the email an admin asked one connection test to run as, or None.
+
+    The person setting a connection up may have no account on the source. The
+    email is used for that one test and is never stored. Only the routes an
+    admin tests a connection through accept it: whoever holds the connection's
+    secret can already sign in as anyone, so it grants nothing new.
+    """
+    email = (test_as_email or "").strip()
+    if not email:
+        return None
+    if len(email) > 254 or not _EMAIL_RE.fullmatch(email):
+        raise AppError.bad_request(
+            ErrorCode.MEMBER_IDENTITY_TEST_EMAIL_INVALID, "Test as: enter a valid email address.")
+    return {"member_email": email}
+
+
+def credentials_for_test(ds_type: str, config: Any, credentials: Optional[dict], user: Any,
+                         test_as_email: Optional[str] = None) -> Optional[dict]:
     """The credentials a not-yet-saved connection is tested with.
 
     An auth variant that signs members in by their own identity has no account
-    of its own, so the test runs as ``user`` (the admin filling the form): their
-    identity is added. Any other variant gets its credentials back unchanged.
-    403 when the variant needs an identity and ``user`` has no usable email.
+    of its own, so the test runs as ``user`` (the admin filling the form), or as
+    ``test_as_email`` when they gave one. Any other variant gets its credentials
+    back unchanged. 403 when ``user`` is the identity and has no usable email.
     """
     from app.schemas.data_source_registry import member_identity_for
 
     if member_identity_for(ds_type, config) != "email":
         return credentials
-    return {**(credentials or {}), **identity_fields(user)}
+    return {**(credentials or {}), **(test_identity(test_as_email) or identity_fields(user))}
 
 
-def resolve_member_email_credentials(connection: Any, user: Any) -> dict:
-    """The connection's saved secret plus the fields naming ``user``. Never falls back."""
-    identity = identity_fields(user)
+def resolve_member_email_credentials(connection: Any, user: Any, test_as_email: Optional[str] = None) -> dict:
+    """The connection's saved secret plus the fields naming ``user``. Never falls back.
+
+    ``test_as_email`` (an admin's connection test only) names another email for that one call.
+    """
+    identity = test_identity(test_as_email) or identity_fields(user)
     try:
         base = connection.decrypt_credentials() or {}
     except Exception:
@@ -95,6 +121,73 @@ def resolve_member_email_credentials(connection: Any, user: Any) -> dict:
 
 def _marker(row: Any):
     return row if (row is not None and getattr(row, "auth_mode", None) == MEMBER_EMAIL_MODE) else None
+
+
+def _signed_out(marker: Any) -> bool:
+    return bool(marker is not None and (getattr(marker, "metadata_json", None) or {}).get("signed_out"))
+
+
+async def is_signed_out(db: AsyncSession, connection: Any, user: Any) -> bool:
+    """Whether ``user`` chose Sign out on this connection (members are signed in until they do)."""
+    from app.services.connection_identity import get_user_conn_cred_row
+
+    if user is None:
+        return False
+    return _signed_out(_marker(await get_user_conn_cred_row(db, connection, user)))
+
+
+async def require_signed_in(db: AsyncSession, connection: Any, user: Any) -> None:
+    """403 (the sign-in-required error every caller already handles) for a member who signed out."""
+    if await is_signed_out(db, connection, user):
+        from app.services.access_errors import CredentialsRequiredError
+
+        raise CredentialsRequiredError("User credentials required: you are signed out of this connection. Sign in to use it.")
+
+
+async def sign_in_member(db: AsyncSession, connection: Any, user: Any) -> None:
+    """End a sign-out: the member is signed in by their email again from the next call."""
+    from app.services.connection_identity import get_user_conn_cred_row
+
+    row = _marker(await get_user_conn_cred_row(db, connection, user))
+    if _signed_out(row):
+        row.metadata_json = {key: value for key, value in (row.metadata_json or {}).items() if key != "signed_out"}
+        db.add(row)
+        await db.commit()
+
+
+async def sign_out_member(db: AsyncSession, connection: Any, user: Any) -> None:
+    """Record that ``user`` signed out: nothing is read from the source as them until they sign in again.
+
+    Nothing was stored for them, so there is no credential to delete: the
+    marker row keeps the choice, their pooled session is dropped and their own
+    file list is removed.
+    """
+    from sqlalchemy import delete
+
+    from app.models.user_connection_credentials import UserConnectionCredentials
+    from app.models.user_data_source_overlay import UserDataSourceTable
+    from app.services.connection_identity import get_user_conn_cred_row
+
+    row = _marker(await get_user_conn_cred_row(db, connection, user))
+    if row is None:
+        row = UserConnectionCredentials(
+            connection_id=str(connection.id), user_id=str(user.id),
+            organization_id=str(connection.organization_id),
+            auth_mode=MEMBER_EMAIL_MODE, is_active=True, is_primary=True)
+        row.encrypt_credentials({})
+    email = (getattr(user, "email", None) or "").strip()
+    row.metadata_json = {"email": email, "last_error": None, "signed_out": True,
+                         "checked_at": datetime.utcnow().isoformat()}
+    row.last_used_at = None
+    db.add(row)
+    await db.execute(delete(UserDataSourceTable).where(
+        UserDataSourceTable.connection_id == str(connection.id),
+        UserDataSourceTable.user_id == str(user.id)))
+    await db.commit()
+    if getattr(connection, "type", None) == "kms_lighthouse" and email:
+        from app.data_sources.clients.kms_lighthouse_client import forget_member_sessions
+
+        forget_member_sessions(email)
 
 
 def _recent_refusal(marker: Any, email: str) -> bool:
@@ -124,6 +217,12 @@ async def build_member_email_status(db: AsyncSession, connection: Any, user: Any
     row = (cred_index.connection_row(connection.id) if cred_index is not None
            else await get_user_conn_cred_row(db, connection, user))
     marker = _marker(row)
+    if _signed_out(marker):
+        # Their own choice: not connected, and the UI offers Sign in.
+        return DataSourceUserStatus(
+            has_user_credentials=False, auth_mode=MEMBER_EMAIL_MODE, connection="not_connected",
+            effective_auth="none", account_identity=email,
+            last_checked_at=getattr(marker, "updated_at", None) or last_checked)
     if _recent_refusal(marker, email):
         # The source has no account for this email (or refused it): nothing to
         # read as, and nobody else's access to hand over.
@@ -144,12 +243,18 @@ async def build_member_email_status(db: AsyncSession, connection: Any, user: Any
 
 
 async def record_member_email_check(db: AsyncSession, connection: Any, user: Any, success: bool,
-                                    error: Optional[str] = None) -> None:
-    """Upsert the member's status-only marker row with the outcome of one access check."""
+                                    error: Optional[str] = None, *, sign_in: bool = False) -> None:
+    """Upsert the member's status-only marker row with the outcome of one access check.
+
+    A member who signed out stays signed out whatever a background run found:
+    only their own Sign in (``sign_in=True``) clears that.
+    """
     from app.models.user_connection_credentials import UserConnectionCredentials
     from app.services.connection_identity import get_user_conn_cred_row
 
     row = _marker(await get_user_conn_cred_row(db, connection, user))
+    if _signed_out(row) and not sign_in:
+        return
     if row is None:
         row = UserConnectionCredentials(
             connection_id=str(connection.id), user_id=str(user.id),

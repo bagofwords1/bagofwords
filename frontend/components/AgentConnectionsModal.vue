@@ -155,7 +155,7 @@
                                 </div>
                                 <!-- Signed in by email (KMS secret key): who the person reads as, or that the
                                      source does not know them, and a check they can run. Nothing to sign in to. -->
-                                <MemberEmailAccess v-if="isSignedInByEmail(conn)" class="mt-2" :connection-id="conn.id" :user-status="conn.user_status" @checked="emit('changed')" />
+                                <MemberEmailAccess v-if="isSignedInByEmail(conn)" class="mt-2" :connection-id="conn.id" :user-status="conn.user_status" @checked="refresh" />
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-[45%]">

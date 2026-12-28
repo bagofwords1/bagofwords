@@ -2980,7 +2980,8 @@ class DataSourceService:
                 # A variant that signs each member in by their own identity
                 # (KMS secret key) is tested as the admin filling the form.
                 from app.services.member_login_identity import credentials_for_test
-                credentials = credentials_for_test(data_source_type, config, credentials, current_user) or {}
+                credentials = credentials_for_test(
+                    data_source_type, config, credentials, current_user, payload.get("test_as_email")) or {}
             except HTTPException as e:
                 return {"success": False, "message": e.detail}
             except AppError as e:
@@ -3044,6 +3045,10 @@ class DataSourceService:
                 config=config,
             ) + unreadable_note(schema_status.get("unreadable"))
             message = message.rstrip() + status_notes(connection_status)
+            tested_as = (payload.get("test_as_email") or "").strip()
+            if tested_as and credentials.get("member_email") == tested_as:
+                # The admin named someone else for this test: say who it ran as.
+                message = message.replace("Connected successfully as you.", f"Connected successfully as {tested_as}.", 1)
             return {
                 "success": True,
                 "message": message,

@@ -924,6 +924,7 @@ async def test_connection(
         current_user=current_user if management_requires_user_auth(connection, overrides.config if overrides else None) else None,
         config_overrides=overrides.config if overrides else None,
         credential_overrides=overrides.credentials if overrides else None,
+        test_as_email=overrides.test_as_email if overrides else None,
     )
     
     return ConnectionTestResult(
@@ -934,6 +935,7 @@ async def test_connection(
         table_count=result.get("table_count", 0),
         timings=result.get("timings"),
         details=result.get("details"),
+        member_refused=bool(result.get("member_refused")),
     )
 
 

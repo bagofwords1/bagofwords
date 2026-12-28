@@ -160,6 +160,24 @@ and BOW signs each person in with it, by the email they log in to BOW with.
   nothing is persisted, so each worker process logs a person in once.
 - **Test connection** runs as the admin who presses it, with one login. It proves
   the key and the token setting for that one email, not that other members exist in KMS.
+- **Test as (optional).** An admin who has no KMS user can type the email of
+  someone who has one. That one test signs in as that email, which proves the
+  secret key. The email travels with the test request only: it is not saved on
+  the connection, and members are never signed in as it. Only people who can
+  create or manage the connection can use it.
+- **Sign in and Sign out.** A member is signed in from the start, with no
+  form. **Sign out** records their choice (nothing else is stored for them),
+  drops their KMS token and their own file list, and from then on nothing is
+  read from KMS as them, by the agent or by a build in advance. **Sign in** is
+  one press and signs them in with their email again. A member KMS refused sees
+  why, with **Sign in** to retry once KMS has a user for them; a refused
+  sign-in is not sent to KMS again for five minutes.
+- **An admin with no KMS user can still save.** When KMS answers the login and
+  refuses the admin's email, the form shows a warning and lets the connection be
+  saved: the address and API path are proven, the secret key is not (KMS answers
+  a wrong key and an unknown email the same way). A member who has a KMS user
+  confirms the key with **Check access**. An address that does not answer as KMS,
+  or a token KMS refuses after a successful login, still blocks the save.
 - **With no signed-in person** (a health sweep, shared indexing) there is nobody
   to sign in as, so no client is built and no call is made.
 

@@ -46,7 +46,8 @@ export function isIndexingFailed(idx?: ConnectionIndexing | null): boolean {
 }
 
 // Signed in by their own BOW login email (KMS Lighthouse secret key): the
-// connection signs each member in itself, so nobody connects or signs out.
+// connection signs each member in itself: no form, only Sign in / Sign out
+// buttons of its own (MemberEmailAccess), never the generic Connect prompt.
 export function isSignedInByEmail(conn: any): boolean {
   return conn?.user_status?.auth_mode === 'member_email'
 }
