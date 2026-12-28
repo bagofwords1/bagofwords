@@ -3752,7 +3752,12 @@ function _dtDetectDir(cols, rows) {
     archive: 'Archive',
     archiveConfirm: 'Archive this conversation?',
     cancel: 'Cancel',
-    approval: 'Waiting for your approval'
+    approval: 'Waiting for your approval',
+    feedback: 'Rate this answer',
+    goodAnswer: 'Good answer',
+    badAnswer: 'Bad answer',
+    feedbackPrompt: 'What went wrong? (optional)',
+    feedbackSend: 'Send feedback'
   };
   function _chatFill(template, vars) {
     return String(template).replace(/\{(shown|total)\}/g, function(_, k) { return vars && vars[k] != null ? String(vars[k]) : ''; });
@@ -3769,7 +3774,9 @@ function _dtDetectDir(cols, rows) {
       send: _chatFill(src.send), stop: _chatFill(src.stop), unavailable: _chatFill(src.unavailable), authRequired: _chatFill(src.authRequired),
       conversations: _chatFill(src.conversations), newConversation: _chatFill(src.newConversation), rename: _chatFill(src.rename),
       archive: _chatFill(src.archive), archiveConfirm: _chatFill(src.archiveConfirm), cancel: _chatFill(src.cancel),
-      approval: _chatFill(src.approval)
+      approval: _chatFill(src.approval),
+      feedback: _chatFill(src.feedback), goodAnswer: _chatFill(src.goodAnswer), badAnswer: _chatFill(src.badAnswer),
+      feedbackPrompt: _chatFill(src.feedbackPrompt), feedbackSend: _chatFill(src.feedbackSend)
     };
   }
   function _chatUnique(values) { return Array.from(new Set(values)); }
@@ -3931,6 +3938,84 @@ function _dtDetectDir(cols, rows) {
     muted: 'flex items-center gap-2 text-xs text-ink-3'
   };
 
+  var CHAT_FB = LEGACY ? {
+    row: 'flex items-center gap-1',
+    button: 'inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200',
+    on: 'text-slate-900 dark:text-slate-100',
+    form: 'mt-2 max-w-md space-y-2',
+    input: 'block w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100',
+    actions: 'flex items-center justify-end gap-2',
+    cancel: 'rounded-md px-2.5 py-1 text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+    send: 'rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white'
+  } : {
+    row: 'flex items-center gap-1',
+    button: 'inline-flex h-7 w-7 items-center justify-center rounded-control text-ink-3 hover:bg-surface-2 hover:text-ink disabled:opacity-50',
+    on: 'text-ink',
+    form: 'mt-2 max-w-md space-y-2',
+    input: 'block w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent/40',
+    actions: 'flex items-center justify-end gap-2',
+    cancel: 'rounded-control px-2.5 py-1 text-xs text-ink-3 hover:text-ink',
+    send: 'rounded-control bg-accent px-2.5 py-1 text-xs font-medium text-accent-ink'
+  };
+  var _CHAT_FEEDBACK_MAX = 2000;
+  // {direction: 1 | -1, message} or null: the viewer's own vote on an answer.
+  function _chatFeedback(f) {
+    if (!f || typeof f !== 'object' || (f.direction !== 1 && f.direction !== -1)) return null;
+    return { direction: f.direction, message: f.direction === -1 && typeof f.message === 'string' && f.message ? f.message : null };
+  }
+
+  // Thumbs up / down under a finished answer. A thumbs down is recorded at
+  // once and then asks, optionally, what went wrong; pressing the chosen thumb
+  // again takes the vote back. onVote(direction, note): 1, -1 or 0 (none).
+  function _ChatFeedback(props) {
+    var L = props.L, current = props.feedback ? props.feedback.direction : 0;
+    var _o = React.useState(false), open = _o[0], setOpen = _o[1];
+    var _t = React.useState(''), text = _t[0], setText = _t[1];
+    var inputRef = React.useRef(null);
+    React.useEffect(function() { if (open && inputRef.current) { try { inputRef.current.focus({ preventScroll: true }); } catch (e) {} } }, [open]);
+    // The vote went away (taken back, changed elsewhere): so does its question.
+    React.useEffect(function() { if (current !== -1) setOpen(false); }, [current]);
+    function vote(direction) {
+      if (current === direction) { setOpen(false); props.onVote(0); return; }
+      setText('');
+      setOpen(direction === -1);
+      props.onVote(direction);
+    }
+    function sendNote() {
+      var note = text.trim();
+      setOpen(false);
+      if (note) props.onVote(-1, note);
+    }
+    function thumb(direction, name, label) {
+      var on = current === direction;
+      return h('button', { key: name, type: 'button', title: label, 'aria-label': label, 'aria-pressed': on,
+        'data-testid': direction === 1 ? 'bow-chat-feedback-up' : 'bow-chat-feedback-down',
+        className: _join(CHAT_FB.button, on ? CHAT_FB.on : ''), onClick: function() { vote(direction); } },
+        h(_Icon, { name: name, size: 15, style: on ? { fill: 'currentColor', fillOpacity: 0.18 } : undefined }));
+    }
+    var kids = [h('div', { key: 'row', role: 'group', 'aria-label': L.feedback, className: CHAT_FB.row },
+      [thumb(1, 'thumbs-up', L.goodAnswer), thumb(-1, 'thumbs-down', L.badAnswer)])];
+    if (open && current === -1) {
+      // Not a <form>: the app's frame is sandboxed without form submission.
+      kids.push(h('div', { key: 'form', role: 'group', 'aria-label': L.feedbackPrompt, 'data-testid': 'bow-chat-feedback-form', className: CHAT_FB.form }, [
+        h('textarea', { key: 't', ref: inputRef, dir: 'auto', rows: 2, maxLength: _CHAT_FEEDBACK_MAX, value: text,
+          'data-testid': 'bow-chat-feedback-input', 'aria-label': L.feedbackPrompt, placeholder: L.feedbackPrompt, className: CHAT_FB.input,
+          onChange: function(e) { setText(e.target.value); },
+          onKeyDown: function(e) {
+            if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+            else if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); sendNote(); }
+          } }),
+        h('div', { key: 'a', className: CHAT_FB.actions }, [
+          h('button', { key: 'c', type: 'button', dir: 'auto', 'data-testid': 'bow-chat-feedback-cancel', className: CHAT_FB.cancel,
+            onClick: function() { setOpen(false); } }, L.cancel),
+          h('button', { key: 's', type: 'button', dir: 'auto', 'data-testid': 'bow-chat-feedback-send', className: CHAT_FB.send,
+            onClick: sendNote }, L.feedbackSend)
+        ])
+      ]));
+    }
+    return h('div', { 'data-testid': 'bow-chat-feedback', 'data-direction': String(current) }, kids);
+  }
+
   // A tool waits for the viewer's approval. The app only says so: the question
   // and its Allow / Deny are drawn by the page that hosts the app, outside this
   // frame, so no app code can answer for the viewer.
@@ -3944,7 +4029,8 @@ function _dtDetectDir(cols, rows) {
     ]);
   }
 
-  // <ChatMessage message={m} showTools showResults showThinking={false} labels={...} className />
+  // <ChatMessage message={m} showTools showResults showThinking={false} labels={...} className
+  //   onFeedback={(messageId, direction, note) => ...} />  // thumbs under a finished answer; omit for none
   var ChatMessage = React.memo(function ChatMessage(props) {
     props = props || {};
     var m = props.message;
@@ -4045,6 +4131,11 @@ function _dtDetectDir(cols, rows) {
       kids.push(h('div', { key: 'busy', 'data-testid': 'bow-chat-typing', role: 'status', className: CHAT_MSG.muted },
         [h(_LoadingSpinner, { key: 's', size: 16 }), h('span', { key: 't', dir: 'auto' }, L.inProgress)]));
     }
+    // A stored answer that has ended (not one still shown from the stream only).
+    if (typeof props.onFeedback === 'function' && !running && m.id != null && !_chatIsLocal(m)) {
+      kids.push(h(_ChatFeedback, { key: 'feedback', L: L, feedback: _chatFeedback(m.feedback),
+        onVote: function(direction, note) { props.onFeedback(m.id, direction, note); } }));
+    }
     return h('div', rootProps, kids);
   });
   window.ChatMessage = ChatMessage;
@@ -4053,7 +4144,9 @@ function _dtDetectDir(cols, rows) {
   // const chat = useConversation({conversationId, title, agents, historyLimit})
   // -> {messages, conversations, conversationId, policy, loading, sending,
   //     answering, error, hasOlder, loadingOlder, send, stop, select,
-  //     newConversation, reload, loadOlder, rename, archive}
+  //     newConversation, reload, loadOlder, rename, archive, feedback}
+  // feedback(messageId, direction, note): the viewer's thumbs up (1) or down
+  // (-1, with an optional note) on a finished answer; 0 takes it back.
   // conversations: [{id, title, created_at, updated_at, in_progress}]; rename
   // and archive are optimistic and revert on failure. Opened without a
   // conversationId, it reopens the newest conversation still answering.
@@ -4067,6 +4160,8 @@ function _dtDetectDir(cols, rows) {
   // move its cursor.
   var _CHAT_REFRESH_MS = 5000;
   var _CHAT_REFRESH_MAX = 24;
+  // How long a settled vote still wins over a history page (one read before it landed).
+  var _CHAT_VOTE_HOLD_MS = 15000;
   var _CHAT_INITIAL = { messages: [], conversations: [], conversationId: null, policy: null, loading: false, sending: false, error: null, hasOlder: false, loadingOlder: false };
 
   // Error objects of a failed rename or archive (the conversation list's own
@@ -4097,6 +4192,7 @@ function _dtDetectDir(cols, rows) {
       steps: Array.isArray(m.steps) ? m.steps : [],
       tools: Array.isArray(m.tools) ? m.tools : [], results: Array.isArray(m.results) ? m.results : [],
       approvals: Array.isArray(m.approvals) ? m.approvals : [],
+      feedback: _chatFeedback(m.feedback),
       results_incomplete: !!m.results_incomplete };
   }
   function _chatSameResult(a, b) {
@@ -4339,12 +4435,36 @@ function _dtDetectDir(cols, rows) {
       run: null, gen: 0, mounted: false, load: null, policyWait: null, convId: null, policy: null, create: null,
       held: {}, readSeq: 0, readFloor: 0, timer: null, count: 0, seq: 0, createdIds: {},
       errSeq: 0, errShown: false, before: null, olderLoad: null, messages: [], conversations: [],
-      renames: {}, renameSeq: 0, confirmed: {}, confirmedSeq: {}, archived: {}, listTimer: null, listCount: 0, olderErr: null, touched: false
+      renames: {}, renameSeq: 0, confirmed: {}, confirmedSeq: {}, archived: {}, listTimer: null, listCount: 0, olderErr: null, touched: false,
+      votes: {}, voteSeq: 0
     };
+    // A page read while a vote is on its way (or was issued before it landed)
+    // still carries the earlier vote: the viewer's own choice shows instead.
+    function voted(list) {
+      if (!Array.isArray(list)) return list;
+      return list.map(function(m) {
+        var v = m && typeof m === 'object' ? c.votes[m.id] : null;
+        if (!v) return m;
+        if (v.until && Date.now() > v.until) { delete c.votes[m.id]; return m; }
+        var u = {}; for (var k in m) u[k] = m[k];
+        u.feedback = v.feedback;
+        return u;
+      });
+    }
+    function withVotes(action) {
+      var key = action.type === 'load' ? 'messages' : (action.type === 'merge' || action.type === 'prepend') ? 'fetched' : null;
+      if (!key || !Array.isArray(action[key])) return action;
+      var has = false; for (var id in c.votes) { has = true; break; }
+      if (!has) return action;
+      var out = {}; for (var k in action) out[k] = action[k];
+      out[key] = voted(action[key]);
+      return out;
+    }
     // `errSeq` counts every applied change of `error` (set or clear);
     // `errShown` mirrors whether one is shown now.
     function put(action, gen) {
       if (!c.mounted || (gen !== undefined && gen !== c.gen)) return false;
+      action = withVotes(action);
       // A queued send resumes when the history promise resolves, before
       // React necessarily commits its render. Check the history just loaded.
       if (action.type === 'load') c.messages = action.messages.map(_chatNormalize).filter(Boolean);
@@ -4815,6 +4935,43 @@ function _dtDetectDir(cols, rows) {
     };
 
     // Rule 19: optimistic; the latest rename of an id wins; a failure reverts.
+    // The viewer's vote on a finished answer of the open conversation: 1, -1
+    // (with an optional note) or 0 / null to take it back. Shown at once; a
+    // failure puts the last saved vote back and sets `error`.
+    c.feedback = function(messageId, direction, note) {
+      var conv = _chatConv();
+      var d = direction === 1 || direction === -1 ? direction : 0;
+      var m = null;
+      c.messages.forEach(function(x) { if (x && x.id === messageId) m = x; });
+      if (!conv || typeof conv.feedback !== 'function' || !c.mounted || !c.convId || !m || m.role !== 'assistant'
+        || _chatIsLocal(m) || m.status === 'in_progress') return Promise.resolve();
+      var text = d === -1 ? String(note == null ? '' : note).trim().slice(0, _CHAT_FEEDBACK_MAX) : '';
+      var next = d ? { direction: d, message: text || null } : null;
+      var gen = c.gen, convId = c.convId, seq = ++c.voteSeq;
+      var entry = c.votes[messageId];
+      c.votes[messageId] = { seq: seq, feedback: next, saved: entry ? entry.saved : _chatFeedback(m.feedback), savedSeq: entry ? entry.savedSeq : 0, until: 0 };
+      function show(value) { var items = {}; items[messageId] = { feedback: value }; put({ type: 'apply', items: items }, gen); }
+      show(next);
+      return Promise.resolve().then(function() {
+        return conv.feedback(convId, messageId, { direction: d, message: text || undefined });
+      }).then(function(res) {
+        var e = c.votes[messageId];
+        if (!e) return;
+        var saved = d ? (_chatFeedback(res && res.feedback) || next) : null;
+        if (seq > e.savedSeq) { e.saved = saved; e.savedSeq = seq; }
+        // A later vote is on its way: it decides what shows.
+        if (e.seq !== seq) return;
+        e.feedback = saved; e.until = Date.now() + _CHAT_VOTE_HOLD_MS;
+        show(saved);
+      }, function(err) {
+        var e = c.votes[messageId];
+        if (!e || e.seq !== seq) return;
+        e.feedback = e.saved; e.until = Date.now() + _CHAT_VOTE_HOLD_MS;
+        show(e.saved);
+        put({ type: 'apply', patch: { error: _chatError(err) } }, gen);
+      }).then(noop, noop);
+    };
+
     c.rename = function(id, title) {
       var conv = _chatConv();
       var t = String(title == null ? '' : title).trim().slice(0, 200);
@@ -4972,7 +5129,7 @@ function _dtDetectDir(cols, rows) {
       policy: state.policy, loading: state.loading, sending: state.sending, answering: _chatAnswering(state), error: state.error,
       hasOlder: state.hasOlder, loadingOlder: state.loadingOlder,
       send: c.send, stop: c.stop, select: c.select, newConversation: c.newConversation, reload: c.reload,
-      loadOlder: c.loadOlder, rename: c.rename, archive: c.archive
+      loadOlder: c.loadOlder, rename: c.rename, archive: c.archive, feedback: c.feedback
     };
   }
   window.useConversation = useConversation;
@@ -5400,7 +5557,8 @@ function _dtDetectDir(cols, rows) {
   function _chatEdge(sc) { return sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top; }
   function _chatRows(inner) { return inner ? inner.querySelectorAll(':scope > [data-testid="bow-chat-row"]') : []; }
 
-  // <ChatMessages chat={chat} empty={node} labels={...} showTools showResults className />
+  // <ChatMessages chat={chat} empty={node} labels={...} showTools showResults showFeedback className />
+  // Finished answers carry thumbs up / down (showFeedback={false} hides them).
   // Opens at the newest message, follows the answer only while the user is at
   // the bottom (within 40 px), otherwise keeps the row at the top of the view
   // where it is (growth above or below it, older pages). It records that row
@@ -5525,7 +5683,8 @@ function _dtDetectDir(cols, rows) {
     messages.forEach(function(m, i) {
       if (!m || typeof m !== 'object') return;
       kids.push(h('div', { key: m.id != null ? 'm-' + m.id : 'i-' + i, 'data-testid': 'bow-chat-row', 'data-message-id': m.id },
-        h(ChatMessage, { message: m, labels: labels, showTools: props.showTools, showResults: props.showResults, showThinking: props.showThinking, toolLabel: props.toolLabel })));
+        h(ChatMessage, { message: m, labels: labels, showTools: props.showTools, showResults: props.showResults, showThinking: props.showThinking, toolLabel: props.toolLabel,
+          onFeedback: props.showFeedback !== false && typeof chat.feedback === 'function' ? chat.feedback : undefined })));
     });
     if (chat.loading && !messages.length) {
       kids.push(h('div', { key: 'loading', 'data-testid': 'bow-chat-loading', className: 'flex justify-center py-6' }, h(_LoadingSpinner, { size: 20 })));
