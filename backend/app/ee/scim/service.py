@@ -770,6 +770,10 @@ class ScimUserService:
             await self._end_membership(db, organization_id, membership)
         else:
             user.is_active = False
+            # A deprovisioned person's chat links (WhatsApp, Slack, Teams,
+            # email) stop standing for them in the same transaction.
+            from app.services.external_user_mapping_service import ExternalUserMappingService
+            await ExternalUserMappingService().unverify_user_mappings(db, str(user.id))
             await db.commit()
         try:
             from app.services.wait_service import wait_service

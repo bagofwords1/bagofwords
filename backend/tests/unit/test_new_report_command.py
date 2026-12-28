@@ -30,7 +30,7 @@ def _principal_belongs_to_org():
 def _make_manager():
     m = ExternalPlatformManager()
     m.mapping_service.get_user_by_id = AsyncMock(
-        return_value=SimpleNamespace(id="u1", name="Alice")
+        return_value=SimpleNamespace(id="u1", name="Alice", is_active=True)
     )
     m.organization_service.get_organization = AsyncMock(
         return_value=SimpleNamespace(id="org1")

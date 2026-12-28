@@ -3682,7 +3682,11 @@
           "announceNewReportDesc": "Lorsqu'un message démarre un nouveau rapport de conversation, le bot répond par un message « J'ai démarré un nouveau rapport de conversation » avec un lien. Désactivez pour ignorer ce message.",
           "announceNewReportEnabled": "Annonce des nouveaux rapports activée",
           "announceNewReportDisabled": "Annonce des nouveaux rapports désactivée",
-          "loading": "Chargement…"
+          "loading": "Chargement…",
+          "reverifyTitle": "Revérification",
+          "reverifyNever": "Les personnes liées ne sont jamais invitées à se reconnecter.",
+          "reverifyEvery": "Les personnes liées se reconnectent tous les {n} jours.",
+          "reverifyChange": "Modifier dans Sécurité"
         },
         "slack": {
           "title": "Intégration Slack",
@@ -5534,6 +5538,43 @@
     "brandingTab": "Image de marque",
     "adminPages": {
       "branding": "Donnez à l'espace de travail les couleurs, la police et la page d'accueil de votre organisation. S'applique à tous les membres."
+    },
+    "securityTab": "Sécurité",
+    "securityPage": {
+      "subtitle": "Durée pendant laquelle les personnes restent connectées avant de devoir se reconnecter.",
+      "webTitle": "Connexion web",
+      "sessionLabel": "Durée de la session",
+      "sessionHint": "Les personnes se reconnectent après ce délai. S'applique à partir de leur prochaine connexion.",
+      "channelsTitle": "Canaux de discussion",
+      "channelsHint": "À quelle fréquence une personne liée doit de nouveau prouver son identité. D'ici là, le bot ne lui répond pas.",
+      "channelPrompt": "La personne reçoit un lien de connexion dans la conversation.",
+      "channelSilent": "Vérifié avec l'e-mail de l'espace de travail, sans demande s'il correspond toujours.",
+      "apiKeysTitle": "Clés d'API",
+      "apiKeyLabel": "Durée de vie maximale d'une clé",
+      "apiKeyHint": "Les nouvelles clés personnelles doivent expirer dans ce délai. Les clés existantes gardent leur expiration actuelle.",
+      "connectedTitle": "Applications connectées",
+      "mcpLabel": "Durée de connexion du connecteur",
+      "mcpHint": "Durée d'une connexion MCP ou OAuth avant que la personne se reconnecte.",
+      "removalNote": "Les personnes retirées ou désactivées perdent l'accès immédiatement, quels que soient ces réglages.",
+      "save": "Enregistrer les modifications",
+      "saved": "Paramètres de sécurité enregistrés",
+      "defaultOption": "{value} (par défaut)",
+      "never": "Jamais",
+      "noLimit": "Sans limite",
+      "mcpRenewed": "365 jours, renouvelé à l'usage",
+      "oneHour": "1 heure",
+      "hours": "{n} heures",
+      "oneDay": "1 jour",
+      "days": "{n} jours",
+      "everyDay": "Chaque jour",
+      "everyDays": "Tous les {n} jours",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "slack": "Slack",
+        "teams": "Microsoft Teams",
+        "google_chat": "Google Chat",
+        "email": "E-mail"
+      }
     }
   },
   "data": {
@@ -6665,7 +6706,8 @@
     "harness.decision_limit": "Au plus {limit} décisions peuvent être définies ici",
     "harness.decision_target_invalid": "Choisissez {what} de cette organisation",
     "organization.notify_domain_invalid": "« {domain} » n'est pas un domaine valide.",
-    "organization.notify_domains_required": "Ajoutez au moins un domaine avant d'activer cette option."
+    "organization.notify_domains_required": "Ajoutez au moins un domaine avant d'activer cette option.",
+    "api_key.lifetime_too_long": "Cette organisation autorise des clés d'API valables jusqu'à {days} jours."
   },
   "email": {
     "dashboardShare": {
@@ -8125,7 +8167,14 @@
       "toastGenerated": "Clé API générée",
       "toastGenerateFailed": "Échec de la génération de la clé API",
       "toastDeleted": "Clé API supprimée",
-      "toastDeleteFailed": "Échec de la suppression de la clé API"
+      "toastDeleteFailed": "Échec de la suppression de la clé API",
+      "expiresLabel": "Expire",
+      "expiresNever": "Jamais",
+      "expiresInDays": "Dans {n} jours",
+      "maxLifetimeNote": "Votre organisation autorise des clés valables jusqu'à {n} jours.",
+      "noExpiry": "Sans expiration",
+      "expiresOn": "Expire le {date}",
+      "expiredOn": "Expirée le {date}"
     },
     "memory": {
       "title": "Mémoire",

@@ -33,3 +33,6 @@ class ApiKeyPolicy(BaseModel):
     personal_keys_allowed: bool
     # Org setting mcp_enabled (the whole MCP endpoint, tokens and OAuth).
     mcp_enabled: bool
+    # Org setting api_key_max_lifetime_days: the longest a new personal key may
+    # live. None = no limit (a key may never expire).
+    max_lifetime_days: Optional[int] = None

@@ -14,6 +14,22 @@ from app.schemas.external_user_mapping_schema import (
     ExternalUserMappingSchema
 )
 
+# How long an unused verification link works. Short on purpose: the link is
+# delivered into the chat, and whoever opens it while signed in binds that chat
+# identity to their account. A person who misses it writes again and gets a
+# fresh one (every message from an unverified sender issues a new link).
+VERIFICATION_LINK_LIFETIME = timedelta(hours=1)
+
+
+def _linked_user_may_receive(mapping: Optional[ExternalUserMapping]) -> bool:
+    """A link stands for its person only while their account is active.
+    SCIM deprovisions by clearing ``is_active`` and keeps the membership row."""
+    user = getattr(mapping, "user", None)
+    if user is None:
+        return True
+    return bool(getattr(user, "is_service_account", False) or getattr(user, "is_active", False))
+
+
 class ExternalUserMappingService:
     
     async def create_mapping(
@@ -131,8 +147,27 @@ class ExternalUserMappingService:
             .limit(1)
         )
         result = await db.execute(stmt)
-        return result.scalars().first()
-    
+        mapping = result.scalars().first()
+        # Outbound sends (broadcasts, notifications, forwarded prompts) find
+        # their recipient here: a deactivated account has none.
+        return mapping if _linked_user_may_receive(mapping) else None
+
+    async def unverify_user_mappings(
+        self,
+        db: AsyncSession,
+        app_user_id: str,
+        organization_id: Optional[str] = None,
+    ) -> None:
+        """Drop the standing trust of a person's chat links (in one
+        organization, or everywhere). Their next message re-enters the verify
+        flow. Does not commit: the caller owns the transaction."""
+        from sqlalchemy import update
+
+        stmt = update(ExternalUserMapping).where(ExternalUserMapping.app_user_id == str(app_user_id))
+        if organization_id is not None:
+            stmt = stmt.where(ExternalUserMapping.organization_id == str(organization_id))
+        await db.execute(stmt.values(is_verified=False).execution_options(synchronize_session=False))
+
     async def update_mapping(
         self, 
         db: AsyncSession, 
@@ -187,7 +222,7 @@ class ExternalUserMappingService:
         # Generate secure token
         token = secrets.token_urlsafe(32)
         mapping.verification_token = token
-        mapping.verification_expires_at = datetime.utcnow() + timedelta(days=365)
+        mapping.verification_expires_at = datetime.utcnow() + VERIFICATION_LINK_LIFETIME
         
         await db.commit()
         

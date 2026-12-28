@@ -647,7 +647,7 @@ def _manager_with_report():
     from app.services.external_platform_manager import ExternalPlatformManager
 
     m = ExternalPlatformManager()
-    m.mapping_service.get_user_by_id = AsyncMock(return_value=SimpleNamespace(id="u1", name="Alice"))
+    m.mapping_service.get_user_by_id = AsyncMock(return_value=SimpleNamespace(id="u1", name="Alice", is_active=True))
     m.organization_service.get_organization = AsyncMock(return_value=SimpleNamespace(id="org1"))
     m.completion_service.create_completion = AsyncMock()
     m.data_source_service.get_active_data_sources = AsyncMock(return_value=[])

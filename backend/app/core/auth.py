@@ -1525,8 +1525,24 @@ class SessionEpochJWTStrategy(JWTStrategy):
             "sid": session_id,
         }
         return generate_jwt(
-            data, self.encode_key, self.lifetime_seconds, algorithm=self.algorithm
+            data, self.encode_key, await self._lifetime_for(user), algorithm=self.algorithm
         )
+
+    async def _lifetime_for(self, user: User) -> int:
+        """Seconds this user's new session lasts: the organization setting
+        ``session_lifetime_hours`` (Admin > Security), never longer than the
+        strategy's own lifetime. A failed lookup keeps the default: a settings
+        read must not be able to stop people signing in."""
+        lifetime = self.lifetime_seconds
+        try:
+            from app.dependencies import async_session_maker
+            from app.services.access_lifetime import session_lifetime_seconds
+
+            async with async_session_maker() as db:
+                lifetime = min(lifetime, await session_lifetime_seconds(db, user.id))
+        except Exception:
+            logger.warning("Could not read the session lifetime setting; using the default", exc_info=True)
+        return lifetime
 
     async def read_token(self, token: Optional[str], user_manager) -> Optional[User]:
         from fastapi_users.jwt import decode_jwt
