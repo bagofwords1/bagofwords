@@ -3036,7 +3036,7 @@ class CompletionService:
                             agent_span.set_status(StatusCode.ERROR, str(e))
                             agent_span.record_exception(e)
                             _alog(f"agent_execution_error error={type(e).__name__}: {e}")
-                            logger.error(f"Agent streaming execution failed: {e}")
+                            logger.exception(f"Agent streaming execution failed: {e}")
                             # Send error event
                             error_event = SSEEvent(
                                 event="completion.error",
