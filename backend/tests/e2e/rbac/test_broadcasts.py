@@ -1137,17 +1137,10 @@ def test_a_scheduled_task_in_a_conversation_with_a_broadcast_points_to_schedule_
 
 
 @pytest.mark.e2e
-def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monkeypatch):
+def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client):
     """create_broadcast with `schedule`: saved on the new broadcast, and the
-    result says so. The review card is answered with a timeout here."""
-    import app.ai.tools.confirmation as confirmation
+    result says so."""
     from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
-
-    async def _no_review(runtime_ctx, *, result, **kw):
-        result["timed_out"] = True
-        if False:
-            yield None
-    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
 
     c = cast()
     step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
@@ -1155,7 +1148,7 @@ def test_create_broadcast_saves_the_schedule_it_is_given(cast, test_client, monk
         "title": "Weekly update", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
         "template": "Hi {{first_name}}, you closed {{closed_won}} of {{quota}}.",
         "schedule": {"cron": "0 18 * * 4"}}, c)
-    assert out["status"] == "timed_out" and out["broadcast_id"]
+    assert out["status"] == "awaiting_review" and out["broadcast_id"]
     assert "scheduled (0 18 * * 4" in summary
     assert _schedule_of(test_client, c, out["broadcast_id"])["cron"] == "0 18 * * 4"
     assert _report_tasks(c) == [("0 18 * * 4", out["broadcast_id"])]
@@ -1323,22 +1316,14 @@ def test_a_broadcast_can_turn_off_its_approver_emails_without_losing_its_approva
 # ── revising through the agent tool ──────────────────────────────────────
 
 @pytest.fixture
-def revise(monkeypatch):
+def revise():
     """Call create_broadcast through the real tool runner, which validates the
-    model's arguments and fills in schema defaults before the tool sees them.
-    The review card is answered with a timeout."""
-    import app.ai.tools.confirmation as confirmation
+    model's arguments and fills in schema defaults before the tool sees them."""
     from app.ai.runner.tool_runner import ToolRunner
     from app.ai.tools.implementations.create_broadcast import CreateBroadcastTool
     from app.models.organization import Organization
     from app.models.report import Report
     from app.models.user import User
-
-    async def _no_review(runtime_ctx, *, result, **kw):
-        result["timed_out"] = True
-        if False:
-            yield None
-    monkeypatch.setattr(confirmation, "stream_user_confirmation", _no_review)
 
     def _call(c, **arguments):
         async def _go():
@@ -1437,3 +1422,48 @@ def test_a_broadcast_without_recipients_says_so_and_can_be_repaired(cast, test_c
     out, summary = revise(c, title="Quota", broadcast_id=bid, key_column="email")
     assert out["to_send"] == 2, summary
     assert _read(test_client, c, bid)["recipients_step_id"] == step_id
+
+
+# ── the review card: the call returns, the samples stay open ──────────────
+
+def _draft(c, revise, **kw):
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    return revise(c, **{"title": "Quota", "recipients_step_id": step_id, "key_column": "email", "channels": ["in_app"],
+                        "template": "Hi {{first_name}}, {{closed_won}} of {{quota}}.", **kw})
+
+
+def _approve(test_client, c, run_id, who="admin"):
+    return test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c[who]["token"], c["org"]))
+
+
+@pytest.mark.e2e
+def test_create_broadcast_returns_without_waiting_for_approval(cast, test_client, revise):
+    """The call ends when the samples are ready; approving later, with no
+    agent run waiting, sends them."""
+    c = cast()
+    out, summary = _draft(c, revise)
+    assert out["success"] is True and out["status"] == "awaiting_review"
+    assert out["samples"] and out["to_send"] > 0
+    assert "Nothing was sent" in summary and out["broadcast_id"] in summary
+
+    r = _approve(test_client, c, out["run_id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["run"]["status"] in ("writing", "sending", "sent")
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("change", [{"template": "Hello {{first_name}}: {{closed_won}}."}, {}], ids=["reworded", "same"])
+def test_an_older_card_cannot_approve_after_a_revision(cast, test_client, revise, change):
+    c = cast()
+    old, _ = _draft(c, revise)
+    new, _ = revise(c, title="Quota", broadcast_id=old["broadcast_id"], **change)
+    assert new["status"] == "awaiting_review" and new["run_id"] != old["run_id"]
+    assert _approve(test_client, c, old["run_id"]).status_code == 400
+    assert _approve(test_client, c, new["run_id"]).status_code == 200
+
+
+@pytest.mark.e2e
+def test_an_open_card_does_not_let_others_approve(cast, test_client, revise):
+    c = cast()
+    out, _ = _draft(c, revise)
+    assert _approve(test_client, c, out["run_id"], who="plain").status_code in (403, 404)

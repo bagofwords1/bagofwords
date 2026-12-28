@@ -1,14 +1,16 @@
 <template>
   <div class="min-w-0" data-testid="create-broadcast-tool">
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-megaphone" :running="phase === 'review' ? false : undefined" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-megaphone" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
         <template v-if="phase === 'preparing'">{{ t('tools.createBroadcast.preparing', { title: args.title || '' }) }}</template>
         <template v-else-if="phase === 'review'">{{ interactive && canApprove ? t('tools.createBroadcast.review') : t('tools.createBroadcast.waitingReview') }}</template>
+        <template v-else-if="phase === 'prepared'">{{ t('tools.createBroadcast.prepared') }}</template>
+        <template v-else-if="phase === 'closed'">{{ t('tools.createBroadcast.closed') }}</template>
         <template v-else-if="phase === 'sending'">{{ sendingLabel }}</template>
         <template v-else-if="phase === 'sent'">{{ t('tools.createBroadcast.sent', { n: liveRun?.sent ?? output.to_send ?? 0 }, liveRun?.sent ?? output.to_send ?? 0) }}</template>
         <template v-else-if="phase === 'scheduled'">{{ t('tools.createBroadcast.scheduled') }}</template>
         <template v-else-if="phase === 'waiting'">{{ t('tools.createBroadcast.waitingSecond') }}</template>
-        <template v-else-if="phase === 'rejected'">{{ outputStatus === 'timed_out' ? t('tools.createBroadcast.timedOut') : t('tools.createBroadcast.rejected') }}</template>
+        <template v-else-if="phase === 'rejected'">{{ t('tools.createBroadcast.rejected') }}</template>
         <template v-else-if="phase === 'draft'">{{ t('tools.createBroadcast.draft') }}</template>
         <template v-else>{{ t('tools.createBroadcast.failed') }}</template>
       </template>
@@ -71,6 +73,7 @@
                 <bdi v-if="sourceTitle">{{ sourceTitle }}</bdi><bdi v-else>{{ audienceLine }}</bdi>
                 <span v-if="info?.key_column" class="text-ink-muted"> · {{ t('tools.createBroadcast.matchedOn') }} <code class="text-2xs">{{ info.key_column }}</code></span>
                 <span v-if="dataAsOf" class="text-ink-muted whitespace-nowrap"> · {{ t('tools.createBroadcast.asOf', { time: dataAsOf }) }}</span>
+                <span v-if="phase === 'review' && liveRun?.stale" class="text-amber-600 dark:text-amber-400" data-testid="broadcast-stale"> · {{ t('broadcasts.panel.stale') }}</span>
                 <span v-if="review.run_as_recipient" class="ms-1 inline-flex items-center gap-0.5 rounded px-1 py-px text-2xs bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400" data-testid="broadcast-fact-as-recipient">
                   <Icon name="heroicons-lock-closed" class="w-2.5 h-2.5" />{{ t('tools.createBroadcast.asEachPerson') }}
                 </span>
@@ -90,7 +93,7 @@
               <dt class="text-ink-muted">{{ t('tools.createBroadcast.factModel') }}</dt>
               <dd class="text-gray-700 dark:text-gray-300 min-w-0 truncate" data-testid="broadcast-fact-model">{{ review.model.name }}</dd>
             </template>
-            <template v-if="checkedSamples.length">
+            <template v-if="checkedSamples.length && phase !== 'closed'">
               <dt class="text-ink-muted">{{ t('tools.createBroadcast.factChecks') }}</dt>
               <dd v-if="failedSamples.length" class="text-red-600 dark:text-red-400 min-w-0" data-testid="broadcast-fact-checks">
                 <Icon name="heroicons-x-circle" class="w-3 h-3 inline -mt-0.5" />
@@ -170,6 +173,8 @@
           </div>
         </div>
 
+        <div v-if="phase === 'closed'" class="border-t border-gray-100 dark:border-gray-800 px-3 py-2 text-chat-2 text-ink-muted" data-testid="broadcast-closed">{{ t('tools.createBroadcast.closedNote') }}</div>
+
         <!-- Review actions -->
         <div v-if="interactive" class="border-t border-gray-100 dark:border-gray-800 px-3 py-2" data-testid="broadcast-review">
           <div v-if="showFeedback" class="mb-2">
@@ -201,9 +206,9 @@
                 class="px-2.5 py-1 text-chat-2 font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1"
                 :disabled="responding || failedSamples.length > 0"
                 data-testid="broadcast-approve"
-                @click="respond(true)"
+                @click="approve"
               >
-                <Spinner v-if="responding && pendingChoice === true" class="w-3 h-3" />
+                <Spinner v-if="responding" class="w-3 h-3" />
                 {{ t('tools.createBroadcast.approve', { n: approveCount }, approveCount) }}
               </button>
             </template>
@@ -215,11 +220,10 @@
               >{{ t('tools.createBroadcast.cancel') }}</button>
               <button
                 class="px-2.5 py-1 text-chat-2 font-medium rounded-md bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1"
-                :disabled="responding"
+                :disabled="!feedbackDraft.trim()"
                 data-testid="broadcast-send-feedback"
-                @click="respond(false)"
+                @click="requestChanges"
               >
-                <Spinner v-if="responding && pendingChoice === false" class="w-3 h-3" />
                 {{ t('tools.createBroadcast.sendFeedback') }}
               </button>
             </template>
@@ -237,7 +241,8 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import Spinner from '~/components/Spinner.vue'
 import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
 import BroadcastChannelProgress from '~/components/broadcast/BroadcastChannelProgress.vue'
-import { useBroadcasts, openBroadcastPanel, sampleUsable, sampleFailReason, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
+import { useBroadcasts, openBroadcastPanel, sampleUsable, sampleFailReason, announceBroadcastApproved, announceBroadcastPrepared, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
+import { broadcastReviewPhase } from '~/utils/broadcastReview'
 
 const { t } = useResponseI18n()
 const toolHeaderExpanded = ref(true)
@@ -247,9 +252,6 @@ const props = defineProps<{
     status: string
     arguments_json?: any
     result_json?: any
-    confirmation?: any
-    progress_stage?: string
-    review_state?: string
   }
   systemCompletionId?: string
   readonly?: boolean
@@ -259,39 +261,32 @@ const api = useBroadcasts()
 const args = computed<any>(() => props.toolExecution?.arguments_json || {})
 const status = computed<string>(() => props.toolExecution?.status || '')
 const isRunning = computed(() => ['running', 'in_progress'].includes(status.value))
-const reviewState = computed<string>(() => props.toolExecution?.review_state || '')
 const readonly = computed(() => !!props.readonly)
 const result = computed<any>(() => props.toolExecution?.result_json || {})
 const output = computed<any>(() => (result.value?.output && typeof result.value.output === 'object') ? result.value.output : result.value)
 const outputStatus = computed<string>(() => output.value?.status || '')
-const message = computed<string>(() => output.value?.message || '')
+// A result still waiting for a person says how the run ended, not the output.
+const message = computed<string>(() => (awaiting.value ? liveRun.value?.error : output.value?.message) || '')
 const feedback = computed<string>(() => output.value?.feedback || '')
-const confirmation = computed<any>(() => props.toolExecution?.confirmation || null)
-const progressStage = computed<string>(() => props.toolExecution?.progress_stage || '')
 
-const responded = ref(false)
 const responding = ref(false)
-const pendingChoice = ref<boolean | null>(null)
 const respondError = ref('')
 const showFeedback = ref(false)
 const feedbackDraft = ref('')
 const showNotSent = ref(false)
 const activeSample = ref(0)
 const liveRun = ref<any>(null)
-const approvedRunId = ref<string | null>(null)
+// The broadcast as it is now: its newest run and version.
+const latestRunId = ref<string | null>(null)
+const version = ref<number | null>(null)
+const loadFailed = ref(false)
 
-// What the card shows: the confirmation payload while live; after a reload,
-// the tool's output (samples) plus the broadcast fetched by id.
+// What the card shows: the tool's output (samples) plus the broadcast
+// fetched by id.
 const loaded = ref<any>(null)
 // Samples remade in the panel while this card waits for review.
 const resampled = ref<any>(null)
-const baseCard = computed<any>(() => {
-  const c = confirmation.value
-  if (c && (c.samples || c.broadcast_id)) return c
-  if (loaded.value) return loaded.value
-  return null
-})
-const card = computed<any>(() => baseCard.value && resampled.value ? { ...baseCard.value, ...resampled.value } : baseCard.value)
+const card = computed<any>(() => loaded.value && resampled.value ? { ...loaded.value, ...resampled.value } : loaded.value)
 function samplesFromRun(rows: any[]) {
   return (rows || []).map((s: any) => ({
     delivery_id: s.id, recipient: s.display_name || s.recipient_key, email: s.email, subject: s.subject,
@@ -301,13 +296,17 @@ function samplesFromRun(rows: any[]) {
 function onPanelSampled(e: any) {
   const d = e?.detail || {}
   const p = d.payload || {}
-  if (!baseCard.value || d.id !== baseCard.value.broadcast_id || phase.value !== 'review' || !p.run) return
+  if (!loaded.value || d.id !== loaded.value.broadcast_id || phase.value !== 'review' || !p.run) return
   resampled.value = {
     run_id: p.run.id, to_send: p.run.to_send, skipped: p.run.skipped, unreachable: p.run.unreachable,
     samples: samplesFromRun(p.samples),
     not_sent: (p.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason })),
     review: p.review || {},
   }
+  changes++
+  liveRun.value = p.run
+  latestRunId.value = p.run.id
+  version.value = p.broadcast?.version ?? p.run.version
   rewritten.value = {}
   activeSample.value = 0
 }
@@ -343,15 +342,19 @@ const channels = computed<string[]>(() => Array.isArray(card.value?.channels) ? 
 const canApprove = computed<boolean>(() => card.value?.can_approve !== false)
 const approveCount = computed<number>(() => card.value?.to_send || 0)
 
+// Results left waiting for a person. Cards that closed on the old time limit
+// ('timed_out') come back to life if their samples can still be approved.
+const awaiting = computed(() => ['awaiting_review', 'timed_out'].includes(outputStatus.value))
 const phase = computed<string>(() => {
-  if (isRunning.value) {
-    if (!responded.value && confirmation.value?.confirmation_id &&
-        ['awaiting_confirmation', 'awaiting_approval'].includes(progressStage.value)) return 'review'
-    if (reviewState.value === 'pending') return 'review'
-    if (responded.value || reviewState.value === 'approved') return 'sending'
-    return 'preparing'
-  }
+  if (isRunning.value) return 'preparing'
   const s = outputStatus.value
+  if (awaiting.value) {
+    // No live state (a shared transcript, or a broadcast this viewer can't
+    // open): say what this step did, not where the broadcast stands.
+    if (readonly.value || loadFailed.value) return 'prepared'
+    const p = broadcastReviewPhase(liveRun.value, latestRunId.value, version.value)
+    return p === 'loading' ? 'prepared' : p
+  }
   if (s === 'sending') {
     if (liveRun.value && BROADCAST_RUN_DONE.includes(liveRun.value.status)) {
       return ['sent', 'partially_sent'].includes(liveRun.value.status) ? 'sent' : 'failed'
@@ -360,11 +363,11 @@ const phase = computed<string>(() => {
   }
   if (s === 'scheduled') return 'scheduled'
   if (s === 'waiting_approval') return 'waiting'
-  if (['rejected', 'timed_out'].includes(s)) return 'rejected'
+  if (s === 'rejected') return 'rejected'
   if (s === 'draft') return 'draft'
   return 'failed'
 })
-const interactive = computed(() => phase.value === 'review' && !readonly.value && !!confirmation.value?.confirmation_id)
+const interactive = computed(() => phase.value === 'review' && !readonly.value && !!card.value)
 
 const progressPct = computed<number>(() => {
   const r = liveRun.value
@@ -402,15 +405,13 @@ const dataAsOf = computed<string>(() => {
   const at = review.value.data_at
   if (!at) return ''
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : at + 'Z')
-  return isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (isNaN(d.getTime())) return ''
+  const time: any = { hour: '2-digit', minute: '2-digit' }
+  // The card can wait for days: a time alone would read as today's.
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString([], time)
+    : d.toLocaleString([], { day: 'numeric', month: 'short', ...time })
 })
-async function loadInfo(id?: string) {
-  if (!id || readonly.value || info.value?.id === id) return
-  const { data } = await api.get(id)
-  if (data?.broadcast) info.value = data.broadcast
-}
-watch(() => card.value?.broadcast_id, (id) => { if (id) loadInfo(id) }, { immediate: true })
-
 function channelLabel(c: string) {
   const key = `broadcasts.channels.${c}`
   const v = t(key)
@@ -418,13 +419,13 @@ function channelLabel(c: string) {
 }
 function hasFailed(s: any) { return (s?.checks || []).some((c: any) => c && c.ok === false) }
 
-// Reload: rebuild the card from the output and the saved broadcast.
+// Build the card from the output and the saved broadcast.
 async function loadFromOutput() {
   const o = output.value
-  if (!o?.broadcast_id || confirmation.value?.samples || readonly.value) return
+  if (!o?.broadcast_id || readonly.value) return
   const { data } = await api.get(o.broadcast_id)
+  await applyState(data)
   const bc = data?.broadcast
-  if (bc) info.value = bc
   loaded.value = {
     broadcast_id: o.broadcast_id,
     run_id: o.run_id,
@@ -439,84 +440,96 @@ async function loadFromOutput() {
   // The broadcast's latest run is this card's run: use its fuller samples
   // (address, attachments) and the list of who was not sent.
   if (data?.run?.id && data.run.id === o.run_id) {
+    loaded.value.to_send = data.run.to_send
     loaded.value.samples = samplesFromRun(data.samples)
     loaded.value.not_sent = (data.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason }))
     loaded.value.review = data.review || {}
   }
 }
 
-// Follow the run after approval.
-const runId = computed<string | null>(() => approvedRunId.value || output.value?.run_id || card.value?.run_id || null)
-const following = computed(() => !readonly.value && !!runId.value &&
-  (phase.value === 'sending' || (liveRun.value && !BROADCAST_RUN_DONE.includes(liveRun.value.status) && outputStatus.value === 'sending')))
+// Where the card's run stands: from the broadcast, or fetched on its own when
+// newer samples exist.
+const runId = computed<string | null>(() => card.value?.run_id || output.value?.run_id || null)
+async function applyState(data: any) {
+  loadFailed.value = !data?.broadcast
+  if (!data?.broadcast) return
+  info.value = data.broadcast
+  version.value = data.broadcast.version
+  latestRunId.value = data.run?.id || null
+  if (data.run && data.run.id === runId.value) liveRun.value = data.run
+  else await poll()
+}
+// Counts what happened on this card, so a check that was already on its way
+// can't put back the state from before it.
+let changes = 0
+async function refreshState() {
+  if (!card.value?.broadcast_id) return
+  const before = changes
+  const { data } = await api.get(card.value.broadcast_id)
+  // One failed check keeps what is shown; the next one tries again.
+  if (data?.broadcast && before === changes) await applyState(data)
+}
 async function poll() {
   if (!runId.value) return
   const { data } = await api.run(runId.value)
   if (data?.run) liveRun.value = data.run
 }
-useVisiblePoll(poll, 2500, () => !!following.value && !(liveRun.value && BROADCAST_RUN_DONE.includes(liveRun.value.status)))
-watch(() => outputStatus.value, (s) => { if (s === 'sending') poll() })
+// Follow the run while it sends. Until then look now and then: it can be
+// approved, changed or replaced in the panel, by another person or by the agent.
+useVisiblePoll(poll, 2500, () => !readonly.value && phase.value === 'sending')
+useVisiblePoll(refreshState, 15000, () => !readonly.value && awaiting.value && ['review', 'waiting', 'scheduled'].includes(phase.value))
 
-const { markConfirmationAnswered } = useToolConfirmations()
-
-async function respond(approved: boolean) {
-  const cid = confirmation.value?.confirmation_id
-  if (!cid || !props.systemCompletionId || responding.value) return
+async function approve() {
+  const id = runId.value
+  if (!id || responding.value) return
   responding.value = true
-  pendingChoice.value = approved
   respondError.value = ''
   try {
-    const { error } = await useMyFetch(`/completions/${props.systemCompletionId}/mcp_tool_confirmations/${cid}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        approved,
-        remember: false,
-        response: approved
-          ? { action: 'approve', run_id: card.value?.run_id || null }
-          : { action: 'request_changes', feedback: feedbackDraft.value.trim() },
-      }),
-    })
-    if (error?.value) {
-      const code = (error.value as any)?.statusCode
-      respondError.value = code === 410 ? t('tools.createBroadcast.expired') : t('tools.createBroadcast.respondFailed')
+    const { data, error } = await api.approve(id)
+    if (data?.run) {
+      changes++
+      liveRun.value = data.run
+      announceBroadcastApproved(card.value.broadcast_id, data.run.id)
       return
     }
-    responded.value = true
-    if (approved) approvedRunId.value = card.value?.run_id || null
-    markConfirmationAnswered(cid)
-  } catch {
-    respondError.value = t('tools.createBroadcast.respondFailed')
+    respondError.value = error || t('tools.createBroadcast.respondFailed')
+    // Refused, often because the samples are no longer the current ones.
+    await refreshState()
   } finally {
     responding.value = false
-    pendingChoice.value = null
   }
 }
 
-// Approved in the Broadcast panel while this card waits: answer the card.
-async function onPanelApproved(e: any) {
-  const d = e?.detail || {}
-  const cid = confirmation.value?.confirmation_id
-  if (!cid || !props.systemCompletionId || responded.value || d.id !== card.value?.broadcast_id) return
-  approvedRunId.value = d.runId || null
-  responded.value = true
-  try {
-    await useMyFetch(`/completions/${props.systemCompletionId}/mcp_tool_confirmations/${cid}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ approved: true, remember: false, response: { action: 'approved_in_panel', run_id: d.runId || null } }),
-    })
-    markConfirmationAnswered(cid)
-  } catch {}
+// The agent's run is over, so a request for changes is a normal message.
+function requestChanges() {
+  const text = feedbackDraft.value.trim()
+  if (!text) return
+  window.dispatchEvent(new CustomEvent('prompt:prefill', {
+    detail: { text: t('tools.createBroadcast.changesPrompt', { title: card.value?.title || '', feedback: text }), autoSubmit: true },
+  }))
+  feedbackDraft.value = ''
+  showFeedback.value = false
+}
+
+// Approved in the Broadcast panel, or prepared again by the agent.
+function onBroadcastChanged(e: any) {
+  if (awaiting.value && e?.detail?.id === card.value?.broadcast_id) refreshState()
 }
 
 onMounted(() => {
-  window.addEventListener('broadcast:approved', onPanelApproved)
+  window.addEventListener('broadcast:approved', onBroadcastChanged)
+  window.addEventListener('broadcast:prepared', onBroadcastChanged)
   window.addEventListener('broadcast:sampled', onPanelSampled)
-  if (!isRunning.value) loadFromOutput().then(() => { if (outputStatus.value === 'sending') poll() })
 })
+// On a reload the output is there at once; live, when the tool finishes.
+watch(() => !isRunning.value && output.value?.run_id, async (ready, before) => {
+  if (!ready) return
+  await loadFromOutput()
+  if (before !== undefined && awaiting.value) announceBroadcastPrepared(output.value.broadcast_id)
+}, { immediate: true })
 onBeforeUnmount(() => {
-  window.removeEventListener('broadcast:approved', onPanelApproved)
+  window.removeEventListener('broadcast:approved', onBroadcastChanged)
+  window.removeEventListener('broadcast:prepared', onBroadcastChanged)
   window.removeEventListener('broadcast:sampled', onPanelSampled)
 })
 </script>

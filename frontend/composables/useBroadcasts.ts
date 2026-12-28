@@ -93,3 +93,9 @@ export function sampleFailReason(s: any, t: (k: string) => string): string {
   if (s?.error) return s.error
   return s?.status === 'pending' ? t('broadcasts.failed.notWritten') : t('broadcasts.failed.empty')
 }
+
+// The agent prepared the broadcast again: older cards for it check at once
+// whether their samples can still be approved.
+export function announceBroadcastPrepared(broadcastId: string) {
+  try { window.dispatchEvent(new CustomEvent('broadcast:prepared', { detail: { id: broadcastId } })) } catch {}
+}
