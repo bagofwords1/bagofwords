@@ -19,7 +19,7 @@ Gates: org ``enable_broadcasts``; ``create_broadcasts`` to create,
 from __future__ import annotations
 
 import logging
-from typing import Any, AsyncIterator, Dict, List, Type
+from typing import Any, AsyncIterator, Dict, List, Optional, Type
 
 from pydantic import BaseModel
 
@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "create_broadcast"
 REVIEW_TIMEOUT_S = 480.0
+DEFAULT_CHANNELS = ["in_app", "email"]
 
 
 def _end(output: CreateBroadcastOutput, summary: str) -> ToolEndEvent:
@@ -62,12 +63,81 @@ async def _resolve_audience(db, organization_id, group_names: List[str], emails:
     return gids, uids, missing
 
 
+def merge_message(current: Optional[Dict[str, Any]], spec: CreateBroadcastInput) -> Dict[str, Any]:
+    """The message after a revision: parts not passed (None) stay as they are.
+
+    Template and ai_prompt meet at ``{{ai}}``. Without that slot the model's
+    text goes nowhere, so passing one of them alone replaces the other when
+    the two can't work together."""
+    from app.services import broadcast_engine as eng
+    out = {k: (current or {}).get(k) for k in ("subject", "template", "ai_prompt")}
+    given = {k: v for k in out if (v := getattr(spec, k)) is not None}
+    out.update(given)
+    if out["template"] and out["ai_prompt"] and eng.AI_SLOT not in eng.template_fields(out["template"]):
+        if "ai_prompt" not in given:
+            out["ai_prompt"] = None
+        elif "template" not in given:
+            out["template"] = ""
+    return out
+
+
+def revision_changes(b, spec: CreateBroadcastInput, *, recipients_step_id: Optional[str], details: List[Dict[str, Any]],
+                     shared_ids: List[str], group_ids: List[str], user_ids: List[str]) -> Dict[str, Any]:
+    """The update for a revision: only what the call passed. Sending an
+    omitted field as its default would wipe it (a wording change once removed
+    the recipients and reset the channels)."""
+    data: Dict[str, Any] = {"title": spec.title, "message": merge_message(b.message, spec)}
+    if recipients_step_id:
+        data["recipients_step_id"] = recipients_step_id
+    if spec.key_column:
+        data["key_column"] = spec.key_column
+    if spec.match_attribute is not None:
+        data["match_attribute"] = spec.match_attribute or None
+    if spec.run_as_recipient is not None:
+        data["run_as_recipient"] = spec.run_as_recipient
+    if spec.audience_groups is not None:
+        data["audience_group_ids"] = group_ids
+    if spec.audience_emails is not None:
+        data["audience_user_ids"] = user_ids
+    if spec.shared_step_ids is not None:
+        data["shared_step_ids"] = shared_ids
+    if spec.details is not None:
+        data["details"] = details
+    if spec.channels:
+        data["channels"] = list(spec.channels)
+    # A recipients table and an audience only combine when running as each
+    # recipient. Otherwise passing one switches the broadcast to it.
+    run_as = b.run_as_recipient if spec.run_as_recipient is None else spec.run_as_recipient
+    if not run_as:
+        if (group_ids or user_ids) and not recipients_step_id:
+            data.update(recipients_step_id=None, key_column=None, match_attribute=None)
+            data.setdefault("details", [])
+        elif recipients_step_id and not (group_ids or user_ids):
+            data.update(audience_group_ids=[], audience_user_ids=[])
+    return data
+
+
 def sample_view(d) -> Dict[str, Any]:
     return {"delivery_id": d.id, "recipient": d.display_name or d.recipient_key, "email": d.email,
             "subject": d.subject, "body": d.body, "short_body": d.short_body, "status": d.status,
             "checks": d.checks or [], "facts": d.facts or {}, "channel": d.channel, "edited": d.edited,
             "error": d.error,
             "attachments": [{"filename": a.get("filename"), "rows": a.get("rows")} for a in (d.attachments or [])]}
+
+
+def nobody_summary(b, run, not_sent: List[Dict[str, Any]]) -> str:
+    """Why a prepared broadcast reaches nobody, and that it was saved."""
+    from app.services.broadcast_service import no_recipients_reason
+    if not (b.recipients_step_id or b.audience_group_ids or b.audience_user_ids):
+        why = ("It has no recipients. Call create_broadcast again with this broadcast_id plus recipients_step_id "
+               "and key_column (or audience_groups/audience_emails).")
+    else:
+        why = no_recipients_reason(b, run) or ""
+        people = "; ".join(f"{n['recipient']}: {n['reason']}" for n in not_sent[:5])
+        if people:
+            why = f"{why} {people}."
+    return (f"Nobody can receive this broadcast: {why} Your changes to it were saved (broadcast_id={b.id}); "
+            "nothing was sent.")
 
 
 async def run_summary(db, run, b=None) -> Dict[str, Any]:
@@ -105,7 +175,9 @@ class CreateBroadcastTool(Tool):
                 "audience_groups/audience_emails instead. Give `ai_prompt` (how to write each message) and/or a "
                 "`template` with {{column}} merge fields. Samples are written and checked (every number must come "
                 "from that person's row) and shown to the user on a card to approve or request changes. When they "
-                "request changes, revise and call again with the same broadcast_id. Never claim it was sent unless "
+                "request changes, revise and call again with the same broadcast_id, passing only what changes: "
+                "fields you leave out stay as they are. After rebuilding the recipients table, pass its "
+                "recipients_step_id. Never claim it was sent unless "
                 "the result says sending. Don't ask before calling whether to review first (the card always shows "
                 "samples for approval; nothing is sent without it) or which channel to use (default in-app and "
                 "email; the user can change channels on the card's panel): once the data is ready, call this tool. "
@@ -151,7 +223,16 @@ class CreateBroadcastTool(Tool):
         from app.errors import AppError
         from app.services.broadcast_service import broadcast_service as svc
 
-        gids, uids, missing = await _resolve_audience(db, organization.id, spec.audience_groups, spec.audience_emails)
+        b = None
+        if spec.broadcast_id:
+            try:
+                b = await svc.get(db, spec.broadcast_id, organization.id)
+            except AppError as e:
+                yield _end(CreateBroadcastOutput(success=False, status="invalid"), f"Could not prepare the broadcast: {e.message}")
+                return
+
+        gids, uids, missing = await _resolve_audience(
+            db, organization.id, spec.audience_groups or [], spec.audience_emails or [])
         if missing:
             yield _end(CreateBroadcastOutput(success=False, status="invalid"),
                        "Not found in this organization: " + ", ".join(missing) + ". Check the names and call again.")
@@ -169,27 +250,37 @@ class CreateBroadcastTool(Tool):
                 tables,
                 recipients_step_id=spec.recipients_step_id,
                 key_column=spec.key_column,
-                personal=not (spec.audience_groups or spec.audience_emails or spec.broadcast_id),
-                detail_step_ids=[d.step_id for d in spec.details],
-                shared_step_ids=list(spec.shared_step_ids),
+                # A revision keeps its recipients unless it has none to keep.
+                personal=not (spec.audience_groups or spec.audience_emails or (b is not None and (
+                    b.recipients_step_id or b.audience_group_ids or b.audience_user_ids))),
+                detail_step_ids=[d.step_id for d in spec.details or []],
+                shared_step_ids=list(spec.shared_step_ids or []),
             )
         except StepRefError as e:
             yield _end(CreateBroadcastOutput(success=False, status="invalid"), f"Could not prepare the broadcast: {e}")
             return
-        details = [{**d.model_dump(), "step_id": sid} for d, sid in zip(spec.details, detail_ids)]
+        details = [{**d.model_dump(), "step_id": sid} for d, sid in zip(spec.details or [], detail_ids)]
         if step_notes:
             logger.info("create_broadcast step refs: %s", "; ".join(step_notes))
 
-        data = {
-            "report_id": str(report.id), "title": spec.title, "recipients_step_id": recipients_step_id,
-            "key_column": spec.key_column, "match_attribute": spec.match_attribute,
-            "audience_group_ids": gids, "audience_user_ids": uids, "shared_step_ids": shared_ids,
-            "details": details,
-            "message": {"subject": spec.subject, "template": spec.template, "ai_prompt": spec.ai_prompt},
-            "channels": list(spec.channels),
-        }
-        if spec.run_as_recipient is not None:
-            data["run_as_recipient"] = spec.run_as_recipient
+        if b is not None:
+            data = revision_changes(b, spec, recipients_step_id=recipients_step_id, details=details,
+                                    shared_ids=shared_ids, group_ids=gids, user_ids=uids)
+            if not (data["message"]["template"] or data["message"]["ai_prompt"]):
+                yield _end(CreateBroadcastOutput(success=False, status="invalid", broadcast_id=b.id),
+                           "Give the message a template or an ai_prompt. The broadcast was not changed.")
+                return
+        else:
+            data = {
+                "report_id": str(report.id), "title": spec.title, "recipients_step_id": recipients_step_id,
+                "key_column": spec.key_column, "match_attribute": spec.match_attribute,
+                "audience_group_ids": gids, "audience_user_ids": uids, "shared_step_ids": shared_ids,
+                "details": details,
+                "message": {"subject": spec.subject, "template": spec.template, "ai_prompt": spec.ai_prompt},
+                "channels": list(spec.channels or DEFAULT_CHANNELS),
+            }
+            if spec.run_as_recipient is not None:
+                data["run_as_recipient"] = spec.run_as_recipient
         if spec.schedule is not None:
             from app.ai.tools.implementations.schedule_broadcast import cron_problem
             if problem := cron_problem(spec.schedule.cron):
@@ -197,9 +288,7 @@ class CreateBroadcastTool(Tool):
                 return
         sched_note = ""
         try:
-            if spec.broadcast_id:
-                b = await svc.get(db, spec.broadcast_id, organization.id)
-                data.pop("report_id")
+            if b is not None:
                 b = await svc.update(db, organization, b, user, data)
             else:
                 # Messages are written by the conversation's own chat model
@@ -234,8 +323,7 @@ class CreateBroadcastTool(Tool):
         if summary["to_send"] == 0:
             yield _end_s(CreateBroadcastOutput(success=False, status="draft", broadcast_id=b.id, run_id=run.id,
                                              skipped=run.skipped, unreachable=run.unreachable),
-                       "Nobody can receive this broadcast: " + "; ".join(
-                           f"{n['recipient']}: {n['reason']}" for n in summary["not_sent"][:5]))
+                       nobody_summary(b, run, summary["not_sent"]))
             return
 
         samples = summary["samples"]
