@@ -2482,6 +2482,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "تم إيقاف تشغيل التقييم",
       "finished": "انتهى تشغيل التقييم",
+      "notStarted": "لم يبدأ تشغيل التقييم",
       "pass": "{count} نجاح",
       "fail": "{count} فشل",
       "stop": "إيقاف",

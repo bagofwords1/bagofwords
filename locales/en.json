@@ -2857,6 +2857,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Eval run stopped",
       "finished": "Eval run finished",
+      "notStarted": "Eval run did not start",
       "pass": "{count} pass",
       "fail": "{count} fail",
       "stop": "Stop",

@@ -2482,6 +2482,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Запуск оценки остановлен",
       "finished": "Запуск оценки завершён",
+      "notStarted": "Запуск оценки не начался",
       "pass": "{count} успех",
       "fail": "{count} неудача",
       "stop": "Остановить",

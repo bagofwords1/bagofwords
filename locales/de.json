@@ -2482,6 +2482,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Auswertungslauf gestoppt",
       "finished": "Auswertungslauf abgeschlossen",
+      "notStarted": "Auswertungslauf nicht gestartet",
       "pass": "{count} bestanden",
       "fail": "{count} fehlgeschlagen",
       "stop": "Stoppen",
