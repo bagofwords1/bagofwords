@@ -229,6 +229,12 @@ class UsageEvent:
     reasoning_tokens: int = 0
     type: Literal["usage"] = "usage"
     cache_write_12h_tokens: int = 0
+    # How long the provider spent writing, from its first output to the end of
+    # the stream. Set by a client that can release output later than it arrived
+    # (the OpenAI-compatible one holds an answer's opening, see think_tags), so
+    # a rate over the planner's own first-event time would be wrong. None: the
+    # consumer's own timing is the measure.
+    generation_ms: Optional[float] = None
 
 
 @dataclass

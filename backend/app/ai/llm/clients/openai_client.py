@@ -8,6 +8,7 @@ from app.ai.llm.think_tags import StreamTextRouter, think_hold_chars
 from app.ai.llm.tool_schema import flatten_tool_schema
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
+import time
 import uuid
 from typing import AsyncGenerator, AsyncIterator, Any, Optional
 
@@ -47,6 +48,9 @@ from app.ai.llm.types import (
 
 
 logger = logging.getLogger(__name__)
+
+# The clock for stream timing; a name of its own so tests can step it.
+_now = time.monotonic
 
 
 def split_base_url_query(base_url: str) -> tuple[str, Optional[dict[str, str]]]:
@@ -755,6 +759,8 @@ class OpenAi(LLMClient):
         cache_read_tokens = 0
         final_usage = LLMUsage()
         stop_reason: str | None = None
+        # When the endpoint's first output arrived, held back or not.
+        first_output_at: float | None = None
 
         try:
             stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
@@ -801,6 +807,8 @@ class OpenAi(LLMClient):
             # Compatible servers use either of these fields. Only emit text
             # actually supplied by the provider; never synthesize reasoning.
             reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+            if first_output_at is None and (reasoning or delta.content or delta.tool_calls):
+                first_output_at = _now()
             if isinstance(reasoning, str) and reasoning:
                 for evt in router.reasoning_events(reasoning):
                     yield evt
@@ -898,6 +906,7 @@ class OpenAi(LLMClient):
             cache_write_1h_tokens=final_usage.cache_write_1h_tokens,
             cache_write_12h_tokens=final_usage.cache_write_12h_tokens,
             reasoning_tokens=reasoning_tokens,
+            generation_ms=None if first_output_at is None else (_now() - first_output_at) * 1000.0,
         )
         self._set_last_usage(LLMUsage(
             prompt_tokens=prompt_tokens,
