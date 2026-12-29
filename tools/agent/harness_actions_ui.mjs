@@ -68,7 +68,7 @@ const harnessUrl = page.url();
 // 2. Conversations.
 async function conversation(id, name) {
   if (!id) return;
-  await page.goto(`${origin}/reports/${id}`, { waitUntil: 'networkidle' }).catch(() => {});
+  await page.goto(`${origin}/sessions/${id}`, { waitUntil: 'networkidle' }).catch(() => {});
   await settle(4000);
   const fold = page.locator('[data-testid="run-fold-toggle"], button:has-text("step")').first();
   if (!(await page.locator('[data-testid^="decision-"]').count()) && await fold.count()) {

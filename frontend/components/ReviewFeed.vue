@@ -471,7 +471,7 @@ const openTraining = async (row: any) => {
   } catch { /* fall back to the generic brief */ }
   busy.value = null
   const prompt = trainingPrompt({ type: row.type, subject: it.subject, groupCount: row.count, examples }, t)
-  return navigateTo({ path: '/reports/new', query: { agents: it.agent_id, mode: 'training', prompt } })
+  return navigateTo({ path: '/sessions/new', query: { agents: it.agent_id, mode: 'training', prompt } })
 }
 const dismiss = async (row: any) => {
   const ids = new Set((row.items || []).map((it: any) => it.id))

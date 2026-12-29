@@ -115,7 +115,7 @@ async function waitForAnswer(reportId, maxSec) {
 async function chat(page, agent, prompt, tag, maxSec) {
   const id = await agentId(agent);
   const report = await api('/reports', { method: 'POST', body: { title: `${agent} — ${tag}`, data_sources: [id] } });
-  await page.goto(`${ORIGIN}/reports/${report.id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${ORIGIN}/sessions/${report.id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(4000);
   const box = page.locator('[contenteditable=true]').first();
   await box.click();
@@ -129,7 +129,7 @@ async function chat(page, agent, prompt, tag, maxSec) {
 }
 
 async function openContext(page, reportId, table) {
-  await page.goto(`${ORIGIN}/reports/${reportId}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${ORIGIN}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(5000);
   await page.locator('button:has(svg), button').filter({ has: page.locator('[class*="bug-ant"], [name*="bug-ant"]') }).last().click().catch(async () => {
     await page.locator('button[title]').filter({ hasText: '' }).last().click();
@@ -165,7 +165,7 @@ async function openContext(page, reportId, table) {
 }
 
 async function feedback(page, reportId, dir) {
-  await page.goto(`${ORIGIN}/reports/${reportId}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${ORIGIN}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(5000);
   const icon = dir === 'up' ? 'hand-thumb-up' : 'hand-thumb-down';
   await page.locator(`button:has([class*="${icon}"]), button:has([name*="${icon}"])`).last().click();
@@ -240,7 +240,7 @@ try {
   } else if (cmd === 'toolcard') {
     // Expand the describe_tables card of a report and its first table.
     const [reportId, out] = args;
-    await page.goto(`${ORIGIN}/reports/${reportId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${ORIGIN}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(5000);
     // Tool calls sit inside the collapsed "Worked for …" timeline.
     await page.getByText(/Worked for/).first().click().catch(() => {});

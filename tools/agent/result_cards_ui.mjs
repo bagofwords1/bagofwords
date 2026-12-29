@@ -52,7 +52,7 @@ if (!reportId) {
 }
 log('report', reportId);
 
-await page.goto(`${BASE}/reports/${reportId}`);
+await page.goto(`${BASE}/sessions/${reportId}`);
 const turn = page.locator('[data-message-role="system"]').last();
 await turn.waitFor({ state: 'visible', timeout: 120000 });
 await page.locator('[data-testid="run-fold-toggle"]').first().waitFor({ state: 'visible', timeout: 60000 }).catch(() => log('no fold row'));

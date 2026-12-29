@@ -2812,7 +2812,7 @@ async function createReport() {
         // touched it — including a deliberate "No project", which has to clear
         // the inherited id rather than fall back to it.
         const body: Record<string, any> = {
-            title: 'untitled report',
+            title: 'untitled session',
             files: successfullyUploadedFiles.value?.map((file: any) => file.id) || [],
             // Persist the picker's mode on the report itself. The query
             // param below only shapes the FIRST completion; without this
@@ -2860,7 +2860,7 @@ async function createReport() {
         // of a "Loading report" spinner while it fetches the row again.
         useState<any>('bow.createdReport').value = data
         router.push({
-            path: `/reports/${data.id}`,
+            path: `/sessions/${data.id}`,
             query: {
                 new_message: payload.text,
                 mode: payload.mode,

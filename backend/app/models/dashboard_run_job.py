@@ -36,7 +36,7 @@ PRIORITY_BACKGROUND = "background"     # nobody is waiting (pre-runs)
 
 # Where the chart lives.
 SCOPE_RELEASE = "release"   # a published dashboard (/d/{id})
-SCOPE_REPORT = "report"     # the conversation's dashboard (/reports/{id})
+SCOPE_REPORT = "report"     # the conversation's dashboard (/sessions/{id})
 
 # What asked for it.
 TRIGGER_OPEN = "open"

@@ -17,7 +17,7 @@ await page.goto(`${origin}/users/sign-in`, { waitUntil: 'networkidle' }).catch((
 await page.fill('#email', 'admin@example.com'); await page.fill('#password', 'Password123!');
 await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }).catch(() => {}), page.click('button[type=submit]')]);
 await page.waitForTimeout(1500);
-await page.goto(`${origin}/reports/${reportId}`);
+await page.goto(`${origin}/sessions/${reportId}`);
 await page.waitForSelector('.chat-messages', { timeout: 90000 });
 await page.waitForTimeout(3000);
 const st = () => page.evaluate(() => { const s = document.querySelector('.chat-messages'); return { top: Math.round(s.scrollTop), max: s.scrollHeight - s.clientHeight }; });

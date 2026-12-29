@@ -291,7 +291,7 @@ def test_trigger_delivery_spawns_session(
     trig_notifs = [n for n in notifs["items"] if n.get("source") == "trigger"]
     assert len(trig_notifs) == 1
     assert trig["name"] in trig_notifs[0]["title"]
-    assert trig_notifs[0]["link"] == f"/reports/{report['id']}"
+    assert trig_notifs[0]["link"] == f"/sessions/{report['id']}"
 
 
 @pytest.mark.e2e

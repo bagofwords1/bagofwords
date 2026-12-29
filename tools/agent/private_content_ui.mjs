@@ -103,7 +103,7 @@ if (STAGE === 'member') {
   await ask(MAIL_QUESTION);
   await shot('01-member-question.png');
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/reports\//, { timeout: 60000 }).catch(() => fail('the question did not start a report'));
+  await page.waitForURL(/\/sessions\//, { timeout: 60000 }).catch(() => fail('the question did not start a report'));
 
   // The mailbox needs dana's own sign-in: the reply offers Connect.
   const card = page.locator('[data-testid=request-agent-signin]');
@@ -127,16 +127,16 @@ if (STAGE === 'member') {
     await fail('the mailbox question was not answered from the mailbox');
   await page.waitForTimeout(4000);
   await shot('04-member-mail-answer.png');
-  console.log('mail report:', page.url().split('/reports/')[1]);
+  console.log('mail report:', page.url().split('/sessions/')[1]);
 
   await ask(SUPPORT_QUESTION, 'Support inbox');
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/reports\//, { timeout: 60000 }).catch(() => fail('the support question did not start a report'));
+  await page.waitForURL(/\/sessions\//, { timeout: 60000 }).catch(() => fail('the support question did not start a report'));
   if (!(await waitFor(async () => /password reset|log in/i.test(await bodyText()) && await turnFinished(), 300000)))
     await fail('the support question was not answered from the team mailbox');
   await page.waitForTimeout(4000);
   await shot('05-member-support-answer.png');
-  console.log('support report:', page.url().split('/reports/')[1]);
+  console.log('support report:', page.url().split('/sessions/')[1]);
   console.log('PASS member');
   await done();
 }
@@ -197,7 +197,7 @@ if (STAGE === 'admin' || STAGE === 'manager' || STAGE === 'settings') {
       }, reportId);
       console.log('admin GET /api/reports/<mail report>/completions ->', status);
       if (status !== 403) await fail(`the admin could open the private report directly (${status})`);
-      await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(6000);
       await assertNoSecrets('report page as admin');
       await shot(`${PREFIX}-report-does-not-open.png`);

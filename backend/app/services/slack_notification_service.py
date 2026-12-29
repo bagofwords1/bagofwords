@@ -116,7 +116,7 @@ async def _handle_step_link(adapter, db, external_user_id: str, step: 'Step', th
         return True
     _recent_report_links[key] = now
     title = step.title or "Result"
-    url = f"{settings.bow_config.base_url}/reports/{report_id}"
+    url = f"{settings.bow_config.base_url}/sessions/{report_id}"
     # Bare URL (not a markdown link): both apps auto-link it; *title* is bold in both.
     msg = f"*{title}*\n{url}"
     return await adapter.send_dm_in_thread(external_user_id, msg, thread_ts, channel_id=channel_id)
@@ -148,7 +148,7 @@ async def _handle_chart_step_dm(adapter, db, organization_id: str, external_user
     # Google Chat: media upload rejects app-auth credentials, so same fallback.
     if platform_type in ("teams", "google_chat"):
         bold = f"**{title}**" if platform_type == "teams" else f"*{title}*"
-        msg = f"{bold}\n_Chart visualization is available in the web report._"
+        msg = f"{bold}\n_Chart visualization is available in the web app._"
         return await adapter.send_dm_in_thread(external_user_id, msg, thread_ts, channel_id=channel_id)
 
     file_path = await render_chart_image(

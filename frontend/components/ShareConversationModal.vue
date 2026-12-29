@@ -1,5 +1,5 @@
 <template>
-    <UTooltip v-if="!noTrigger" text="Share Conversation">
+    <UTooltip v-if="!noTrigger" text="Share Session">
         <button @click="openModal" class="p-1.5 rounded text-xl hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center">
             <Icon name="heroicons:arrow-up-tray" class="inline-block me-2" />
             <span class="text-sm">Share</span>
@@ -12,11 +12,11 @@
                 class="absolute top-2 end-2 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 outline-none">
                 <Icon name="heroicons:x-mark" class="w-5 h-5" />
             </button>
-            <h1 class="text-lg font-semibold">Share Conversation</h1>
-            <p class="text-sm text-gray-500 dark:text-gray-400">Share this conversation with others</p>
+            <h1 class="text-lg font-semibold">Share Session</h1>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Share this session with others</p>
             <hr class="my-4" />
             <div class="flex flex-row items-center text-sm">
-                Enable conversation sharing
+                Enable session sharing
                 <UToggle color="sky" :model-value="isShared" class="ms-2" @update:model-value="toggleShare" :loading="isLoading"
                     :disabled="!isShared && !publicSharingAllowed" />
             </div>
@@ -44,7 +44,7 @@
                 <div class="mt-4 font-normal">
                     <a :href="shareUrl" target="_blank" class="text-blue-500 hover:underline">
                         <Icon name="heroicons:arrow-top-right-on-square" />
-                        View shared conversation</a>
+                        View shared session</a>
                 </div>
             </div>
             <NotifyRecipientPicker v-if="smtpEnabled && isShared && shareToken" :report-id="props.report.id"
@@ -178,14 +178,14 @@ const toggleShare = async (newValue: boolean) => {
         }
 
         toast.add({
-            title: data.enabled ? 'Conversation sharing enabled' : 'Conversation sharing disabled',
-            description: data.enabled ? 'Anyone with the link can view this conversation' : 'The share link is now inactive',
+            title: data.enabled ? 'Session sharing enabled' : 'Session sharing disabled',
+            description: data.enabled ? 'Anyone with the link can view this session' : 'The share link is now inactive',
             color: 'green',
         });
     } catch (error) {
         toast.add({
             title: 'Error',
-            description: getErrorMessage(error, 'Failed to toggle conversation sharing'),
+            description: getErrorMessage(error, 'Failed to toggle session sharing'),
             color: 'red',
         });
     } finally {

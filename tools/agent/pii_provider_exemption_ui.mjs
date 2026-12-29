@@ -64,7 +64,7 @@ async function openPage(path = '/settings/pii') {
     await page.getByTestId('pii-provider-policies').waitFor({ timeout: 30000 });
   }
   // Reports stream their history in after load.
-  await page.waitForTimeout(path.startsWith('/reports/') ? 6000 : 1200);
+  await page.waitForTimeout(path.startsWith('/sessions/') ? 6000 : 1200);
 }
 
 async function waitSaved() {
@@ -86,7 +86,7 @@ async function ask(modelId, text, shot) {
   await box.click();
   await box.type(text);
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/reports\//, { timeout: 30000 }).catch(() => {});
+  await page.waitForURL(/\/sessions\//, { timeout: 30000 }).catch(() => {});
   return page;
 }
 

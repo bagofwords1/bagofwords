@@ -281,7 +281,7 @@ async def _tell_file_not_delivered(
     except Exception as e:
         # These only pick the language.
         logger.info(f"Error reading the language for completion {completion.id}: {e}")
-    url = f"{settings.bow_config.base_url}/reports/{completion.report_id}"
+    url = f"{settings.bow_config.base_url}/sessions/{completion.report_id}"
     text = file_not_delivered_text(status_locale(question, org_locale), name, url)
     try:
         await adapter.send_dm_in_thread(

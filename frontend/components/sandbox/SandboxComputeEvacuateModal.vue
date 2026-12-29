@@ -67,7 +67,7 @@
                     </div>
                     <ul class="mt-2 rounded-lg border border-line divide-y divide-line max-h-64 overflow-y-auto" data-testid="sandbox-evacuate-left">
                         <li v-for="item in result.left" :key="item.sandbox_id" class="px-3 py-2 text-sm">
-                            <NuxtLink :to="`/reports/${item.report_id}`" class="font-medium text-blue-600 dark:text-blue-400 hover:underline break-words" dir="auto">
+                            <NuxtLink :to="`/sessions/${item.report_id}`" class="font-medium text-blue-600 dark:text-blue-400 hover:underline break-words" dir="auto">
                                 {{ titles[item.sandbox_id] || $t('sandbox.sandboxes.untitledReport') }}
                             </NuxtLink>
                             <!-- The server's own sentence. -->

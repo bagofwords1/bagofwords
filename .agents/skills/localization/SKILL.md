@@ -18,7 +18,15 @@ known to lag behind `en` (run the sync check below to see current drift).
 RTL (plugin whitelists `he/ar/fa/ur`).
 
 Hebrew vocabulary conventions: "הנחיות" (never "הוראות"), "גלריה" (never
-"לוח מחוונים"), "בדיקות איכות" (never "הערכות").
+"לוח מחוונים"), "בדיקות איכות" (never "הערכות"), "שיחה" for the report
+object — English "report" (never "דוח", which stays only for scheduled-report
+emails/notifications and external BI reports; "שיחה" is feminine, so adjectives
+and verbs agree).
+
+English vocabulary: the same object is a "session" (never "report" or
+"conversation" in user-facing text; "conversation starters" is the one kept
+idiom). Catalog key names still say `report`. An authentication session is a
+"sign-in session". See the root `AGENTS.md` for the full rule.
 
 ## Resolution order (highest wins)
 

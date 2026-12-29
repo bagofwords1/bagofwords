@@ -94,7 +94,7 @@ await promptInput.press('Enter');
 log('pressed Enter to submit "hi" from home');
 
 // --- Wait for navigation into the new report ---
-await page.waitForURL((u) => /\/reports\/[^/]+/.test(u.pathname), { timeout: 60000 });
+await page.waitForURL((u) => /\/sessions\/[^/]+/.test(u.pathname), { timeout: 60000 });
 log('navigated to', page.url());
 
 // --- Look for the 400 error surfaced in the chat ---
@@ -110,7 +110,7 @@ await shot(page, '2-report-first-message', sawError ? 'first message errored (HT
 const errorText = sawError ? (await errorLocator.first().innerText()) : '';
 log('error visible on first message:', sawError, JSON.stringify(errorText));
 
-const reportId = page.url().match(/\/reports\/([^/?]+)/)?.[1];
+const reportId = page.url().match(/\/sessions\/([^/?]+)/)?.[1];
 const had400 = completionPosts.some((c) => c.status === 400 && /\/completions$/.test(new URL(c.url).pathname));
 
 if (had400 || sawError) {

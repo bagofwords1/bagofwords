@@ -20,7 +20,7 @@ page.on('response', (r) => { if (r.url().includes('/runtime/activity') && r.requ
 await page.goto(`${BOW}/users/sign-in`)
 await page.fill('#email', seed.admin.email); await page.fill('#password', seed.admin.password)
 await page.click('button[type=submit]'); await page.waitForURL((u) => !u.pathname.startsWith('/users/sign-in'))
-await page.goto(`${BOW}/reports/${reportId}`)
+await page.goto(`${BOW}/sessions/${reportId}`)
 await page.waitForSelector('iframe[data-artifact-frame]', { state: 'attached' })
 await page.waitForTimeout(4000)
 await page.locator(`button[aria-label="${en.artifactFrame.more}"]`).last().click()

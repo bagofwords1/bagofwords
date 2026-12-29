@@ -284,7 +284,7 @@ async def create_artifact(
         )
     )).scalar_one_or_none()
     if report is None or str(report.user_id) != str(current_user.id):
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     payload = payload.model_copy(update={"content": _without_server_owned_keys(payload.content)})
     artifact = await service.create(
         db,
@@ -384,7 +384,7 @@ async def get_latest_artifact(
     """Get the latest artifact for a report."""
     artifact = await service.get_latest_by_report(db, report_id)
     if not artifact:
-        raise HTTPException(status_code=404, detail="No artifacts found for this report")
+        raise HTTPException(status_code=404, detail="No artifacts found for this session")
     schema = ArtifactSchema.model_validate(artifact)
     prepare_browser_page(schema, request, response)
     await _attach_allow_popups(db, artifact, schema)
@@ -852,7 +852,7 @@ async def _resolve_base_artifact(db, report_id: str, artifact_id: Optional[str])
     if artifact_id:
         base = await service.get(db, artifact_id)
         if not base or str(base.report_id) != str(report_id):
-            raise HTTPException(status_code=404, detail="Artifact not found in this report")
+            raise HTTPException(status_code=404, detail="Artifact not found in this session")
         # Only page dashboards: docs carry markdown (versioning one through
         # the code-rewriting paths would wipe it), and slides only render
         # <section class="slide"> blocks — an injected card would be
@@ -898,7 +898,7 @@ async def add_visualization_to_dashboard(
     if not viz:
         raise HTTPException(status_code=404, detail="Visualization not found")
     if str(viz.report_id) != str(report_id):
-        raise HTTPException(status_code=400, detail="Visualization does not belong to this report")
+        raise HTTPException(status_code=400, detail="Visualization does not belong to this session")
 
     # 2. Get step and data_model
     step = viz.query.default_step if viz.query else None
@@ -1002,7 +1002,7 @@ async def remove_visualization_from_dashboard(
 
     latest = await _resolve_base_artifact(db, report_id, body.artifact_id)
     if not latest:
-        raise HTTPException(status_code=404, detail="No dashboard artifact for this report")
+        raise HTTPException(status_code=404, detail="No dashboard artifact for this session")
 
     existing_viz_ids = (latest.content or {}).get("visualization_ids", [])
     if body.visualization_id not in existing_viz_ids:

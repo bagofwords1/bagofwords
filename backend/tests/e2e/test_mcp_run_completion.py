@@ -210,7 +210,7 @@ def test_run_completion_returns_the_answer_and_is_a_report_turn(mcp_env, role):
     assert result["structuredContent"] == out
     assert out["status"] == "success" and out["finished"] is True
     assert out["answer"] == ANSWER
-    assert out["report_url"].endswith(f"/reports/{out['report_id']}")
+    assert out["report_url"].endswith(f"/sessions/{out['report_id']}")
 
     # It is an ordinary turn of the caller's report in the app.
     r = me.client.get(f"/api/reports/{out['report_id']}/completions",

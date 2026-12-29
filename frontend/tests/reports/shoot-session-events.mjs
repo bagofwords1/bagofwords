@@ -20,7 +20,7 @@ await page.fill('input[type="password"]', 'Password123!');
 await page.click('button[type="submit"]');
 await page.waitForTimeout(3000);
 
-await page.goto(`${BASE}/reports/${REPORT_ID}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${REPORT_ID}`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('li[data-message-id]', { timeout: 30000, state: 'attached' });
 await page.waitForTimeout(3000);
 

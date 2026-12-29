@@ -13,7 +13,7 @@ await page.locator('button[type=submit]').click();
 await page.waitForURL(url=>!url.pathname.includes('sign-in'),{timeout:45000});
 await page.waitForTimeout(1500);
 if(page.url().includes('onboarding')) { await page.getByText('Skip onboarding',{exact:true}).click(); await page.waitForTimeout(1500); }
-await page.goto('http://127.0.0.1:3118/reports/'+fixture.report.id);
+await page.goto('http://127.0.0.1:3118/sessions/'+fixture.report.id);
 await page.getByText('Data & analytics',{exact:true}).waitFor({timeout:90000}).catch(()=>{});
 const frame=page.frameLocator('iframe').first();
 await frame.getByRole('button',{name:'Add note',exact:true}).waitFor({timeout:60000}).catch(()=>{});

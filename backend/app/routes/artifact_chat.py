@@ -48,14 +48,14 @@ async def _load_source_report(db: AsyncSession, report_id: str) -> Report:
         )
     )).unique().scalar_one_or_none()
     if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     return report
 
 
 async def _load_org(db: AsyncSession, report: Report) -> Organization:
     org = await db.get(Organization, str(report.organization_id))
     if not org:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     return org
 
 

@@ -158,7 +158,7 @@ await surface('custom-query-preview',
 // --- C: query code editor, opened from a report's data card ----------------
 const created = await api('/api/reports', 'POST', { title: `Stop probe (${label})`, data_sources: [dsId] });
 if (created.status >= 300) throw new Error(`report create failed: ${created.status}`);
-await page.goto(`${origin}/reports/${created.json.id}`, { waitUntil: 'load' });
+await page.goto(`${origin}/sessions/${created.json.id}`, { waitUntil: 'load' });
 const input = page.locator('[contenteditable="true"]').first();
 await input.waitFor({ timeout: 120000 });
 await input.click();

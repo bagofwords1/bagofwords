@@ -12,7 +12,7 @@
 	<div v-else-if="reportNotFound" class="h-app w-full flex flex-col items-center justify-center text-ink-muted">
 		<span class="text-5xl font-light">404</span>
 		<span class="mt-2 text-sm">{{ $t('reportView.reportNotFound') }}</span>
-		<NuxtLink to="/reports" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
+		<NuxtLink to="/sessions" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
 	</div>
 
 	<SplitScreenLayout v-else
@@ -919,7 +919,7 @@
 			<div class="text-xs text-ink-muted flex items-center">
 				<span class="text-xs">
 					<span class="font-medium bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300 px-2 py-1 rounded-md">Note
-						This report is a report generated from a test run
+						This session was generated from a test run
 					</span>
 					</span>
 				</div>
@@ -928,7 +928,7 @@
 			<div class="text-xs flex items-center">
 				<span class="font-medium bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 px-3 py-2 rounded-md flex items-center gap-2">
 					<img src="/icons/mcp.png" class="h-4 w-4" />
-					<span>This session was created via MCP. The conversation reflects tool calls made by an external AI assistant. You can view the generated data and visualizations above.</span>
+					<span>This session was created via MCP. It reflects tool calls made by an external AI assistant. You can view the generated data and visualizations above.</span>
 				</span>
 			</div>
 		</div>
@@ -2531,7 +2531,7 @@ const forkThisReport = async () => {
 		})
 		if (resp?.error?.value) throw resp.error.value
 		const forked = resp.data?.value as any
-		if (forked?.id) await navigateTo(`/reports/${forked.id}`)
+		if (forked?.id) await navigateTo(`/sessions/${forked.id}`)
 	} catch (e: any) {
 		toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
 	} finally {
@@ -2540,7 +2540,7 @@ const forkThisReport = async () => {
 }
 // Browser tab / shortcut name — otherwise it falls back to the report UUID in
 // the URL. Falls back to a friendly default while the report loads.
-useHead(() => ({ title: report.value?.title || 'Report' }))
+useHead(() => ({ title: report.value?.title || 'Session' }))
 
 // Report summary (queries + instructions independent of message pagination)
 const summaryQueries = ref<any[]>([])

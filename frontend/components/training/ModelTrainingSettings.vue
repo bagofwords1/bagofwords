@@ -94,7 +94,7 @@ const runs = computed(() => all.value.filter(run =>
   (!folder.value || run.recipe.folder_ids?.includes(folder.value) || run.folder_ids?.includes(folder.value))))
 const { isTrainingModeEnabled } = useOrgSettings()
 const canTrain = computed(() => isTrainingModeEnabled.value && useCan('create_reports') && (folder.value ? useCan('train_models',{type:'folder',id:folder.value}) : useCanAny('train_models','data_source') || useCanAny('train_models','folder')))
-const trainLink = computed(() => ({path:'/reports/new', query:{mode:'training',folder:folder.value || undefined}}))
+const trainLink = computed(() => ({path:'/sessions/new', query:{mode:'training',folder:folder.value || undefined}}))
 const current = computed(() => selected.value ? runs.value.find(r => r.id === selected.value) : null)
 const tab = ref<'overview' | 'data'>('overview')
 watch(selected, () => { tab.value = 'overview' })

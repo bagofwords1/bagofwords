@@ -246,7 +246,7 @@ async def create_query(
             )
         )).scalar_one_or_none()
         if report is None or str(report.user_id) != str(current_user.id):
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
     if payload.widget_id:
         from app.models.widget import Widget
         widget_report_id = (await db.execute(
@@ -397,7 +397,7 @@ async def run_existing_step(
     if owner_id is None:
         raise HTTPException(status_code=404, detail="Step not found")
     if str(owner_id) != str(current_user.id):
-        raise HTTPException(status_code=403, detail="Only the report's owner can rerun this step.")
+        raise HTTPException(status_code=403, detail="Only the session's owner can rerun this step.")
     try:
         step = await service.run_existing_step(
             db,

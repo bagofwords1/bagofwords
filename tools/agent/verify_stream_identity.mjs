@@ -8,7 +8,7 @@ fs.mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:960},recordVideo:{dir:out,size:{width:1440,height:960}}});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
 try {
  await page.goto(`${baseURL}/users/sign-in`);await page.locator('input[type="text"],input[type="email"]').first().fill(process.env.BOW_TEST_EMAIL);await page.locator('input[type="password"]').fill(process.env.BOW_TEST_PASSWORD);await page.locator('button[type="submit"]').click();await page.waitForURL(u=>!u.pathname.includes('sign-in'),{timeout:60000});
- await page.goto(`${baseURL}/reports/${reportId}`);await page.locator('.mention-input-field').first().waitFor({timeout:90000});
+ await page.goto(`${baseURL}/sessions/${reportId}`);await page.locator('.mention-input-field').first().waitFor({timeout:90000});
  await page.evaluate(()=>{for(const e of document.querySelectorAll('*')){let c=e.__vueParentComponent;while(c){if(c.setupState?.startStreaming){window.__report=c.setupState;break}c=c.parent}if(window.__report)break}});
  await page.evaluate(()=>{
   const s=window.__report;s.stopWatchStream();s.stopPollingInProgressCompletion();

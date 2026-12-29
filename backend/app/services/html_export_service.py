@@ -180,7 +180,7 @@ async def build_standalone_html(db, artifact, *, viewer: Any = UNSCOPED) -> str:
     except FileNotFoundError as e:
         raise ExportUnavailable(str(e)) from e
     if payload is None:
-        raise ExportUnavailable("The report backing this dashboard no longer exists")
+        raise ExportUnavailable("The session backing this dashboard no longer exists")
 
     code, removed = _strip_remote_references(raw_code)
     if removed:

@@ -137,7 +137,7 @@ class StepService:
         try:
             await ReportService()._check_visibility(db, report, 'artifact_visibility', current_user)
         except Exception:
-            raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "You don't have access to this report")
+            raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "You don't have access to this session")
 
     def _df_from_step_data(self, data) -> pd.DataFrame:
         if not data or 'rows' not in data or 'columns' not in data:
@@ -252,7 +252,7 @@ class StepService:
         if report is None:
             report = await self._step_report(db, step)
         if not report:
-            raise ValueError("Report not found")
+            raise ValueError("Session not found")
         return step, report
 
     async def _step_report(self, db: AsyncSession, step: Step) -> Optional[Report]:

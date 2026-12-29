@@ -86,7 +86,7 @@ class SearchMemoryTool(Tool):
                             Report.id.in_(list(report_ids)), Report.organization_id == str(org.id)
                         )
                     )
-                    titles = {str(r[0]): (r[1] or "Untitled report") for r in rows.all()}
+                    titles = {str(r[0]): (r[1] or "Untitled session") for r in rows.all()}
                 results = []
                 for e in entries:
                     ev = e.evidence if isinstance(e.evidence, dict) else {}
@@ -103,7 +103,7 @@ class SearchMemoryTool(Tool):
                     if e.event_end:
                         item["end_date"] = _iso(e.event_end)
                     if rid and rid in titles:
-                        item["from_report"] = {"title": titles[rid], "link": f"/reports/{rid}"}
+                        item["from_report"] = {"title": titles[rid], "link": f"/sessions/{rid}"}
                     results.append(item)
         except MemoryValidationError as e:
             yield fail("Memory search failed", e.message, code=e.code)

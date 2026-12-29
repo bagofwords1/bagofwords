@@ -29,7 +29,7 @@ class WidgetService:
         # report graph (every step version's data) just to look up widgets.
         report_row = await db_session.execute(select(Report.id).filter(Report.id == report_id))
         if report_row.first() is None:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         widgets = await db_session.execute(select(Widget).filter(Widget.report_id == report_id).filter(Widget.status != 'archived'))
         widgets = widgets.scalars().all()

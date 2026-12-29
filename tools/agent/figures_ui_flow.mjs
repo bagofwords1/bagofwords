@@ -46,7 +46,7 @@ async function ask(page, text) {
   await box.click();
   await box.fill(text);
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/reports\//, { timeout: 60000 });
+  await page.waitForURL(/\/sessions\//, { timeout: 60000 });
   await page.locator('[data-testid="stop-button"]').waitFor({ timeout: 60000 }).catch(() => {});
 }
 

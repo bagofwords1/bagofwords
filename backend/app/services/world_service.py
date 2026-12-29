@@ -277,7 +277,7 @@ class WorldService:
             full_view = report.project_id in self.report_projects
         direct = (full_view or mine) and self.report_rights.has_org_permission("view_reports")
         if direct:
-            url = f"/reports/{report.id}"
+            url = f"/sessions/{report.id}"
         elif report.conversation_share_token and report.conversation_visibility != "none":
             url = f"/c/{report.conversation_share_token}"
         else:
@@ -544,7 +544,7 @@ class WorldService:
         await self.report_agent_edges()
         queries = await self.rows(Query, Query.report_id == report_id, offset=offset)
         for q in queries[: self.PAGE]:
-            self.node("query", q.id, q.title, description=q.description, url=f"/reports/{report_id}")
+            self.node("query", q.id, q.title, description=q.description, url=f"/sessions/{report_id}")
             self.edge(key("report", report_id), key("query", q.id), "contains")
         steps = await self.rows(
             Step,
@@ -552,7 +552,7 @@ class WorldService:
             offset=offset,
         )
         for s in steps[: self.PAGE]:
-            self.node("step", s.id, s.title, url=f"/reports/{report_id}", status=s.status)
+            self.node("step", s.id, s.title, url=f"/sessions/{report_id}", status=s.status)
             self.edge(key("query", s.query_id), key("step", s.id), "has_step")
             self.edge(key("report", report_id), key("step", s.id), "contains")
         # Lineage only names tables that the user's current catalog permits.
@@ -578,7 +578,7 @@ class WorldService:
             self.edge(key("step", u.step_id), key("table", u.datasource_table_id), "uses_table")
         completions = await self.rows(Completion, Completion.report_id == report_id, offset=offset)
         for c in completions[: self.PAGE]:
-            self.node("completion", c.id, f"{c.role} · {c.turn_index}", url=f"/reports/{report_id}", status=c.status)
+            self.node("completion", c.id, f"{c.role} · {c.turn_index}", url=f"/sessions/{report_id}", status=c.status)
             self.edge(key("report", report_id), key("completion", c.id), "contains")
         executions = []
         from app.core.console_access import resolve_console_scope

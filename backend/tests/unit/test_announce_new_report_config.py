@@ -149,7 +149,7 @@ async def test_announcement_sent_when_enabled(platform, channel_type):
     res = await _run_flow(m, adapter, platform, channel_type, announce=True)
     assert res["action"] == "message_processed"
     assert adapter.send_dm_in_thread.await_count == 1
-    assert "new conversation report" in adapter.send_dm_in_thread.await_args.args[1]
+    assert "new session" in adapter.send_dm_in_thread.await_args.args[1]
 
 
 @pytest.mark.asyncio

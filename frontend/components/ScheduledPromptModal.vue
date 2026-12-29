@@ -9,7 +9,7 @@
                         </h3>
                         <NuxtLink
                             v-if="isEditing && reportId"
-                            :to="`/reports/${reportId}`"
+                            :to="`/sessions/${reportId}`"
                             class="mt-0.5 inline-flex items-center gap-1 text-2xs text-blue-500 hover:text-blue-600"
                             @click="isOpen = false"
                         >
@@ -372,7 +372,7 @@
                     <ul v-else-if="runs.length" class="mt-1.5 -mx-2">
                         <li v-for="run in runs" :key="run.report_id">
                             <NuxtLink
-                                :to="`/reports/${run.report_id}`"
+                                :to="`/sessions/${run.report_id}`"
                                 class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800/60"
                                 @click="isOpen = false"
                             >
@@ -386,7 +386,7 @@
 
                     <NuxtLink
                         v-if="runsSpawnReports && runsTotal > runs.length"
-                        :to="`/reports/${reportId}`"
+                        :to="`/sessions/${reportId}`"
                         class="mt-2 inline-block text-2xs text-blue-500 hover:text-blue-600"
                         @click="isOpen = false"
                     >{{ $t('scheduledPrompt.runsMore', { n: runsTotal - runs.length }) }}</NuxtLink>
@@ -839,7 +839,7 @@ async function runNow() {
         toast.add({ title: t('scheduledPrompt.toastRunStarted'), color: 'green' })
         isOpen.value = false
         emit('saved')
-        await navigateTo(`/reports/${props.reportId}`)
+        await navigateTo(`/sessions/${props.reportId}`)
     } catch {
         toast.add({ title: t('scheduledPrompt.toastError'), color: 'red', description: t('scheduledPrompt.toastRunFailed') })
     } finally {

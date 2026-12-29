@@ -12,7 +12,7 @@
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="showApprovalCard"></template>
       <template v-else-if="isRunning"></template>
-      <template v-else-if="names.length"><span v-for="n in names" :key="n" class="ms-1.5 flex items-center gap-1 min-w-0"><Icon name="heroicons-cube" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted" /><span class="font-medium truncate">{{ n }}</span></span><span v-if="addedNames.length" class="ms-1 flex-shrink-0">to the report</span></template>
+      <template v-else-if="names.length"><span v-for="n in names" :key="n" class="ms-1.5 flex items-center gap-1 min-w-0"><Icon name="heroicons-cube" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted" /><span class="font-medium truncate">{{ n }}</span></span><span v-if="addedNames.length" class="ms-1 flex-shrink-0">to the session</span></template>
       <template v-else-if="approval && !approval.approved"></template>
       <template v-else></template></div>
 
@@ -30,7 +30,7 @@
             <span class="font-medium">{{ a.name }}</span>
           </template>
           <span v-if="!confAgents.length" class="font-medium">{{ confAgentNames.join(', ') }}</span>
-          <span>to this report?</span>
+          <span>to this session?</span>
         </span>
         <span class="ms-auto flex items-center gap-1 flex-shrink-0">
           <button

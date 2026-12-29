@@ -14761,6 +14761,9 @@
   },
   "viewer_result": null
  },
+ "2d7e9f06186acccd": {
+  "detail": "Session not found"
+ },
  "2db2da2605c56873": [
   {
    "artifact_id": "<settings_set/dash>",
@@ -25981,9 +25984,6 @@
   "total_steps_created": 0,
   "total_widgets_created": 0
  },
- "5277a8e8ce1e5a1b": {
-  "detail": "Report not found"
- },
  "52b0888d13c453f5": {
   "agent_folder_id": null,
   "agent_folder_ids": null,
@@ -32341,9 +32341,6 @@
    "version": "v2",
    "view": null
   }
- },
- "62be641a7e5704cc": {
-  "detail": "No artifacts found for this report"
  },
  "62d972aa3423152c": {
   "step": {
@@ -43135,6 +43132,12 @@
    }
   ]
  },
+ "82255d9abe875bf5": {
+  "detail": "You don't have access to this session",
+  "error_code": "access.denied",
+  "params": {},
+  "status_code": 403
+ },
  "825321d4fba9a6d8": {
   "step": {
    "applied_params": null,
@@ -44741,6 +44744,9 @@
   "total_steps_created": 0,
   "total_widgets_created": 0
  },
+ "8744bf41f824edee": {
+  "detail": "No artifacts found for this session"
+ },
  "87488c7dcb552398": [
   {
    "created_at": "<ts>",
@@ -44916,12 +44922,6 @@
    ]
   }
  ],
- "881c72ab086a2d38": {
-  "detail": "You don't have access to this report",
-  "error_code": "access.denied",
-  "params": {},
-  "status_code": 403
- },
  "8837deda4d6a45ba": {
   "agent_folder_id": null,
   "agent_folder_ids": [],
@@ -77792,9 +77792,6 @@
   "view": {},
   "viewer_result": null
  },
- "e366c828835c7d54": {
-  "detail": "Chat is not enabled on this report"
- },
  "e39ffb825a85cbb3": {
   "step": {
    "applied_params": null,
@@ -81130,6 +81127,9 @@
   "used_visualization_ids": [],
   "user_id": "<user:owner>",
   "version": 1
+ },
+ "ec287ff0cffba622": {
+  "detail": "Chat is not enabled on this session"
  },
  "ec489719f0521229": {
   "agent_folder_id": null,

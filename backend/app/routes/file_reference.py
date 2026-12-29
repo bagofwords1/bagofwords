@@ -21,7 +21,7 @@ router = APIRouter(tags=["file_references"])
 async def _report_in_org(db, report_id: str, organization) -> Report:
     report = await db.get(Report, report_id)
     if not report or str(report.organization_id) != str(organization.id):
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     return report
 
 
@@ -32,7 +32,7 @@ async def _require_report_read(db, report_id: str, user, organization) -> Report
     from app.services.file_access_service import user_can_view_report, CONVERSATION_OR_ARTIFACT
     report = await _report_in_org(db, report_id, organization)
     if not await user_can_view_report(db, user, organization, report, CONVERSATION_OR_ARTIFACT):
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     return report
 
 
@@ -43,7 +43,7 @@ async def _require_report_write(db, report_id: str, user, organization) -> Repor
     report = await _require_report_read(db, report_id, user, organization)
     if user_owns_report(user, report) or await is_full_admin(db, user, organization):
         return report
-    raise HTTPException(status_code=403, detail="Only the report's owner can change its file references.")
+    raise HTTPException(status_code=403, detail="Only the session's owner can change its file references.")
 
 
 def _ref_dict(r: FileReference) -> dict:

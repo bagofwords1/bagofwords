@@ -115,7 +115,7 @@ async def respond(db, *, completion_id: str, confirmation_id: str, body: dict, u
     if scope not in ("once", "report", "always"):
         raise AppError.bad_request(ErrorCode.SHELL_CONFIRMATION_INVALID_SCOPE, "Invalid permission scope")
     if scope == "report" and (row is None or not row.report_id):
-        raise AppError.bad_request(ErrorCode.SHELL_CONFIRMATION_REPORT_REQUIRED, "'For this report' needs a report")
+        raise AppError.bad_request(ErrorCode.SHELL_CONFIRMATION_REPORT_REQUIRED, "'For this session' needs a session")
     remember = scope == "always"
 
     shell_target = (row.arguments or {}).get("_execution_target", {}) if row is not None else {}

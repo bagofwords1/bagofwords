@@ -55,7 +55,7 @@ if (!reportId) {
     return (await r.json()).id;
   });
   log('report', reportId);
-  await page.goto(`${BASE}/reports/${reportId}`);
+  await page.goto(`${BASE}/sessions/${reportId}`);
   const box = page.locator('.mention-input-field').first();
   await box.waitFor({ state: 'visible', timeout: 120000 });
   await page.waitForTimeout(1500);
@@ -85,7 +85,7 @@ if (!reportId) {
   }
   log('run finished in', Date.now() - t0, 'ms');
 } else {
-  await page.goto(`${BASE}/reports/${reportId}`);
+  await page.goto(`${BASE}/sessions/${reportId}`);
 }
 
 await page.locator('[data-completion-footer]').first().waitFor({ timeout: 120000 });

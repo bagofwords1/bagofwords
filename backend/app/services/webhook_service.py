@@ -132,12 +132,12 @@ class WebhookService:
 
     async def create_webhook(self, db, report_id, data: WebhookCreate, current_user: User, organization: Organization) -> WebhookSchema:
         if not await self._flag_enabled(db, str(organization.id)):
-            raise HTTPException(status_code=403, detail="Report webhooks are disabled for this organization")
+            raise HTTPException(status_code=403, detail="Session webhooks are disabled for this organization")
         self._check_provider_key(data.source, data.auth_mode, data.is_active, data.secret)
 
         res = await db.execute(select(Report).where(Report.id == report_id))
         if not res.scalar_one_or_none():
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Enforce per-org cap (active, non-deleted)
         count = (await db.execute(
@@ -1094,7 +1094,7 @@ class WebhookService:
                 title=f'⚡ "{wh.name}" fired — {(norm.get("summary") or "event")[:120]}',
                 body="The investigation completed — open the session for the findings.",
                 severity="info",
-                link=f"/reports/{report.id}",
+                link=f"/sessions/{report.id}",
                 subject={"kind": "report", "report_id": str(report.id),
                          "i18n": {"name": wh.name,
                                   "summary": (norm.get("summary") or "event")[:120]}},

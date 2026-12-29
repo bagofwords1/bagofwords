@@ -835,10 +835,10 @@ class ProjectService:
         found_ids = {str(r.id) for r in reports}
         missing = [str(r) for r in report_ids if str(r) not in found_ids]
         if missing:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         not_owned = [r for r in reports if str(r.user_id) != str(current_user.id)]
         if not_owned:
-            raise HTTPException(status_code=403, detail="Only the report owner can move it")
+            raise HTTPException(status_code=403, detail="Only the session owner can move it")
         if project is not None and project.access == "org":
             await self.assert_may_move_into(db, current_user, project, [r.project_id for r in reports])
 

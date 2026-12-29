@@ -456,7 +456,7 @@ class EmailSendService:
             base = settings.bow_config.base_url
         except Exception:  # noqa: BLE001
             base = ""
-        url = f"{base}/reports/{rid}"
+        url = f"{base}/sessions/{rid}"
         hint = (
             "Reply to this email to continue the conversation, or open it in BOW:"
             if can_reply else "Open this in BOW:"
@@ -607,7 +607,7 @@ class EmailSendService:
                 res.error = "Visualization not found"
                 return res, None, None
             if report_id and str(viz.report_id) != report_id:
-                res.error = "Visualization does not belong to this report"
+                res.error = "Visualization does not belong to this session"
                 return res, None, None
             title = viz.title
             query = await db.get(Query, viz.query_id) if viz.query_id else None
@@ -633,7 +633,7 @@ class EmailSendService:
                 res.error = "Query not found"
                 return res, None, None
             if report_id and q_report and q_report != report_id and (not org_id or q_org != org_id):
-                res.error = "Query does not belong to this report or organization"
+                res.error = "Query does not belong to this session or organization"
                 return res, None, None
             title = query.title
 
@@ -715,7 +715,7 @@ class EmailSendService:
             res.error = "Artifact not found"
             return res, None, None
         if report_id and str(artifact.report_id) != report_id:
-            res.error = "Artifact does not belong to this report"
+            res.error = "Artifact does not belong to this session"
             return res, None, None
 
         mode = (artifact.mode or "page").lower()

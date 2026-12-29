@@ -136,7 +136,7 @@
                 >
                   {{ $t('sharedTasks.resetTime', { time: task.default_time }) }}
                 </button>
-                <NuxtLink :to="`/reports/${task.enrollment.report_id}`" class="text-2xs text-blue-500 hover:text-blue-600 inline-flex items-center gap-1">
+                <NuxtLink :to="`/sessions/${task.enrollment.report_id}`" class="text-2xs text-blue-500 hover:text-blue-600 inline-flex items-center gap-1">
                   <UIcon name="heroicons-chat-bubble-left-right" class="w-3 h-3" />
                   {{ $t('sharedTasks.openRuns') }}
                 </NuxtLink>
@@ -253,7 +253,7 @@
               </div>
               <div class="flex items-center gap-3 mt-2">
                 <NuxtLink
-                  :to="`/reports/${task.report_id}`"
+                  :to="`/sessions/${task.report_id}`"
                   class="text-2xs text-blue-500 hover:text-blue-600 flex items-center gap-1"
                   @click.stop
                 >
@@ -651,7 +651,7 @@ const openNewTask = async () => {
         data_sources: dataSourceIds,
       }),
     })
-    if ((response as any).error?.value) throw new Error('Report creation failed')
+    if ((response as any).error?.value) throw new Error('Session creation failed')
     const data = ((response as any).data?.value) as any
     editingTask.value = null
     editingSharedDef.value = null

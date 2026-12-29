@@ -90,7 +90,7 @@ class GetArtifactMCPTool(MCPTool):
                  "created_at": c.isoformat() if c else None}
                 for i, v, c, st in history
             ],
-            "url": f"{settings.bow_config.base_url}/reports/{version.report_id}?artifact={version.id}",
+            "url": f"{settings.bow_config.base_url}/sessions/{version.report_id}?artifact={version.id}",
         }
         if data.include_code:
             if result["mode"] == "doc":

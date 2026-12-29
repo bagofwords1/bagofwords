@@ -116,7 +116,7 @@ async def amain():
             .order_by(Completion.created_at))).scalars().all()
         for e in events:
             print(f"  [{e.message_type}] {e.prompt['content']}")
-        print(f"\nreport: /reports/{report.id}")
+        print(f"\nsession: /sessions/{report.id}")
         return 0
 
 

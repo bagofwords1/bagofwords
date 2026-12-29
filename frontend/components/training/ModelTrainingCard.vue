@@ -106,7 +106,7 @@
       <NuxtLink v-if="!initial" :to="'/agents/models/' + run.id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
         <UIcon name="i-heroicons-cpu-chip" class="size-4" />{{ t('monitoring.cost.tabModels') }}
       </NuxtLink>
-      <NuxtLink v-if="initial && run.report_id && run.is_author !== false" :to="'/reports/' + run.report_id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
+      <NuxtLink v-if="initial && run.report_id && run.is_author !== false" :to="'/sessions/' + run.report_id" class="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-blue-600">
         <UIcon name="i-heroicons-chat-bubble-left" class="size-4" />{{ t('modelTraining.open') }}
       </NuxtLink>
       <NuxtLink v-if="!initial && modelChatLink(run)" :to="modelChatLink(run)!" class="inline-flex items-center gap-1.5 font-medium text-blue-600 hover:text-blue-700">

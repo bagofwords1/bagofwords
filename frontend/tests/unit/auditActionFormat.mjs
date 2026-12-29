@@ -64,7 +64,7 @@ assert.equal(actorKind({ action: 'x', user_id: 'u', details: {} }), 'user')
 assert.equal(actorKind({ action: 'x', user_id: null, details: null }), 'system')
 
 // Links only where a page exists, and only with an id.
-assert.equal(resourceLink({ action: 'report.updated', resource_type: 'report', resource_id: 'r1' }), '/reports/r1')
+assert.equal(resourceLink({ action: 'report.updated', resource_type: 'report', resource_id: 'r1' }), '/sessions/r1')
 assert.equal(resourceLink({ action: 'report.updated', resource_type: 'report', resource_id: null }), null)
 assert.equal(resourceLink({ action: 'x.y', resource_type: 'artifact_resource', resource_id: 'a' }), null)
 

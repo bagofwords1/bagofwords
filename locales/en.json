@@ -208,7 +208,7 @@
       "removed": "Rule removed: hidden while rules are on",
       "settings": "How people are matched has changed.",
       "hiddenNote": "Tables without a rule will be hidden from everyone.",
-      "newRuns": "Rules apply to new runs. Reports and dashboards saved before now keep the data they were saved with.",
+      "newRuns": "Rules apply to new runs. Sessions and dashboards saved before now keep the data they were saved with.",
       "confirm": "Publish",
       "cancel": "Cancel",
       "later": "You can turn rules off later from this tab.",
@@ -341,8 +341,8 @@
   "world": {
     "tree": "Tree",
     "usage": "Usage",
-    "myReports": "My reports",
-    "usedTogether": "Used together in {count} workspace report | Used together in {count} workspace reports",
+    "myReports": "My sessions",
+    "usedTogether": "Used together in {count} workspace session | Used together in {count} workspace sessions",
     "title": "World",
     "explorer": "Explorer",
     "heading": "Your world, connected.",
@@ -375,7 +375,7 @@
     "retry": "Retry",
     "refresh": "Refresh world",
     "showLinks": "Show relationships",
-    "scopeHint": "Counts reflect loaded items you can access. Explore a report to reveal its queries, steps and activity.",
+    "scopeHint": "Counts reflect loaded items you can access. Explore a session to reveal its queries, steps and activity.",
     "browseHint": "Select an item to see its connections.",
     "canvasHint": "Scroll to zoom · drag to explore",
     "mapLabel": "Interactive organization map. Use arrow keys to pan, + and − to zoom, 0 to fit. Browse provides a keyboard-accessible item list.",
@@ -400,7 +400,7 @@
       "tool": "MCP & API tools",
       "list": "Lists",
       "project": "Projects",
-      "report": "Reports",
+      "report": "Sessions",
       "artifact": "Artifacts",
       "query": "Queries",
       "step": "Steps",
@@ -415,14 +415,14 @@
       "has_instruction": "Instruction assigned to this agent",
       "includes": "Included in this resource",
       "provides": "Provided by this connection",
-      "uses_agent": "Agent attached to this report",
-      "contains": "Contained in this report",
+      "uses_agent": "Agent attached to this session",
+      "contains": "Contained in this session",
       "has_step": "Step belonging to this query",
-      "has_execution": "Execution recorded for this report",
+      "has_execution": "Execution recorded for this session",
       "executed_by": "Execution of this message",
       "references": "Explicit instruction reference",
       "remembers": "Explicit agent tag in your memory",
-      "produced": "Produced in this report",
+      "produced": "Produced in this session",
       "uses_table": "Recorded use of this table",
       "uses_folder": "Selects folder"
     },
@@ -634,7 +634,7 @@
     "tasksTip": "Tasks over the last 14 days",
     "selfLearning": "Self Learning",
     "selfLearningTip": "Configure how this agent learns from new suggestions",
-    "newReport": "New report",
+    "newReport": "New session",
     "exportInstructions": "Export agent bundle — instructions, config & evals (.zip)",
     "connect": "Connect",
     "manageConnections": "Manage connections",
@@ -675,7 +675,7 @@
     "primaryPlaceholder": "Write the agent's primary instruction in markdown… (type {'@'} to mention a table or instruction)",
     "change": "Change",
     "noPrimary": "No primary instruction",
-    "noPrimaryDesc": "Give this agent a guiding instruction it applies to every report — context about the data, conventions to follow, or rules to enforce.",
+    "noPrimaryDesc": "Give this agent a guiding instruction it applies to every session — context about the data, conventions to follow, or rules to enforce.",
     "addPrimary": "Add primary instruction",
     "or": "or",
     "selectExisting": "select existing",
@@ -788,7 +788,7 @@
     "connStatInUse": "In use",
     "connAgentCount": "Agents: {n}",
     "editStarters": "Edit conversation starters",
-    "editStartersDesc": "Short prompts users can click to start a conversation with this agent.",
+    "editStartersDesc": "Short prompts users can click to start a session with this agent.",
     "starterN": "Starter {n}",
     "remove": "Remove",
     "starterTitlePlaceholder": "Title",
@@ -896,28 +896,28 @@
     "pushToGitDisabledTip": "Turn on write access in the repository settings to push"
   },
   "commandPalette": {
-    "placeholder": "Search reports, agents, instructions…",
+    "placeholder": "Search sessions, agents, instructions…",
     "actions": "Actions",
-    "newReport": "New report",
-    "newReportWithQuery": "New report “{query}”",
+    "newReport": "New session",
+    "newReportWithQuery": "New session “{query}”",
     "newInstruction": "New instruction",
     "newInstructionWithQuery": "New instruction “{query}”",
     "suggestInstruction": "Suggest instruction",
     "suggestInstructionWithQuery": "Suggest instruction “{query}”",
     "suggestionHint": "sent for review",
-    "reports": "Recent reports",
+    "reports": "Recent sessions",
     "agents": "Agents",
     "instructions": "Instructions",
     "emptyLabel": "Start typing to search",
     "emptyQueryLabel": "No results found",
     "prompts": "Prompts",
-    "placeholderInReport": "Search this report, reports, agents, instructions…",
-    "inThisReport": "In this report",
-    "reportScopeHint": "Type report: to search only this report",
-    "reportPrefix": "report:",
+    "placeholderInReport": "Search this session, sessions, agents, instructions…",
+    "inThisReport": "In this session",
+    "reportScopeHint": "Type session: to search only this session",
+    "reportPrefix": "session:",
     "tabs": {
       "all": "All",
-      "reports": "Reports",
+      "reports": "Sessions",
       "agents": "Agents",
       "instructions": "Instructions",
       "dashboards": "Dashboards"
@@ -965,7 +965,7 @@
   },
   "nav": {
     "home": "Home",
-    "reports": "Reports",
+    "reports": "Sessions",
     "dashboards": "Dashboards",
     "dataSources": "Data Sources",
     "data": "Data",
@@ -988,7 +988,7 @@
     "context": "Agent",
     "noAgents": "No agents",
     "allAgents": "All Agents",
-    "newReport": "New report",
+    "newReport": "New session",
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
     "resizeSidebar": "Resize sidebar",
@@ -1042,7 +1042,7 @@
         "body_proposed": "Proposed instruction change awaiting review."
       },
       "share_conversation": {
-        "title": "{actor} shared a conversation with you",
+        "title": "{actor} shared a session with you",
         "body": "{actor} shared \"{report}\" with you."
       },
       "share_artifact": {
@@ -1069,7 +1069,7 @@
       },
       "prompt_run_for": {
         "title": "{actor} ran '{prompt}' for you",
-        "body": "{actor} ran the prompt '{prompt}' for you. Open the report to see the results."
+        "body": "{actor} ran the prompt '{prompt}' for you. Open the session to see the results."
       },
       "automation_failed": {
         "title": "\"{name}\" failed"
@@ -1178,7 +1178,7 @@
     },
     "checkin": {
       "badge": "Follow-up",
-      "openReport": "Open report",
+      "openReport": "Open session",
       "assistantFallback": "AI Analyst"
     },
     "filterAgents": "Agents",
@@ -1305,7 +1305,7 @@
         "willLose": "After its next refresh, \"{query}\" will be missing: {columns}.",
         "stepLost": "#. A column the dashboard shows today will be missing. Ask me whether to drop it from the dashboard or compute it another way; do not decide alone.",
         "currentCode": "Its code now (\"{entity}\"):",
-        "stepDraft": "#. Your changes in this conversation stay a draft: the published dashboard does not change until someone publishes it. Don't publish."
+        "stepDraft": "#. Your changes in this session stay a draft: the published dashboard does not change until someone publishes it. Don't publish."
       },
       "notUpdating": "Not updating",
       "connection": {
@@ -1379,14 +1379,14 @@
       "colsRemoved": "removed columns {cols}",
       "typeChanged": "{col} changed type from {from} to {to}",
       "lowConfidence": "These questions to this agent got low-scored answers:\n{examples}\n\nFind what is missing or unclear in the instructions and suggest instructions that close these gaps.",
-      "lowConfidenceGeneric": "{n} answers on this agent were scored below 3/5 in the past week. Review recent conversations, find what is missing or unclear in the instructions, and suggest instructions that close these gaps.",
+      "lowConfidenceGeneric": "{n} answers on this agent were scored below 3/5 in the past week. Review recent sessions, find what is missing or unclear in the instructions, and suggest instructions that close these gaps.",
       "slow": "These data queries on this agent ran slowly:\n{examples}\n\nFind the common cause and suggest guardrail instructions (for example, require a filter or avoid full scans) so queries stay fast.",
       "slowGeneric": "Data queries on this agent have been running slowly. Find the common cause and suggest guardrail instructions (for example, require a filter or avoid full scans) so queries stay fast.",
       "slowLine": "{q} ({s}s)",
       "error": "These data queries on this agent failed:\n{examples}\n\nFind the cause and suggest instructions so the agent writes valid queries.",
       "errorGeneric": "Data queries on this agent have been failing. Find the cause and suggest instructions so the agent writes valid queries.",
       "errorLine": "{q}: {error}",
-      "generic": "Review recent conversations on this agent and suggest instructions that improve its answers.",
+      "generic": "Review recent sessions on this agent and suggest instructions that improve its answers.",
       "schemaUnnamed": "This agent's connection schema changed. Go over the agent's instructions and saved queries that refer to changed tables or columns, and suggest updates so answers stay correct.",
       "more": "- …and {n} more changes"
     }
@@ -1492,14 +1492,14 @@
     "awaitingConfirmation": "Waiting for your confirmation",
     "placeholderCompact": "Ask for any data",
     "instructions": "Instructions",
-    "loadingReportContext": "Loading report context…",
+    "loadingReportContext": "Loading session context…",
     "dropFilesToUpload": "Drop files to upload",
     "viewDashboard": "View dashboard",
     "chat": "Chat",
     "training": "Training",
     "schedulePrompt": "Schedule a prompt",
     "selectModel": "Select Model",
-    "createReportFailed": "Couldn't create the report",
+    "createReportFailed": "Couldn't create the session",
     "untitled": "Untitled",
     "estimating": "Estimating…",
     "estimateUnavailable": "Estimate unavailable",
@@ -1638,7 +1638,7 @@
         },
         "allow_all": {
           "label": "Allow all",
-          "hint": "Tools set to ask run without asking, in this report only."
+          "hint": "Tools set to ask run without asking, in this session only."
         }
       },
       "unknown": {
@@ -1666,19 +1666,19 @@
     "failed": "Export failed"
   },
   "reports": {
-    "title": "Reports",
-    "subtitle": "Browse and manage your reports",
-    "newReport": "New report",
-    "searchPlaceholder": "Search reports…",
-    "myReports": "My reports",
+    "title": "Sessions",
+    "subtitle": "Browse and manage your sessions",
+    "newReport": "New session",
+    "searchPlaceholder": "Search sessions…",
+    "myReports": "My sessions",
     "sharedWithMe": "Shared with me",
     "actions": "Actions",
     "archive": "Archive",
     "archiveSelected": "Archive selected",
-    "archiveConfirm": "Are you sure you want to archive this report?",
-    "archiveConfirmBulk": "Archive {count} selected report(s)?",
+    "archiveConfirm": "Are you sure you want to archive this session?",
+    "archiveConfirmBulk": "Archive {count} selected session(s)?",
     "dashboardLabel": "Dashboard",
-    "conversationLabel": "Conversation",
+    "conversationLabel": "Session",
     "dashboardPrivate": "Dashboard (private)",
     "dashboardWithVisibility": "Dashboard: {visibility}",
     "filters": {
@@ -1745,25 +1745,25 @@
       "viaOauthApp": "Started through {name}"
     },
     "pagination": {
-      "showing": "Showing {from} to {to} of {total} reports",
+      "showing": "Showing {from} to {to} of {total} sessions",
       "rowsPerPage": "Rows per page",
       "page": "Page {page}"
     },
     "toasts": {
       "starFailed": "Failed to update star",
-      "failedFetch": "Failed to fetch reports",
-      "archived": "Report archived",
-      "archivedDesc": "Report archived successfully",
-      "archivedBulk": "Reports archived",
-      "archivedBulkDesc": "Archived {count} report(s)",
-      "archiveFailed": "Failed to archive report",
-      "archiveBulkFailed": "Failed to archive selected reports",
-      "createFailed": "Failed to create report"
+      "failedFetch": "Failed to fetch sessions",
+      "archived": "Session archived",
+      "archivedDesc": "Session archived successfully",
+      "archivedBulk": "Sessions archived",
+      "archivedBulkDesc": "Archived {count} session(s)",
+      "archiveFailed": "Failed to archive session",
+      "archiveBulkFailed": "Failed to archive selected sessions",
+      "createFailed": "Failed to create session"
     },
-    "empty": "No reports found",
+    "empty": "No sessions found",
     "emptyHint": "Try adjusting your filters or search term",
-    "sharedEmpty": "No shared reports",
-    "sharedEmptyHint": "Reports other people share with you will appear here.",
+    "sharedEmpty": "No shared sessions",
+    "sharedEmptyHint": "Sessions other people share with you will appear here.",
     "allDashboards": "All dashboards",
     "allModes": "All modes",
     "allSchedules": "All schedules",
@@ -1809,12 +1809,12 @@
       "unstar": "Remove from favorites",
       "delete": "Delete"
     },
-    "renameTitle": "Rename report",
-    "renamePlaceholder": "Report title",
-    "deleteTitle": "Delete report?",
-    "deleteBody": "This will permanently delete this report. This action cannot be undone.",
+    "renameTitle": "Rename session",
+    "renamePlaceholder": "Session title",
+    "deleteTitle": "Delete session?",
+    "deleteBody": "This will permanently delete this session. This action cannot be undone.",
     "viewAll": "View all",
-    "rowActions": "Report actions",
+    "rowActions": "Session actions",
     "status": {
       "waitingForYou": "Waiting for your input",
       "running": "Running",
@@ -1864,26 +1864,26 @@
     "newProject": "New project",
     "createTitle": "Create project",
     "create": "Create",
-    "createHint": "Projects group reports into a folder you can share with teammates later.",
+    "createHint": "Projects group sessions into a folder you can share with teammates later.",
     "namePlaceholder": "Project name",
     "renameTitle": "Rename project",
     "deleteTitle": "Delete project?",
-    "deleteBody": "Deleting this project archives its reports and stops their scheduled tasks. Data is kept, but the reports disappear from all lists.",
-    "deleteImpact": "This will archive {reports} reports and {dashboards} dashboards, stop {automations} automations, and unlink {files} files. Data is kept, but the reports disappear from all lists and collaborators lose access.",
+    "deleteBody": "Deleting this project archives its sessions and stops their scheduled tasks. Data is kept, but the sessions disappear from all lists.",
+    "deleteImpact": "This will archive {reports} sessions and {dashboards} dashboards, stop {automations} automations, and unlink {files} files. Data is kept, but the sessions disappear from all lists and collaborators lose access.",
     "moveToProject": "Move to project",
     "dropHint": "Drop on a project",
     "movedTo": "Moved to {name}",
     "removeFromProject": "Remove from project",
     "removedFromProject": "Removed from project",
-    "removeImpact": "This report moves back to your personal list.",
-    "removeImpactShared": "Members of this project will lose access to this report. Only you and anyone you've shared it with directly will keep it.",
+    "removeImpact": "This session moves back to your personal list.",
+    "removeImpactShared": "Members of this project will lose access to this session. Only you and anyone you've shared it with directly will keep it.",
     "empty": "New project",
-    "moveNoProjects": "Create a project to organize your reports into folders.",
-    "moveShareDisclosure": "Moving a report into a shared project lets its members view the report.",
+    "moveNoProjects": "Create a project to organize your sessions into folders.",
+    "moveShareDisclosure": "Moving a session into a shared project lets its members view it.",
     "sharedBadge": "Shared",
     "ownedBy": "by {name}",
-    "reportCount": "{count} report | {count} reports",
-    "emptyProject": "No reports in this project yet.",
+    "reportCount": "{count} session | {count} sessions",
+    "emptyProject": "No sessions in this project yet.",
     "noDashboards": "No dashboards in this project yet.",
     "notFound": "Project not found",
     "menu": {
@@ -1891,7 +1891,7 @@
       "delete": "Delete"
     },
     "tabs": {
-      "reports": "Reports",
+      "reports": "Sessions",
       "dashboards": "Dashboards",
       "settings": "Settings"
     },
@@ -1903,8 +1903,8 @@
       "defaultsTitle": "Default agents & files",
       "instructions": "Project instructions",
       "instructionsPlaceholder": "e.g. Always report revenue in EUR; fiscal year starts in February…",
-      "instructionsHint": "Injected into the AI context for every report in this project.",
-      "defaultsHint": "Copied onto every new report created in this project.",
+      "instructionsHint": "Injected into the AI context for every session in this project.",
+      "defaultsHint": "Copied onto every new session created in this project.",
       "defaultAgents": "Default agents",
       "defaultFiles": "Default files",
       "noAgents": "No agents in this workspace yet.",
@@ -1918,7 +1918,7 @@
     "share": {
       "button": "Share",
       "title": "Share project",
-      "hint": "Collaborators see every report in this project (read-only) and can fork them. They can edit, publish and share its dashboards.",
+      "hint": "Collaborators see every session in this project (read-only) and can fork them. They can edit, publish and share its dashboards.",
       "pickMember": "Choose a teammate…",
       "add": "Add",
       "roleOwner": "Owner",
@@ -1956,9 +1956,9 @@
       "allAccess": "All Access",
       "private": "Private",
       "orgShared": "Shared with org",
-      "reportsLabel": "Reports",
+      "reportsLabel": "Sessions",
       "allReports": "All Projects",
-      "withReports": "With reports",
+      "withReports": "With sessions",
       "emptyReports": "Empty",
       "clear": "Clear all"
     },
@@ -1967,13 +1967,13 @@
     }
   },
   "reportPrivacy": {
-    "lock": "Private conversation",
-    "lockHint": "This conversation used one of your personal connections. Monitoring shows other people that it ran, not what was said."
+    "lock": "Private session",
+    "lockHint": "This session used one of your personal connections. Monitoring shows other people that it ran, not what was said."
   },
   "traceModal": {
     "awaitingApproval": "waiting for approval",
     "title": "Agent Execution",
-    "reportId": "Report ID: {id}",
+    "reportId": "Session ID: {id}",
     "total": "Total {duration}",
     "aiScoring": "AI Scoring",
     "instructions": "Instructions",
@@ -1985,7 +1985,7 @@
     "exec": "Exec",
     "selectItem": "Select an item from the tree to view details",
     "tabs": {
-      "conversation": "Conversation",
+      "conversation": "Session",
       "timeline": "Timeline",
       "details": "Details"
     },
@@ -2020,7 +2020,7 @@
     "analysisMarkedComplete": "Analysis marked complete.",
     "block": "Block",
     "tokensCount": "{count} tokens",
-    "llmUsageTooltip": "LLM usage for this conversation",
+    "llmUsageTooltip": "LLM usage for this session",
     "turnTokensTooltip": "Planner LLM tokens for this turn",
     "tokensInOut": "in {input} / out {output}",
     "tokensIn": "In",
@@ -2085,10 +2085,10 @@
       "reason": {
         "disabled": "setting off",
         "pending_exists_user": "user already has one pending",
-        "pending_exists_report": "report already has one pending",
+        "pending_exists_report": "session already has one pending",
         "weekly_cap": "weekly limit reached",
         "org_daily_cap": "org daily limit reached",
-        "report_deleted": "report deleted",
+        "report_deleted": "session deleted",
         "access_lost": "access lost",
         "judge_skip": "judge skipped",
         "run_failed": "run failed",
@@ -2122,7 +2122,7 @@
     "export": {
       "button": "Export",
       "turnJson": "Download this turn (JSON)",
-      "conversationJson": "Download conversation (JSON)",
+      "conversationJson": "Download session (JSON)",
       "copyTurn": "Copy this turn as JSON",
       "copied": "Trace JSON copied to clipboard",
       "failed": "Couldn't export the trace"
@@ -2136,7 +2136,7 @@
       "revealHint": "Shows this run's content and writes an audit entry",
       "revealed": "Revealed until you close this window. The reveal was written to the audit log.",
       "revealFailed": "Couldn't reveal this run.",
-      "conversationTitle": "Private conversation"
+      "conversationTitle": "Private session"
     },
     "contextColumns": {
       "ofTotal": "{shown} of {total} columns",
@@ -2192,11 +2192,11 @@
     "sidebar": "Sidebar",
     "openSidebar": "Open Sidebar",
     "closeSidebar": "Close Sidebar",
-    "loadingReport": "Loading report…",
-    "reportNotFound": "Report not found",
-    "backToReports": "Back to reports",
+    "loadingReport": "Loading session…",
+    "reportNotFound": "Session not found",
+    "backToReports": "Back to sessions",
     "loadingOlderMessages": "Loading older messages…",
-    "yourConversation": "Your conversation",
+    "yourConversation": "Your session",
     "summaryOfOriginal": "Summary of original analysis",
     "scheduledRun": "Scheduled run",
     "generationStopped": "Generation stopped",
@@ -2222,19 +2222,19 @@
     "rewindTooltip": "Go back to before this prompt: remove it and everything after it",
     "rewindBusyTooltip": "Available when the current response finishes",
     "rewindConfirmTitle": "Rewind to before this prompt?",
-    "rewindConfirmBody": "This removes 1 message (this prompt) from the conversation and from the agent's context. | This removes {n} messages (this prompt and everything after it) from the conversation and from the agent's context.",
+    "rewindConfirmBody": "This removes 1 message (this prompt) from the session and from the agent's context. | This removes {n} messages (this prompt and everything after it) from the session and from the agent's context.",
     "rewindConfirmKeeps": "Widgets, queries and dashboards built in those messages are kept.",
     "rewindConfirmMemories": "1 memory saved from these messages is kept. You can manage your memories in your profile. | {n} memories saved from these messages are kept. You can manage your memories in your profile.",
     "rewindConfirmPrefill": "The prompt's text goes back into the prompt box so you can edit and resend it. Mentions and attached files aren't restored.",
     "rewindConfirmAction": "Rewind",
     "rewindDone": "Rewound. Edit the prompt and send it again.",
-    "rewindFailed": "Could not rewind the conversation",
+    "rewindFailed": "Could not rewind the session",
     "steered": "Steered",
     "steeringApplied": "Steering applied",
     "steerQueuedFallback": "The run just finished — your message was queued instead",
     "jumpToLatest": "Jump to latest",
     "turnNavigator": {
-      "label": "Conversation map",
+      "label": "Session map",
       "jumpTo": "Jump to message {n} of {total}: {text}",
       "noResponse": "No response yet"
     },
@@ -2258,7 +2258,7 @@
         "standard": "Standard",
         "wide": "Wide"
       },
-      "scopeHint": "Applies to your conversations in this browser."
+      "scopeHint": "Applies to your sessions in this browser."
     },
     "readMore": "Read more",
     "showLess": "Show less",
@@ -2742,8 +2742,8 @@
         "contextShared": "The app shared what you selected with the assistant."
       },
       "viaAgent": "Via {name}",
-      "allowForReport": "Allow for this report",
-      "allowForReportHint": "Don't ask again for this tool in this report",
+      "allowForReport": "Allow for this session",
+      "allowForReportHint": "Don't ask again for this tool in this session",
       "decidedBy": {
         "allowAll": {
           "allowed": "Run without asking (Allow all)",
@@ -2758,8 +2758,8 @@
           "refused": "Refused by the safety blocklist"
         },
         "rememberedReport": {
-          "allowed": "Allowed for this report",
-          "refused": "Denied for this report"
+          "allowed": "Allowed for this session",
+          "refused": "Denied for this session"
         },
         "unattended": {
           "allowed": "Allowed by the setting for unattended runs",
@@ -3177,7 +3177,7 @@
       "pages": "pages {shown}",
       "pagesOfTotal": "pages {shown} / {total}",
       "pathLabel": "Path:",
-      "attachedAsSessionFile": "Attached to this conversation as session file",
+      "attachedAsSessionFile": "Attached to this session as a file",
       "showPagePreviews": "Show page previews ({n})"
     },
     "submitList": {
@@ -3393,12 +3393,12 @@
       "glob": "Wildcard pattern",
       "hint": "Rules match full commands in this working directory. Prefix allows exclude shell operators and expansion.",
       "always": "Always allow matching",
-      "session": "Allow for this report (8 hours)",
+      "session": "Allow for this session (8 hours)",
       "mine": "My shell rules",
       "override": "These rules apply only to you. Connection-wide Always allow or Always deny takes precedence.",
       "save": "Save rules",
       "failed": "Could not load or save rules. Check the JSON and try again.",
-      "sessionHint": "Runs matching commands in this report without asking for the next 8 hours."
+      "sessionHint": "Runs matching commands in this session without asking for the next 8 hours."
     },
     "readReport": {
       "window": "messages {start}–{end} / {total}",
@@ -3454,7 +3454,7 @@
       "network": "Network",
       "language": "Language",
       "packages": "Packages",
-      "inputs": "Report files",
+      "inputs": "Session files",
       "inputFiles": "{count} file copied in | {count} files copied in",
       "timeLimit": "Time limit",
       "code": "Code",
@@ -3472,7 +3472,7 @@
       "openFile": "Open {name}",
       "downloadFile": "Download {name}",
       "downloadFailed": "The file could not be downloaded.",
-      "skipped": "Not saved to the report",
+      "skipped": "Not saved to the session",
       "run": {
         "awaiting": "Waiting for your approval",
         "running": "Running",
@@ -3499,7 +3499,7 @@
         "resumed": "Resumed",
         "deletion": "Deletion scheduled",
         "background": "Processes left running",
-        "filesRestored": "Report files put back"
+        "filesRestored": "Session files put back"
       },
       "create": {
         "running": "Creating the sandbox",
@@ -3511,7 +3511,7 @@
       "status": {
         "running": "Checking the sandbox",
         "exists": "Checked the sandbox",
-        "none": "This report has no sandbox yet",
+        "none": "This session has no sandbox yet",
         "failed": "Could not check the sandbox",
         "cancelled": "Sandbox check cancelled"
       },
@@ -3533,8 +3533,8 @@
       },
       "confirm": {
         "runTitle": "Run this in the sandbox?",
-        "deleteTitle": "Delete this report's sandbox?",
-        "deleteHint": "Its files and installed packages are removed. Files already saved to the report are kept.",
+        "deleteTitle": "Delete this session's sandbox?",
+        "deleteHint": "Its files and installed packages are removed. Files already saved to the session are kept.",
         "allow": "Allow",
         "deny": "Deny",
         "delete": "Delete",
@@ -3854,16 +3854,16 @@
       "manage_entities": "Define tables, metrics and terms, on every agent",
       "manage_evals": "Create and run quality checks, on every agent",
       "view_code": "See the SQL and Python agents write",
-      "run_custom_code": "Edit and run code in reports",
+      "run_custom_code": "Edit and run code in sessions",
       "manage_members": "Invite people and change their roles",
       "manage_service_accounts": "Create API keys",
       "manage_settings": "Change organization settings",
       "manage_llm": "Configure LLM providers and models",
       "view_audit_logs": "See who did what, and when",
       "manage_identity_providers": "Configure single sign-on",
-      "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them.",
+      "access_workspace": "Open the workspace itself: home, sessions, agents. Without it, a member only has the apps shared with them.",
       "access_api": "Use BOW from an application with an API key or OAuth token, as a member would. In the browser they still see only the apps shared with them.",
-      "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
+      "create_broadcasts": "Prepare broadcasts and their samples from sessions they own",
       "send_broadcasts": "Approve and send broadcasts they can edit",
       "manage_broadcasts": "See, edit, approve and pause every broadcast",
       "create_harnesses": "Create harnesses and manage the ones they created",
@@ -4355,15 +4355,15 @@
           "autoLinkEnabled": "Auto-link enabled",
           "autoLinkDisabled": "Auto-link disabled",
           "failedToUpdateSetting": "Failed to update setting",
-          "sessionStalenessTitle": "Conversation session",
+          "sessionStalenessTitle": "Session window",
           "hoursSuffix": "hours",
-          "sessionStalenessSaved": "Conversation session window updated",
+          "sessionStalenessSaved": "Session window updated",
           "sessionStalenessInvalid": "Enter a whole number between 1 and 720 hours",
-          "announceNewReportTitle": "New conversation announcement",
-          "announceNewReportLabel": "Announce new conversation reports",
-          "announceNewReportDesc": "When a message starts a new conversation report, reply with an \"I've started a new conversation report\" message linking to it. Turn off to skip that message.",
-          "announceNewReportEnabled": "New report announcement enabled",
-          "announceNewReportDisabled": "New report announcement disabled",
+          "announceNewReportTitle": "New session announcement",
+          "announceNewReportLabel": "Announce new sessions",
+          "announceNewReportDesc": "When a message starts a new session, reply with an \"I've started a new session\" message linking to it. Turn off to skip that message.",
+          "announceNewReportEnabled": "New session announcement enabled",
+          "announceNewReportDisabled": "New session announcement disabled",
           "loading": "Loading…",
           "reverifyTitle": "Re-verification",
           "reverifyNever": "Linked people are never asked to sign in again.",
@@ -4430,7 +4430,7 @@
           "disconnectedToast": "Teams disconnected",
           "disconnectedToastDesc": "Microsoft Teams integration disconnected",
           "failedDisconnect": "Failed to disconnect Teams",
-          "sessionStalenessDesc": "How long a 1:1 chat keeps continuing in the same conversation report. Messages after this window start a fresh report (sending \"new\" starts one immediately). Default: 120 hours (5 days)."
+          "sessionStalenessDesc": "How long a 1:1 chat keeps continuing in the same session. Messages after this window start a fresh session (sending \"new\" starts one immediately). Default: 120 hours (5 days)."
         },
         "whatsapp": {
           "title": "WhatsApp Integration",
@@ -4462,7 +4462,7 @@
           "disconnectedToast": "WhatsApp disconnected",
           "disconnectedToastDesc": "WhatsApp integration disconnected",
           "failedDisconnect": "Failed to disconnect WhatsApp",
-          "sessionStalenessDesc": "How long a chat keeps continuing in the same conversation report. Messages after this window start a fresh report (sending \"new\" starts one immediately). Default: 24 hours.",
+          "sessionStalenessDesc": "How long a chat keeps continuing in the same session. Messages after this window start a fresh session (sending \"new\" starts one immediately). Default: 24 hours.",
           "numbersTitle": "Connected numbers",
           "addNumber": "Connect a number",
           "addNumberTitle": "Connect another number",
@@ -4528,7 +4528,7 @@
           "disconnectedToast": "Google Chat disconnected",
           "disconnectedToastDesc": "Google Chat integration disconnected",
           "failedDisconnect": "Failed to disconnect Google Chat",
-          "sessionStalenessDesc": "How long a direct message keeps continuing in the same conversation report. Messages after this window start a fresh report (sending \"new\" starts one immediately). Default: 120 hours (5 days)."
+          "sessionStalenessDesc": "How long a direct message keeps continuing in the same session. Messages after this window start a fresh session (sending \"new\" starts one immediately). Default: 120 hours (5 days)."
         },
         "email": {
           "title": "AI Mailbox",
@@ -4602,7 +4602,7 @@
         },
         "oauth": {
           "title": "OAuth apps",
-          "subtitle": "Let your own apps securely create reports, run the AI analyst, or connect through MCP on behalf of signed-in users.",
+          "subtitle": "Let your own apps securely create sessions, run the AI analyst, or connect through MCP on behalf of signed-in users.",
           "noneYet": "No OAuth apps yet",
           "copyClientId": "Copy Client ID",
           "editRedirectUris": "Edit redirect URIs",
@@ -4641,7 +4641,7 @@
           "appNamePlaceholder": "e.g. Acme Insights",
           "scopes": "Access surfaces",
           "appScope": "BOW app",
-          "appScopeDesc": "Reports, completions, artifacts, and the rest of the BOW API.",
+          "appScopeDesc": "Sessions, completions, artifacts, and the rest of the BOW API.",
           "mcpScope": "MCP tools",
           "mcpScopeDesc": "The MCP endpoint for AI assistants and tool clients.",
           "scopesRequired": "Select at least one access surface.",
@@ -4678,7 +4678,7 @@
           "authorizationTitle": "Authorize access",
           "wantsAccess": "{name} wants to access your BOW account.",
           "permissionsRequested": "Permissions requested",
-          "appPermission": "Create and read reports, run completions, and use artifacts under your existing BOW permissions.",
+          "appPermission": "Create and read sessions, run completions, and use artifacts under your existing BOW permissions.",
           "mcpPermission": "Use the MCP tool surface under your existing BOW permissions.",
           "deny": "Deny",
           "approve": "Approve",
@@ -4806,12 +4806,12 @@
       "remove": "Remove",
       "verified": "Verified",
       "unverified": "Unverified",
-      "revokeSessions": "Revoke sessions",
+      "revokeSessions": "Revoke sign-in sessions",
       "confirmRevokeSessions": "Sign {name} out of BOW on all devices and connected OAuth apps, across all organizations. They must sign in again. Their account and data are kept. This does not sign them out of Microsoft.",
-      "sessionsRevoked": "Sessions revoked",
-      "failedToRevokeSessions": "Could not revoke sessions",
+      "sessionsRevoked": "Sign-in sessions revoked",
+      "failedToRevokeSessions": "Could not revoke sign-in sessions",
       "confirmRemove": "Are you sure you want to remove {name} from this organization?",
-      "confirmRemoveAndDeactivate": "Are you sure you want to remove {name} from this organization? They will no longer be able to sign in. Their reports and history are kept, and re-inviting them restores access.",
+      "confirmRemoveAndDeactivate": "Are you sure you want to remove {name} from this organization? They will no longer be able to sign in. Their sessions and history are kept, and re-inviting them restores access.",
       "failedToRemove": "Failed to remove member",
       "successRemoved": "Successfully removed {name}",
       "failedToInvite": "Failed to invite member",
@@ -5213,7 +5213,7 @@
       "sections": {
         "data": {
           "title": "Data access & privacy",
-          "description": "What the AI can see and bring into a conversation"
+          "description": "What the AI can see and bring into a session"
         },
         "capabilities": {
           "title": "Agent capabilities",
@@ -5241,7 +5241,7 @@
         },
         "retention": {
           "title": "Data retention",
-          "description": "Delete old reports, dashboards and files for good"
+          "description": "Delete old sessions, dashboards and files for good"
         },
         "other": {
           "title": "Other",
@@ -5298,7 +5298,7 @@
         },
         "model_training": {
           "name": "Model training (Preview)",
-          "description": "Train models from reviewed conversations, compare results and assign models to agents or folders."
+          "description": "Train models from reviewed sessions, compare results and assign models to agents or folders."
         },
         "enable_training_mode": {
           "name": "Training Mode",
@@ -5374,15 +5374,15 @@
         },
         "agent_roster_top_k": {
           "name": "Agent roster top K",
-          "description": "When a report has many agents, how many appear as full roster lines in the AI context (ranked by the asker's recent usage; the rest are listed by name only in a more_agents tail). Clamped to 1-100."
+          "description": "When a session has many agents, how many appear as full roster lines in the AI context (ranked by the asker's recent usage; the rest are listed by name only in a more_agents tail). Clamped to 1-100."
         },
         "allow_forks": {
           "name": "Allow Forks",
-          "description": "Allow users to fork published reports into their own workspace"
+          "description": "Allow users to fork published sessions into their own workspace"
         },
         "allow_public_sharing": {
           "name": "Public link sharing",
-          "description": "Allow dashboards and conversations to be shared with anyone who has the link, including people outside the organization. When off, links that are already public only open for signed-in members of this organization; turning it back on restores them."
+          "description": "Allow dashboards and sessions to be shared with anyone who has the link, including people outside the organization. When off, links that are already public only open for signed-in members of this organization; turning it back on restores them."
         },
         "allow_admin_private_content": {
           "name": "Full admins can view private content",
@@ -5390,7 +5390,7 @@
         },
         "enforce_private_connectors": {
           "name": "Keep personal connectors private in Monitoring",
-          "description": "Personal connectors (a mailbox, chat, drive or app that each person signs in to themselves) start private: Monitoring shows other people that a conversation ran, not what it said. Turn this on to enforce that for every personal connector and lock the setting on each connection. Conversations that already used one become private too."
+          "description": "Personal connectors (a mailbox, chat, drive or app that each person signs in to themselves) start private: Monitoring shows other people that a session ran, not what it said. Turn this on to enforce that for every personal connector and lock the setting on each connection. Sessions that already used one become private too."
         },
         "mcp_enabled": {
           "name": "MCP",
@@ -5414,7 +5414,7 @@
         },
         "mcp_create_data_preview_rows": {
           "name": "MCP data preview rows",
-          "description": "How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000."
+          "description": "How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the session; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000."
         },
         "llm_preview_max_cell_chars": {
           "name": "Max characters per cell for the agent",
@@ -5426,7 +5426,7 @@
         },
         "enable_load_step": {
           "name": "Reuse prior steps (load_step)",
-          "description": "Let generated code reuse a prior step's results in this report via load_step instead of re-querying. When off, load_step is neither advertised to the agent nor available at runtime."
+          "description": "Let generated code reuse a prior step's results in this session via load_step instead of re-querying. When off, load_step is neither advertised to the agent nor available at runtime."
         },
         "enable_ml_training": {
           "name": "Machine learning (scikit-learn)",
@@ -5458,7 +5458,7 @@
         },
         "enable_agent_notes": {
           "name": "Agent Notes",
-          "description": "Let the agent keep per-report working notes (a scratchpad) it writes and reads while answering — plans, findings, and todos. Notes are shown in the report but are not shared knowledge. When off, the note tools are hidden and notes are not injected into context."
+          "description": "Let the agent keep per-session working notes (a scratchpad) it writes and reads while answering — plans, findings, and todos. Notes are shown in the session but are not shared knowledge. When off, the note tools are hidden and notes are not injected into context."
         },
         "enable_user_memory": {
           "name": "User memory",
@@ -5481,8 +5481,8 @@
           "description": "The agent reads only the smart instructions it needs, instead of loading every match."
         },
         "allow_report_webhooks": {
-          "name": "Report Webhooks",
-          "description": "Allow external systems (GitHub, Jira, generic services) to send events to reports via inbound webhooks. Master switch for the whole feature."
+          "name": "Session Webhooks",
+          "description": "Allow external systems (GitHub, Jira, generic services) to send events to sessions via inbound webhooks. Master switch for the whole feature."
         },
         "max_webhooks": {
           "name": "Max webhooks",
@@ -5498,11 +5498,11 @@
         },
         "file_retention_days": {
           "name": "File retention (days)",
-          "description": "Delete files older than this many days, for good, every night. Files used by a dashboard, files in an agent or project library, and uploads that feed a scheduled report are kept. Empty keeps files forever."
+          "description": "Delete files older than this many days, for good, every night. Files used by a dashboard, files in an agent or project library, and uploads that feed a scheduled session are kept. Empty keeps files forever."
         },
         "report_retention_days": {
-          "name": "Report retention (days)",
-          "description": "Enterprise. Delete reports nobody has used for this many days, for good, every night: every message, agent run, tool call, query and result, and files nothing else uses. Scheduled, shared and published reports, and reports with a live dashboard, are kept. Empty keeps reports forever."
+          "name": "Session retention (days)",
+          "description": "Enterprise. Delete sessions nobody has used for this many days, for good, every night: every message, agent run, tool call, query and result, and files nothing else uses. Scheduled, shared and published sessions, and sessions with a live dashboard, are kept. Empty keeps sessions forever."
         },
         "artifact_retention_days": {
           "name": "Dashboard retention (days)",
@@ -5522,7 +5522,7 @@
         },
         "enable_agent_checkins": {
           "name": "Agent check-ins",
-          "description": "Let the agent follow up on its own after a conversation when something is worth revisiting (e.g. after a data refresh). Follow-ups run as the user in the same report and notify them only when something meaningful changed."
+          "description": "Let the agent follow up on its own after a session when something is worth revisiting (e.g. after a data refresh). Follow-ups run as the user in the same session and notify them only when something meaningful changed."
         },
         "checkins_max_per_user_per_week": {
           "name": "Check-ins per user per week",
@@ -5562,7 +5562,7 @@
         },
         "sub_agent_concurrency": {
           "name": "Concurrent sub-agents",
-          "description": "How many sub-agents of one report may run at the same time. Sub-agents beyond the cap wait inside their wave. Clamped to 1-6."
+          "description": "How many sub-agents of one session may run at the same time. Sub-agents beyond the cap wait inside their wave. Clamped to 1-6."
         },
         "sub_agent_max_per_wave": {
           "name": "Max sub-agents per wave",
@@ -5570,7 +5570,7 @@
         },
         "sub_agent_model": {
           "name": "Sub-agent model",
-          "description": "Model sub-agents plan on. 'auto' = the same model as the main conversation (the report's model when one is set); 'small' forces the small default model; or a model id from the LLM page."
+          "description": "Model sub-agents plan on. 'auto' = the same model as the main agent (the session's model when one is set); 'small' forces the small default model; or a model id from the LLM page."
         },
         "sub_agent_allow_model_override": {
           "name": "Allow sub-agent model override",
@@ -5598,7 +5598,7 @@
         },
         "enable_sandbox_lists": {
           "name": "Write to Agent Lists from code",
-          "description": "Let generated code submit rows to the conversation's Agent Lists. Rows are checked as they are submitted and saved only after the run succeeds, so a failed or retried run writes nothing. Only the counts reach the model."
+          "description": "Let generated code submit rows to the session's Agent Lists. Rows are checked as they are submitted and saved only after the run succeeds, so a failed or retried run writes nothing. Only the counts reach the model."
         },
         "sandbox_lists_max_rows": {
           "name": "Max list rows per code run",
@@ -5618,7 +5618,7 @@
         },
         "sandbox_llm_cache_days": {
           "name": "Keep LLM answers (days)",
-          "description": "How long answers are kept so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than report retention. 0 keeps them in memory only. 0 to 3,650."
+          "description": "How long answers are kept so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than session retention. 0 keeps them in memory only. 0 to 3,650."
         },
         "default_decision_model_id": {
           "name": "Default decision model",
@@ -5710,7 +5710,7 @@
         },
         "broadcast_require_source_access": {
           "name": "Recipients need data access",
-          "description": "Only send to members who can use the report's agents."
+          "description": "Only send to members who can use the session's agents."
         },
         "context_profile": {
           "name": "Context profile",
@@ -5722,11 +5722,11 @@
         },
         "enable_background_tools": {
           "name": "Background tool runs",
-          "description": "Lets a long step (such as a slow query) keep running in the background while the conversation goes on. The agent picks up the result when it finishes; in the app, a step that runs over a minute offers \"Run in background\"."
+          "description": "Lets a long step (such as a slow query) keep running in the background while the session goes on. The agent picks up the result when it finishes; in the app, a step that runs over a minute offers \"Run in background\"."
         },
         "background_tools_max_per_report": {
-          "name": "Background steps per report",
-          "description": "How many steps may run in the background at once in one report (1–20). Beyond this, a step runs inline as usual."
+          "name": "Background steps per session",
+          "description": "How many steps may run in the background at once in one session (1–20). Beyond this, a step runs inline as usual."
         },
         "background_tools_max_per_org": {
           "name": "Background steps per organization",
@@ -5762,7 +5762,7 @@
         },
         "decision_pick_agents": {
           "name": "Pick agents",
-          "description": "Focus the conversation on the agents the request needs. Once a turn applies only while no agent is focused. Every step can also add an agent the work turns out to need, and never removes one."
+          "description": "Focus the session on the agents the request needs. Once a turn applies only while no agent is focused. Every step can also add an agent the work turns out to need, and never removes one."
         },
         "decision_load_instructions": {
           "name": "Load instructions",
@@ -5799,15 +5799,15 @@
       },
       "retention": {
         "keepForever": "Keep forever",
-        "warning": "Retention deletes for good. Deleted reports, dashboards and files cannot be restored.",
-        "preview": "Tonight's run would delete {reports} reports, {artifacts} dashboards and {files} files.",
+        "warning": "Retention deletes for good. Deleted sessions, dashboards and files cannot be restored.",
+        "preview": "Tonight's run would delete {reports} sessions, {artifacts} dashboards and {files} files.",
         "previewNone": "Tonight's run would delete nothing.",
-        "enterpriseRequired": "Report and dashboard retention require an enterprise license. File retention is available on every edition."
+        "enterpriseRequired": "Session and dashboard retention require an enterprise license. File retention is available on every edition."
       },
       "permissionMode": {
         "title": "Tool permission mode",
-        "description": "How the agent decides whether to run connection tools and remote shell commands. Users pick a mode per report in the prompt box; disabled and denied tools, and the built-in safety blocklist, apply in every mode.",
-        "defaultMode": "Default mode for new reports",
+        "description": "How the agent decides whether to run connection tools and remote shell commands. Users pick a mode per session in the prompt box; disabled and denied tools, and the built-in safety blocklist, apply in every mode.",
+        "defaultMode": "Default mode for new sessions",
         "unattended": "Runs nobody is watching",
         "unattendedOptions": {
           "refuse": "Refuse",
@@ -5820,7 +5820,7 @@
           "allow": "Tools that would ask run in scheduled, webhook and API runs. Chats on other channels still skip them."
         },
         "allowAll": "Allow \"Allow all\"",
-        "allowAllDescription": "Let users turn off approval prompts for a report, or make it the default for new reports. It applies only to the report owner's own runs while they watch.",
+        "allowAllDescription": "Let users turn off approval prompts for a session, or make it the default for new sessions. It applies only to the session owner's own runs while they watch.",
         "judgeModel": "Model for Auto decisions",
         "judgeModelHint": "Automatic uses the default decision model, else the router's decision model when routing uses one, else the small default model.",
         "judgeModelOptions": {
@@ -5947,7 +5947,7 @@
       "autoRouterHow1": "When a user doesn't pick a model, each request starts on the small (cheap) model.",
       "autoRouterHow2": "The agent escalates to a stronger model only when the task needs it — the choice propagates to code generation too.",
       "autoRouterHow3": "Add routing guidance to a model below to make it an escalation target and steer when it is used.",
-      "autoRouterHow4": "Explicit model picks and report-pinned models always bypass routing.",
+      "autoRouterHow4": "Explicit model picks and session-pinned models always bypass routing.",
       "costEditTooltip": "Click to edit input / output price per million tokens (USD).",
       "costInput": "Input",
       "costOutput": "Output",
@@ -6358,7 +6358,7 @@
     "piiTab": "PII Protection",
     "pii": {
       "title": "PII Protection",
-      "subtitle": "Redact personal data from prompts before they are sent to an LLM provider. Rules run on the user's prompt and the data the agent reads: query results, data previews, uploaded file text and the conversation.",
+      "subtitle": "Redact personal data from prompts before they are sent to an LLM provider. Rules run on the user's prompt and the data the agent reads: query results, data previews, uploaded file text and the session's messages.",
       "enterpriseTitle": "Enterprise feature",
       "enterpriseBody": "PII protection is available on the Enterprise plan. Contact your administrator to enable it.",
       "masterLabel": "Enable PII protection",
@@ -6397,7 +6397,7 @@
       "defaultPolicy": "Default",
       "defaultPolicyNote": "Default applies to every provider without a policy of its own, and masks what people see in the app. It can't be renamed or deleted.",
       "redactContextLabel": "Also redact instructions and schemas",
-      "redactContextDesc": "Off: only the user's prompt and the data (query results, files, conversation) are redacted, and instructions, schemas and other agent context reach the model as written. On: everything is redacted.",
+      "redactContextDesc": "Off: only the user's prompt and the data (query results, files, session messages) are redacted, and instructions, schemas and other agent context reach the model as written. On: everything is redacted.",
       "customDescShared": "Define your own detectors once, with one or more patterns (regular expressions). Each policy chooses whether to use them and what they do.",
       "testFailed": "Test failed",
       "actionPseudonymize": "Hide from the model",
@@ -6497,7 +6497,7 @@
         "PH_PASSPORT": "Philippines passport number"
       },
       "agentsTitle": "Agent policies",
-      "agentsDesc": "Choose the policy each agent adds. An agent's policy applies to every request that includes the agent, including the other agents' data in the same chat, and even on an Exempt provider. When several policies apply, the strictest option for each rule wins.",
+      "agentsDesc": "Choose the policy each agent adds. An agent's policy applies to every request that includes the agent, including the other agents' data in the same session, and even on an Exempt provider. When several policies apply, the strictest option for each rule wins.",
       "defaultAgentPolicy": "Default for agents",
       "defaultAgentPolicyDesc": "Agents without their own choice use this policy.",
       "noAgents": "No agents yet.",
@@ -6533,7 +6533,7 @@
       "quotas": "Cap daily and monthly AI and data usage for members, groups and roles.",
       "models": "Connect LLM providers and choose which models your workspace can use.",
       "identityProvider": "Sync users, groups and profile details from your identity provider.",
-      "smtp": "The server that sends system emails — invites, report shares and scheduled-report results. When enabled, it overrides the server configured for this instance.",
+      "smtp": "The server that sends system emails — invites, session shares and scheduled-report results. When enabled, it overrides the server configured for this instance.",
       "sandboxSandboxes": "Every sandbox that exists right now: what it is running, what it uses, and the switches to stop it.",
       "sandboxComputes": "The places agent sandboxes run. Add a compute, test the connection, bootstrap it, then enable it.",
       "sandboxEnvironments": "Templates a sandbox starts from: image, resources, network policy and who may use it.",
@@ -6556,7 +6556,7 @@
         "globalTitle": "System email uses the globally configured SMTP server.",
         "globalDetail": "Enable a custom SMTP server below to send from your own relay instead.",
         "noneTitle": "No SMTP server is configured.",
-        "noneDetail": "Invites, report shares and scheduled-report emails are not being sent."
+        "noneDetail": "Invites, session shares and scheduled-report emails are not being sent."
       },
       "mailboxNoteTitle": "Not the AI mailbox.",
       "mailboxNote": "This server only sends system notifications. The AI analyst's replies always come from the separate AI Mailbox — configure them independently.",
@@ -6710,11 +6710,11 @@
       "updated": "Updated {when}",
       "loadFailed": "The sandboxes could not be loaded.",
       "emptyTitle": "No sandboxes right now",
-      "emptyHint": "A sandbox is created the first time an agent runs code in a report. It is listed here until it is deleted or it expires.",
-      "untitledReport": "Untitled report",
+      "emptyHint": "A sandbox is created the first time an agent runs code in a session. It is listed here until it is deleted or it expires.",
+      "untitledReport": "Untitled session",
       "noUser": "No user",
       "col": {
-        "report": "Report",
+        "report": "Session",
         "environment": "Environment",
         "runsOn": "Runs on",
         "state": "State",
@@ -6771,7 +6771,7 @@
       "delete": {
         "title": "Delete this sandbox?",
         "filesLost": "Every file in the sandbox is lost, along with the packages installed in it.",
-        "filesKept": "Files already saved to the report are kept.",
+        "filesKept": "Files already saved to the session are kept.",
         "runStopped": "A run in progress is stopped first.",
         "runInProgress": "A run is in progress right now. Deleting the sandbox stops it.",
         "confirm": "Delete sandbox"
@@ -6784,7 +6784,7 @@
         "noRuns": "Nothing has run in this sandbox yet.",
         "codeHidden": "Code and output are hidden because you do not have the permission to view code.",
         "exitCode": "exit code {code}",
-        "filesSaved": "{count} file saved to the report | {count} files saved to the report",
+        "filesSaved": "{count} file saved to the session | {count} files saved to the session",
         "nothingRecorded": "This run recorded no code or output.",
         "timeline": "Timeline",
         "noEvents": "Nothing recorded yet.",
@@ -6792,7 +6792,7 @@
         "memory": "Memory: {mb} MB",
         "disk": "Disk: {mb} MB",
         "fact": {
-          "report": "Report",
+          "report": "Session",
           "user": "User",
           "environment": "Environment",
           "network": "Network",
@@ -6870,7 +6870,7 @@
         "expired": "Reached its maximum lifetime",
         "start_script": "Start script ran",
         "stop_script": "Stop script ran",
-        "files_restored": "Report files put back",
+        "files_restored": "Session files put back",
         "snapshot": "Snapshot taken",
         "snapshot_skipped": "Snapshot not taken",
         "snapshot_restored": "Restored from a snapshot",
@@ -6883,7 +6883,7 @@
         "keep_warm_cleared": "No longer kept warm"
       },
       "pinned": "Pinned",
-      "pinnedHint": "Kept by an admin: it is not deleted for being stopped too long or for its age. It is still deleted with its report.",
+      "pinnedHint": "Kept by an admin: it is not deleted for being stopped too long or for its age. It is still deleted with its session.",
       "notDeleted": "Not deleted automatically",
       "setupOutdated": "Old setup",
       "setupOutdatedHint": "The environment's image or setup script changed after this sandbox was created. It stays as it was set up until it is deleted and created again.",
@@ -7082,7 +7082,7 @@
         "title": "Evacuate {name}?",
         "hint": "Moves every sandbox off this compute, for maintenance or to retire it.",
         "stepSnapshot": "Each sandbox is snapshotted and then removed from this compute.",
-        "stepRecreate": "The next run in its report recreates it on another compute, from the snapshot.",
+        "stepRecreate": "The next run in its session recreates it on another compute, from the snapshot.",
         "stepLeft": "A sandbox that is running something, or whose snapshot fails, stays where it is and is listed.",
         "disableFirst": "Disable this compute first. Otherwise new sandboxes would land on it again.",
         "count": "{count} sandbox is on this compute now. | {count} sandboxes are on this compute now.",
@@ -7091,7 +7091,7 @@
         "failed": "The compute could not be evacuated.",
         "moved": "{count} sandbox was moved off. | {count} sandboxes were moved off.",
         "nothing": "There was nothing to move.",
-        "movedHint": "Each one comes back on another compute the next time its report runs something.",
+        "movedHint": "Each one comes back on another compute the next time its session runs something.",
         "left": "{count} sandbox was left on this compute | {count} sandboxes were left on this compute",
         "leftHint": "Fix what is said above, or stop the run, and evacuate again.",
         "doneTitle": "{name} evacuated"
@@ -7135,7 +7135,7 @@
         "strongIsolation": "Require strong isolation",
         "strongIsolationHint": "Run only on computes with a strong isolation runtime.",
         "isDefault": "Default environment",
-        "isDefaultHint": "Used when a report has not chosen an environment. Only one environment is the default.",
+        "isDefaultHint": "Used when a session has not chosen an environment. Only one environment is the default.",
         "enabled": "Enabled",
         "enabledHint": "A disabled environment cannot start new sandboxes.",
         "access": "Who may use it",
@@ -7166,11 +7166,11 @@
         "computeLabelsHint": "Separate with commas. Sandboxes run only on computes that have every label listed. Empty: any compute.",
         "internalNetworks": "Internal networks",
         "internalNetworksHint": "Internal addresses or ranges sandboxes of this environment may reach, under any network policy. Separate with commas, for example an internal package mirror: 10.20.30.40. Empty: nothing internal is ever reachable.",
-        "internalNetworksWarning": "Code run in these sandboxes can connect to anything in these ranges and can send report data there. Grant this environment only to people who may reach those systems."
+        "internalNetworksWarning": "Code run in these sandboxes can connect to anything in these ranges and can send session data there. Grant this environment only to people who may reach those systems."
       },
       "delete": {
         "title": "Delete {name}?",
-        "hint": "Reports that use this environment will no longer be able to start a sandbox from it. This cannot be undone.",
+        "hint": "Sessions that use this environment will no longer be able to start a sandbox from it. This cannot be undone.",
         "confirm": "Delete environment",
         "inUseHint": "You can delete its sandboxes together with the environment. Anything in them is lost.",
         "withSandboxes": "Delete its sandboxes too"
@@ -7203,11 +7203,11 @@
         "readOnly": "Read-only",
         "readOnlyHint": "Code in the sandbox can read the volume but not change it.",
         "sharing": "Who sees what is written",
-        "perReport": "Each report gets its own folder",
-        "perReportHint": "A sandbox sees only what its own report wrote. Sandboxes stay isolated from each other.",
+        "perReport": "Each session gets its own folder",
+        "perReportHint": "A sandbox sees only what its own session wrote. Sandboxes stay isolated from each other.",
         "shared": "Shared by every sandbox",
         "sharedHint": "Every sandbox of this environment writes to the same place.",
-        "sharedWarning": "Every sandbox of this environment can read and change what the others wrote there, across reports and people. Use it only for data everyone who may use this environment is allowed to see.",
+        "sharedWarning": "Every sandbox of this environment can read and change what the others wrote there, across sessions and people. Use it only for data everyone who may use this environment is allowed to see.",
         "noVolumes": "No compute has a volume yet. Add one on the Compute tab, or type the name of one you will add.",
         "onComputes": "On: {computes}",
         "unknownVolume": "No compute has a volume with this name yet.",
@@ -7240,9 +7240,9 @@
       "readyDetail": "Computes ready: {computes} · Environments: {environments} · Running sandboxes: {running}",
       "turnOffRunning": "Sandboxes are still running ({n}). They keep working until they expire.",
       "defaultsSection": "Defaults and limits",
-      "defaultsSectionHint": "What a report gets when nothing more specific is chosen.",
+      "defaultsSectionHint": "What a session gets when nothing more specific is chosen.",
       "defaultEnvironment": "Default environment",
-      "defaultEnvironmentHint": "The environment used when a report has not chosen one.",
+      "defaultEnvironmentHint": "The environment used when a session has not chosen one.",
       "defaultEnvironmentNone": "None",
       "environmentDisabled": "{name} (disabled)",
       "maxRunningPerUser": "Running sandboxes per person",
@@ -7271,7 +7271,7 @@
       "snapshotSectionHint": "A snapshot is a copy of everything in a sandbox's workspace: its files and the packages installed there.",
       "snapshotWhere": "It is kept in BoW's own file store, not on the compute.",
       "snapshotCost": "Taking one costs time and space in proportion to what the workspace holds.",
-      "snapshotWhy": "It is what lets a sandbox survive the loss of its compute: the sandbox is recreated elsewhere from its last snapshot. Without one, only the files saved to the report come back.",
+      "snapshotWhy": "It is what lets a sandbox survive the loss of its compute: the sandbox is recreated elsewhere from its last snapshot. Without one, only the files saved to the session come back.",
       "snapshotOnStop": "Snapshot when a sandbox stops",
       "snapshotOnStopHint": "Takes a snapshot each time a sandbox is stopped. Off by default.",
       "snapshotMax": "Maximum snapshot size",
@@ -8039,19 +8039,19 @@
     "monitoringLevel": {
       "title": "Monitoring",
       "full": "Full content",
-      "fullHint": "Admins and the agent's managers can open these conversations in Monitoring.",
+      "fullHint": "Admins and the agent's managers can open these sessions in Monitoring.",
       "metadata": "Metadata only",
       "metadataHint": "Monitoring shows who ran it, when, the tools used, status and cost. The prompt, answer and tool results stay with the person who ran it.",
-      "revealOff": "Full admins cannot open these conversations. A full admin can change that in Settings → AI.",
-      "revealOn": "Full admins can reveal one of these conversations at a time. Every reveal is written to the audit log.",
-      "futureRuns": "Applies to conversations from now on. Conversations that are already private stay private.",
+      "revealOff": "Full admins cannot open these sessions. A full admin can change that in Settings → AI.",
+      "revealOn": "Full admins can reveal one of these sessions at a time. Every reveal is written to the audit log.",
+      "futureRuns": "Applies to sessions from now on. Sessions that are already private stay private.",
       "enforced": "Your organization keeps personal connectors private. A full admin can change that in Settings → AI.",
       "saveFailed": "Couldn't save the monitoring setting."
     },
     "privacyNote": {
-      "full": "Admins and this agent's managers can see conversations that use this connection in Monitoring.",
-      "metadata": "Private: only you can read conversations that use this connection. Monitoring shows others that a conversation ran, not what was said.",
-      "metadataReveal": "Private: Monitoring shows others that a conversation ran, not what was said. Full admins can reveal one when needed, and every reveal is logged."
+      "full": "Admins and this agent's managers can see sessions that use this connection in Monitoring.",
+      "metadata": "Private: only you can read sessions that use this connection. Monitoring shows others that a session ran, not what was said.",
+      "metadataReveal": "Private: Monitoring shows others that a session ran, not what was said. Full admins can reveal one when needed, and every reveal is logged."
     },
     "stopFailed": "Couldn't stop indexing",
     "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
@@ -8070,7 +8070,7 @@
     "shareDashboardDesc": "Control who can view this dashboard.",
     "shareDashboardDescDoc": "Control who can view this document.",
     "shareDashboardDescSlides": "Control who can view this presentation.",
-    "shareConversationDesc": "Control who can view this conversation and its messages.",
+    "shareConversationDesc": "Control who can view this session and its messages.",
     "access": "Access",
     "shareWith": "Share with",
     "nameOrEmail": "Name or email…",
@@ -8107,7 +8107,7 @@
     "copyFailed": "Failed to copy",
     "copyManually": "Couldn't copy automatically. Select the link and copy it.",
     "includeDataTab": "Include Data Tab",
-    "includeDataTabDesc": "Recipients will see the complete data history and process used to generate this report",
+    "includeDataTabDesc": "Recipients will see the complete data history and process used in this session",
     "includeCodeData": "Include code and data",
     "includeCodeDataDesc": "Viewers can see the code and results behind each step.",
     "bowCredit": "“Made with BOW” badge",
@@ -8117,7 +8117,7 @@
     "allowChatDescDoc": "Signed-in workspace members can ask questions about this document",
     "allowChatDescSlides": "Signed-in workspace members can ask questions about this presentation",
     "chatScope": "Chat can use",
-    "chatScopeAgents": "Report agents",
+    "chatScopeAgents": "Session agents",
     "chatScopeAgentsDesc": "Chat may run live read-only queries against the selected agents",
     "chatScopeDataOnly": "Dashboard data only",
     "chatScopeDataOnlyDoc": "Document data only",
@@ -8125,18 +8125,18 @@
     "chatScopeDataOnlyDesc": "Chat answers only from the data already on this dashboard",
     "chatScopeDataOnlyDescDoc": "Chat answers only from the data already in this document",
     "chatScopeDataOnlyDescSlides": "Chat answers only from the data already in this presentation",
-    "chatNoAgents": "No agents are attached to this report — chat will answer from dashboard data only.",
-    "chatNoAgentsDoc": "No agents are attached to this report — chat will answer from document data only.",
-    "chatNoAgentsSlides": "No agents are attached to this report — chat will answer from presentation data only.",
+    "chatNoAgents": "No agents are attached to this session — chat will answer from dashboard data only.",
+    "chatNoAgentsDoc": "No agents are attached to this session — chat will answer from document data only.",
+    "chatNoAgentsSlides": "No agents are attached to this session — chat will answer from presentation data only.",
     "chatModel": "Default model",
     "chatModelDesc": "The model chat uses for viewers. Viewers without access to it fall back to their own default.",
     "chatModelViewerDefault": "Each viewer's default",
-    "chatModelReport": "Same as report ({name})",
-    "chatModelReportPlain": "Same as report",
+    "chatModelReport": "Same as session ({name})",
+    "chatModelReportPlain": "Same as session",
     "chatModelUnavailable": "Unavailable model — using default",
     "linkNameEdit": "Edit link name",
     "linkNameRemove": "Links that already use a name keep working; the link with the id keeps working too.",
-    "shareConversation": "Share Conversation"
+    "shareConversation": "Share Session"
   },
   "publish": {
     "published": "Published",
@@ -8190,15 +8190,15 @@
     "fork": "Fork"
   },
   "sharedConversation": {
-    "loading": "Loading conversation…",
+    "loading": "Loading session…",
     "signInTitle": "Sign in required",
-    "signInBody": "You need to sign in to view this conversation.",
+    "signInBody": "You need to sign in to view this session.",
     "signIn": "Sign in",
     "deniedTitle": "Access denied",
-    "deniedBody": "You don't have permission to view this conversation. Ask the owner to share it with you.",
+    "deniedBody": "You don't have permission to view this session. Ask the owner to share it with you.",
     "goHome": "Go home",
-    "notFoundTitle": "Conversation not found",
-    "notFoundBody": "This conversation may have been unshared or doesn't exist.",
+    "notFoundTitle": "Session not found",
+    "notFoundBody": "This session may have been unshared or doesn't exist.",
     "byAuthor": "by {name}",
     "fork": "Fork",
     "forking": "Forking…",
@@ -8209,7 +8209,7 @@
     "shell_rules.tool_required": "Command rules require a remote shell tool.",
     "shell_rules.invalid": "Invalid command rules.",
     "shell_confirmation.invalid_scope": "Invalid permission scope.",
-    "shell_confirmation.report_required": "Session permissions require a report.",
+    "shell_confirmation.report_required": "Session permissions need a session to apply to.",
     "shell_confirmation.rule_mismatch": "Invalid command rule, or the pattern does not match this command.",
     "tool_permission_mode.allow_all_off": "Allow all is turned off for this organization.",
     "tool_permission_mode.allow_all_default_needs_switch": "Allow all can be the default only while it is turned on.",
@@ -8233,7 +8233,7 @@
     "artifact.not_found": "Artifact not found",
     "dashboard.not_published": "This dashboard hasn't been published yet.",
     "dashboard.share_requires_publish": "Publish the dashboard before sharing it.",
-    "dashboard.conversation_moved": "This conversation's sharing and schedule are on its dashboard.",
+    "dashboard.conversation_moved": "This session's sharing and schedule are on its dashboard.",
     "dashboard.rls_requires_viewer": "This dashboard uses row-level security, so viewers always run under their own identity. \"Run on my behalf\" is not available.",
     "dashboard.export_withheld": "This dashboard shows each viewer their own data, so it can't be exported.",
     "dashboard.export_needs_run": "Run the dashboard first to export your data.",
@@ -8243,8 +8243,8 @@
     "dashboard.version_not_publishable": "Only a version that finished successfully can be published.",
     "dashboard.publish_public_monitoring": "This dashboard is public and uses monitoring data. Change its sharing before publishing.",
     "dashboard.publish_connection": "A connection this dashboard uses isn't working: {names}. Reconnect it and publish again.",
-    "dashboard.publish_charts_failed": "These charts failed in your conversation: {names}. Fix them or remove them from the dashboard, then publish again.",
-    "dashboard.publish_charts_running": "These charts are still running in your conversation: {names}. Wait for them to finish, then publish again.",
+    "dashboard.publish_charts_failed": "These charts failed in your session: {names}. Fix them or remove them from the dashboard, then publish again.",
+    "dashboard.publish_charts_running": "These charts are still running in your session: {names}. Wait for them to finish, then publish again.",
     "dashboard.publish_failed": "Publishing stopped before anything was published. Details for support: step {stage}; {reason}",
     "dashboard.edit_first": "This dashboard has no draft to publish. Edit it first.",
     "dashboard.slug_invalid": "A link name uses 3 to 80 lowercase English letters, digits and hyphens, and starts and ends with a letter or digit.",
@@ -8271,9 +8271,9 @@
     "feature.locked": "Feature cannot be modified",
     "license.enterprise_required": "This feature requires an enterprise license.",
     "locale.invalid": "Locale is not enabled",
-    "report.not_found": "Report not found",
+    "report.not_found": "Session not found",
     "completion.not_found": "Message not found",
-    "rewind.target_not_found": "That message is no longer in this conversation",
+    "rewind.target_not_found": "That message is no longer in this session",
     "rewind.invalid_target": "You can only rewind to a prompt you sent",
     "rewind.run_in_progress": "Wait for the current response to finish, then rewind",
     "entity.not_found": "Entity not found",
@@ -8379,9 +8379,9 @@
     "embed.identity_ambiguous": "More than one BOW account matches you. Ask your admin.",
     "embed.identity_unavailable": "Sign-in is unavailable right now. Try again shortly.",
     "embed.user_inactive": "Your BOW account is deactivated.",
-    "embed.session_invalid": "Your session ended. Sign in again.",
-    "conversation.not_found": "That conversation doesn't exist.",
-    "conversation.unavailable": "Conversations aren't available to you here.",
+    "embed.session_invalid": "Your sign-in session ended. Sign in again.",
+    "conversation.not_found": "That session doesn't exist.",
+    "conversation.unavailable": "Sessions aren't available to you here.",
     "conversation.agent_forbidden": "You can't use that agent here.",
     "conversation.limit": "Too many messages. Wait a moment and try again.",
     "conversation.no_agents": "No agent is available to you here. Ask the owner which agents this app can use.",
@@ -8459,10 +8459,10 @@
     "sandbox.environment_in_use": "Sandboxes created from this environment still exist and keep its network policy.",
     "sandbox.quota_user": "You have reached the limit of running sandboxes. Wait for one to stop, or delete one.",
     "sandbox.quota_total": "The organization has reached its limit of running sandboxes. Try again later.",
-    "sandbox.busy": "This report's sandbox is already running something. Wait for it to finish.",
+    "sandbox.busy": "This session's sandbox is already running something. Wait for it to finish.",
     "sandbox.not_found": "This sandbox no longer exists.",
     "sandbox.packages_need_network": "This sandbox has no internet access, so it cannot install packages.",
-    "sandbox.input_not_allowed": "Only files of this report can be passed to its sandbox.",
+    "sandbox.input_not_allowed": "Only files of this session can be passed to its sandbox.",
     "dashboard_folder.not_found": "This folder doesn't exist or you don't have access to it.",
     "dashboard_folder.name_taken": "A folder named “{name}” is already there.",
     "dashboard_folder.cycle": "A folder can't go inside itself.",
@@ -8495,8 +8495,8 @@
     "harness.name_taken": "A harness with this name already exists",
     "harness.config_invalid": "A harness setting is not valid",
     "harness.agent_forbidden": "You can only attach agents you manage",
-    "harness.default_must_be_global": "Only a harness for all conversations can be the organization default",
-    "harness.not_available": "This harness is not available for this conversation",
+    "harness.default_must_be_global": "Only a harness for all sessions can be the organization default",
+    "harness.not_available": "This harness is not available for this session",
     "harness.setting_locked": "This setting is locked by your organization",
     "harness.setting_looser": "Only an organization admin can make this setting less strict than the organization",
     "harness.publish_forbidden": "Only someone who manages all harnesses can offer one to everyone",
@@ -8517,9 +8517,9 @@
       "cta": "Open dashboard"
     },
     "conversationShare": {
-      "subject": "Conversation shared with you",
-      "heading": "shared a conversation with you",
-      "cta": "Open conversation"
+      "subject": "Session shared with you",
+      "heading": "shared a session with you",
+      "cta": "Open session"
     },
     "scheduleNotification": {
       "subject": "Scheduled report ready",
@@ -8640,7 +8640,7 @@
     "lastRun": "Last run {time}",
     "lastRunFailed": "Last run failed {time}",
     "untitledTask": "Untitled task",
-    "untitledReport": "Untitled report",
+    "untitledReport": "Untitled session",
     "by": "by {name}",
     "showingOne": "Showing {shown} of {total} task",
     "showingMany": "Showing {shown} of {total} tasks",
@@ -8679,7 +8679,7 @@
   },
   "files": {
     "title": "Files",
-    "subtitle": "Files you uploaded, and files the agent created in your reports.",
+    "subtitle": "Files you uploaded, and files the agent created in your sessions.",
     "file": "File",
     "metadata": "Metadata",
     "createdAt": "Created At",
@@ -8699,7 +8699,7 @@
     "empty": "No files match",
     "confirmTitleOne": "Delete this file?",
     "confirmTitleMany": "Delete {count} files?",
-    "confirmBody": "Deleted files are removed from every report, agent and project that uses them, and cannot be recovered.",
+    "confirmBody": "Deleted files are removed from every session, agent and project that uses them, and cannot be recovered.",
     "toastDeletedOne": "File deleted",
     "toastDeletedMany": "{count} files deleted",
     "toastError": "Could not delete the files",
@@ -8712,7 +8712,7 @@
     "toastPartialMany": "{count} files could not be deleted",
     "inUse": "Used by a dashboard, so it can't be deleted",
     "emptyNone": "No files yet",
-    "emptyNoneHint": "Files you upload to a report, and files the agent creates, show up here."
+    "emptyNoneHint": "Files you upload to a session, and files the agent creates, show up here."
   },
   "dashboards": {
     "title": "Dashboards",
@@ -8721,7 +8721,7 @@
     "myDashboards": "My dashboards",
     "sharedWithMe": "Shared with me",
     "empty": "No dashboards found",
-    "emptyMy": "Create a report with a dashboard and it will appear here.",
+    "emptyMy": "Create a dashboard in a session and it will appear here.",
     "emptyShared": "Nothing has been shared with you yet.",
     "showingRange": "Showing {start} to {end} of {total} dashboards",
     "fetchFailed": "Failed to fetch dashboards",
@@ -8869,12 +8869,12 @@
   },
   "excel": {
     "greeting": "Hi, {name} 👋",
-    "continuePrompt": "Select or create a report to continue",
-    "createNewPrompt": "Create a new report to analyze your data",
-    "reportsHeader": "REPORTS",
+    "continuePrompt": "Select or create a session to continue",
+    "createNewPrompt": "Create a new session to analyze your data",
+    "reportsHeader": "SESSIONS",
     "manageIntegrations": "Manage integrations",
     "logout": "Logout",
-    "menuReports": "Reports",
+    "menuReports": "Sessions",
     "menuData": "Data"
   },
   "toolbar": {
@@ -8891,7 +8891,7 @@
     "dataUntitledQuery": "Untitled query",
     "dataNeverRun": "Never ran",
     "dataRemove": "Remove from dashboard",
-    "dataRemoveConfirm": "Remove this query from the dashboard? The query stays in the report and can be added back later.",
+    "dataRemoveConfirm": "Remove this query from the dashboard? The query stays in the session and can be added back later.",
     "dataRemoveFailed": "Failed to remove query",
     "dataNoResult": "No results yet — run the query to see data",
     "dataLastRun": "Last run {time}",
@@ -9333,7 +9333,7 @@
       "error": "Error: {n}",
       "prompt": "Prompt",
       "logs": "Logs",
-      "openReport": "Open report",
+      "openReport": "Open session",
       "openTestCase": "Open test case",
       "model": "Model",
       "dataSources": "Data Sources",
@@ -9469,11 +9469,11 @@
       "pivotModel": "Show runs that used this model",
       "colFeedback": "Feedback",
       "expandRow": "Show tool calls",
-      "pivotReport": "Show this conversation",
-      "openReport": "Open report",
+      "pivotReport": "Show this session",
+      "openReport": "Open session",
       "privateContent": "Private content",
       "privateContentHelp": "This run used a private connection. Only the person who ran it can read the prompt and results.",
-      "privateConversation": "Private conversation",
+      "privateConversation": "Private session",
       "turnOf": "turn {n} of {m}",
       "nFailed": "{n} failed",
       "feedbackPositive": "Positive",
@@ -9547,7 +9547,7 @@
       "loading": "Loading cost data...",
       "lockedTitle": "Cost is an enterprise feature",
       "lockedBody": "Upgrade to an enterprise license to track LLM token and cost spend by user, agent and group over time.",
-      "fanoutNote": "Spend for multi-source reports is counted for each of their data sources, so per-row totals can exceed the headline total.",
+      "fanoutNote": "Spend for multi-source sessions is counted for each of their data sources, so per-row totals can exceed the headline total.",
       "kpiSaved": "Saved by auto-routing",
       "kpiSavedSub": "calls routed",
       "kpiDecisions": "{n} upfront decisions · {cost}"
@@ -9634,7 +9634,7 @@
     "errorTitle": "Error"
   },
   "reportAgent": {
-    "noAgents": "No agents attached to this report",
+    "noAgents": "No agents attached to this session",
     "selectAgent": "Select agent",
     "allInstructions": "All Instructions",
     "unpublishedDraft": "This instruction is part of an unpublished draft build.",
@@ -9931,7 +9931,7 @@
     "toastScheduled": "Prompt scheduled",
     "toastError": "Error",
     "toastSaveFailed": "Failed to save scheduled prompt",
-    "viewReport": "View report",
+    "viewReport": "View session",
     "delete": "Delete",
     "deleteConfirm": "Delete this scheduled task? This cannot be undone.",
     "toastDeleted": "Scheduled task deleted",
@@ -9941,10 +9941,10 @@
     "toastRunStarted": "Run started",
     "toastRunFailed": "Failed to start run",
     "outputLabel": "Results",
-    "outputSameReport": "This report",
-    "outputNewReport": "New report per run",
+    "outputSameReport": "This session",
+    "outputNewReport": "New session per run",
     "outputSameReportHint": "Runs land here — the agent remembers previous runs and can comment on trends.",
-    "outputNewReportHint": "Each run creates a fresh, dated report — a clean snapshot every time.",
+    "outputNewReportHint": "Each run creates a fresh, dated session — a clean snapshot every time.",
     "titleLabel": "Title",
     "titlePlaceholder": "e.g. Weekly revenue digest",
     "previousRuns": "Previous runs",
@@ -9956,8 +9956,8 @@
       "noResponse": "No response"
     },
     "noRuns": "No runs yet",
-    "runsMore": "+{n} more in this report",
-    "runsInHostReport": "Runs append to this report, so there is no separate history — open it to read them.",
+    "runsMore": "+{n} more in this session",
+    "runsInHostReport": "Runs append to this session, so there is no separate history — open it to read them.",
     "nextRun": "Next run",
     "lastRun": "Last run",
     "never": "Never",
@@ -9977,7 +9977,7 @@
     "project": "Project",
     "toolOutputFilesOne": "{count} file created by the agent",
     "toolOutputFilesMany": "{count} files created by the agent",
-    "agentsFromReport": "Uses the report's agents"
+    "agentsFromReport": "Uses the session's agents"
   },
   "errorPage": {
     "notFoundTitle": "404",
@@ -10025,12 +10025,12 @@
       "directoryTitle": "Directory profile",
       "directorySubtitle": "Job info synced from your organization's identity provider. Visible to the AI as context.",
       "defaultModel": "Default model",
-      "defaultModelSubtitle": "The model used by default when you start a new chat. Only models you have access to are listed.",
+      "defaultModelSubtitle": "The model used by default when you start a new session. Only models you have access to are listed.",
       "orgDefault": "Organization default",
       "defaultModelSaved": "Default model updated",
       "defaultModelFailed": "Failed to update default model",
       "checkinsTitle": "Agent follow-ups",
-      "checkinsSubtitle": "Let the agent check back on its own after a conversation when something is worth revisiting (for example after a data refresh). It notifies you only when something meaningful changed.",
+      "checkinsSubtitle": "Let the agent check back on its own after a session when something is worth revisiting (for example after a data refresh). It notifies you only when something meaningful changed.",
       "checkinsSaved": "Follow-up preference saved",
       "checkinsFailed": "Could not save your follow-up preference",
       "groupDefault": "Group default ({group})"
@@ -10109,7 +10109,7 @@
       "add": "Add",
       "past": "Past",
       "fromReport": "from {title}",
-      "untitledReport": "a report",
+      "untitledReport": "a session",
       "loadFailed": "Couldn't load your memory",
       "saveFailed": "Couldn't save the change",
       "saved": "Memory saved",
@@ -10237,7 +10237,7 @@
     "deliverTeams": "Teams",
     "deliverTeamsHint": "Sent to each member’s Teams chat (members without Teams are skipped).",
     "deliverEmail": "Email",
-    "deliverEmailHint": "A link to the report is emailed to each member.",
+    "deliverEmailHint": "A link to the session is emailed to each member.",
     "runForAction": "Run for members",
     "runForResult": "Ran for {ran}, skipped {skipped}.",
     "toastRunForFailed": "Could not run for the selected members",
@@ -10275,7 +10275,7 @@
     "audiencePrivate": "Only me",
     "sharedWithLabel": "Shared with",
     "sharedWithNobody": "Nobody yet",
-    "sharedNote": "Each person turns it on for themselves and it runs as them; it's off for them until they do. It keeps running for you, and every run gets its own report.",
+    "sharedNote": "Each person turns it on for themselves and it runs as them; it's off for them until they do. It keeps running for you, and every run gets its own session.",
     "stopSharingNote": "Saving stops sharing: it turns off for everyone else and stays your own task.",
     "recipientsDropped": "Extra email recipients will be removed: each person gets only their own results.",
     "onForYou": "On for you",
@@ -10450,7 +10450,7 @@
     "waitResumed": "Wait elapsed — resuming: {reason}",
     "checkin": {
       "label": "Follow-up",
-      "running": "Following up on this conversation…",
+      "running": "Following up on this session…",
       "sent": "Follow-up — notified you",
       "sentWithSubject": "Follow-up — notified you: {subject}",
       "quiet": "Checked back: nothing new",
@@ -10475,11 +10475,11 @@
     "scope_removed": "Agent scope changed — removed {removed}",
     "scope_changed": "Agent scope changed — added {added}; removed {removed}",
     "scope_generic": "Agent scope changed",
-    "report_shared": "This conversation was shared with {who}",
-    "report_shared_generic": "This conversation was shared",
-    "conversation_share_off": "Conversation sharing was turned off",
-    "report_published": "This report was published",
-    "report_unpublished": "This report was unpublished",
+    "report_shared": "This session was shared with {who}",
+    "report_shared_generic": "This session was shared",
+    "conversation_share_off": "Session sharing was turned off",
+    "report_published": "This session was published",
+    "report_unpublished": "This session was unpublished",
     "artifact_shared": "\"{title}\" was shared with {who}",
     "artifact_shared_generic": "\"{title}\" was shared",
     "artifact_unshared": "\"{title}\" was made private",
@@ -10530,7 +10530,7 @@
   },
   "reportWebhooks": {
     "title": "Webhooks",
-    "subtitle": "Send external events into this report.",
+    "subtitle": "Send external events into this session.",
     "active": "Active",
     "rotate": "Rotate signing key",
     "delete": "Delete",
@@ -10775,7 +10775,7 @@
     "create": "Create list",
     "more": "More actions",
     "noRows": "No rows yet",
-    "noRowsHint": "Ask the agent in a new report, for example “Extract all contracts into {name}”.",
+    "noRowsHint": "Ask the agent in a new session, for example “Extract all contracts into {name}”.",
     "saveHint": "Agents save here with",
     "queryHint": "Query as",
     "updated": "Updated",
@@ -10834,7 +10834,7 @@
       "saved": "Row updated",
       "deleted": "Row deleted",
       "stale": "Extracted with an older version of the fields",
-      "openReport": "Open report",
+      "openReport": "Open session",
       "agent": "Agent",
       "action": {
         "insert": "added",
@@ -11035,7 +11035,7 @@
       "subtitleSlides": "Versions, what readers see, and who worked on this presentation.",
       "tabVersions": "Versions",
       "tabPublished": "Published",
-      "tabConversations": "Conversations",
+      "tabConversations": "Sessions",
       "tabNotes": "Notes",
       "tabOwner": "Owner",
       "loadFailed": "Couldn't load the history.",
@@ -11043,7 +11043,7 @@
       "versionLabel": "v{n}",
       "publishedBadge": "Published",
       "preview": "Preview",
-      "noVersions": "No versions yet. Each change made in a conversation adds one.",
+      "noVersions": "No versions yet. Each change made in a session adds one.",
       "live": "Live",
       "failed": "Failed",
       "publishing": "Publishing…",
@@ -11064,9 +11064,9 @@
       "stillEditing": "Still editing",
       "versionsCount": "{n} version | {n} versions",
       "openConversation": "Open",
-      "noConversations": "No one has edited this dashboard in a conversation yet.",
-      "noConversationsDoc": "No one has edited this document in a conversation yet.",
-      "noConversationsSlides": "No one has edited this presentation in a conversation yet.",
+      "noConversations": "No one has edited this dashboard in a session yet.",
+      "noConversationsDoc": "No one has edited this document in a session yet.",
+      "noConversationsSlides": "No one has edited this presentation in a session yet.",
       "notesHelp": "Every editor's agent gets these notes with the dashboard. Write down what it should know: definitions, sources to use, things to avoid.",
       "notesHelpDoc": "Every editor's agent gets these notes with the document. Write down what it should know: definitions, sources to use, things to avoid.",
       "notesHelpSlides": "Every editor's agent gets these notes with the presentation. Write down what it should know: definitions, sources to use, things to avoid.",
@@ -11140,7 +11140,7 @@
       "skipNotPublished": "Not published"
     },
     "page": {
-      "editInMyConversation": "Edit in my conversation",
+      "editInMyConversation": "Edit in my session",
       "editFailed": "Couldn't open the editor",
       "previewingVersion": "Previewing version {n}",
       "previewingDraft": "Previewing the draft",
@@ -11154,7 +11154,7 @@
       "publishedTag": "published",
       "newDraft": "Start a separate draft",
       "newDraftTitle": "Start a separate draft",
-      "newDraftBody": "Work next to the main draft without touching it, for example a hotfix next to a redesign. It opens in a new conversation of yours.",
+      "newDraftBody": "Work next to the main draft without touching it, for example a hotfix next to a redesign. It opens in a new session of yours.",
       "draftName": "Name",
       "draftNamePlaceholder": "e.g. Redesign v2",
       "fromThisVersion": "Start from version {n}",
@@ -11186,17 +11186,17 @@
       "someNeedYourRun": "Some charts need your own run to show your data"
     },
     "conversation": {
-      "continuedFrom": "Continued from {name}'s conversation",
-      "continuedFromVersion": "Continued from {name}'s conversation · version {version}",
-      "continuedFromYours": "Continued from your earlier conversation",
-      "continuedFromYoursVersion": "Continued from your earlier conversation · version {version}",
+      "continuedFrom": "Continued from {name}'s session",
+      "continuedFromVersion": "Continued from {name}'s session · version {version}",
+      "continuedFromYours": "Continued from your earlier session",
+      "continuedFromYoursVersion": "Continued from your earlier session · version {version}",
       "continuedFromPublished": "Continued from the published dashboard",
       "continuedFromPublishedDoc": "Continued from the published document",
       "continuedFromPublishedSlides": "Continued from the published presentation",
       "continuedFromPublishedVersion": "Continued from the published dashboard · version {version}",
       "continuedFromPublishedVersionDoc": "Continued from the published document · version {version}",
       "continuedFromPublishedVersionSlides": "Continued from the published presentation · version {version}",
-      "openTheirConversation": "Open their conversation",
+      "openTheirConversation": "Open their session",
       "untitled": "Untitled",
       "whatChangedBefore": "Changes before you joined",
       "rerunning": "Charts are running again with your credentials…",
@@ -11213,7 +11213,7 @@
       "sourcesHeading": "Data sources:",
       "notesHeading": "Notes",
       "history": "History",
-      "deleteOthersEditing": "Other conversations keep editing these dashboards, so they stay as they are: {names}",
+      "deleteOthersEditing": "Other sessions keep editing these dashboards, so they stay as they are: {names}",
       "draftChip": "Draft: {name}"
     },
     "list": {
@@ -11250,11 +11250,11 @@
       "createdOn": "Created {when}",
       "nextEditBuildsOn": "Your next edit builds on v{n} · v{newest} is newer",
       "openNewest": "Open v{n}",
-      "elsewhereBy": "Another conversation · {name}",
+      "elsewhereBy": "Another session · {name}",
       "liveAhead": "{name} published v{live} after your v{here}.",
       "keepWorking": "Keep working on v{n}",
       "bringFailed": "Couldn't bring it here",
-      "viewingBar": "You're viewing v{n} from {name}'s conversation. It's read-only here; your next edit builds on v{here}.",
+      "viewingBar": "You're viewing v{n} from {name}'s session. It's read-only here; your next edit builds on v{here}.",
       "viewingLiveBar": "You're viewing v{n}, the live version. It's read-only here; your next edit builds on v{here}.",
       "viewingUnavailable": "This version is no longer available to view.",
       "editHere": "Edit v{n} here",
@@ -11369,13 +11369,13 @@
     "notesDescDoc": "What every editor's agent reads before it changes this document.",
     "notesDescSlides": "What every editor's agent reads before it changes this presentation.",
     "versionsDesc": "Every saved version. Live is what viewers see.",
-    "conversationsDesc": "The conversations that edited this dashboard.",
-    "conversationsDescDoc": "The conversations that edited this document.",
-    "conversationsDescSlides": "The conversations that edited this presentation.",
+    "conversationsDesc": "The sessions that edited this dashboard.",
+    "conversationsDescDoc": "The sessions that edited this document.",
+    "conversationsDescSlides": "The sessions that edited this presentation.",
     "discardConfirm": "Discard unsaved changes?",
-    "renameInConversation": "Rename it from a conversation of yours that edits this dashboard.",
-    "renameInConversationDoc": "Rename it from a conversation of yours that edits this document.",
-    "renameInConversationSlides": "Rename it from a conversation of yours that edits this presentation.",
+    "renameInConversation": "Rename it from a session of yours that edits this dashboard.",
+    "renameInConversationDoc": "Rename it from a session of yours that edits this document.",
+    "renameInConversationSlides": "Rename it from a session of yours that edits this presentation.",
     "tabAccess": "Access",
     "accessDesc": "Who can edit this dashboard and who can view it.",
     "accessDescDoc": "Who can edit this document and who can view it.",
@@ -11400,7 +11400,7 @@
     "agentsModelDesc": "Used when people chat with this dashboard: in the chat bubble, and in apps on it that hold conversations.",
     "agentsLabel": "Agents",
     "agentsAuto": "Auto",
-    "agentsAutoDesc": "Every agent each viewer can use, like a BOW chat (or the agents this conversation attached, if it attached some).",
+    "agentsAutoDesc": "Every agent each viewer can use, like a BOW session (or the agents this session attached, if it attached some).",
     "agentsLimited": "Only these agents",
     "agentsLimitedDesc": "Still limited to what each viewer can use.",
     "agentsLimitedDataOnly": "Not available while the chat bubble answers from dashboard data only.",
@@ -11444,7 +11444,7 @@
     "title": "Delete this dashboard?",
     "titleDoc": "Delete this document?",
     "titleSlides": "Delete this presentation?",
-    "body": "{title} and all of its versions will be deleted. The conversations it was made in are kept.",
+    "body": "{title} and all of its versions will be deleted. The sessions it was made in are kept.",
     "publishedWarning": "It is published: its link will stop working for everyone who has it.",
     "sharedWarning": "It is shared: everyone it is shared with loses access.",
     "scheduleWarning": "Its scheduled refresh stops, and subscribers get no more emails.",
@@ -11458,15 +11458,15 @@
   },
   "dashboardStart": {
     "title": "No dashboard here yet",
-    "subtitle": "Create one in this conversation, or keep working on one you can edit.",
+    "subtitle": "Create one in this session, or keep working on one you can edit.",
     "newTitle": "Create a new dashboard",
-    "newDescCharts": "Turn the chart in this conversation into a dashboard. | Turn the {n} charts in this conversation into a dashboard.",
+    "newDescCharts": "Turn the chart in this session into a dashboard. | Turn the {n} charts in this session into a dashboard.",
     "newDescEmpty": "Describe what you want in the chat and the agent builds it.",
     "generate": "Generate dashboard",
     "startInChat": "Start in chat",
     "promptSeed": "Create a dashboard that shows ",
     "existingTitle": "Edit an existing dashboard",
-    "existingDesc": "Brings it into this conversation; its data runs again as you.",
+    "existingDesc": "Brings it into this session; its data runs again as you.",
     "search": "Search dashboards",
     "none": "No dashboards you can edit yet",
     "owner": "Owner",
@@ -11481,7 +11481,7 @@
       "signIn": "Sign in",
       "retry": "Try again",
       "failed": "Sign-in didn't work.",
-      "expired": "Your session ended. Sign in again.",
+      "expired": "Your sign-in session ended. Sign in again.",
       "signedOut": "You're signed out.",
       "popupBlocked": "The sign-in window was blocked. Allow pop-ups for this page and try again.",
       "notFramed": "This link only works inside the application it was embedded in."
@@ -11593,7 +11593,7 @@
     "newUserRoleApp": "App user",
     "newUserRoleAppHelp": "Can use the apps shared with them, not the workspace.",
     "newUserRoleMember": "Member",
-    "newUserRoleMemberHelp": "Can also use the workspace: reports, agents and dashboards.",
+    "newUserRoleMemberHelp": "Can also use the workspace: sessions, agents and dashboards.",
     "newPeopleAs": "new people join as {role}"
   },
   "connectedApps": {
@@ -11612,7 +11612,7 @@
     "empty": "No connected applications yet. Add your ERP, portal or MCP client to get started.",
     "createHelp": "Next, select allowed agents and configure embedding, OAuth, or both. New applications start with no agents allowed.",
     "disableHelp": "Disabling ends existing OAuth and embed sessions. Re-enabling requires users to sign in again.",
-    "deleteConfirm": "Delete {name}? Both OAuth and embedding will stop, and existing sessions will end.",
+    "deleteConfirm": "Delete {name}? Both OAuth and embedding will stop, and existing sign-in sessions will end.",
     "saved": "Application saved",
     "embeddingHelp": "Choose allowed website origins and how this application identifies its users. Embedding credentials are separate from OAuth credentials.",
     "configureEmbedding": "Configure embedding",
@@ -11777,7 +11777,7 @@
     "inheritedHidden": "Others may have access through a folder or connection you don't manage.",
     "permissionCap": {
       "title": "Permission mode cap",
-      "hint": "Limits the permission mode of reports that use this agent. Ask: every tool follows its own setting. Auto: a model may decide.",
+      "hint": "Limits the permission mode of sessions that use this agent. Ask: every tool follows its own setting. Auto: a model may decide.",
       "none": "No cap",
       "ask": "Ask",
       "auto": "Auto"
@@ -11870,8 +11870,8 @@
     "copied": "Copied",
     "copy": "Copy",
     "truncated": "Query text was truncated for storage.",
-    "openReport": "Open report",
-    "openReportNamed": "Open report: {title}",
+    "openReport": "Open session",
+    "openReportNamed": "Open session: {title}",
     "status": {
       "queued": "Waiting",
       "running": "Running",
@@ -12076,7 +12076,7 @@
         "only_me": "Only you, until you share it"
       }
     },
-    "footnote": "Saved queries, evals, lists, conversations and dashboards aren't cloned. The new agent starts in Training (in development if this one is).",
+    "footnote": "Saved queries, evals, lists, sessions and dashboards aren't cloned. The new agent starts in Training (in development if this one is).",
     "submit": "Clone",
     "cloning": "Cloning…",
     "nameTaken": "An agent with this name already exists.",
@@ -12651,7 +12651,7 @@
     },
     "panel": {
       "tab": "Broadcast",
-      "empty": "No broadcast in this report yet. Ask the agent to send everyone their numbers.",
+      "empty": "No broadcast in this session yet. Ask the agent to send everyone their numbers.",
       "owner": "by {name}",
       "inputs": "Inputs",
       "recipients": "Recipients",
@@ -12747,7 +12747,7 @@
       "view": "View the message",
       "viewWithFiles": "View the message | View the message and its file | View the message and its {n} files",
       "askedBefore": "You asked about this message before.",
-      "openConversation": "Open that conversation"
+      "openConversation": "Open that session"
     },
     "open": {
       "notFound": "This message isn't available to you.",
@@ -12756,7 +12756,7 @@
     },
     "list": {
       "disabled": "Broadcasts are turned off for this organization.",
-      "empty": "No broadcasts yet. In a report, ask the agent to send everyone their own numbers.",
+      "empty": "No broadcasts yet. In a session, ask the agent to send everyone their own numbers.",
       "needsApproval": "Needs approval"
     },
     "attachment": {
@@ -12832,9 +12832,9 @@
       "sentOf": "{sent} of {n} sent",
       "lastCount": "{n} of {total} rows in the last run",
       "fromTable": "Each row of “{table}”, matched by {column}",
-      "openConversation": "Open in conversation",
-      "reviewInConversation": "Review and approve in the conversation",
-      "noAccess": "This broadcast lives in a conversation of {name}. To read the messages, approve or change it, ask them to share the conversation with you.",
+      "openConversation": "Open in session",
+      "reviewInConversation": "Review and approve in the session",
+      "noAccess": "This broadcast lives in a session of {name}. To read the messages, approve or change it, ask them to share the session with you.",
       "runs": "Runs",
       "failedN": "{n} failed",
       "more": "Show {n} more",
@@ -12958,7 +12958,7 @@
     "baseAccuracy": "Base model exact match",
     "title": "Model training",
     "new": "Train in chat",
-    "open": "Open conversation",
+    "open": "Open session",
     "empty": "No training runs yet.",
     "examples": "Examples",
     "loss": "Training loss",
@@ -13004,10 +13004,10 @@
     "score": "Score",
     "datasetId": "Dataset ID",
     "sameData": "Same data used by",
-    "from_conversations": "Reviewed conversations",
+    "from_conversations": "Reviewed sessions",
     "from_query": "Saved query",
     "from_authored": "Written examples",
-    "authorOnly": "Only the person who trained this model can see its rows. They may come from private conversations."
+    "authorOnly": "Only the person who trained this model can see its rows. They may come from private sessions."
   },
   "branding": {
     "previewNote": "You are previewing unsaved changes. Only you see them until you save.",
@@ -13162,7 +13162,7 @@
     "maybe": "{n} more dashboards may use it: their code does not say which connection it uses."
   },
   "harnesses": {
-    "subtitle": "A harness is a named set of AI settings. Conversations run with the organization's settings unless a harness changes them.",
+    "subtitle": "A harness is a named set of AI settings. Sessions run with the organization's settings unless a harness changes them.",
     "new": "New harness",
     "newTitle": "New harness",
     "untitled": "Untitled harness",
@@ -13180,7 +13180,7 @@
     "deleted": "Harness deleted",
     "deleteFailed": "The harness could not be deleted",
     "delete": "Delete harness",
-    "deleteConfirm": "Delete “{name}”? Conversations that use it go back to the organization's settings.",
+    "deleteConfirm": "Delete “{name}”? Sessions that use it go back to the organization's settings.",
     "fields": {
       "name": "Name",
       "namePlaceholder": "For example: Fast answers",
@@ -13189,11 +13189,11 @@
     },
     "scope": {
       "title": "Where it applies",
-      "description": "A harness is either for all conversations or for specific agents.",
-      "global": "All conversations",
+      "description": "A harness is either for all sessions or for specific agents.",
+      "global": "All sessions",
       "globalHint": "People pick it in the prompt box.",
       "forAgents": "Specific agents",
-      "forAgentsHint": "Conversations with these agents run with it automatically.",
+      "forAgentsHint": "Sessions with these agents run with it automatically.",
       "public": "Anyone can pick it",
       "publicHint": "When off, only the people and groups you share it with can pick it.",
       "agents": "Agents",
@@ -13274,7 +13274,7 @@
     },
     "orgDefault": {
       "name": "Organization default",
-      "appliesTo": "Every conversation starts from these values",
+      "appliesTo": "Every session starts from these values",
       "description": "These are your organization's AI settings. Every harness starts from them and changes only what it needs. Lock a setting to stop any harness from changing it.",
       "lockedCount": "No settings locked | {n} locked | {n} locked",
       "lock": "Lock it: no harness can change this",
@@ -13289,7 +13289,7 @@
       "openFull": "Open full editor",
       "saveCopy": "Save as copy",
       "copyName": "{name} copy",
-      "usedByAgents": "Used by conversations with {names}",
+      "usedByAgents": "Used by sessions with {names}",
       "usedByEveryone": "Anyone can pick this harness",
       "usedByShared": "Used by the people it is shared with",
       "hint": "Change only what should differ. Everything else follows the organization.",
@@ -13304,7 +13304,7 @@
     },
     "decisions": {
       "title": "Custom decisions",
-      "descriptionOrg": "Your own yes/no checks, asked before a turn or a step. They apply to every conversation; a harness can add its own and change the ones you leave unlocked.",
+      "descriptionOrg": "Your own yes/no checks, asked before a turn or a step. They apply to every session; a harness can add its own and change the ones you leave unlocked.",
       "descriptionHarness": "Yes/no checks asked before a turn or a step. The organization's always apply; add ones that are only for this harness.",
       "add": "Add decision",
       "editTitle": "Edit decision",
@@ -13349,8 +13349,8 @@
         "tell": "On yes, the agent is told the check matched, with your note.",
         "block": "On yes, the run stops and the person sees your message.",
         "record": "On yes, nothing changes. The answer shows in the trace.",
-        "use_model": "On yes, the conversation runs on the model you pick. A model the person chose themselves is kept.",
-        "add_agent": "On yes, the agent you pick is put in focus, if the conversation may use it.",
+        "use_model": "On yes, the session runs on the model you pick. A model the person chose themselves is kept.",
+        "add_agent": "On yes, the agent you pick is put in focus, if the session may use it.",
         "start_fresh": "On yes, results from earlier turns are taken out of the context.",
         "clean_context": "On yes, the results the check holds for are shortened to a line with their size and id. The data stays saved and can be read again."
       },
@@ -13369,7 +13369,7 @@
         "result": "Latest result",
         "resultHint": "What the last step returned. Only for \"Every step\".",
         "instructions": "Instructions",
-        "instructionsHint": "Always-on instructions and the ones already loaded in this conversation."
+        "instructionsHint": "Always-on instructions and the ones already loaded in this session."
       },
       "form": {
         "question": "Question",
@@ -13395,7 +13395,7 @@
         "answeredBy": "Answered by",
         "answeredByDefault": "This harness's decision model",
         "answeredByChatHint": "A regular model takes about a second and costs tokens on every check.",
-        "show": "Show in the conversation",
+        "show": "Show in the session",
         "showHint": "When it answers yes, the person sees the check. Scores and the model's name are never shown."
       }
     },

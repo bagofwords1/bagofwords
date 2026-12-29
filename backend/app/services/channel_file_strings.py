@@ -8,9 +8,9 @@ rather than in ``locales/*.json``, like ``teams_status_strings.py`` (whose
 from __future__ import annotations
 
 _NOT_DELIVERED = {
-    "en": "I couldn't send {name} here. You can open it in the report:",
+    "en": "I couldn't send {name} here. You can open it in the session:",
     "es": "No pude enviar {name} aquí. Puedes abrirlo en el informe:",
-    "he": "לא הצלחתי לשלוח כאן את {name}. אפשר לפתוח אותו בדוח:",
+    "he": "לא הצלחתי לשלוח כאן את {name}. אפשר לפתוח אותו בשיחה:",
     "fr": "Je n'ai pas pu envoyer {name} ici. Vous pouvez l'ouvrir dans le rapport :",
     "sv": "Jag kunde inte skicka {name} här. Du kan öppna den i rapporten:",
     "ar": "تعذّر إرسال {name} هنا. يمكنك فتحه في التقرير:",

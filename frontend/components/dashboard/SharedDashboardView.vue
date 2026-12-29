@@ -525,11 +525,11 @@ const isOwner = computed(() => {
 // editing conversation. A published dashboard asks the server (handleEdit).
 const draftReportId = ref<string | null>(null);
 const editPath = computed(() => {
-    if (props.source === 'report') return `/reports/${props.id}`;
+    if (props.source === 'report') return `/sessions/${props.id}`;
     // The editor opens on this dashboard, not on the conversation's newest.
     if (props.source === 'draft' && draftReportId.value) {
         const dashboard = dashboardMeta.value?.id;
-        return `/reports/${draftReportId.value}${dashboard ? `?dashboard=${encodeURIComponent(dashboard)}` : ''}`;
+        return `/sessions/${draftReportId.value}${dashboard ? `?dashboard=${encodeURIComponent(dashboard)}` : ''}`;
     }
     return null;
 });
@@ -556,7 +556,7 @@ async function handleEdit() {
         }
         const reportId = (data.value as any)?.report_id;
         if (reportId) {
-            navigateTo(`/reports/${reportId}?dashboard=${encodeURIComponent(dashboardId)}`);
+            navigateTo(`/sessions/${reportId}?dashboard=${encodeURIComponent(dashboardId)}`);
         }
     } catch (e) {
         console.error('Failed to open the editor:', e);
@@ -1049,7 +1049,7 @@ async function handleFork() {
             // A conversation's Fork answers with the new conversation; a
             // dashboard's with the conversation of the new dashboard.
             const forked = data.value as any;
-            navigateTo(`/reports/${forked.report_id || forked.id}`);
+            navigateTo(`/sessions/${forked.report_id || forked.id}`);
         }
     } catch (e) {
         console.error('Failed to fork report:', e);

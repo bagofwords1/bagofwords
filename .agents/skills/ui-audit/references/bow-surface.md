@@ -20,7 +20,7 @@ Audit one group per session. Groups are ordered roughly by user-facing value.
 | Route | Notes |
 |---|---|
 | `/` | Home. Requires `view_reports`. Report creation entry point. |
-| `/reports`, `/reports/[id]` | The chat/report surface. Richest control set in the app; also the most stateful — expect to hand-drive rather than sweep. |
+| `/sessions`, `/sessions/[id]` (old `/reports/...` links redirect here) | The chat/session surface. Richest control set in the app; also the most stateful — expect to hand-drive rather than sweep. |
 | `/queries`, `/queries/[id]` | Saved queries. |
 | `/dashboards` | |
 | `/projects`, `/projects/[id]` | |

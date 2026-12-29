@@ -122,7 +122,7 @@ for (const name of SCENARIOS) {
     const r = await fetch('/api/reports', { method: 'POST', headers: H, body: JSON.stringify({ title, data_sources: [ds[0].id] }) });
     return (await r.json()).id;
   }, `Dot probe: ${name}`);
-  await page.goto(`${BASE}/reports/${reportId}`);
+  await page.goto(`${BASE}/sessions/${reportId}`);
   const box = page.locator('.mention-input-field').first();
   await box.waitFor({ state: 'visible', timeout: 120000 });
   await page.waitForTimeout(1200);

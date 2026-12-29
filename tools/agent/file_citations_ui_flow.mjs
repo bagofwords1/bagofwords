@@ -116,7 +116,7 @@ async function openReport(browser, reportId, { dark = false, locale = null, widt
   await page.fill('#password', PASSWORD);
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes('sign-in'), { timeout: 60000 });
-  await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.locator('[data-completion-footer]').last().waitFor({ timeout: 120000 }).catch(() => {});
   await page.waitForTimeout(4000);
   return { context, page, errors };

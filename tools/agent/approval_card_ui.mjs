@@ -80,7 +80,7 @@ if (page.url().includes('/onboarding')) {
   if (await skip.isVisible({ timeout: 10000 }).catch(() => false)) await skip.click();
 }
 
-await page.goto(`${BASE}/reports/${REPORT_ID}`);
+await page.goto(`${BASE}/sessions/${REPORT_ID}`);
 const box = page.locator('.mention-input-field').first();
 await box.waitFor({ state: 'visible', timeout: 120000 });
 await page.waitForTimeout(1500);

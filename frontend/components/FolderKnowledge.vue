@@ -13,7 +13,7 @@
       <UButton v-if="canModels" size="xs" variant="ghost" color="gray" icon="i-heroicons-cpu-chip"
         @click="openModels?.(folder.id)">{{ $t('monitoring.cost.tabModels') }}</UButton>
       <UButton v-if="canTrain" size="xs" variant="ghost" color="gray"
-               icon="i-heroicons-academic-cap" :to="{path:'/reports/new', query:{mode:'training', folder:folder.id}}">
+               icon="i-heroicons-academic-cap" :to="{path:'/sessions/new', query:{mode:'training', folder:folder.id}}">
         {{ $t('prompt.training') }}
       </UButton>
     </header>

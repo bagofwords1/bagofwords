@@ -416,7 +416,7 @@ async function fix(d: Dashboard) {
     }
     emit('navigate')
     setComposerPrefill(String(reportId), fixPrompt(d))
-    await navigateTo({ path: `/reports/${reportId}`, query: { dashboard: d.id, prefill: '1' } })
+    await navigateTo({ path: `/sessions/${reportId}`, query: { dashboard: d.id, prefill: '1' } })
   } finally {
     opening.value = null
   }

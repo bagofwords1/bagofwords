@@ -328,7 +328,7 @@ class InspectDataMCPTool(MCPTool):
             success=success,
             execution_log=output_log[:10000] if output_log else "No output produced.",
             error_message=execution_error,
-            url=f"{base_url}/reports/{report.id}",
+            url=f"{base_url}/sessions/{report.id}",
         )
         
         return output.model_dump()

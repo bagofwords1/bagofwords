@@ -162,7 +162,7 @@ class ReadQueryMCPTool(MCPTool):
             "code": entry.get("code") if show_code else None,
             "parameters": entry.get("parameters") or [],
             "applied_params": entry.get("applied_params"),
-            "url": f"{app_settings.bow_config.base_url}/reports/{report_id}",
+            "url": f"{app_settings.bow_config.base_url}/sessions/{report_id}",
         }
         if reads_saved_rows:
             if entry.get("error"):

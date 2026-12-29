@@ -31,7 +31,7 @@ let browser;
       results.push('Representative account CSV contains actual data rows');
     }
   }
-  await page.goto('http://localhost:3000/reports/' + apps.commerce.report_id);
+  await page.goto('http://localhost:3000/sessions/' + apps.commerce.report_id);
   await page.locator('iframe').first().waitFor({ timeout: 30000 });
   const frame = await (await page.locator('iframe').first().elementHandle()).contentFrame();
   await frame.getByRole('heading', { name: 'Commerce Workbench', exact: true }).waitFor();

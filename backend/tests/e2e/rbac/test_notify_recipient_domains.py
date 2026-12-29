@@ -230,7 +230,7 @@ def test_outside_recipient_gets_the_email_only_and_members_are_unaffected(test_c
 
     # A member can open the report, so their copy links to it. The outside
     # reader cannot: theirs names who sent it instead.
-    link = f"/reports/{org['report_id']}"
+    link = f"/sessions/{org['report_id']}"
     (to_member,) = mail.to(member, subject)
     (to_outsider,) = mail.to(outsider, subject)
     assert link in to_member["body"]

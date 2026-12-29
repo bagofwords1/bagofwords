@@ -12,7 +12,7 @@ await page.locator('button[type=submit]').click();
 await page.waitForURL(u=>!u.pathname.includes('sign-in'));
 await context.storageState({path:'/tmp/artifact-live-browser-state.json'});
 for (const r of rows) {
- await page.goto('http://127.0.0.1:3118/reports/'+r.report_id);
+ await page.goto('http://127.0.0.1:3118/sessions/'+r.report_id);
  const iframe=page.frameLocator('iframe').first();
  try {
   await iframe.locator('main').waitFor({timeout:30000});

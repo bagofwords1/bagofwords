@@ -7,7 +7,7 @@
  * flag, which drops the library's own rich code-block toolbar (and the copy
  * button that comes with it) in favour of a plain `<pre><code>`. So a single
  * snippet the model emits — a DAX measure, a SQL query — has nowhere to copy
- * from: the whole-answer copy button in `pages/reports/[id]/index.vue` copies
+ * from: the whole-answer copy button in `pages/sessions/[id]/index.vue` copies
  * the entire reply as one blob, not one block.
  *
  * This mirrors useMarkdownAutoDir: one MutationObserver for the whole app,

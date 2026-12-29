@@ -57,7 +57,7 @@
                                 <td>
                                     <div class="min-w-[8rem] max-w-[14rem]">
                                         <NuxtLink
-                                            :to="`/reports/${sandbox.report_id}`"
+                                            :to="`/sessions/${sandbox.report_id}`"
                                             class="bow-cell-primary hover:underline line-clamp-2 break-words"
                                             dir="auto"
                                             data-testid="sandbox-report-link"

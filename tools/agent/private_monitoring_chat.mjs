@@ -47,8 +47,8 @@ if (agentName && agentName !== '-') {
 await box.click();
 await page.keyboard.type(question, { delay: 3 });
 await page.keyboard.press('Enter');
-await page.waitForURL(/\/reports\//, { timeout: 90000 }).catch(() => fail('the question did not start a report'));
-const reportId = page.url().split('/reports/')[1].split(/[?#/]/)[0];
+await page.waitForURL(/\/sessions\//, { timeout: 90000 }).catch(() => fail('the question did not start a report'));
+const reportId = page.url().split('/sessions/')[1].split(/[?#/]/)[0];
 const finished = async () => (await page.locator('[data-testid="stop-button"]').count()) === 0 && (await page.locator('.markdown-wrapper').count()) > 0;
 if (process.env.EWS_USER) {
   const card = page.locator('[data-testid=request-agent-signin]');

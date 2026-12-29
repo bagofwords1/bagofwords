@@ -63,7 +63,7 @@ await page.waitForURL((u) => !u.pathname.includes('sign-in'), { timeout: 60000 }
 log('logged in');
 
 // --- open the training report + submit the prompt ---
-await page.goto(`${BASE}/reports/${RID}`);
+await page.goto(`${BASE}/sessions/${RID}`);
 await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
 const box = page.locator('.mention-input-field').first();
 await box.waitFor({ state: 'visible', timeout: 60000 });

@@ -66,7 +66,7 @@ await box.click();
 await page.keyboard.type(QUESTION, { delay: 10 });
 await shot('01-question.png');
 await page.keyboard.press('Enter');
-await page.waitForURL(/\/reports\//, { timeout: 30000 }).catch(() => {});
+await page.waitForURL(/\/sessions\//, { timeout: 30000 }).catch(() => {});
 
 // Wait for the turn to finish (the composer's stop button goes away and an
 // assistant reply is on screen).

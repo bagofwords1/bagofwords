@@ -13,7 +13,7 @@ for(const c of cases){
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const result={model:c.model,report_id:c.report_id};results.push(result);
  try{
-  await page.goto('http://127.0.0.1:3118/reports/'+c.report_id);
+  await page.goto('http://127.0.0.1:3118/sessions/'+c.report_id);
   let frame=page.frameLocator('iframe').first();
   await frame.locator('input[type=file]').waitFor({state:'attached'});
   const luna=c.model.includes('luna');

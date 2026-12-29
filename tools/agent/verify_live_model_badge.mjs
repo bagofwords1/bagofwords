@@ -39,7 +39,7 @@ const report = await p.evaluate(async ({ t, org, ds }) => (await (await fetch('/
 })).json()), { t: token, org: orgId, ds: DS_ID });
 log('fresh report', report.id);
 
-await p.goto(`${BASE}/reports/${report.id}`, { waitUntil: 'domcontentloaded' });
+await p.goto(`${BASE}/sessions/${report.id}`, { waitUntil: 'domcontentloaded' });
 const input = p.locator('div.mention-input-field[contenteditable="true"]').first();
 await input.waitFor({ state: 'visible', timeout: 60000 });
 await p.waitForTimeout(2500);

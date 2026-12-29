@@ -452,7 +452,7 @@ class CreateDataMCPTool(MCPTool):
             success=True,
             data_preview=data_preview,
             data_notices=collect_query_notices(query_timings) or None,
-            url=f"{base_url}/reports/{report.id}",
+            url=f"{base_url}/sessions/{report.id}",
         )
         
         return output.model_dump()

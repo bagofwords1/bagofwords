@@ -3,18 +3,18 @@ import { test, expect } from '../fixtures/auth';
 test.describe('Shared page visibility (both admin and member)', () => {
 
   test('admin can access reports page', async ({ adminPage }) => {
-    await adminPage.goto('/reports');
+    await adminPage.goto('/sessions');
     await adminPage.waitForLoadState('domcontentloaded');
 
-    await expect(adminPage.getByRole('heading', { name: 'Reports', exact: true }))
+    await expect(adminPage.getByRole('heading', { name: 'Sessions', exact: true }))
       .toBeVisible({ timeout: 10000 });
   });
 
   test('member can access reports page', async ({ memberPage }) => {
-    await memberPage.goto('/reports');
+    await memberPage.goto('/sessions');
     await memberPage.waitForLoadState('domcontentloaded');
 
-    await expect(memberPage.getByRole('heading', { name: 'Reports', exact: true }))
+    await expect(memberPage.getByRole('heading', { name: 'Sessions', exact: true }))
       .toBeVisible({ timeout: 10000 });
   });
 

@@ -34,7 +34,7 @@ SCHEDULED_TASK_DEFAULT_TITLES = (
     "tarefa agendada",
     "attività pianificata",
 )
-PLACEHOLDER_TITLES = frozenset(("", "untitled report", "untitled", *SCHEDULED_TASK_DEFAULT_TITLES))
+PLACEHOLDER_TITLES = frozenset(("", "untitled session", "untitled report", "untitled", *SCHEDULED_TASK_DEFAULT_TITLES))
 
 _MAX_NAME_CHARS = 60
 

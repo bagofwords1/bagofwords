@@ -97,7 +97,7 @@
                                 <ul v-else-if="reports.length" class="divide-y divide-gray-100 dark:divide-gray-800">
                                     <li v-for="report in sortedReports" :key="report.id" class="group/row flex items-center rounded-md hover:bg-gray-50 dark:hover:bg-gray-800/60">
                                         <NuxtLink
-                                            :to="`/reports/${report.id}`"
+                                            :to="`/sessions/${report.id}`"
                                             class="flex-1 min-w-0 flex items-center gap-3 px-2 py-2.5 cursor-pointer"
                                         >
                                             <UIcon :name="reportTypeIcon(report)" class="w-4 h-4 shrink-0 text-ink-muted" />
@@ -507,7 +507,7 @@ function automationLink(auto: any): string {
     if (auto.kind === 'trigger') return '/automations?tab=triggers'
     // A dashboard whose conversation was deleted: the dashboard itself.
     if (!auto.report_id && auto.dashboard_id) return `/d/${auto.dashboard_id}`
-    return `/reports/${auto.report_id}`
+    return `/sessions/${auto.report_id}`
 }
 // Sections collapse when empty (set after first fetch); reports stay open.
 const sectionOpen = ref({ automations: true, reports: true, dashboards: true })
@@ -822,7 +822,7 @@ const formatDate = (value: string | null) => formatOrgDate(value)
 // the user sends the first prompt, carrying ?project= through to the create
 // call (see useNewReportProjectContext). Agents stay empty so the backend
 // copies the project's defaults, exactly as this POST used to.
-const createReportInProject = () => router.push({ path: '/reports/new', query: { project: projectId.value } })
+const createReportInProject = () => router.push({ path: '/sessions/new', query: { project: projectId.value } })
 
 const saveSettings = async () => {
     if (savingSettings.value) return

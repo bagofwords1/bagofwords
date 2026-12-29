@@ -109,7 +109,7 @@ const toast = useToast()
 
 // Keep the draft label until the generated title is ready. Reveal the full
 // title with opacity only, so neither its direction nor its baseline moves.
-const PLACEHOLDER_TITLES = ['', 'untitled report']
+const PLACEHOLDER_TITLES = ['', 'untitled session', 'untitled report']
 const revealTitle = ref(false)
 let revealTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -205,7 +205,7 @@ async function saveReportTitle() {
         if (reportTitleInput.value) {
             reportTitleInput.value.blur()
             toast.add({
-                title: 'Report title updated',
+                title: 'Session title updated',
                 color: 'green',
             })
         }
@@ -219,7 +219,7 @@ async function saveReportTitle() {
             localTitle.value = props.report.title
         }
         toast.add({
-            title: 'Failed to update report title',
+            title: 'Failed to update session title',
             color: 'red',
         })
     }

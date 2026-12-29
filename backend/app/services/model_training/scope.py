@@ -98,7 +98,7 @@ async def sources(db, org, user, report, spec):
     # A folder selected in the composer is explicit consent for its full scope.
     allowed = focused | (members if set(roots) == set(folders) else await expand(db, org, user, roots, TRAIN))
     if not agents <= allowed:
-        raise HTTPException(422, "Focus the training conversation on the selected agents first")
+        raise HTTPException(422, "Focus the training session on the selected agents first")
     return sorted(agents), folders
 
 

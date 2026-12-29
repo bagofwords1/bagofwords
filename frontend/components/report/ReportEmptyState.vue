@@ -1,6 +1,6 @@
 <!-- What a report with no conversation shows: the training-mode tip sheet, or
      the agent picker and that selection's starter questions. Shared by the
-     report view and the draft page (/reports/new) so an empty report and a
+     report view and the draft page (/sessions/new) so an empty report and a
      report that doesn't exist yet are the same screen — the draft just has no
      row behind it. The selection itself lives in the prompt box; this emits
      clicks and renders what it is told. -->

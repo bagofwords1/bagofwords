@@ -21,7 +21,7 @@
                     <span>{{ $t('dashboardCollab.history.versionsCount', c.versions || 0) }}</span>
                 </div>
             </div>
-            <UButton v-if="c.can_open" :to="`/reports/${c.report_id}`" size="xs" color="gray" variant="soft"
+            <UButton v-if="c.can_open" :to="`/sessions/${c.report_id}`" size="xs" color="gray" variant="soft"
                 icon="i-heroicons-arrow-top-right-on-square" class="shrink-0" data-testid="history-conversation-open">
                 {{ $t('dashboardCollab.history.openConversation') }}
             </UButton>

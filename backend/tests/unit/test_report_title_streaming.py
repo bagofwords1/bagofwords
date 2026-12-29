@@ -116,7 +116,7 @@ def _title_events(queue: FakeQueue):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("placeholder", ["", "untitled report", "  Untitled Report  "])
+@pytest.mark.parametrize("placeholder", ["", "untitled session", "untitled report", "  Untitled Report  ", "  Untitled Session  "])
 async def test_untitled_report_is_titled_from_the_prompt_and_streamed(placeholder):
     """Any placeholder title is replaced, and the new title is streamed.
 

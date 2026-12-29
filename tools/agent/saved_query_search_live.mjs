@@ -52,7 +52,7 @@ const api = (path) => page.evaluate(async (p) => {
 }, path);
 
 const existing = opt('report', '');
-await page.goto(existing ? `${origin}/reports/${existing}` : `${origin}/`, { waitUntil: 'domcontentloaded' });
+await page.goto(existing ? `${origin}/sessions/${existing}` : `${origin}/`, { waitUntil: 'domcontentloaded' });
 const input = page.locator('[contenteditable="true"]').first();
 await input.waitFor({ timeout: 120000 });
 await page.waitForTimeout(3000);
@@ -60,8 +60,8 @@ await input.click();
 await page.keyboard.type(prompt, { delay: 4 });
 await page.waitForTimeout(600);
 await page.locator('button[class*="rounded-full"]').last().click();
-await page.waitForURL(/\/reports\/[0-9a-f-]{36}/, { timeout: 60000 });
-const reportId = page.url().match(/reports\/([0-9a-f-]{36})/)[1];
+await page.waitForURL(/\/sessions\/[0-9a-f-]{36}/, { timeout: 60000 });
+const reportId = page.url().match(/sessions\/([0-9a-f-]{36})/)[1];
 
 // Live header while the run works, e.g. "Searching saved queries for …".
 const liveHeaders = new Set();

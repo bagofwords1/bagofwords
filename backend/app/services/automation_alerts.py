@@ -148,7 +148,7 @@ async def notify_owner_of_failure(
         pass
     # `link`: where the failed thing lives, when it is not a conversation
     # (a published dashboard's /d page).
-    link = link or (f"/reports/{report_id}" if report_id else "/automations")
+    link = link or (f"/sessions/{report_id}" if report_id else "/automations")
 
     title = f'"{automation_name}" failed'
     body = outcome.hint or outcome.error_message or "The run failed."

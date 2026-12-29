@@ -82,7 +82,7 @@ if (SCENARIO === 'folder') {
     return (await r.json()).id;
   });
   if (!rid) await finish(1, 'could not create the folder-scoped conversation');
-  await page.goto(`${BASE}/reports/${rid}`, { waitUntil: 'networkidle' }).catch(() => {});
+  await page.goto(`${BASE}/sessions/${rid}`, { waitUntil: 'networkidle' }).catch(() => {});
 } else {
   await page.goto(`${BASE}/`, { waitUntil: 'networkidle' }).catch(() => {});
 }
@@ -92,7 +92,7 @@ const box = page.locator('[contenteditable=true]').first();
 await box.click();
 await page.keyboard.type(QUESTION, { delay: 10 });
 await page.keyboard.press('Enter');
-await page.waitForURL(/\/reports\//, { timeout: 30000 }).catch(() => {});
+await page.waitForURL(/\/sessions\//, { timeout: 30000 }).catch(() => {});
 
 const card = page.locator('[data-testid=request-agent-signin]');
 const connect = card.locator('[data-testid=signin-connect]');

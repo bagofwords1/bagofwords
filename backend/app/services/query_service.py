@@ -235,7 +235,7 @@ class QueryService:
             if m and str(getattr(m, "role", "")) in ("admin", "owner"):
                 allowed = True
         if not allowed:
-            raise ParamError("view-as is limited to the report owner or an org admin")
+            raise ParamError("view-as is limited to the session owner or an org admin")
         target = await db.get(User, str(run_as_user_id))
         if target is None:
             raise ParamError("view-as target user not found")
@@ -298,7 +298,7 @@ class QueryService:
             stmt = select(Report.id).where(Report.id == str(report_id))
             found_report_id = (await db.execute(stmt)).scalar_one_or_none()
             if found_report_id is None:
-                raise ValueError("Report not found for creating widget")
+                raise ValueError("Session not found for creating widget")
 
             # Create a lightweight widget to anchor steps
             import uuid
@@ -538,7 +538,7 @@ class QueryService:
         # published dashboard's copy) is not a builder target.
         report_id = await query_report_id(db, q, widget_first=True)
         if not report_id:
-            raise ValueError("Report not found for step's widget")
+            raise ValueError("Session not found for step's widget")
 
         run_user_for_params = await db.get(User, user_id) if user_id else None
 
@@ -645,7 +645,7 @@ class QueryService:
                 select(Report).options(*_report_execution_loads()).where(Report.id == report_id)
             )).scalar_one_or_none()
             if not report:
-                raise ValueError("Report not found for step's widget")
+                raise ValueError("Session not found for step's widget")
 
             # Build ds_clients using construct_clients for multi-connection support.
             # Run as the user who triggered the run so user_required connections use
@@ -833,7 +833,7 @@ class QueryService:
         # conversation (a published dashboard's copy) is not run or served here.
         step_report = await step_report_id(db, step)
         if step_report is None:
-            raise ValueError("Report not found for step's widget")
+            raise ValueError("Session not found for step's widget")
 
         caller = await db.get(User, user_id) if user_id else None
         if caller is None:
@@ -864,7 +864,7 @@ class QueryService:
         company_filtered = await report_has_company_policy(db, step_report, organization_id)
         if company_filtered and specs:
             # Persisted parameter defaults and option labels can contain the publisher's data.
-            raise ValueError("Stored parameters are unavailable on a company-filtered report")
+            raise ValueError("Stored parameters are unavailable on a company-filtered session")
         existing = None if company_filtered else await find_viewer_result(
             db, step_id=step.id, user_id=caller.id, params_fingerprint=fingerprint)
 
@@ -928,7 +928,7 @@ class QueryService:
             select(Report).options(*_report_execution_loads()).where(Report.id == step_report)
         )).scalar_one_or_none()
         if report is None:
-            raise ValueError("Report not found for step's widget")
+            raise ValueError("Session not found for step's widget")
 
         # Whose CREDENTIALS execute: mirror the viewer-rerun policy.
         # 'creator' share mode runs under the report owner's credentials (the
@@ -1164,7 +1164,7 @@ class QueryService:
             if row is None:
                 raise ParamError(
                     f"param '{spec.name}': options_source query {src.query_id} "
-                    "not found in this report"
+                    "not found in this session"
                 )
             step = getattr(row, "default_step", None)
             data = (getattr(step, "data", None) or {}) if step is not None else {}
@@ -1317,7 +1317,7 @@ class QueryService:
             select(Report).options(*_report_execution_loads()).where(Report.id == rid)
         )).scalar_one_or_none() if rid else None
         if not report:
-            raise ValueError("Report not found for query's widget")
+            raise ValueError("Session not found for query's widget")
 
         # Build ds_clients using construct_clients for multi-connection support.
         # Run as the user who triggered the preview so user_required connections

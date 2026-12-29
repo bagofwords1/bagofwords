@@ -33,7 +33,7 @@ try {
     ['execution_timed_out','cancelled'].map((outcome,i)=>({id:crypto.randomUUID(),block_index:i,status:'error',tool_execution:{id:crypto.randomUUID(),tool_name:'execute_mcp',status:'error',duration_ms:i?0:30000,arguments_json:{tool_name:'execute_shell',arguments:{command:i?'docker compose ps':'docker compose up -d',working_directory:'/srv/demo'}},result_json:{success:false,connection_type:'remote_ssh',execution_target:{server:'demo.example',port:22},outcome,execution_state:i?'not_started':'unknown',error_message:i?'Cancelled before execution.':'Remote operation timed out.'}}}))},
    {id:crypto.randomUUID(),role:'event',status:'success',message_type:'run_stopped',created_at,prompt:{meta:{completion_id:sid},content:'Run was stopped'}}]
   await page.route(`**/api/reports/${report.id}/completions?*`,route=>route.fulfill({json:{completions,has_more:false}}))
-  await page.goto(`${base}/reports/${report.id}`,{waitUntil:'domcontentloaded'})
+  await page.goto(`${base}/sessions/${report.id}`,{waitUntil:'domcontentloaded'})
   const cards=page.getByTestId('remote-shell-tool')
   await cards.first().waitFor()
   assert.equal(await cards.count(),2)

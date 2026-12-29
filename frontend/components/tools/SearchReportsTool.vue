@@ -3,8 +3,8 @@
     <!-- Status header -->
     <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-magnifying-glass" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
-      <template v-if="status === 'running'">Searching reports{{ queryLabel ? ` for ${queryLabel}` : '' }}…</template>
-      <template v-else>Searched reports{{ queryLabel ? ` for ${queryLabel}` : '' }}</template></template>
+      <template v-if="status === 'running'">Searching sessions{{ queryLabel ? ` for ${queryLabel}` : '' }}…</template>
+      <template v-else>Searched sessions{{ queryLabel ? ` for ${queryLabel}` : '' }}</template></template>
     </ToolCallHeader>
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
@@ -34,7 +34,7 @@
 
     <!-- Empty state -->
     <div v-if="status !== 'running' && !reports.length" class="text-chat-2 text-ink-muted ms-1">
-      No reports found.
+      No sessions found.
     </div>
   
     </div>

@@ -32,7 +32,7 @@ const rowMenuItem = (page: Page) => page.getByRole('button', { name: 'Rename' })
 async function openRowMenu(page: Page, title: string) {
   const row = reportRow(page, title);
   await row.hover();
-  await row.getByRole('button', { name: 'Report actions' }).click();
+  await row.getByRole('button', { name: 'Session actions' }).click();
 }
 
 test('an outside click closes the group/sort menu and still reaches its target', async ({ page }) => {
@@ -40,7 +40,7 @@ test('an outside click closes the group/sort menu and still reaches its target',
   const title = `View menu ${tag()}`;
   const id = await createReport(page, headers, title);
   try {
-    await page.goto('/reports', { waitUntil: 'commit' });
+    await page.goto('/sessions', { waitUntil: 'commit' });
     const trigger = page.getByTestId('reports-view-menu-trigger');
     const groupByRow = page.getByRole('button', { name: /Group by/ });
     await expect(trigger).toBeVisible({ timeout: 20000 });
@@ -61,7 +61,7 @@ test('an outside click closes the group/sort menu and still reaches its target',
     // that scroll closes the row menu the click has just opened.
     const row = reportRow(page, title);
     await row.hover();
-    const box = await row.getByRole('button', { name: 'Report actions' }).boundingBox();
+    const box = await row.getByRole('button', { name: 'Session actions' }).boundingBox();
     expect(box).toBeTruthy();
     await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
     await expect(groupByRow).toBeHidden();
@@ -78,7 +78,7 @@ test('report row menu: another ⋯ opens in one click, same ⋯ toggles closed',
   const b = `Row menu B ${t}`;
   const ids = [await createReport(page, headers, a), await createReport(page, headers, b)];
   try {
-    await page.goto('/reports', { waitUntil: 'commit' });
+    await page.goto('/sessions', { waitUntil: 'commit' });
     await expect(reportRow(page, b)).toBeVisible({ timeout: 20000 });
 
     // Open A's menu, then ONE click on B's ⋯ swaps to B's menu.
@@ -86,7 +86,7 @@ test('report row menu: another ⋯ opens in one click, same ⋯ toggles closed',
     await expect(rowMenuItem(page)).toBeVisible();
     await openRowMenu(page, b);
     await expect(rowMenuItem(page)).toHaveCount(1);
-    const bBtn = reportRow(page, b).getByRole('button', { name: 'Report actions' });
+    const bBtn = reportRow(page, b).getByRole('button', { name: 'Session actions' });
     await expect(bBtn).toHaveClass(/opacity-100/);
 
     // The same ⋯ again closes it (no reopen flicker).
@@ -97,7 +97,7 @@ test('report row menu: another ⋯ opens in one click, same ⋯ toggles closed',
     await openRowMenu(page, a);
     await expect(rowMenuItem(page)).toBeVisible();
     await reportRow(page, b).locator('a').click();
-    await expect(page).toHaveURL(new RegExp(`/reports/${ids[1]}`));
+    await expect(page).toHaveURL(new RegExp(`/sessions/${ids[1]}`));
     await expect(rowMenuItem(page)).toBeHidden();
   } finally {
     for (const id of ids) await page.request.delete(`/api/reports/${id}`, { headers });
@@ -114,7 +114,7 @@ test('project menu: one click on a report ⋯ closes it and opens the report men
   const projectId = (await pRes.json()).id;
   const reportId = await createReport(page, headers, title);
   try {
-    await page.goto('/reports', { waitUntil: 'commit' });
+    await page.goto('/sessions', { waitUntil: 'commit' });
     const projectRow = page.locator('li', { hasText: projectName }).last();
     await expect(projectRow).toBeVisible({ timeout: 20000 });
     await projectRow.hover();
@@ -125,7 +125,7 @@ test('project menu: one click on a report ⋯ closes it and opens the report men
 
     // A single raw press where the user aims (no actionability retries, which
     // would wait out a click-eating backdrop and hide the bug).
-    const box = await reportRow(page, title).getByRole('button', { name: 'Report actions' }).boundingBox();
+    const box = await reportRow(page, title).getByRole('button', { name: 'Session actions' }).boundingBox();
     expect(box).toBeTruthy();
     await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
     await expect(page.getByRole('button', { name: 'Move to project' })).toBeVisible();

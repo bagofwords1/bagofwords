@@ -114,7 +114,7 @@ const isOpen = computed({
 const isSaving = ref(false)
 
 const modeOptions = [
-    { value: 'on' as LearningMode, label: 'Enabled', description: 'Automatically suggest instructions from conversations', recommended: true },
+    { value: 'on' as LearningMode, label: 'Enabled', description: 'Automatically suggest instructions from sessions', recommended: true },
     { value: 'off' as LearningMode, label: 'Disabled', description: 'No automatic instruction suggestions', recommended: false },
 ]
 

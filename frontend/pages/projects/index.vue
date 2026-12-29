@@ -59,7 +59,7 @@
                         </div>
 
                         <!-- Filters (My projects only, like /reports).
-                             /reports offers type/status/schedule/agent/dashboard;
+                             /sessions offers type/status/schedule/agent/dashboard;
                              only the two that a project row actually carries in
                              this payload survive — access and report count.
                              The rest have no project equivalent to filter on. -->

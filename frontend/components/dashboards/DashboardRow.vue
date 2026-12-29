@@ -1,5 +1,5 @@
 <template>
-    <!-- The list view's row (the layout of pages/reports/index.vue): star,
+    <!-- The list view's row (the layout of pages/sessions/index.vue): star,
          mode, title with its pills, a meta line, the dates, and the pencil. -->
     <li
         class="group flex items-center gap-3 px-4 py-3 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors cursor-pointer"

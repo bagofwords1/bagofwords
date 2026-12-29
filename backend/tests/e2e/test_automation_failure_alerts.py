@@ -147,7 +147,7 @@ def test_failed_scheduled_run_alerts_the_owner_and_spares_subscribers(
     assert len(failed) == 1
     assert failed[0]["severity"] == "error"
     assert "Daily revenue" in failed[0]["title"]
-    assert failed[0]["link"] == f"/reports/{report['id']}"
+    assert failed[0]["link"] == f"/sessions/{report['id']}"
     assert "check the API key" in failed[0]["body"]
 
 
@@ -335,7 +335,7 @@ def test_failure_email_renders_in_every_shipped_locale(locale):
     subject, html = render_automation_failure_email(
         locale,
         automation_name="Daily revenue",
-        link="https://example.test/reports/abc",
+        link="https://example.test/sessions/abc",
         error_message="invalid x-api-key",
         hint="Check the API key on the provider.",
         next_run_at="2026-08-02 09:00 UTC",
@@ -345,7 +345,7 @@ def test_failure_email_renders_in_every_shipped_locale(locale):
     assert "Daily revenue" in html
     assert "invalid x-api-key" in html
     assert "Check the API key on the provider." in html
-    assert "https://example.test/reports/abc" in html
+    assert "https://example.test/sessions/abc" in html
     assert f'dir="{"rtl" if locale in ("he", "ar") else "ltr"}"' in html
     # The timestamp is rendered in the org timezone by the caller; the sentence
     # around it has to come from THIS locale, or a translated email ends with an

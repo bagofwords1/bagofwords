@@ -650,7 +650,7 @@ assert.equal(list.emptyDescriptionKey({ ...DEFAULT_STATE, access: 'org' }), 'das
 
 // Their own conversation: its settings, on Refreshes, for this dashboard.
 assert.deepEqual(list.refreshesLink({ id: 'd1', report_id: 'r1' }),
-  { path: '/reports/r1', query: { dashboard: 'd1', settings: 'refreshes' } })
+  { path: '/sessions/r1', query: { dashboard: 'd1', settings: 'refreshes' } })
 // None: no link (the list shows the refreshes; Edit would copy and run it).
 assert.equal(list.refreshesLink({ id: 'd1', report_id: null }), null)
 assert.equal(list.refreshesLink({ id: 'd1' }), null)

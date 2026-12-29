@@ -33,7 +33,7 @@ const origin = 'http://localhost:3000';
       await section.screenshot({ path: `${outDir}/settings-${id}-${locale}.png` });
     }
   } else if (mode === 'chat') {
-    await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'networkidle' }).catch(() => {});
+    await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(3000);
     const box = page.locator('[contenteditable="true"]').last();
     await box.click();

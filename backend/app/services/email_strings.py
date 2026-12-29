@@ -58,10 +58,10 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "footer": "Sent via BOW",
         },
         NotificationType.SHARE_CONVERSATION: {
-            "subject": "{report_title} - Conversation shared with you",
-            "heading": "{sender_name} shared a conversation with you",
-            "description": "A conversation from <strong>{report_title}</strong> has been shared with you.",
-            "cta_text": "View Conversation",
+            "subject": "{report_title} - Session shared with you",
+            "heading": "{sender_name} shared a session with you",
+            "description": "A session from <strong>{report_title}</strong> has been shared with you.",
+            "cta_text": "View Session",
             "footer": "Sent via BOW",
         },
         NotificationType.SCHEDULE_REPORT: {

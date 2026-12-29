@@ -89,7 +89,7 @@ UI flow (Playwright): `/users/sign-up` has `#name`, `#email`, `#password` + `but
 - Close the modal by clicking the page background (`page.mouse.click(60,60)`), NOT Escape (Escape can eat the draft).
 - Submit gating (`canSubmit`): needs non-empty text AND (a data source attached OR ≥1 uploaded file) AND no upload in flight AND a selected model. The draft (files + text) does NOT survive a page reload — do attach+type+send in one page session.
 - Send = the last `button[class*="rounded-full"]`; Enter alone does not submit reliably.
-- On send the URL becomes `/reports/{report_id}` — grab the id for DB checks. Wait for completion by polling for absence of `[data-testid="stop-button"]` and "Thinking" text.
+- On send the URL becomes `/sessions/{report_id}` — grab the id for DB checks. Wait for completion by polling for absence of `[data-testid="stop-button"]` and "Thinking" text.
 
 Playwright setup (scratchpad, not the repo): `npm install playwright`, launch with `executablePath: '/opt/pw-browsers/chromium'`. Reuse login via `storageState`. Log every `/api/` response with `page.on('response')` into a jsonl file — that's your HTTP-layer verification. Screenshot every step; read screenshots to adapt selectors instead of guessing.
 

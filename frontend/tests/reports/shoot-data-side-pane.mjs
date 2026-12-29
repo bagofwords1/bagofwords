@@ -65,7 +65,7 @@ try {
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes('/users/sign-in'), { timeout: 30000 });
 
-  await page.goto(`${BASE}/reports/${report.id}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/sessions/${report.id}`, { waitUntil: 'load' });
   const editor = page.locator('.mention-input-field').first();
   // Dev mode compiles the report page on first request — allow for it.
   await editor.waitFor({ state: 'visible', timeout: 180000 });

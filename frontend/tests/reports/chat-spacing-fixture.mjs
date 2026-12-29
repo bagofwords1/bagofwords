@@ -13,8 +13,8 @@ import loadConfig from 'tailwindcss/loadConfig.js'
 const config = loadConfig(process.cwd() + '/tailwind.config.ts')
 config.content = [{raw: 'my-2 pl-1.5 list-disc list-decimal', extension: 'html'}]
 const reportSource = process.argv[2]
-  ? execFileSync('git', ['show', `${process.argv[2]}:frontend/pages/reports/[id]/index.vue`], {encoding: 'utf8'})
-  : readFileSync('pages/reports/[id]/index.vue', 'utf8')
+  ? execFileSync('git', ['show', `${process.argv[2]}:frontend/pages/sessions/[id]/index.vue`], {encoding: 'utf8'})
+  : readFileSync('pages/sessions/[id]/index.vue', 'utf8')
 const { descriptor } = parse(reportSource)
 const compiled = compileStyle({ source: descriptor.styles[0].content, filename: 'report.vue', id: 'data-v-spacing', scoped: true })
 if (compiled.errors.length) throw compiled.errors[0]

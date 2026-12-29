@@ -14,8 +14,8 @@ await page.waitForTimeout(1000)
 await typeInComposer(page, 'Using the attached sales_2025.csv, what is total revenue by region? Show a table.')
 await shot(page, '03-typed')
 await send(page)
-await page.waitForURL(/\/reports\//, { timeout: 120000 })
-const rid = page.url().split('/reports/')[1].split(/[?#/]/)[0]
+await page.waitForURL(/\/sessions\//, { timeout: 120000 })
+const rid = page.url().split('/sessions/')[1].split(/[?#/]/)[0]
 fs.writeFileSync(DIR + 'report_id', rid)
 console.log('report', rid)
 const ms = await waitIdle(page)

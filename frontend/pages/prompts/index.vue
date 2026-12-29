@@ -303,7 +303,7 @@ async function doRun(p: Prompt, values?: Record<string, PromptParamValue>) {
     const res = await runPrompt(p.id, values)
     if (res?.report_id) {
       viewOpen.value = false
-      router.push(`/reports/${res.report_id}`)
+      router.push(`/sessions/${res.report_id}`)
     } else {
       toast.add({ title: t('prompts.toastRunFailed'), color: 'red' })
     }

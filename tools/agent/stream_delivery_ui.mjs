@@ -69,7 +69,7 @@ const reportId = await page.evaluate(async () => {
 });
 log('report', reportId);
 
-await page.goto(`${BASE}/reports/${reportId}`);
+await page.goto(`${BASE}/sessions/${reportId}`);
 const box = page.locator('.mention-input-field').first();
 await box.waitFor({ state: 'visible', timeout: 60000 });
 await page.waitForTimeout(1500);

@@ -9,11 +9,11 @@ export async function api(page, path, method = 'GET', body) {
   }, { path, method, body });
 }
 export async function startChat(page, { title, dsId, prompt }) {
-  if (!page.url().startsWith(ORIGIN)) await page.goto(`${ORIGIN}/reports`, { waitUntil: 'domcontentloaded' });
+  if (!page.url().startsWith(ORIGIN)) await page.goto(`${ORIGIN}/sessions`, { waitUntil: 'domcontentloaded' });
   const created = await api(page, '/api/reports', 'POST', { title, data_sources: [dsId] });
   if (created.status >= 300) throw new Error(`report: ${created.status} ${JSON.stringify(created.json)}`);
   const id = created.json.id;
-  await page.goto(`${ORIGIN}/reports/${id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${ORIGIN}/sessions/${id}`, { waitUntil: 'domcontentloaded' });
   const input = page.locator('[contenteditable="true"]').first();
   await input.waitFor({ timeout: 120000 });
   await input.click();

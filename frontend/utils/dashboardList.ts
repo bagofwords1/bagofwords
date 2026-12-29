@@ -735,7 +735,7 @@ export function refreshLine(card: DashboardCardData, tab: DashboardTab): 'failin
  */
 export function refreshesLink(card: Pick<DashboardCardData, 'id' | 'report_id'>): { path: string; query: Record<string, string> } | null {
   if (!card.report_id) return null
-  return { path: `/reports/${card.report_id}`, query: { dashboard: card.id, settings: 'refreshes' } }
+  return { path: `/sessions/${card.report_id}`, query: { dashboard: card.id, settings: 'refreshes' } }
 }
 
 /**

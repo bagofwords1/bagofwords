@@ -144,7 +144,7 @@ export default defineNuxtConfig({
   // counts as a root node, so `<!-- … --> <div>` is already a fragment.
   //
   // 15 of this app's 68 pages are fragments today, among them the ones that
-  // matter most: index.vue, reports/[id]/index.vue, r/[id]/index.vue and all
+  // matter most: index.vue, sessions/[id]/index.vue, r/[id]/index.vue and all
   // four users/* auth pages. Enabling route transitions would mean giving
   // every one of them a single wrapper element — restructuring the DOM of the
   // app's most important routes for a 160ms fade — and any new page that

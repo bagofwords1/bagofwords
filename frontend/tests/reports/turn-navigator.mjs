@@ -59,7 +59,7 @@ async function openReport(page, locale) {
     await page.locator('button', { hasText: /skip/i }).first().click().catch(() => {});
     await page.waitForURL(url => !url.pathname.includes('/onboarding')).catch(() => {});
   }
-  await page.goto(`${base}/reports/${report.id}`);
+  await page.goto(`${base}/sessions/${report.id}`);
   await page.locator('.mention-input-field').first().waitFor({ timeout: 90000 });
   await page.waitForFunction(() => {
     for (const el of document.querySelectorAll('*')) {

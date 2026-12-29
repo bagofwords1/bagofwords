@@ -71,7 +71,7 @@ const report = await page.evaluate(async ({ t, org, ds }) => {
 log('report', report.id);
 
 // ---- Scenario 1: chart first appears during a live run ----
-await page.goto(`${BASE}/reports/${report.id}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${report.id}`, { waitUntil: 'domcontentloaded' });
 const input = page.locator('div.mention-input-field[contenteditable="true"]').first();
 await input.waitFor({ state: 'visible', timeout: 120000 });
 await page.waitForTimeout(2500);

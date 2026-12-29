@@ -166,8 +166,8 @@ test('the report page\'s prefetch of the queries is used as it came too', async 
   const body = deepFreeze(queriesResponse())
   const fetched = []
   const useMyFetch = realUseMyFetch({ [QUERIES]: body }, fetched)
-  // The report page's real prefetch (pages/reports/[id]/index.vue).
-  const page = read('pages/reports/[id]/index.vue')
+  // The report page's real prefetch (pages/sessions/[id]/index.vue).
+  const page = read('pages/sessions/[id]/index.vue')
   const pageAst = ts.createSourceFile('page.ts', page.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1], ts.ScriptTarget.Latest, true)
   const start = pageAst.statements.find((s) => ts.isFunctionDeclaration(s) && s.name?.text === 'startArtifactFramePrefetch').getText(pageAst)
   const prefetchRef = { value: null }

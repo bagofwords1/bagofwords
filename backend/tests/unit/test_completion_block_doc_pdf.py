@@ -149,7 +149,7 @@ async def test_render_failure_is_handled_without_send():
     svc.generate_for_artifact.assert_awaited_once()
     adapter.send_file_in_thread.assert_not_awaited()
     # The user is pointed to the document in the report.
-    assert "/reports/rep-1" in adapter.send_dm_in_thread.call_args.args[1]
+    assert "/sessions/rep-1" in adapter.send_dm_in_thread.call_args.args[1]
 
 
 @pytest.mark.asyncio

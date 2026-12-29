@@ -44,7 +44,7 @@ const traceTitle = (locale) =>
   JSON.parse(readFileSync(new URL(`../../locales/${locale}.json`, import.meta.url), 'utf8')).reportView.viewAgentTrace;
 
 async function openTrace(page, locale) {
-  await page.goto(`${origin}/reports/${chatReport}`, { waitUntil: 'load' });
+  await page.goto(`${origin}/sessions/${chatReport}`, { waitUntil: 'load' });
   // The button speaks the conversation's language (responseT), not always the UI's.
   await page.locator(`button[title="${traceTitle(locale)}"], button[title="${traceTitle('en')}"]`).first().click({ timeout: 60_000 });
   await page.locator('[data-testid="step-timing-bar"]').first().waitFor({ timeout: 60_000 });

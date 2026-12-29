@@ -68,7 +68,7 @@ class SandboxAccess:
         if not await self.can_use_environment(db, organization_id, user_id, environment_id):
             raise SandboxError(
                 errors.ENVIRONMENT_NOT_ALLOWED,
-                "You do not have permission to use this report's sandbox environment.", status=403,
+                "You do not have permission to use this session's sandbox environment.", status=403,
             )
 
     async def usable_environments(self, db: AsyncSession, organization_id: str,

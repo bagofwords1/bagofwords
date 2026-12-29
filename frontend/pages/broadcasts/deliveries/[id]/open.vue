@@ -23,7 +23,7 @@
           ><Icon name="heroicons:arrow-down-tray" class="w-3.5 h-3.5" />{{ a.filename }}</a>
         </div>
         <div v-if="d.broadcast?.report_id && !d.is_recipient" class="mt-4">
-          <NuxtLink :to="`/reports/${d.broadcast.report_id}?broadcast=${d.broadcast.id}`" class="text-xs text-blue-600 dark:text-blue-400 hover:underline">{{ $t('broadcasts.open.openBroadcast') }}</NuxtLink>
+          <NuxtLink :to="`/sessions/${d.broadcast.report_id}?broadcast=${d.broadcast.id}`" class="text-xs text-blue-600 dark:text-blue-400 hover:underline">{{ $t('broadcasts.open.openBroadcast') }}</NuxtLink>
         </div>
       </template>
     </div>
@@ -66,7 +66,7 @@ onMounted(async () => {
   }
   d.value = data.value
   if (d.value.is_recipient && !isTest.value && route.query.view !== '1') {
-    router.replace({ path: '/reports/new', query: { broadcast: id.value } })
+    router.replace({ path: '/sessions/new', query: { broadcast: id.value } })
     return
   }
   loading.value = false

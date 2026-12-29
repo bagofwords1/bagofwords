@@ -672,7 +672,7 @@ class CompletionService:
             report_res = await db.execute(select(Report).filter(Report.id == report_id))
             report = report_res.scalar_one_or_none()
             if not report:
-                raise HTTPException(status_code=404, detail="Report not found")
+                raise HTTPException(status_code=404, detail="Session not found")
 
             widget, step = await self._prompt_widget_and_step(db, report, completion_data.prompt)
 
@@ -804,7 +804,7 @@ class CompletionService:
         if getattr(report, 'project_id', None) and str(report.user_id) != str(current_user.id):
             raise HTTPException(
                 status_code=403,
-                detail="This report is read-only for project collaborators. Fork it to continue the analysis.",
+                detail="This session is read-only for project collaborators. Fork it to continue the analysis.",
             )
 
     async def create_completion(
@@ -906,7 +906,7 @@ class CompletionService:
             result = await db.execute(select(Report).filter(Report.id == report_id))
             report = result.scalar_one_or_none()
             if not report:
-                raise HTTPException(status_code=404, detail="Report not found")
+                raise HTTPException(status_code=404, detail="Session not found")
             self._assert_can_write_to_report(report, current_user)
             _clamp_mode(completion_data, report, trigger_source)
 
@@ -1328,7 +1328,7 @@ class CompletionService:
         report = await self.report_service.get_report(db, report_id, current_user, organization)
 
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         
         completions = await db.execute(select(Completion).where(Completion.report_id == report_id).order_by(Completion.created_at.asc()))
         completions = completions.scalars().all()
@@ -1408,7 +1408,7 @@ class CompletionService:
             select(Report.id).where(Report.id == report_id, Report.organization_id == organization.id)
         )
         if not report_exists:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         with tracer.start_as_current_span("completion.search_report_completions") as span:
             span.set_attribute("report.id", str(report_id))
             async with display_redaction(str(organization.id) if organization else None, async_session_maker):
@@ -1423,7 +1423,7 @@ class CompletionService:
         # merely to decide whether the timeline can be read.
         report_exists = await db.scalar(select(Report.id).where(Report.id == report_id))
         if not report_exists:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # 1) Fetch last N completions (user + system) with optional cursor.
         # Hide internal machine triggers (the synthetic prompt the agent
@@ -2565,7 +2565,7 @@ class CompletionService:
         
         # Get organization from completion.report
         if not completion.report:
-            raise HTTPException(status_code=400, detail="Completion has no associated report")
+            raise HTTPException(status_code=400, detail="Completion has no associated session")
         
         organization = completion.report.organization
         
@@ -2652,7 +2652,7 @@ class CompletionService:
             )
             report = result.scalar_one_or_none()
             if not report:
-                raise HTTPException(status_code=404, detail="Report not found")
+                raise HTTPException(status_code=404, detail="Session not found")
             self._assert_can_write_to_report(report, current_user)
             _clamp_mode(completion_data, report)
             _log("report_fetched")
@@ -3253,7 +3253,7 @@ class CompletionService:
         """
         report = await self.report_service.get_report(db, report_id, current_user, organization)
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         completion = await db.get(Completion, completion_id)
         if (
             not completion
@@ -3836,7 +3836,7 @@ class CompletionService:
         result = await db.execute(select(Report).filter(Report.id == report_id))
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         self._assert_can_write_to_report(report, current_user)
         await self._prompt_widget_and_step(db, report, completion_data.prompt, lazy=True)
 

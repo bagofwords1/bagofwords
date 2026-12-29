@@ -29,7 +29,7 @@ await page.fill('#email', EMAIL);
 await page.fill('#password', PASSWORD);
 await page.click('button[type="submit"]');
 await page.waitForURL((u) => !u.pathname.includes('sign-in'), { timeout: 60000 });
-await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
 await page.locator('div.mention-input-field[contenteditable="true"]').first().waitFor({ state: 'visible', timeout: 300000 });
 await page.waitForTimeout(3000);
 

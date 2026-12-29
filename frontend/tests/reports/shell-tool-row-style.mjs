@@ -38,7 +38,7 @@ try {
      arguments_json:tool_name==='execute_mcp'?{tool_name:'execute_shell',arguments:{command:'docker compose ps',working_directory:'/srv/demo'}}:{},
      result_json:tool_name==='execute_mcp'?{success:true,connection_type:'remote_ssh',execution_target:{server:'demo.example',port:22},preview:{stdout:'ready',exit_code:0}}:{success:true}}}]}))
   await page.route(`**/api/reports/${report.id}/completions?*`,route=>route.fulfill({json:{completions,has_more:false}}))
-  await page.goto(`${base}/reports/${report.id}`,{waitUntil:'domcontentloaded'})
+  await page.goto(`${base}/sessions/${report.id}`,{waitUntil:'domcontentloaded'})
   await page.getByTestId('remote-shell-tool').waitFor()
   await page.locator('.chat-messages').evaluate(async el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{}))))
   for(const scale of [0.875,0.9375,1,1.125,1.25]) {

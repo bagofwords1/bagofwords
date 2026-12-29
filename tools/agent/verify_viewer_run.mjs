@@ -58,7 +58,7 @@ async function shot(page, file) {
 const ownerCtx = await loginContext(OWNER);
 {
   const page = await ownerCtx.newPage();
-  await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2500);
 
   // The ShareModal trigger lives in the ArtifactFrame header. After sharing

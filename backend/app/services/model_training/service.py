@@ -160,7 +160,7 @@ def split_examples(rows):
         )
     keys = sorted(groups)
     if len(keys) < 3:
-        raise HTTPException(422, "Provide at least three distinct conversations or authored examples")
+        raise HTTPException(422, "Provide at least three distinct sessions or authored examples")
     random.Random(17).shuffle(keys)
     size = max(1, len(keys) // 10)
     return [

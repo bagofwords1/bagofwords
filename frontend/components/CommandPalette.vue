@@ -350,10 +350,10 @@ const reportsGroup = computed(() => ({
   static: true,
   commands: reportItems.value.map((r: any) => ({
     id: `report-${r.id}`,
-    label: r.title || 'Untitled report',
+    label: r.title || 'Untitled session',
     icon: 'i-heroicons-document-text',
     suffix: relTime(r.created_at),
-    to: `/reports/${r.id}`,
+    to: `/sessions/${r.id}`,
   })),
 }))
 
@@ -495,14 +495,14 @@ async function createReport(initialPrompt: string, mentions: any[] = []) {
     const allDsIds = Array.from(new Set([...dataSourceIds, ...promptDsIds]))
     const res: any = await useMyFetch('/reports', {
       method: 'POST',
-      body: JSON.stringify({ title: 'untitled report', files: [], ...newReportPayload(allDsIds) }),
+      body: JSON.stringify({ title: 'untitled session', files: [], ...newReportPayload(allDsIds) }),
     })
     const data: any = res?.data?.value
     if (data?.id) {
       const query: any = {}
       if (initialPrompt) query.prompt = initialPrompt
       if (mentions && mentions.length) query.mentions = encodeURIComponent(JSON.stringify(mentions))
-      router.push({ path: `/reports/${data.id}`, query: Object.keys(query).length ? query : undefined })
+      router.push({ path: `/sessions/${data.id}`, query: Object.keys(query).length ? query : undefined })
     }
   } finally {
     creatingReport.value = false

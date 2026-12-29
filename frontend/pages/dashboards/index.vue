@@ -1002,7 +1002,7 @@ const toggleStar = async (d: any) => {
 const editingId = ref<string | null>(null)
 const editDashboard = async (d: any) => {
     if (editingId.value) return
-    if (d.report_id) return navigateTo(`/reports/${d.report_id}`)
+    if (d.report_id) return navigateTo(`/sessions/${d.report_id}`)
     editingId.value = d.id
     try {
         const { data, error } = await useMyFetch(`/artifacts/${encodeURIComponent(d.id)}/edit`, { method: 'POST' })
@@ -1011,7 +1011,7 @@ const editDashboard = async (d: any) => {
             toast.add({ title: t('dashboardCollab.list.editFailed'), description: getErrorMessage(error.value), color: 'red' })
             return
         }
-        await navigateTo(`/reports/${reportId}`)
+        await navigateTo(`/sessions/${reportId}`)
     } catch (error) {
         toast.add({ title: t('dashboardCollab.list.editFailed'), description: getErrorMessage(error), color: 'red' })
     } finally {

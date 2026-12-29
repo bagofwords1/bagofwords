@@ -3,7 +3,7 @@ import { typeInComposer, send } from './chat.mjs'
 import fs from 'node:fs'
 const rid = fs.readFileSync(DIR + 'report_id', 'utf8').trim()
 const { browser, page } = await open({ scale: 2 })
-await page.goto(BASE + '/reports/' + rid)
+await page.goto(BASE + '/sessions/' + rid)
 await page.waitForSelector('[contenteditable="true"]', { timeout: 120000 })
 await page.waitForTimeout(4000)
 // usage popover number before

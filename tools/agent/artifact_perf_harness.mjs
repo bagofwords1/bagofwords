@@ -171,7 +171,7 @@ async function runCase(name, info, surface, role, iteration, ctx) {
   page.on('requestfinished', async (r) => { const e = reqs.find((x) => x.r === r); if (e) { e.end = Date.now() - t0; try { const resp = await r.response(); e.status = resp?.status(); e.fromCache = resp ? await resp.fromServiceWorker() : false; e.cacheControl = resp?.headers()['cache-control'] || null; const s = await r.sizes(); e.bytes = s.responseBodySize; } catch (_) {} } });
   await page.addInitScript(INIT);
 
-  const path = surface === 'reports' ? `/reports/${info.report_id}` : `/r/${info.report_id}`;
+  const path = surface === 'reports' ? `/sessions/${info.report_id}` : `/r/${info.report_id}`;
   t0 = Date.now();
   await page.goto(origin + path, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
   const deadline = Date.now() + 45000;

@@ -32,7 +32,7 @@ fs.mkdirSync(outDir, { recursive: true });
   await page.waitForTimeout(1500);
 
   if (mode === 'shot') {
-    await page.goto(`${origin}/reports/${arg}`, { waitUntil: 'networkidle' }).catch(() => {});
+    await page.goto(`${origin}/sessions/${arg}`, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(4000);
     // Unfold the run's steps ("Worked for 6s") so the tool cards show.
     await page.getByText(/Worked for/).first().click({ timeout: 5000 }).catch(() => {});

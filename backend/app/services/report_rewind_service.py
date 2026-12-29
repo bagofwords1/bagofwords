@@ -261,7 +261,7 @@ async def rewind_report(db: AsyncSession, report: Report, completion_id: str, *,
         )
     )).scalars().first()
     if target is None:
-        raise AppError.not_found(ErrorCode.REWIND_TARGET_NOT_FOUND, "Message not found in this report")
+        raise AppError.not_found(ErrorCode.REWIND_TARGET_NOT_FOUND, "Message not found in this session")
     if (
         target.role != "user"
         or target.status == "queued"
@@ -282,7 +282,7 @@ async def rewind_report(db: AsyncSession, report: Report, completion_id: str, *,
         # ends (it rolls back), so the caller's loaded objects stay usable.
         raise AppError.conflict(
             ErrorCode.REWIND_RUN_IN_PROGRESS,
-            "An agent run is in progress on this report; try again when it finishes.",
+            "An agent run is in progress on this session; try again when it finishes.",
         )
 
     removed_ids = await _removed_ids(db, report_id, target)

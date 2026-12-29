@@ -86,7 +86,7 @@ class TestEvaluationService:
             )
         ).scalar_one_or_none()
         if not result:
-            raise HTTPException(status_code=404, detail="Test result not found for this report")
+            raise HTTPException(status_code=404, detail="Test result not found for this session")
 
         # Resolve case
         case = (

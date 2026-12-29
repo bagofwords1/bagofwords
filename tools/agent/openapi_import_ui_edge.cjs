@@ -121,7 +121,7 @@ const ok = (name, cond, detail) => { results[name] = !!cond; console.log((cond ?
   await page.evaluate(() => localStorage.setItem('bow.locale', 'en'))
 
   if (reportId) {
-    await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'domcontentloaded' })
+    await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(8000)
     await page.screenshot({ path: path.join(out, 'chat-haiku.png') })
   }

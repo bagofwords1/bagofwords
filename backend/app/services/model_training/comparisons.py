@@ -58,7 +58,7 @@ async def catalog(db, org, user, run):
         or report.mode != "training"
         or not await scope.includes(db, org, user, report, run.agent_ids, scope.TRAIN)
     ):
-        raise ValueError("Focus the original Train report on the training agents")
+        raise ValueError("Focus the original Train session on the training agents")
     settings = sandbox_settings(await org.get_settings(db))
     if not settings.llm:
         raise ValueError("Enable LLM functions in code for model comparisons")

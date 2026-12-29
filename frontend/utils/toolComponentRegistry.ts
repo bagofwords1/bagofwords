@@ -1,5 +1,5 @@
 // Tool-call card registry: which component renders a tool execution.
-// Shared by the report chat (pages/reports/[id]/index.vue) and the
+// Shared by the report chat (pages/sessions/[id]/index.vue) and the
 // sub-agent run panel, so a sub-agent's tool calls render exactly as the
 // chat renders them.
 import AddParameterTool from '~/components/tools/AddParameterTool.vue'

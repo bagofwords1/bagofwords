@@ -6,7 +6,7 @@
   <aside class="absolute inset-y-0 end-0 w-full sm:w-[420px] bg-white dark:bg-gray-900 border-s border-gray-200 dark:border-gray-800 shadow-xl z-20 flex flex-col" data-testid="list-row-panel">
     <div class="shrink-0 h-11 px-4 flex items-center gap-2 border-b border-gray-100 dark:border-gray-800">
       <span dir="auto" class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ title }}</span>
-      <a v-if="row.report_id" :href="`/reports/${row.report_id}`" target="_blank" class="ms-auto shrink-0 text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 inline-flex items-center gap-1" data-testid="list-row-open-report">
+      <a v-if="row.report_id" :href="`/sessions/${row.report_id}`" target="_blank" class="ms-auto shrink-0 text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 inline-flex items-center gap-1" data-testid="list-row-open-report">
         {{ $t('lists.row.openReport') }}<UIcon name="i-heroicons-arrow-top-right-on-square" class="w-3 h-3" />
       </a>
       <button type="button" class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800 shrink-0" :class="row.report_id ? '' : 'ms-auto'" @click="$emit('close')">

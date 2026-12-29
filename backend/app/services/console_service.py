@@ -1839,7 +1839,7 @@ class ConsoleService:
                 completion_id=feedback.completion_id,
                 prompt=None,  # We don't have prompt anymore, set to None
                 created_at=feedback.created_at,
-                trace=f"/reports/{feedback.completion_id}"
+                trace=f"/sessions/{feedback.completion_id}"
             )
             for feedback in feedbacks
         ]
@@ -1874,13 +1874,13 @@ class ConsoleService:
         report = report_result.scalar_one_or_none()
         
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # This endpoint returns the whole conversation in one piece, steps and
         # their rows included, so it cannot withhold part of it.
         from app.services import private_content
         if await private_content.report_has_hidden(db, report_id, viewer_id):
-            raise HTTPException(status_code=403, detail="This conversation used a private connection")
+            raise HTTPException(status_code=403, detail="This session used a private connection")
         
         # Get user info
         user = None
@@ -2524,7 +2524,7 @@ class ConsoleService:
         )
         report = (await db.execute(report_q)).scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Every agent execution in the report = one assistant turn. Join the
         # system completion and its parent user completion (which holds the
@@ -3312,7 +3312,7 @@ class ConsoleService:
             prompt_text = prompts.get(str(r.completion_id), '')
             if not prompt_text or not str(prompt_text).strip():
                 prompt_text = head_prompts.get(str(r.report_id), '')
-            report_link = f"/reports/{r.report_id}" if r.report_id else None
+            report_link = f"/sessions/{r.report_id}" if r.report_id else None
 
             # Derive status: if any tool failed in this AE, mark as error
             # A turn is an error when the run itself failed (planner retries

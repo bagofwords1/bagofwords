@@ -312,7 +312,7 @@ def main() -> None:
             if args.report_per_db:
                 db_to_report[db_id] = report_id
 
-        report_url = f"{args.bow_url}/reports/{report_id}"
+        report_url = f"{args.bow_url}/sessions/{report_id}"
         t0 = time.time()
         error: str | None = None
         pred = {"pred_sql": None, "pred_rows": None, "step_id": None, "tool_execution_id": None}

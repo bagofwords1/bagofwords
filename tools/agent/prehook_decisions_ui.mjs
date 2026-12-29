@@ -45,7 +45,7 @@ try {
   }
 } catch {}
 
-await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'networkidle' }).catch(() => {});
+await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'networkidle' }).catch(() => {});
 await page.waitForTimeout(4000);
 
 // The run folds its steps once it settles: open it so the steps show.

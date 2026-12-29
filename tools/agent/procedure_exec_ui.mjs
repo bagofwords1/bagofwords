@@ -58,7 +58,7 @@ for (const [i, prompt] of prompts.entries()) {
   await page.screenshot({ path: `${outDir}/${i + 1}_draft.png` });
   await page.locator('button[class*="rounded-full"]').last().click();
   // A new report each time: skip any report id this run already saw.
-  const idOf = (u) => (String(u).split('/reports/')[1] || '').split(/[?#/]/)[0];
+  const idOf = (u) => (String(u).split('/sessions/')[1] || '').split(/[?#/]/)[0];
   await page.waitForURL((u) => idOf(u) && !seen.has(idOf(u)), { timeout: 60000 });
   const reportId = idOf(page.url());
   seen.add(reportId);

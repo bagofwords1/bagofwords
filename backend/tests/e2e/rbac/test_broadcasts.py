@@ -1276,7 +1276,7 @@ def test_a_scheduled_run_waiting_for_approval_emails_each_approver(cast, test_cl
     assert [m["to"] for m in mailed] == [[c["admin"]["email"]]]
     mail = mailed[0]
     assert "Quota update" in mail["subject"] and "ready to send" in mail["subject"]
-    assert f"/reports/{c['report']['id']}?broadcast={bid}" in mail["text"]
+    assert f"/sessions/{c['report']['id']}?broadcast={bid}" in mail["text"]
     assert "about 48 hours" in mail["text"]
 
 

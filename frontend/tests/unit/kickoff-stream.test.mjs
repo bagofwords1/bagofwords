@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
-const source = fs.readFileSync(process.env.BOW_REPORT_PAGE || new URL('../../pages/reports/[id]/index.vue', import.meta.url), 'utf8');
+const source = fs.readFileSync(process.env.BOW_REPORT_PAGE || new URL('../../pages/sessions/[id]/index.vue', import.meta.url), 'utf8');
 const start = source.indexOf('async function startStreaming(');
 const code = ts.transpileModule(source.slice(start, source.indexOf('// === SSE resume:', start)), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const tick = () => new Promise(resolve => setImmediate(resolve));

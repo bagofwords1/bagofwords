@@ -980,7 +980,7 @@ tracer = get_tracer(__name__)
 # string, and the literal the frontend creates every report with. Generation
 # only ever overwrites one of these, so a user rename — or a title an earlier
 # turn already generated — always wins.
-PLACEHOLDER_REPORT_TITLES = ("", "untitled report")
+PLACEHOLDER_REPORT_TITLES = ("", "untitled session", "untitled report")
 
 # Tools available to shared-artifact viewer chat (report_type='artifact_chat').
 # Read/query only: the viewer may ask questions and run fresh queries against
