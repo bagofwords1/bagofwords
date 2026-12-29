@@ -532,7 +532,7 @@ def test_waiting_changes_wait_on_the_clone_too_and_are_decided_separately(test_c
     w = with_instructions
     live = w["plain_instr"]
     # Two suggestions on one instruction, the live text moving on in between.
-    _suggest_edit(test_client, w, live["id"], live["text"] + " with totals")
+    _suggest_edit(test_client, w, live["id"], live["text"].replace("short", "wide"))
     moved = "Always: " + live["text"]
     _edit(test_client, w, live["id"], moved)
     _suggest_edit(test_client, w, live["id"], moved + " sorted by date")
@@ -557,7 +557,7 @@ def test_waiting_changes_wait_on_the_clone_too_and_are_decided_separately(test_c
     # Approved on the clone, still waiting on the source; and the other way.
     _decide(test_client, w, live_copy, "accept")
     text = _get(test_client, w, live_copy)["text"]
-    assert text.startswith("Always: ") and "with totals" in text and "sorted by date" in text
+    assert text.startswith("Always: ") and "a wide table" in text and "sorted by date" in text
     assert _get(test_client, w, live_copy)["status"] == "published"
     assert {i: _shape(_review(test_client, w, i)) for i in before} == before
     _decide(test_client, w, new_id, "reject")
