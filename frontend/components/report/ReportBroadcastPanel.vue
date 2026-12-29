@@ -218,7 +218,7 @@
                       </label>
                     </fieldset>
 
-                    <div class="text-ink-muted">{{ $t('broadcasts.panel.scheduleHint') }}</div>
+                    <div class="text-ink-muted">{{ autoSendOn && scheduleMode === 'saved' ? $t('broadcasts.panel.autoSendHint') : $t('broadcasts.panel.scheduleHint') }}</div>
                     <div class="flex flex-wrap items-center gap-2">
                       <button class="px-2 py-1 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" :disabled="busy" data-testid="broadcast-save-schedule" @click="saveSchedule">
                         {{ $t('broadcasts.panel.saveScheduleAs', { schedule: getCronLabel(draftCron) }) }}
@@ -234,6 +234,14 @@
               <div class="flex gap-2 items-start" data-testid="broadcast-approver-email-row">
                 <span class="text-ink-muted w-24 flex-shrink-0">{{ $t('broadcasts.panel.approvals') }}</span>
                 <span class="space-y-0.5">
+                  <span v-if="perms?.auto_send_allowed" class="block space-y-0.5 pb-1" data-testid="broadcast-auto-send-row">
+                    <label class="inline-flex items-center gap-1" :class="!canToggleAutoSend ? 'opacity-50' : ''">
+                      <input type="checkbox" class="rounded" :checked="!!bc.auto_send" :disabled="!canToggleAutoSend || busy"
+                        data-testid="broadcast-auto-send" @change="toggleAutoSend" />
+                      {{ $t('broadcasts.panel.autoSend') }}
+                    </label>
+                    <span class="block text-ink-muted" dir="auto" data-testid="broadcast-auto-send-hint">{{ autoSendHint }}</span>
+                  </span>
                   <label class="inline-flex items-center gap-1" :class="!canEdit ? 'opacity-50' : ''">
                     <input type="checkbox" class="rounded" :checked="bc.email_approvers !== false" :disabled="!canEdit || busy"
                       data-testid="broadcast-email-approvers" @change="toggleApproverEmail" />
@@ -631,7 +639,23 @@ async function toggleChannel(c: string) {
   await act('channels', () => api.update(bc.value.id, { channels: next }))
   await loadOne(bc.value.id)
 }
-// Settings, not content: changing it keeps the approval.
+// Turning it on takes the right to approve; any editor may turn it off.
+const autoSendOn = computed<boolean>(() => !!perms.value?.auto_send_allowed && !!bc.value?.auto_send)
+const canToggleAutoSend = computed<boolean>(() => !!canEdit.value && (!!bc.value?.auto_send || !!bc.value?.can_approve))
+const autoSendHint = computed<string>(() => {
+  if (!canToggleAutoSend.value && canEdit.value) return t('broadcasts.panel.autoSendNoPermission')
+  // The agent redoing the analysis always ends in a run that waits.
+  if (bc.value?.schedule?.mode === 'agent') return t('broadcasts.panel.autoSendAgentMode')
+  return t('broadcasts.panel.autoSendHint')
+})
+// Settings, not content: changing them keeps the approval.
+async function toggleAutoSend(e: Event) {
+  await act('autoSend', () => api.update(bc.value.id, { auto_send: !bc.value.auto_send }))
+  await loadOne(bc.value.id)
+  // A refused change leaves the value as it was, so nothing re-renders the box.
+  const box = e.target as HTMLInputElement | null
+  if (box) box.checked = !!bc.value?.auto_send
+}
 async function toggleApproverEmail() {
   await act('approverEmail', () => api.update(bc.value.id, { email_approvers: bc.value.email_approvers === false }))
   await loadOne(bc.value.id)

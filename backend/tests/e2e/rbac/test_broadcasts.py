@@ -359,6 +359,38 @@ def test_a_scheduled_run_auto_sends_only_when_it_looks_like_the_last_send(cast, 
     assert run["status"] == "failed" and run["error"].startswith("No one to send to.") and not launched.started
 
 
+@pytest.mark.e2e
+def test_the_panel_is_told_whether_the_org_allows_sending_without_approval(cast, test_client, update_organization_settings):
+    c = cast()
+    h = _h(c["admin"]["token"], c["org"])
+    assert test_client.get("/api/broadcasts/permissions", headers=h).json()["auto_send_allowed"] is False
+    update_organization_settings({"broadcast_allow_auto_send": True}, user_token=c["admin"]["token"], org_id=c["org"])
+    assert test_client.get("/api/broadcasts/permissions", headers=h).json()["auto_send_allowed"] is True
+
+
+@pytest.mark.e2e
+def test_only_someone_who_can_approve_turns_on_sending_without_approval(cast, test_client, launched):
+    c = cast({"broadcast_allow_auto_send": True})
+    admin_h, editor_h = _h(c["admin"]["token"], c["org"]), _h(c["rep1"]["token"], c["org"])
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    assert test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=admin_h).status_code == 200
+    assert test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["rep1"]["user_id"], "role": "edit"},
+                            headers=admin_h).status_code == 200
+
+    # An editor without the send permission can't turn it on.
+    assert test_client.patch(f"/api/broadcasts/{bid}", json={"auto_send": True}, headers=editor_h).status_code == 403
+    assert test_client.get(f"/api/broadcasts/{bid}", headers=admin_h).json()["broadcast"]["auto_send"] is False
+
+    # Someone who can approve does, and the approval already given stands.
+    b = test_client.patch(f"/api/broadcasts/{bid}", json={"auto_send": True}, headers=admin_h).json()["broadcast"]
+    assert b["auto_send"] is True and b["approved_version"] == b["version"]
+
+    # Any editor may turn it off.
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"auto_send": False}, headers=editor_h)
+    assert r.status_code == 200 and r.json()["broadcast"]["auto_send"] is False
+
+
 # ── approval rules ───────────────────────────────────────────────────────
 
 @pytest.mark.e2e
@@ -1173,6 +1205,28 @@ def test_the_agent_schedules_a_broadcast_on_the_broadcast_itself(cast, test_clie
     out, summary = _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": None}, c)
     assert out["success"] and "removed" in summary
     assert _schedule_of(test_client, c, bid) is None and _report_tasks(c) == []
+
+
+@pytest.mark.e2e
+def test_the_agent_says_whether_scheduled_runs_wait_for_approval(cast, test_client, update_organization_settings):
+    from app.ai.tools.implementations.schedule_broadcast import ScheduleBroadcastTool
+    waits = "nothing is sent without approval"
+    c = cast({"broadcast_allow_auto_send": True})
+    h = _h(c["admin"]["token"], c["org"])
+    bid = _personal(test_client, c)["broadcast"]["id"]
+
+    def schedule(mode="saved"):
+        return _invoke_tool(ScheduleBroadcastTool(), {"broadcast_id": bid, "cron": "0 18 * * 4", "mode": mode}, c)[1]
+
+    assert waits in schedule()
+    assert test_client.patch(f"/api/broadcasts/{bid}", json={"auto_send": True}, headers=h).status_code == 200
+    summary = schedule()
+    assert waits not in summary and "sends them without approval" in summary
+    # The agent redoing the analysis always ends in a run that waits.
+    assert waits in schedule("agent")
+    # The org switch wins over the broadcast's own setting.
+    update_organization_settings({"broadcast_allow_auto_send": False}, user_token=c["admin"]["token"], org_id=c["org"])
+    assert waits in schedule()
 
 
 @pytest.mark.e2e

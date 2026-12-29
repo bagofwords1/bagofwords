@@ -303,7 +303,7 @@ class CreateBroadcastTool(Tool):
                 from app.ai.tools.implementations.schedule_broadcast import apply_schedule, describe
                 res = await apply_schedule(db, b, user, spec.schedule.cron, spec.schedule.mode)
                 b = res["broadcast"]
-                sched_note = " " + describe(b.title, res["schedule"])
+                sched_note = " " + describe(b.title, res["schedule"], res["auto_send"])
             run = await svc.start_run(db, b, user, trigger="tool")
         except AppError as e:
             code = getattr(e, "error_code", "")

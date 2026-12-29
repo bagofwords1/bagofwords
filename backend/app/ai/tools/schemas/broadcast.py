@@ -69,7 +69,8 @@ class CreateBroadcastInput(BaseModel):
     schedule: Optional[BroadcastScheduleInput] = Field(
         None, description="Send it again on a schedule ('every Thursday at 18:00', 'monthly on the 10th'). Saved "
                           "on the broadcast itself; each scheduled run writes the messages and waits for someone "
-                          "to approve them. To change only the schedule of an existing broadcast, use "
+                          "to approve them, unless the Broadcast panel is set to send scheduled runs "
+                          "without approval. To change only the schedule of an existing broadcast, use "
                           "schedule_broadcast instead.")
 
 
@@ -84,7 +85,8 @@ class RunBroadcastInput(BaseModel):
 
 class ScheduleBroadcastInput(BaseModel):
     """Set, change or remove the schedule of an existing broadcast. Nothing is
-    sent now; each scheduled run writes the messages and waits for approval."""
+    sent now; each scheduled run writes the messages and waits for approval,
+    unless the Broadcast panel is set to send scheduled runs without it."""
 
     broadcast_id: str = Field(..., description="The broadcast to schedule (see <broadcasts> in the context).")
     cron: Optional[str] = Field(..., description=_CRON_HELP + " null removes the schedule.")
