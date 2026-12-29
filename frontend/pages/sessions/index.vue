@@ -22,7 +22,7 @@
 
             <!-- Toolbar: scope tabs, search, filters -->
             <!-- Scope tabs, with search + filters riding on the same rule.
-                 Underlined tabs keep /reports consistent with /dashboards and
+                 Underlined tabs keep /sessions consistent with /dashboards and
                  /queries; the trailing controls follow the ms-auto pattern
                  /dashboards already uses on its tab row. -->
             <div class="border-b border-gray-200 dark:border-gray-800 mb-3">
@@ -590,7 +590,7 @@ const reportLink = (report: any): string | null => {
             ? `/c/${report.conversation_share_token}`
             : null
     }
-    return `/reports/${report.id}`
+    return `/sessions/${report.id}`
 }
 
 const goToReport = (report: any) => {
@@ -983,7 +983,7 @@ const createNewReport = async () => {
 
         const data: any = response?.data?.value
         if (data?.id) {
-            router.push({ path: `/reports/${data.id}` })
+            router.push({ path: `/sessions/${data.id}` })
         }
     } catch (e: any) {
         console.error('Failed to create report', e)

@@ -286,7 +286,7 @@ def _editor_link(artifact) -> str:
     """Where an editor's notification lands: the dashboard's editing workspace
     with the share settings open, or the dashboard page as a fallback."""
     if artifact.report_id:
-        return f"/reports/{artifact.report_id}?share=access_requests"
+        return f"/sessions/{artifact.report_id}?share=access_requests"
     return f"/d/{artifact.id}"
 
 

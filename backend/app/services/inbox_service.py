@@ -269,7 +269,7 @@ class InboxService:
         # for a caller that somehow notifies without one (still permission-gated).
         if is_conv:
             token = getattr(report, "conversation_share_token", None)
-            link = f"/c/{token}" if token else f"/reports/{report.id}"
+            link = f"/c/{token}" if token else f"/sessions/{report.id}"
         else:
             link = f"/r/{report.id}"
         return await self.notify_users(

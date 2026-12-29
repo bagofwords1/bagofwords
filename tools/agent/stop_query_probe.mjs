@@ -76,7 +76,7 @@ if (runningSleeps() !== 0) throw new Error('a pg_sleep is already running on the
 const created = await api('/api/reports', 'POST', { title: `Stop probe (${label})`, data_sources: [dsId] });
 if (created.status >= 300) throw new Error(`report create failed: ${created.status} ${JSON.stringify(created.json)}`);
 const reportId = created.json.id;
-await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'load' });
+await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'load' });
 const input = page.locator('[contenteditable="true"]').first();
 await input.waitFor({ timeout: 120000 });
 await input.click();

@@ -1722,7 +1722,7 @@ class BroadcastService:
         return f"/broadcasts/deliveries/{d.id}/open"
 
     def panel_link(self, b) -> str:
-        return f"/reports/{b.report_id}?broadcast={b.id}"
+        return f"/sessions/{b.report_id}?broadcast={b.id}"
 
     def unsubscribe_token(self, delivery_id: str) -> str:
         from app.settings.config import settings

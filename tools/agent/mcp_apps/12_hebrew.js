@@ -7,7 +7,7 @@ const ids = JSON.parse(fs.readFileSync(__dirname + '/ids.json'));
   await page.goto(BASE + '/settings/models', { waitUntil: 'commit', timeout: 180000 });
   await page.waitForTimeout(2500);
   const rep = await api(page, 'POST', '/api/reports', { title: 'מכירות אזוריות', data_sources: [ids.data_source_id] });
-  await page.goto(`${BASE}/reports/${rep.body.id}`, { waitUntil: 'commit', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${rep.body.id}`, { waitUntil: 'commit', timeout: 180000 });
   const input = page.locator('[contenteditable="true"]').first();
   await input.waitFor({ timeout: 180000 });
   await page.waitForTimeout(1500);

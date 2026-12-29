@@ -29,7 +29,7 @@ try {
   await page.click('button[type=submit]')
   await page.waitForURL(u => !u.pathname.includes('/users/sign-in'), { timeout: 30000 })
 
-  await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' })
   const confirm = page.locator('[data-testid=delete-list-rows-confirm]').last()
   await confirm.waitFor({ timeout: 180000 })
   await page.waitForTimeout(800)

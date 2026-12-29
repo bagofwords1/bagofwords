@@ -170,9 +170,9 @@ try {
   const sendBtn = page.locator('button[class*="rounded-full"]').last();
   await sendBtn.click({ timeout: 8000 }).catch(async () => { await box.click(); await page.keyboard.press('Enter'); });
   await page.waitForTimeout(4000);
-  for (let i = 0; i < 20 && !/\/reports\//.test(page.url()); i++) await page.waitForTimeout(1000);
+  for (let i = 0; i < 20 && !/\/sessions\//.test(page.url()); i++) await page.waitForTimeout(1000);
   console.log('REPORT URL =>', page.url());
-  const reportId = (page.url().match(/\/reports\/([^/?#]+)/) || [])[1];
+  const reportId = (page.url().match(/\/sessions\/([^/?#]+)/) || [])[1];
   if (!reportId) {
     await shot('99-no-report');
     throw new Error('prompt was not submitted — no /reports/{id} navigation (is an agent selected and a model enabled?)');

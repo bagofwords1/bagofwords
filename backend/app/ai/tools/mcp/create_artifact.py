@@ -163,7 +163,7 @@ class CreateArtifactMCPTool(MCPTool):
             return MCPCreateArtifactOutput(report_id=str(report.id), success=success,
                 **ref, resource_artifact_id=ref.get('artifact_id') or output.get('resource_artifact_id'),
                 error_message=None if success else str(observation.get('error') or 'Artifact requires repair'),
-                url=f"{settings.bow_config.base_url}/reports/{report.id}?artifact={output.get('artifact_id')}" if success else None,
+                url=f"{settings.bow_config.base_url}/sessions/{report.id}?artifact={output.get('artifact_id')}" if success else None,
                 mode=input_data.mode, visualization_ids=input_data.visualization_ids).model_dump()
 
         # Fetch all successful visualizations for this report
@@ -289,7 +289,7 @@ class CreateArtifactMCPTool(MCPTool):
         # Build URL
         from app.settings.config import settings
         base_url = settings.bow_config.base_url
-        url = f"{base_url}/reports/{report.id}?artifact={artifact.id}"
+        url = f"{base_url}/sessions/{report.id}?artifact={artifact.id}"
 
         return MCPCreateArtifactOutput(
             report_id=str(report.id),
@@ -337,7 +337,7 @@ class CreateArtifactMCPTool(MCPTool):
         return MCPCreateArtifactOutput(
             report_id=report_id, success=True, **ref, resource_artifact_id=ref["artifact_id"], mode="doc",
             visualization_count=len(viz_ids), visualization_ids=viz_ids,
-            url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={ref['version_id']}",
+            url=f"{settings.bow_config.base_url}/sessions/{report_id}?artifact={ref['version_id']}",
         ).model_dump()
 
     async def _fetch_successful_visualizations(

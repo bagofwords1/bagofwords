@@ -130,7 +130,7 @@ async def _serialize(
                 report_id=rid,
                 # Only link reports that still exist in this org.
                 report_title=titles.get(rid) if rid in titles else None,
-                report_link=f"/reports/{rid}" if rid in titles else None,
+                report_link=f"/sessions/{rid}" if rid in titles else None,
                 quote=ev.get("quote"),
             )
         eff = R.effective_expiry(

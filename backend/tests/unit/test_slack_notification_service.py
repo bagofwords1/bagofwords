@@ -171,7 +171,7 @@ async def test_whatsapp_large_table_sends_report_link_not_csv():
     adapter.send_file_in_thread.assert_not_called()          # no CSV upload
     adapter.send_dm_in_thread.assert_called_once()
     sent_text = adapter.send_dm_in_thread.call_args.args[1]
-    assert "/reports/rep-abc" in sent_text                   # links to THIS report
+    assert "/sessions/rep-abc" in sent_text                   # links to THIS report
 
 
 @pytest.mark.asyncio
@@ -236,7 +236,7 @@ async def test_chart_without_an_image_is_sent_as_a_report_link():
     # A radar chart, or a browser that failed: never silence.
     adapter = await _send_chart(None, user="U-chart-link")
     adapter.send_file_in_thread.assert_not_called()
-    assert "/reports/rep-chart" in adapter.send_dm_in_thread.call_args.args[1]
+    assert "/sessions/rep-chart" in adapter.send_dm_in_thread.call_args.args[1]
 
 
 @pytest.mark.asyncio

@@ -886,7 +886,7 @@ async function handleFork() {
             body: {},
         })
         if (data.value && !fetchError.value) {
-            navigateTo(`/reports/${(data.value as any).id}`)
+            navigateTo(`/sessions/${(data.value as any).id}`)
         }
     } catch (e) {
         console.error('Failed to fork report:', e)

@@ -12,7 +12,7 @@
 	<div v-else-if="reportNotFound" class="h-app w-full flex flex-col items-center justify-center text-ink-muted">
 		<span class="text-5xl font-light">404</span>
 		<span class="mt-2 text-sm">{{ $t('reportView.reportNotFound') }}</span>
-		<NuxtLink to="/reports" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
+		<NuxtLink to="/sessions" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
 	</div>
 
 	<SplitScreenLayout v-else
@@ -2531,7 +2531,7 @@ const forkThisReport = async () => {
 		})
 		if (resp?.error?.value) throw resp.error.value
 		const forked = resp.data?.value as any
-		if (forked?.id) await navigateTo(`/reports/${forked.id}`)
+		if (forked?.id) await navigateTo(`/sessions/${forked.id}`)
 	} catch (e: any) {
 		toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
 	} finally {

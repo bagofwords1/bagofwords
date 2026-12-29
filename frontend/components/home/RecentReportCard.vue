@@ -90,7 +90,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'edit'): void }>()
 
 const onEdit = () => {
-  if (props.to === undefined) return navigateTo(`/reports/${props.report.id}`)
+  if (props.to === undefined) return navigateTo(`/sessions/${props.report.id}`)
   if (props.editTo) return navigateTo(props.editTo)
   emit('edit')
 }
@@ -115,7 +115,7 @@ const onImageError = () => {
 const reportLink = computed(() => {
   if (props.to) return props.to
   if (props.viewMode === 'my') {
-    return `/reports/${props.report.id}`
+    return `/sessions/${props.report.id}`
   }
   // Org view: published reports
   if (hasArtifact.value) {

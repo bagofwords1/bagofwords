@@ -54,7 +54,7 @@ const reportId = await runner.evaluate(async (content) => {
 }, prompt);
 log('report', reportId);
 
-await page.goto(`${BASE}/reports/${reportId}`);
+await page.goto(`${BASE}/sessions/${reportId}`);
 // Wait for the dashboard card: by then the whole chain before it is on screen.
 const card = page.locator('.tool-execution-container').filter({ hasText: /Album sales/ }).first();
 await card.waitFor({ state: 'visible', timeout: 180000 });

@@ -85,7 +85,7 @@ class EditArtifactMCPTool(MCPTool):
             latest_version=artifact.version if (conflict and not success) else None,
             latest_code=(artifact.content or {}).get('code') if (conflict and not success) else None,
             error_message=None if success else str(error_text or 'Edit requires repair'),
-            url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={output.get('artifact_id')}" if success else None).model_dump()
+            url=f"{settings.bow_config.base_url}/sessions/{report_id}?artifact={output.get('artifact_id')}" if success else None).model_dump()
 
     async def _edit_doc(self, input_data, db, user, organization, report, artifact) -> Dict[str, Any]:
         """Edit a document's markdown with the in-app edit_doc tool."""
@@ -135,7 +135,7 @@ class EditArtifactMCPTool(MCPTool):
             report_id=report_id, artifact_id=parent_id, resource_artifact_id=parent_id, success=True,
             version=output.get("version"), version_id=output.get("doc_id"), based_on_version=based_on,
             diff_applied=bool(output.get("diff_applied")),
-            url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={output.get('doc_id')}",
+            url=f"{settings.bow_config.base_url}/sessions/{report_id}?artifact={output.get('doc_id')}",
         ).model_dump()
 
     async def execute(
@@ -465,7 +465,7 @@ class EditArtifactMCPTool(MCPTool):
         # Build URL
         from app.settings.config import settings
         base_url = settings.bow_config.base_url
-        url = f"{base_url}/reports/{report.id}?artifact={new_artifact.id}"
+        url = f"{base_url}/sessions/{report.id}?artifact={new_artifact.id}"
 
         return MCPEditArtifactOutput(
             report_id=str(report.id),

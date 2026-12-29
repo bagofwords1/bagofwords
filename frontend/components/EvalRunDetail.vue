@@ -157,7 +157,7 @@
                   <Icon name="heroicons-beaker" class="w-3 h-3" />
                   {{ $t('evals.run.openTestCase') }}
                 </button>
-                <NuxtLink v-if="row.result.report_id" :to="`/reports/${row.result.report_id}`" target="_blank" :class="[embedded && row.case ? '' : 'ms-auto', 'inline-flex items-center gap-1 text-blue-500 hover:underline']">
+                <NuxtLink v-if="row.result.report_id" :to="`/sessions/${row.result.report_id}`" target="_blank" :class="[embedded && row.case ? '' : 'ms-auto', 'inline-flex items-center gap-1 text-blue-500 hover:underline']">
                   {{ $t('evals.run.openReport') }}
                   <Icon name="heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                 </NuxtLink>

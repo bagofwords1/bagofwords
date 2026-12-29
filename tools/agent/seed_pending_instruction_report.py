@@ -123,7 +123,7 @@ async def amain():
                 db, completion=sysc, agent_execution=ex, tool_execution=te,
                 loop_index=1, title="Edit instruction", icon="📘")
 
-        print(f"\nreport: /reports/{report.id}")
+        print(f"\nsession: /sessions/{report.id}")
         print(f"instruction: {iid}")
         return 0
 

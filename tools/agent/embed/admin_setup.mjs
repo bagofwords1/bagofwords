@@ -60,7 +60,7 @@ await shot('04-host-app-listed')
 const publicId = (await page.getByTestId('host-app-row').first().locator('.font-mono').first().textContent()).trim()
 
 // 2. The dashboard's Settings → Embed
-await page.goto(`${BOW}/reports/${reportId}`)
+await page.goto(`${BOW}/sessions/${reportId}`)
 await page.getByTestId('dashboard-settings').first().click({ timeout: 60000 })
 await page.getByTestId('settings-tab-embed').click()
 await page.getByTestId('settings-embed').waitFor()

@@ -94,7 +94,7 @@
 
       <template #footer>
         <div class="flex flex-wrap items-center gap-2">
-          <NuxtLink v-if="bc?.report?.can_open" :to="`/reports/${bc.report.id}?broadcast=${bc.id}`"
+          <NuxtLink v-if="bc?.report?.can_open" :to="`/sessions/${bc.report.id}?broadcast=${bc.id}`"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs hover:bg-blue-700"
             data-testid="broadcast-details-open" @click="isOpen = false">
             <Icon name="heroicons:chat-bubble-left-right" class="w-3.5 h-3.5" />

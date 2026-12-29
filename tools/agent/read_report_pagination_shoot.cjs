@@ -11,7 +11,7 @@ const [SP, RID, TAG, LOCALE] = process.argv.slice(2);
   await page.fill('#email', 'admin@example.com'); await page.fill('#password', 'Password123!');
   await page.click('button[type=submit]'); await page.waitForTimeout(4000);
   if (LOCALE) await page.evaluate(l => localStorage.setItem('bow.locale', l), LOCALE);
-  await page.goto(`http://localhost:3000/reports/${RID}`);
+  await page.goto(`http://localhost:3000/sessions/${RID}`);
   await page.getByText('Customer churn deep dive').first().waitFor({ timeout: 120000 });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${SP}/${TAG}_collapsed.png` });

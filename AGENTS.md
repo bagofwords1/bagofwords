@@ -137,6 +137,16 @@ in `docs/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
 which stays only for scheduled-report emails/notifications and external BI
 reports).
 
+**"Session" is the product name for a report.** The UI, emails and chat-channel
+messages say "session" (English) and "שיחה" (Hebrew); pages live under
+`/sessions` (old `/reports/...` page links redirect, see
+`frontend/utils/legacyReportPaths.ts`). The code, the database and the API keep
+the name `report` (`/api/reports`, `report_id`, `Report`), and so do catalog key
+names (`reports.newReport`). So: write "session" in anything a user reads, link
+to `/sessions/<id>`, and leave identifiers alone. "Report" stays for a
+scheduled report that is delivered, external BI reports, and diagnostics
+reports; "sign-in session" is the wording for an authentication session.
+
 **End-to-end flow on login:**
 
 ```

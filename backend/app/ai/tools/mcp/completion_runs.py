@@ -84,7 +84,7 @@ def is_finished(completion: Completion) -> bool:
 
 def report_url(report_id: str) -> str:
     from app.settings.config import settings
-    return f"{settings.bow_config.base_url}/reports/{report_id}"
+    return f"{settings.bow_config.base_url}/sessions/{report_id}"
 
 
 def _iso(value: Optional[datetime.datetime]) -> Optional[str]:

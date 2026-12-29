@@ -2860,7 +2860,7 @@ async function createReport() {
         // of a "Loading report" spinner while it fetches the row again.
         useState<any>('bow.createdReport').value = data
         router.push({
-            path: `/reports/${data.id}`,
+            path: `/sessions/${data.id}`,
             query: {
                 new_message: payload.text,
                 mode: payload.mode,

@@ -306,7 +306,7 @@ def test_agent_saves_a_fact_with_evidence_and_next_turn_sees_it(
     [entry] = _entries(test_client, t, o)
     assert entry["source"] == "agent"
     assert entry["evidence"]["report_id"] == report["id"]
-    assert entry["evidence"]["report_link"] == f"/reports/{report['id']}"
+    assert entry["evidence"]["report_link"] == f"/sessions/{report['id']}"
     assert entry["evidence"]["quote"] and entry["evidence"]["quote"] in message
 
     other = _new_report(create_report, t, o, title="Another report")

@@ -3,7 +3,7 @@
 // this composable lets any component open/close/toggle it.
 
 // A page that wants an "In this report" group registers itself here while it
-// is mounted (pages/reports/[id]/index.vue). The palette reads it.
+// is mounted (pages/sessions/[id]/index.vue). The palette reads it.
 export interface CommandPaletteReportContext {
   id: string
   title: () => string

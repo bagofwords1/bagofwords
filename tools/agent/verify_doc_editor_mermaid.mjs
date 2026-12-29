@@ -41,7 +41,7 @@ if (page.url().includes('/onboarding')) {
 }
 
 // The owner's doc opens in the TipTap editor by default
-await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.bow-doc-editor .ProseMirror', { timeout: 45000 });
 
 // 1. Diagram renders, source hidden

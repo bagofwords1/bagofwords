@@ -199,13 +199,13 @@ async def test_a_refused_file_is_answered_with_a_link_to_the_report(session, gra
         for _ in range(2):
             assert await cb._send_attached_files_for_block(db, answer, tool, "b", None, None, org) is True
 
-        url = f"{settings.bow_config.base_url}/reports/{answer.report_id}"
+        url = f"{settings.bow_config.base_url}/sessions/{answer.report_id}"
         assert graph.documents == []
         assert graph.texts == [("N1", file_not_delivered_text(locale, "top_shops.xlsx", url))]
 
 
 def test_every_locale_has_the_undelivered_notice():
     for locale in settings.bow_config.i18n.enabled_locales:
-        text = file_not_delivered_text(locale, "a.xlsx", "https://bow.example.com/reports/1")
-        assert "a.xlsx" in text and text.endswith("\nhttps://bow.example.com/reports/1")
-        assert locale == "en" or text != file_not_delivered_text("en", "a.xlsx", "https://bow.example.com/reports/1")
+        text = file_not_delivered_text(locale, "a.xlsx", "https://bow.example.com/sessions/1")
+        assert "a.xlsx" in text and text.endswith("\nhttps://bow.example.com/sessions/1")
+        assert locale == "en" or text != file_not_delivered_text("en", "a.xlsx", "https://bow.example.com/sessions/1")

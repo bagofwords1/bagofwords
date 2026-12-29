@@ -62,7 +62,7 @@ try {
   }
 } catch {}
 
-await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'commit' }).catch(() => {});
+await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'commit' }).catch(() => {});
 const input = page.locator('.mention-input-field').first();
 await input.waitFor({ state: 'visible', timeout: 90000 });
 await page.waitForTimeout(1500);

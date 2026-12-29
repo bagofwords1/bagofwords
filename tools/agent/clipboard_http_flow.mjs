@@ -52,7 +52,7 @@ if (page.url().includes('/onboarding')) {
 }
 const secure = await page.evaluate(() => ({ isSecureContext: window.isSecureContext, hasClipboardApi: !!navigator.clipboard }))
 
-await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'load' })
+await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'load' })
 await page.waitForSelector('.group\\/usermsg', { timeout: 120000 }).catch(async (e) => { await page.screenshot({ path: `${outDir}/fail-${label}.png` }); console.log('URL', page.url()); throw e })
 await page.waitForTimeout(1500)
 const short = (t) => (t.length > 70 ? `${t.slice(0, 70)}… (${t.length} chars)` : t)

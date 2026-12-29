@@ -44,7 +44,7 @@ try {
   const shareToken = share.token || share.conversation_share_token || share.share_token;
   if (!shareToken) throw new Error('no share token: ' + JSON.stringify(share));
 
-  await owner.goto(`${BASE}/reports/${report.id}`);
+  await owner.goto(`${BASE}/sessions/${report.id}`);
   const box = owner.locator('[contenteditable="true"]').last();
   await box.waitFor({ timeout: 240000 });
   await owner.waitForTimeout(1500);

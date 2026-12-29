@@ -53,7 +53,7 @@ export function resourceLink(log: AuditLike): string | null {
   if (!id) return null
   switch (log.resource_type) {
     case 'report':
-      return `/reports/${id}`
+      return `/sessions/${id}`
     case 'data_source':
       return `/agents/${id}`
     case 'instruction':

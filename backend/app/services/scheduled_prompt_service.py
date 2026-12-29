@@ -724,7 +724,7 @@ class ScheduledPromptService:
                 # Link to where the run actually landed (the spawned report in
                 # report-per-run mode); grouping stays keyed on the schedule's
                 # host report so repeated runs still collapse to one inbox row.
-                report_url = f"{base_url}/reports/{target_report.id}"
+                report_url = f"{base_url}/sessions/{target_report.id}"
                 try:
                     from app.services.inbox_service import inbox_service
                     user_ids = [str(s.get("id")) for s in sp.notification_subscribers
@@ -737,7 +737,7 @@ class ScheduledPromptService:
                             title=f'"{sp.title or target_report.title or "Untitled"}" ran',
                             body=(f"Your scheduled report ran — {es.get('iterations', 0)} steps, "
                                   f"{es.get('queries', 0)} queries, {es.get('artifacts', 0)} artifacts."),
-                            link=f"/reports/{target_report.id}",
+                            link=f"/sessions/{target_report.id}",
                             subject={"kind": "report", "report_id": str(target_report.id),
                                      "i18n": {"report": sp.title or target_report.title or "Untitled",
                                               "iterations": es.get('iterations', 0),

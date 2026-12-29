@@ -277,7 +277,7 @@ const facts = computed<Fact[]>(() => {
     const when = (key: string, value?: string | null) => {
         if (value) add(key, relative(value, now.value), { title: formatDate(value) })
     }
-    add('report', row.report_title || t('sandbox.sandboxes.untitledReport'), { to: `/reports/${row.report_id}` })
+    add('report', row.report_title || t('sandbox.sandboxes.untitledReport'), { to: `/sessions/${row.report_id}` })
     add('user', row.user_name || t('sandbox.sandboxes.noUser'))
     add('environment', row.environment_name)
     const policy = limits.network_policy

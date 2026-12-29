@@ -46,7 +46,7 @@ let page;
 
   // C) Chat with it.
   await page.getByTestId('agent-new-report').click();
-  await page.waitForURL(/\/reports\//, { timeout: 30000 });
+  await page.waitForURL(/\/sessions\//, { timeout: 30000 });
   await page.waitForTimeout(3000);
   const box = page.locator('[contenteditable=true], textarea').first();
   await box.click();

@@ -14,7 +14,7 @@ try{
  await page.locator('input[type=password]').fill('Password123!');
  await page.locator('button[type=submit]').click();
  await page.waitForURL(u=>!u.pathname.includes('sign-in'));
- await page.goto('http://127.0.0.1:3118/reports/'+notebook.report.id);
+ await page.goto('http://127.0.0.1:3118/sessions/'+notebook.report.id);
  let frame=page.frameLocator('iframe').first();
  const note='Planning notes '+Date.now();
  await frame.getByLabel('Note title').fill(note);
@@ -23,7 +23,7 @@ try{
  await page.reload();frame=page.frameLocator('iframe').first();
  await frame.getByText(note,{exact:true}).waitFor();
  await page.screenshot({path:out+'/record-persisted.png'});
- await page.goto('http://127.0.0.1:3118/reports/'+document.report.id);
+ await page.goto('http://127.0.0.1:3118/sessions/'+document.report.id);
  frame=page.frameLocator('iframe').first();
  await frame.getByLabel('Choose document').setInputFiles({name:'weekly-plan.txt',mimeType:'text/plain',buffer:Buffer.from('Weekly plan: review open actions, assign owners, and record decisions for the next meeting.')});
  await frame.getByRole('button',{name:'Upload',exact:true}).click();

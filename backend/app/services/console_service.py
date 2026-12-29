@@ -1839,7 +1839,7 @@ class ConsoleService:
                 completion_id=feedback.completion_id,
                 prompt=None,  # We don't have prompt anymore, set to None
                 created_at=feedback.created_at,
-                trace=f"/reports/{feedback.completion_id}"
+                trace=f"/sessions/{feedback.completion_id}"
             )
             for feedback in feedbacks
         ]
@@ -3312,7 +3312,7 @@ class ConsoleService:
             prompt_text = prompts.get(str(r.completion_id), '')
             if not prompt_text or not str(prompt_text).strip():
                 prompt_text = head_prompts.get(str(r.report_id), '')
-            report_link = f"/reports/{r.report_id}" if r.report_id else None
+            report_link = f"/sessions/{r.report_id}" if r.report_id else None
 
             # Derive status: if any tool failed in this AE, mark as error
             # A turn is an error when the run itself failed (planner retries

@@ -353,7 +353,7 @@ const reportsGroup = computed(() => ({
     label: r.title || 'Untitled session',
     icon: 'i-heroicons-document-text',
     suffix: relTime(r.created_at),
-    to: `/reports/${r.id}`,
+    to: `/sessions/${r.id}`,
   })),
 }))
 
@@ -502,7 +502,7 @@ async function createReport(initialPrompt: string, mentions: any[] = []) {
       const query: any = {}
       if (initialPrompt) query.prompt = initialPrompt
       if (mentions && mentions.length) query.mentions = encodeURIComponent(JSON.stringify(mentions))
-      router.push({ path: `/reports/${data.id}`, query: Object.keys(query).length ? query : undefined })
+      router.push({ path: `/sessions/${data.id}`, query: Object.keys(query).length ? query : undefined })
     }
   } finally {
     creatingReport.value = false

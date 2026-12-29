@@ -56,7 +56,7 @@ await page.waitForURL(url => !url.pathname.startsWith('/users/'), { timeout: 120
 errors.length = 0;
 
 const existing = opt('report', '');
-if (existing) await page.goto(`${origin}/reports/${existing}`, { waitUntil: 'domcontentloaded' });
+if (existing) await page.goto(`${origin}/sessions/${existing}`, { waitUntil: 'domcontentloaded' });
 else await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
 const input = page.locator('[contenteditable="true"]').first();
 await input.waitFor({ timeout: 120000 });
@@ -69,8 +69,8 @@ if (prompt !== '-') {
   if (existing) await page.keyboard.press('Enter');
   else await page.locator('button[class*="rounded-full"]').last().click();
 }
-await page.waitForURL(/\/reports\/[0-9a-f-]{36}/, { timeout: 60000 });
-const reportId = page.url().match(/reports\/([0-9a-f-]{36})/)[1];
+await page.waitForURL(/\/sessions\/[0-9a-f-]{36}/, { timeout: 60000 });
+const reportId = page.url().match(/sessions\/([0-9a-f-]{36})/)[1];
 console.log(`report ${reportId}`);
 
 // The run is over when the stop button has been gone for a few seconds.
@@ -97,7 +97,7 @@ const hasFrame = async () => {
 for (let attempt = 0; attempt < 6 && !(await hasFrame()); attempt++) {
   // Straight after a run the card does not always open the pane; a reload does.
   if (attempt === 2) {
-    await page.goto(`${origin}/reports/${reportId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${origin}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' });
     await page.locator('[contenteditable="true"]').first().waitFor({ timeout: 120000 });
     await page.waitForTimeout(3000);
   }

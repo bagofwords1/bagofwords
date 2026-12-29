@@ -50,7 +50,7 @@ await input.click();
 await page.keyboard.type('From the uploaded files: how is Sales $ defined, and what does GDP per capita compute?');
 await shot('03_draft');
 await page.locator('button[class*="rounded-full"]').last().click();
-await page.waitForURL(/\/reports\//, { timeout: 60000 });
+await page.waitForURL(/\/sessions\//, { timeout: 60000 });
 console.log('report', page.url());
 await page.waitForTimeout(5000);
 for (let i = 0; i < 90; i++) {

@@ -4,7 +4,7 @@ const { id } = JSON.parse(fs.readFileSync(__dirname + '/report.json'));
 (async () => {
   const { browser, page } = await launch({ dsf: 1 });
   // 1. Normal mode: the app frame is opaque-origin and cannot touch BOW.
-  await page.goto(`${BASE}/reports/${id}`, { waitUntil: 'commit', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${id}`, { waitUntil: 'commit', timeout: 180000 });
   const frameEl = page.locator('[data-testid="mcp-app-frame"]').first();
   await frameEl.waitFor({ timeout: 180000 });
   console.log('sandbox attr:', await frameEl.getAttribute('sandbox'));

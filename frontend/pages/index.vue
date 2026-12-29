@@ -345,7 +345,7 @@ const isAdmin = computed<boolean>(() => useCan('full_admin_access'))
 
 const menuItems = computed(() => {
   const main: any[] = [
-    { label: t('nav.reports'), icon: 'i-heroicons-chat-bubble-left-right', to: '/reports' },
+    { label: t('nav.reports'), icon: 'i-heroicons-chat-bubble-left-right', to: '/sessions' },
     { label: t('nav.dashboards'), icon: 'i-heroicons-chart-bar-square', to: '/dashboards' },
     { label: t('nav.scheduled'), icon: 'i-heroicons-clock', to: '/scheduled-tasks' },
     { label: t('nav.instructions'), icon: 'i-heroicons-cube', to: '/agents' },

@@ -28,7 +28,7 @@ const { mkdirSync, appendFileSync, writeFileSync } = require('node:fs');
     return { s: r.status, j: await r.json() };
   }, dsId);
   console.log('create report', rep.s, rep.j.id);
-  await page.goto(`${origin}/reports/${rep.j.id}`);
+  await page.goto(`${origin}/sessions/${rep.j.id}`);
   const input = page.locator('[contenteditable="true"]').first();
   await input.waitFor({ timeout: 120000 });
   await page.waitForTimeout(2000);

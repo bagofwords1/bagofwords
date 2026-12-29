@@ -256,7 +256,7 @@ class CreateReportTool(MCPTool):
             "report_id": str(report.id),
             "title": report.title,
             "mode": getattr(report, "mode", None) or "chat",
-            "url": f"{base_url}/reports/{report.id}",
+            "url": f"{base_url}/sessions/{report.id}",
         }
         if not folder_ids:
             result["data_sources"] = [

@@ -231,7 +231,7 @@ async def test_adapter_send_failure_still_marks_handled():
     # The user is told, with the report that holds the file.
     adapter.send_dm_in_thread.assert_awaited_once()
     text = adapter.send_dm_in_thread.call_args.args[1]
-    assert "lease.pdf" in text and "/reports/rep-1" in text
+    assert "lease.pdf" in text and "/sessions/rep-1" in text
 
 
 def test_attach_file_tool_available_on_whatsapp():

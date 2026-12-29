@@ -43,7 +43,7 @@ FORK_PENDING_STATUS = "pending"
 # reporting itself alive, while a dead worker is still noticed within it.
 #
 # The report page derives its own poll cap from this value (see
-# FORK_HYDRATION_MAX_POLLS in pages/reports/[id]/index.vue) so the client never
+# FORK_HYDRATION_MAX_POLLS in pages/sessions/[id]/index.vue) so the client never
 # gives up while the server still calls the fork hydrating.
 FORK_HYDRATION_STALE_SECONDS = 300
 

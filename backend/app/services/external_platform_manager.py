@@ -966,7 +966,7 @@ class ExternalPlatformManager:
                 platform_id=instance_id,
                 routing_channel_id=routing_channel_id,
             )
-            report_url = f"{settings.bow_config.base_url}/reports/{report.id}"
+            report_url = f"{settings.bow_config.base_url}/sessions/{report.id}"
             if platform_type == "teams":
                 report_link = f"[{report.title}]({report_url})"
             elif platform_type == "google_chat":
@@ -1094,7 +1094,7 @@ class ExternalPlatformManager:
                 # window, and the URL adds noise to a 1:1 chat. Other platforms
                 # send it unless the org turned off {platform}_announce_new_report
                 # in the channel's integration settings.
-                report_url = f"{settings.bow_config.base_url}/reports/{report.id}"
+                report_url = f"{settings.bow_config.base_url}/sessions/{report.id}"
                 # Send the "new report" message in the thread
                 # For channel mentions, respond in the channel; for DMs, open a DM
                 # Slack DMs: None (adapter opens DM by user_id)

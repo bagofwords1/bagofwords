@@ -56,7 +56,7 @@ await page.screenshot({ path: `${OUT}/after_login.png` });
 const compPromise = page.waitForResponse(
   (r) => /\/api\/reports\/[^/]+\/completions(\?|$)/.test(r.url()), { timeout: 45000 }
 ).catch(() => null);
-await page.goto(`${BASE}/reports/${REPORT_ID}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${REPORT_ID}`, { waitUntil: 'domcontentloaded' });
 await compPromise;
 console.log('report url =', page.url());
 // Let the chat render and the IntersectionObserver fire lazy step fetches.

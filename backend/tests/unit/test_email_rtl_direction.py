@@ -131,8 +131,8 @@ async def test_send_wraps_hebrew_html_body(monkeypatch):
     assert sent_body.startswith('<div dir="rtl"')
     # The report link footer is appended after the RTL wrapper closes, so the
     # deep-link URL is not trapped inside a right-to-left block.
-    assert "/reports/report-123" in sent_body
-    assert sent_body.index("</div>") < sent_body.index("/reports/report-123")
+    assert "/sessions/report-123" in sent_body
+    assert sent_body.index("</div>") < sent_body.index("/sessions/report-123")
 
 
 @pytest.mark.asyncio

@@ -3,7 +3,7 @@ const fs = require('fs');
 const { id } = JSON.parse(fs.readFileSync(__dirname + '/report.json'));
 (async () => {
   const { browser, page } = await launch({ dsf: 2 });
-  await page.goto(`${BASE}/reports/${id}`, { waitUntil: 'commit', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${id}`, { waitUntil: 'commit', timeout: 180000 });
   const inner = page.frameLocator('[data-testid="mcp-app-frame"]').first().frameLocator('iframe');
   await inner.locator('.row').first().waitFor({ timeout: 180000 });
   await inner.locator('#fullscreen').click();

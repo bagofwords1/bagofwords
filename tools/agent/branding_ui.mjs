@@ -327,7 +327,7 @@ await page.route('**/api/organization/theme', async (route) => {
   // has already been continued by the browser.
   await route.continue().catch(() => {});
 });
-await page.goto(`${origin}/reports`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${origin}/sessions`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('aside#separator-sidebar', { timeout: 120000 });
 await page.waitForTimeout(1500);
 const early = await painted(page);

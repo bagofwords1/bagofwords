@@ -23,6 +23,11 @@ object — English "report" (never "דוח", which stays only for scheduled-repo
 emails/notifications and external BI reports; "שיחה" is feminine, so adjectives
 and verbs agree).
 
+English vocabulary: the same object is a "session" (never "report" or
+"conversation" in user-facing text; "conversation starters" is the one kept
+idiom). Catalog key names still say `report`. An authentication session is a
+"sign-in session". See the root `AGENTS.md` for the full rule.
+
 ## Resolution order (highest wins)
 
 1. `X-Locale` request header — test-only override; must be in `enabled_locales`.

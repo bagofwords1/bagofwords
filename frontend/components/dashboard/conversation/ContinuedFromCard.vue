@@ -15,7 +15,7 @@
             <span>{{ headline(card) }}</span>
             <NuxtLink
                 v-if="card.can_open_previous && card.continued_from_report_id"
-                :to="`/reports/${card.continued_from_report_id}`"
+                :to="`/sessions/${card.continued_from_report_id}`"
                 class="underline hover:text-violet-950 dark:hover:text-white transition-colors"
             >{{ $t('dashboardCollab.conversation.openTheirConversation') }}</NuxtLink>
             <span class="text-violet-300 dark:text-violet-700">·</span>

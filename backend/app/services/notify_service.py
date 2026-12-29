@@ -199,7 +199,7 @@ class NotifyService:
 
         org_id = str(getattr(organization, "id", "") or "")
         report_id = str(report.id) if report is not None and getattr(report, "id", None) else None
-        link = f"/reports/{report_id}" if report_id else None
+        link = f"/sessions/{report_id}" if report_id else None
         source_id = str(getattr(system_completion, "id", None)) if system_completion is not None else None
 
         # ---- in-app: one row per recipient that has an account ----
@@ -484,7 +484,7 @@ class NotifyService:
             base = settings.bow_config.base_url
         except Exception:  # noqa: BLE001
             base = ""
-        url = f"{base}/reports/{rid}"
+        url = f"{base}/sessions/{rid}"
         return f"{body}\n\n{url}"
 
 

@@ -1854,7 +1854,7 @@ class ReportService:
                         source="schedule", type="scheduled_run",
                         title=f'"{report.title or "Untitled"}" ran',
                         body="Your scheduled report ran.",
-                        link=f"/reports/{report_id}",
+                        link=f"/sessions/{report_id}",
                         subject={"kind": "report", "report_id": str(report_id),
                                  "i18n": {"report": report.title or "Untitled", "variant": "short"}},
                         group_key=f"schedule:{report_id}",

@@ -40,7 +40,7 @@
 			<div class="mx-auto w-full max-w-chat px-4 pb-1.5 text-xs text-ink-muted flex items-center gap-1.5" data-testid="broadcast-asked-before">
 				<Icon name="heroicons:chat-bubble-left-right" class="w-3.5 h-3.5" />
 				{{ $t('broadcasts.chip.askedBefore') }}
-				<NuxtLink :to="`/reports/${broadcastDelivery.previous_report_ids[0]}`" class="text-blue-600 dark:text-blue-400 hover:underline">{{ $t('broadcasts.chip.openConversation') }}</NuxtLink>
+				<NuxtLink :to="`/sessions/${broadcastDelivery.previous_report_ids[0]}`" class="text-blue-600 dark:text-blue-400 hover:underline">{{ $t('broadcasts.chip.openConversation') }}</NuxtLink>
 			</div>
 		</div>
 		<!-- Composer: same container as the report view. -->

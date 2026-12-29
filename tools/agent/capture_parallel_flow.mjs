@@ -65,7 +65,7 @@ if (page.url().includes('sign-in')) {
 console.log('logged in ->', page.url());
 
 // 2. Open the report
-await page.goto(`${base}/reports/${reportId}`, { waitUntil: 'networkidle' }).catch(() => {});
+await page.goto(`${base}/sessions/${reportId}`, { waitUntil: 'networkidle' }).catch(() => {});
 await page.waitForTimeout(1500);
 
 // 3. Submit the prompt through the chat box (skip with --watch-only to

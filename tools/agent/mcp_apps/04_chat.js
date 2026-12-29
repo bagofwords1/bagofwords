@@ -12,7 +12,7 @@ const TAG = process.argv[3] || '04';
   console.log('report', rep.status, rep.body && rep.body.id);
   const rid = rep.body.id;
   fs.writeFileSync(__dirname + '/report.json', JSON.stringify({ id: rid }));
-  await page.goto(`${BASE}/reports/${rid}`, { waitUntil: 'commit', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${rid}`, { waitUntil: 'commit', timeout: 180000 });
   const input = page.locator('[contenteditable="true"]').first();
   await input.waitFor({ timeout: 180000 });
   await page.waitForTimeout(1500);

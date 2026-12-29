@@ -65,7 +65,7 @@ if (!reportId) {
     return r.id;
   });
   log('report', reportId);
-  await page.goto(`${BASE}/reports/${reportId}`);
+  await page.goto(`${BASE}/sessions/${reportId}`);
   const input = page.locator('[data-testid="composer-surface"] [contenteditable="true"]').first();
   await input.waitFor({ state: 'visible', timeout: 60000 });
   await input.click();
@@ -74,7 +74,7 @@ if (!reportId) {
   await page.keyboard.press('Enter');
   log('prompt sent');
 } else {
-  await page.goto(`${BASE}/reports/${reportId}`);
+  await page.goto(`${BASE}/sessions/${reportId}`);
 }
 
 // The tool's card, with the link, is the run's proof.

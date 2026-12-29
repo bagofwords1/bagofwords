@@ -1094,7 +1094,7 @@ class WebhookService:
                 title=f'⚡ "{wh.name}" fired — {(norm.get("summary") or "event")[:120]}',
                 body="The investigation completed — open the session for the findings.",
                 severity="info",
-                link=f"/reports/{report.id}",
+                link=f"/sessions/{report.id}",
                 subject={"kind": "report", "report_id": str(report.id),
                          "i18n": {"name": wh.name,
                                   "summary": (norm.get("summary") or "event")[:120]}},

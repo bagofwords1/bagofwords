@@ -119,7 +119,7 @@ async function openQuotas(page) {
     await box.click();
     await box.fill(text);
     await mpage.keyboard.press('Enter');
-    await mpage.waitForURL(/\/reports\//, { timeout: 30000 });
+    await mpage.waitForURL(/\/sessions\//, { timeout: 30000 });
     await mpage.waitForTimeout(25000);
   }
 

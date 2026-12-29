@@ -79,7 +79,7 @@ try {
 
   // ---- 1. inline chart height ---------------------------------------------
   const r1 = await newReport('Q3 Cloud Costs by Region/Service');
-  await page.goto(`${BASE}/reports/${r1.id}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/sessions/${r1.id}`, { waitUntil: 'load' });
   await send('Q3 cloud costs by region and service');
   const expandBtn = page.getByTestId('widget-open-panel').first();
   await expandBtn.waitFor({ state: 'visible', timeout: 240000 });
@@ -126,7 +126,7 @@ try {
     fd.append('report_id', r2.id);
     const up = await (await fetch(`${API}/api/files`, { method: 'POST', headers: AUTH, body: fd })).json();
     check(!!up.id, `image uploaded (${up.id})`);
-    await page.goto(`${BASE}/reports/${r2.id}`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/sessions/${r2.id}`, { waitUntil: 'load' });
     await send(`READFILE ${up.id}`);
     const fileExpand = page.getByRole('button', { name: 'Open in side panel' }).first();
     await fileExpand.waitFor({ state: 'visible', timeout: 240000 });

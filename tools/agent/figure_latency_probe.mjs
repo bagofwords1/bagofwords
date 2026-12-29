@@ -87,7 +87,7 @@ for (let r = 0; r < RUNS; r++) {
   await box.click();
   await box.fill(PROMPT);
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/reports\//, { timeout: 60000 });
+  await page.waitForURL(/\/sessions\//, { timeout: 60000 });
   const t0 = Date.now();
   let shot = !process.env.SHOT;
   while (Date.now() - t0 < 300000) {

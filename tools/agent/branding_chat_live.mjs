@@ -81,8 +81,8 @@ await input.click();
 await page.keyboard.type(prompt, { delay: 4 });
 await page.waitForTimeout(600);
 await page.locator('button[class*="rounded-full"]').last().click();
-await page.waitForURL(/\/reports\/[0-9a-f-]{36}/, { timeout: 60000 });
-const reportId = page.url().match(/reports\/([0-9a-f-]{36})/)[1];
+await page.waitForURL(/\/sessions\/[0-9a-f-]{36}/, { timeout: 60000 });
+const reportId = page.url().match(/sessions\/([0-9a-f-]{36})/)[1];
 console.log(`report ${reportId}`);
 
 // Either the card asks, or the run ends without one.

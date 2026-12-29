@@ -2795,7 +2795,7 @@ const onAgentClick = (agent: any) => {
 // Opens a draft scoped to this agent. Nothing is written until the user sends
 // a prompt; ?agents= is an explicit scope, so it lands on the created report
 // as its data_sources (and overrides project defaults) exactly as this POST did.
-const createReportForAgent = (id: string) => navigateTo({ path: '/reports/new', query: { agents: id } })
+const createReportForAgent = (id: string) => navigateTo({ path: '/sessions/new', query: { agents: id } })
 // Start a training session for an agent: a new report scoped to ONLY this
 // agent/data source, switched to training mode, with a pre-filled (non-submitting)
 // prompt — mirrors the legacy agents page.
@@ -2804,7 +2804,7 @@ const startTrainingSessionForAgent = (agentId: string) => {
   const prompt = 'I need to update the instruction for this agent with '
   // The draft carries the mode instead of the old create-then-PUT: the create
   // endpoint takes `mode` and runs the same training-mode permission gate on it.
-  return navigateTo({ path: '/reports/new', query: { agents: agentId, mode: 'training', prompt } })
+  return navigateTo({ path: '/sessions/new', query: { agents: agentId, mode: 'training', prompt } })
 }
 // description inline edit
 const startEditDesc = () => { descForm.value = agentDetail.value?.description || ''; editingDesc.value = true; nextTick(() => descInputRef.value?.focus()) }
@@ -2867,7 +2867,7 @@ const startReportWithStarter = async (agentId: string, cs: any, idx: number) => 
     const { data, error } = await useMyFetch<any>('/reports', { method: 'POST', body: { title: 'untitled session', files: [], new_message: prompt, data_sources: agentId ? [agentId] : [] } })
     const rid = (data.value as any)?.id
     if (error.value || !rid) throw new Error('Failed to create session')
-    await navigateTo({ path: `/reports/${rid}`, query: { new_message: prompt } })
+    await navigateTo({ path: `/sessions/${rid}`, query: { new_message: prompt } })
   } catch (e: any) { toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' }) } finally { startingReport.value = false; startingStarterIdx.value = null }
 }
 const openEditStarters = () => {
@@ -3439,7 +3439,7 @@ const folderMenu = computed(() => {
     addableIn(folder.id).map(kind => ({ label: t(kind === 'agent' ? 'agentChart.newAgent' : 'sharedFolders.create'), icon: kind === 'agent' ? 'i-heroicons-cube' : 'i-heroicons-folder-plus', click: () => createIn(kind, folder.id) })),
     inside.length && chartLevel.value !== folder.id ? [{ label: t('agentChart.focus'), icon: 'i-heroicons-viewfinder-circle', click: () => goToLevel(folder.id) }] : [],
     isModelTrainingEnabled.value && folder.capabilities.some((p: string) => ['train_models','manage_models'].includes(p)) ? [{label:t('monitoring.cost.tabModels'),icon:'i-heroicons-cpu-chip',click: () => openModels(folder.id)}] : [],
-    folder.capabilities.some((p: string) => (p === 'manage_instructions' || (isModelTrainingEnabled.value && ['train_models','manage_models'].includes(p)))) && isTrainingModeEnabled.value ? [{ label: t('prompt.training'), icon: 'i-heroicons-academic-cap', to: { path: '/reports/new', query: { mode: 'training', folder: folder.id } } }] : [],
+    folder.capabilities.some((p: string) => (p === 'manage_instructions' || (isModelTrainingEnabled.value && ['train_models','manage_models'].includes(p)))) && isTrainingModeEnabled.value ? [{ label: t('prompt.training'), icon: 'i-heroicons-academic-cap', to: { path: '/sessions/new', query: { mode: 'training', folder: folder.id } } }] : [],
     folder.can_manage ? [
       { label: t('sharedFolders.rename'), icon: 'i-heroicons-pencil', click: () => folderExplorer.value.editItem('folder', folder.id, folder.name) },
       { label: t('sharedFolders.moveFolder'), icon: 'i-heroicons-arrow-right-circle', click: () => folderExplorer.value.moveFolder(folder.id) },

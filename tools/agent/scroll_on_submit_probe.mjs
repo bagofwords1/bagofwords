@@ -34,7 +34,7 @@ const reportId = await page.evaluate(async () => {
   const r = await fetch('/api/reports', { method: 'POST', headers: H, body: JSON.stringify({ title: 'Scroll repro', data_sources: [ds[0].id] }) });
   return (await r.json()).id;
 });
-await page.goto(`${BASE}/reports/${reportId}`);
+await page.goto(`${BASE}/sessions/${reportId}`);
 const box = page.locator('.mention-input-field').first();
 await box.waitFor({ state: 'visible', timeout: 180000 });
 await page.waitForTimeout(1500);

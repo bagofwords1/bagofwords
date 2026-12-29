@@ -5,7 +5,7 @@ const rid = fs.readFileSync(DIR + 'report_id', 'utf8').trim()
 const PROMPTS = JSON.parse(fs.readFileSync(new URL(process.env.PROMPTS || 'prompts.json', import.meta.url), 'utf8'))
 const start = parseInt(process.env.START || '0')
 const { browser, page } = await open()
-await page.goto(BASE + '/reports/' + rid)
+await page.goto(BASE + '/sessions/' + rid)
 await page.waitForSelector('[contenteditable="true"]', { timeout: 120000 })
 await page.waitForTimeout(3000)
 let sawCompacting = 0

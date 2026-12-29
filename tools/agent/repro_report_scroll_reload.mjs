@@ -59,7 +59,7 @@ await page.addInitScript(() => {
 page.on('request', (r) => { if (/\/rerun|\/artifacts|\/completions/.test(r.url())) page.evaluate((u) => window.__ev?.('req', { u }), r.method() + ' ' + r.url().replace(/^.*\/api/, '')).catch(() => {}); });
 
 page.on('response', async (r) => { if (/\/rerun/.test(r.url())) { const b = await r.text().catch(() => ''); page.evaluate((x) => window.__ev?.('rerun-resp', { b: x }), b.slice(0, 160)).catch(() => {}); } });
-await page.goto(`${origin}/reports/${reportId}`);
+await page.goto(`${origin}/sessions/${reportId}`);
 // Wait until chat content is visible, then behave like a user: scroll up.
 try { await page.waitForSelector('.chat-messages', { timeout: 90000 }); } catch (e) { await page.screenshot({ path: 'repro-report-debug.png' }); console.log('FAIL url', page.url()); process.exit(1); }
 await page.waitForFunction(() => { const s = document.querySelector('.chat-messages'); return s && s.scrollHeight > s.clientHeight * 2; }, null, { timeout: 30000 });

@@ -1,6 +1,6 @@
 <template>
     <!-- The funnel: the same button and popover as the Conversations list
-         (pages/reports/index.vue). Each change is emitted at once as a
+         (pages/sessions/index.vue). Each change is emitted at once as a
          partial list state; the page puts it in the URL. -->
     <div ref="rootRef" class="relative shrink-0">
         <UTooltip :text="t('dashboards.filters.button')">
@@ -274,7 +274,7 @@ const panelId = useId()
 const count = computed(() => activeFilterCount(props.state))
 
 // "All agents" and "Anyone" are real first options, as on the Conversations
-// list (pages/reports/index.vue): picking one clears that filter, and it is the
+// list (pages/sessions/index.vue): picking one clears that filter, and it is the
 // selected option while nothing else is. ALL is no agent's or owner's id (UUIDs).
 const ALL = '__all__'
 const agentModel = computed(() => allOptionModel(props.state.agents, ALL))

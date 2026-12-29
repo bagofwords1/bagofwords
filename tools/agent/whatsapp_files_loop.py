@@ -116,7 +116,7 @@ c.post(f"{SIM}/sim", json={"reject_media": False})
 check("the notice is in the language of the question", hebrew,
       any("בדוח" in (m.get("text") or "") for m in hebrew))
 check("a refused upload is answered with a link", got,
-      not files(got) and any("top_shops.xlsx" in (m.get("text") or "") and "/reports/" in m["text"] for m in got))
+      not files(got) and any("top_shops.xlsx" in (m.get("text") or "") and "/sessions/" in m["text"] for m in got))
 
 connect(SECOND)
 for n in (FIRST, SECOND):

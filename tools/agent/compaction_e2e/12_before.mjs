@@ -3,7 +3,7 @@ import fs from 'node:fs'
 const rid = fs.readFileSync(DIR + 'report_id', 'utf8').trim()
 const TAG = process.env.TAG
 const { browser, page } = await open({ scale: 2 })
-await page.goto(BASE + '/reports/' + rid)
+await page.goto(BASE + '/sessions/' + rid)
 await page.waitForSelector('[contenteditable="true"]', { timeout: 180000 })
 await page.waitForTimeout(6000)
 const div = page.locator('[data-testid="compaction-divider"]')

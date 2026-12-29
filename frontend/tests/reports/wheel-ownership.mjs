@@ -34,7 +34,7 @@ try {
     await page.getByRole('button', { name: 'Skip onboarding' }).click();
     await page.waitForURL(url => !url.pathname.includes('/onboarding'));
   }
-  await page.goto(`${base}/reports/${report.id}`);
+  await page.goto(`${base}/sessions/${report.id}`);
   await page.locator('.mention-input-field').first().waitFor({ timeout: 90000 });
   await page.waitForFunction(() => {
     for (const el of document.querySelectorAll('*')) {

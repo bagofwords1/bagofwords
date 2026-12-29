@@ -4,7 +4,7 @@ When an agent run triggered from Slack / WhatsApp / Google Chat fails (an LLM
 provider error, a quota block, a context overflow, a crash), the user who asked
 is otherwise left with a silent 👀 reaction forever. The channel delivery hook
 sends them the SAME failure text BOW shows in its own web chat on an LLM error
-(``frontend/pages/reports/[id]/index.vue``): the classifier's ``summary`` joined
+(``frontend/pages/sessions/[id]/index.vue``): the classifier's ``summary`` joined
 to the provider's raw ``provider_message`` (``app/ai/llm/errors.py``), deduped.
 
 Parity with the product is deliberate: the web and the channel show the same

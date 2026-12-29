@@ -115,7 +115,7 @@ async function run(locale) {
   await page.locator('#password').fill(password)
   await page.locator('button[type=submit]').click()
   await page.waitForURL((u) => !u.pathname.includes('sign-in'), { timeout: 45000 })
-  await page.goto(`${base}/reports/${report.id}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await page.goto(`${base}/sessions/${report.id}`, { waitUntil: 'domcontentloaded', timeout: 45000 })
   await page.locator('.mention-input-field').first().waitFor({ timeout: 45000 })
   await page.waitForFunction(() => {
     for (const el of document.querySelectorAll('*')) {

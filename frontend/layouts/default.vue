@@ -203,11 +203,11 @@
         </li>
 
         <!-- Collapsed rail only: the expanded sidebar lists reports inline (and its
-             "Reports" header links to /reports), so the rail needs its own entry. -->
+             "Reports" header links to /sessions), so the rail needs its own entry. -->
         <li v-if="isCollapsed">
-          <NuxtLink to="/reports" :aria-label="$t('nav.reports')" :class="[
+          <NuxtLink to="/sessions" :aria-label="$t('nav.reports')" :class="[
             'flex items-center justify-center px-2.5 py-1.5 w-full rounded-md',
-            isRouteActive('/reports') ? 'text-gray-900 dark:text-white bg-gray-200/70 dark:bg-gray-800 font-medium' : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/70'
+            isRouteActive('/sessions') ? 'text-gray-900 dark:text-white bg-gray-200/70 dark:bg-gray-800 font-medium' : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/70'
           ]">
             <UTooltip :text="$t('nav.reports')" :popper="{ placement: tooltipPlacement }">
               <span class="flex items-center justify-center w-5 h-5 text-base">
@@ -363,10 +363,10 @@
             >
               <UIcon :name="reportsOpen ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'" class="w-3 h-3 rtl-flip" />
             </button>
-            <NuxtLink to="/reports" class="text-2xs font-semibold text-ink-muted uppercase tracking-wider hover:text-gray-700 dark:hover:text-gray-200 transition-colors">{{ $t('nav.reports') }}</NuxtLink>
+            <NuxtLink to="/sessions" class="text-2xs font-semibold text-ink-muted uppercase tracking-wider hover:text-gray-700 dark:hover:text-gray-200 transition-colors">{{ $t('nav.reports') }}</NuxtLink>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <NuxtLink to="/reports" class="inline-flex items-center gap-0.5 text-2xs font-medium text-ink-muted hover:text-gray-700 dark:hover:text-gray-200 opacity-0 group-hover/hdr:opacity-100 focus:opacity-100 transition-opacity">
+            <NuxtLink to="/sessions" class="inline-flex items-center gap-0.5 text-2xs font-medium text-ink-muted hover:text-gray-700 dark:hover:text-gray-200 opacity-0 group-hover/hdr:opacity-100 focus:opacity-100 transition-opacity">
               {{ $t('reports.viewAll') }}<UIcon name="i-heroicons-arrow-right" class="w-3 h-3" />
             </NuxtLink>
             <!-- Group and sort control (reference: Claude's sidebar) — sits at
@@ -420,9 +420,9 @@
                   @dragstart="startReportDrag($event, report)"
                   @dragend="endReportDrag"
                 >
-                  <NuxtLink :to="`/reports/${report.id}`" :class="[
+                  <NuxtLink :to="`/sessions/${report.id}`" :class="[
                     'flex items-center gap-2 px-2.5 py-1.5 pe-8 w-full rounded-md',
-                    isRouteActive(`/reports/${report.id}`) ? 'text-gray-900 dark:text-white bg-gray-200/70 dark:bg-gray-800 font-medium' : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/70'
+                    isRouteActive(`/sessions/${report.id}`) ? 'text-gray-900 dark:text-white bg-gray-200/70 dark:bg-gray-800 font-medium' : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/70'
                   ]">
                     <!-- Status dot in a fixed leading cell: keeps every row's dot —
                          and the title after it — column-aligned. Always rendered
@@ -1189,9 +1189,9 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   // Mobile chrome. The report-detail page is full-height (h-dvh) and ships its
   // own ReportHeader, so we suppress the global mobile bar there to avoid a
   // double header and the extra top padding that would make it overflow.
-  const isReportDetail = computed(() => /^\/reports\/[^/]+$/.test(route.path))
+  const isReportDetail = computed(() => /^\/sessions\/[^/]+$/.test(route.path))
   // The draft page shares the report layout but has no report behind it.
-  const isDraftReportRoute = computed(() => route.path === '/reports/new')
+  const isDraftReportRoute = computed(() => route.path === '/sessions/new')
   const showMobileBar = computed(() => !isReportDetail.value)
   // Top padding for the content wrapper. Desktop only needs to clear the
   // banner; mobile also needs to clear the 48px mobile bar when it is shown.
@@ -1330,7 +1330,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   const reportsSectionStyle = computed(() => sectionStyle(sortedRecentReports.value.length, reportsOpen.value))
   // Keep the list fresh when the user moves between reports (titles/new reports).
   watch(() => route.path, (path) => {
-    if (path === '/reports' || path.startsWith('/reports/')) fetchRecentReports()
+    if (path === '/sessions' || path.startsWith('/sessions/')) fetchRecentReports()
     if (path.startsWith('/projects')) fetchProjects()
   })
 
@@ -1508,7 +1508,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
     }
   }
 
-  // Live title updates: the open report page (pages/reports/[id]) dispatches
+  // Live title updates: the open report page (pages/sessions/[id]) dispatches
   // `report:updated` when the server streams the generated title in — seconds
   // after the prompt is sent, while the run is still going — and again after a
   // rename. Patch the matching sidebar item in place; no route change happens,
@@ -1685,7 +1685,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       if (resp?.error?.value) throw resp.error.value
       recentReports.value = recentReports.value.filter((x: any) => x.id !== r.id)
       deleteOpen.value = false
-      if (route.path === `/reports/${r.id}`) router.push('/')
+      if (route.path === `/sessions/${r.id}`) router.push('/')
     } catch (e: any) {
       reportToast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
     } finally {
@@ -1978,7 +1978,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
 // AgentSelector scope outside.
 const createNewReport = () => {
   const query = activeProjectId.value ? { project: activeProjectId.value } : undefined
-  return router.push({ path: '/reports/new', query })
+  return router.push({ path: '/sessions/new', query })
 }
 
   // Always leave the app, even when the logout call fails. Logging out bumps

@@ -27,7 +27,7 @@ try {
   await page.click('button[type=submit]')
   await page.waitForURL(u => !u.pathname.includes('/users/sign-in'), { timeout: 30000 })
 
-  await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded' })
   const card = page.locator('[data-testid=list-schema-card]').last()
   await card.waitFor({ timeout: 120000 })
   // The review controls appear once the confirmation event lands (before that the

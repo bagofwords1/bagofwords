@@ -456,7 +456,7 @@ class EmailSendService:
             base = settings.bow_config.base_url
         except Exception:  # noqa: BLE001
             base = ""
-        url = f"{base}/reports/{rid}"
+        url = f"{base}/sessions/{rid}"
         hint = (
             "Reply to this email to continue the conversation, or open it in BOW:"
             if can_reply else "Open this in BOW:"

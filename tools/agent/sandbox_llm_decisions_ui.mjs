@@ -88,7 +88,7 @@ if (cmd === 'settings') {
   const ds = dss.find((d) => /music|chinook/i.test(d.name)) || dss[0];
   const report = await api('/reports', { method: 'POST', body: JSON.stringify({ title: 'Track moods (llm.decide)', files: [], data_sources: [ds.id] }) });
   log('report', report.id, 'source', ds.name);
-  await page.goto(`${ORIGIN}/reports/${report.id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${ORIGIN}/sessions/${report.id}`, { waitUntil: 'domcontentloaded' });
   const input = page.locator('div.mention-input-field[contenteditable="true"]').first();
   await input.waitFor({ state: 'visible', timeout: 120000 });
   await page.waitForTimeout(2500);

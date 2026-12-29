@@ -5,7 +5,7 @@ const { chromium,expect }=require(path.join(root,'frontend/node_modules/@playwri
 const fs=require('fs');
 let browser;
 const dir=path.join(root,'media/pr/reasoning-effort-streaming');
-const reportPath=path.join(root,'frontend/pages/reports/[id]/index.vue');
+const reportPath=path.join(root,'frontend/pages/sessions/[id]/index.vue');
 const saved=fs.readFileSync(reportPath,'utf8');
 if(process.env.SHOT==='before')fs.writeFileSync(reportPath,saved.replace("block.reasoning || block.plan_decision?.reasoning || ''","block.plan_decision?.reasoning || block.reasoning || ''"));
 (async()=>{
@@ -28,7 +28,7 @@ if(process.env.SHOT==='before')fs.writeFileSync(reportPath,saved.replace("block.
  else if(p.includes('/llm/models'))data=[{id:'synthetic-model',model_id:'gpt-5-mini',name:'Synthetic model',is_enabled:true,provider:{provider_type:'openai'}}];
  else if(p.includes('/config'))data={};
  await route.fulfill({json:data});});
- await page.goto((process.env.REASONING_PREVIEW_URL || 'http://localhost:3100')+'/reports/reasoning-probe');
+ await page.goto((process.env.REASONING_PREVIEW_URL || 'http://localhost:3100')+'/sessions/reasoning-probe');
  try { await page.locator('.thinking-header').first().click({timeout:20000}); } catch(e) { console.log(JSON.stringify({url:page.url(),body:(await page.locator('body').innerText()).slice(0,1500),errors})); throw e; }
  await expect(page.locator('.thinking-content')).toContainText('I will check the requested columns.');
  if(process.env.SHOT==='before')await expect(page.locator('.thinking-content')).not.toContainText('The code will preserve');

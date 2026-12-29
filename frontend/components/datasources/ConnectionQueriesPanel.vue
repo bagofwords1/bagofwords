@@ -457,7 +457,7 @@ const QueryDetail = defineComponent({
           h('dt', { class: 'text-ink-muted' }, k),
           h('dd', { class: 'text-ink-2 break-words' }, v),
         ])),
-        q.report_id ? h('a', { href: `/reports/${q.report_id}`, target: '_blank', rel: 'noopener', class: 'inline-flex items-center gap-1 text-xs text-blue-600 hover:underline', 'data-testid': 'query-open-report', onClick: (e: Event) => e.stopPropagation() },
+        q.report_id ? h('a', { href: `/sessions/${q.report_id}`, target: '_blank', rel: 'noopener', class: 'inline-flex items-center gap-1 text-xs text-blue-600 hover:underline', 'data-testid': 'query-open-report', onClick: (e: Event) => e.stopPropagation() },
           q.report?.title ? t('connectionQueries.openReportNamed', { title: q.report.title }) : t('connectionQueries.openReport')) : null,
       ])
     }

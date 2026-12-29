@@ -59,7 +59,7 @@ try {
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes('/users/sign-in'), { timeout: 30000 });
 
-  await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'load' });
   const editor = page.locator('.mention-input-field').first();
   await editor.waitFor({ state: 'visible', timeout: 180000 });
   const expandBtn = page.getByTestId('widget-open-panel').first();

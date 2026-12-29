@@ -86,7 +86,7 @@ async function ask(modelId, text, shot) {
   await box.click();
   await box.type(text);
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/reports\//, { timeout: 30000 }).catch(() => {});
+  await page.waitForURL(/\/sessions\//, { timeout: 30000 }).catch(() => {});
   return page;
 }
 

@@ -84,7 +84,7 @@ class ListArtifactsMCPTool(MCPTool):
         base = (settings.bow_config.base_url or "").rstrip("/")
         if published:
             return f"{base}/d/{slug or artifact_id}"
-        return f"{base}/reports/{report_id}" if report_id else None
+        return f"{base}/sessions/{report_id}" if report_id else None
 
     def _item(self, card: Dict[str, Any]) -> Dict[str, Any]:
         # The caller's own conversation editing it: what edit_artifact needs.

@@ -237,7 +237,7 @@ try {
   // and writes nothing until the user sends a prompt — so no POST /reports.
   const callsBeforeDraft = reportCalls.length;
   await page.getByTestId('agent-new-report').click();
-  await page.waitForURL(/\/reports\/new\?.*agents=landing-agent/);
+  await page.waitForURL(/\/sessions\/new\?.*agents=landing-agent/);
   expect(reportCalls.length).toBe(callsBeforeDraft);
   console.log('PASS: centered compact layout, counts, expansion, editing, export, report payloads/duplicate prevention, empty states, role gates, full/partial sign-in, Hebrew, mobile and dark mode.');
  }

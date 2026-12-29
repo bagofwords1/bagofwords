@@ -8,7 +8,7 @@
           @click="split = key">{{ key ? t('modelTraining.' + key) : t('reviewFeed.all') }}</button>
       </div>
     </div>
-    <NuxtLink v-if="page?.query" :to="'/reports/' + page.query.report_id" class="inline-flex items-center gap-1.5 text-blue-600 hover:underline">
+    <NuxtLink v-if="page?.query" :to="'/sessions/' + page.query.report_id" class="inline-flex items-center gap-1.5 text-blue-600 hover:underline">
       <UIcon name="i-heroicons-table-cells" class="size-4" /><bdi>{{ page.query.title || t('modelTraining.from_query') }}</bdi>
     </NuxtLink>
     <p v-if="error" class="text-red-600" role="alert">{{ error }}</p>
@@ -20,7 +20,7 @@
           <span class="w-8 shrink-0 tabular-nums text-ink-muted">{{ row.number }}</span>
           <bdi class="min-w-0 grow truncate font-medium text-ink">{{ asked(row)?.content }}</bdi>
           <span class="shrink-0 text-ink-muted">{{ t('modelTraining.' + row.split) }}</span>
-          <NuxtLink v-if="row.report_id" :to="'/reports/' + row.report_id" :title="t('modelTraining.open')" :aria-label="t('modelTraining.open')" class="shrink-0 text-ink-muted hover:text-blue-600" @click.stop>
+          <NuxtLink v-if="row.report_id" :to="'/sessions/' + row.report_id" :title="t('modelTraining.open')" :aria-label="t('modelTraining.open')" class="shrink-0 text-ink-muted hover:text-blue-600" @click.stop>
             <UIcon name="i-heroicons-chat-bubble-left" class="block size-4" />
           </NuxtLink>
           <UIcon name="i-heroicons-chevron-down" class="size-4 shrink-0 text-ink-muted group-open/item:rotate-180" />

@@ -96,7 +96,7 @@ await page.screenshot({ path: `${OUT}/1-home.png` });
 check('home names the default', home === DEFAULT, `label="${home}"`);
 
 // 2. Draft page
-await page.goto(`${BASE}/reports/new`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/new`, { waitUntil: 'domcontentloaded' });
 const draft = await pickerLabel();
 await page.screenshot({ path: `${OUT}/2-draft.png` });
 check('new report (draft) names the default', draft === DEFAULT, `label="${draft}"`);
@@ -122,8 +122,8 @@ const input = page.locator('div.mention-input-field[contenteditable="true"]').fi
 await input.click();
 await page.keyboard.type('hi');
 await input.press('Enter');
-await page.waitForURL((u) => /\/reports\/(?!new)[^/]+/.test(u.pathname), { timeout: 60000 });
-const newId = page.url().match(/\/reports\/([^/?]+)/)[1];
+await page.waitForURL((u) => /\/sessions\/(?!new)[^/]+/.test(u.pathname), { timeout: 60000 });
+const newId = page.url().match(/\/sessions\/([^/?]+)/)[1];
 const created = await api(`/reports/${newId}`);
 check('sent new report is not pinned to a model',
   !createBody?.model_id && !created.model_id,
@@ -135,14 +135,14 @@ check('new report still names the default after send', afterSend === DEFAULT, `l
 // 4. Old report pinned to a model keeps it
 const old = await api('/reports', { method: 'POST', body: JSON.stringify({ title: 'old pinned report', files: [], data_sources: [] }) });
 await api(`/reports/${old.id}`, { method: 'PUT', body: JSON.stringify({ model_id: pinned.id }) });
-await page.goto(`${BASE}/reports/${old.id}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${old.id}`, { waitUntil: 'domcontentloaded' });
 const oldLabel = await pickerLabel();
 await page.screenshot({ path: `${OUT}/4-old-pinned.png` });
 check('old pinned report keeps its model', oldLabel === pinned.name, `label="${oldLabel}", expected "${pinned.name}"`);
 
 // 5. Old report without a pinned model
 const unpinned = await api('/reports', { method: 'POST', body: JSON.stringify({ title: 'old unpinned report', files: [], data_sources: [] }) });
-await page.goto(`${BASE}/reports/${unpinned.id}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${unpinned.id}`, { waitUntil: 'domcontentloaded' });
 const unpinnedLabel = await pickerLabel();
 await page.screenshot({ path: `${OUT}/5-old-unpinned.png` });
 check('old unpinned report names the default', unpinnedLabel === DEFAULT, `label="${unpinnedLabel}"`);

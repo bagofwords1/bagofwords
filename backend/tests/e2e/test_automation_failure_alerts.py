@@ -147,7 +147,7 @@ def test_failed_scheduled_run_alerts_the_owner_and_spares_subscribers(
     assert len(failed) == 1
     assert failed[0]["severity"] == "error"
     assert "Daily revenue" in failed[0]["title"]
-    assert failed[0]["link"] == f"/reports/{report['id']}"
+    assert failed[0]["link"] == f"/sessions/{report['id']}"
     assert "check the API key" in failed[0]["body"]
 
 

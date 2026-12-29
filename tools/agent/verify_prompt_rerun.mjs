@@ -75,7 +75,7 @@ async function openReport(reportId, locale) {
   await page.fill('#password', PASSWORD);
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes('sign-in'), { timeout: 60000 });
-  await page.goto(`${BASE}/reports/${reportId}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${reportId}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.locator('.user-bubble').first().waitFor({ state: 'visible', timeout: 120000 });
   await page.waitForTimeout(6000);
   return { browser, page };

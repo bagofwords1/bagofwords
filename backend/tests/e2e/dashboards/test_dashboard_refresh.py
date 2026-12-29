@@ -623,7 +623,7 @@ def test_the_owners_alert_links_to_the_dashboard(corpus, monkeypatch):
             None, kind="dashboard", automation_id="abc", automation_name="מכירות", owner=Who(), organization=Org(),
             outcome=outcome, report_id=report_id, link=link))
     assert links[0] == "/d/abc" and links[1].endswith("/d/abc")
-    assert links[2] == "/reports/r1" and links[4] == "/automations"
+    assert links[2] == "/sessions/r1" and links[4] == "/automations"
 
 
 # ── the schedule of a dashboard not published yet (phase 8) ──────────────

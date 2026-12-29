@@ -45,7 +45,7 @@
                                         </div>
                                         <div class="flex items-center gap-1.5 mt-0.5 text-2xs text-ink-muted truncate">
                                             <button v-if="item.report.id" type="button" class="text-ink-muted hover:text-blue-600 hover:underline truncate" :title="$t('monitoring.diagnosis.pivotReport')" @click.stop="$emit('pivot', `report_id:${item.report.id}`)">{{ item.content_withheld ? $t('monitoring.diagnosis.privateConversation') : (item.report.title || item.report.id) }}</button>
-                                            <NuxtLink v-if="item.report.id && isFullAdmin && !item.content_withheld" :to="`/reports/${item.report.id}`" target="_blank" class="flex-shrink-0 inline-flex text-ink-muted hover:text-blue-600" :title="$t('monitoring.diagnosis.openReport')" :aria-label="$t('monitoring.diagnosis.openReport')" data-testid="open-report" @click.stop>
+                                            <NuxtLink v-if="item.report.id && isFullAdmin && !item.content_withheld" :to="`/sessions/${item.report.id}`" target="_blank" class="flex-shrink-0 inline-flex text-ink-muted hover:text-blue-600" :title="$t('monitoring.diagnosis.openReport')" :aria-label="$t('monitoring.diagnosis.openReport')" data-testid="open-report" @click.stop>
                                                 <UIcon name="i-heroicons-arrow-top-right-on-square" class="w-3 h-3" />
                                             </NuxtLink>
                                             <template v-if="item.origin_app">

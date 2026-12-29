@@ -434,7 +434,7 @@ def test_judge_run_with_notify_is_sent_with_one_inbox_row(env):
     assert reply["id"] == r.run_completion_id
     items = env.notifications(source="checkin")
     assert len(items) == 1
-    assert items[0]["title"] == NOTIFY_OK["subject"] and items[0]["link"] == f"/reports/{rid}"
+    assert items[0]["title"] == NOTIFY_OK["subject"] and items[0]["link"] == f"/sessions/{rid}"
 
 
 @pytest.mark.e2e

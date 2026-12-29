@@ -77,7 +77,7 @@ const FOLDERS_PROMPT = PROMPT + ' Scope each sub-agent to its region folder (not
   log(mode, 'report', report.id);
   results[mode] = { report_id: report.id };
 
-  await page.goto(`${BASE}/reports/${report.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+  await page.goto(`${BASE}/sessions/${report.id}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
   const input = page.locator('div.mention-input-field[contenteditable="true"]').first();
   await input.waitFor({ state: 'visible', timeout: 420000 });
   await page.waitForTimeout(2500);

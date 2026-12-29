@@ -32,7 +32,7 @@ await page.click('button[type="submit"]');
 await page.waitForURL((u) => !u.pathname.includes('sign-in'), { timeout: 60000 });
 log('logged in');
 
-await page.goto(`${BASE}/reports/${REPORT_ID}`);
+await page.goto(`${BASE}/sessions/${REPORT_ID}`);
 const box = page.locator('.mention-input-field').first();
 await box.waitFor({ state: 'visible', timeout: 60000 });
 await page.waitForTimeout(2000);

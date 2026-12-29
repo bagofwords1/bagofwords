@@ -248,7 +248,7 @@
             <h4 class="text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ $t('sharedTriggers.yourRunsTitle') }}</h4>
             <ul v-if="sharedRuns.length" class="mt-1.5 -mx-2">
               <li v-for="run in sharedRuns" :key="run.report_id">
-                <NuxtLink :to="`/reports/${run.report_id}`" class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800/60" @click="showShared = false">
+                <NuxtLink :to="`/sessions/${run.report_id}`" class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800/60" @click="showShared = false">
                   <AutomationsRunStatusDot :report-id="run.report_id" :status="run.status" />
                   <span v-text-dir class="flex-1 min-w-0 truncate text-xs text-gray-700 dark:text-gray-300">{{ run.event_summary || run.title }}</span>
                   <span class="shrink-0 text-2xs text-ink-muted">{{ formatRunDate(run.created_at) }}</span>
@@ -543,7 +543,7 @@
           <ul v-else-if="runs.length" class="mt-1.5 -mx-2">
             <li v-for="run in runs" :key="run.report_id">
               <NuxtLink
-                :to="`/reports/${run.report_id}`"
+                :to="`/sessions/${run.report_id}`"
                 class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800/60"
                 @click="showModal = false"
               >

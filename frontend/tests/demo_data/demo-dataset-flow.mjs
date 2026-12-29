@@ -70,7 +70,7 @@ try {
 
   // Approve flow
   const reportId = await newTrainingReport('Demo data – finance');
-  await page.goto(`${BASE}/reports/${reportId}`);
+  await page.goto(`${BASE}/sessions/${reportId}`);
   await page.waitForTimeout(2500);
   await sendPrompt(page, PROMPT);
 
@@ -122,7 +122,7 @@ try {
 
   // Reject-with-feedback flow → the agent revises and asks again.
   const report2 = await newTrainingReport('Demo data – feedback');
-  await page.goto(`${BASE}/reports/${report2}`);
+  await page.goto(`${BASE}/sessions/${report2}`);
   await page.waitForTimeout(2500);
   await sendPrompt(page, PROMPT);
   await expect(page.getByTestId('demo-dataset-review').last()).toBeVisible({ timeout: 120000 });

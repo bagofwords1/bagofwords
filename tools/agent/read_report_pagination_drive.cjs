@@ -20,7 +20,7 @@ const SP = process.argv[2], PROMPT = process.argv[3], TAG = process.argv[4] || '
   await input.click(); await page.keyboard.type(PROMPT);
   await page.screenshot({ path: `${SP}/${TAG}_1_typed.png` });
   await page.locator('button[class*="rounded-full"]').last().click();
-  await page.waitForURL(/\/reports\//, { timeout: 60000 });
+  await page.waitForURL(/\/sessions\//, { timeout: 60000 });
   const t0 = Date.now();
   while (Date.now() - t0 < 180000) {
     await page.waitForTimeout(3000);

@@ -371,7 +371,7 @@ async def notify_owner_of_undelivered(report_id: str, result: BurstResult, *, so
                 title=f'Some recipients did not get "{title}"',
                 body=(f"{len(undelivered)} recipient(s) were not sent this report, which "
                       f"contains data scoped to each viewer: {emails}"),
-                link=f"/reports/{report_id}",
+                link=f"/sessions/{report_id}",
                 subject={"kind": "report", "report_id": str(report_id),
                          "i18n": {"report": title, "count": len(undelivered), "recipients": emails},
                          "undelivered": [{"email": d.email, "status": d.status, "reason": d.reason}

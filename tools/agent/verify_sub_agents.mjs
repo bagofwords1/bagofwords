@@ -92,7 +92,7 @@ if (!ds) { log('data source not found:', DS_NAME, JSON.stringify(dsList.body).sl
 const report = (await api('/api/reports', { method: 'POST', body: JSON.stringify({ title: 'Sub-agents RCA demo', files: [], data_sources: [ds.id] }) })).body;
 log('report created:', report.id);
 
-await page.goto(`${BASE}/reports/${report.id}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${report.id}`, { waitUntil: 'domcontentloaded' });
 const promptInput = page.locator('div.mention-input-field[contenteditable="true"]').first();
 await promptInput.waitFor({ state: 'visible', timeout: 120000 });
 await page.waitForTimeout(2500);
@@ -174,7 +174,7 @@ if (await summaryTab.count()) {
 }
 
 // ============ STAGE 6: reload hydrates everything from rows ============
-await page.goto(`${BASE}/reports/${report.id}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/sessions/${report.id}`, { waitUntil: 'domcontentloaded' });
 await page.locator('[data-testid^="delegate-card-"]').first().waitFor({ state: 'visible', timeout: 120000 });
 await page.waitForTimeout(2500);
 await shot(page, 'after-reload', 'same cards and strip after a reload, hydrated from the sub_agents rows');

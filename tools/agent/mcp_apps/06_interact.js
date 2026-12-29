@@ -11,7 +11,7 @@ async function appShot(page, name) {
 }
 (async () => {
   const { browser, page } = await launch({ dsf: Number(process.env.DSF || 2) });
-  await page.goto(`${BASE}/reports/${id}`, { waitUntil: 'commit', timeout: 180000 });
+  await page.goto(`${BASE}/sessions/${id}`, { waitUntil: 'commit', timeout: 180000 });
   const app = page.locator('[data-testid="mcp-app-frame"]').first();
   await app.waitFor({ timeout: 180000 });
   await page.waitForTimeout(4000);

@@ -103,7 +103,7 @@ class SearchMemoryTool(Tool):
                     if e.event_end:
                         item["end_date"] = _iso(e.event_end)
                     if rid and rid in titles:
-                        item["from_report"] = {"title": titles[rid], "link": f"/reports/{rid}"}
+                        item["from_report"] = {"title": titles[rid], "link": f"/sessions/{rid}"}
                     results.append(item)
         except MemoryValidationError as e:
             yield fail("Memory search failed", e.message, code=e.code)
