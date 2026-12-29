@@ -1349,9 +1349,14 @@ def _odata_row_root(client) -> Tuple[Optional[str], bool, bool]:
 
     from app.data_sources.clients.mecm_client import MecmClient
     from app.data_sources.clients.priority_erp_client import PriorityErpClient
+    from app.data_sources.clients.sap_business_one_client import SapBusinessOneClient
     from app.data_sources.clients.sap_datasphere_client import SapDatasphereClient
 
     if isinstance(client, PriorityErpClient):
+        return unquote(urlsplit(client.service_root).path).rstrip("/"), True, False
+    if isinstance(client, SapBusinessOneClient):
+        # $apply is not counted: a cross-join's own filter step is the only
+        # $apply text this server documents, and its reach is not established.
         return unquote(urlsplit(client.service_root).path).rstrip("/"), True, False
     if isinstance(client, MecmClient):
         return unquote(urlsplit(client.base_url).path).rstrip("/"), True, False
@@ -1908,6 +1913,10 @@ class QueryCapturingClientWrapper:
         from app.ai.code_execution.query_params import _ODATA_TEXT_END, ParamError
 
         token_url = getattr(self._original, "token_url", None)
+        # A client that signs in over its own requests (a session login, an
+        # identity-provider lookup) names them; like the token grant, they
+        # read no rows.
+        is_auth_request = getattr(type(self._original), "is_auth_request", None)
 
         def refuse(message: str) -> None:
             refused.append(ParamError(message))
@@ -1916,6 +1925,9 @@ class QueryCapturingClientWrapper:
         def observe(request) -> None:
             if (request.method == "POST" and isinstance(token_url, str)
                     and _same_endpoint(request.url or "", token_url)):
+                return
+            if is_auth_request is not None and is_auth_request(
+                    self._original, request.method, request.url or ""):
                 return
             if _ODATA_TEXT_END.search(request.url or ""):
                 refuse(

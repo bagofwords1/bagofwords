@@ -1211,6 +1211,137 @@ class PriorityErpConfig(BaseModel):
     )
 
 
+# SAP Business One — Service Layer (OData). Three ways to sign in:
+#   - user/password: a Business One user and POST /Login (every version).
+#   - technical user: a daemon service registered in the Extension Single
+#     Sign-On Manager, for landscapes with an identity provider (10.0 FP 2208+).
+#   - per-user sign-in (OAuthDelegatedCredentials): each member signs in at the
+#     Business One authentication server; its endpoints are found through the
+#     System Landscape Directory.
+# The user/password and technical-user schemas also carry an optional web-app
+# client (oauth_client_id / oauth_client_secret): the saved identity indexes the
+# catalog while the web-app client powers per-user sign-in on the same
+# connection.
+_SAP_B1_OAUTH_CLIENT_ID = Field(
+    None,
+    title="Sign-in Client ID",
+    description=(
+        "Optional. Client ID of a Web App registered in the SAP Business One Extension "
+        "Single Sign-On Manager (it starts with b1-ext-). Lets each member sign in with "
+        "their own SAP Business One account. Needs the SLD URL on the connection."
+    ),
+    json_schema_extra={"ui:type": "string"},
+)
+_SAP_B1_OAUTH_CLIENT_SECRET = Field(
+    None,
+    title="Sign-in Client Secret",
+    description="Optional. Client secret of that Web App. It is shown once when the app is registered.",
+    json_schema_extra={"ui:type": "password"},
+)
+
+
+class SapBusinessOneUserPassCredentials(BaseModel):
+    """A SAP Business One user. Queries run with this user's authorizations."""
+    username: str = Field(
+        ...,
+        title="User Name",
+        description="A SAP Business One user code, e.g. manager. Each signed-in user needs a licence.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(
+        ...,
+        title="Password",
+        description="",
+        json_schema_extra={"ui:type": "password"},
+    )
+    oauth_client_id: Optional[str] = _SAP_B1_OAUTH_CLIENT_ID
+    oauth_client_secret: Optional[str] = _SAP_B1_OAUTH_CLIENT_SECRET
+
+
+class SapBusinessOneTechnicalUserCredentials(BaseModel):
+    """A technical user: a Daemon Service registered in the Extension Single
+    Sign-On Manager and bound to the company. No password is stored."""
+    client_id: str = Field(
+        ...,
+        title="Client ID",
+        description=(
+            "Client ID of a Daemon Service registered in the SAP Business One Extension "
+            "Single Sign-On Manager, with Client Secret as its credential type."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    client_secret: str = Field(
+        ...,
+        title="Client Secret",
+        description="",
+        json_schema_extra={"ui:type": "password"},
+    )
+    oauth_client_id: Optional[str] = _SAP_B1_OAUTH_CLIENT_ID
+    oauth_client_secret: Optional[str] = _SAP_B1_OAUTH_CLIENT_SECRET
+
+
+class SapBusinessOneConfig(BaseModel):
+    server_url: str = Field(
+        ...,
+        title="Service Layer URL",
+        description="Address of the SAP Business One Service Layer, e.g. https://b1server:50000.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    company_db: str = Field(
+        ...,
+        title="Company Database",
+        description="The company database (schema) name, e.g. SBODEMOUS. It is the name shown when choosing a company at sign-in.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    sld_url: Optional[str] = Field(
+        None,
+        title="SLD URL",
+        description=(
+            "Address of the System Landscape Directory, e.g. https://b1server:40000. Needed only "
+            "for a technical user or for members signing in with their own SAP Business One account."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    entities: Optional[str] = Field(
+        None,
+        title="Business Objects",
+        description=(
+            "Optional comma-separated list of entity sets to expose, e.g. Orders, Invoices, "
+            "BusinessPartners, Orders/DocumentLines. If empty, the common sales, purchasing, "
+            "inventory and finance objects are used, plus the company's own tables."
+        ),
+        json_schema_extra={"ui:type": "textarea"},
+    )
+    discover_all: bool = Field(
+        False,
+        title="Discover All Objects",
+        description="Index every entity set the Service Layer exposes, including setup tables, instead of the common set.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    api_version: str = Field(
+        "v2",
+        title="API Version",
+        description="v2 (OData 4) suits SAP Business One 10. Choose v1 (OData 3) for a 9.x server.",
+        json_schema_extra={"ui:type": "select", "ui:options": ["v2", "v1"], "ui:advanced": True, "ui:order": 20},
+    )
+    page_size: int = Field(
+        500, ge=1, le=5000,
+        title="Page Size",
+        description="Rows asked for per request. The server's own default is 20.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 21},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Turning this off sends the sign-in to an unverified "
+            "server; prefer adding your certificate authority to the deployment's trust store. "
+            "Disable only for internal CAs the backend host does not trust."
+        ),
+        json_schema_extra={"ui:type": "boolean"},
+    )
+
+
 # Microsoft Configuration Manager (SCCM / MECM) — AdminService REST API
 class MecmNtlmCredentials(BaseModel):
     """Windows credentials, sent with NTLM / Negotiate."""
@@ -7141,6 +7272,9 @@ __all__ = [
     "PriorityErpPatCredentials",
     "PriorityErpBasicCredentials",
     "PriorityErpConfig",
+    "SapBusinessOneUserPassCredentials",
+    "SapBusinessOneTechnicalUserCredentials",
+    "SapBusinessOneConfig",
     # Microsoft Configuration Manager
     "MecmNtlmCredentials",
     "MecmKerberosCredentials",

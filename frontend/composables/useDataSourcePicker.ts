@@ -47,6 +47,7 @@ const SEARCH_ALIASES: Record<string, string[]> = {
   azure_cost: ['microsoft', 'billing', 'finops', 'spend'],
   ms_fabric: ['microsoft', 'onelake'],
   analysis_services: ['ssas', 'microsoft', 'olap'],
+  sap_business_one: ['sap', 'b1', 'sap b1', 'sbo', 'erp', 'service layer', 'hana'],
   powerbi: ['microsoft', 'pbi'],
   loki: ['grafana', 'logs', 'logql'],
   tempo: ['grafana', 'traces', 'tracing', 'traceql'],

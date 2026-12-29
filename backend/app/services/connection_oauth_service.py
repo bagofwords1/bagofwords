@@ -97,6 +97,28 @@ def _connection_config(connection: Connection) -> dict:
     return config if isinstance(config, dict) else {}
 
 
+async def warm_sap_business_one_oidc(connection: Connection) -> None:
+    """Find a SAP Business One landscape's OpenID Connect endpoints before
+    `get_oauth_params` is asked for them.
+
+    That function is synchronous and must not wait on the network, so the
+    lookup (two requests to the customer's servers) happens here, off the
+    event loop, and is cached for the process. A no-op for other types and
+    once the endpoints are known. A failed lookup is left for
+    `get_oauth_params` to report.
+    """
+    if getattr(connection, "type", None) != "sap_business_one":
+        return
+    from app.data_sources.clients.sap_business_one_client import oidc_endpoints
+    cfg = _connection_config(connection)
+    if not (cfg.get("sld_url") or "").strip():
+        return
+    try:
+        await asyncio.to_thread(oidc_endpoints, cfg.get("sld_url"), cfg.get("verify_ssl", True), True)
+    except Exception as e:
+        logger.warning("SAP Business One OIDC discovery failed for connection %s: %s", connection.id, e)
+
+
 def get_oauth_params(connection: Connection) -> dict:
     """Return OAuth provider config for a connection type.
 
@@ -451,6 +473,47 @@ def get_oauth_params(connection: Connection) -> dict:
             # confidential client and rejects a body-carried secret.
             "token_endpoint_auth_method": "client_secret_basic",
             "provider_name": "priority_erp",
+        }
+
+    if conn_type == "sap_business_one":
+        # SAP Business One signs members in at its own authentication server
+        # (OpenID Connect), on the customer's landscape. The admin registers a
+        # Web App in the Extension Single Sign-On Manager and saves its client
+        # ID and secret on the connection; the authorization and token
+        # endpoints are not typed in but found through the System Landscape
+        # Directory (see warm_sap_business_one_oidc, which every caller of
+        # this function awaits first for this type).
+        from app.data_sources.clients.sap_business_one_client import oidc_endpoints
+        cfg = _connection_config(connection)
+        client_id = creds.get("oauth_client_id")
+        client_secret = creds.get("oauth_client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} has no SAP Business One sign-in client. Register a Web App "
+                "in the Extension Single Sign-On Manager, add this server's redirect URL to it, and "
+                "save its client ID and secret on the connection."
+            )
+        if not (cfg.get("sld_url") or "").strip():
+            raise ValueError(
+                f"Connection {connection.id} has no SLD URL. Signing in with SAP Business One needs the "
+                "System Landscape Directory address (for example https://b1server:40000) on the connection."
+            )
+        endpoints = oidc_endpoints(cfg.get("sld_url"), cfg.get("verify_ssl", True))
+        if not endpoints:
+            raise ValueError(
+                f"Connection {connection.id}: the SAP Business One authentication server could not be "
+                "found through the System Landscape Directory. Check the SLD URL and that an identity "
+                "provider is activated."
+            )
+        return {
+            "authorize_url": endpoints["authorization_endpoint"],
+            "token_url": endpoints["token_endpoint"],
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "scopes": "openid",
+            "token_endpoint_auth_method": "client_secret_post",
+            "provider_name": "sap_business_one",
+            "verify_ssl": cfg.get("verify_ssl", True),
         }
 
     if conn_type == "workday":
@@ -1419,6 +1482,7 @@ async def maybe_refresh_oauth_credentials(
         refresh_token = creds.get("refresh_token") or refresh_token
         saving = False
         try:
+            await warm_sap_business_one_oidc(connection)
             oauth_params = get_oauth_params(connection)
             new_tokens = await refresh_access_token(oauth_params, refresh_token)
             # Update stored credentials
