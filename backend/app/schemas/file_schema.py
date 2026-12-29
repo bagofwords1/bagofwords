@@ -17,6 +17,8 @@ class FileSchema(FileBase):
     created_at: datetime
     # "upload" | "connector" | "artifact" — see File.source_kind.
     source_kind: str | None = None
+    # When the content was last replaced (the version before it can be restored).
+    replaced_at: str | None = None
 
     class Config:
         from_attributes = True
@@ -38,6 +40,15 @@ class FileSchemaWithMetadata(FileSchema):
     # listing holds only the user's own files; the delete endpoints check
     # again — this only drives the UI.
     can_delete: bool = False
+
+
+class FileUsage(BaseModel):
+    """What reads an agent's file, shown before its content is replaced.
+    Counts only: the person replacing it may not see each of them."""
+    broadcasts: int = 0
+    dashboards: int = 0
+    other_agents: int = 0
+    can_replace: bool = False
 
 
 class FilesDeleteRequest(BaseModel):

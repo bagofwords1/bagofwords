@@ -266,6 +266,6 @@ async def _place_knowledge(db, org, user, removing, agents, mode, destination, r
                 raise HTTPException(409, "Could not delete all exclusive instructions.")
         await db.execute(delete(links).where(links.c.folder_id.in_(removing)))
         if delete_files:
-            paths.extend(f.path for f in delete_files if f.path)
+            paths.extend(p for f in delete_files for p in f.stored_paths)
             await purge_files(db, delete_files, discard_bytes=False)
     return paths, changed_rules

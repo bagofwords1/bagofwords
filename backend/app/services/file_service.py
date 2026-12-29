@@ -794,7 +794,7 @@ async def purge_files(db: AsyncSession, files: list, *, discard_bytes=True) -> l
     if not files:
         return []
     ids = [str(f.id) for f in files]
-    paths = [f.path for f in files if f.path]
+    paths = [p for f in files for p in f.stored_paths]
     for table in (report_file_association, data_source_file_association, project_file_association):
         await db.execute(table.delete().where(table.c.file_id.in_(ids)))
     for model in (FileTag, SheetSchema):

@@ -16,8 +16,9 @@
       <div v-if="files.length === 0" class="text-xs text-ink-muted py-2">No uploaded files yet.</div>
       <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
         <li v-for="f in files" :key="f.id" class="flex items-center justify-between py-1.5 text-sm group">
-          <span class="flex items-center gap-2 min-w-0"><UIcon name="i-heroicons-document" class="w-4 h-4 text-ink-muted shrink-0" /><button type="button" class="truncate text-start text-gray-700 dark:text-gray-300 hover:underline" :data-testid="`agent-file-open-${f.id}`" @click="openOrDownload(f)">{{ f.filename }}</button></span>
+          <span class="flex items-center gap-2 min-w-0"><UIcon name="i-heroicons-document" class="w-4 h-4 text-ink-muted shrink-0" /><button type="button" class="truncate text-start text-gray-700 dark:text-gray-300 hover:underline" :data-testid="`agent-file-open-${f.id}`" @click="openOrDownload(f)">{{ f.filename }}</button><span v-if="f.replaced_at" class="shrink-0 text-2xs text-ink-muted" :data-testid="`agent-file-replaced-${f.id}`">{{ $t('files.replace.replacedOn', { date: replacedOn(f) }) }}</span></span>
           <span class="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+            <button v-if="canUpdate && !folderId && f.replaced_at" type="button" :title="$t('files.replace.restore')" :aria-label="$t('files.replace.restore')" :data-testid="`agent-file-restore-${f.id}`" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" @click="restoreFile(f)"><UIcon name="i-heroicons-arrow-uturn-left" class="w-4 h-4" /></button>
             <button type="button" :title="$t('files.download')" :aria-label="$t('files.download')" :data-testid="`agent-file-download-${f.id}`" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" @click="downloadFile(f)"><UIcon name="i-heroicons-arrow-down-tray" class="w-4 h-4" /></button>
             <button v-if="canUpdate" type="button" @click="removeFile(f)" class="text-gray-300 hover:text-red-500"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
           </span>
@@ -71,6 +72,8 @@
     <SlackChannelPicker v-if="channelsConn && dsId" v-model="channelsOpen" :ds-id="dsId" :connection-id="channelsConn.id"
                         @saved="onChannelsSaved" />
 
+    <AgentFileUploader v-if="dsId" ref="uploader" />
+
     <div v-if="!folderId && fileConnections.length === 0 && files.length === 0" class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">No files or file connections yet.</div>
   </div>
 </template>
@@ -78,6 +81,7 @@
 <script setup lang="ts">
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import ConnectionFileBrowser from '~/components/datasources/ConnectionFileBrowser.vue'
+import AgentFileUploader from '~/components/datasources/AgentFileUploader.vue'
 import SlackChannelPicker from '~/components/datasources/SlackChannelPicker.vue'
 // `previewable`: the host shows a preview pane on `open`; without it a click
 // on a name downloads the file instead.
@@ -86,13 +90,15 @@ const props = defineProps<{ dsId?: string; folderId?: string; canUpdate?: boolea
 // views keep separate copies and neither can see the other's mutations.
 const emit = defineEmits(['edit-connection', 'changed', 'open'])
 const toast = useToast()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 
 const connections = ref<any[]>([])
 const registryByType = ref<Record<string, any>>({})
 const files = ref<any[]>([])
 const uploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
+const uploader = ref<InstanceType<typeof AgentFileUploader> | null>(null)
 
 const fileConnections = computed(() => connections.value.filter((c) => registryByType.value[c.type]?.data_shape === 'files'))
 const cfg = (c: any) => c?.config || {}
@@ -182,6 +188,13 @@ async function uploadFiles(selected: File[]) {
   uploading.value = true
   let ok = 0
   try {
+    if (props.dsId && uploader.value) {
+      const { added, replaced, failed } = await uploader.value.upload(props.dsId, selected)
+      for (const f of failed) toast.add({ title: t('agentsPage.toastUploadFailed'), description: `${f.name} — ${getErrorMessage(f.error)}`, color: 'red' })
+      if (replaced.length) toast.add({ title: t('files.replace.toastReplaced', { n: replaced.length }), color: 'green' })
+      if (added.length || replaced.length) { await reloadUploads(); emit('changed') }
+      return
+    }
     for (const file of selected) {
       const fd = new FormData(); fd.append('file', file)
       const { data, error } = await useMyFetch(filesPath.value, { method: 'POST', body: fd })
@@ -192,6 +205,19 @@ async function uploadFiles(selected: File[]) {
     }
   } finally { uploading.value = false }
   if (ok) emit('changed')
+}
+async function reloadUploads() {
+  const { data } = await useMyFetch<any[]>(filesPath.value, { method: 'GET' })
+  if (data.value) files.value = data.value
+}
+const replacedOn = (f: any) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(new Date(f.replaced_at))
+async function restoreFile(f: any) {
+  if (!window.confirm(t('files.replace.confirmRestore', { name: f.filename }))) return
+  const { error } = await useMyFetch(`${filesPath.value}/${f.id}/restore`, { method: 'POST' })
+  if (error.value) { toast.add({ title: t('files.replace.toastRestoreFailed'), description: getErrorMessage(error.value), color: 'red' }); return }
+  toast.add({ title: t('files.replace.toastRestored'), color: 'green' })
+  await reloadUploads()
+  emit('changed')
 }
 async function removeFile(f: any) {
   try {
