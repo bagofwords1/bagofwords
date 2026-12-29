@@ -35,7 +35,7 @@ from tests.e2e.test_sub_agents import (  # noqa: F401  (shared fixture + helpers
 )
 
 
-def _script(delegate_args: list, child_prompts: list, child_probe: list | None = None):
+def _script(delegate_args: list, child_prompts: list, child_probe: list | None = None, child_tools: set | None = None):
     """Parent: one delegate per entry of ``delegate_args``, then one line.
     Child: runs each tool call in ``child_probe`` (one per step), recording
     everything it was shown each step, then finishes."""
@@ -57,6 +57,8 @@ def _script(delegate_args: list, child_prompts: list, child_probe: list | None =
         events = []
         if "Mode: Sub-agent" in sys_text:
             child_prompts.append(sys_text + "\n" + text)
+            if child_tools is not None:
+                child_tools.update(names)
             step = _tool_result_count(messages)
             if child_probe and step < len(child_probe):
                 name, args = child_probe[step]
@@ -143,10 +145,10 @@ def _make_report(env, mode: str):
     return env["api"]("POST", "reports", body)["id"]
 
 
-def _run_wave(env, monkeypatch, report_id, delegate_args, child_probe=None):
+def _run_wave(env, monkeypatch, report_id, delegate_args, child_probe=None, child_tools=None):
     from app.ai.llm.llm import LLM
     child_prompts: list = []
-    monkeypatch.setattr(LLM, "inference_stream_v2", _script(delegate_args, child_prompts, child_probe))
+    monkeypatch.setattr(LLM, "inference_stream_v2", _script(delegate_args, child_prompts, child_probe, child_tools))
     monkeypatch.setattr(LLM, "inference_stream", _plain_text_stream)
     monkeypatch.setattr(LLM, "inference", _plain_text)
     client, headers = env["client"], env["headers"]
@@ -256,3 +258,37 @@ def test_child_cannot_discover_agents_outside_its_scope(scope_env, monkeypatch, 
     assert wave["sub_agents"][0]["status"] == "finished", wave
     assert len(prompts) >= 3, "the child did not run its probes"
     assert set().union(*(_seen(p, env) for p in prompts)) == {"leaf"}
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("mode", ["auto", "manual", "folder"])
+def test_child_reads_its_own_skills_and_no_others(scope_env, monkeypatch, mode):
+    """A child is offered read_instruction / search_instructions and gets the
+    full text of a skill on its agent, one limited to chat mode included. A
+    skill of an agent it was not given stays out of reach, by id and by search."""
+    env = scope_env
+    skills = {}
+    for key in ("leaf", "side"):
+        skills[key] = env["api"]("POST", "instructions", {
+            "title": f"{key} playbook {env['tag']}", "description": "How orders are checked.",
+            "text": f"Step one. BODY_{key.upper()}_{env['tag']}", "kind": "skill", "status": "published",
+            "load_mode": "intelligent", "applicable_modes": ["chat"],
+            "data_source_ids": [env["agents"][key]["id"]],
+        })["id"]
+    rid = _make_report(env, mode)
+    probe = [("read_instruction", {"id": skills["leaf"][:8]}),
+             ("read_instruction", {"id": skills["side"][:8]}),
+             ("search_instructions", {"query": ["playbook"]})]
+    tools: set = set()
+    wave, prompts = _run_wave(env, monkeypatch, rid, [{"agent_ids": [env["agents"]["leaf"]["id"]]}],
+                              child_probe=probe, child_tools=tools)
+    assert wave["sub_agents"][0]["status"] == "finished", wave
+    assert {"read_instruction", "search_instructions"} <= tools
+    assert len(prompts) >= 4, "the child did not run its probes"
+    # Listed by id only until it is read.
+    assert skills["leaf"][:8] in prompts[0]
+    assert f"BODY_LEAF_{env['tag']}" not in prompts[0]
+    assert f"BODY_LEAF_{env['tag']}" in prompts[1]
+    shown = "\n".join(prompts)
+    assert f"BODY_SIDE_{env['tag']}" not in shown
+    assert f"side playbook {env['tag']}" not in shown
