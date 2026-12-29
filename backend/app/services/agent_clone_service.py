@@ -480,7 +480,7 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         # Fail before writing anything; re-checked under the lock later.
         live = await live_instructions(db, str(organization.id), str(source.id))
         await check_link_authority(db, organization, user, str(source.id), live)
-        await check_no_pending_changes(db, organization, live)
+        await check_no_pending_changes(db, organization, user, live)
 
     try:
         await _create_agent(ctx)

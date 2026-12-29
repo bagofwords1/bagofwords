@@ -13,7 +13,9 @@ Contracts:
   not to the source's folders; a link keeps the instruction's folders.
 - Linking an instruction that is also used by an agent or folder the cloner
   doesn't manage is refused up front, and nothing is created; copying it is
-  allowed. So is linking an instruction with a change waiting in an open build.
+  allowed. So is linking an instruction with a change waiting in an open build;
+  once every change is approved or rejected, linking works, and what is left
+  of their builds can't bring a closed version back.
 """
 import asyncio
 import uuid
@@ -286,6 +288,55 @@ def test_linking_an_instruction_with_a_change_waiting_in_a_build_is_refused(test
 
     r = _clone(test_client, w, {"instructions": "copy"})
     assert r.status_code == 201, r.text
+
+
+@pytest.mark.parametrize("verdict", ["accept", "reject"])
+def test_an_instruction_can_be_linked_once_its_changes_are_decided(test_client, with_instructions, verdict):
+    """The verdict closes the change, not its build: that stays open, here with
+    another instruction's change still waiting in it."""
+    w = with_instructions
+    h = _h(w["admin"]["token"], w["org_id"])
+    iid = w["plain_instr"]["id"]
+    build_id = test_client.post("/api/builds", json={"source": "user"}, headers=h).json()["id"]
+    for i, text in ((iid, w["plain_instr"]["text"].replace("short", "wide").replace("Answer", "Reply")),
+                    (w["global_instr"]["id"], "Another rule")):
+        r = test_client.put(f"/api/instructions/{i}", json={"text": text, "target_build_id": build_id}, headers=h)
+        assert r.status_code == 200, r.text
+    assert test_client.post(f"/api/builds/{build_id}/submit", headers=h).status_code == 200
+
+    def _review():
+        return test_client.get(f"/api/instructions/{iid}/review-hunks", headers=h).json()
+
+    def _decide(count):
+        review = _review()
+        hunks = [{"build_id": s["build_id"], "hunk_key": x["key"]} for s in review["suggestions"] for x in s["hunks"]]
+        assert len(hunks) >= count
+        r = test_client.post(f"/api/instructions/{iid}/hunks/{verdict}-all", json={
+            "against_main_build_id": review["main_build_id"], "against_main_version_id": review["main_version_id"],
+            "hunks": hunks[:count]}, headers=h)
+        assert r.status_code == 200, r.text
+
+    # Half decided is still waiting.
+    _decide(1)
+    assert _clone(test_client, w, {"instructions": "link"}).status_code == 409
+    _decide(1)
+    assert _review()["suggestions"] == []
+    text = _review()["main_text"]
+
+    r = _clone(test_client, w, {"instructions": "link"})
+    assert r.status_code == 201, r.text
+    clone = r.json()["data_source"]
+    linked = _get(test_client, w, iid)["current_version_id"]
+    assert _review()["suggestions"] == []
+
+    # Publishing the rest of the old build leaves the linked instruction alone.
+    r = test_client.post(f"/api/builds/{build_id}/publish", headers=h)
+    assert r.status_code == 200, r.text
+    assert _get(test_client, w, w["global_instr"]["id"])["text"] == "Another rule"
+    after = _get(test_client, w, iid)
+    assert (after["text"], after["current_version_id"]) == (text, linked)
+    v = test_client.get(f"/api/instructions/{iid}/versions/{linked}", headers=h).json()
+    assert clone["id"] in v["data_source_ids"]
 
 
 def test_a_copy_takes_the_rows_labels_and_its_versions_category(test_client, with_instructions):

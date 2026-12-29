@@ -32,7 +32,7 @@ from datetime import datetime
 from typing import Dict, List, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, insert, select, update
+from sqlalchemy import and_, case, func, insert, or_, select, update
 
 from app.core.main_build import main_build_select
 from app.models.build_content import BuildContent
@@ -139,18 +139,30 @@ async def check_link_authority(db, organization, user, source_id: str, items: Li
 _OPEN_BUILD_STATUSES = ("draft", "pending_approval")
 
 
-async def check_no_pending_changes(db, organization, items: List[Item]) -> None:
+# The builds the review screen reads. A change in any other open build (a
+# merge being published) has no verdict to read, so it always counts as waiting.
+_REVIEWED_SOURCES = ("user", "ai", "git")
+
+
+async def check_no_pending_changes(db, organization, user, items: List[Item]) -> List[Tuple[str, str]]:
     """Linking gives each instruction a new version. A change already waiting
     in an open build was based on the old one, so promoting it later would
     make a version without the clone live again (the row keeps the clone's
     agent link and table references, but row and version would disagree).
-    Refuse up front, naming the instructions, instead. Unchanged carry-over
-    rows of open builds are moved onto the new version (rebase_open_builds)."""
+    Refuse up front, naming the instructions, instead.
+
+    Waiting means what it means in review: accepting or rejecting a change
+    records the verdict on its build, and the build stays open. Returns those
+    decided leftovers as (build content id, version id), for
+    rebase_open_builds to move onto the new version."""
+    from app.services.instruction_service import InstructionService
+
     ids = [str(i.id) for i, _ in items]
     if not ids:
-        return
-    waiting = set(str(w) for w in (await db.execute(
-        select(BuildContent.instruction_id)
+        return []
+    changes = (await db.execute(
+        select(BuildContent.id, BuildContent.instruction_id, BuildContent.instruction_version_id,
+               InstructionBuild.source)
         .join(InstructionBuild, InstructionBuild.id == BuildContent.build_id)
         .where(
             InstructionBuild.organization_id == str(organization.id),
@@ -159,7 +171,12 @@ async def check_no_pending_changes(db, organization, items: List[Item]) -> None:
             BuildContent.is_change.is_(True),
             BuildContent.instruction_id.in_(ids),
         )
-    )).scalars().all())
+    )).all()
+    if not changes:
+        return []
+    waiting = {str(i) for i in await InstructionService().get_pending_change_instruction_ids(
+        db, organization, user, candidate_ids=sorted({str(iid) for _, iid, _, _ in changes}))}
+    waiting |= {str(iid) for _, iid, _, source in changes if source not in _REVIEWED_SOURCES}
     blocked = [i.title or (i.text or "")[:60] for i, _ in items if str(i.id) in waiting]
     if blocked:
         raise HTTPException(
@@ -171,6 +188,7 @@ async def check_no_pending_changes(db, organization, items: List[Item]) -> None:
                 "instructions": blocked,
             },
         )
+    return [(str(cid), str(vid)) for cid, _, vid, _ in changes]
 
 
 def _version_row(instruction_id: str, number: int, v: InstructionVersion, *, user_id: str,
@@ -234,10 +252,13 @@ async def _row_labels(db, ids: List[str]) -> Dict[str, List[str]]:
     return out
 
 
-async def rebase_open_builds(db, org_id: str, own_build_id: str, new_versions: Dict[str, str]) -> None:
+async def rebase_open_builds(db, org_id: str, own_build_id: str, new_versions: Dict[str, str],
+                             decided: List[Tuple[str, str]]) -> None:
     """Open builds copied from main hold the linked instructions' old version
     as unchanged carry-over rows; promoting one would make that version live
-    again. Point those rows at the new version, as if copied after the link."""
+    again. Point those rows at the new version, as if copied after the link.
+    So are ``decided`` changes (check_no_pending_changes): publishing what is
+    left of their build must not bring back a version the review closed."""
     if not new_versions:
         return
     open_builds = (
@@ -247,9 +268,14 @@ async def rebase_open_builds(db, org_id: str, own_build_id: str, new_versions: D
     )
     await db.execute(
         update(BuildContent)
-        .where(BuildContent.build_id.in_(open_builds), BuildContent.is_change.is_(False),
-               BuildContent.instruction_id.in_(list(new_versions)))
-        .values(instruction_version_id=case(new_versions, value=BuildContent.instruction_id))
+        .where(BuildContent.build_id.in_(open_builds),
+               BuildContent.instruction_id.in_(list(new_versions)),
+               # The version too: a change staged since the check is a new one.
+               or_(BuildContent.is_change.is_(False),
+                   and_(BuildContent.id.in_([c for c, _ in decided]),
+                        BuildContent.instruction_version_id.in_([v for _, v in decided]))))
+        .values(instruction_version_id=case(new_versions, value=BuildContent.instruction_id),
+                is_change=False, base_version_id=None)
         .execution_options(synchronize_session=False)
     )
 
@@ -317,7 +343,7 @@ async def clone_instructions(ctx) -> None:
         return
     if mode == "link":
         await check_link_authority(db, ctx.organization, ctx.user, ctx.source_id, items)
-        await check_no_pending_changes(db, ctx.organization, items)
+        decided = await check_no_pending_changes(db, ctx.organization, ctx.user, items)
     build = InstructionBuild(
         build_number=await bs._get_next_build_number(db, org_id), status="draft", source="user",
         is_main=False, base_build_id=str(main_id) if main_id else None,
@@ -415,7 +441,7 @@ async def clone_instructions(ctx) -> None:
         await db.flush()
         await db.execute(update(BuildContent), content_updates)
         await rebase_open_builds(db, org_id, str(build.id),
-                                 {c["id"]: c["current_version_id"] for c in current})
+                                 {c["id"]: c["current_version_id"] for c in current}, decided)
         build.modified_count = len(items)
         part.linked = len(items)
     await db.execute(update(Instruction), current)
